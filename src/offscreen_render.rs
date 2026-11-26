@@ -25,7 +25,7 @@ use std::collections::HashMap;
 
 use vello::{Scene, peniko::Color, wgpu};
 
-use super::{CacheStats, DEFAULT_MAX_BYTES, OffscreenCache, SubtreeKey, TextureId};
+use super::{CacheStats, OffscreenCache, SubtreeKey, TextureId, DEFAULT_MAX_BYTES};
 use crate::core::engine::{Engine, RenderError};
 
 /// One real, resident GPU bake owned by [`OffscreenRenderer`].
@@ -133,10 +133,7 @@ impl std::fmt::Display for BakeError {
         match self {
             Self::Render(error) => write!(formatter, "offscreen bake failed: {error}"),
             Self::InvalidDimensions { width, height } => {
-                write!(
-                    formatter,
-                    "offscreen bake needs positive dimensions, got {width}x{height}"
-                )
+                write!(formatter, "offscreen bake needs positive dimensions, got {width}x{height}")
             }
             Self::TooLarge { bytes, max_bytes } => write!(
                 formatter,
@@ -244,7 +241,8 @@ impl OffscreenRenderer {
     /// Pure decision pin: would `render_or_reuse(key, ..)` take the hit path?
     /// Does not touch any counter and does not require a device.
     pub fn would_hit(&self, key: &SubtreeKey) -> bool {
-        self.cache.contains_key(key)
+        self.cache
+            .contains_key(key)
             && self
                 .keys
                 .get(key)
@@ -489,10 +487,7 @@ mod tests {
         assert_eq!(renderer.textures_reused(), 0);
         assert_eq!(renderer.resident_textures(), 1);
         let first_stats = renderer.stats();
-        assert_eq!(
-            (first_stats.misses, first_stats.hits, first_stats.entries),
-            (1, 0, 1)
-        );
+        assert_eq!((first_stats.misses, first_stats.hits, first_stats.entries), (1, 0, 1));
         assert_eq!(first_stats.bytes, BYTES);
         assert_eq!(first_stats.bytes, first.bytes());
         let first_pixels = pixels(&rig, &first);
@@ -506,22 +501,14 @@ mod tests {
             .expect("reuse succeeds");
         assert!(matches!(second, BakeResult::Reused { .. }));
         assert_eq!(second.texture_id(), first.texture_id());
-        assert_eq!(
-            renderer.textures_created(),
-            1,
-            "a hit creates no GPU texture"
-        );
+        assert_eq!(renderer.textures_created(), 1, "a hit creates no GPU texture");
         assert_eq!(renderer.textures_reused(), 1);
         assert_eq!(renderer.resident_textures(), 1);
         let stats = renderer.stats();
         assert_eq!((stats.hits, stats.misses), (1, 1));
         assert_eq!(stats.bytes, BYTES);
         assert!((stats.hit_rate() - 0.5).abs() < 1e-12);
-        assert_eq!(
-            pixels(&rig, &second),
-            first_pixels,
-            "replay keeps real pixels"
-        );
+        assert_eq!(pixels(&rig, &second), first_pixels, "replay keeps real pixels");
     }
 
     /// Pure decision pin: no device required, no counters moved.
@@ -596,18 +583,11 @@ mod tests {
         bake(&mut renderer, &a);
         bake(&mut renderer, &b);
         renderer.begin_frame();
-        assert!(
-            bake(&mut renderer, &a).was_reused(),
-            "touch a so b becomes LRU"
-        );
+        assert!(bake(&mut renderer, &a).was_reused(), "touch a so b becomes LRU");
         renderer.begin_frame();
         bake(&mut renderer, &c);
         assert_eq!(renderer.stats().evictions, 1);
-        assert_eq!(
-            renderer.resident_textures(),
-            2,
-            "evicted texture was released"
-        );
+        assert_eq!(renderer.resident_textures(), 2, "evicted texture was released");
         assert!(renderer.texture_for(&b).is_none());
         assert!(renderer.texture_for(&a).is_some());
         assert!(renderer.texture_for(&c).is_some());

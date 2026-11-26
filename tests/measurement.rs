@@ -288,53 +288,53 @@ mod req527_table_bar_inset;
 mod req531_tabular;
 #[path = "measurement/req552_gpu_paint.rs"]
 mod req552_gpu_paint;
+#[path = "measurement/req_glass_paint.rs"]
+mod req_glass_paint;
 #[path = "measurement/req554_reflow_paint.rs"]
 mod req554_reflow_paint;
 #[path = "measurement/req560_parity.rs"]
 mod req560_parity;
 #[path = "measurement/req561_frame_animation.rs"]
 mod req561_frame_animation;
-#[path = "measurement/req562_shape_effects.rs"]
-mod req562_shape_effects;
-#[path = "measurement/req_anim_paint.rs"]
-mod req_anim_paint;
-#[path = "measurement/req_backdrop_native.rs"]
-mod req_backdrop_native;
-#[path = "measurement/req_backdrop_visual.rs"]
-mod req_backdrop_visual;
-#[path = "measurement/req_control_center_mac.rs"]
-mod req_control_center_mac;
-#[path = "measurement/req_default_squircle.rs"]
-mod req_default_squircle;
-#[path = "measurement/req_filer_actions.rs"]
-mod req_filer_actions;
-#[path = "measurement/req_filer_model.rs"]
-mod req_filer_model;
-#[path = "measurement/req_filer_row.rs"]
-mod req_filer_row;
-#[path = "measurement/req_filer_thumbnails.rs"]
-mod req_filer_thumbnails;
-#[path = "measurement/req_glass_paint.rs"]
-mod req_glass_paint;
-#[path = "measurement/req_global_hotkey.rs"]
-mod req_global_hotkey;
-#[path = "measurement/req_icon_set.rs"]
-mod req_icon_set;
-#[path = "measurement/req_icon_text_row.rs"]
-mod req_icon_text_row;
-#[path = "measurement/req_ime_visual.rs"]
-mod req_ime_visual;
 #[path = "measurement/req_knob.rs"]
 mod req_knob;
+#[path = "measurement/req_anim_paint.rs"]
+mod req_anim_paint;
+#[path = "measurement/req_default_squircle.rs"]
+mod req_default_squircle;
+#[path = "measurement/req562_shape_effects.rs"]
+mod req562_shape_effects;
 #[path = "measurement/req_quiet_card_default.rs"]
 mod req_quiet_card_default;
-#[path = "measurement/req_text_tracking.rs"]
-mod req_text_tracking;
-#[path = "measurement/req_theme_palette.rs"]
-mod req_theme_palette;
-#[path = "measurement/req_translucent_card.rs"]
-mod req_translucent_card;
 #[path = "measurement/req_virtual_filter_panic.rs"]
 mod req_virtual_filter_panic;
+#[path = "measurement/req_filer_thumbnails.rs"]
+mod req_filer_thumbnails;
+#[path = "measurement/req_filer_row.rs"]
+mod req_filer_row;
+#[path = "measurement/req_backdrop_visual.rs"]
+mod req_backdrop_visual;
+#[path = "measurement/req_backdrop_native.rs"]
+mod req_backdrop_native;
+#[path = "measurement/req_filer_model.rs"]
+mod req_filer_model;
 #[path = "measurement/req_visual_gate.rs"]
 mod req_visual_gate;
+#[path = "measurement/req_ime_visual.rs"]
+mod req_ime_visual;
+#[path = "measurement/req_theme_palette.rs"]
+mod req_theme_palette;
+#[path = "measurement/req_icon_set.rs"]
+mod req_icon_set;
+#[path = "measurement/req_text_tracking.rs"]
+mod req_text_tracking;
+#[path = "measurement/req_translucent_card.rs"]
+mod req_translucent_card;
+#[path = "measurement/req_filer_actions.rs"]
+mod req_filer_actions;
+#[path = "measurement/req_global_hotkey.rs"]
+mod req_global_hotkey;
+#[path = "measurement/req_control_center_mac.rs"]
+mod req_control_center_mac;
+#[path = "measurement/req_icon_text_row.rs"]
+mod req_icon_text_row;

@@ -531,23 +531,9 @@ pub(crate) fn build_node(
                 )?],
             )
         }
-        View::Tooltip {
-            text,
-            shortcut,
-            delay_ms,
-            child,
-        } => (
-            ViewKind::Tooltip {
-                text,
-                shortcut,
-                delay_ms,
-            },
-            vec![build_node(
-                *child,
-                next_id,
-                actions,
-                &identity.child_slot(0),
-            )?],
+        View::Tooltip { text, shortcut, delay_ms, child } => (
+            ViewKind::Tooltip { text, shortcut, delay_ms },
+            vec![build_node(*child, next_id, actions, &identity.child_slot(0))?],
         ),
         View::Offset { x, y, child } => (
             ViewKind::Offset { x, y },
@@ -721,9 +707,7 @@ impl View {
             grid.define_area(name, row_first, row_last, col_first, col_last)
                 .map_err(|error| error.to_string())?;
         }
-        let widgets: Vec<String> = (0..children.len())
-            .map(|index| format!("cell{index}"))
-            .collect();
+        let widgets: Vec<String> = (0..children.len()).map(|index| format!("cell{index}")).collect();
         for (widget, (area, _)) in widgets.iter().zip(&children) {
             grid.place(widget.clone(), area)
                 .map_err(|error| error.to_string())?;

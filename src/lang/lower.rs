@@ -175,20 +175,20 @@ mod collections;
 mod containers;
 #[path = "lower/widgets/containers_effects.rs"]
 mod containers_effects;
-#[path = "lower/widgets/drag_value_args.rs"]
-mod drag_value_args;
 #[path = "lower/widgets/dynamic.rs"]
 mod dynamic;
 #[path = "lower/widgets/inputs.rs"]
 mod inputs;
-#[path = "lower/media.rs"]
-mod media;
 #[path = "lower/widgets/modifiers.rs"]
 mod modifiers;
+#[path = "lower/media.rs"]
+mod media;
 #[path = "lower/paint_effect.rs"]
 mod paint_effect;
 #[path = "lower/widgets/pickers.rs"]
 mod pickers;
+#[path = "lower/widgets/drag_value_args.rs"]
+mod drag_value_args;
 #[path = "lower/widgets/text_display.rs"]
 mod text_display;
 #[path = "lower/widgets/timeline.rs"]

@@ -46,7 +46,8 @@ fn amec_tree_handles_lazy_virtual_list_examples() {
             "{path}: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-        let tree: serde_json::Value = serde_json::from_slice(&output.stdout).expect("tree is JSON");
+        let tree: serde_json::Value =
+            serde_json::from_slice(&output.stdout).expect("tree is JSON");
         assert!(tree["version"].is_number(), "{path} produced a tree");
     }
 }
@@ -81,17 +82,18 @@ fn amec_check_json_reports_missing_file_as_json() {
     let json: serde_json::Value =
         serde_json::from_slice(&output.stdout).expect("stdout must be valid JSON");
     assert_eq!(json["status"], "error");
-    assert!(
-        json["diagnostics"]
-            .as_array()
-            .is_some_and(|d| !d.is_empty())
-    );
+    assert!(json["diagnostics"].as_array().is_some_and(|d| !d.is_empty()));
 }
 
 #[test]
 fn amec_trace_rejects_excessive_frame_count() {
     let output = Command::new(env!("CARGO_BIN_EXE_amec"))
-        .args(["trace", "examples/table.ame", "--frames", "100000"])
+        .args([
+            "trace",
+            "examples/table.ame",
+            "--frames",
+            "100000",
+        ])
         .output()
         .expect("amec trace runs");
     assert!(!output.status.success());
@@ -763,3 +765,5 @@ fn amec_measure_frames_dir_writes_png_sequence() {
 
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+

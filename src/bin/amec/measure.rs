@@ -389,9 +389,7 @@ pub(super) fn run(
                     }
                     MeasureInteraction::AssertImeWithinCanvas(canvas_id) => {
                         let assertion = super::measure_ime_assertions::ime_within_canvas(
-                            &mut harness,
-                            &canvas_id,
-                            viewport,
+                            &mut harness, &canvas_id, viewport,
                         )?;
                         ime_cursor_area_failed |= assertion["passed"] != true;
                         ime_cursor_area_assertions.push(assertion);

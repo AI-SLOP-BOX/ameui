@@ -194,10 +194,7 @@ mod tests {
         assert_eq!(selection.active_locale(), &locale("en"));
         assert!(!selection.is_configured());
         assert_eq!(selection.generation(), 0);
-        assert_eq!(
-            selection.resolve("greeting").map(String::as_str),
-            Some("Hello")
-        );
+        assert_eq!(selection.resolve("greeting").map(String::as_str), Some("Hello"));
     }
 
     #[test]
@@ -225,10 +222,7 @@ mod tests {
         assert_eq!(selection.select(Some("de-DE")), Some(locale("en")));
         assert_eq!(selection.active_locale(), &locale("en"));
         assert_eq!(selection.generation(), 2);
-        assert_eq!(
-            selection.resolve("greeting").map(String::as_str),
-            Some("Hello")
-        );
+        assert_eq!(selection.resolve("greeting").map(String::as_str), Some("Hello"));
 
         assert_eq!(selection.select(None), None);
         assert!(!selection.is_configured());

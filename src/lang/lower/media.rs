@@ -29,8 +29,7 @@ pub(super) fn is_builtin_media(name: &str) -> bool {
 /// Small built-in compositions so `.ame` demos need no embedded JSON.
 fn preset_document(name: &str) -> Option<&'static str> {
     match name {
-        "bounce" | "dot" => Some(
-            r#"{
+        "bounce" | "dot" => Some(r#"{
             "fr": 30, "ip": 0, "op": 10, "w": 100, "h": 100,
             "layers": [{
                 "ty": 4, "nm": "dot", "ip": 0, "op": 10,
@@ -47,10 +46,8 @@ fn preset_document(name: &str) -> Option<&'static str> {
                 },
                 "shapes": [{"ty": "el"}, {"ty": "fl", "c": {"a": 0, "k": [1, 0, 0, 1]}}]
             }]
-        }"#,
-        ),
-        "pulse" | "square" => Some(
-            r#"{
+        }"#),
+        "pulse" | "square" => Some(r#"{
             "fr": 24, "ip": 0, "op": 8, "w": 100, "h": 60,
             "layers": [{
                 "ty": 4, "nm": "square", "ip": 0, "op": 8,
@@ -63,8 +60,7 @@ fn preset_document(name: &str) -> Option<&'static str> {
                 },
                 "shapes": [{"ty": "rc"}, {"ty": "fl", "c": {"a": 0, "k": [0, 0.6, 1, 1]}}]
             }]
-        }"#,
-        ),
+        }"#),
         _ => None,
     }
 }
@@ -238,15 +234,13 @@ pub(super) fn lottie_spec_from_arguments(
     arguments: &[(String, Expr)],
     states: &dyn StateLookup,
 ) -> Result<LottieSpec, String> {
-    let document = if let Some(document) = argument(arguments, "document").and_then(literal_string)
-    {
+    let document = if let Some(document) = argument(arguments, "document").and_then(literal_string) {
         document
     } else if let Some(preset) = argument(arguments, "preset").and_then(literal_string) {
-        preset_document(&preset.to_ascii_lowercase())
-            .ok_or_else(|| {
-                format!("unknown Lottie preset `{preset}` (expected `bounce` or `pulse`)")
-            })?
-            .to_owned()
+        preset_document(&preset.to_ascii_lowercase()).ok_or_else(|| {
+            format!("unknown Lottie preset `{preset}` (expected `bounce` or `pulse`)")
+        })?
+        .to_owned()
     } else {
         return Err(format!("{name} requires `document` or `preset`"));
     };
@@ -259,7 +253,9 @@ pub(super) fn lottie_spec_from_arguments(
         .unwrap_or(0.5)
         .clamp(0.0, 1.0);
     let mut spec = match progress_expression.and_then(binding_name) {
-        Some(binding) => LottieSpec::new(document).with_progress_binding(binding, progress as f32),
+        Some(binding) => {
+            LottieSpec::new(document).with_progress_binding(binding, progress as f32)
+        }
         None => LottieSpec::new(document).with_progress(progress as f32),
     };
 
@@ -321,13 +317,7 @@ pub(super) fn meter_spec_from_arguments(
     let levels: Vec<f32> = levels
         .into_iter()
         .take(channels as usize)
-        .map(|level| {
-            if level.is_finite() && level >= 0.0 {
-                level
-            } else {
-                0.0
-            }
-        })
+        .map(|level| if level.is_finite() && level >= 0.0 { level } else { 0.0 })
         .collect();
     spec = match levels_expression.and_then(binding_name) {
         Some(binding) => spec.with_levels_binding(binding, levels),
@@ -403,15 +393,13 @@ fn validate_lottie_arguments(
     arguments: &[(String, Expr)],
     state_types: &HashMap<String, AmeType>,
 ) -> Result<(), String> {
-    let document = if let Some(document) = argument(arguments, "document").and_then(literal_string)
-    {
+    let document = if let Some(document) = argument(arguments, "document").and_then(literal_string) {
         document
     } else if let Some(preset) = argument(arguments, "preset").and_then(literal_string) {
-        preset_document(&preset.to_ascii_lowercase())
-            .ok_or_else(|| {
-                format!("unknown Lottie preset `{preset}` (expected `bounce` or `pulse`)")
-            })?
-            .to_owned()
+        preset_document(&preset.to_ascii_lowercase()).ok_or_else(|| {
+            format!("unknown Lottie preset `{preset}` (expected `bounce` or `pulse`)")
+        })?
+        .to_owned()
     } else {
         return Err(format!("{name} requires `document` or `preset`"));
     };
@@ -464,11 +452,7 @@ fn validate_meter_arguments(
     if hold_ms > 3_600_000 {
         return Err("level meter hold_ms must be in 0..=3600000".to_owned());
     }
-    let ceiling = number_argument(
-        arguments,
-        "ceiling",
-        crate::level_meter::DEFAULT_CEILING as f64,
-    )?;
+    let ceiling = number_argument(arguments, "ceiling", crate::level_meter::DEFAULT_CEILING as f64)?;
     if !ceiling.is_finite() || ceiling <= 0.0 {
         return Err("level meter ceiling must be finite and positive".to_owned());
     }
@@ -479,23 +463,18 @@ fn validate_meter_arguments(
             if levels.len() > channels as usize {
                 return Err("level meter has more levels than channels".to_owned());
             }
-            if levels
-                .iter()
-                .any(|level| !level.is_finite() || *level < 0.0)
-            {
+            if levels.iter().any(|level| !level.is_finite() || *level < 0.0) {
                 return Err("level meter levels must be finite and non-negative".to_owned());
             }
         } else {
             match check_expression(expression, state_types) {
-                Ok(
-                    AmeType::String
-                    | AmeType::ListRecord
-                    | AmeType::Int
-                    | AmeType::Float
-                    | AmeType::Optional(ScalarType::String)
-                    | AmeType::Optional(ScalarType::Int)
-                    | AmeType::Optional(ScalarType::Float),
-                ) => {}
+                Ok(AmeType::String
+                | AmeType::ListRecord
+                | AmeType::Int
+                | AmeType::Float
+                | AmeType::Optional(ScalarType::String)
+                | AmeType::Optional(ScalarType::Int)
+                | AmeType::Optional(ScalarType::Float)) => {}
                 Ok(other) => {
                     return Err(format!(
                         "`levels` must be a String literal or a String/numeric/List binding, got {}",
@@ -569,7 +548,9 @@ pub(super) fn validate_media_call(
 mod tests {
     use super::*;
     use crate::view::{LottieSpec as SpecAlias, ViewKind};
-    use crate::widgets::draw_pipeline::media_dispatch::{MediaAdapter, declarative_media_adapters};
+    use crate::widgets::draw_pipeline::media_dispatch::{
+        MediaAdapter, declarative_media_adapters,
+    };
 
     fn compile_view(source: &str) -> crate::view::ViewTree {
         crate::lang::compile("media_probe.ame", source)
@@ -706,4 +687,5 @@ app BadMeter {
         );
         assert!(result.is_err(), "too many levels must fail compilation");
     }
+
 }

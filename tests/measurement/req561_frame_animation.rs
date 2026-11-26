@@ -89,10 +89,7 @@ fn scroll(values: &SampledValues) -> (f32, f32, f32) {
 #[test]
 fn req561_roll_painted_text_changes_across_frames() {
     let specs = [roll_spec()];
-    let frames: Vec<_> = clocks()
-        .into_iter()
-        .map(|c| samples_at(c, &specs))
-        .collect();
+    let frames: Vec<_> = clocks().into_iter().map(|c| samples_at(c, &specs)).collect();
 
     let texts: Vec<&str> = frames
         .iter()
@@ -132,7 +129,8 @@ fn req561_roll_painted_text_changes_across_frames() {
     let first_wheel: Vec<f32> = samples
         .iter()
         .map(|s| {
-            *s.2.first()
+            *s.2
+                .first()
                 .expect("12.0 -> 87.0 has changing digit columns")
         })
         .collect();
@@ -150,10 +148,7 @@ fn req561_roll_painted_text_changes_across_frames() {
 #[test]
 fn req561_press_transform_scale_changes_across_frames() {
     let specs = [press_spec()];
-    let frames: Vec<_> = clocks()
-        .into_iter()
-        .map(|c| samples_at(c, &specs))
-        .collect();
+    let frames: Vec<_> = clocks().into_iter().map(|c| samples_at(c, &specs)).collect();
     let samples: Vec<_> = frames.iter().map(press).collect();
     let scales: Vec<f32> = samples.iter().map(|s| s.0).collect();
     let progresses: Vec<f32> = samples.iter().map(|s| s.1).collect();
@@ -169,10 +164,7 @@ fn req561_press_transform_scale_changes_across_frames() {
         "press progress must advance: {progresses:?}"
     );
 
-    assert_eq!(
-        samples_at(FrameClock::at(-40), &specs).press_scale(),
-        Some(1.0)
-    );
+    assert_eq!(samples_at(FrameClock::at(-40), &specs).press_scale(), Some(1.0));
     assert_eq!(
         samples_at(FrameClock::at(999), &specs).press_scale(),
         Some(0.97)
@@ -185,10 +177,7 @@ fn req561_press_transform_scale_changes_across_frames() {
 #[test]
 fn req561_scroll_driven_value_changes_across_frames() {
     let specs = [scroll_spec()];
-    let frames: Vec<_> = clocks()
-        .into_iter()
-        .map(|c| samples_at(c, &specs))
-        .collect();
+    let frames: Vec<_> = clocks().into_iter().map(|c| samples_at(c, &specs)).collect();
     let samples: Vec<_> = frames.iter().map(scroll).collect();
     let offsets: Vec<f32> = samples.iter().map(|s| s.0).collect();
     let progresses: Vec<f32> = samples.iter().map(|s| s.1).collect();

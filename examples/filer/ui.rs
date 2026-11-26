@@ -186,12 +186,7 @@ fn thumb_frame(
 }
 
 /// Clickable sort header. The active column is brightened and gains an arrow.
-fn sort_header(
-    label: &'static str,
-    column: SortColumn,
-    sort: SortMode,
-    ctl: &FilerControllers,
-) -> View {
+fn sort_header(label: &'static str, column: SortColumn, sort: SortMode, ctl: &FilerControllers) -> View {
     let active = sort.column == column;
     let direction = if active {
         if sort.ascending { " ↑" } else { " ↓" }
@@ -205,11 +200,7 @@ fn sort_header(
             let ctl = ctl.clone();
             move |_| ctl.set_sort_column(column)
         });
-    let button = if active {
-        button.primary()
-    } else {
-        button.ghost()
-    };
+    let button = if active { button.primary() } else { button.ghost() };
     button.into()
 }
 
@@ -278,9 +269,7 @@ fn row_view(row: RowView, ctl: FilerControllers, theme: &ResolvedTheme) -> View 
             ],
         },
         View::Spacer,
-        View::Caption(size_label)
-            .font_size(12)
-            .frame(Some(76), None),
+        View::Caption(size_label).font_size(12).frame(Some(76), None),
         View::Caption(modified_label)
             .font_size(12)
             .frame(Some(120), None),
@@ -292,16 +281,8 @@ fn row_view(row: RowView, ctl: FilerControllers, theme: &ResolvedTheme) -> View 
         .content(content);
     View::surface_styled(
         [button.into()],
-        if selected {
-            Some(hex(theme.selection))
-        } else {
-            None
-        },
-        if focused {
-            Some(hex(theme.accent))
-        } else {
-            None
-        },
+        if selected { Some(hex(theme.selection)) } else { None },
+        if focused { Some(hex(theme.accent)) } else { None },
         Some(8.0),
         Some(selected || focused),
     )
@@ -314,14 +295,18 @@ fn preview_view(ui: &FilerUi, ctl: &FilerControllers, theme: &ResolvedTheme) -> 
             let mut children = vec![
                 View::Text("Preview".to_owned()).font_size(15),
                 panel(
-                    vec![View::Opacity {
-                        opacity: 0.95,
-                        animation: None,
-                        child: Box::new(match preview.thumb.clone() {
-                            Some(id) => AssetImageWithFit(id, 1, 232, 168, ImageFit::Contain),
-                            None => View::Text(preview.kind.glyph().to_string()).font_size(56),
-                        }),
-                    }],
+                    vec![
+                        View::Opacity {
+                            opacity: 0.95,
+                            animation: None,
+                            child: Box::new(match preview.thumb.clone() {
+                                Some(id) => {
+                                    AssetImageWithFit(id, 1, 232, 168, ImageFit::Contain)
+                                }
+                                None => View::Text(preview.kind.glyph().to_string()).font_size(56),
+                            }),
+                        },
+                    ],
                     theme,
                     10.0,
                 )
@@ -354,11 +339,7 @@ fn preview_view(ui: &FilerUi, ctl: &FilerControllers, theme: &ResolvedTheme) -> 
     children.push(View::Spacer);
     children.push(keycap(
         "↵",
-        if ui.live {
-            "Open (live)"
-        } else {
-            "Open (dry run)"
-        },
+        if ui.live { "Open (live)" } else { "Open (dry run)" },
         theme,
     ));
     let _ = ctl;
@@ -430,9 +411,12 @@ pub fn build_view(ui: FilerUi, ctl: FilerControllers, theme: ResolvedTheme) -> V
 
     let search_row = View::HStack(vec![
         search,
-        View::Caption(format!("{} items", ui.result_count))
-            .font_size(12)
-            .frame(Some(72), None),
+        View::Caption(format!(
+            "{} items",
+            ui.result_count
+        ))
+        .font_size(12)
+        .frame(Some(72), None),
     ]);
 
     let header_row = View::AlignedStack {
@@ -445,12 +429,8 @@ pub fn build_view(ui: FilerUi, ctl: FilerControllers, theme: ResolvedTheme) -> V
             sort_header("Modified", SortColumn::Modified, ui.sort, &ctl).frame(Some(120), None),
             sort_header("Kind", SortColumn::Kind, ui.sort, &ctl),
             View::Spacer,
-            View::Caption(format!(
-                "{:?} · {}",
-                ui.sort.column,
-                if ui.sort.ascending { "asc" } else { "desc" }
-            ))
-            .font_size(11),
+            View::Caption(format!("{:?} · {}", ui.sort.column, if ui.sort.ascending { "asc" } else { "desc" }))
+                .font_size(11),
         ],
     };
 

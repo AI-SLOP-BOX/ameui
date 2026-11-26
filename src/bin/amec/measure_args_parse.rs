@@ -170,10 +170,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
         return Err(usage());
     }
     for [flag, value] in pairs {
-        if let Some(i) = crate::measure_ime_flags::parse(flag, value)? {
-            interactions.push(i);
-            continue;
-        }
+        if let Some(i) = crate::measure_ime_flags::parse(flag, value)? { interactions.push(i); continue; }
         match flag.as_str() {
             "--assert-window-title" => expected_window_title = Some(value.clone()),
             "--pinch-zoom" => {
@@ -278,9 +275,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                 interactions.push(MeasureInteraction::AssertImeAllowed(allowed));
             }
             "--assert-ime-purpose" => {
-                if !matches!(value.as_str(), "normal" | "password") {
-                    return Err("--assert-ime-purpose must be `normal` or `password`".into());
-                }
+                if !matches!(value.as_str(), "normal" | "password") { return Err("--assert-ime-purpose must be `normal` or `password`".into()); }
                 interactions.push(MeasureInteraction::AssertImePurpose(value.clone()));
             }
             "--snapshot" => snapshot_path = Some(PathBuf::from(value)),

@@ -6,7 +6,10 @@
 //!
 //! Usage: headless_frame <file.ame> <output.png> [width] [height]
 
-use ame_ui::{app::Viewport, testing::UiTestHarness};
+use ame_ui::{
+    app::Viewport,
+    testing::UiTestHarness,
+};
 use std::{error::Error, path::Path};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -26,8 +29,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         .transpose()?
         .unwrap_or(720);
     let runtime = ame_ui::lang::compile_file(&args[1])?;
-    let mut harness = UiTestHarness::new(runtime, Viewport { width, height })
-        .map_err(|error| error.to_string())?;
+    let mut harness = UiTestHarness::new(
+        runtime,
+        Viewport {
+            width,
+            height,
+        },
+    )
+    .map_err(|error| error.to_string())?;
     harness
         .render_frame_png(Path::new(&args[2]))
         .map_err(|error| error.to_string())?;

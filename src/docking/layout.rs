@@ -44,7 +44,12 @@ fn dock_side_for_parent(parent: Option<(StackAxis, DockSide)>) -> DockSide {
     }
 }
 
-fn visit_rects(node: &DockNode, rect: Rect, viewport: Viewport, out: &mut BTreeMap<String, Rect>) {
+fn visit_rects(
+    node: &DockNode,
+    rect: Rect,
+    viewport: Viewport,
+    out: &mut BTreeMap<String, Rect>,
+) {
     match node {
         DockNode::Tabs { panels, .. } => {
             let rect = workspace::clamp_rect(rect, viewport);
@@ -77,7 +82,11 @@ fn visit_placements(
     out: &mut BTreeMap<String, (PanelPlacement, PanelRole)>,
 ) {
     match node {
-        DockNode::Tabs { id, panels, active } => {
+        DockNode::Tabs {
+            id,
+            panels,
+            active,
+        } => {
             let rect = workspace::clamp_rect(rect, viewport);
             for panel in panels {
                 let placement = match parent_split {
@@ -217,8 +226,7 @@ impl DockWorkspace {
 
     /// Live, clamped rectangle of one docked panel.
     pub fn panel_rect(&self, panel: &str, viewport: Viewport) -> Option<Rect> {
-        self.layout
-            .with(|layout| layout.panel_rect(panel, viewport))
+        self.layout.with(|layout| layout.panel_rect(panel, viewport))
     }
 }
 
@@ -240,11 +248,8 @@ impl DockWorkspaceGroup {
 
     /// Live, clamped rectangle of a panel in a named workspace of the group.
     pub fn panel_rect(&self, key: &str, panel: &str, viewport: Viewport) -> Option<Rect> {
-        self.layouts.with(|layouts| {
-            layouts
-                .get(key)
-                .and_then(|layout| layout.panel_rect(panel, viewport))
-        })
+        self.layouts
+            .with(|layouts| layouts.get(key).and_then(|layout| layout.panel_rect(panel, viewport)))
     }
 }
 
@@ -314,12 +319,7 @@ mod geometry_parity_tests {
 
     #[test]
     fn live_split_matches_the_pure_geometry_policy() {
-        let viewport = Viewport {
-            x: 0.0,
-            y: 0.0,
-            width: 720.0,
-            height: 420.0,
-        };
+        let viewport = Viewport { x: 0.0, y: 0.0, width: 720.0, height: 420.0 };
         let rect = Rect::new(0.0, 0.0, 720.0, 420.0);
         for axis in [Axis::Horizontal, Axis::Vertical] {
             for ratio in [0.0, 0.25, 0.5, 0.75, 1.0, f32::NAN, -3.0, 12.0] {
@@ -334,12 +334,7 @@ mod geometry_parity_tests {
 
     #[test]
     fn offscreen_rects_are_clamped_into_the_viewport() {
-        let viewport = Viewport {
-            x: 0.0,
-            y: 0.0,
-            width: 800.0,
-            height: 600.0,
-        };
+        let viewport = Viewport { x: 0.0, y: 0.0, width: 800.0, height: 600.0 };
         let outside = Rect::new(-50.0, -20.0, 1000.0, 700.0);
         let (first, second) = split_rect(outside, Axis::Horizontal, 0.5, viewport);
         assert!(first.is_within(viewport));

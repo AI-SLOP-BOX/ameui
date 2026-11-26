@@ -29,22 +29,18 @@ pub(super) fn paint_leading_icon(
         .leading_icon_by_identity
         .insert(node.identity.clone(), name.to_owned());
     let icon_size = 16u32;
-    let image = crate::icons::svg_tinted(
-        name,
-        icon_size,
-        theme.secondary_text.to_rgba8().to_u8_array(),
-    )
-    .and_then(|source| {
-        renderer
-            .svg_rasterizer
-            .rasterize(
-                &source,
-                icon_size,
-                icon_size,
-                crate::view::ImageFit::Contain,
-            )
-            .ok()
-    });
+    let image = crate::icons::svg_tinted(name, icon_size, theme.secondary_text.to_rgba8().to_u8_array())
+        .and_then(|source| {
+            renderer
+                .svg_rasterizer
+                .rasterize(
+                    &source,
+                    icon_size,
+                    icon_size,
+                    crate::view::ImageFit::Contain,
+                )
+                .ok()
+        });
     if let Some(image) = image {
         let transform = Affine::translate((
             f64::from(x + 12.0),

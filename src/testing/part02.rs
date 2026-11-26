@@ -1,5 +1,5 @@
-use super::*;
 use crate::wasm_time::Instant;
+use super::*;
 
 impl<A: App> UiTestHarness<A> {
     /// Send a key press to the focused text control or an app-wide shortcut.

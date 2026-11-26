@@ -299,9 +299,8 @@ pub(super) fn lower_modifiers(
                 format!("shared_element key={key}"),
             )
         }
-        Widget::CanvasCursor { name, child } => {
-            lower_widget(child, states, components, component_stack)?.cursor(name.clone())
-        }
+        Widget::CanvasCursor { name, child } => lower_widget(child, states, components, component_stack)?
+            .cursor(name.clone()),
         Widget::CanvasPointerLock { enabled, child } => {
             let child = lower_widget(child, states, components, component_stack)?;
             if *enabled {
@@ -560,9 +559,7 @@ app MotionLowerProbe {{
             (".height_reveal()", |kind| {
                 matches!(kind, ViewKind::HeightReveal { .. })
             }),
-            (".minimize()", |kind| {
-                matches!(kind, ViewKind::Minimize { .. })
-            }),
+            (".minimize()", |kind| matches!(kind, ViewKind::Minimize { .. })),
             // NOTE: the parser currently leaves the closing `)` of
             // `.rolling_number(value: N)` unconsumed, so only the no-arg form
             // is expressible from `.ame` today (pinned here, parser is owned
@@ -594,10 +591,10 @@ app MotionLowerProbe {{
     #[test]
     fn pointer_lighting_enabled_flag_survives_lowering() {
         let tree = lower_probe(".pointer_lighting(false)");
-        assert!(contains(&tree.root, &|kind: &ViewKind| matches!(
-            kind,
-            ViewKind::PointerLighting { enabled: false }
-        )));
+        assert!(contains(
+            &tree.root,
+            &|kind: &ViewKind| matches!(kind, ViewKind::PointerLighting { enabled: false })
+        ));
     }
 
     #[test]
@@ -663,10 +660,7 @@ app TooltipLowerProbe {
         let source = include_str!("../../../../examples/motion_catalog.ame");
         let runtime = crate::lang::compile("motion_catalog.ame", source).expect("demo compiles");
         let tree = runtime.view_tree().expect("demo lowers");
-        assert!(
-            !tree.root.children.is_empty(),
-            "demo produced an empty tree"
-        );
+        assert!(!tree.root.children.is_empty(), "demo produced an empty tree");
         let expected: &[fn(&ViewKind) -> bool] = &[
             |kind| matches!(kind, ViewKind::Tilt { .. }),
             |kind| matches!(kind, ViewKind::MotionBlur { .. }),

@@ -34,12 +34,8 @@ mod motion_paint_tests {
     #[test]
     fn tail_owns_exactly_seven_motion_kinds() {
         let owned = [
-            ViewKind::Tilt {
-                amplitude_rad: 0.075,
-            },
-            ViewKind::Orbit {
-                revolutions_per_second: 0.35,
-            },
+            ViewKind::Tilt { amplitude_rad: 0.075 },
+            ViewKind::Orbit { revolutions_per_second: 0.35 },
             ViewKind::MotionBlur { spread: 6.0 },
             ViewKind::PageCurl { peel_deg: 34.0 },
             ViewKind::Chain { frequency_hz: 1.6 },
@@ -47,9 +43,7 @@ mod motion_paint_tests {
             ViewKind::Flocking {},
         ];
         assert!(owned.iter().all(is_tail_motion_kind));
-        assert!(!is_tail_motion_kind(&ViewKind::HeightReveal {
-            duration_ms: 420
-        }));
+        assert!(!is_tail_motion_kind(&ViewKind::HeightReveal { duration_ms: 420 }));
         assert!(!is_tail_motion_kind(&ViewKind::VStack));
     }
 }

@@ -40,11 +40,11 @@ impl App for SelectionHostApp {
             if self.model.apply_action(&refs, value) {
                 let selected: Vec<crate::lang::Value> = rows
                     .into_iter()
-                    .filter(|row| record_key(row).is_some_and(|key| self.model.contains(&key)))
+                    .filter(|row| {
+                        record_key(row).is_some_and(|key| self.model.contains(&key))
+                    })
                     .collect();
-                let _ = self
-                    .inner
-                    .set_binding("selected_ids", crate::lang::Value::List(selected));
+                let _ = self.inner.set_binding("selected_ids", crate::lang::Value::List(selected));
             }
         }
         self.inner.on_event(event);
@@ -76,10 +76,7 @@ fn harness() -> UiTestHarness<SelectionHostApp> {
             inner: runtime,
             model: crate::selection::SelectionModel::new(),
         },
-        crate::app::Viewport {
-            width: 720,
-            height: 460,
-        },
+        crate::app::Viewport { width: 720, height: 460 },
     )
     .expect("harness builds")
 }

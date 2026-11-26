@@ -83,10 +83,7 @@ fn ink_width(image: &image::RgbaImage) -> u32 {
             }
         }
     }
-    assert!(
-        max_x > 0,
-        "probe text must paint ink into the offscreen frame"
-    );
+    assert!(max_x > 0, "probe text must paint ink into the offscreen frame");
     max_x + 1
 }
 
@@ -126,14 +123,8 @@ fn tracking_helper_matches_linear_table_and_clamps_hostile_values() {
 fn milli_tracking_survives_serde_roundtrip() {
     let tracked = span(Some(-600), None);
     let json = serde_json::to_string(&tracked).expect("span serializes");
-    assert!(
-        json.contains("\"letter_spacing_milli\":-600"),
-        "json: {json}"
-    );
-    assert!(
-        !json.contains("\"letter_spacing\":"),
-        "absent whole px must be skipped: {json}"
-    );
+    assert!(json.contains("\"letter_spacing_milli\":-600"), "json: {json}");
+    assert!(!json.contains("\"letter_spacing\":"), "absent whole px must be skipped: {json}");
     let back: TextSpan = serde_json::from_str(&json).expect("span deserializes");
     assert_eq!(back, tracked);
 
@@ -173,10 +164,7 @@ fn whole_pixel_tracking_takes_priority_over_milli() {
 #[test]
 fn tracking_ramp_is_monotonic_and_zero_at_body_sm() {
     let sizes = [16.0f32, 18.0, 20.0, 22.0, 28.0, 40.0, 56.0, 80.0];
-    let values: Vec<i16> = sizes
-        .iter()
-        .map(|&size| tracking_for_font_size(size))
-        .collect();
+    let values: Vec<i16> = sizes.iter().map(|&size| tracking_for_font_size(size)).collect();
     for pair in values.windows(2) {
         assert!(
             pair[0] > pair[1],

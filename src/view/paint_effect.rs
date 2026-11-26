@@ -194,7 +194,9 @@ impl PaintEffectSpec {
                 }
                 Ok(())
             }
-            Self::Sdf { .. } | Self::SdfGlass { .. } => self.gpu_effect_kind().map(|_| ()),
+            Self::Sdf { .. } | Self::SdfGlass { .. } => {
+                self.gpu_effect_kind().map(|_| ())
+            }
             Self::Shader { .. } => self.gpu_effect_kind().map(|_| ()),
             Self::Shape { decl } => {
                 crate::widgets::shape_effects_paint::parse_shape_effects_view(decl)
@@ -254,10 +256,8 @@ impl PaintEffectSpec {
             } => {
                 let base = parse_hex_rgb(color);
                 let end = gradient.as_deref().map(parse_hex_rgb);
-                let mut spec =
-                    GlassPaint::new(glass_backdrop(base, end), BACKDROP_SIZE, BACKDROP_SIZE);
-                spec.surface.corner_radius =
-                    (radius.clamp(0.0, 128.0) / BACKDROP_SIZE as f32).min(0.5);
+                let mut spec = GlassPaint::new(glass_backdrop(base, end), BACKDROP_SIZE, BACKDROP_SIZE);
+                spec.surface.corner_radius = (radius.clamp(0.0, 128.0) / BACKDROP_SIZE as f32).min(0.5);
                 spec.blur_radius = (*blur_radius).min(16);
                 ViewPaintEffect::LiquidGlass(spec)
             }
@@ -280,9 +280,7 @@ impl PaintEffectSpec {
                 )
             }
             Self::Sdf { .. } | Self::SdfGlass { .. } | Self::Shader { .. } => {
-                ViewPaintEffect::GpuEffect(
-                    self.gpu_effect_kind().unwrap_or_else(|_| inert_gpu_kind()),
-                )
+                ViewPaintEffect::GpuEffect(self.gpu_effect_kind().unwrap_or_else(|_| inert_gpu_kind()))
             }
             Self::Shape { decl } => {
                 use crate::widgets::shape_effects_paint::{ShapeEffects, parse_shape_effects_view};
@@ -341,20 +339,26 @@ impl View {
     /// Convenience constructor for a declared SDF field painted by the GPU
     /// adapter. `expr` uses the compact SDF grammar (e.g. `circle(0, 0, 0.6)`).
     pub fn sdf_effect(expr: impl Into<String>, child: View) -> Self {
-        Self::paint_effect(PaintEffectSpec::Sdf { expr: expr.into() }, child)
+        Self::paint_effect(
+            PaintEffectSpec::Sdf {
+                expr: expr.into(),
+            },
+            child,
+        )
     }
 
     /// Convenience constructor for SDF liquid glass (WGSL-style GPU path).
     pub fn sdf_glass_effect(expr: impl Into<String>, child: View) -> Self {
-        Self::paint_effect(PaintEffectSpec::SdfGlass { expr: expr.into() }, child)
+        Self::paint_effect(
+            PaintEffectSpec::SdfGlass {
+                expr: expr.into(),
+            },
+            child,
+        )
     }
 
     /// Convenience constructor for a declared WGSL shader effect.
-    pub fn shader_effect(
-        wgsl: impl Into<String>,
-        entrypoint: impl Into<String>,
-        child: View,
-    ) -> Self {
+    pub fn shader_effect(wgsl: impl Into<String>, entrypoint: impl Into<String>, child: View) -> Self {
         Self::paint_effect(
             PaintEffectSpec::Shader {
                 wgsl: wgsl.into(),
@@ -369,7 +373,12 @@ impl View {
 
     /// Convenience constructor for composed shape effects.
     pub fn shape_effects(decl: impl Into<String>, child: View) -> Self {
-        Self::paint_effect(PaintEffectSpec::Shape { decl: decl.into() }, child)
+        Self::paint_effect(
+            PaintEffectSpec::Shape {
+                decl: decl.into(),
+            },
+            child,
+        )
     }
 }
 
@@ -397,7 +406,8 @@ mod tests {
         }
     }
 
-    const WGSL: &str = "@fragment fn main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }";
+    const WGSL: &str =
+        "@fragment fn main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }";
 
     fn sdf() -> PaintEffectSpec {
         PaintEffectSpec::Sdf {
@@ -446,27 +456,23 @@ mod tests {
     fn spec_validates_ranges() {
         assert!(glass().validate().is_ok());
         assert!(morph().validate().is_ok());
-        assert!(
-            PaintEffectSpec::LiquidGlass {
-                color: "#ffffff".to_owned(),
-                gradient: None,
-                radius: 200.0,
-                blur_radius: 0,
-            }
-            .validate()
-            .is_err()
-        );
-        assert!(
-            PaintEffectSpec::PathMorph {
-                from: String::new(),
-                to: "M 0 0".to_owned(),
-                progress: 0.5,
-                color: None,
-                stroke_width: 2.0,
-            }
-            .validate()
-            .is_err()
-        );
+        assert!(PaintEffectSpec::LiquidGlass {
+            color: "#ffffff".to_owned(),
+            gradient: None,
+            radius: 200.0,
+            blur_radius: 0,
+        }
+        .validate()
+        .is_err());
+        assert!(PaintEffectSpec::PathMorph {
+            from: String::new(),
+            to: "M 0 0".to_owned(),
+            progress: 0.5,
+            color: None,
+            stroke_width: 2.0,
+        }
+        .validate()
+        .is_err());
     }
 
     #[test]
@@ -502,16 +508,8 @@ mod tests {
             let back: PaintEffectSpec = serde_json::from_str(&json).expect("spec deserializes");
             assert_eq!(spec, back, "round trip for {json}");
         }
-        assert!(
-            serde_json::to_string(&sdf())
-                .unwrap()
-                .contains("\"kind\":\"sdf\"")
-        );
-        assert!(
-            serde_json::to_string(&shader())
-                .unwrap()
-                .contains("\"kind\":\"shader\"")
-        );
+        assert!(serde_json::to_string(&sdf()).unwrap().contains("\"kind\":\"sdf\""));
+        assert!(serde_json::to_string(&shader()).unwrap().contains("\"kind\":\"shader\""));
     }
 
     #[test]
@@ -520,38 +518,30 @@ mod tests {
         assert!(sdf_glass().validate().is_ok());
         assert!(shader().validate().is_ok());
         assert!(shape().validate().is_ok());
-        assert!(
-            PaintEffectSpec::Sdf {
-                expr: "circle(0, 0)".to_owned()
-            }
-            .validate()
-            .is_err()
-        );
-        assert!(
-            PaintEffectSpec::SdfGlass {
-                expr: "nope(0)".to_owned()
-            }
-            .validate()
-            .is_err()
-        );
-        assert!(
-            PaintEffectSpec::Shader {
-                wgsl: "not wgsl".to_owned(),
-                entrypoint: "main".to_owned(),
-                floats: BTreeMap::new(),
-                vectors: BTreeMap::new(),
-                builtins: BTreeMap::new(),
-            }
-            .validate()
-            .is_err()
-        );
-        assert!(
-            PaintEffectSpec::Shape {
-                decl: "unknown=1".to_owned()
-            }
-            .validate()
-            .is_err()
-        );
+        assert!(PaintEffectSpec::Sdf {
+            expr: "circle(0, 0)".to_owned()
+        }
+        .validate()
+        .is_err());
+        assert!(PaintEffectSpec::SdfGlass {
+            expr: "nope(0)".to_owned()
+        }
+        .validate()
+        .is_err());
+        assert!(PaintEffectSpec::Shader {
+            wgsl: "not wgsl".to_owned(),
+            entrypoint: "main".to_owned(),
+            floats: BTreeMap::new(),
+            vectors: BTreeMap::new(),
+            builtins: BTreeMap::new(),
+        }
+        .validate()
+        .is_err());
+        assert!(PaintEffectSpec::Shape {
+            decl: "unknown=1".to_owned()
+        }
+        .validate()
+        .is_err());
     }
 
     /// PIN: the pure adapter decision routes new variants to the GPU / shape

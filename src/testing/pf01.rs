@@ -32,7 +32,10 @@ impl<A: App> UiTestHarness<A> {
     /// readback. No caching is allowed to hide a repaint: the benchmark is
     /// meant to answer "does dragging stay within the 60 fps budget?" without
     /// asking a human to watch a window.
-    pub fn run_interaction_benchmark(&mut self, steps: &[HarnessStep]) -> InteractionPerfReport {
+    pub fn run_interaction_benchmark(
+        &mut self,
+        steps: &[HarnessStep],
+    ) -> InteractionPerfReport {
         let budget_ms = 1000.0 / 60.0;
         let mut samples = Vec::with_capacity(steps.len());
         let mut render_failures = 0u32;
@@ -47,9 +50,10 @@ impl<A: App> UiTestHarness<A> {
                     steps: count,
                 } => self.benchmark_drag(source, to, count),
                 HarnessStep::Advance { by } => self.advance_time_by(by).map(|_| ()),
-                HarnessStep::Resize { width, height } => {
-                    self.resize(crate::app::Viewport { width, height })
-                }
+                HarnessStep::Resize { width, height } => self.resize(crate::app::Viewport {
+                    width,
+                    height,
+                }),
             };
             // A failed dispatch must be recorded, not silently treated as a
             // zero-cost frame.
@@ -64,7 +68,10 @@ impl<A: App> UiTestHarness<A> {
             samples.push(started.elapsed().as_secs_f64() * 1000.0);
         }
         samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        let dropped_frames = samples.iter().filter(|ms| **ms > budget_ms).count() as u32;
+        let dropped_frames = samples
+            .iter()
+            .filter(|ms| **ms > budget_ms)
+            .count() as u32;
         let max_ms = samples.last().copied().unwrap_or(0.0);
         InteractionPerfReport {
             frames: samples.len() as u32,
@@ -165,11 +172,12 @@ impl<A: App> UiTestHarness<A> {
                 _ => None,
             });
             if let Some(action_id) = action_id {
-                self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
-                    target,
-                    action_id,
-                    value: Some(value),
-                });
+                self.app
+                    .on_event(&crate::event::AmeEvent::ActionInvoked {
+                        target,
+                        action_id,
+                        value: Some(value),
+                    });
             }
             self.renderer.invalidate_paint_cache();
             self.rebuild()?;
@@ -254,14 +262,10 @@ impl<A: App> UiTestHarness<A> {
             locked: false,
         };
         use crate::app::CanvasPointerPhase as Phase;
-        let first = self
-            .app
-            .on_canvas_pointer_event(canvas_id, make(Phase::Down, 1));
+        let first = self.app.on_canvas_pointer_event(canvas_id, make(Phase::Down, 1));
         self.app
             .on_canvas_pointer_event(canvas_id, make(Phase::Up, 1));
-        let second = self
-            .app
-            .on_canvas_pointer_event(canvas_id, make(Phase::Down, 2));
+        let second = self.app.on_canvas_pointer_event(canvas_id, make(Phase::Down, 2));
         self.app
             .on_canvas_pointer_event(canvas_id, make(Phase::Up, 2));
         self.renderer.invalidate_paint_cache();

@@ -343,11 +343,7 @@ impl Parser {
                 "locale" if locale.is_none() => {
                     let tag = self.take_string("locale preference")?;
                     if crate::app::preferred_locales(Some(&tag)).is_empty() {
-                        return Err(self.error_at(
-                            line,
-                            column,
-                            format!("invalid locale preference `{tag}`"),
-                        ));
+                        return Err(self.error_at(line, column, format!("invalid locale preference `{tag}`")));
                     }
                     locale = Some(tag);
                 }
@@ -745,7 +741,10 @@ app ZoomParseProbe {
         let runtime = crate::lang::compile("zoom_parse.ame", source).expect("source compiles");
         assert_eq!(runtime.window.zoom_binding.as_deref(), Some("cam_zoom"));
 
-        let duplicated = source.replace("zoom: \"cam_zoom\"", "zoom: \"cam_zoom\" zoom: \"other\"");
+        let duplicated = source.replace(
+            "zoom: \"cam_zoom\"",
+            "zoom: \"cam_zoom\" zoom: \"other\"",
+        );
         assert!(
             crate::lang::compile("zoom_parse_dup.ame", &duplicated).is_err(),
             "duplicate `zoom` window setting must be rejected"

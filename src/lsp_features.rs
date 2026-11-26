@@ -585,6 +585,7 @@ impl CompletionEngine {
     }
 }
 
+
 // REQ-572: rename + incremental sync split for the 800-line budget.
 #[path = "lsp_features_more.rs"]
 mod lsp_features_more;

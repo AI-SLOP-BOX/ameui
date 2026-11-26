@@ -1,4 +1,3 @@
-use crate::wasm_time::Instant;
 use std::{
     collections::HashMap,
     future::Future,
@@ -10,6 +9,7 @@ use std::{
     thread,
     time::Duration,
 };
+use crate::wasm_time::Instant;
 
 mod executor;
 use executor::{SubmitError, TaskExecutor, TaskJob, default_pending_limit};

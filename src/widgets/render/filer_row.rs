@@ -237,24 +237,14 @@ impl FilerRowMetrics {
             radius: f(self.radius, 0.0, 48.0, base.radius),
             padding_x: f(self.padding_x, 0.0, 64.0, base.padding_x),
             gap: f(self.gap, 0.0, 48.0, base.gap),
-            name_font_size: f(
-                self.name_font_size,
-                MIN_FONT_SIZE,
-                32.0,
-                base.name_font_size,
-            ),
+            name_font_size: f(self.name_font_size, MIN_FONT_SIZE, 32.0, base.name_font_size),
             subtitle_font_size: f(
                 self.subtitle_font_size,
                 MIN_FONT_SIZE,
                 24.0,
                 base.subtitle_font_size,
             ),
-            meta_font_size: f(
-                self.meta_font_size,
-                MIN_FONT_SIZE,
-                20.0,
-                base.meta_font_size,
-            ),
+            meta_font_size: f(self.meta_font_size, MIN_FONT_SIZE, 20.0, base.meta_font_size),
             meta_column_width: f(self.meta_column_width, 24.0, 240.0, base.meta_column_width),
             focus_ring_width: f(self.focus_ring_width, 0.0, 6.0, base.focus_ring_width),
             divider_alpha: f(self.divider_alpha, 0.0, 255.0, base.divider_alpha),
@@ -321,7 +311,9 @@ impl TextRasterizer {
     fn new() -> Self {
         let mut font_system = FontSystem::new();
         // Guarantees glyph coverage even on hosts with no usable font database.
-        font_system.db_mut().load_font_data(FALLBACK_FONT.to_vec());
+        font_system
+            .db_mut()
+            .load_font_data(FALLBACK_FONT.to_vec());
         Self {
             font_system,
             swash_cache: SwashCache::new(),
@@ -342,12 +334,7 @@ struct LabelRaster {
 
 /// Rasterize `text` into a small RGBA image. Returns `None` for empty strings
 /// or when no glyph produced any coverage (both are safe no-ops).
-fn rasterize_label(
-    text: &str,
-    font_size: f32,
-    color: Color,
-    max_width: f32,
-) -> Option<LabelRaster> {
+fn rasterize_label(text: &str, font_size: f32, color: Color, max_width: f32) -> Option<LabelRaster> {
     let text = cap_text(text, MAX_LABEL_CHARS);
     if text.is_empty() {
         return None;
@@ -379,12 +366,7 @@ fn rasterize_label(
         buffer.set_size(Some(width as f32), Some(height as f32));
         buffer.set_wrap(Wrap::None);
         let face = Attrs::new().family(Family::Name(LABEL_FONT));
-        buffer.set_rich_text(
-            [(text.as_str(), face)],
-            &Attrs::new(),
-            Shaping::Advanced,
-            None,
-        );
+        buffer.set_rich_text([(text.as_str(), face)], &Attrs::new(), Shaping::Advanced, None);
 
         let mut pixels = vec![0u8; (width as usize) * (height as usize) * 4];
         buffer.draw(
@@ -481,13 +463,7 @@ pub fn paint_filer_row(
         m.corner_smoothing,
     );
     if row.selected {
-        scene.fill(
-            Fill::NonZero,
-            Affine::IDENTITY,
-            theme.selection,
-            None,
-            &pill_path,
-        );
+        scene.fill(Fill::NonZero, Affine::IDENTITY, theme.selection, None, &pill_path);
         scene.stroke(
             &Stroke::new(1.0),
             Affine::IDENTITY,
@@ -498,7 +474,12 @@ pub fn paint_filer_row(
     }
     if row.focused {
         // A thin, low-alpha outline — deliberately not a filled flood.
-        let outer = Rect::new(pill.x0 - 1.5, pill.y0 - 1.5, pill.x1 + 1.5, pill.y1 + 1.5);
+        let outer = Rect::new(
+            pill.x0 - 1.5,
+            pill.y0 - 1.5,
+            pill.x1 + 1.5,
+            pill.y1 + 1.5,
+        );
         let ring_path = smooth_rounded_rect_path(
             outer.x0,
             outer.y0,
@@ -584,14 +565,8 @@ pub fn paint_filer_row(
             .max(24.0),
         None => 0.0,
     };
-    let meta_right = x1
-        - f64::from(m.padding_x)
-        - f64::from(chip_width)
-        - if chip_width > 0.0 {
-            f64::from(m.gap)
-        } else {
-            0.0
-        };
+    let meta_right = x1 - f64::from(m.padding_x) - f64::from(chip_width)
+        - if chip_width > 0.0 { f64::from(m.gap) } else { 0.0 };
     let column = f64::from(m.meta_column_width);
     let size_right = meta_right - column - f64::from(m.gap) * 0.6;
     let text_right = size_right - column - f64::from(m.gap) * 0.6;
@@ -610,12 +585,7 @@ pub fn paint_filer_row(
         theme.secondary_text,
         name_width,
     ) {
-        draw_label(
-            scene,
-            subtitle,
-            text_x,
-            name_y + f64::from(m.name_font_size) * 1.2,
-        );
+        draw_label(scene, subtitle, text_x, name_y + f64::from(m.name_font_size) * 1.2);
     }
 
     // --- right-aligned, tabular-ish size + modified labels ------------------

@@ -104,7 +104,8 @@ pub(super) fn spec_from_arguments(
             .ok_or_else(|| "PaintEffect(kind: morph) requires a `to` path string".to_owned())?;
         let color = argument(arguments, "color").and_then(literal_string);
         let progress = number_argument(arguments, "progress", 0.5)? as f32;
-        let stroke_width = number_argument(arguments, "stroke_width", 2.0)? as f32;
+        let stroke_width =
+            number_argument(arguments, "stroke_width", 2.0)? as f32;
         let spec = PaintEffectSpec::PathMorph {
             from,
             to,
@@ -132,7 +133,9 @@ pub(super) fn spec_from_arguments(
     } else if kind == "sdf" || kind == "sdf_glass" || kind == "sdfglass" {
         let expr = argument(arguments, "expr")
             .and_then(literal_string)
-            .ok_or_else(|| format!("PaintEffect(kind: {kind}) requires an `expr` string"))?;
+            .ok_or_else(|| {
+                format!("PaintEffect(kind: {kind}) requires an `expr` string")
+            })?;
         let spec = if kind == "sdf" {
             PaintEffectSpec::Sdf { expr }
         } else {
@@ -386,11 +389,7 @@ app AliasProbe {
         );
         crate::lang::compile("paint_effect_probe.ame", &source)
             .map_err(|diagnostic| diagnostic.message.clone())
-            .and_then(|runtime| {
-                runtime
-                    .view_tree()
-                    .map_err(|diagnostic| diagnostic.message.clone())
-            })
+            .and_then(|runtime| runtime.view_tree().map_err(|diagnostic| diagnostic.message.clone()))
     }
 
     /// PIN: `Sdf(...)` lowers to a `ViewKind::PaintEffect` whose spec builds a
@@ -418,17 +417,14 @@ app AliasProbe {
     /// adapter, including the liquid-glass SDF path.
     #[test]
     fn ame_paineffect_kind_sdf_and_sdf_glass_lower() {
-        let tree =
-            probe(r##"    PaintEffect(kind: sdf, expr: "circle(0, 0, 0.6)") { Text("SDF") }"##)
-                .expect("compiles");
+        let tree = probe(r##"    PaintEffect(kind: sdf, expr: "circle(0, 0, 0.6)") { Text("SDF") }"##)
+            .expect("compiles");
         assert_eq!(
             declarative_effect_adapters(&tree),
             vec![EffectAdapter::GpuEffect]
         );
-        let tree = probe(
-            r##"    PaintEffect(kind: sdf_glass, expr: "circle(0, 0, 0.7)") { Text("Glass") }"##,
-        )
-        .expect("compiles");
+        let tree = probe(r##"    PaintEffect(kind: sdf_glass, expr: "circle(0, 0, 0.7)") { Text("Glass") }"##)
+            .expect("compiles");
         let ViewKind::PaintEffect { spec } = &tree.root.kind else {
             panic!("expected PaintEffect kind");
         };
@@ -473,9 +469,7 @@ app AliasProbe {
         assert!(probe(r##"    Sdf(expr: "circle(0, 0)") { Text("bad") }"##).is_err());
         assert!(probe(r##"    PaintEffect(kind: sdf) { Text("bad") }"##).is_err());
         assert!(probe(r##"    PaintEffect(kind: nope, color: "#fff") { Text("bad") }"##).is_err());
-        assert!(
-            probe(r##"    Shader(wgsl: "not wgsl", entrypoint: "main") { Text("bad") }"##).is_err()
-        );
+        assert!(probe(r##"    Shader(wgsl: "not wgsl", entrypoint: "main") { Text("bad") }"##).is_err());
         assert!(probe(r##"    ShapeEffects(decl: "unknown=1") { Text("bad") }"##).is_err());
     }
 }

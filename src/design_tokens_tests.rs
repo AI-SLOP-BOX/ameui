@@ -146,8 +146,11 @@ mod tests {
         // Retarget by overriding the token: the same code path picks up the
         // new value because resolution is by name.
         theme.set_color("hover_fill", Color::BLACK);
-        let retargeted =
-            PropertyTransition::from_tokens(theme.resolve("hover_fill").unwrap(), to, 100);
+        let retargeted = PropertyTransition::from_tokens(
+            theme.resolve("hover_fill").unwrap(),
+            to,
+            100,
+        );
         assert_eq!(retargeted.from(), PropertyValue::Color(Color::BLACK));
         assert_eq!(base.borrow().resolve_color("hover_fill"), Some(orange()));
     }
@@ -156,9 +159,12 @@ mod tests {
     /// cross-kind samples fail closed, and non-finite inputs never leak out.
     #[test]
     fn pin_endpoints_and_finite_safety() {
-        let transition =
-            PropertyTransition::new(PropertyValue::Number(0.0), PropertyValue::Number(10.0), 100)
-                .with_ease(Ease::In);
+        let transition = PropertyTransition::new(
+            PropertyValue::Number(0.0),
+            PropertyValue::Number(10.0),
+            100,
+        )
+        .with_ease(Ease::In);
         assert_eq!(transition.sample_ms(0), PropertyValue::Number(0.0));
         assert_eq!(transition.sample_ms(50), PropertyValue::Number(2.5));
         assert_eq!(transition.sample_ms(100), PropertyValue::Number(10.0));
@@ -168,8 +174,11 @@ mod tests {
         assert_eq!(transition.progress_ms(0), 0.0);
         assert_eq!(transition.progress_ms(100), 1.0);
 
-        let instant =
-            PropertyTransition::new(PropertyValue::Number(3.0), PropertyValue::Number(9.0), 0);
+        let instant = PropertyTransition::new(
+            PropertyValue::Number(3.0),
+            PropertyValue::Number(9.0),
+            0,
+        );
         assert_eq!(instant.sample_ms(0), PropertyValue::Number(9.0));
         assert!(instant.is_complete(0));
 
@@ -190,14 +199,10 @@ mod tests {
             100,
         );
         assert_eq!(nan.sample_ms(50), PropertyValue::Number(0.0));
-        assert_eq!(
-            PropertyValue::Number(0.0).lerp(PropertyValue::Number(1.0), f32::NAN),
-            Some(PropertyValue::Number(0.0))
-        );
-        assert_eq!(
-            Color::new(f32::NAN, f32::INFINITY, -1.0, 2.0),
-            Color::new(0.0, 0.0, 0.0, 1.0)
-        );
+        assert_eq!(PropertyValue::Number(0.0).lerp(PropertyValue::Number(1.0), f32::NAN),
+                   Some(PropertyValue::Number(0.0)));
+        assert_eq!(Color::new(f32::NAN, f32::INFINITY, -1.0, 2.0),
+                   Color::new(0.0, 0.0, 0.0, 1.0));
         assert_eq!(Radius::uniform(f32::NAN), Radius::ZERO);
     }
 }

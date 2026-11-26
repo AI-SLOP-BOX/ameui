@@ -427,11 +427,7 @@ impl KnobView {
 
     /// Step used by keyboard fine-tuning; non-finite/non-positive is ignored.
     pub fn step(mut self, step: f64) -> Self {
-        self.step = if step.is_finite() && step > 0.0 {
-            step
-        } else {
-            0.0
-        };
+        self.step = if step.is_finite() && step > 0.0 { step } else { 0.0 };
         self
     }
 
@@ -533,13 +529,7 @@ mod divider_tests {
             panic!("divider must be a fixed-height frame");
         };
         assert_eq!(height, Some(4));
-        let View::CardStyled {
-            border,
-            radius,
-            background_color,
-            ..
-        } = *child
-        else {
+        let View::CardStyled { border, radius, background_color, .. } = *child else {
             panic!("divider fill must be a styled card, not a bordered card");
         };
         assert_eq!(border, Some(false));

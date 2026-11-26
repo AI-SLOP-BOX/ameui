@@ -2,11 +2,11 @@ use std::{num::NonZeroUsize, sync::Arc};
 
 use vello::{AaConfig, Renderer, RendererOptions, Scene, peniko::Color, util::RenderSurface};
 
-use crate::color::canvas_format_needs_tone_map as needs_tone_map;
 pub use crate::color::{
     CanvasTexturePlan, ZERO_COPY_UNSUPPORTED_REASON, canvas_format_is_supported,
     canvas_format_needs_tone_map, canvas_texture_plan, canvas_texture_plan_with_direct,
 };
+use crate::color::canvas_format_needs_tone_map as needs_tone_map;
 
 /// Owns Vello's renderer and a scene that paints the window with Ame's starter color.
 pub struct Engine {
@@ -238,9 +238,11 @@ impl Engine {
         if !needs_tone_map(texture.format()) {
             return Ok(None);
         }
-        let queue = Arc::clone(self.queue.as_ref().ok_or_else(|| {
-            "HDR canvas texture needs a queue; construct a CanvasContext first".to_owned()
-        })?);
+        let queue = Arc::clone(
+            self.queue
+                .as_ref()
+                .ok_or_else(|| "HDR canvas texture needs a queue; construct a CanvasContext first".to_owned())?,
+        );
         let device = &self.device;
         let pipeline = self
             .hdr_tone_map
@@ -485,9 +487,10 @@ impl HdrToneMap {
                 },
             ],
         });
-        let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor {
-            label: Some("ame hdr canvas tone-map"),
-        });
+        let mut encoder =
+            device.create_command_encoder(&CommandEncoderDescriptor {
+                label: Some("ame hdr canvas tone-map"),
+            });
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("ame hdr canvas tone-map pass"),
@@ -557,8 +560,14 @@ mod tests {
             None,
         )
         .expect("Rgba16Float is the HDR path");
-        validate_canvas_texture_spec(Fmt::Rgba8Unorm, 64, 32, copy_src, Some((64, 32)))
-            .expect("matching size is accepted");
+        validate_canvas_texture_spec(
+            Fmt::Rgba8Unorm,
+            64,
+            32,
+            copy_src,
+            Some((64, 32)),
+        )
+        .expect("matching size is accepted");
     }
 
     #[test]
@@ -577,16 +586,27 @@ mod tests {
             .expect_err("HDR tone-map needs TEXTURE_BINDING");
         assert!(error.contains("TEXTURE_BINDING"), "{error}");
 
-        let error =
-            validate_canvas_texture_spec(Fmt::Rgba8Unorm, 4, 4, Usage::TEXTURE_BINDING, None)
-                .expect_err("Vello atlas copy needs COPY_SRC");
+        let error = validate_canvas_texture_spec(
+            Fmt::Rgba8Unorm,
+            4,
+            4,
+            Usage::TEXTURE_BINDING,
+            None,
+        )
+        .expect_err("Vello atlas copy needs COPY_SRC");
         assert!(error.contains("COPY_SRC"), "{error}");
     }
 
     #[test]
     fn zero_size_and_size_change_are_rejected() {
-        let error = validate_canvas_texture_spec(Fmt::Rgba8Unorm, 0, 4, Usage::COPY_SRC, None)
-            .expect_err("zero width must be rejected");
+        let error = validate_canvas_texture_spec(
+            Fmt::Rgba8Unorm,
+            0,
+            4,
+            Usage::COPY_SRC,
+            None,
+        )
+        .expect_err("zero width must be rejected");
         assert!(error.contains("non-zero"), "{error}");
 
         let error = validate_canvas_texture_spec(
@@ -612,17 +632,13 @@ mod tests {
                     .map(|entry| (entry.name.as_str(), entry.stage))
                     .collect();
                 assert!(
-                    stages
-                        .iter()
-                        .any(|(name, stage)| *name == "vs_main"
-                            && *stage == naga::ShaderStage::Vertex),
+                    stages.iter().any(|(name, stage)| *name == "vs_main"
+                        && *stage == naga::ShaderStage::Vertex),
                     "missing vertex entry point: {stages:?}"
                 );
                 assert!(
-                    stages
-                        .iter()
-                        .any(|(name, stage)| *name == "fs_main"
-                            && *stage == naga::ShaderStage::Fragment),
+                    stages.iter().any(|(name, stage)| *name == "fs_main"
+                        && *stage == naga::ShaderStage::Fragment),
                     "missing fragment entry point: {stages:?}"
                 );
             }
@@ -650,11 +666,7 @@ mod hdr_overlay_gpu_tests {
         let queue = &context.devices[device_id].queue;
         let hdr = device.create_texture(&TextureDescriptor {
             label: Some("hdr overlay test source"),
-            size: Extent3d {
-                width: 64,
-                height: 64,
-                depth_or_array_layers: 1,
-            },
+            size: Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: TextureDimension::D2,
@@ -664,18 +676,12 @@ mod hdr_overlay_gpu_tests {
         });
         let target = device.create_texture(&TextureDescriptor {
             label: Some("hdr overlay test target"),
-            size: Extent3d {
-                width: 64,
-                height: 64,
-                depth_or_array_layers: 1,
-            },
+            size: Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: TextureDimension::D2,
             format: TextureFormat::Rgba8Unorm,
-            usage: TextureUsages::RENDER_ATTACHMENT
-                | TextureUsages::COPY_SRC
-                | TextureUsages::STORAGE_BINDING,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC | TextureUsages::STORAGE_BINDING,
             view_formats: &[],
         });
         let view = target.create_view(&TextureViewDescriptor::default());
@@ -685,15 +691,7 @@ mod hdr_overlay_gpu_tests {
             rect: [0.0, 0.0, 64.0, 64.0],
         });
         engine
-            .render_to_texture(
-                device,
-                queue,
-                &Scene::new(),
-                &view,
-                64,
-                64,
-                vello::peniko::Color::WHITE,
-            )
+            .render_to_texture(device, queue, &Scene::new(), &view, 64, 64, vello::peniko::Color::WHITE)
             .expect("direct HDR composite must not fail");
     }
 }

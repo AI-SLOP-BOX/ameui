@@ -791,10 +791,7 @@ mod tests {
         ));
 
         let wire = encode_deep_link_message("ame://oauth/cb?code=1");
-        assert_eq!(
-            decode_deep_link_message(&wire),
-            Some("ame://oauth/cb?code=1")
-        );
+        assert_eq!(decode_deep_link_message(&wire), Some("ame://oauth/cb?code=1"));
         assert_eq!(decode_deep_link_message("ordinary host message"), None);
     }
 }

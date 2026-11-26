@@ -55,21 +55,20 @@ impl FileKind {
             return Self::Other;
         };
         match ext.to_ascii_lowercase().as_str() {
-            "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "ico" | "tif" | "tiff"
-            | "heic" | "avif" | "psd" => Self::Image,
-            "mp4" | "mov" | "mkv" | "avi" | "webm" | "m4v" | "wmv" | "flv" | "mpeg" | "mpg" => {
-                Self::Video
-            }
+            "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "ico" | "tif"
+            | "tiff" | "heic" | "avif" | "psd" => Self::Image,
+            "mp4" | "mov" | "mkv" | "avi" | "webm" | "m4v" | "wmv" | "flv" | "mpeg"
+            | "mpg" => Self::Video,
             "mp3" | "wav" | "flac" | "aac" | "ogg" | "m4a" | "wma" | "aiff" => Self::Audio,
-            "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp"
-            | "rtf" | "txt" | "md" | "pages" | "numbers" | "key" => Self::Document,
-            "zip" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "7z" | "rar" | "zst" | "iso" | "dmg" => {
-                Self::Archive
-            }
-            "rs" | "py" | "js" | "ts" | "tsx" | "jsx" | "c" | "h" | "cpp" | "hpp" | "cc" | "go"
-            | "java" | "kt" | "swift" | "rb" | "php" | "sh" | "bash" | "zsh" | "fish" | "html"
-            | "htm" | "css" | "scss" | "json" | "toml" | "yaml" | "yml" | "xml" | "sql" | "lua"
-            | "ame" | "vue" | "svelte" | "dart" | "scala" | "pl" => Self::Code,
+            "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods"
+            | "odp" | "rtf" | "txt" | "md" | "pages" | "numbers" | "key" => Self::Document,
+            "zip" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "7z" | "rar" | "zst" | "iso"
+            | "dmg" => Self::Archive,
+            "rs" | "py" | "js" | "ts" | "tsx" | "jsx" | "c" | "h" | "cpp" | "hpp"
+            | "cc" | "go" | "java" | "kt" | "swift" | "rb" | "php" | "sh" | "bash"
+            | "zsh" | "fish" | "html" | "htm" | "css" | "scss" | "json" | "toml"
+            | "yaml" | "yml" | "xml" | "sql" | "lua" | "ame" | "vue" | "svelte"
+            | "dart" | "scala" | "pl" => Self::Code,
             "exe" | "msi" | "app" | "bin" | "apk" | "deb" | "rpm" | "pkg" => Self::Executable,
             _ => Self::Other,
         }
@@ -78,15 +77,15 @@ impl FileKind {
     /// Single-character icon fallback for iconless lists and quick look.
     pub fn glyph(self) -> char {
         match self {
-            Self::Directory => '\u{1F4C1}', // 📁
-            Self::Image => '\u{1F5BC}',     // 🖼
-            Self::Video => '\u{1F3AC}',     // 🎬
-            Self::Audio => '\u{1F3B5}',     // 🎵
-            Self::Document => '\u{1F4C4}',  // 📄
-            Self::Archive => '\u{1F4E6}',   // 📦
-            Self::Code => '\u{1F4BB}',      // 💻
-            Self::Executable => '\u{2699}', // ⚙
-            Self::Other => '\u{1F4CE}',     // 📎
+            Self::Directory => '\u{1F4C1}',  // 📁
+            Self::Image => '\u{1F5BC}',      // 🖼
+            Self::Video => '\u{1F3AC}',      // 🎬
+            Self::Audio => '\u{1F3B5}',      // 🎵
+            Self::Document => '\u{1F4C4}',   // 📄
+            Self::Archive => '\u{1F4E6}',    // 📦
+            Self::Code => '\u{1F4BB}',       // 💻
+            Self::Executable => '\u{2699}',  // ⚙
+            Self::Other => '\u{1F4CE}',      // 📎
         }
     }
 
@@ -281,10 +280,7 @@ pub fn filter_and_sort<'a>(
     query: &FilerQuery,
     mode: SortMode,
 ) -> Vec<&'a FileEntry> {
-    let mut matched: Vec<&FileEntry> = entries
-        .iter()
-        .filter(|entry| query.matches(entry))
-        .collect();
+    let mut matched: Vec<&FileEntry> = entries.iter().filter(|entry| query.matches(entry)).collect();
     matched.sort_by(|a, b| compare_entries(a, b, mode));
     matched
 }

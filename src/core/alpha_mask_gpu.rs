@@ -140,11 +140,7 @@ impl AlphaMaskGpu {
             mipmap_filter: MipmapFilterMode::Nearest,
             ..Default::default()
         });
-        Self {
-            pipeline,
-            sampler,
-            bind_layout,
-        }
+        Self { pipeline, sampler, bind_layout }
     }
 
     /// Render `source` into `target` with the edge fade applied on the GPU.
@@ -177,22 +173,9 @@ impl AlphaMaskGpu {
             label: Some("ame alpha mask layer"),
             layout: &self.bind_layout,
             entries: &[
-                BindGroupEntry {
-                    binding: 0,
-                    resource: BindingResource::Buffer(BufferBinding {
-                        buffer: &params,
-                        offset: 0,
-                        size: None,
-                    }),
-                },
-                BindGroupEntry {
-                    binding: 1,
-                    resource: BindingResource::Sampler(&self.sampler),
-                },
-                BindGroupEntry {
-                    binding: 2,
-                    resource: BindingResource::TextureView(source),
-                },
+                BindGroupEntry { binding: 0, resource: BindingResource::Buffer(BufferBinding { buffer: &params, offset: 0, size: None }) },
+                BindGroupEntry { binding: 1, resource: BindingResource::Sampler(&self.sampler) },
+                BindGroupEntry { binding: 2, resource: BindingResource::TextureView(source) },
             ],
         });
         let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor {
@@ -205,10 +188,7 @@ impl AlphaMaskGpu {
                     view: target,
                     resolve_target: None,
                     depth_slice: None,
-                    ops: Operations {
-                        load: LoadOp::Clear(Color::TRANSPARENT),
-                        store: StoreOp::Store,
-                    },
+                    ops: Operations { load: LoadOp::Clear(Color::TRANSPARENT), store: StoreOp::Store },
                 })],
                 depth_stencil_attachment: None,
                 timestamp_writes: None,
@@ -231,25 +211,13 @@ mod tests {
     fn alpha_mask_wgsl_parses_with_naga() {
         match naga::front::wgsl::parse_str(ALPHA_MASK_WGSL) {
             Ok(module) => {
-                let stages: Vec<_> = module
-                    .entry_points
-                    .iter()
+                let stages: Vec<_> = module.entry_points.iter()
                     .map(|entry| (entry.name.as_str(), entry.stage))
                     .collect();
-                assert!(
-                    stages
-                        .iter()
-                        .any(|(name, stage)| *name == "vs_main"
-                            && *stage == naga::ShaderStage::Vertex)
-                );
-                assert!(stages.iter().any(
-                    |(name, stage)| *name == "fs_main" && *stage == naga::ShaderStage::Fragment
-                ));
+                assert!(stages.iter().any(|(name, stage)| *name == "vs_main" && *stage == naga::ShaderStage::Vertex));
+                assert!(stages.iter().any(|(name, stage)| *name == "fs_main" && *stage == naga::ShaderStage::Fragment));
             }
-            Err(error) => panic!(
-                "alpha mask WGSL must parse:\n{}",
-                error.emit_to_string(ALPHA_MASK_WGSL)
-            ),
+            Err(error) => panic!("alpha mask WGSL must parse:\n{}", error.emit_to_string(ALPHA_MASK_WGSL)),
         }
     }
 }

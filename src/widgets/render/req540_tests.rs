@@ -59,11 +59,7 @@ fn req540_japanese_headlines_keep_every_glyph_on_one_line() {
     // Each case has ample width for its full glyph run at 13px: the paint
     // path must not wrap or ellipsize it. The threshold of 4 em rejects the
     // broken three-glyph first line while tolerating font side bearings.
-    for (text, width) in [
-        ("エフェクト", 71.0),
-        ("タイムライン", 85.0),
-        ("プロパティ", 71.0),
-    ] {
+    for (text, width) in [("エフェクト", 71.0), ("タイムライン", 85.0), ("プロパティ", 71.0)] {
         let (image_width, lo, ink) = headline_ink_width(text, width, 13.0, 19.0);
         assert!(
             ink >= 4 * 13,

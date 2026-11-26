@@ -1,6 +1,8 @@
 //! Pins proving the live docking tree drives the pure `workspace` model.
 
-use crate::workspace::{LayoutPolicy, PanelPlacement, Rect, Viewport, Workspace, clamp_rect};
+use crate::workspace::{
+    clamp_rect, LayoutPolicy, PanelPlacement, Rect, Viewport, Workspace,
+};
 
 use super::*;
 
@@ -22,19 +24,9 @@ fn live_dock_panel_rects_come_from_split_ratios_and_are_clamped() {
 
     // A non-zero-origin monitor keeps every rect in that monitor's coordinates.
     let monitor = Viewport::new(-1920.0, 0.0, 1920.0, 1080.0);
-    assert!(
-        live.panel_rect("scene", monitor)
-            .unwrap()
-            .is_within(monitor)
-    );
-    assert_eq!(
-        live.panel_dock_side("scene"),
-        Some(crate::workspace::DockSide::Left)
-    );
-    assert_eq!(
-        live.panel_dock_side("inspector"),
-        Some(crate::workspace::DockSide::Right)
-    );
+    assert!(live.panel_rect("scene", monitor).unwrap().is_within(monitor));
+    assert_eq!(live.panel_dock_side("scene"), Some(crate::workspace::DockSide::Left));
+    assert_eq!(live.panel_dock_side("inspector"), Some(crate::workspace::DockSide::Right));
 }
 
 #[test]
@@ -91,10 +83,7 @@ fn workspace_snapshot_is_observable_from_live_docking_state() {
     let updated = workspace.workspace_snapshot("editor", viewport);
     assert_eq!(updated.panels.len(), 2);
     assert!(!updated.panels.contains_key("assets"));
-    assert_eq!(
-        workspace.panel_rect("inspector", viewport),
-        updated.panels.get("inspector").map(|p| p.placement.rect())
-    );
+    assert_eq!(workspace.panel_rect("inspector", viewport), updated.panels.get("inspector").map(|p| p.placement.rect()));
 
     // The shared, multi-window view exposes the same live snapshot.
     let group = DockWorkspaceGroup::new(&context, [("main", layout())]).unwrap();
@@ -118,8 +107,11 @@ fn layout_policy_tabifies_auxiliary_panels_in_a_live_dock_snapshot() {
         ..LayoutPolicy::default()
     };
 
-    let narrow =
-        workspace.workspace_snapshot_with_policy("editor", Viewport::size(800.0, 600.0), &policy);
+    let narrow = workspace.workspace_snapshot_with_policy(
+        "editor",
+        Viewport::size(800.0, 600.0),
+        &policy,
+    );
     assert!(matches!(
         narrow.panels.get("assets").unwrap().placement,
         PanelPlacement::Tab { ref group, .. } if group == "auxiliary"
@@ -134,8 +126,11 @@ fn layout_policy_tabifies_auxiliary_panels_in_a_live_dock_snapshot() {
         PanelPlacement::Split { .. }
     ));
 
-    let wide =
-        workspace.workspace_snapshot_with_policy("editor", Viewport::size(1920.0, 1080.0), &policy);
+    let wide = workspace.workspace_snapshot_with_policy(
+        "editor",
+        Viewport::size(1920.0, 1080.0),
+        &policy,
+    );
     assert!(matches!(
         wide.panels.get("assets").unwrap().placement,
         PanelPlacement::Split { .. }
@@ -146,13 +141,6 @@ fn layout_policy_tabifies_auxiliary_panels_in_a_live_dock_snapshot() {
     let restored = Workspace::restore(&narrow, Viewport::size(640.0, 480.0));
     assert_eq!(restored.panel_names().count(), 3);
     for name in restored.panel_names() {
-        assert!(
-            restored
-                .panel(name)
-                .unwrap()
-                .placement
-                .rect()
-                .is_within(Viewport::size(640.0, 480.0))
-        );
+        assert!(restored.panel(name).unwrap().placement.rect().is_within(Viewport::size(640.0, 480.0)));
     }
 }

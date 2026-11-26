@@ -457,7 +457,11 @@ impl Resolution {
 ///
 /// The returned snapshot equals the input, so pending deep links, menu
 /// selections and host handles all survive an unsupported-OS path unchanged.
-pub fn resolve_with_state(os: OsKind, capability: Capability, state: &SessionState) -> Resolution {
+pub fn resolve_with_state(
+    os: OsKind,
+    capability: Capability,
+    state: &SessionState,
+) -> Resolution {
     let supported = support(os, capability);
     Resolution {
         os,
@@ -548,11 +552,7 @@ mod tests {
         drop(resolution);
         assert_eq!(state.token_strong_count(), 2);
         drop(state);
-        assert_eq!(
-            Arc::strong_count(&handle),
-            1,
-            "fallback dropped a host handle"
-        );
+        assert_eq!(Arc::strong_count(&handle), 1, "fallback dropped a host handle");
     }
 
     #[test]
@@ -561,11 +561,7 @@ mod tests {
         for os in OsKind::ALL {
             for capability in Capability::ALL {
                 let resolution = resolve_with_state(os, capability, &state);
-                assert_eq!(
-                    resolution.supported,
-                    support(os, capability),
-                    "{os}/{capability}"
-                );
+                assert_eq!(resolution.supported, support(os, capability), "{os}/{capability}");
                 assert_eq!(
                     resolution.fallback.is_some(),
                     !resolution.supported,
@@ -631,16 +627,10 @@ mod tests {
             Capability::NativeMenu,
             Capability::DeepLinks,
         ]);
-        assert_eq!(
-            set.to_vec(),
-            vec![Capability::NativeMenu, Capability::DeepLinks]
-        );
+        assert_eq!(set.to_vec(), vec![Capability::NativeMenu, Capability::DeepLinks]);
         assert!(set.contains_cap(Capability::NativeMenu));
         assert!(!set.contains_cap(Capability::DynamicTray));
-        assert_eq!(
-            set.without(Capability::NativeMenu.flag()).to_vec(),
-            vec![Capability::DeepLinks]
-        );
+        assert_eq!(set.without(Capability::NativeMenu.flag()).to_vec(), vec![Capability::DeepLinks]);
 
         for capability in Capability::ALL {
             assert_eq!(capability.flag().bits().count_ones(), 1);

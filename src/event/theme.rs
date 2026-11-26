@@ -15,7 +15,7 @@ pub fn theme_changed_to_dark(theme: winit::window::Theme) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{AmeEvent, translate};
+    use super::super::{translate, AmeEvent};
     use super::theme_changed_to_dark;
     use winit::event::WindowEvent;
 
@@ -24,7 +24,10 @@ mod tests {
         assert!(theme_changed_to_dark(winit::window::Theme::Dark));
         assert!(!theme_changed_to_dark(winit::window::Theme::Light));
         assert_eq!(
-            translate(&WindowEvent::ThemeChanged(winit::window::Theme::Dark), None),
+            translate(
+                &WindowEvent::ThemeChanged(winit::window::Theme::Dark),
+                None
+            ),
             Some(AmeEvent::SystemThemeChanged { dark: true })
         );
         assert_eq!(

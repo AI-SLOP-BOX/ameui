@@ -151,7 +151,11 @@ fn readback(
 
 fn frame(spec: &ShapeEffects) -> vello::Scene {
     let mut scene = vello::Scene::new();
-    paint_shape_effects(&mut scene, Rect::new(RECT.0, RECT.1, RECT.2, RECT.3), spec);
+    paint_shape_effects(
+        &mut scene,
+        Rect::new(RECT.0, RECT.1, RECT.2, RECT.3),
+        spec,
+    );
     scene
 }
 

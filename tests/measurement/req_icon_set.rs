@@ -4,108 +4,32 @@
 //! supply, while preserving the 24x24 stroke-based rendering convention.
 //! All assertions go through the public `ame_ui::icons` API only.
 
-use ame_ui::icons::{names, svg, svg_tinted, svg_with_color};
+use ame_ui::icons::{names, svg, svg_with_color, svg_tinted};
 
 /// Fixture: every name the daily-use GUI categories require.
 const REQUIRED: &[&str] = &[
     // navigation
-    "menu",
-    "home",
-    "search",
-    "settings",
-    "back",
-    "forward",
-    "refresh",
-    "more_horizontal",
-    "more_vertical",
-    "external_link",
-    "log_out",
-    "log_in",
+    "menu", "home", "search", "settings", "back", "forward", "refresh",
+    "more_horizontal", "more_vertical", "external_link", "log_out", "log_in",
     // files/folders
-    "folder",
-    "folder_open",
-    "file",
-    "file_text",
-    "file_image",
-    "file_code",
-    "file_archive",
-    "copy",
-    "paste",
-    "cut",
-    "save",
-    "upload",
-    "download_cloud",
-    "trash",
-    "archive",
-    "create_new_folder",
+    "folder", "folder_open", "file", "file_text", "file_image", "file_code",
+    "file_archive", "copy", "paste", "cut", "save", "upload", "download_cloud",
+    "trash", "archive", "create_new_folder",
     // editing
-    "edit",
-    "pencil",
-    "eraser",
-    "check",
-    "check_circle",
-    "x_circle",
-    "plus_circle",
-    "minus_circle",
-    "filter",
-    "sort",
-    "list",
-    "grid",
-    "table",
-    "align_left",
-    "align_center",
-    "align_right",
+    "edit", "pencil", "eraser", "check", "check_circle", "x_circle",
+    "plus_circle", "minus_circle", "filter", "sort", "list", "grid", "table",
+    "align_left", "align_center", "align_right",
     // media
-    "play",
-    "pause",
-    "stop",
-    "skip_forward",
-    "skip_back",
-    "volume",
-    "volume_mute",
-    "image",
-    "video",
-    "music",
-    "camera",
+    "play", "pause", "stop", "skip_forward", "skip_back", "volume",
+    "volume_mute", "image", "video", "music", "camera",
     // status/feedback
-    "info",
-    "warning",
-    "error",
-    "help",
-    "bell",
-    "bell_off",
-    "lock",
-    "unlock",
-    "eye",
-    "eye_off",
-    "star",
-    "heart",
-    "bookmark_add",
-    "flag_fill",
-    "clock",
-    "calendar",
-    "mail",
-    "send",
-    "link",
-    "unlink",
+    "info", "warning", "error", "help", "bell", "bell_off", "lock", "unlock",
+    "eye", "eye_off", "star", "heart", "bookmark_add", "flag_fill", "clock",
+    "calendar", "mail", "send", "link", "unlink",
     // system
-    "monitor",
-    "laptop",
-    "phone",
-    "server",
-    "database",
-    "cloud",
-    "wifi",
-    "bluetooth",
-    "power",
-    "terminal",
-    "code",
-    "bug",
-    "wrench",
-    "sliders",
-    "layers",
-    "maximize",
-    "minimize2",
+    "monitor", "laptop", "phone", "server", "database", "cloud", "wifi",
+    "bluetooth", "power", "terminal", "code", "bug", "wrench", "sliders",
+    "layers", "maximize", "minimize2",
 ];
 
 /// Fixture size used by the per-name rendering pin. Inside the clamp range.
@@ -127,10 +51,7 @@ fn assert_valid_svg(markup: &str, size: u32) {
         markup.contains("<path") || markup.contains("<circle") || markup.contains("<rect"),
         "glyph has no drawing primitive: {markup}"
     );
-    assert!(
-        !markup.contains("NaN") && !markup.contains("inf"),
-        "non-finite markup"
-    );
+    assert!(!markup.contains("NaN") && !markup.contains("inf"), "non-finite markup");
     // Single quotes must be balanced around attribute values.
     assert_eq!(
         markup.bytes().filter(|b| *b == b'\'').count() % 2,
@@ -174,8 +95,8 @@ fn names_are_plentiful_unique_and_sorted() {
 #[test]
 fn every_name_renders_valid_svg_with_requested_size() {
     for name in all_names() {
-        let markup =
-            svg(name, PROBE_SIZE).unwrap_or_else(|| panic!("svg({name}) should return Some"));
+        let markup = svg(name, PROBE_SIZE)
+            .unwrap_or_else(|| panic!("svg({name}) should return Some"));
         assert_valid_svg(&markup, PROBE_SIZE);
         assert!(
             markup.contains("viewBox='0 0 24 24'"),
@@ -193,10 +114,7 @@ fn colored_and_tinted_variants_embed_color_and_stay_utf8() {
         let colored = svg_with_color(name, PROBE_SIZE, color)
             .unwrap_or_else(|e| panic!("svg_with_color({name}) failed: {e}"));
         let colored = String::from_utf8(colored.into_bytes()).expect("valid UTF-8");
-        assert!(
-            colored.contains(&format!("stroke='{color}'")),
-            "{name} stroke"
-        );
+        assert!(colored.contains(&format!("stroke='{color}'")), "{name} stroke");
         assert_valid_svg(&colored, PROBE_SIZE);
 
         let tinted = svg_tinted(name, PROBE_SIZE, [0x12, 0xAB, 0x9F, 0x80])
@@ -276,16 +194,7 @@ fn markup_has_no_emoji_gradient_or_external_refs() {
     for name in all_names() {
         let markup = svg(name, PROBE_SIZE).expect("renders");
         assert!(markup.is_ascii(), "{name} markup must be plain ASCII");
-        for forbidden in [
-            "<image",
-            "href=",
-            "xlink",
-            "linearGradient",
-            "radialGradient",
-            "<style",
-            "<script",
-            "url(",
-        ] {
+        for forbidden in ["<image", "href=", "xlink", "linearGradient", "radialGradient", "<style", "<script", "url("] {
             assert!(!markup.contains(forbidden), "{name} contains {forbidden}");
         }
     }
@@ -303,9 +212,7 @@ fn standard_icons_never_contain_orange() {
         let plain = svg(name, PROBE_SIZE).expect("renders");
         for orange in ["#ff8a36", "#E98245", "#f68e20", "#eb9339", "#d95f1b"] {
             assert!(
-                !plain
-                    .to_ascii_lowercase()
-                    .contains(&orange.to_ascii_lowercase()),
+                !plain.to_ascii_lowercase().contains(&orange.to_ascii_lowercase()),
                 "{name} still carries the rejected orange {orange}"
             );
         }

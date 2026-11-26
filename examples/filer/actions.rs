@@ -77,8 +77,7 @@ pub fn valid_leaf_name(name: &str) -> bool {
 
 /// Lexical guard: reject any explicit `..` component before canonicalization.
 fn no_parent_components(path: &Path) -> bool {
-    path.components()
-        .all(|part| !matches!(part, Component::ParentDir))
+    path.components().all(|part| !matches!(part, Component::ParentDir))
 }
 
 /// True only when `target` canonicalizes to `root` or a descendant of `root`.
@@ -117,20 +116,9 @@ fn leaf(path: &Path) -> Result<&str, String> {
 
 fn split_name(name: &str) -> (String, String) {
     let path = Path::new(name);
-    let stem = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or(name)
-        .to_owned();
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(name).to_owned();
     let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
-    (
-        stem,
-        if ext.is_empty() {
-            String::new()
-        } else {
-            format!(".{ext}")
-        },
-    )
+    (stem, if ext.is_empty() { String::new() } else { format!(".{ext}") })
 }
 
 /// First non-existing candidate in `dir` for `name`, with a deterministic
@@ -172,17 +160,14 @@ pub fn collision_dest(dir: &Path, name: &str, style: CollisionStyle) -> PathBuf 
 
 fn copy_tree(src: &Path, dest: &Path, root: &Path) -> Result<(), String> {
     std::fs::create_dir(dest).map_err(|error| format!("create {}: {error}", dest.display()))?;
-    let handle =
-        std::fs::read_dir(src).map_err(|error| format!("read {}: {error}", src.display()))?;
+    let handle = std::fs::read_dir(src).map_err(|error| format!("read {}: {error}", src.display()))?;
     for item in handle.flatten() {
         let child = item.path();
         // A symlink pointing outside the tree must never be followed.
         if !path_under(root, &child) {
             continue;
         }
-        let Ok(name) = item.file_name().into_string() else {
-            continue;
-        };
+        let Ok(name) = item.file_name().into_string() else { continue };
         let target = dest.join(name);
         let kind = match item.file_type() {
             Ok(kind) => kind,
@@ -348,8 +333,7 @@ fn mark(ctl: &FilerControllers, cut: bool) {
     }
     let count = paths.len();
     ctl.clipboard.set(Some(Clipboard { paths, cut }));
-    ctl.pending_op
-        .set(if cut { PendingOp::Cut } else { PendingOp::Copy });
+    ctl.pending_op.set(if cut { PendingOp::Cut } else { PendingOp::Copy });
     let verb = if cut { "Cut" } else { "Copied" };
     report(ctl, format!("{verb} {count} path(s); Ctrl+V to paste"));
 }
@@ -376,10 +360,7 @@ fn paste(ctl: &FilerControllers) {
         ctl.clipboard.set(None);
         ctl.pending_op.set(PendingOp::None);
     }
-    report(
-        ctl,
-        format!("Pasted {} path(s): {}", messages.len(), messages.join("; ")),
-    );
+    report(ctl, format!("Pasted {} path(s): {}", messages.len(), messages.join("; ")));
 }
 
 fn begin_modal(ctl: &FilerControllers, op: PendingOp, hint: &str) {
@@ -406,8 +387,10 @@ fn commit(ctl: &FilerControllers) {
             Some(_) => Err("rename needs a non-empty name".into()),
             None => Err("nothing selected to rename".into()),
         },
-        PendingOp::NewFolder if !entered.is_empty() => make_folder(&root, &root, &entered)
-            .map(|dest| format!("New folder: {}", dest.display())),
+        PendingOp::NewFolder if !entered.is_empty() => {
+            make_folder(&root, &root, &entered)
+                .map(|dest| format!("New folder: {}", dest.display()))
+        }
         PendingOp::NewFolder => Err("folder needs a non-empty name".into()),
         _ => return,
     };
@@ -471,20 +454,12 @@ fn intercept_key(ctl: &FilerControllers, key: &str, modifiers: KeyModifiers) -> 
         return true;
     }
     if primary && modifiers.shift && key.eq_ignore_ascii_case("n") {
-        begin_modal(
-            ctl,
-            PendingOp::NewFolder,
-            "New folder: type a name, Enter to commit, Esc cancels",
-        );
+        begin_modal(ctl, PendingOp::NewFolder, "New folder: type a name, Enter to commit, Esc cancels");
         return true;
     }
     match key {
         "Named(F2)" => {
-            begin_modal(
-                ctl,
-                PendingOp::Rename,
-                "Rename: type a new name, Enter to commit, Esc cancels",
-            );
+            begin_modal(ctl, PendingOp::Rename, "Rename: type a new name, Enter to commit, Esc cancels");
             true
         }
         "Named(Delete)" => {
@@ -507,14 +482,7 @@ fn trash_selected(ctl: &FilerControllers) {
     if messages.is_empty() {
         report(ctl, "nothing selected to delete".to_owned());
     } else {
-        report(
-            ctl,
-            format!(
-                "Trashed {} path(s): {}",
-                messages.len(),
-                messages.join("; ")
-            ),
-        );
+        report(ctl, format!("Trashed {} path(s): {}", messages.len(), messages.join("; ")));
     }
 }
 
@@ -525,12 +493,9 @@ fn trash_selected(ctl: &FilerControllers) {
 /// so the DEL character is handled here too.
 pub fn intercept(ctl: &FilerControllers, event: &AmeEvent) -> bool {
     match event {
-        AmeEvent::Key {
-            key,
-            pressed: true,
-            modifiers,
-            ..
-        } => intercept_key(ctl, key.as_str(), *modifiers),
+        AmeEvent::Key { key, pressed: true, modifiers, .. } => {
+            intercept_key(ctl, key.as_str(), *modifiers)
+        }
         AmeEvent::TextInput(text) | AmeEvent::ImeCommit(text) => {
             if is_text_modal(&ctl.pending_op.get()) {
                 for ch in text.chars() {
@@ -559,12 +524,12 @@ pub fn intercept(ctl: &FilerControllers, event: &AmeEvent) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::FilerControllers;
     use ame_ui::{
         app::StateContext,
         asset::AssetStore,
         filer_model::{FilerHistory, FilerSelection, SortMode},
     };
+    use crate::FilerControllers;
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -680,12 +645,7 @@ mod tests {
         let dest = trash_path(scratch.path(), &target).unwrap();
         assert!(!target.exists());
         assert!(dest.starts_with(scratch.path().join(".ame-trash")));
-        assert!(
-            dest.file_name()
-                .unwrap()
-                .to_string_lossy()
-                .ends_with("_draft.txt")
-        );
+        assert!(dest.file_name().unwrap().to_string_lossy().ends_with("_draft.txt"));
         assert_eq!(read(&dest), "recover me");
         // The trash directory itself cannot be trashed.
         assert!(trash_path(scratch.path(), scratch.path()).is_err());
@@ -698,10 +658,7 @@ mod tests {
         let inside = scratch.path().join("inside.txt");
         std::fs::write(&inside, b"x").unwrap();
         assert!(!path_under(scratch.path(), &outside.join("..")));
-        assert!(!path_under(
-            scratch.path(),
-            &scratch.path().join("..").join("outside.txt")
-        ));
+        assert!(!path_under(scratch.path(), &scratch.path().join("..").join("outside.txt")));
         // A source outside the root is refused by every operation.
         assert!(copy_path(scratch.path(), &outside.join("nope.txt"), scratch.path()).is_err());
         assert!(move_path(scratch.path(), &scratch.path().join(".."), scratch.path()).is_err());
@@ -743,10 +700,7 @@ mod tests {
         assert_eq!(dest, scratch.path().join("src (copy)"));
         assert_eq!(read(&dest.join("top.txt")), "top");
         assert_eq!(read(&dest.join("nested").join("deep.txt")), "deep");
-        assert!(
-            src.join("top.txt").exists(),
-            "copying a tree is non-destructive"
-        );
+        assert!(src.join("top.txt").exists(), "copying a tree is non-destructive");
     }
 
     #[test]
@@ -794,17 +748,9 @@ mod tests {
         assert!(ctl.clipboard.get().is_some());
         // A clipboard mark is NOT a text modal: host navigation and other
         // shortcuts must still reach filer.rs after Ctrl+C / Ctrl+X.
-        assert!(!intercept_key(
-            &ctl,
-            "Named(ArrowLeft)",
-            KeyModifiers::alt()
-        ));
+        assert!(!intercept_key(&ctl, "Named(ArrowLeft)", KeyModifiers::alt()));
         assert!(intercept_key(&ctl, "v", KeyModifiers::ctrl()));
-        assert_eq!(
-            ctl.pending_op.get(),
-            PendingOp::Copy,
-            "copy stays available"
-        );
+        assert_eq!(ctl.pending_op.get(), PendingOp::Copy, "copy stays available");
 
         // Rename IS a text modal: F2 is ours to handle and it captures keys
         // until Enter / Escape. ArrowLeft must be swallowed only now.

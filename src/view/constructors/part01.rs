@@ -325,23 +325,13 @@ impl View {
     /// the theme-resolved translucent fill, a specular border and a top
     /// highlight. `FrostedSpec` was previously pure-only; this mounts it on
     /// the same primitives the renderer already knows how to draw.
-    pub fn frosted(
-        spec: crate::frosted_panel::FrostedSpec,
-        theme: crate::frosted_panel::FrostedTheme,
-        child: View,
-    ) -> Self {
+    pub fn frosted(spec: crate::frosted_panel::FrostedSpec, theme: crate::frosted_panel::FrostedTheme, child: View) -> Self {
         use crate::frosted_panel::FrostedTheme;
         use crate::view::{InnerShadowSpec, ShadowEffects, SoftShadowSpec};
         let resolved = spec.resolve(theme);
         let css = |c: crate::frosted_panel::Rgba| -> String {
             let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-            format!(
-                "#{:02x}{:02x}{:02x}{:02x}",
-                byte(c.r),
-                byte(c.g),
-                byte(c.b),
-                byte(c.a)
-            )
+            format!("#{:02x}{:02x}{:02x}{:02x}", byte(c.r), byte(c.g), byte(c.b), byte(c.a))
         };
         let has_border = resolved.border.width > 0.0;
         let mut children = Vec::new();

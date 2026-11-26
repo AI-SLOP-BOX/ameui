@@ -299,13 +299,7 @@ impl WidgetRenderer {
                 // REQ: leading icon occupies the same rounded field as the
                 // text; reserve its slot for paint, caret and hit mapping.
                 let icon_reserve = super::leading_icon::paint_leading_icon(
-                    self,
-                    scene,
-                    node,
-                    x,
-                    y,
-                    bounds.size.height,
-                    theme,
+                    self, scene, node, x, y, bounds.size.height, theme,
                 );
                 let text_x = x + 12.0 + icon_reserve;
                 let content_width = (bounds.size.width - 24.0 - icon_reserve).max(1.0);
@@ -708,7 +702,8 @@ impl WidgetRenderer {
                     // `single_line_top` already includes `y` (see above).
                     let caret_y = if multiline {
                         y + 12.0
-                            + caret_layout.map_or(caret_line as f32 * editor_line_height, |p| p.1)
+                            + caret_layout
+                                .map_or(caret_line as f32 * editor_line_height, |p| p.1)
                             - vertical_scroll
                     } else {
                         single_line_top

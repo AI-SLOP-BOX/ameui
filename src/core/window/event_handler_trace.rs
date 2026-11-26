@@ -18,7 +18,9 @@ pub(crate) fn trace_key_event(event: &AmeEvent) {
             pressed,
             repeat,
             modifiers,
-        } => format!("Key key={key:?} pressed={pressed} repeat={repeat} modifiers={modifiers:?}"),
+        } => format!(
+            "Key key={key:?} pressed={pressed} repeat={repeat} modifiers={modifiers:?}"
+        ),
         AmeEvent::TextInput(text) => format!("TextInput text={text:?}"),
         AmeEvent::ImeCommit(text) => format!("ImeCommit text={text:?}"),
         _ => return,
@@ -28,3 +30,4 @@ pub(crate) fn trace_key_event(event: &AmeEvent) {
     let _ = writeln!(stderr, "AME_DEBUG_KEYS: {line}");
     let _ = stderr.flush();
 }
+

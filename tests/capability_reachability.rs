@@ -27,9 +27,7 @@ fn external_refs(module: &str, own_file: &str) -> usize {
     for dir in [root.join("src"), root.join("examples")] {
         let mut stack = vec![dir];
         while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
+            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.is_dir() {

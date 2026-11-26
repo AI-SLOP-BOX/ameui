@@ -9,9 +9,7 @@
 
 use super::*;
 use crate::{
-    dsl_runtime_parity::{
-        TransformHandle, TransformHandleKind, TransformSpec, finite_or, normalize_angle,
-    },
+    dsl_runtime_parity::{TransformHandle, TransformHandleKind, TransformSpec, finite_or, normalize_angle},
     view::{NodePath, ViewId, ViewNode},
 };
 
@@ -97,18 +95,17 @@ fn drag_scale_factor(
     let dy = y - center.1;
     let start_len = start_axis.0.hypot(start_axis.1).max(1.0);
     let radial = dx.hypot(dy) / start_len;
-    let factor = if !preserve_aspect && start_axis.0.abs() >= 1.0 && start_axis.1.abs() >= 1.0 {
+    let factor = if !preserve_aspect
+        && start_axis.0.abs() >= 1.0
+        && start_axis.1.abs() >= 1.0
+    {
         ((dx / start_axis.0).abs() + (dy / start_axis.1).abs()) * 0.5
     } else {
         radial
     };
     let factor = if factor.is_finite() { factor } else { 1.0 };
     let factor = factor as f32;
-    if factor > 0.0 {
-        factor.clamp(0.01, 100.0)
-    } else {
-        1.0
-    }
+    if factor > 0.0 { factor.clamp(0.01, 100.0) } else { 1.0 }
 }
 
 /// Captured pointer gesture. Every move maps from the press sample against
@@ -134,7 +131,10 @@ impl TransformDragState {
         y: f64,
     ) -> Self {
         let [bx, by, width, height] = marker.bounds;
-        let center = (f64::from(bx + width * 0.5), f64::from(by + height * 0.5));
+        let center = (
+            f64::from(bx + width * 0.5),
+            f64::from(by + height * 0.5),
+        );
         Self {
             identity: identity.clone(),
             id: marker.id,
@@ -153,18 +153,16 @@ impl TransformDragState {
             let angle = pointer_angle(x, y, self.center) - self.start_angle;
             return self.start.rotated(normalize_angle(angle as f32));
         }
-        let dx = if (x - self.pointer.0).is_finite() {
-            x - self.pointer.0
-        } else {
-            0.0
-        };
-        let dy = if (y - self.pointer.1).is_finite() {
-            y - self.pointer.1
-        } else {
-            0.0
-        };
+        let dx = if (x - self.pointer.0).is_finite() { x - self.pointer.0 } else { 0.0 };
+        let dy = if (y - self.pointer.1).is_finite() { y - self.pointer.1 } else { 0.0 };
         let translated = self.start.translated(dx as f32, dy as f32, spec);
-        let factor = drag_scale_factor(self.start_axis, self.center, x, y, spec.preserve_aspect);
+        let factor = drag_scale_factor(
+            self.start_axis,
+            self.center,
+            x,
+            y,
+            spec.preserve_aspect,
+        );
         translated.scaled(factor)
     }
 }
@@ -217,16 +215,7 @@ impl WidgetRenderer {
         let Some(transform) = transform.filter(|t| *t != Affine::IDENTITY) else {
             for child in &node.children {
                 self.paint_node(
-                    scene,
-                    layout,
-                    child,
-                    states,
-                    theme,
-                    assets,
-                    state_context,
-                    x,
-                    y,
-                    canvas,
+                    scene, layout, child, states, theme, assets, state_context, x, y, canvas,
                 )?;
             }
             return Ok(());
@@ -312,13 +301,8 @@ mod tests {
             [10.0, 20.0, 100.0, 40.0],
         );
         // Press on the south-east corner, then travel outward by (11, 5).
-        let drag = TransformDragState::capture(
-            &marker,
-            &NodePath::default(),
-            TransformHandleKind::SouthEast,
-            110.0,
-            60.0,
-        );
+        let drag = TransformDragState::capture(&marker, &NodePath::default(),
+            TransformHandleKind::SouthEast, 110.0, 60.0);
         let next = drag.handle_at(121.0, 65.0, &marker.spec);
         assert_eq!(next.x, 24.0, "absolute x snaps to the 8px grid");
         assert_eq!(next.y, 24.0, "absolute y snaps to the 8px grid");
@@ -361,13 +345,8 @@ mod tests {
             TransformHandle::new(10.0, 20.0, 1.0, 0.0),
             [10.0, 20.0, 100.0, 40.0],
         );
-        let drag = TransformDragState::capture(
-            &marker,
-            &NodePath::default(),
-            TransformHandleKind::Rotate,
-            60.0,
-            8.0,
-        );
+        let drag = TransformDragState::capture(&marker, &NodePath::default(),
+            TransformHandleKind::Rotate, 60.0, 8.0);
         let next = drag.handle_at(102.0, 40.0, &marker.spec);
         assert!((next.rotation_deg - 90.0).abs() < 1e-3, "{next:?}");
         assert_eq!((next.x, next.y), (10.0, 20.0));

@@ -1,5 +1,5 @@
-use super::*;
 use crate::wasm_time::Instant;
+use super::*;
 
 impl<A: App> UiTestHarness<A> {
     /// Build and lay out an app at a logical viewport size without creating a

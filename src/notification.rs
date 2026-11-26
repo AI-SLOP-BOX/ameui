@@ -12,9 +12,9 @@
 //!   instead of double-rendering (debounce for duplicate button presses).
 //! - Counts of pending Info/Success/Warning/Error are exposed for badge UIs.
 
-use crate::wasm_time::Instant;
 use std::collections::VecDeque;
 use std::time::Duration;
+use crate::wasm_time::Instant;
 
 /// Severity classification carried by a toast.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]

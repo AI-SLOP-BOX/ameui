@@ -79,7 +79,11 @@ pub(crate) fn deliver_once<R, D, Q>(
 /// early-returns when a window already exists, so the device is created — and
 /// this hook delivered — once per runtime. Hosts that suspend/resume or
 /// recreate surfaces can use [`GpuReadyNotifier`] instead for strict idempotence.
-pub fn notify_gpu_ready<A: crate::app::App + ?Sized>(app: &mut A, device: &Device, queue: &Queue) {
+pub fn notify_gpu_ready<A: crate::app::App + ?Sized>(
+    app: &mut A,
+    device: &Device,
+    queue: &Queue,
+) {
     let handles = GpuHandles::new(Arc::new(device.clone()), Arc::new(queue.clone()));
     let mut delivered = false;
     deliver_once(app, &mut delivered, handles);

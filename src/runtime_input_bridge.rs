@@ -86,7 +86,7 @@ pub trait KeySequenceModel {
     /// Feeds one stroke at an explicit instant; `Some(action)` completes a
     /// still-live sequence.
     fn feed_stroke(&mut self, stroke: &Shortcut, scope: InputScope, now: Instant)
-    -> Option<String>;
+        -> Option<String>;
 }
 
 impl KeySequenceModel for KeySequenceMatcher<String> {
@@ -367,7 +367,9 @@ impl<'a, K: KeySequenceModel> InputBridge<'a, K> {
                 true
             }
             Err(error) => {
-                effect.rejected.push(format!("binding `{name}`: {error}"));
+                effect
+                    .rejected
+                    .push(format!("binding `{name}`: {error}"));
                 false
             }
         }
@@ -376,7 +378,9 @@ impl<'a, K: KeySequenceModel> InputBridge<'a, K> {
     fn fire_action(&mut self, action: &str, effect: &mut RuntimeEffect) {
         match self.runtime.invoke_action(action) {
             Ok(()) => effect.actions.push(action.to_owned()),
-            Err(error) => effect.rejected.push(format!("action `{action}`: {error}")),
+            Err(error) => effect
+                .rejected
+                .push(format!("action `{action}`: {error}")),
         }
     }
 }
@@ -449,10 +453,7 @@ app InputBridgeProbe {
         let samples = bridge.pointer_sequence(WindowId(7), [12.0, 24.0, 36.0]);
         assert_eq!(samples.bindings.len(), 3, "one write per changed sample");
         assert!(samples.actions.is_empty(), "no action before release");
-        assert_eq!(
-            bridge.runtime().state("drag_value"),
-            Some(&Value::Float(36.0))
-        );
+        assert_eq!(bridge.runtime().state("drag_value"), Some(&Value::Float(36.0)));
 
         let committed = bridge.commit_drag();
         assert_eq!(committed.actions, vec!["drag_committed".to_owned()]);
@@ -461,11 +462,7 @@ app InputBridgeProbe {
             bridge.runtime_mut().take_pending_action().as_deref(),
             Some("drag_committed")
         );
-        assert_eq!(
-            bridge.runtime_mut().take_pending_action(),
-            None,
-            "exactly once"
-        );
+        assert_eq!(bridge.runtime_mut().take_pending_action(), None, "exactly once");
 
         let again = bridge.commit_drag();
         assert!(again.actions.is_empty(), "second commit is inert");
@@ -494,7 +491,12 @@ app InputBridgeProbe {
             &mut fixture.keys,
         );
 
-        assert!(bridge.register_key_sequence(sc("Cmd+K"), sc("Cmd+S"), InputScope::Global, "save"));
+        assert!(bridge.register_key_sequence(
+            sc("Cmd+K"),
+            sc("Cmd+S"),
+            InputScope::Global,
+            "save"
+        ));
         assert!(!bridge.register_key_sequence(
             sc("Cmd+K"),
             sc("Cmd+S"),
@@ -503,12 +505,10 @@ app InputBridgeProbe {
         ));
 
         let t = Instant::now();
-        assert!(
-            bridge
-                .key_sequence(sc("Cmd+K"), InputScope::Global, t)
-                .actions
-                .is_empty()
-        );
+        assert!(bridge
+            .key_sequence(sc("Cmd+K"), InputScope::Global, t)
+            .actions
+            .is_empty());
         let complete = bridge.key_sequence(
             sc("Cmd+S"),
             InputScope::Global,
@@ -527,18 +527,12 @@ app InputBridgeProbe {
             InputScope::Global,
             t + Duration::from_millis(30),
         );
-        assert!(
-            repeat.actions.is_empty(),
-            "duplicate stroke does not refire"
-        );
+        assert!(repeat.actions.is_empty(), "duplicate stroke does not refire");
         assert_eq!(
             bridge.runtime().state("sequence_log"),
             Some(&Value::String("save".to_owned()))
         );
-        assert_eq!(
-            bridge.runtime_mut().take_pending_action().as_deref(),
-            Some("save")
-        );
+        assert_eq!(bridge.runtime_mut().take_pending_action().as_deref(), Some("save"));
         assert_eq!(bridge.runtime_mut().take_pending_action(), None);
     }
 
@@ -566,10 +560,7 @@ app InputBridgeProbe {
         // one full duration later (t=150) — no wall clock involved.
         let end = bridge.motion_tick(EventKind::Hover, 1.0, 150);
         assert_eq!(end.bindings[0].value, Value::Float(1.0));
-        assert_eq!(
-            bridge.runtime().state("motion_value"),
-            Some(&Value::Float(1.0))
-        );
+        assert_eq!(bridge.runtime().state("motion_value"), Some(&Value::Float(1.0)));
         assert!(mid.actions.is_empty() && end.actions.is_empty());
     }
 
@@ -585,23 +576,14 @@ app InputBridgeProbe {
             &mut fixture.keys,
         );
 
-        assert_eq!(
-            bridge.pointer_sequence(WindowId(1), [8.0]).bindings.len(),
-            1
-        );
+        assert_eq!(bridge.pointer_sequence(WindowId(1), [8.0]).bindings.len(), 1);
         let duplicate = bridge.pointer_sequence(WindowId(2), [99.0]);
         assert!(duplicate.bindings.is_empty());
         assert!(!duplicate.rejected.is_empty());
-        assert_eq!(
-            bridge.runtime().state("drag_value"),
-            Some(&Value::Float(8.0))
-        );
+        assert_eq!(bridge.runtime().state("drag_value"), Some(&Value::Float(8.0)));
         let cancelled = bridge.cancel_drag(CancelReason::Escape);
         assert!(cancelled.actions.is_empty());
-        assert_eq!(
-            bridge.runtime().state("drag_value"),
-            Some(&Value::Float(0.0))
-        );
+        assert_eq!(bridge.runtime().state("drag_value"), Some(&Value::Float(0.0)));
         assert_eq!(bridge.drag_undo_len(), 0);
         assert_eq!(bridge.runtime_mut().take_pending_action(), None);
 

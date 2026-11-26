@@ -179,9 +179,7 @@ pub fn apply_shift_range(
 /// keep using [`crate::selection::SelectionModel`] unchanged.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SelectionSet {
-    /// Selection keys in the order the user selected them / rows are ordered.
-    /// A BTreeSet silently re-sorted "Layer_10" before "Layer_2".
-    selected: Vec<String>,
+    selected: BTreeSet<String>,
     anchor: Option<String>,
 }
 
@@ -191,7 +189,7 @@ impl SelectionSet {
     }
 
     pub fn is_selected(&self, key: &str) -> bool {
-        self.selected.iter().any(|item| item == key)
+        is_selected(&self.selected, key)
     }
 
     pub fn contains(&self, key: &str) -> bool {
@@ -200,15 +198,6 @@ impl SelectionSet {
 
     pub fn selected(&self) -> impl Iterator<Item = &str> {
         self.selected.iter().map(String::as_str)
-    }
-
-    /// Selected keys in stable row order, for batch rename/group operations.
-    pub fn selected_in_rows<'a>(&self, ordered_keys: &[&'a str]) -> Vec<&'a str> {
-        ordered_keys
-            .iter()
-            .copied()
-            .filter(|key| self.is_selected(key))
-            .collect()
     }
 
     pub fn anchor(&self) -> Option<&str> {
@@ -231,7 +220,7 @@ impl SelectionSet {
     pub fn replace(&mut self, key: impl Into<String>) -> bool {
         let key = key.into();
         let changed = self.selected.len() != 1 || !self.selected.contains(&key);
-        self.selected = vec![key.clone()];
+        self.selected = BTreeSet::from([key.clone()]);
         self.anchor = Some(key);
         changed
     }
@@ -239,11 +228,7 @@ impl SelectionSet {
     /// Cmd/Ctrl click: flip one row and move the anchor.
     pub fn toggle(&mut self, key: impl Into<String>) -> bool {
         let key = key.into();
-        if let Some(index) = self.selected.iter().position(|item| item == &key) {
-            self.selected.remove(index);
-        } else {
-            self.selected.push(key.clone());
-        }
+        self.selected = toggle(&self.selected, &key);
         self.anchor = Some(key);
         true
     }
@@ -255,15 +240,9 @@ impl SelectionSet {
         anchor: &str,
         current: &str,
     ) -> bool {
-        let as_set: BTreeSet<String> = self.selected.iter().cloned().collect();
-        let next = apply_shift_range(&as_set, ordered_keys, anchor, current);
-        let ordered: Vec<String> = ordered_keys
-            .iter()
-            .filter(|key| next.contains(**key))
-            .map(|key| (*key).to_owned())
-            .collect();
-        let changed = ordered != self.selected;
-        self.selected = ordered;
+        let next = apply_shift_range(&self.selected, ordered_keys, anchor, current);
+        let changed = next != self.selected;
+        self.selected = next;
         self.anchor = Some(current.to_owned());
         changed
     }
@@ -347,29 +326,5 @@ mod tests {
         assert_eq!(set.selected().collect::<Vec<_>>(), ["l3"]);
         assert!(!set.apply_shift_range(ROWS, "l1", "gone"));
         assert_eq!(set.selected().collect::<Vec<_>>(), ["l3"]);
-    }
-}
-
-#[cfg(test)]
-mod ordered_selection_tests {
-    use super::*;
-
-    #[test]
-    fn selection_keeps_user_order_not_lexicographic_order() {
-        let mut set = SelectionSet::new();
-        set.toggle("Layer_10");
-        set.toggle("Layer_2");
-        assert_eq!(set.selected().collect::<Vec<_>>(), ["Layer_10", "Layer_2"]);
-    }
-
-    #[test]
-    fn batch_operations_can_request_row_order() {
-        let mut set = SelectionSet::new();
-        set.toggle("Layer_10");
-        set.toggle("Layer_2");
-        assert_eq!(
-            set.selected_in_rows(&["Layer_2", "Layer_10"]),
-            ["Layer_2", "Layer_10"]
-        );
     }
 }

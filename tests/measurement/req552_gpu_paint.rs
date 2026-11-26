@@ -8,8 +8,8 @@
 //! (or draws nothing) makes those frames identical and trips these assertions.
 
 use ame_ui::{
-    sdf::{self, SdfExpr},
     shader_effect::{ShaderSpec, UniformBinding, UniformValue},
+    sdf::{self, SdfExpr},
     testing::compare_snapshots,
     widgets::gpu_effect_paint::{GpuEffectKind, paint_gpu_effect},
 };
@@ -30,7 +30,10 @@ fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 
 fn shader_spec(amplitude: f32, tint: [f32; 3], center: [f32; 2]) -> ShaderSpec {
     ShaderSpec::new(WGSL, "main")
-        .with_uniform("u_tint", UniformBinding::state(UniformValue::Vec3(tint)))
+        .with_uniform(
+            "u_tint",
+            UniformBinding::state(UniformValue::Vec3(tint)),
+        )
         .with_uniform(
             "u_center",
             UniformBinding::state(UniformValue::Vec2(center)),
@@ -194,10 +197,7 @@ fn req552_shader_declaration_lowers_and_paints_offscreen() {
     let GpuEffectKind::Shader(node) = &kind else {
         panic!("shader declaration must lower into the shader paint kind");
     };
-    assert_eq!(
-        node.uniform_names().collect::<Vec<_>>(),
-        ["u_amp", "u_center", "u_tint"]
-    );
+    assert_eq!(node.uniform_names().collect::<Vec<_>>(), ["u_amp", "u_center", "u_tint"]);
     assert_eq!(
         node.uniform("u_tint").unwrap().source,
         ame_ui::shader_effect::UniformSource::State(UniformValue::Vec3([0.2, 0.6, 1.0]))

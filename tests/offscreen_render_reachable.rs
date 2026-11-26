@@ -3,18 +3,15 @@
 //! pure would_hit decision — the capability is no longer trapped inside its
 //! own module's unit tests. (Real GPU bake is verified in that module.)
 
-use ame_ui::offscreen_cache::SubtreeKey;
 use ame_ui::offscreen_cache::render::{BakeError, OffscreenRenderer};
+use ame_ui::offscreen_cache::SubtreeKey;
 
 #[test]
 fn external_host_can_construct_and_query_offscreen_renderer() {
     let renderer = OffscreenRenderer::new(1024 * 1024);
     assert_eq!(renderer.max_bytes(), 1024 * 1024);
     let key = SubtreeKey::new("scope", &[b"a", b"b"]);
-    assert!(
-        !renderer.would_hit(&key),
-        "fresh renderer has no baked subtree"
-    );
+    assert!(!renderer.would_hit(&key), "fresh renderer has no baked subtree");
     let _able_to_name_error: Option<BakeError> = None;
 }
 

@@ -470,21 +470,12 @@ impl Parser {
                         "radius" => spec.radius = value,
                         "border" => spec.border = value,
                         "highlight" => spec.highlight = value,
-                        other => {
-                            return Err(self.error_here(format!("unknown frosted option `{other}`")));
-                        }
+                        other => return Err(self.error_here(format!("unknown frosted option `{other}`"))),
                     }
-                    if self.at_symbol(',') {
-                        self.advance();
-                    } else {
-                        break;
-                    }
+                    if self.at_symbol(',') { self.advance(); } else { break; }
                 }
                 self.expect_symbol(')')?;
-                widget = Widget::Frosted {
-                    spec,
-                    child: Box::new(widget),
-                };
+                widget = Widget::Frosted { spec, child: Box::new(widget) };
                 continue;
             }
             if modifier == "glow" {

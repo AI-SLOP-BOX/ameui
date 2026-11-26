@@ -9,10 +9,7 @@ fn table_harness() -> UiTestHarness<crate::lang::AmeRuntime> {
     .expect("table selection example compiles");
     UiTestHarness::new(
         runtime,
-        crate::app::Viewport {
-            width: 720,
-            height: 460,
-        },
+        crate::app::Viewport { width: 720, height: 460 },
     )
     .expect("harness builds")
 }
@@ -110,10 +107,7 @@ fn binding_only_harness() -> UiTestHarness<crate::lang::AmeRuntime> {
     .expect("two-way table selection compiles");
     UiTestHarness::new(
         runtime,
-        crate::app::Viewport {
-            width: 640,
-            height: 360,
-        },
+        crate::app::Viewport { width: 640, height: 360 },
     )
     .expect("harness builds")
 }
@@ -123,9 +117,7 @@ fn selected_keys(harness: &UiTestHarness<crate::lang::AmeRuntime>) -> Vec<String
         Some(crate::lang::Value::List(items)) => items
             .iter()
             .filter_map(|item| {
-                let crate::lang::Value::Record(fields) = item else {
-                    return None;
-                };
+                let crate::lang::Value::Record(fields) = item else { return None };
                 match fields.get("id")? {
                     crate::lang::Value::String(key) => Some(key.clone()),
                     crate::lang::Value::Int(id) => Some(id.to_string()),
@@ -147,9 +139,7 @@ fn table_selection_binding_updates_without_host_code() {
         {
             return Some(node.id);
         }
-        node.children
-            .iter()
-            .find_map(|child| row_by_key(child, key))
+        node.children.iter().find_map(|child| row_by_key(child, key))
     }
     let row = row_by_key(&harness.tree().root, "b").expect("Emitter row exists");
     let (x, y) = harness.renderer.interactive_center(row).unwrap();

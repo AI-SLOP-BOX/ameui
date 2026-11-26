@@ -50,10 +50,7 @@ mod centered_outer_position_tests {
 
     #[test]
     fn centers_exactly_when_window_fits() {
-        assert_eq!(
-            centered_outer_position(0, 0, 1000, 800, 400, 300),
-            (300, 250)
-        );
+        assert_eq!(centered_outer_position(0, 0, 1000, 800, 400, 300), (300, 250));
     }
 
     #[test]
@@ -264,7 +261,8 @@ impl<A: App> AmeApplication<A> {
                 eprintln!("Ame UI ignored an invalid deep link: {error}");
             }
         } else {
-            self.app.on_event(&AmeEvent::AppMessage(message.to_owned()));
+            self.app
+                .on_event(&AmeEvent::AppMessage(message.to_owned()));
         }
     }
 

@@ -79,21 +79,14 @@ fn marker_hover_target_paints_the_shared_tooltip_bubble() {
         "marker routes hover to the real tooltip node"
     );
 
-    renderer.machines.hover = crate::hover_machine::HoverMachine::Shown { target: identity };
+    renderer.machines.hover = crate::hover_machine::HoverMachine::Shown {
+        target: identity,
+    };
     let mut scene = Scene::new();
     renderer
-        .draw(
-            &mut scene,
-            &tree,
-            viewport,
-            &mut states,
-            &Theme::light(),
-            1.0,
-        )
+        .draw(&mut scene, &tree, viewport, &mut states, &Theme::light(), 1.0)
         .expect("hovered frame draws");
-    let rect = renderer
-        .painted_tooltip_rect()
-        .expect("bubble rect retained");
+    let rect = renderer.painted_tooltip_rect().expect("bubble rect retained");
     assert_eq!(
         renderer.tooltip_shown_target(),
         tooltip_id(&tree.root),

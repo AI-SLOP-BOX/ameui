@@ -150,7 +150,11 @@ impl DirtyRect {
 
 /// Replace a NaN with `fallback`, leaving every other value untouched.
 fn finite_or(value: f64, fallback: f64) -> f64 {
-    if value.is_finite() { value } else { fallback }
+    if value.is_finite() {
+        value
+    } else {
+        fallback
+    }
 }
 
 /// A frame's dirty set: a **coalesced** list of disjoint, non-touching
@@ -164,7 +168,9 @@ pub struct DirtyRegion {
 impl DirtyRegion {
     /// The empty region — the representation of an unchanged frame.
     pub fn empty() -> Self {
-        Self { rects: Vec::new() }
+        Self {
+            rects: Vec::new(),
+        }
     }
 
     /// Build a normalized region from an arbitrary list of rectangles.
@@ -267,9 +273,7 @@ pub fn union_dirty(a: DirtyRegion, b: DirtyRegion) -> DirtyRegion {
     let mut rects = Vec::with_capacity(a.rects.len() + b.rects.len());
     rects.extend_from_slice(&a.rects);
     rects.extend_from_slice(&b.rects);
-    DirtyRegion {
-        rects: coalesce(rects),
-    }
+    DirtyRegion { rects: coalesce(rects) }
 }
 
 /// Frame-level presentation gate.
@@ -345,10 +349,7 @@ mod tests {
         // Nothing in the merged set overlaps or touches anything else in it.
         for (i, r) in merged.rects().iter().enumerate() {
             for other in merged.rects().iter().skip(i + 1) {
-                assert!(
-                    !r.can_merge(*other),
-                    "set is not minimal: {r:?} / {other:?}"
-                );
+                assert!(!r.can_merge(*other), "set is not minimal: {r:?} / {other:?}");
             }
         }
 
@@ -388,9 +389,7 @@ mod tests {
     fn only_tiles_touching_dirty_rects_are_repainted() {
         let tiles: Vec<DirtyRect> = (0..4)
             .flat_map(|row| {
-                (0..4).map(move |col| {
-                    DirtyRect::new(col as f64 * 25.0, row as f64 * 25.0, 25.0, 25.0)
-                })
+                (0..4).map(move |col| DirtyRect::new(col as f64 * 25.0, row as f64 * 25.0, 25.0, 25.0))
             })
             .collect();
 
@@ -398,10 +397,7 @@ mod tests {
         // One element moves inside tile (row 1, col 1) -> (row 2, col 2).
         frame = union_dirty(
             frame,
-            track_dirty(
-                DirtyRect::new(30.0, 30.0, 10.0, 10.0),
-                DirtyRect::new(55.0, 55.0, 10.0, 10.0),
-            ),
+            track_dirty(DirtyRect::new(30.0, 30.0, 10.0, 10.0), DirtyRect::new(55.0, 55.0, 10.0, 10.0)),
         );
         let repainted: Vec<_> = tiles
             .iter()
@@ -415,10 +411,7 @@ mod tests {
         let unchanged = DirtyRegion::empty();
         assert!(!should_repaint(&unchanged));
         assert_eq!(
-            tiles
-                .iter()
-                .filter(|tile| unchanged.affects(**tile))
-                .count(),
+            tiles.iter().filter(|tile| unchanged.affects(**tile)).count(),
             0
         );
     }
@@ -429,10 +422,7 @@ mod tests {
     fn sanitizes_non_finite_and_empty_inputs() {
         let bad = DirtyRect::new(f64::NAN, f64::INFINITY, f64::NEG_INFINITY, f64::NAN);
         assert!(bad.is_empty());
-        assert_eq!(
-            area_is_finite(&track_dirty(bad, DirtyRect::new(0.0, 0.0, 1.0, 1.0))),
-            1.0
-        );
+        assert_eq!(area_is_finite(&track_dirty(bad, DirtyRect::new(0.0, 0.0, 1.0, 1.0))), 1.0);
 
         // Negative extents are canonically empty, so old == new is a no-op even
         // when the (meaningless) origins differ.

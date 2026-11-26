@@ -90,9 +90,7 @@ pub fn override_from_samples(samples: &SampledValues) -> PaintOverride {
         .samples
         .iter()
         .find_map(|sample| match sample {
-            SampledValue::Scroll {
-                value, progress, ..
-            } => Some((-*value, *progress)),
+            SampledValue::Scroll { value, progress, .. } => Some((-*value, *progress)),
             _ => None,
         })
         .unwrap_or((0.0, 1.0));

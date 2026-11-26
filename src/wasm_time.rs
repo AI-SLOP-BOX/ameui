@@ -5,7 +5,7 @@
 //! run in the browser uses this alias instead; native builds keep `std`'s
 //! `Instant` unchanged.
 
-#[cfg(not(target_arch = "wasm32"))]
-pub use std::time::Instant;
 #[cfg(target_arch = "wasm32")]
 pub use web_time::Instant;
+#[cfg(not(target_arch = "wasm32"))]
+pub use std::time::Instant;

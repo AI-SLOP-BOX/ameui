@@ -16,7 +16,11 @@ pub trait App {
     /// Ame calls this exactly once, right after the native surface and the
     /// Vello engine are initialized. The default is a no-op, so existing apps
     /// are unaffected.
-    fn on_gpu_ready(&mut self, _device: Arc<vello::wgpu::Device>, _queue: Arc<vello::wgpu::Queue>) {
+    fn on_gpu_ready(
+        &mut self,
+        _device: Arc<vello::wgpu::Device>,
+        _queue: Arc<vello::wgpu::Queue>,
+    ) {
     }
 
     /// Use the full viewport for app content instead of reserving Ame's
@@ -209,9 +213,7 @@ pub trait App {
     /// If true, the first editable text field is focused whenever the window
     /// gains focus, which engages the OS IME for search-style surfaces.
     /// The default is false so pointer-driven apps keep click-to-focus.
-    fn autofocus_first_field(&self) -> bool {
-        false
-    }
+    fn autofocus_first_field(&self) -> bool { false }
 
     /// Called when an OS-level `ame://...` deep link is opened for this app.
     /// Ame parses and validates the URL first, then delivers the same payload

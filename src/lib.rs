@@ -500,12 +500,12 @@ pub use platform::{
     NativeMessageDialog,
 };
 pub use theme::Theme;
+pub use widgets::effect_dispatch;
 pub use view::{
     AnimationSpec, AppHeroLauncher, Breadcrumb, BreadcrumbItem, Easing, HeroAction, HeroLink,
     MenuBar, MenuBarItem, MenuBarMenu, OpacityView, TableColumn, TextContrast, TextOverflow,
     TextRole, TextWeight, TreeNode, TreeView, View,
 };
-pub use widgets::effect_dispatch;
 /// Cursor types for `App::canvas_cursor`, re-exported so hosts do not need a
 /// direct winit dependency just to name a cursor.
 pub use winit::window::CursorIcon;

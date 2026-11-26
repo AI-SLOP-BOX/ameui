@@ -188,14 +188,7 @@ fn plain_draw(rig: &mut Rig) -> image::RgbaImage {
     let mut renderer = WidgetRenderer::new();
     let mut scene = vello::Scene::new();
     renderer
-        .draw(
-            &mut scene,
-            &tree,
-            viewport(),
-            &mut states,
-            &Theme::light(),
-            1.0,
-        )
+        .draw(&mut scene, &tree, viewport(), &mut states, &Theme::light(), 1.0)
         .expect("plain frame draws");
     rig.render(&scene)
 }
@@ -323,14 +316,8 @@ fn req_anim_paint_reflow_plan_changes_pixels_and_settles() {
 
     let early_mid = compare_snapshots(&early, &mid, 8).expect("early/mid diff");
     let mid_settled = compare_snapshots(&mid, &settled, 8).expect("mid/settled diff");
-    assert!(
-        early_mid.changed_pixels >= 150,
-        "reflow t=0 -> 0.5 must repaint pixels"
-    );
-    assert!(
-        mid_settled.changed_pixels >= 150,
-        "reflow t=0.5 -> 1 must repaint pixels"
-    );
+    assert!(early_mid.changed_pixels >= 150, "reflow t=0 -> 0.5 must repaint pixels");
+    assert!(mid_settled.changed_pixels >= 150, "reflow t=0.5 -> 1 must repaint pixels");
     assert_eq!(
         compare_snapshots(&settled, &target, 8)
             .expect("settled/target diff")

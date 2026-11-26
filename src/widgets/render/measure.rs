@@ -195,8 +195,9 @@ impl WidgetRenderer {
                 .map(|span| {
                     // REQ-540: cosmic's letter_spacing is EM, not px (the
                     // paint path converts the same value in text.rs).
-                    let run_font_size =
-                        font_size * f32::from(span.font_scale_per_mille.unwrap_or(1000)) / 1000.0;
+                    let run_font_size = font_size
+                        * f32::from(span.font_scale_per_mille.unwrap_or(1000))
+                        / 1000.0;
                     let mut attrs =
                         ui_font_attrs_with(span.font_family.as_deref().or(font_family.as_deref()))
                             .letter_spacing(super::text::tracking_px_to_em(

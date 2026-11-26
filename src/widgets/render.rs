@@ -33,52 +33,32 @@ mod card_color_tests {
 
     #[test]
     fn six_digit_colour_is_opaque() {
-        let rgba = card_hover_color(Some("#112233"))
-            .expect("6-digit token parses")
-            .to_rgba8();
+        let rgba = card_hover_color(Some("#112233")).expect("6-digit token parses").to_rgba8();
         assert_eq!((rgba.r, rgba.g, rgba.b, rgba.a), (0x11, 0x22, 0x33, 255));
     }
 
     #[test]
     fn eight_digit_colour_keeps_alpha() {
-        let rgba = card_hover_color(Some("#11223380"))
-            .expect("8-digit token parses")
-            .to_rgba8();
+        let rgba = card_hover_color(Some("#11223380")).expect("8-digit token parses").to_rgba8();
         assert_eq!((rgba.r, rgba.g, rgba.b), (0x11, 0x22, 0x33));
         assert!(
             (i32::from(rgba.a) - 128).abs() <= 1,
             "alpha byte must survive parsing, got {}",
             rgba.a
         );
-        let quarter = card_hover_color(Some("#10182040"))
-            .expect("40 token parses")
-            .to_rgba8();
+        let quarter = card_hover_color(Some("#10182040")).expect("40 token parses").to_rgba8();
         assert!(
             (i32::from(quarter.a) - 64).abs() <= 1,
             "alpha byte 0x40 must stay 64/255, not 255: got {}",
             quarter.a
         );
-        let almost = card_hover_color(Some("#0f1011cc"))
-            .expect("cc token parses")
-            .to_rgba8();
-        assert!(
-            (i32::from(almost.a) - 204).abs() <= 1,
-            "cc alpha, got {}",
-            almost.a
-        );
+        let almost = card_hover_color(Some("#0f1011cc")).expect("cc token parses").to_rgba8();
+        assert!((i32::from(almost.a) - 204).abs() <= 1, "cc alpha, got {}", almost.a);
     }
 
     #[test]
     fn hostile_colour_tokens_fail_closed() {
-        for bad in [
-            "",
-            "#",
-            "#1122338",
-            "#112233800",
-            "#11223g",
-            "11223380",
-            "##112233",
-        ] {
+        for bad in ["", "#", "#1122338", "#112233800", "#11223g", "11223380", "##112233"] {
             assert!(
                 card_hover_color(Some(bad)).is_none(),
                 "hostile token {bad:?} must fail closed"
@@ -280,8 +260,6 @@ pub(super) mod button;
 pub(super) mod controls_palette;
 #[path = "render/diff.rs"]
 pub(super) mod diff;
-#[path = "render/drag_value.rs"]
-pub(super) mod drag_value;
 #[path = "render/images.rs"]
 pub(super) mod images;
 #[path = "render/indicators.rs"]
@@ -290,10 +268,12 @@ pub(super) mod indicators;
 pub(super) mod input_controls;
 #[path = "render/input_controls_switch.rs"]
 pub(super) mod input_controls_switch;
-#[path = "render/leading_icon.rs"]
-pub(super) mod leading_icon;
 #[path = "render/pickers.rs"]
 pub(super) mod pickers;
+#[path = "render/drag_value.rs"]
+pub(super) mod drag_value;
+#[path = "render/leading_icon.rs"]
+pub(super) mod leading_icon;
 #[path = "render/scroll.rs"]
 pub(super) mod scroll;
 #[path = "render/stacks.rs"]

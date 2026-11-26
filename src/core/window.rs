@@ -1,7 +1,12 @@
 #![allow(clippy::items_after_test_module)]
 
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    sync::Arc,
+    time::Duration,
+};
 use crate::wasm_time::Instant;
-use std::{borrow::Cow, collections::HashMap, sync::Arc, time::Duration};
 
 use accesskit_winit::{
     Adapter as AccessKitAdapter, Event as AccessKitEvent, WindowEvent as AccessKitWindowEvent,
@@ -133,9 +138,7 @@ pub(crate) enum RuntimeEvent {
     /// Linux (X11 `XGrabKey`); other targets never construct it, but the
     /// variant stays available for the shared handler.
     #[allow(dead_code)]
-    GlobalHotkey {
-        chord_id: u32,
-    },
+    GlobalHotkey { chord_id: u32 },
 }
 
 impl From<AccessKitEvent> for RuntimeEvent {
@@ -198,14 +201,12 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) modifiers: KeyModifiers,
     /// REQ-461: per-window state for two-stroke, scope-filtered key sequences.
     pub(crate) key_sequences: crate::key_sequence::KeySequenceMatcher<String>,
-    pub(crate) shortcut_sequences:
-        crate::shortcut_sequence::SequenceMatcher<crate::event::Shortcut, String>, // REQ-461: scope-free sibling fed by the same live key stream
+    pub(crate) shortcut_sequences: crate::shortcut_sequence::SequenceMatcher<crate::event::Shortcut, String>, // REQ-461: scope-free sibling fed by the same live key stream
     pub(crate) selecting_text: bool,
     pub(crate) text_drag_origin: Option<(f64, f64)>,
     pub(crate) block_text_selection: bool,
     pub(crate) last_text_click: Option<TextClickState>,
-    pub(crate) last_slider_click:
-        Option<(crate::view::ViewId, crate::wasm_time::Instant, f64, f64, u8)>,
+    pub(crate) last_slider_click: Option<(crate::view::ViewId, crate::wasm_time::Instant, f64, f64, u8)>,
     pub(crate) space_pan_active: bool,
     pub(crate) suppress_scroll_stop_click: bool,
     pub(crate) native_pointer_confined: bool,
@@ -757,11 +758,11 @@ mod touch;
 pub(crate) use pointer_lock_device::ame_device_event_handler;
 
 #[cfg(test)]
-#[path = "window/pointer_lock_tests.rs"]
-mod pointer_lock_tests;
-#[cfg(test)]
 #[path = "window/tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "window/pointer_lock_tests.rs"]
+mod pointer_lock_tests;
 
 /// Headless tests for the platform-independent wait-until deadline conversion.
 /// Kept in this file (separate from the external `tests` module) so the pin

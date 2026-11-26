@@ -391,10 +391,12 @@ mod button_tooltip_tests {
 
     #[test]
     fn button_tooltip_still_paints_after_sharing_the_bubble_helper() {
-        let tree = View::Button(crate::view::ButtonView::new("Target").tooltip("Button hint"))
-            .build()
-            .expect("button tree builds")
-            .tree;
+        let tree = View::Button(
+            crate::view::ButtonView::new("Target").tooltip("Button hint"),
+        )
+        .build()
+        .expect("button tree builds")
+        .tree;
         let context = StateContext::default();
         let mut states = context.view_state_store();
         let mut renderer = WidgetRenderer::new();
@@ -419,27 +421,16 @@ mod button_tooltip_tests {
             .expect("button tooltip bound")
             .identity
             .clone();
-        assert_eq!(
-            renderer.painted_tooltip_rect(),
-            None,
-            "not shown before hover"
-        );
-        renderer.machines.hover = crate::hover_machine::HoverMachine::Shown { target: identity };
+        assert_eq!(renderer.painted_tooltip_rect(), None, "not shown before hover");
+        renderer.machines.hover = crate::hover_machine::HoverMachine::Shown {
+            target: identity,
+        };
         renderer.invalidate_paint_cache();
         let mut scene = Scene::new();
         renderer
-            .draw(
-                &mut scene,
-                &tree,
-                viewport,
-                &mut states,
-                &Theme::light(),
-                1.0,
-            )
+            .draw(&mut scene, &tree, viewport, &mut states, &Theme::light(), 1.0)
             .expect("hovered frame draws");
-        let rect = renderer
-            .painted_tooltip_rect()
-            .expect("bubble rect retained");
+        let rect = renderer.painted_tooltip_rect().expect("bubble rect retained");
         assert!(rect[0] >= 4.0 && rect[1] >= 4.0 && rect[2] <= 476.0 && rect[3] <= 196.0);
         assert!(
             !scene.encoding().draw_tags.is_empty(),

@@ -118,13 +118,13 @@ app LegacyArgsProbe {
         fn has_scrub(node: &crate::view::ViewNode) -> bool {
             matches!(
                 node.kind,
-                crate::view::ViewKind::TextField { scrub: Some(_), .. }
+                crate::view::ViewKind::TextField {
+                    scrub: Some(_),
+                    ..
+                }
             ) || node.children.iter().any(has_scrub)
         }
-        assert!(
-            !has_scrub(&tree.root),
-            "legacy DragValue has no scrub field"
-        );
+        assert!(!has_scrub(&tree.root), "legacy DragValue has no scrub field");
         fn has_slider(node: &crate::view::ViewNode) -> bool {
             matches!(node.kind, crate::view::ViewKind::Slider { .. })
                 || node.children.iter().any(has_slider)

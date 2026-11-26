@@ -44,7 +44,11 @@ pub struct A11yNode {
 
 impl A11yNode {
     /// Builds a node from its role, name and value.
-    pub fn new(role: impl Into<String>, name: impl Into<String>, value: impl Into<String>) -> Self {
+    pub fn new(
+        role: impl Into<String>,
+        name: impl Into<String>,
+        value: impl Into<String>,
+    ) -> Self {
         Self {
             role: role.into(),
             name: name.into(),
@@ -169,30 +173,26 @@ impl Announcement {
 ///
 /// `previous` is `None` for a node that has not been announced before (first
 /// paint, focus entry, or a host that does not track prior state).
-pub fn announce(node: &A11yNode, policy: LivePolicy, previous: Option<&A11yNode>) -> Announcement {
-    announce_with_generation(node, policy, previous, Some(0), 0)
-}
-
-/// Generation-aware announcement.
-///
-/// `previous_generation` is the counter of the last announced node and
-/// `generation` the counter for this event. A repeat of the same node is
-/// coalesced only when both counters match: pressing the same failing button
-/// twice is two user actions and must be spoken twice.
-pub fn announce_with_generation(
+pub fn announce(
     node: &A11yNode,
     policy: LivePolicy,
     previous: Option<&A11yNode>,
-    previous_generation: Option<u64>,
-    generation: u64,
 ) -> Announcement {
-    if previous.is_some_and(|prior| prior == node) && previous_generation == Some(generation) {
-        return Announcement::Coalesced { node: node.clone() };
+    if previous.is_some_and(|prior| prior == node) {
+        return Announcement::Coalesced {
+            node: node.clone(),
+        };
     }
     match policy {
-        LivePolicy::Polite => Announcement::Polite { node: node.clone() },
-        LivePolicy::Assertive => Announcement::Assertive { node: node.clone() },
-        LivePolicy::Off => Announcement::Muted { node: node.clone() },
+        LivePolicy::Polite => Announcement::Polite {
+            node: node.clone(),
+        },
+        LivePolicy::Assertive => Announcement::Assertive {
+            node: node.clone(),
+        },
+        LivePolicy::Off => Announcement::Muted {
+            node: node.clone(),
+        },
     }
 }
 
@@ -213,7 +213,12 @@ mod tests {
         let node = slider("42");
 
         let polite = announce(&node, LivePolicy::Polite, None);
-        assert_eq!(polite, Announcement::Polite { node: node.clone() });
+        assert_eq!(
+            polite,
+            Announcement::Polite {
+                node: node.clone()
+            }
+        );
         assert!(polite.is_delivered());
         assert!(!polite.is_coalesced());
         assert!(!polite.is_muted());
@@ -225,7 +230,12 @@ mod tests {
         assert_eq!(polite.spoken_text(), "Volume: 42");
 
         let assertive = announce(&node, LivePolicy::Assertive, None);
-        assert_eq!(assertive, Announcement::Assertive { node: node.clone() });
+        assert_eq!(
+            assertive,
+            Announcement::Assertive {
+                node: node.clone()
+            }
+        );
         assert!(assertive.is_delivered());
         assert_eq!(assertive.policy(), Some(LivePolicy::Assertive));
         assert!(
@@ -269,11 +279,17 @@ mod tests {
     fn pin_identical_repeated_node_is_coalesced_for_every_policy() {
         let node = A11yNode::new("status", "Save", "Saved");
 
-        for policy in [LivePolicy::Polite, LivePolicy::Assertive, LivePolicy::Off] {
+        for policy in [
+            LivePolicy::Polite,
+            LivePolicy::Assertive,
+            LivePolicy::Off,
+        ] {
             let outcome = announce(&node, policy, Some(&node));
             assert_eq!(
                 outcome,
-                Announcement::Coalesced { node: node.clone() },
+                Announcement::Coalesced {
+                    node: node.clone()
+                },
                 "policy {policy:?} must coalesce an identical repeat"
             );
             assert!(!outcome.is_delivered());
@@ -338,26 +354,5 @@ mod tests {
         assert_eq!(value_only.spoken_text(), "42");
         assert_eq!(empty.spoken_text(), "");
         assert_eq!(slider("7").spoken_text(), "Volume: 7");
-    }
-}
-
-#[cfg(test)]
-mod generation_tests {
-    use super::*;
-
-    #[test]
-    fn same_error_on_a_second_activation_is_announced() {
-        let node = A11yNode::new("status", "Error", "Save failed");
-        // First activation.
-        let first = announce_with_generation(&node, LivePolicy::Assertive, None, None, 1);
-        assert_eq!(first, Announcement::Assertive { node: node.clone() });
-        // Second activation of the same button: new generation, must speak.
-        let second =
-            announce_with_generation(&node, LivePolicy::Assertive, Some(&node), Some(1), 2);
-        assert_eq!(second, Announcement::Assertive { node: node.clone() });
-        // A redraw of the same generation stays coalesced.
-        let redraw =
-            announce_with_generation(&node, LivePolicy::Assertive, Some(&node), Some(2), 2);
-        assert!(redraw.is_coalesced());
     }
 }

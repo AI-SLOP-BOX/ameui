@@ -86,7 +86,8 @@ mod tests {
         assert_eq!(json["data"]["delta_x"], -1234.5);
         assert_eq!(json["data"]["delta_y"], 8192.0);
         assert_eq!(
-            serde_json::from_value::<crate::event::AmeEvent>(json).expect("event deserializes"),
+            serde_json::from_value::<crate::event::AmeEvent>(json)
+                .expect("event deserializes"),
             event
         );
         assert_eq!(translate_device_mouse_motion((f64::NAN, 1.0)), None);

@@ -62,7 +62,10 @@ impl SceneMapping {
 }
 
 /// Items whose world span intersects the camera's visible range, in draw order.
-pub fn visible_scene_items<'a, T: Span>(items: &'a [T], mapping: &SceneMapping) -> Vec<&'a T> {
+pub fn visible_scene_items<'a, T: Span>(
+    items: &'a [T],
+    mapping: &SceneMapping,
+) -> Vec<&'a T> {
     canvas_basis::visible_items(items, mapping.visible_range())
 }
 
@@ -122,9 +125,13 @@ impl<T> CanvasScene<T> {
     }
 
     /// Stable ID of the item under a screen pixel, for hosts with opaque data.
-    pub fn hit_id(&self, camera: CanvasTransform, screen_x: f64, tolerance_px: f64) -> Option<u64> {
-        self.hit_test(camera, screen_x, tolerance_px)
-            .map(|item| item.id)
+    pub fn hit_id(
+        &self,
+        camera: CanvasTransform,
+        screen_x: f64,
+        tolerance_px: f64,
+    ) -> Option<u64> {
+        self.hit_test(camera, screen_x, tolerance_px).map(|item| item.id)
     }
 }
 
@@ -134,10 +141,7 @@ mod tests {
     use crate::canvas::Camera2D;
 
     fn close(got: f64, want: f64, label: &str) {
-        assert!(
-            (got - want).abs() < 1.0e-6,
-            "{label}: got {got}, want {want}"
-        );
+        assert!((got - want).abs() < 1.0e-6, "{label}: got {got}, want {want}");
     }
 
     fn camera() -> CanvasTransform {
@@ -157,16 +161,8 @@ mod tests {
         let transform = camera();
         let mapping = SceneMapping::from_camera(transform);
         // Center of a 800px viewport at zoom 2 maps to world x = 500.
-        close(
-            mapping.value_at_screen_x(400.0),
-            500.0,
-            "screen center value",
-        );
-        close(
-            mapping.screen_x_at_value(500.0),
-            400.0,
-            "world center pixel",
-        );
+        close(mapping.value_at_screen_x(400.0), 500.0, "screen center value");
+        close(mapping.screen_x_at_value(500.0), 400.0, "world center pixel");
         close(
             mapping.screen_x_at_value(400.0),
             transform.world_to_screen(Point2::new(400.0, 200.0)).x,
@@ -198,10 +194,7 @@ mod tests {
         assert_eq!(scene.hit_id(transform, edge_px + 4.0, 4.0), Some(2));
         assert_eq!(scene.hit_id(transform, edge_px + 5.0, 4.0), None);
         // A visible gap between two items resolves to no hit.
-        assert_eq!(
-            scene.hit_id(transform, mapping.screen_x_at_value(350.0), 0.0),
-            None
-        );
+        assert_eq!(scene.hit_id(transform, mapping.screen_x_at_value(350.0), 0.0), None);
     }
 
     #[test]
@@ -231,22 +224,12 @@ mod tests {
             610.0,
             "screen round-trip after zoom",
         );
-        assert_eq!(
-            zoomed
-                .hit_test_scene(scene.items(), 400.0, 0.0)
-                .map(|i| i.id),
-            Some(3)
-        );
+        assert_eq!(zoomed.hit_test_scene(scene.items(), 400.0, 0.0).map(|i| i.id), Some(3));
 
         // Default camera keeps a world-origin item pickable at screen center.
         let default = Camera2D::default().transform(640.0, 480.0);
         let origin = CanvasScene::with_items(vec![CanvasItem::new(7, 0.0, 0.0, "origin")]);
-        assert_eq!(
-            default
-                .hit_test_scene(origin.items(), 320.0, 0.0)
-                .map(|i| i.id),
-            Some(7)
-        );
+        assert_eq!(default.hit_test_scene(origin.items(), 320.0, 0.0).map(|i| i.id), Some(7));
         assert_eq!(CanvasScene::<u8>::new().items().len(), 0);
     }
 }

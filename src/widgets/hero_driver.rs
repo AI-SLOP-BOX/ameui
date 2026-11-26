@@ -58,14 +58,13 @@ impl HeroDriverState {
     /// by the elapsed frame delta and return the frames that must be painted.
     /// Settled flights are dropped after their last painted frame.
     fn tick(&mut self, current: &HeroScene, now: Instant) -> Vec<hero_transition::HeroFrame> {
-        let dt_ms = self.last_tick.map_or(0, |previous| {
-            now.saturating_duration_since(previous).as_millis() as u64
-        });
+        let dt_ms = self
+            .last_tick
+            .map_or(0, |previous| now.saturating_duration_since(previous).as_millis() as u64);
         self.last_tick = Some(now);
 
         if let Some(previous) = self.previous.as_ref() {
-            for flight in
-                hero_transition::driver_decides_flights(previous, current, self.duration_ms)
+            for flight in hero_transition::driver_decides_flights(previous, current, self.duration_ms)
             {
                 let id = flight.id().clone();
                 // Keep one flight per id: a still-moving element must not be
@@ -198,7 +197,9 @@ mod tests {
     };
 
     fn compile(key: Option<&str>) -> ViewTree {
-        let shared = key.map_or_else(String::new, |key| format!(".shared_element(\"{key}\")"));
+        let shared = key.map_or_else(String::new, |key| {
+            format!(".shared_element(\"{key}\")")
+        });
         let source = format!(
             r#"
 app HeroDriverTest {{
@@ -222,10 +223,7 @@ app HeroDriverTest {{
             .draw_with_assets(
                 &mut scene,
                 tree,
-                Viewport {
-                    width: 400,
-                    height: 300,
-                },
+                Viewport { width: 400, height: 300 },
                 &mut states,
                 &Theme::default(),
                 1.0,
@@ -252,11 +250,7 @@ app HeroDriverTest {{
         renderer.drive_hero_flights(&mut second, &tree.root, &layout, 90.0, 70.0);
         assert_eq!(renderer.hero_flight_count(), 0);
         assert!(second.encoding().draw_tags.is_empty());
-        assert!(
-            renderer
-                .hero_previous_scene()
-                .is_some_and(HeroScene::is_empty)
-        );
+        assert!(renderer.hero_previous_scene().is_some_and(HeroScene::is_empty));
     }
 
     #[test]
@@ -266,11 +260,9 @@ app HeroDriverTest {{
         let mut first = Scene::new();
         renderer.drive_hero_flights(&mut first, &tree.root, &layout, 0.0, 0.0);
         assert_eq!(renderer.hero_flight_count(), 0);
-        assert!(
-            renderer
-                .hero_previous_scene()
-                .is_some_and(|scene| scene.get(&HeroId::new("driver_key")).is_some())
-        );
+        assert!(renderer
+            .hero_previous_scene()
+            .is_some_and(|scene| scene.get(&HeroId::new("driver_key")).is_some()));
 
         // The same shared id at a new paint origin is a matched transition:
         // previous geometry -> current geometry, with no host call.
@@ -307,10 +299,7 @@ app HeroDriverTest {{
         renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(240)));
         renderer.drive_hero_flights(&mut fourth, &tree.root, &layout, 100.0, 40.0);
         assert_eq!(renderer.hero_flight_count(), 0, "settled after duration");
-        assert!(
-            fourth.encoding().draw_tags.is_empty(),
-            "no settled frames painted"
-        );
+        assert!(fourth.encoding().draw_tags.is_empty(), "no settled frames painted");
         assert!(!renderer.hero_flights_active());
     }
 }

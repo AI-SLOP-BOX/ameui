@@ -25,42 +25,23 @@ fn patch_list_item_updates_one_record_without_rebuilding() {
     use crate::lang::Value;
     let mut runtime = runtime();
     let before = runtime.binding("layers").cloned().expect("layers binding");
-    let Value::List(items) = &before else {
-        panic!("layers is a list")
-    };
+    let Value::List(items) = &before else { panic!("layers is a list") };
     assert_eq!(items.len(), 3);
 
     let mut replacement = std::collections::BTreeMap::new();
     replacement.insert("id".to_owned(), Value::String("b".to_owned()));
-    replacement.insert(
-        "name".to_owned(),
-        Value::String("Patched Emitter".to_owned()),
-    );
-    assert!(
-        runtime
-            .patch_list_item("layers", "b", Value::Record(replacement.clone()))
-            .expect("patch succeeds")
-    );
+    replacement.insert("name".to_owned(), Value::String("Patched Emitter".to_owned()));
+    assert!(runtime
+        .patch_list_item("layers", "b", Value::Record(replacement.clone()))
+        .expect("patch succeeds"));
 
     let after = runtime.binding("layers").cloned().expect("layers binding");
-    let Value::List(updated) = after else {
-        panic!("layers is a list")
-    };
+    let Value::List(updated) = after else { panic!("layers is a list") };
     assert_eq!(updated.len(), 3);
     assert_eq!(updated[1], Value::Record(replacement.clone()));
     assert_ne!(updated[0], updated[1]);
-    assert!(
-        !runtime
-            .patch_list_item(
-                "layers",
-                "unknown",
-                Value::Record(std::collections::BTreeMap::new())
-            )
-            .expect("unknown key is reported honestly")
-    );
-    assert!(
-        runtime
-            .patch_list_item("missing", "b", Value::Record(replacement))
-            .is_err()
-    );
+    assert!(!runtime
+        .patch_list_item("layers", "unknown", Value::Record(std::collections::BTreeMap::new()))
+        .expect("unknown key is reported honestly"));
+    assert!(runtime.patch_list_item("missing", "b", Value::Record(replacement)).is_err());
 }

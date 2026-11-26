@@ -26,7 +26,12 @@ static GLOBAL: OnceLock<WindowManager> = OnceLock::new();
 /// window is larger than the monitor it collapses to `(0, 0)`. This is the
 /// pure half of [`center_position_in`], kept public so hosts and tests can
 /// verify the math without touching a GUI.
-pub fn center_position(window_w: u32, window_h: u32, monitor_w: u32, monitor_h: u32) -> (i32, i32) {
+pub fn center_position(
+    window_w: u32,
+    window_h: u32,
+    monitor_w: u32,
+    monitor_h: u32,
+) -> (i32, i32) {
     center_position_in(0, 0, monitor_w, monitor_h, window_w, window_h)
 }
 
@@ -69,22 +74,14 @@ pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
             true
         }
         WindowCommand::Center { .. } => {
-            let Some(monitor) = window
-                .current_monitor()
-                .or_else(|| window.primary_monitor())
-            else {
+            let Some(monitor) = window.current_monitor().or_else(|| window.primary_monitor()) else {
                 return false;
             };
             let origin = monitor.position();
             let area = monitor.size();
             let outer = window.outer_size();
             let (x, y) = center_position_in(
-                origin.x,
-                origin.y,
-                area.width,
-                area.height,
-                outer.width,
-                outer.height,
+                origin.x, origin.y, area.width, area.height, outer.width, outer.height,
             );
             window.set_outer_position(PhysicalPosition::new(x, y));
             true
@@ -133,33 +130,17 @@ struct WindowRegistrySnapshot {
 #[derive(Clone)]
 pub enum WindowCommand {
     Open(String),
-    OpenModalChild {
-        parent: String,
-        key: String,
-    },
-    OpenAtPhysical {
-        key: String,
-        x: i32,
-        y: i32,
-    },
+    OpenModalChild { parent: String, key: String },
+    OpenAtPhysical { key: String, x: i32, y: i32 },
     /// Move an already-open window to an explicit physical desktop position.
     /// Unlike `OpenAtPhysical`, this never opens or focuses a window.
-    MoveToPhysical {
-        key: String,
-        x: i32,
-        y: i32,
-    },
+    MoveToPhysical { key: String, x: i32, y: i32 },
     /// Recenter an already-open window on the monitor it is currently on.
     /// The event-loop side queries the real outer size and monitor work area,
     /// so client-side decoration insets and scale factors are handled there.
-    Center {
-        key: String,
-    },
+    Center { key: String },
     Close(String),
-    SendMessage {
-        key: String,
-        message: String,
-    },
+    SendMessage { key: String, message: String },
 }
 
 // `new` and the registry publishers are driven by the managed multi-window

@@ -538,10 +538,8 @@ impl<A: App> AmeApplication<A> {
                                 physical.append(&scratch, Some(vello::kurbo::Affine::scale(scale)));
                                 // A patch-free capture collapses Vello's atlas and blanks text.
                                 crate::widgets::backdrop_blur::preserve_image_atlas(&mut physical);
-                                let physical_w =
-                                    (viewport.width as f64 * scale).ceil().max(1.0) as u32;
-                                let physical_h =
-                                    (viewport.height as f64 * scale).ceil().max(1.0) as u32;
+                                let physical_w = (viewport.width as f64 * scale).ceil().max(1.0) as u32;
+                                let physical_h = (viewport.height as f64 * scale).ceil().max(1.0) as u32;
                                 if let Ok(image) = crate::widgets::render_scene_offscreen(
                                     &device_handle.device,
                                     &device_handle.queue,

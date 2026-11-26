@@ -317,8 +317,7 @@ impl WindowGraph {
         if let Some(node) = self.nodes.get_mut(&id) {
             node.parent = new_parent;
         }
-        let preferred =
-            old_focus.and_then(|focus| self.nodes.get(&focus).and_then(|node| node.parent));
+        let preferred = old_focus.and_then(|focus| self.nodes.get(&focus).and_then(|node| node.parent));
         self.focused = self.choose_focus(old_focus, preferred);
         Ok(())
     }

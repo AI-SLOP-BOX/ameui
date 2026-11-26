@@ -69,7 +69,13 @@ impl WidgetRenderer {
             ancestors.pop();
         }
         let mut dirty = HashSet::new();
-        walk(&tree.root, &mut Vec::new(), scale_factor, self, &mut dirty);
+        walk(
+            &tree.root,
+            &mut Vec::new(),
+            scale_factor,
+            self,
+            &mut dirty,
+        );
         if dirty.is_empty() {
             return false;
         }

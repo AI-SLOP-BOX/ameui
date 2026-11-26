@@ -71,9 +71,9 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
                     .map_err(|error| format!("--per-channel `{value}`: {error}"))?;
             }
             "--max-changed-pixels" => {
-                let value = iter.next().ok_or_else(|| {
-                    "--max-changed-pixels requires a non-negative integer".to_owned()
-                })?;
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--max-changed-pixels requires a non-negative integer".to_owned())?;
                 max_changed_pixels = value
                     .parse::<u64>()
                     .map_err(|error| format!("--max-changed-pixels `{value}`: {error}"))?;
@@ -82,9 +82,7 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
             "--case" => case = Some(iter.next().ok_or("--case requires a name".to_owned())?),
             "--theme" => theme = iter.next().ok_or("--theme requires a name".to_owned())?,
             "--format" => {
-                let value = iter
-                    .next()
-                    .ok_or("--format requires json|text".to_owned())?;
+                let value = iter.next().ok_or("--format requires json|text".to_owned())?;
                 format = match value.as_str() {
                     "json" => "json",
                     "text" => "text",
@@ -179,9 +177,9 @@ fn build_report(
     diff: &VisualDiff,
     verdict: &Verdict,
 ) -> serde_json::Value {
-    let bbox = diff
-        .bbox
-        .map(|rect| serde_json::json!([rect.x, rect.y, rect.width, rect.height]));
+    let bbox = diff.bbox.map(|rect| {
+        serde_json::json!([rect.x, rect.y, rect.width, rect.height])
+    });
     serde_json::json!({
         "command": "visual",
         "baseline": args.baseline.display().to_string(),
@@ -276,16 +274,7 @@ pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
         .unwrap_or_else(|| "baseline".to_owned());
     let size = ImageSize::new(baseline_width, diff.actual_size.height);
     let digest = case_digest(&SnapshotCase::new(name.clone(), size, args.theme.clone())).to_hex();
-    let report = build_report(
-        &args,
-        &name,
-        &args.theme,
-        size,
-        digest,
-        &policy,
-        &diff,
-        &verdict,
-    );
+    let report = build_report(&args, &name, &args.theme, size, digest, &policy, &diff, &verdict);
     emit(&report, &args, &diff)?;
 
     if verdict.passed {

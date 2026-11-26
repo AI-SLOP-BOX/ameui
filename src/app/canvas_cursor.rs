@@ -60,7 +60,9 @@ pub fn choose_cursor(
 ) -> CursorChoice {
     match canvas {
         Some(CanvasCursorSpec::Icon(icon)) => CursorChoice::Icon(icon),
-        Some(CanvasCursorSpec::Named(name)) if is_registered(&name) => CursorChoice::Named(name),
+        Some(CanvasCursorSpec::Named(name)) if is_registered(&name) => {
+            CursorChoice::Named(name)
+        }
         _ => widget_named
             .filter(|name| is_registered(name))
             .map(|name| CursorChoice::Named(name.to_owned()))
@@ -76,10 +78,7 @@ mod tests {
     fn canvas_cursor_spec_keeps_icon_and_named_forms_distinct() {
         let icon = CanvasCursorSpec::icon(winit::window::CursorIcon::Crosshair);
         let named = CanvasCursorSpec::named("orbit");
-        assert_eq!(
-            icon,
-            CanvasCursorSpec::Icon(winit::window::CursorIcon::Crosshair)
-        );
+        assert_eq!(icon, CanvasCursorSpec::Icon(winit::window::CursorIcon::Crosshair));
         assert_eq!(named, CanvasCursorSpec::Named("orbit".to_owned()));
         assert_ne!(icon, named);
     }

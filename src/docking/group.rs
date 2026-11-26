@@ -335,7 +335,9 @@ impl DockWorkspaceGroup {
             return Err(DockError::MissingPanel(panel.to_owned()));
         }
         let (x, y) = clamped_floating_origin(&source, panel, desktop_x, desktop_y, viewport);
-        self.detach_panel_to_floating_window_inner(source_key, floating_key, panel, x, y, windows)
+        self.detach_panel_to_floating_window_inner(
+            source_key, floating_key, panel, x, y, windows,
+        )
     }
 
     fn detach_panel_to_floating_window_inner(

@@ -8,16 +8,12 @@ use ame_ui::event::AmeEvent;
 #[test]
 fn external_host_can_parse_and_wrap_an_ame_deep_link() {
     assert_eq!(AME_SCHEME, "ame");
-    let link: DeepLink =
-        parse_ame_deep_link("ame://open/file?name=readme.txt").expect("valid ame:// URL parses");
+    let link: DeepLink = parse_ame_deep_link("ame://open/file?name=readme.txt")
+        .expect("valid ame:// URL parses");
     assert_eq!(link.scheme, "ame");
     assert_eq!(link.host, "open");
     assert_eq!(link.path, "/file");
-    assert!(
-        link.query
-            .iter()
-            .any(|(k, v)| k == "name" && v == "readme.txt")
-    );
+    assert!(link.query.iter().any(|(k, v)| k == "name" && v == "readme.txt"));
 
     // The parsed link can be wrapped into the real App event from outside.
     let event = AmeEvent::DeepLink(link.clone());

@@ -14,7 +14,9 @@ use ame_ui::{
     app::Viewport,
     state::StateContext,
     theme::Theme,
-    view::{Caption, Center, HStack, IconTextRow, Svg, Text, TextWeight, VStack, View, ViewTree},
+    view::{
+        Caption, Center, HStack, IconTextRow, Svg, Text, TextWeight, VStack, View, ViewTree,
+    },
     widgets::WidgetRenderer,
 };
 use image::RgbaImage;
@@ -23,10 +25,7 @@ use vello::{Scene, peniko::Color, wgpu};
 const FRAME_W: u32 = 360;
 const FRAME_H: u32 = 160;
 const HALF_W: u32 = FRAME_W / 2;
-const VIEWPORT: Viewport = Viewport {
-    width: FRAME_W,
-    height: FRAME_H,
-};
+const VIEWPORT: Viewport = Viewport { width: FRAME_W, height: FRAME_H };
 const BG: Color = Color::from_rgb8(18, 18, 20);
 const SURFACE: &str = "#333338";
 const RED_ICON: &str = "#ff3b30";
@@ -46,11 +45,7 @@ impl Rig {
         let device_id = pollster::block_on(context.device(None)).expect("wgpu adapter available");
         let engine = ame_ui::core::engine::Engine::new(&context.devices[device_id].device)
             .expect("engine builds");
-        Self {
-            context,
-            device_id,
-            engine,
-        }
+        Self { context, device_id, engine }
     }
 
     fn render(&mut self, scene: &Scene) -> RgbaImage {
@@ -58,11 +53,7 @@ impl Rig {
         let queue = &self.context.devices[self.device_id].queue;
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("REQ-ICON-TEXT-ROW frame"),
-            size: wgpu::Extent3d {
-                width: FRAME_W,
-                height: FRAME_H,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: FRAME_W, height: FRAME_H, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -80,8 +71,8 @@ impl Rig {
 
 fn readback(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> RgbaImage {
     let row_bytes = FRAME_W * 4;
-    let padded =
-        row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let padded = row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+        * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("REQ-ICON-TEXT-ROW readback"),
         size: u64::from(padded) * u64::from(FRAME_H),
@@ -106,11 +97,7 @@ fn readback(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture)
                 rows_per_image: Some(FRAME_H),
             },
         },
-        wgpu::Extent3d {
-            width: FRAME_W,
-            height: FRAME_H,
-            depth_or_array_layers: 1,
-        },
+        wgpu::Extent3d { width: FRAME_W, height: FRAME_H, depth_or_array_layers: 1 },
     );
     queue.submit([encoder.finish()]);
     let slice = buffer.slice(..);
@@ -118,13 +105,8 @@ fn readback(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture)
     slice.map_async(wgpu::MapMode::Read, move |result| {
         let _ = sender.send(result);
     });
-    device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .expect("poll works");
-    receiver
-        .recv()
-        .expect("map callback arrived")
-        .expect("map works");
+    device.poll(wgpu::PollType::wait_indefinitely()).expect("poll works");
+    receiver.recv().expect("map callback arrived").expect("map works");
     let mapped = slice.get_mapped_range().expect("map range works");
     let mut pixels = Vec::with_capacity((FRAME_W * FRAME_H * 4) as usize);
     for y in 0..FRAME_H as usize {
@@ -170,14 +152,8 @@ fn red_svg(size: u32) -> View {
 /// The shrink-to-fit slot that exposed the zero-width grow column: a framed
 /// surface whose `Center` child measures its HStack at intrinsic width.
 fn framed_surface(row: View) -> View {
-    View::surface_styled(
-        vec![Center(vec![row])],
-        Some(SURFACE.to_owned()),
-        None,
-        Some(12.0),
-        None,
-    )
-    .frame(Some(320), Some(96))
+    View::surface_styled(vec![Center(vec![row])], Some(SURFACE.to_owned()), None, Some(12.0), None)
+        .frame(Some(320), Some(96))
 }
 
 #[derive(Clone, Copy)]
@@ -252,14 +228,11 @@ fn grow_column_in_shrink_fit_surface_paints_icon_and_text() {
         .grow(1),
     ]);
     let image = render_view(framed_surface(row));
-    let icon =
-        ink_bbox(&image, Ink::Icon, [0, 0, FRAME_W, FRAME_H]).expect("leading icon ink is painted");
+    let icon = ink_bbox(&image, Ink::Icon, [0, 0, FRAME_W, FRAME_H])
+        .expect("leading icon ink is painted");
     let text = ink_bbox(&image, Ink::Text, [0, 0, FRAME_W, FRAME_H])
         .expect("grow column text ink must survive intrinsic sizing");
-    assert!(
-        text[0] > icon[2],
-        "text must start right of icon: icon={icon:?} text={text:?}"
-    );
+    assert!(text[0] > icon[2], "text must start right of icon: icon={icon:?} text={text:?}");
     assert!(ink_count(&image, Ink::Text, [0, 0, FRAME_W, FRAME_H]) > 80);
 }
 
@@ -275,10 +248,7 @@ fn icon_text_row_places_title_and_caption_ink_right_of_icon() {
     let right_text = ink_count(&image, Ink::Text, [HALF_W, 0, FRAME_W, FRAME_H]);
     let text = ink_bbox(&image, Ink::Text, [0, 0, FRAME_W, FRAME_H])
         .expect("IconTextRow title/subtitle ink is painted");
-    assert!(
-        icon[2] <= HALF_W,
-        "icon should sit in the left half: {icon:?}"
-    );
+    assert!(icon[2] <= HALF_W, "icon should sit in the left half: {icon:?}");
     // The collapse bug this pin guards against yields ZERO text ink in the
     // right half. A cross-platform threshold (>20) still catches that while
     // tolerating font raster differences (macOS Hiragino vs Linux Noto Sans
@@ -287,14 +257,8 @@ fn icon_text_row_places_title_and_caption_ink_right_of_icon() {
         right_text > 20,
         "caption ink must reach the right half: right={right_text} left={left_text} text={text:?}"
     );
-    assert!(
-        left_text > 0,
-        "title ink should start near the icon: {left_text}"
-    );
-    assert!(
-        text[0] > icon[2],
-        "text must be right of icon: {icon:?} {text:?}"
-    );
+    assert!(left_text > 0, "title ink should start near the icon: {left_text}");
+    assert!(text[0] > icon[2], "text must be right of icon: {icon:?} {text:?}");
 }
 
 #[test]
@@ -308,18 +272,9 @@ fn icon_text_row_keeps_title_with_a_long_subtitle_and_no_explicit_width() {
         .expect("tinted built-in icon ink is painted");
     let text = ink_bbox(&image, Ink::Text, [0, 0, FRAME_W, FRAME_H])
         .expect("long-subtitle text ink is painted");
-    assert!(
-        text[2] - icon[2] >= 110,
-        "text column must be wide, not clipped: {icon:?} {text:?}"
-    );
-    assert!(
-        text[1] < 80,
-        "bold title ink must still be on the first line: {text:?}"
-    );
-    assert!(
-        ink_bands(&image, Ink::Text) >= 2,
-        "title and subtitle are separate bands"
-    );
+    assert!(text[2] - icon[2] >= 110, "text column must be wide, not clipped: {icon:?} {text:?}");
+    assert!(text[1] < 80, "bold title ink must still be on the first line: {text:?}");
+    assert!(ink_bands(&image, Ink::Text) >= 2, "title and subtitle are separate bands");
 }
 
 #[test]
@@ -330,21 +285,12 @@ fn icon_text_row_supports_multiple_captions_and_custom_icon_size() {
         .subtitle("line three")
         .icon_size(36);
     let image = render_view(framed_surface(row.into()));
-    let icon =
-        ink_bbox(&image, Ink::Icon, [0, 0, FRAME_W, FRAME_H]).expect("36px icon ink is painted");
+    let icon = ink_bbox(&image, Ink::Icon, [0, 0, FRAME_W, FRAME_H])
+        .expect("36px icon ink is painted");
     let icon_width = icon[2] - icon[0];
-    assert!(
-        (30..=42).contains(&icon_width),
-        "custom icon size should be ~36px: {icon:?}"
-    );
-    assert!(
-        ink_bands(&image, Ink::Text) >= 3,
-        "title + three captions rasterize"
-    );
+    assert!((30..=42).contains(&icon_width), "custom icon size should be ~36px: {icon:?}");
+    assert!(ink_bands(&image, Ink::Text) >= 3, "title + three captions rasterize");
     let text = ink_bbox(&image, Ink::Text, [0, 0, FRAME_W, FRAME_H])
         .expect("multi-line text ink is painted");
-    assert!(
-        text[0] > icon[2],
-        "text stays right of the larger icon: {icon:?} {text:?}"
-    );
+    assert!(text[0] > icon[2], "text stays right of the larger icon: {icon:?} {text:?}");
 }

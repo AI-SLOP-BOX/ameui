@@ -78,17 +78,11 @@ mod tests {
             state = spring.advance(state, 2.5, Duration::from_millis(16));
             seen.push(state.position);
         }
-        assert!(
-            seen[0] > 1.0 && seen[0] < 2.5,
-            "first frame must not jump: {seen:?}"
-        );
+        assert!(seen[0] > 1.0 && seen[0] < 2.5, "first frame must not jump: {seen:?}");
         for pair in seen.windows(2) {
             assert!(pair[1] >= pair[0], "settling must be monotonic: {seen:?}");
         }
-        assert!(
-            (state.position - 2.5).abs() < 0.02,
-            "must settle: {state:?}"
-        );
+        assert!((state.position - 2.5).abs() < 0.02, "must settle: {state:?}");
     }
 
     #[test]

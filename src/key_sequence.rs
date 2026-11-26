@@ -16,8 +16,8 @@
 //! a completed sequence is reported back as a `ViewId(KEY_SEQUENCE_TARGET)`
 //! `ActionInvoked` event whose `action_id` is the bound action string.
 
-use crate::wasm_time::Instant;
 use std::time::Duration;
+use crate::wasm_time::Instant;
 
 use crate::event::{KeyModifiers, Shortcut};
 

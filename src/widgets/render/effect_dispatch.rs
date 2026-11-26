@@ -187,7 +187,9 @@ pub fn declarative_effect_adapters(tree: &crate::view::ViewTree) -> Vec<EffectAd
 pub fn paint_effect(scene: &mut Scene, bounds: Rect, effect: &ViewPaintEffect) {
     match effect {
         ViewPaintEffect::LiquidGlass(spec) => glass_paint::paint_glass(scene, spec, bounds),
-        ViewPaintEffect::GpuEffect(kind) => gpu_effect_paint::paint_gpu_effect(scene, kind, bounds),
+        ViewPaintEffect::GpuEffect(kind) => {
+            gpu_effect_paint::paint_gpu_effect(scene, kind, bounds)
+        }
         ViewPaintEffect::ShapeEffects(spec) => {
             shape_effects_paint::paint_shape_effects(scene, bounds, spec)
         }
@@ -199,7 +201,12 @@ pub fn paint_effect(scene: &mut Scene, bounds: Rect, effect: &ViewPaintEffect) {
                 // at the screen origin regardless of where the view lives.
                 let mut style = spec.style.clone();
                 style.origin = (bounds.x0, bounds.y0);
-                path_morph_paint::paint_path_morph(scene, &morph, spec.trim.as_ref(), &style);
+                path_morph_paint::paint_path_morph(
+                    scene,
+                    &morph,
+                    spec.trim.as_ref(),
+                    &style,
+                );
             }
         }
     }
@@ -239,11 +246,7 @@ mod tests {
     }
 
     fn morph() -> ViewPaintEffect {
-        ViewPaintEffect::PathMorph(PathMorphPaint::new(
-            "M 0 0 L 24 0",
-            "M 0 0 L 48 0 L 48 48",
-            0.5,
-        ))
+        ViewPaintEffect::PathMorph(PathMorphPaint::new("M 0 0 L 24 0", "M 0 0 L 48 0 L 48 48", 0.5))
     }
 
     /// PIN: the pure decision helper discriminates all four adapters and does
@@ -266,11 +269,7 @@ mod tests {
         for effect in [glass(), gpu(), shape(), morph()] {
             let name = effect.kind_name();
             let mut scene = Scene::new();
-            assert_eq!(
-                scene.encoding().draw_tags.len(),
-                0,
-                "fresh scene for {name}"
-            );
+            assert_eq!(scene.encoding().draw_tags.len(), 0, "fresh scene for {name}");
             paint_effect(&mut scene, bounds, &effect);
             assert!(
                 scene.encoding().draw_tags.len() > 0,
@@ -303,12 +302,7 @@ impl WidgetRenderer {
     /// [`ViewPaintEffect::adapter`] to the matching paint adapter. Requests
     /// whose target is not mounted (or has no layout this frame) are skipped,
     /// so this is always a safe no-op for trees with no effects.
-    pub fn paint_effect_overlays(
-        &self,
-        scene: &mut Scene,
-        tree: &ViewTree,
-        effects: &[NodeEffect],
-    ) {
+    pub fn paint_effect_overlays(&self, scene: &mut Scene, tree: &ViewTree, effects: &[NodeEffect]) {
         for request in effects {
             let Some(bounds) = self.effect_bounds(tree, &request.target) else {
                 continue;
@@ -403,7 +397,13 @@ impl WidgetRenderer {
             ));
         }
         for child in &node.children {
-            if let Some(rect) = self.effect_bounds_walk(child, layout, x, y, target) {
+            if let Some(rect) = self.effect_bounds_walk(
+                child,
+                layout,
+                x,
+                y,
+                target,
+            ) {
                 return Some(rect);
             }
         }
@@ -436,7 +436,9 @@ mod effect_pipeline_tests {
         for (i, byte) in px.iter_mut().enumerate() {
             *byte = if i % 4 == 3 { 255 } else { (i % 256) as u8 };
         }
-        ViewPaintEffect::LiquidGlass(GlassPaint::new(px, 32, 32))
+        ViewPaintEffect::LiquidGlass(
+            GlassPaint::new(px, 32, 32),
+        )
     }
 
     fn morph_effect() -> ViewPaintEffect {
@@ -526,8 +528,14 @@ mod effect_pipeline_tests {
     /// effect kind carried through the draw pipeline.
     #[test]
     fn dispatch_decision_matches_painted_effect() {
-        assert_eq!(glass_effect().adapter(), EffectAdapter::Glass);
-        assert_eq!(morph_effect().adapter(), EffectAdapter::PathMorph);
+        assert_eq!(
+            glass_effect().adapter(),
+            EffectAdapter::Glass
+        );
+        assert_eq!(
+            morph_effect().adapter(),
+            EffectAdapter::PathMorph
+        );
     }
 
     fn declarative_tree() -> ViewTree {
@@ -555,10 +563,7 @@ mod effect_pipeline_tests {
         assert_eq!(effects.len(), 1);
         assert_eq!(effects[0].target, tree.root.identity);
         assert_eq!(effects[0].effect.adapter(), EffectAdapter::Glass);
-        assert_eq!(
-            declarative_effect_adapters(&tree),
-            vec![EffectAdapter::Glass]
-        );
+        assert_eq!(declarative_effect_adapters(&tree), vec![EffectAdapter::Glass]);
     }
 
     /// PIN: the automatic draw hook paints the declarative effect even when
@@ -587,10 +592,7 @@ mod effect_pipeline_tests {
         renderer
             .draw(
                 &mut plain_scene,
-                &View::Text("glass panel".to_owned())
-                    .build()
-                    .expect("builds")
-                    .tree,
+                &View::Text("glass panel".to_owned()).build().expect("builds").tree,
                 viewport(),
                 &mut plain_states,
                 &Theme::light(),
@@ -616,10 +618,7 @@ mod effect_pipeline_tests {
         assert_eq!(effects.len(), 1);
         assert_eq!(effects[0].target, tree.root.identity);
         assert_eq!(effects[0].effect.adapter(), EffectAdapter::GpuEffect);
-        assert_eq!(
-            declarative_effect_adapters(&tree),
-            vec![EffectAdapter::GpuEffect]
-        );
+        assert_eq!(declarative_effect_adapters(&tree), vec![EffectAdapter::GpuEffect]);
 
         let mut renderer = WidgetRenderer::new();
         let context = StateContext::default();

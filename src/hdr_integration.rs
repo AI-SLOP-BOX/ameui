@@ -30,7 +30,7 @@
 
 use vello::peniko::Color;
 
-use crate::hdr::{HdrColor, HdrSupport, ToneMapper, composite};
+use crate::hdr::{composite, HdrColor, HdrSupport, ToneMapper};
 use crate::theme::Theme;
 
 /// The tone curve used by this slice. Kept in one place so palette resolution
@@ -197,11 +197,7 @@ pub fn resolve_theme(theme: Theme, support: HdrSupport, mapper: &ToneMapper) -> 
 /// The profile selects the base palette via [`ThemeMode`] and adapts it via
 /// [`HdrSupport`]; see the module docs for the wide-range vs SDR behavior.
 pub fn resolve_palette(profile: CompositeProfile) -> Theme {
-    resolve_theme(
-        profile.theme_mode.theme(),
-        profile.hdr_support,
-        &DEFAULT_MAPPER,
-    )
+    resolve_theme(profile.theme_mode.theme(), profile.hdr_support, &DEFAULT_MAPPER)
 }
 
 /// Compose one frame's linear light and resolve it for the display.
@@ -331,9 +327,7 @@ mod tests {
         // 1. Every emitted color is a valid SDR color.
         for (i, c) in theme_colors(&resolved).iter().enumerate() {
             assert!(
-                c.components
-                    .iter()
-                    .all(|v| v.is_finite() && (0.0..=1.0).contains(v)),
+                c.components.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v)),
                 "color {i} must be valid SDR, got {c:?}"
             );
         }
@@ -351,8 +345,7 @@ mod tests {
         // 3. Contrast between text and background is preserved: ordering holds,
         //    readability threshold is met, and the monotonic curve does not
         //    invent contrast that was not in the source palette.
-        let original_contrast =
-            contrast_ratio(color_to_linear(base.text), color_to_linear(base.background));
+        let original_contrast = contrast_ratio(color_to_linear(base.text), color_to_linear(base.background));
         let fallback_contrast = contrast_ratio(
             color_to_linear(resolved.text),
             color_to_linear(resolved.background),
@@ -395,10 +388,9 @@ mod tests {
         poisoned.accent = Color::new([f32::NAN, f32::INFINITY, -2.0, f32::NAN]);
         let safe = resolve_theme(poisoned, HdrSupport::sdr(), &ToneMapper::new());
         assert!(
-            theme_colors(&safe).iter().all(|c| c
-                .components
+            theme_colors(&safe)
                 .iter()
-                .all(|v| v.is_finite() && (0.0..=1.0).contains(v))),
+                .all(|c| c.components.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v))),
             "poisoned palette must still resolve to valid SDR"
         );
     }
@@ -422,10 +414,7 @@ mod tests {
             sdr,
             composite(HdrSupport::sdr(), &DEFAULT_MAPPER, base, bloom, spec)
         );
-        assert!(
-            sdr.is_valid_sdr(),
-            "SDR composite must be a valid SDR color"
-        );
+        assert!(sdr.is_valid_sdr(), "SDR composite must be a valid SDR color");
         assert!(sdr.r < hdr.r, "fallback must compress the wide highlight");
     }
 
@@ -448,9 +437,6 @@ mod tests {
             fallback.is_valid_sdr(),
             "wide input must tone-map to a valid SDR color on an SDR host"
         );
-        assert!(
-            fallback.luminance() > EPS,
-            "fallback must not collapse to black"
-        );
+        assert!(fallback.luminance() > EPS, "fallback must not collapse to black");
     }
 }

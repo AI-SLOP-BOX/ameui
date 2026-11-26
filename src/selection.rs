@@ -319,13 +319,7 @@ pub fn apply_selection_binding(
     value: &ActionValue,
 ) -> Option<crate::lang::Value> {
     use crate::lang::Value;
-    let ActionValue::Selection {
-        key,
-        mode,
-        anchor_key,
-        ..
-    } = value
-    else {
+    let ActionValue::Selection { key, mode, anchor_key, .. } = value else {
         return None;
     };
     let rows: &[Value] = match source {
@@ -387,10 +381,7 @@ pub fn apply_selection_binding(
                 let anchor = anchor_key.as_deref().unwrap_or(key);
                 let all: Vec<String> = rows.iter().filter_map(item_key).collect();
                 let all = if all.is_empty() {
-                    current_items
-                        .iter()
-                        .filter_map(item_key)
-                        .collect::<Vec<_>>()
+                    current_items.iter().filter_map(item_key).collect::<Vec<_>>()
                 } else {
                     all
                 };
@@ -431,10 +422,7 @@ pub fn apply_selection_binding(
         SelectionMode::Replace => vec![to_key(key)],
         SelectionMode::Clear => Vec::new(),
         SelectionMode::Toggle => {
-            if let Some(index) = keys
-                .iter()
-                .position(|item| item_key(item).as_deref() == Some(key.as_str()))
-            {
+            if let Some(index) = keys.iter().position(|item| item_key(item).as_deref() == Some(key.as_str())) {
                 keys.remove(index);
             } else {
                 keys.push(to_key(key));
@@ -445,10 +433,7 @@ pub fn apply_selection_binding(
             let anchor = anchor_key.as_deref().unwrap_or(key);
             let all: Vec<String> = rows.iter().filter_map(item_key).collect();
             let all = if all.is_empty() {
-                current_items
-                    .iter()
-                    .filter_map(item_key)
-                    .collect::<Vec<_>>()
+                current_items.iter().filter_map(item_key).collect::<Vec<_>>()
             } else {
                 all
             };
@@ -497,19 +482,11 @@ mod binding_tests {
             Some(strings(&["b"]))
         );
         assert_eq!(
-            apply_selection_binding(
-                Some(&strings(&["a", "b"])),
-                None,
-                &value("b", SelectionMode::Toggle, None)
-            ),
+            apply_selection_binding(Some(&strings(&["a", "b"])), None, &value("b", SelectionMode::Toggle, None)),
             Some(strings(&["a"]))
         );
         assert_eq!(
-            apply_selection_binding(
-                Some(&strings(&["a"])),
-                None,
-                &value("a", SelectionMode::Toggle, None)
-            ),
+            apply_selection_binding(Some(&strings(&["a"])), None, &value("a", SelectionMode::Toggle, None)),
             Some(strings(&[]))
         );
     }
@@ -518,11 +495,7 @@ mod binding_tests {
     fn declarative_binding_preserves_integer_key_type() {
         let current = crate::lang::Value::List(vec![crate::lang::Value::Int(2)]);
         assert_eq!(
-            apply_selection_binding(
-                Some(&current),
-                None,
-                &value("3", SelectionMode::Replace, None)
-            ),
+            apply_selection_binding(Some(&current), None, &value("3", SelectionMode::Replace, None)),
             Some(crate::lang::Value::List(vec![crate::lang::Value::Int(3)]))
         );
     }
@@ -530,13 +503,11 @@ mod binding_tests {
     #[test]
     fn record_list_binding_is_rebuilt_from_source_rows() {
         use crate::lang::Value;
-        let row = |id: &str| {
-            Value::Record(
-                [("id".to_owned(), Value::String(id.to_owned()))]
-                    .into_iter()
-                    .collect(),
-            )
-        };
+        let row = |id: &str| Value::Record(
+            [("id".to_owned(), Value::String(id.to_owned()))]
+                .into_iter()
+                .collect(),
+        );
         let source = Value::List(vec![row("a"), row("b"), row("c")]);
         let selected = apply_selection_binding(
             None,
@@ -544,9 +515,7 @@ mod binding_tests {
             &value("b", SelectionMode::Replace, None),
         )
         .expect("record list binding");
-        let Value::List(ref items) = selected else {
-            panic!("expected list")
-        };
+        let Value::List(ref items) = selected else { panic!("expected list") };
         assert_eq!(items.as_slice(), &[row("b")]);
 
         let extended = apply_selection_binding(
@@ -562,11 +531,7 @@ mod binding_tests {
     fn extend_uses_existing_binding_order_as_proxy() {
         let current = strings(&["a", "b", "c"]);
         assert_eq!(
-            apply_selection_binding(
-                Some(&current),
-                None,
-                &value("c", SelectionMode::Extend, Some("a"))
-            ),
+            apply_selection_binding(Some(&current), None, &value("c", SelectionMode::Extend, Some("a"))),
             Some(strings(&["a", "b", "c"]))
         );
     }

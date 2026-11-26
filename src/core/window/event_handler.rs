@@ -575,8 +575,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             event::translate_with_modifiers(
                 &event,
                 self.pointer_position,
-                self.ime_enabled
-                    || self.app.captures_keyboard_input()
+                self.ime_enabled || self.app.captures_keyboard_input()
                     || (!self.widgets.focused_text_editable() && self.app.has_global_shortcuts()),
                 self.modifiers,
             )

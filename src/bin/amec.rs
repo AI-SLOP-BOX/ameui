@@ -24,10 +24,10 @@ mod trace;
 // REQ-575/REQ-551: make the pure snapshot policy modules reachable from the
 // CLI. `visual` decodes two PNGs and gates CI on the real pixel diff;
 // `snapshot` digests caller-supplied scene JSON and emits a perf report.
-#[path = "amec/snapshot.rs"]
-mod snapshot;
 #[path = "amec/visual.rs"]
 mod visual;
+#[path = "amec/snapshot.rs"]
+mod snapshot;
 #[cfg(test)]
 #[path = "amec/visual_tests.rs"]
 mod visual_tests;
