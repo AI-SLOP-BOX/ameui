@@ -92,6 +92,7 @@ mod tests {
         // The renderer path short-circuits before advancing when reduced motion
         // is enabled; pin the factory duration used for the normal path too.
         assert!(spring.damping > 0.0 && spring.stiffness > 0.0);
+        assert!(state.position.is_finite());
         assert_eq!(MAGNIFY_SETTLE, Duration::from_millis(180));
     }
 }
