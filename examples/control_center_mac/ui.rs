@@ -245,8 +245,8 @@ fn chip_sized(source: String, glyph_size: u32) -> View {
 fn slider_label(title: &str) -> View {
     stack(StackAxis::Horizontal, 0, vec![bold(title, 15), Spacer()]).padding_insets(
         ame_ui::view::EdgeInsets {
-            left: 36,
-            top: 18,
+            left: 28,
+            top: 12,
             right: 0,
             bottom: 0,
         },
