@@ -123,6 +123,7 @@ pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
     "DockSplit",
     "DockTabs",
     "DockPane",
+    "frosted",
 ];
 
 pub(crate) fn reserved_widget_name(name: &str) -> bool {

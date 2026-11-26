@@ -316,6 +316,7 @@ pub const WIDGETS: &[&str] = &[
     "DockSplit",
     "DockTabs",
     "DockPane",
+    "frosted",
 ];
 /// Common member/field names offered after a `.` access.
 pub const MEMBERS: &[&str] = &[

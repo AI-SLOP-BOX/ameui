@@ -141,6 +141,7 @@ const WIDGET_NAMES: &[&str] = &[
     "DockSplit",
     "DockTabs",
     "DockPane",
+    "frosted",
 ];
 
 /// Widgets whose positional/named argument order is stable enough to publish.

@@ -127,14 +127,48 @@ pub fn alpha_at(x: u32, y: u32, mask: &MaskRect) -> f32 {
     alpha.clamp(0.0, 1.0)
 }
 
+/// Separable 1D edge profiles `(x_profile, y_profile)`.
+///
+/// `alpha_at(x, y)` is exactly `x_profile[x] * y_profile[y]`: each flagged
+/// edge is a function of one coordinate only. Computing the ramp once per row
+/// and once per column turns `width * height` smoothstep evaluations into
+/// `width + height`, which matters for 4K scenes and stacked scroll views.
+pub fn separable_profiles(mask: &MaskRect) -> (Vec<f32>, Vec<f32>) {
+    let x_profile = (0..mask.width)
+        .map(|x| {
+            let mut a = 1.0;
+            if mask.edges & edge::LEFT != 0 {
+                a *= edge_fade_alpha(x as f32, mask.fade);
+            }
+            if mask.edges & edge::RIGHT != 0 {
+                a *= edge_fade_alpha(mask.width as f32 - x as f32, mask.fade);
+            }
+            a.clamp(0.0, 1.0)
+        })
+        .collect();
+    let y_profile = (0..mask.height)
+        .map(|y| {
+            let mut a = 1.0;
+            if mask.edges & edge::TOP != 0 {
+                a *= edge_fade_alpha(y as f32, mask.fade);
+            }
+            if mask.edges & edge::BOTTOM != 0 {
+                a *= edge_fade_alpha(mask.height as f32 - y as f32, mask.fade);
+            }
+            a.clamp(0.0, 1.0)
+        })
+        .collect();
+    (x_profile, y_profile)
+}
+
 /// Full row-major per-pixel alpha profile for `mask`, length
 /// `width * height`. Suitable for applying to a recorded RGBA scene buffer.
 pub fn alpha_profile(mask: &MaskRect) -> Vec<f32> {
-    let count = (mask.width as usize).saturating_mul(mask.height as usize);
-    let mut profile = Vec::with_capacity(count);
-    for y in 0..mask.height {
-        for x in 0..mask.width {
-            profile.push(alpha_at(x, y, mask));
+    let (xs, ys) = separable_profiles(mask);
+    let mut profile = Vec::with_capacity(xs.len().saturating_mul(ys.len()));
+    for y in ys {
+        for x in &xs {
+            profile.push(y * x);
         }
     }
     profile
@@ -219,5 +253,28 @@ mod tests {
         }
         let empty = alpha_profile(&MaskRect::all_edges(0, 9, 4.0));
         assert!(empty.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod separable_tests {
+    use super::*;
+
+    #[test]
+    fn separable_profiles_match_alpha_at_for_every_edge_combination() {
+        for edges in 0..16 {
+            let mask = MaskRect::new(17, 13, 5.0, edges);
+            let (xs, ys) = separable_profiles(&mask);
+            for y in 0..mask.height {
+                for x in 0..mask.width {
+                    let expected = alpha_at(x, y, &mask);
+                    let actual = xs[x as usize] * ys[y as usize];
+                    assert!(
+                        (expected - actual).abs() < 1e-6,
+                        "edges={edges} x={x} y={y}: {expected} != {actual}"
+                    );
+                }
+            }
+        }
     }
 }
