@@ -401,7 +401,7 @@ fn slider_track_matches_reference_thickness() {
     let mut thickest = 0u32;
     for x in (PILL_X + 100)..(PILL_X + 280) {
         let mut run = 0u32;
-        for y in 735..765u32 {
+        for y in 690..722u32 {
             let [r, g, b, _] = frame.get_pixel(x, y).0;
             if r >= 235 && g >= 235 && b >= 235 {
                 run += 1;
