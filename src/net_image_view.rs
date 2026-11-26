@@ -311,7 +311,10 @@ mod tests {
         assert_eq!(view.retry_action(), None);
 
         let id = view.load().expect("valid https URL starts a load");
-        assert_eq!(view.display_state(), &ImageViewState::Loading { request: id });
+        assert_eq!(
+            view.display_state(),
+            &ImageViewState::Loading { request: id }
+        );
 
         assert!(view.tick(), "the in-flight fetch completes");
         assert_eq!(view.display_state(), &ImageViewState::Ready(vec![9, 8, 7]));
@@ -347,7 +350,10 @@ mod tests {
         view.loader_mut().fetcher_mut().serve(A, vec![4, 5, 6]);
         let retried = view.retry().expect("Failed exposes a retry action");
         assert_ne!(retried.get(), 0);
-        assert_eq!(view.display_state(), &ImageViewState::Loading { request: retried });
+        assert_eq!(
+            view.display_state(),
+            &ImageViewState::Loading { request: retried }
+        );
         assert_eq!(view.retry_action(), None, "the token is consumed by retry");
         assert_eq!(view.retry(), None, "a second retry is a no-op");
 
@@ -369,7 +375,10 @@ mod tests {
             }
             other => panic!("transport failure must be Failed, got {other:?}"),
         }
-        assert!(!view.fail_in_flight(NetFetchError::Transport), "no in-flight load");
+        assert!(
+            !view.fail_in_flight(NetFetchError::Transport),
+            "no in-flight load"
+        );
     }
 
     /// A rejected URL never starts a loader request but still leaves a View with

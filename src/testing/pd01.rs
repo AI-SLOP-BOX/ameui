@@ -1,5 +1,5 @@
-use crate::wasm_time::Instant;
 use super::*;
+use crate::wasm_time::Instant;
 
 impl<A: App> UiTestHarness<A> {
     /// Produce machine-readable geometry and clipping diagnostics without a

@@ -785,12 +785,18 @@ pub use spec::*;
 pub use timeline::*;
 pub use widgets::*;
 
-mod constructors; mod controls; mod diff; mod kind;
-#[path = "view/macros.rs"] mod macros;
-#[path = "view/modifiers.rs"] mod modifiers;
+mod constructors;
+mod controls;
+mod diff;
+mod kind;
+#[path = "view/macros.rs"]
+mod macros;
+#[path = "view/modifiers.rs"]
+mod modifiers;
 mod navigation;
 mod paths;
-#[path = "view/table_column.rs"] mod table_column;
+#[path = "view/table_column.rs"]
+mod table_column;
 pub use table_column::*;
 pub(crate) mod registry;
 mod spec;

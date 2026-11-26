@@ -252,10 +252,12 @@ mod tests {
     fn spec_validates_ranges() {
         assert!(spec().validate().is_ok());
         assert!(LevelMeterSpec::new(0).validate().is_err());
-        assert!(LevelMeterSpec::new(1)
-            .with_levels(vec![1.0, 2.0])
-            .validate()
-            .is_err());
+        assert!(
+            LevelMeterSpec::new(1)
+                .with_levels(vec![1.0, 2.0])
+                .validate()
+                .is_err()
+        );
         let mut bad = LevelMeterSpec::new(1);
         bad.ceiling = f32::NAN;
         assert!(bad.validate().is_err());
@@ -274,7 +276,10 @@ mod tests {
             panic!("expected LevelMeter kind, got {:?}", built.tree.root.kind);
         };
         assert_eq!(spec.levels, vec![0.25, 0.9]);
-        assert!(serde_json::to_string(&built.tree).is_ok(), "tree serializes");
+        assert!(
+            serde_json::to_string(&built.tree).is_ok(),
+            "tree serializes"
+        );
         assert_eq!(built.tree.root.children.len(), 1);
     }
 

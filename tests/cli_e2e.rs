@@ -24,12 +24,8 @@ struct TempDir {
 impl TempDir {
     fn new(label: &str) -> Self {
         let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "amec_e2e_{}_{}_{}",
-            label,
-            std::process::id(),
-            seq
-        ));
+        let path =
+            std::env::temp_dir().join(format!("amec_e2e_{}_{}_{}", label, std::process::id(), seq));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).expect("unique temp directory");
         Self { path }
@@ -75,8 +71,12 @@ fn assert_ok(output: &Output, context: &str) {
 }
 
 fn json_stdout(output: &Output, context: &str) -> Value {
-    serde_json::from_slice(&output.stdout)
-        .unwrap_or_else(|error| panic!("{context}: stdout is not JSON ({error}): {}", out_text(output)))
+    serde_json::from_slice(&output.stdout).unwrap_or_else(|error| {
+        panic!(
+            "{context}: stdout is not JSON ({error}): {}",
+            out_text(output)
+        )
+    })
 }
 
 /// Read the count from `<title>amec svg snapshot (N painted nodes)</title>`.
@@ -367,9 +367,12 @@ fn amec_new_android_scaffolds_expected_files() {
         assert!(file.is_file(), "missing generated file: {}", file.display());
     }
 
-    let manifest =
-        std::fs::read_to_string(project.join("app/src/main/AndroidManifest.xml")).expect("manifest");
-    assert!(manifest.contains("android:value=\"ame_e2edemo\""), "{manifest}");
+    let manifest = std::fs::read_to_string(project.join("app/src/main/AndroidManifest.xml"))
+        .expect("manifest");
+    assert!(
+        manifest.contains("android:value=\"ame_e2edemo\""),
+        "{manifest}"
+    );
     assert!(manifest.contains("android:label=\"E2EDemo\""), "{manifest}");
     let cargo = std::fs::read_to_string(project.join("rust/Cargo.toml")).expect("rust manifest");
     assert!(cargo.contains("name = \"ame_e2edemo\""), "{cargo}");

@@ -6,16 +6,16 @@
 
 use ame_ui::frosted_panel::{FrostedSpec, FrostedTheme};
 use ame_ui::view::{
-    ButtonView, Center, Caption, CrossAlignment, Spacer, StackAxis, Text, TextWeight, View,
+    ButtonView, Caption, Center, CrossAlignment, Spacer, StackAxis, Text, TextWeight, View,
 };
 
 use super::theme::{
-    ART, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, GAP, GLYPH_SIZE, HAIRLINE, INNER_W, INK,
-    FOCUS_W, MEDIA_GLASS, MEDIA_H, MUTED, PILL, PILL_GLASS, PILL_W, PANEL_H, PANEL_PAD,
-    PANEL_W, PANEL_Y, ROUND_SIZE, ROW_H, TRACK_BG, TRACK_FILL, airdrop_glyph,
-    airplay_glyph, bluetooth_glyph, card_glyph, chevron_glyph, contrast_glyph, copy_glyph, list_glyph,
-    moon_stars_glyph, music_glyph, pause_glyph, play_glyph, skip_back_glyph, skip_forward_glyph,
-    speaker_glyph, sun_glyph, wifi_glyph,
+    ART, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, FOCUS_W, GAP, GLYPH_SIZE, HAIRLINE, INK, INNER_W,
+    MEDIA_GLASS, MEDIA_H, MUTED, PANEL_H, PANEL_PAD, PANEL_W, PANEL_Y, PILL, PILL_GLASS, PILL_W,
+    ROUND_SIZE, ROW_H, TRACK_BG, TRACK_FILL, airdrop_glyph, airplay_glyph, bluetooth_glyph,
+    card_glyph, chevron_glyph, contrast_glyph, copy_glyph, list_glyph, moon_stars_glyph,
+    music_glyph, pause_glyph, play_glyph, skip_back_glyph, skip_forward_glyph, speaker_glyph,
+    sun_glyph, wifi_glyph,
 };
 
 // Fixed track widths keep the slider fill pixel-exact and easy to pin.
@@ -202,11 +202,17 @@ fn surface(
 }
 
 fn stack(axis: StackAxis, spacing: u32, children: Vec<View>) -> View {
-    View::Stack { axis, spacing, children }
+    View::Stack {
+        axis,
+        spacing,
+        children,
+    }
 }
 
 fn bold(text: &str, size: u32) -> View {
-    Text(text.to_owned()).font_size(size).weight(TextWeight::Bold)
+    Text(text.to_owned())
+        .font_size(size)
+        .weight(TextWeight::Bold)
 }
 
 fn caption(text: &str, size: u32) -> View {
@@ -255,8 +261,15 @@ fn slider_label(title: &str) -> View {
 
 fn tile(children: Vec<View>, width: u32, height: u32, fill: &str, focused: bool, pad: u32) -> View {
     let border = if focused { "#ffffff" } else { HAIRLINE };
-    surface(children, Some(fill), Some(border), (height / 2) as f32, pad, 0)
-        .frame(Some(width), Some(height))
+    surface(
+        children,
+        Some(fill),
+        Some(border),
+        (height / 2) as f32,
+        pad,
+        0,
+    )
+    .frame(Some(width), Some(height))
 }
 
 fn actionable(id: &'static str, label: &str, content: View) -> View {
@@ -270,7 +283,13 @@ fn actionable(id: &'static str, label: &str, content: View) -> View {
 /// Inner paint of a wide pill: white chip at left, title + up to two captions.
 /// Shared by the interactive pills and the non-interactive status chip so the
 /// pixels stay identical while the action semantics differ.
-fn pill_content(title: &str, subtitle: [&str; 2], source: String, width: u32, glyph_size: u32) -> View {
+fn pill_content(
+    title: &str,
+    subtitle: [&str; 2],
+    source: String,
+    width: u32,
+    glyph_size: u32,
+) -> View {
     // Reference typography is larger than IconTextRow's fixed 15/11px: the
     // focus title wraps to two lines ("おやすみ" / "モード") with an "オン"
     // caption below, matching the screenshot. A `title` containing '\n' is
@@ -290,7 +309,10 @@ fn pill_content(title: &str, subtitle: [&str; 2], source: String, width: u32, gl
     stack(
         StackAxis::Horizontal,
         12,
-        vec![chip_sized(source, glyph_size), stack(StackAxis::Vertical, 2, lines).frame(Some(text_w), None)],
+        vec![
+            chip_sized(source, glyph_size),
+            stack(StackAxis::Vertical, 2, lines).frame(Some(text_w), None),
+        ],
     )
 }
 
@@ -378,8 +400,15 @@ fn round_button(
     actionable(
         id_to_action(id),
         label,
-        surface(vec![content], Some(fill), Some(if focused { "#ffffff" } else { HAIRLINE }), (size / 2) as f32, 0, 0)
-            .frame(Some(size), Some(size)),
+        surface(
+            vec![content],
+            Some(fill),
+            Some(if focused { "#ffffff" } else { HAIRLINE }),
+            (size / 2) as f32,
+            0,
+            0,
+        )
+        .frame(Some(size), Some(size)),
     )
     .frame(Some(size), Some(size))
 }
@@ -427,7 +456,11 @@ fn media_tile(state: &CcState) -> View {
             transport_button(
                 "cc.media.play",
                 "Play or pause",
-                if state.playing { pause_glyph(MUTED, 32) } else { play_glyph(MUTED, 32) },
+                if state.playing {
+                    pause_glyph(MUTED, 32)
+                } else {
+                    play_glyph(MUTED, 32)
+                },
             ),
             transport_button("cc.media.next", "Next", skip_forward_glyph(MUTED, 30)),
         ],
@@ -471,8 +504,8 @@ fn transport_button(id: &'static str, label: &str, source: String) -> View {
 /// Painted wallpaper approximation: a dark base plus broad tinted blobs. The
 /// native two-pass `backdrop_blur` actually diffuses these behind the panel.
 fn backdrop_layer() -> View {
-    let base = surface(vec![], Some("#161616"), None, 28.0, 0, 0)
-        .frame(Some(CANVAS_W), Some(CANVAS_H));
+    let base =
+        surface(vec![], Some("#161616"), None, 28.0, 0, 0).frame(Some(CANVAS_W), Some(CANVAS_H));
     let blue = surface(vec![], Some("#2F6EED5e"), None, 190.0, 0, 0)
         .frame(Some(460), Some(400))
         .offset(-150, -240);
@@ -518,16 +551,14 @@ fn slider_row(
     output: Option<View>,
 ) -> View {
     let focused = state.focused() == id;
-    let mut right: Vec<View> = vec![
-        View::Svg {
-            source: speaker_glyph(36),
-            width: 36,
-            height: 36,
-            fit: ame_ui::view::ImageFit::Contain,
-            primary: None,
-            secondary: None,
-        },
-    ];
+    let mut right: Vec<View> = vec![View::Svg {
+        source: speaker_glyph(36),
+        width: 36,
+        height: 36,
+        fit: ame_ui::view::ImageFit::Contain,
+        primary: None,
+        secondary: None,
+    }];
     if let Some(button) = output {
         right.push(button);
     }
@@ -556,14 +587,14 @@ fn slider_row(
     let content = stack(
         StackAxis::Vertical,
         4,
-        vec![
-            slider_label(title),
-            Spacer(),
-            slider,
-        ],
+        vec![slider_label(title), Spacer(), slider],
     );
-    actionable(id_to_action(id), title, tile(vec![content], INNER_W, ROW_H, PILL_GLASS, focused, 12))
-        .frame(Some(INNER_W), Some(ROW_H))
+    actionable(
+        id_to_action(id),
+        title,
+        tile(vec![content], INNER_W, ROW_H, PILL_GLASS, focused, 12),
+    )
+    .frame(Some(INNER_W), Some(ROW_H))
 }
 
 /// Display row uses suns instead of speakers on the track ends.
@@ -606,14 +637,14 @@ fn display_row(state: &CcState) -> View {
     let content = stack(
         StackAxis::Vertical,
         4,
-        vec![
-            slider_label("ディスプレイ"),
-            Spacer(),
-            slider,
-        ],
+        vec![slider_label("ディスプレイ"), Spacer(), slider],
     );
-    actionable("cc.brightness", "ディスプレイ", tile(vec![content], INNER_W, ROW_H, PILL_GLASS, focused, 12))
-        .frame(Some(INNER_W), Some(ROW_H))
+    actionable(
+        "cc.brightness",
+        "ディスプレイ",
+        tile(vec![content], INNER_W, ROW_H, PILL_GLASS, focused, 12),
+    )
+    .frame(Some(INNER_W), Some(ROW_H))
 }
 
 // ---------------------------------------------------------------------------
@@ -627,7 +658,12 @@ fn ssid_captions(state: &CcState) -> [&str; 2] {
         return ["オフ", ""];
     }
     const MAX_PER_LINE: usize = 18;
-    let Some(raw) = state.ssid.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+    let Some(raw) = state
+        .ssid
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
         return ["接続なし", ""];
     };
     if raw.chars().count() <= MAX_PER_LINE {
@@ -648,7 +684,11 @@ fn ssid_captions(state: &CcState) -> [&str; 2] {
     }
     let split = best_space
         .map(|(byte_index, _)| byte_index)
-        .or_else(|| raw.char_indices().nth(midpoint).map(|(byte_index, _)| byte_index))
+        .or_else(|| {
+            raw.char_indices()
+                .nth(midpoint)
+                .map(|(byte_index, _)| byte_index)
+        })
         .unwrap_or(raw.len());
     let (first, second) = raw.split_at(split);
     let second = second.trim();
@@ -672,8 +712,24 @@ pub fn view(state: &CcState) -> View {
         StackAxis::Vertical,
         GAP,
         vec![
-            connectivity_pill("wifi", "Wi-Fi", ssid_captions(state), wifi_glyph(), PILL_W, GLYPH_SIZE, state),
-            connectivity_pill("bluetooth", "Bluetooth", ["オン", ""], bluetooth_glyph(), PILL_W, GLYPH_SIZE, state),
+            connectivity_pill(
+                "wifi",
+                "Wi-Fi",
+                ssid_captions(state),
+                wifi_glyph(),
+                PILL_W,
+                GLYPH_SIZE,
+                state,
+            ),
+            connectivity_pill(
+                "bluetooth",
+                "Bluetooth",
+                ["オン", ""],
+                bluetooth_glyph(),
+                PILL_W,
+                GLYPH_SIZE,
+                state,
+            ),
         ],
     );
     let row_a = stack(
@@ -687,8 +743,24 @@ pub fn view(state: &CcState) -> View {
         StackAxis::Horizontal,
         GAP,
         vec![
-            round_button("list", "List", list_glyph(INK, 54), ROUND_SIZE, 54, PILL_GLASS, state),
-            round_button("copy", "Copy", copy_glyph(INK, 54), ROUND_SIZE, 54, PILL_GLASS, state),
+            round_button(
+                "list",
+                "List",
+                list_glyph(INK, 54),
+                ROUND_SIZE,
+                54,
+                PILL_GLASS,
+                state,
+            ),
+            round_button(
+                "copy",
+                "Copy",
+                copy_glyph(INK, 54),
+                ROUND_SIZE,
+                54,
+                PILL_GLASS,
+                state,
+            ),
         ],
     )])
     .grow(1);
@@ -715,22 +787,65 @@ pub fn view(state: &CcState) -> View {
                 StackAxis::Horizontal,
                 GAP,
                 vec![
-                    round_button("dark", "Dark mode", contrast_glyph(), ROUND_SIZE, GLYPH_SIZE + 14, CHIP, state),
-                    round_button("card", "Card", card_glyph(), ROUND_SIZE, GLYPH_SIZE + 30, PILL, state),
+                    round_button(
+                        "dark",
+                        "Dark mode",
+                        contrast_glyph(),
+                        ROUND_SIZE,
+                        GLYPH_SIZE + 14,
+                        CHIP,
+                        state,
+                    ),
+                    round_button(
+                        "card",
+                        "Card",
+                        card_glyph(),
+                        ROUND_SIZE,
+                        GLYPH_SIZE + 30,
+                        PILL,
+                        state,
+                    ),
                 ],
             )])
             .grow(1),
-            connectivity_pill("focus", "おやすみ\nモード", ["オン", ""], moon_stars_glyph(), FOCUS_W, 46, state),
+            connectivity_pill(
+                "focus",
+                "おやすみ\nモード",
+                ["オン", ""],
+                moon_stars_glyph(),
+                FOCUS_W,
+                46,
+                state,
+            ),
         ],
     )
     .frame(Some(INNER_W), Some(ROW_H));
 
-    let output = round_button("output", "AirPlay", airplay_glyph(INK, 26), 44, 26, PILL_GLASS, state);
+    let output = round_button(
+        "output",
+        "AirPlay",
+        airplay_glyph(INK, 26),
+        44,
+        26,
+        PILL_GLASS,
+        state,
+    );
     let row_d = display_row(state);
-    let row_e = slider_row("volume", "サウンド", state.volume, SOUND_TRACK_W, state, Some(output));
+    let row_e = slider_row(
+        "volume",
+        "サウンド",
+        state.volume,
+        SOUND_TRACK_W,
+        state,
+        Some(output),
+    );
     let row_f = Center(vec![music_round_button(state)]).frame(Some(INNER_W), Some(ROW_H));
 
-    let content = stack(StackAxis::Vertical, GAP, vec![row_a, row_b, row_c, row_d, row_e, row_f]);
+    let content = stack(
+        StackAxis::Vertical,
+        GAP,
+        vec![row_a, row_b, row_c, row_d, row_e, row_f],
+    );
     // IMPORTANT: the glass background is a sibling of the content, not its
     // parent. A CardStyled parent applies REQ-440 concentric child radii
     // (parent radius minus padding), which would flatten every nested 56px

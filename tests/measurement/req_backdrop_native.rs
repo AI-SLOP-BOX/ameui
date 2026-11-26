@@ -7,7 +7,6 @@
 //! guards; pin (d) reproduces the collapse through AmeUI's public `Engine` and
 //! verifies the keepalive mechanism the native fix applies (Linux re-verified
 //! by the parent).
-use std::collections::HashSet;
 use ame_ui::{
     app::{App, CanvasBounds, CanvasContext, Viewport},
     core::engine::Engine,
@@ -16,6 +15,7 @@ use ame_ui::{
     view::{Positioned, View, ViewId, ViewKind, ViewNode},
 };
 use image::RgbaImage;
+use std::collections::HashSet;
 use vello::{
     kurbo::Affine,
     peniko::{Blob, Color, Fill, ImageAlphaType, ImageBrush, ImageData, ImageFormat},
@@ -38,7 +38,12 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
-        Self { radius: 8, panel: true, label: "FROSTED", panel_size: None }
+        Self {
+            radius: 8,
+            panel: true,
+            label: "FROSTED",
+            panel_size: None,
+        }
     }
 }
 impl App for Fixture {
@@ -101,7 +106,14 @@ impl App for Fixture {
     }
 }
 fn harness(app: Fixture) -> UiTestHarness<Fixture> {
-    UiTestHarness::new(app, Viewport { width: W, height: H }).expect("harness")
+    UiTestHarness::new(
+        app,
+        Viewport {
+            width: W,
+            height: H,
+        },
+    )
+    .expect("harness")
 }
 fn find_kind(n: &ViewNode, want: fn(&ViewKind) -> bool) -> Option<ViewId> {
     if want(&n.kind) {
@@ -110,7 +122,10 @@ fn find_kind(n: &ViewNode, want: fn(&ViewKind) -> bool) -> Option<ViewId> {
     n.children.iter().find_map(|c| find_kind(c, want))
 }
 fn blur_id(h: &UiTestHarness<Fixture>) -> ViewId {
-    find_kind(&h.tree().root, |k| matches!(k, ViewKind::BackdropBlur { .. })).expect("blur node")
+    find_kind(&h.tree().root, |k| {
+        matches!(k, ViewKind::BackdropBlur { .. })
+    })
+    .expect("blur node")
 }
 fn text_id(h: &UiTestHarness<Fixture>) -> ViewId {
     find_kind(&h.tree().root, |k| matches!(k, ViewKind::Text(_))).expect("text node")
@@ -127,7 +142,12 @@ fn lowered_radius(h: &UiTestHarness<Fixture>) -> u32 {
 fn bounds_px(h: &UiTestHarness<Fixture>, id: ViewId) -> [u32; 4] {
     let b = h.layout_metrics(id).expect("layout").bounds;
     let (x0, y0) = (b[0].floor().max(0.0) as u32, b[1].floor().max(0.0) as u32);
-    [x0, y0, x0 + b[2].ceil().max(1.0) as u32, y0 + b[3].ceil().max(1.0) as u32]
+    [
+        x0,
+        y0,
+        x0 + b[2].ceil().max(1.0) as u32,
+        y0 + b[3].ceil().max(1.0) as u32,
+    ]
 }
 fn inside_strip(p: [u32; 4]) -> [u32; 4] {
     let height = p[3] - p[1];
@@ -177,7 +197,10 @@ fn native_panel_has_blur_variation_and_child_text_ink() {
     let mut labelled = harness(Fixture::new());
     let with_text = labelled.capture_snapshot().expect("labelled");
     let box_ = bounds_px(&labelled, text_id(&labelled));
-    let mut blank = harness(Fixture { label: "", ..Fixture::new() });
+    let mut blank = harness(Fixture {
+        label: "",
+        ..Fixture::new()
+    });
     let without_text = blank.capture_snapshot().expect("blank");
     assert!(
         changed_in(&with_text, &without_text, box_) >= 40,
@@ -195,25 +218,43 @@ fn native_blur_smooths_only_panel_region() {
     let mut with = harness(Fixture::new());
     let blurred = with.capture_snapshot().expect("blurred");
     let panel = bounds_px(&with, blur_id(&with));
-    let mut without = harness(Fixture { panel: false, ..Fixture::new() });
+    let mut without = harness(Fixture {
+        panel: false,
+        ..Fixture::new()
+    });
     let raw = without.capture_snapshot().expect("raw");
     let inside = inside_strip(panel);
     let (ib, ir) = (edge_energy(&blurred, inside), edge_energy(&raw, inside));
     assert!(ir >= 1_000, "control checkerboard must be high-frequency");
     assert!(ib * 3 < ir, "panel must smooth its backdrop: {ib} vs {ir}");
-    assert_eq!(changed_in(&blurred, &raw, OUTSIDE), 0, "no blur outside the panel");
+    assert_eq!(
+        changed_in(&blurred, &raw, OUTSIDE),
+        0,
+        "no blur outside the panel"
+    );
 }
 /// PIN (c): hostile radii clamp without panic.
 #[test]
 fn native_hostile_radius_clamps_without_panic() {
     for radius in [0, 1, 128, 129, u32::MAX] {
-        let mut h = harness(Fixture { radius, ..Fixture::new() });
+        let mut h = harness(Fixture {
+            radius,
+            ..Fixture::new()
+        });
         let r = lowered_radius(&h);
-        assert!((1..=128).contains(&r), "radius {radius} must clamp, got {r}");
-        let frame = h.capture_snapshot().unwrap_or_else(|e| panic!("radius {radius}: {e}"));
+        assert!(
+            (1..=128).contains(&r),
+            "radius {radius} must clamp, got {r}"
+        );
+        let frame = h
+            .capture_snapshot()
+            .unwrap_or_else(|e| panic!("radius {radius}: {e}"));
         assert_eq!(frame.dimensions(), (W, H));
         let panel = bounds_px(&h, blur_id(&h));
-        assert!(distinct_colours(&frame, panel) >= 2, "radius {radius} must paint a panel");
+        assert!(
+            distinct_colours(&frame, panel) >= 2,
+            "radius {radius} must paint a panel"
+        );
     }
 }
 /// Renders a scene through a public AmeUI `Engine` and reads back RGBA.
@@ -225,7 +266,11 @@ fn render_offscreen(
 ) -> RgbaImage {
     let texture = device.create_texture(&vello::wgpu::TextureDescriptor {
         label: None,
-        size: vello::wgpu::Extent3d { width: W, height: H, depth_or_array_layers: 1 },
+        size: vello::wgpu::Extent3d {
+            width: W,
+            height: H,
+            depth_or_array_layers: 1,
+        },
         mip_level_count: 1,
         sample_count: 1,
         dimension: vello::wgpu::TextureDimension::D2,
@@ -234,7 +279,9 @@ fn render_offscreen(
         view_formats: &[],
     });
     let view = texture.create_view(&vello::wgpu::TextureViewDescriptor::default());
-    engine.render_to_texture(device, queue, scene, &view, W, H, Color::WHITE).expect("render");
+    engine
+        .render_to_texture(device, queue, scene, &view, W, H, Color::WHITE)
+        .expect("render");
     let row = W * 4;
     let padded = row.div_ceil(vello::wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
         * vello::wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
@@ -244,7 +291,8 @@ fn render_offscreen(
         usage: vello::wgpu::BufferUsages::COPY_DST | vello::wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
-    let mut enc = device.create_command_encoder(&vello::wgpu::CommandEncoderDescriptor { label: None });
+    let mut enc =
+        device.create_command_encoder(&vello::wgpu::CommandEncoderDescriptor { label: None });
     let src = vello::wgpu::TexelCopyTextureInfo {
         texture: &texture,
         mip_level: 0,
@@ -258,14 +306,25 @@ fn render_offscreen(
     };
     enc.copy_texture_to_buffer(
         src,
-        vello::wgpu::TexelCopyBufferInfo { buffer: &buffer, layout },
-        vello::wgpu::Extent3d { width: W, height: H, depth_or_array_layers: 1 },
+        vello::wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout,
+        },
+        vello::wgpu::Extent3d {
+            width: W,
+            height: H,
+            depth_or_array_layers: 1,
+        },
     );
     queue.submit([enc.finish()]);
     let slice = buffer.slice(..);
     let (tx, rx) = std::sync::mpsc::channel();
-    slice.map_async(vello::wgpu::MapMode::Read, move |r| { let _ = tx.send(r); });
-    device.poll(vello::wgpu::PollType::wait_indefinitely()).expect("poll");
+    slice.map_async(vello::wgpu::MapMode::Read, move |r| {
+        let _ = tx.send(r);
+    });
+    device
+        .poll(vello::wgpu::PollType::wait_indefinitely())
+        .expect("poll");
     rx.recv().expect("callback").expect("map");
     let data = slice.get_mapped_range().expect("mapped range");
     let mut out = Vec::with_capacity(row as usize * H as usize);
@@ -308,7 +367,10 @@ fn atlas_keepalive(scene: &mut vello::Scene) {
         width: 1,
         height: 1,
     };
-    scene.draw_image(&ImageBrush::new(image), Affine::translate((-1024.0, -1024.0)));
+    scene.draw_image(
+        &ImageBrush::new(image),
+        Affine::translate((-1024.0, -1024.0)),
+    );
 }
 fn ink_pixels(img: &RgbaImage) -> u64 {
     img.pixels()

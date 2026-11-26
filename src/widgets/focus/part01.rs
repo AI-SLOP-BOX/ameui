@@ -306,8 +306,9 @@ impl WidgetRenderer {
                 .iter()
                 .position(|item| &self.focus_order[*item].identity == identity)
         });
-        let next_order_index = crate::dsl_runtime_parity::cycle_focus_index(index, order.len(), reverse)
-            .expect("non-empty focus ring");
+        let next_order_index =
+            crate::dsl_runtime_parity::cycle_focus_index(index, order.len(), reverse)
+                .expect("non-empty focus ring");
         let target = self.focus_order[order[next_order_index]].clone();
         self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
         self.focused_button = (!target.is_text_field
@@ -687,7 +688,10 @@ mod focus_scope_tests {
     fn declared_scope_wraps_tab_inside_its_descendants() {
         let mut renderer = renderer_with_focus_ring();
         let scopes = vec![path(&[1])];
-        assert_eq!(renderer.focus_scope_for_navigation(&scopes), Some(path(&[1])));
+        assert_eq!(
+            renderer.focus_scope_for_navigation(&scopes),
+            Some(path(&[1]))
+        );
         assert!(renderer.move_focus_with_scopes(false, &scopes));
         assert_eq!(renderer.focused_button, Some(path(&[1, 1])));
         assert!(renderer.move_focus_with_scopes(false, &scopes));

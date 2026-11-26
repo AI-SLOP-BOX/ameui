@@ -519,9 +519,7 @@ app SecureMaskBase {
     #[test]
     fn declarative_media_are_exported_as_named_nodes() {
         let lottie = View::lottie(
-            crate::view::LottieSpec::new(
-                r#"{"fr":30,"ip":0,"op":2,"w":10,"h":10,"layers":[]}"#,
-            ),
+            crate::view::LottieSpec::new(r#"{"fr":30,"ip":0,"op":2,"w":10,"h":10,"layers":[]}"#),
             View::Text("Animation".to_owned()),
         )
         .build()

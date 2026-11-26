@@ -8,9 +8,7 @@ pub use drag_value_scrub::{
     DragValueScrub, SCRUB_PX_PER_STEP, format_scrub_value, parse_leading_number, parse_scrub_text,
     quantize_scrub, reset_value, scrub_delta, scrub_step, scrub_value,
 };
-pub use text_field_metrics::{
-    LEADING_ICON_WIDTH, text_field_content_width, text_field_text_x,
-};
+pub use text_field_metrics::{LEADING_ICON_WIDTH, text_field_content_width, text_field_text_x};
 
 /// Displays a controlled, keyboard-focusable checkbox with a change callback.
 #[allow(non_snake_case)]

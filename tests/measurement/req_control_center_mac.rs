@@ -28,7 +28,10 @@ use ui::CcState;
 
 const FRAME_W: u32 = CANVAS_W;
 const FRAME_H: u32 = CANVAS_H;
-const VIEWPORT: Viewport = Viewport { width: FRAME_W, height: FRAME_H };
+const VIEWPORT: Viewport = Viewport {
+    width: FRAME_W,
+    height: FRAME_H,
+};
 const CANVAS_BG: Color = Color::from_rgb8(22, 22, 22);
 
 // ---------------------------------------------------------------------------
@@ -46,7 +49,11 @@ impl Rig {
         let device_id = pollster::block_on(context.device(None)).expect("wgpu adapter available");
         let engine = ame_ui::core::engine::Engine::new(&context.devices[device_id].device)
             .expect("engine builds");
-        Self { context, device_id, engine }
+        Self {
+            context,
+            device_id,
+            engine,
+        }
     }
 
     fn render(&mut self, scene: &Scene) -> RgbaImage {
@@ -54,7 +61,11 @@ impl Rig {
         let queue = &self.context.devices[self.device_id].queue;
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("REQ-CONTROL-CENTER-MAC frame"),
-            size: wgpu::Extent3d { width: FRAME_W, height: FRAME_H, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: FRAME_W,
+                height: FRAME_H,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -72,8 +83,8 @@ impl Rig {
 
 fn readback(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> RgbaImage {
     let row_bytes = FRAME_W * 4;
-    let padded = row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
-        * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let padded =
+        row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("REQ-CONTROL-CENTER-MAC readback"),
         size: u64::from(padded) * u64::from(FRAME_H),
@@ -98,7 +109,11 @@ fn readback(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture)
                 rows_per_image: Some(FRAME_H),
             },
         },
-        wgpu::Extent3d { width: FRAME_W, height: FRAME_H, depth_or_array_layers: 1 },
+        wgpu::Extent3d {
+            width: FRAME_W,
+            height: FRAME_H,
+            depth_or_array_layers: 1,
+        },
     );
     queue.submit([encoder.finish()]);
     let slice = buffer.slice(..);
@@ -106,8 +121,13 @@ fn readback(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture)
     slice.map_async(wgpu::MapMode::Read, move |result| {
         let _ = sender.send(result);
     });
-    device.poll(wgpu::PollType::wait_indefinitely()).expect("poll works");
-    receiver.recv().expect("map callback arrived").expect("map works");
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("poll works");
+    receiver
+        .recv()
+        .expect("map callback arrived")
+        .expect("map works");
     let mapped = slice.get_mapped_range().expect("map range works");
     let mut pixels = Vec::with_capacity((FRAME_W * FRAME_H * 4) as usize);
     for y in 0..FRAME_H as usize {
@@ -126,7 +146,10 @@ fn render_state(
     states: &mut ame_ui::state::ViewStateStore,
     rig: &mut Rig,
 ) -> RgbaImage {
-    let tree = ui::view(state).build().expect("control center view builds").tree;
+    let tree = ui::view(state)
+        .build()
+        .expect("control center view builds")
+        .tree;
     renderer.invalidate_paint_cache();
     let mut scene = Scene::new();
     renderer
@@ -172,7 +195,12 @@ fn white_discs(image: &RgbaImage, q: [u32; 4]) -> Vec<[u32; 4]> {
                 miny = miny.min(cy);
                 maxx = maxx.max(cx);
                 maxy = maxy.max(cy);
-                for (nx, ny) in [(cx + 1, cy), (cx.saturating_sub(1), cy), (cx, cy + 1), (cx, cy.saturating_sub(1))] {
+                for (nx, ny) in [
+                    (cx + 1, cy),
+                    (cx.saturating_sub(1), cy),
+                    (cx, cy + 1),
+                    (cx, cy.saturating_sub(1)),
+                ] {
                     if nx >= x0 && ny >= y0 && nx < x1.min(w) && ny < y1.min(h) {
                         let idx = (ny * w + nx) as usize;
                         if !seen[idx] && is_chip_white(image.get_pixel(nx, ny)) {
@@ -227,7 +255,9 @@ fn longest_white_run(image: &RgbaImage, q: [u32; 4]) -> u32 {
 fn changed(a: &RgbaImage, b: &RgbaImage) -> u64 {
     a.pixels()
         .zip(b.pixels())
-        .filter(|(left, right)| (0..4).any(|channel| left.0[channel].abs_diff(right.0[channel]) > 8))
+        .filter(|(left, right)| {
+            (0..4).any(|channel| left.0[channel].abs_diff(right.0[channel]) > 8)
+        })
         .count() as u64
 }
 
@@ -235,11 +265,18 @@ fn find_kind(node: &ViewNode, want: fn(&ViewKind) -> bool) -> Option<ViewId> {
     if want(&node.kind) {
         return Some(node.id);
     }
-    node.children.iter().find_map(|child| find_kind(child, want))
+    node.children
+        .iter()
+        .find_map(|child| find_kind(child, want))
 }
 
 fn count_kind(node: &ViewNode, want: fn(&ViewKind) -> bool) -> usize {
-    usize::from(want(&node.kind)) + node.children.iter().map(|child| count_kind(child, want)).sum::<usize>()
+    usize::from(want(&node.kind))
+        + node
+            .children
+            .iter()
+            .map(|child| count_kind(child, want))
+            .sum::<usize>()
 }
 
 // ---------------------------------------------------------------------------
@@ -252,7 +289,13 @@ fn white_circular_chips_are_painted_in_the_left_column() {
     let mut renderer = WidgetRenderer::new();
     let theme = theme::app_theme();
     let mut states = StateContext::default().view_state_store();
-    let frame = render_state(&CcState::new(), &theme, &mut renderer, &mut states, &mut rig);
+    let frame = render_state(
+        &CcState::new(),
+        &theme,
+        &mut renderer,
+        &mut states,
+        &mut rig,
+    );
 
     // The renderer's ButtonView inset shifts the whole panel inside its
     // canvas slot, so locate the left-column chips from real pixels rather
@@ -291,7 +334,12 @@ fn white_circular_chips_are_painted_in_the_left_column() {
         .iter()
         .filter(|disc| disc[0] < PILL_X + PILL_W && disc[3] < 700)
     {
-        let q = [disc[2] + 4, disc[1].saturating_sub(6), (disc[2] + 170).min(FRAME_W), (disc[3] + 6).min(FRAME_H)];
+        let q = [
+            disc[2] + 4,
+            disc[1].saturating_sub(6),
+            (disc[2] + 170).min(FRAME_W),
+            (disc[3] + 6).min(FRAME_H),
+        ];
         let ink = (q[1]..q[3])
             .flat_map(|y| {
                 let image = &frame;
@@ -299,7 +347,10 @@ fn white_circular_chips_are_painted_in_the_left_column() {
             })
             .filter(|p| luma(p) >= 110)
             .count() as u64;
-        assert!(ink >= 80, "pill labels next to a chip are missing: ink={ink} chip={disc:?}");
+        assert!(
+            ink >= 80,
+            "pill labels next to a chip are missing: ink={ink} chip={disc:?}"
+        );
     }
 }
 
@@ -312,12 +363,22 @@ fn blue_glyph_pigment_is_inside_the_white_chips() {
     let mut renderer = WidgetRenderer::new();
     let theme = theme::app_theme();
     let mut states = StateContext::default().view_state_store();
-    let frame = render_state(&CcState::new(), &theme, &mut renderer, &mut states, &mut rig);
+    let frame = render_state(
+        &CcState::new(),
+        &theme,
+        &mut renderer,
+        &mut states,
+        &mut rig,
+    );
 
     // Locate the chips from real pixels instead of hard-coded layout offsets:
     // the renderer's ButtonView content inset is an implementation detail.
     let discs = white_discs(&frame, [0, 0, FRAME_W, FRAME_H]);
-    assert!(discs.len() >= 4, "expected >=4 white chips, got {}", discs.len());
+    assert!(
+        discs.len() >= 4,
+        "expected >=4 white chips, got {}",
+        discs.len()
+    );
     let mut blue_chips = 0u64;
     for disc in &discs {
         let blue = blue_pixels(&frame, *disc);
@@ -340,7 +401,13 @@ fn pills_have_bright_hairlines_and_medium_grey_interiors() {
     let mut renderer = WidgetRenderer::new();
     let theme = theme::app_theme();
     let mut states = StateContext::default().view_state_store();
-    let frame = render_state(&CcState::new(), &theme, &mut renderer, &mut states, &mut rig);
+    let frame = render_state(
+        &CcState::new(),
+        &theme,
+        &mut renderer,
+        &mut states,
+        &mut rig,
+    );
 
     // Find the brightest horizontal hairline in the Bluetooth row's band.
     // The ButtonView content inset shifts the pill a little inside its row, so
@@ -360,8 +427,14 @@ fn pills_have_bright_hairlines_and_medium_grey_interiors() {
     }
     let interior = luma(frame.get_pixel(PILL_X + 200, edge_y + ROW_H / 2));
     assert!(edge >= 140, "pill hairline is too dim: edge luma {edge}");
-    assert!(edge > interior + 60, "edge must be brighter than pill interior: {edge} vs {interior}");
-    assert!((28..=80).contains(&interior), "pill interior must read as medium grey: {interior}");
+    assert!(
+        edge > interior + 60,
+        "edge must be brighter than pill interior: {edge} vs {interior}"
+    );
+    assert!(
+        (28..=80).contains(&interior),
+        "pill interior must read as medium grey: {interior}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -373,7 +446,13 @@ fn rendered_frame_has_no_orange_pixels() {
     let mut renderer = WidgetRenderer::new();
     let theme = theme::app_theme();
     let mut states = StateContext::default().view_state_store();
-    let frame = render_state(&CcState::new(), &theme, &mut renderer, &mut states, &mut rig);
+    let frame = render_state(
+        &CcState::new(),
+        &theme,
+        &mut renderer,
+        &mut states,
+        &mut rig,
+    );
     let orange = frame
         .pixels()
         .filter(|p| {
@@ -396,7 +475,13 @@ fn slider_track_matches_reference_thickness() {
     let mut renderer = WidgetRenderer::new();
     let theme = theme::app_theme();
     let mut states = StateContext::default().view_state_store();
-    let frame = render_state(&CcState::new(), &theme, &mut renderer, &mut states, &mut rig);
+    let frame = render_state(
+        &CcState::new(),
+        &theme,
+        &mut renderer,
+        &mut states,
+        &mut rig,
+    );
 
     let mut thickest = 0u32;
     for x in (PILL_X + 100)..(PILL_X + 280) {
@@ -444,12 +529,18 @@ fn slider_value_and_toggle_change_the_rendered_frame() {
         high_run > low_run + 60,
         "a higher brightness must paint a wider white track: {low_run} -> {high_run}"
     );
-    assert!(changed(&low_frame, &high_frame) >= 1000, "slider state must move real pixels");
+    assert!(
+        changed(&low_frame, &high_frame) >= 1000,
+        "slider state must move real pixels"
+    );
 
     let mut toggled = CcState::new();
     toggled.wifi = false;
     let toggled_frame = render_state(&toggled, &theme, &mut renderer, &mut states, &mut rig);
-    assert!(changed(&low_frame, &toggled_frame) >= 40, "a toggle must change the frame");
+    assert!(
+        changed(&low_frame, &toggled_frame) >= 40,
+        "a toggle must change the frame"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -460,20 +551,49 @@ fn slider_value_and_toggle_change_the_rendered_frame() {
 fn production_tree_has_glass_tokens_and_every_label() {
     let state = CcState::new();
     let tree = ui::view(&state).build().expect("control center tree").tree;
-    let blur = count_kind(&tree.root, |kind| matches!(kind, ViewKind::BackdropBlur { .. }));
+    let blur = count_kind(&tree.root, |kind| {
+        matches!(kind, ViewKind::BackdropBlur { .. })
+    });
     assert!(blur >= 1, "a real backdrop_blur panel is required");
-    assert!(find_kind(&tree.root, |kind| matches!(kind, ViewKind::BackdropBlur { .. })).is_some());
+    assert!(
+        find_kind(&tree.root, |kind| matches!(
+            kind,
+            ViewKind::BackdropBlur { .. }
+        ))
+        .is_some()
+    );
 
     let json = serde_json::to_string(&tree).expect("serializes");
     // The focus title wraps to two lines in the reference ("おやすみ"/"モード"),
     // so the serialized tree contains the parts rather than the joined string.
-    for label in ["Wi-Fi", "Bluetooth", "AirDrop", "おやすみ", "モード", "ディスプレイ", "サウンド", "再生停止中"] {
+    for label in [
+        "Wi-Fi",
+        "Bluetooth",
+        "AirDrop",
+        "おやすみ",
+        "モード",
+        "ディスプレイ",
+        "サウンド",
+        "再生停止中",
+    ] {
         assert!(json.contains(label), "missing label {label}");
     }
-    for token in ["#21212694", "#575961ff", "#303030eb", "#434343eb", "#2F6EED", "#5E5CE6", "#eaeaea", "#f5f5f5"] {
+    for token in [
+        "#21212694",
+        "#575961ff",
+        "#303030eb",
+        "#434343eb",
+        "#2F6EED",
+        "#5E5CE6",
+        "#eaeaea",
+        "#f5f5f5",
+    ] {
         assert!(json.contains(token), "missing measured token {token}");
     }
-    assert!(!json.contains("#ff9500"), "no orange may appear in the tree");
+    assert!(
+        !json.contains("#ff9500"),
+        "no orange may appear in the tree"
+    );
 }
 
 /// Writes the exact frame the parent reviews. Runs as part of this pin module
@@ -484,7 +604,13 @@ fn write_review_preview_png() {
     let mut renderer = WidgetRenderer::new();
     let theme = theme::app_theme();
     let mut states = StateContext::default().view_state_store();
-    let frame = render_state(&CcState::new(), &theme, &mut renderer, &mut states, &mut rig);
+    let frame = render_state(
+        &CcState::new(),
+        &theme,
+        &mut renderer,
+        &mut states,
+        &mut rig,
+    );
     std::fs::create_dir_all("target").expect("target dir");
     let path = "target/ame-ui-cc-mac-preview.png";
     frame.save(path).expect("preview png saved");
@@ -513,11 +639,17 @@ fn absurd_fractions_clamp_before_any_os_call() {
     // The OS-facing description clamps too: an out-of-range input can never
     // produce a command carrying an out-of-range value.
     let cmd = os::command_for("cc.volume", "2.0").expect("volume mapping");
-    assert!(cmd.preview.contains("100") || cfg!(target_os = "macos"),
-        "clamped full volume must appear in the preview: {}", cmd.preview);
+    assert!(
+        cmd.preview.contains("100") || cfg!(target_os = "macos"),
+        "clamped full volume must appear in the preview: {}",
+        cmd.preview
+    );
     let cmd = os::command_for("cc.volume", "-1.0").expect("volume mapping");
-    assert!(cmd.preview.contains("0%") || cmd.preview.contains("volume 0"),
-        "clamped muted volume must appear in the preview: {}", cmd.preview);
+    assert!(
+        cmd.preview.contains("0%") || cmd.preview.contains("volume 0"),
+        "clamped muted volume must appear in the preview: {}",
+        cmd.preview
+    );
 }
 
 /// PIN (h): `state_json` surfaces `last_os` after a dispatched action. The
@@ -536,7 +668,10 @@ fn state_json_includes_last_os_after_a_dispatched_action() {
     assert_eq!(json["focused"], "wifi");
 
     state.last_os = Some("wifi=off err: nmcli radio wifi off -> failed".to_owned());
-    assert_eq!(state.to_json()["last_os"], "wifi=off err: nmcli radio wifi off -> failed");
+    assert_eq!(
+        state.to_json()["last_os"],
+        "wifi=off err: nmcli radio wifi off -> failed"
+    );
 
     // `format_outcome` is the only writer of that field in the host.
     assert_eq!(os::format_outcome("volume=0.30", Ok(())), "volume=0.30 ok");
@@ -561,7 +696,10 @@ fn action_to_os_command_mapping_is_pinned() {
     for (action, value, operation) in cases {
         let command = os::command_for(action, value)
             .unwrap_or_else(|| panic!("action {action} lost its OS mapping"));
-        assert_eq!(command.operation, operation, "wrong OS operation for {action}");
+        assert_eq!(
+            command.operation, operation,
+            "wrong OS operation for {action}"
+        );
         assert_eq!(command.value, value, "wrong new value for {action}");
         assert!(!command.preview.is_empty(), "empty preview for {action}");
     }
@@ -582,20 +720,44 @@ fn action_to_os_command_mapping_is_pinned() {
 fn wifi_caption_is_real_ssid_and_airdrop_is_not_a_button() {
     let offline = CcState::new();
     let offline_json = serde_json::to_string(&ui::view(&offline).build().unwrap().tree).unwrap();
-    assert!(offline_json.contains("接続なし"), "missing SSID must read honestly");
-    assert!(!offline_json.contains("ctc-"), "reference SSID leaked into the Wi-Fi pill");
-    assert!(!offline_json.contains("a-717946"), "reference SSID leaked into the Wi-Fi pill");
-    assert!(!offline_json.contains("cc.toggle.airdrop"), "AirDrop must not expose a fake toggle");
-    assert!(offline_json.contains("表示のみ"), "AirDrop status chip must say it is display-only");
+    assert!(
+        offline_json.contains("接続なし"),
+        "missing SSID must read honestly"
+    );
+    assert!(
+        !offline_json.contains("ctc-"),
+        "reference SSID leaked into the Wi-Fi pill"
+    );
+    assert!(
+        !offline_json.contains("a-717946"),
+        "reference SSID leaked into the Wi-Fi pill"
+    );
+    assert!(
+        !offline_json.contains("cc.toggle.airdrop"),
+        "AirDrop must not expose a fake toggle"
+    );
+    assert!(
+        offline_json.contains("表示のみ"),
+        "AirDrop status chip must say it is display-only"
+    );
     assert!(offline.to_json()["ssid"].is_null());
 
     let mut online = CcState::new();
     online.ssid = Some("Coffee Shop Guest Network Long Name".to_owned());
     let online_json = serde_json::to_string(&ui::view(&online).build().unwrap().tree).unwrap();
-    assert!(online_json.contains("Coffee Shop Guest"), "real SSID first line missing");
-    assert!(online_json.contains("Network Long Name"), "real SSID second line missing");
+    assert!(
+        online_json.contains("Coffee Shop Guest"),
+        "real SSID first line missing"
+    );
+    assert!(
+        online_json.contains("Network Long Name"),
+        "real SSID second line missing"
+    );
     assert!(!online_json.contains("接続なし"));
-    assert_eq!(online.to_json()["ssid"], "Coffee Shop Guest Network Long Name");
+    assert_eq!(
+        online.to_json()["ssid"],
+        "Coffee Shop Guest Network Long Name"
+    );
 
     let mut disabled = CcState::new();
     disabled.wifi = false;

@@ -153,7 +153,7 @@ impl Theme {
             input_background: Color::from_rgb8(255, 255, 255), // #ffffff on canvas
             input_border: Color::from_rgb8(201, 205, 214), // #c9cdd6 focus/input border
             selection: Color::from_rgba8(94, 106, 210, 70), // accent hue, harmonized
-            focus_ring: Color::from_rgb8(94, 106, 210), // #5e6ad2
+            focus_ring: Color::from_rgb8(94, 106, 210),  // #5e6ad2
         }
     }
 
@@ -178,13 +178,13 @@ impl Theme {
             title_font_size: 20.0,
             caption_font_size: 11.0,
             // Linear token ladder: tinted near-black neutrals, never #000.
-            background: Color::from_rgb8(8, 9, 10),       // #08090a Canvas/Void
-            surface: Color::from_rgb8(15, 16, 17),       // #0f1011 Carbon / Surface 1
+            background: Color::from_rgb8(8, 9, 10), // #08090a Canvas/Void
+            surface: Color::from_rgb8(15, 16, 17),  // #0f1011 Carbon / Surface 1
             surface_border: Color::from_rgb8(35, 37, 42), // #23252a Hairline
-            text: Color::from_rgb8(247, 248, 248),       // #f7f8f8 Ink
+            text: Color::from_rgb8(247, 248, 248),  // #f7f8f8 Ink
             secondary_text: Color::from_rgb8(208, 214, 224), // #d0d6e0 secondary
             placeholder_text: Color::from_rgb8(138, 143, 152), // #8a8f98 muted
-            accent: Color::from_rgb8(94, 106, 210),      // #5e6ad2 Linear accent
+            accent: Color::from_rgb8(94, 106, 210), // #5e6ad2 Linear accent
             accent_hover: Color::from_rgb8(111, 123, 221), // #6f7bdd
             accent_pressed: Color::from_rgb8(77, 88, 184), // #4d58b8
             accent_text: Color::from_rgb8(255, 255, 255), // white on #5e6ad2 is 4.7:1
@@ -196,11 +196,11 @@ impl Theme {
             destructive_button: Color::from_rgb8(59, 35, 38), // #3b2326
             destructive_button_hover: Color::from_rgb8(77, 45, 49), // #4d2d31
             destructive_button_pressed: Color::from_rgb8(94, 55, 59), // #5e373b
-            destructive_text: Color::from_rgb8(243, 78, 82), // #f34e52 Negative
-            disabled_button: Color::from_rgb8(20, 21, 22), // #141516 Surface 2
-            disabled_text: Color::from_rgb8(98, 102, 109), // #62666d tertiary
-            input_background: Color::from_rgb8(15, 16, 17), // #0f1011 Carbon
-            input_border: Color::from_rgb8(52, 52, 58),   // #34343a Hairline Strong
+            destructive_text: Color::from_rgb8(243, 78, 82),  // #f34e52 Negative
+            disabled_button: Color::from_rgb8(20, 21, 22),    // #141516 Surface 2
+            disabled_text: Color::from_rgb8(98, 102, 109),    // #62666d tertiary
+            input_background: Color::from_rgb8(15, 16, 17),   // #0f1011 Carbon
+            input_border: Color::from_rgb8(52, 52, 58),       // #34343a Hairline Strong
             selection: Color::from_rgba8(94, 106, 210, 70),
             focus_ring: Color::from_rgb8(94, 106, 210), // #5e6ad2
         }

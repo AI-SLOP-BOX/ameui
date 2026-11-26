@@ -34,7 +34,12 @@ impl crate::app::App for AmeRuntime {
         let Some([top, right, bottom, left]) = self.window.safe_area else {
             return crate::view::EdgeInsets::default();
         };
-        crate::view::EdgeInsets { top, right, bottom, left }
+        crate::view::EdgeInsets {
+            top,
+            right,
+            bottom,
+            left,
+        }
     }
 
     fn on_close_requested(&mut self) -> bool {

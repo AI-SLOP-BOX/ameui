@@ -771,7 +771,9 @@ impl<A: App> AmeApplication<A> {
                 let scopes = self.declared_focus_scopes();
                 if !self.ime_composing
                     && !self.widgets.keyboard_drag_active()
-                    && self.widgets.move_focus_with_scopes(modifiers.shift, &scopes)
+                    && self
+                        .widgets
+                        .move_focus_with_scopes(modifiers.shift, &scopes)
                 {
                     self.selecting_text = false;
                     if let Some(window) = self.window.clone() {

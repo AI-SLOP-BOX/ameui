@@ -394,7 +394,9 @@ impl AmeRuntime {
                 _ => None,
             })
         };
-        let Some(index) = items.iter().position(|item| identity(item).as_deref() == Some(key_value))
+        let Some(index) = items
+            .iter()
+            .position(|item| identity(item).as_deref() == Some(key_value))
         else {
             return Ok(false);
         };

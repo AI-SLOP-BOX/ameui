@@ -145,10 +145,7 @@ impl From<IconTextRowView> for View {
 /// let view: ame_ui::View = row.into();
 /// ```
 #[allow(non_snake_case)]
-pub fn IconTextRow(
-    icon: impl Into<IconTextRowIcon>,
-    title: impl Into<String>,
-) -> IconTextRowView {
+pub fn IconTextRow(icon: impl Into<IconTextRowIcon>, title: impl Into<String>) -> IconTextRowView {
     IconTextRowView {
         icon: icon.into(),
         title: title.into(),

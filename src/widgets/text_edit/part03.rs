@@ -183,11 +183,7 @@ impl WidgetRenderer {
                 restore_elapsed_ms: 0,
                 ..previous
             });
-            scrolled_sources.push((
-                bounds.identity.clone(),
-                next_offset,
-                bounds.max_offset,
-            ));
+            scrolled_sources.push((bounds.identity.clone(), next_offset, bounds.max_offset));
         }
         for (identity, offset, extent) in scrolled_sources {
             self.sync_scroll_source(&identity, offset, extent);
@@ -474,7 +470,11 @@ impl WidgetRenderer {
             }
             if motion_changed {
                 if motion.offset != previous_offset {
-                    scrolled_sources.push((bounds.identity.clone(), motion.offset, bounds.max_offset));
+                    scrolled_sources.push((
+                        bounds.identity.clone(),
+                        motion.offset,
+                        bounds.max_offset,
+                    ));
                 }
                 bounds.motion.set(motion);
                 changed = true;

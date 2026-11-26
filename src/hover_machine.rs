@@ -13,8 +13,8 @@
 //! `clear` fires on leave-window. `step`/`activate_if_due` return `true`
 //! when the machine changed state so callers can mark redraw.
 
-use std::time::Duration;
 use crate::wasm_time::Instant;
+use std::time::Duration;
 
 use crate::view::NodePath;
 

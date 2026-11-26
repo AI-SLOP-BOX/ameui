@@ -63,9 +63,7 @@ pub struct HdrOverlayLayer {
 
 /// Pure geometry check used before a layer reaches the GPU.
 pub fn layer_rect_is_valid(rect: [f32; 4]) -> bool {
-    rect.iter().all(|value| value.is_finite())
-        && rect[2] > 0.0
-        && rect[3] > 0.0
+    rect.iter().all(|value| value.is_finite()) && rect[2] > 0.0 && rect[3] > 0.0
 }
 
 /// Lazily created pipeline for direct HDR-to-target compositing.
@@ -142,11 +140,21 @@ impl HdrOverlay {
             mipmap_filter: MipmapFilterMode::Linear,
             ..Default::default()
         });
-        Self { pipeline, sampler, bind_layout }
+        Self {
+            pipeline,
+            sampler,
+            bind_layout,
+        }
     }
 
     /// Composite all queued layers onto `target` in submission order.
-    pub fn composite(&self, device: &Device, queue: &Queue, target: &TextureView, layers: &[HdrOverlayLayer]) {
+    pub fn composite(
+        &self,
+        device: &Device,
+        queue: &Queue,
+        target: &TextureView,
+        layers: &[HdrOverlayLayer],
+    ) {
         if layers.is_empty() {
             return;
         }
@@ -180,12 +188,25 @@ impl HdrOverlay {
                     label: Some("ame hdr overlay layer"),
                     layout: &self.bind_layout,
                     entries: &[
-                        BindGroupEntry { binding: 0, resource: BindingResource::Sampler(&self.sampler) },
-                        BindGroupEntry { binding: 1, resource: BindingResource::TextureView(&view) },
+                        BindGroupEntry {
+                            binding: 0,
+                            resource: BindingResource::Sampler(&self.sampler),
+                        },
+                        BindGroupEntry {
+                            binding: 1,
+                            resource: BindingResource::TextureView(&view),
+                        },
                     ],
                 });
                 pass.set_bind_group(0, &bind, &[]);
-                pass.set_viewport(layer.rect[0], layer.rect[1], layer.rect[2], layer.rect[3], 0.0, 1.0);
+                pass.set_viewport(
+                    layer.rect[0],
+                    layer.rect[1],
+                    layer.rect[2],
+                    layer.rect[3],
+                    0.0,
+                    1.0,
+                );
                 pass.draw(0..3, 0..1);
             }
         }
@@ -201,15 +222,25 @@ mod tests {
     fn hdr_overlay_wgsl_parses_with_naga() {
         match naga::front::wgsl::parse_str(HDR_OVERLAY_WGSL) {
             Ok(module) => {
-                let stages: Vec<_> = module.entry_points.iter()
+                let stages: Vec<_> = module
+                    .entry_points
+                    .iter()
                     .map(|entry| (entry.name.as_str(), entry.stage))
                     .collect();
-                assert!(stages.iter().any(|(name, stage)| *name == "vs_main"
-                    && *stage == naga::ShaderStage::Vertex));
-                assert!(stages.iter().any(|(name, stage)| *name == "fs_main"
-                    && *stage == naga::ShaderStage::Fragment));
+                assert!(
+                    stages
+                        .iter()
+                        .any(|(name, stage)| *name == "vs_main"
+                            && *stage == naga::ShaderStage::Vertex)
+                );
+                assert!(stages.iter().any(
+                    |(name, stage)| *name == "fs_main" && *stage == naga::ShaderStage::Fragment
+                ));
             }
-            Err(error) => panic!("HDR overlay WGSL must parse:\n{}", error.emit_to_string(HDR_OVERLAY_WGSL)),
+            Err(error) => panic!(
+                "HDR overlay WGSL must parse:\n{}",
+                error.emit_to_string(HDR_OVERLAY_WGSL)
+            ),
         }
     }
 

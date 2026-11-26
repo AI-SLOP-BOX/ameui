@@ -22,18 +22,26 @@ pub struct ModulePath(String);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PathError(pub String);
 impl fmt::Display for PathError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(&self.0) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 impl std::error::Error for PathError {}
 
 fn validate_spec(spec: &str) -> Result<Vec<&str>, PathError> {
-    if spec.is_empty() { return Err(PathError("empty import path".into())); }
+    if spec.is_empty() {
+        return Err(PathError("empty import path".into()));
+    }
     if spec.starts_with('/') || spec.starts_with('\\') || spec.contains('\\') {
         return Err(PathError(format!("`{spec}` must be relative, using '/'")));
     }
-    if !spec.ends_with(".ame") { return Err(PathError(format!("`{spec}` must end with .ame"))); }
+    if !spec.ends_with(".ame") {
+        return Err(PathError(format!("`{spec}` must end with .ame")));
+    }
     let segments: Vec<&str> = spec.split('/').collect();
-    if segments.iter().any(|seg| seg.is_empty()) { return Err(PathError(format!("`{spec}` has an empty segment"))); }
+    if segments.iter().any(|seg| seg.is_empty()) {
+        return Err(PathError(format!("`{spec}` has an empty segment")));
+    }
     Ok(segments)
 }
 
@@ -41,15 +49,25 @@ impl ModulePath {
     /// Build a canonical path; unlike a specifier it may not contain `.`/`..`.
     pub fn new(raw: &str) -> Result<Self, PathError> {
         let segments = validate_spec(raw)?;
-        if segments.iter().any(|seg| matches!(*seg, "." | "..")) { return Err(PathError(format!("`{raw}` is not canonical"))); }
+        if segments.iter().any(|seg| matches!(*seg, "." | "..")) {
+            return Err(PathError(format!("`{raw}` is not canonical")));
+        }
         Ok(Self(segments.join("/")))
     }
-    pub fn as_str(&self) -> &str { &self.0 }
-    pub fn parent(&self) -> Option<&str> { self.0.rsplit_once('/').map(|(p, _)| p) }
-    pub fn name(&self) -> &str { self.0.rsplit_once('/').map(|(_, n)| n).unwrap_or(&self.0) }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+    pub fn parent(&self) -> Option<&str> {
+        self.0.rsplit_once('/').map(|(p, _)| p)
+    }
+    pub fn name(&self) -> &str {
+        self.0.rsplit_once('/').map(|(_, n)| n).unwrap_or(&self.0)
+    }
 }
 impl fmt::Display for ModulePath {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(&self.0) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 
 /// Resolve an import specifier (`"./header.ame"`, `"../theme.ame"`, or a bare
@@ -86,7 +104,9 @@ pub const MAX_MODULES: usize = 256;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GraphError(pub String);
 impl fmt::Display for GraphError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(&self.0) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 impl std::error::Error for GraphError {}
 
@@ -105,7 +125,9 @@ impl CycleError {
     }
 }
 impl fmt::Display for CycleError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(&self.reason) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.reason)
+    }
 }
 impl std::error::Error for CycleError {}
 
@@ -146,7 +168,10 @@ impl ImportGraph {
         self.imports.keys().map(String::as_str)
     }
     pub fn imports_of(&self, module: &str) -> Vec<&str> {
-        self.imports.get(module).map(|d| d.iter().map(String::as_str).collect()).unwrap_or_default()
+        self.imports
+            .get(module)
+            .map(|d| d.iter().map(String::as_str).collect())
+            .unwrap_or_default()
     }
 
     /// First cycle found (deterministic), with its closed path and reason.
@@ -191,7 +216,8 @@ impl ImportGraph {
                 match state.get(dep.as_str()).copied().unwrap_or(0) {
                     1 => {
                         let start = stack.iter().position(|seen| *seen == dep.as_str()).unwrap();
-                        let mut path: Vec<String> = stack[start..].iter().map(|s| (*s).to_owned()).collect();
+                        let mut path: Vec<String> =
+                            stack[start..].iter().map(|s| (*s).to_owned()).collect();
                         path.push(dep.clone());
                         return Err(CycleError::from_path(path));
                     }
@@ -257,10 +283,18 @@ pub struct ArgDef {
 }
 impl ArgDef {
     pub fn required(name: impl Into<String>, ty: ArgType) -> Self {
-        Self { name: name.into(), ty, default: None }
+        Self {
+            name: name.into(),
+            ty,
+            default: None,
+        }
     }
     pub fn optional(name: impl Into<String>, ty: ArgType, default: impl Into<String>) -> Self {
-        Self { name: name.into(), ty, default: Some(default.into()) }
+        Self {
+            name: name.into(),
+            ty,
+            default: Some(default.into()),
+        }
     }
     pub fn is_required(&self) -> bool {
         self.default.is_none()
@@ -287,13 +321,27 @@ pub struct ArgDiagnostic {
     pub detail: String,
 }
 impl ArgDiagnostic {
-    pub fn new(name: impl Into<String>, kind: ArgDiagnosticKind, position: usize, detail: impl Into<String>) -> Self {
-        Self { name: name.into(), kind, position, detail: detail.into() }
+    pub fn new(
+        name: impl Into<String>,
+        kind: ArgDiagnosticKind,
+        position: usize,
+        detail: impl Into<String>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            kind,
+            position,
+            detail: detail.into(),
+        }
     }
 }
 impl fmt::Display for ArgDiagnostic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "argument {:?} '{}' (index {}): {}", self.kind, self.name, self.position, self.detail)
+        write!(
+            f,
+            "argument {:?} '{}' (index {}): {}",
+            self.kind, self.name, self.position, self.detail
+        )
     }
 }
 impl std::error::Error for ArgDiagnostic {}
@@ -319,16 +367,24 @@ pub struct ResolvedArgs {
     entries: Vec<ResolvedArg>,
 }
 impl ResolvedArgs {
-    pub fn entries(&self) -> &[ResolvedArg] { &self.entries }
-    pub fn get(&self, name: &str) -> Option<&ResolvedArg> { self.entries.iter().find(|arg| arg.name == name) }
-    pub fn effective_type(&self, name: &str) -> Option<&ArgType> { self.get(name).map(|arg| &arg.ty) }
+    pub fn entries(&self) -> &[ResolvedArg] {
+        &self.entries
+    }
+    pub fn get(&self, name: &str) -> Option<&ResolvedArg> {
+        self.entries.iter().find(|arg| arg.name == name)
+    }
+    pub fn effective_type(&self, name: &str) -> Option<&ArgType> {
+        self.get(name).map(|arg| &arg.ty)
+    }
     pub fn defaulted(&self) -> impl Iterator<Item = (&str, &str)> + '_ {
         self.entries.iter().filter_map(|arg| match &arg.source {
             ArgSource::Default(expr) => Some((arg.name.as_str(), expr.as_str())),
             ArgSource::Supplied => None,
         })
     }
-    pub fn len(&self) -> usize { self.entries.len() }
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
 }
 
 /// Declaration of a reusable component's typed arguments.
@@ -340,7 +396,10 @@ pub struct ComponentSignature {
 
 impl ComponentSignature {
     pub fn new(name: impl Into<String>) -> Self {
-        Self { name: name.into(), args: Vec::new() }
+        Self {
+            name: name.into(),
+            args: Vec::new(),
+        }
     }
     pub fn with_arg(mut self, arg: ArgDef) -> Self {
         self.args.push(arg);
@@ -358,10 +417,19 @@ impl ComponentSignature {
                 errors.push(ArgDiagnostic::new("", ArgDiagnosticKind::EmptyName, i, ""));
             }
             if self.args[..i].iter().any(|prev| prev.name == arg.name) {
-                errors.push(ArgDiagnostic::new(&arg.name, ArgDiagnosticKind::DuplicateArg, i, ""));
+                errors.push(ArgDiagnostic::new(
+                    &arg.name,
+                    ArgDiagnosticKind::DuplicateArg,
+                    i,
+                    "",
+                ));
             }
         }
-        if errors.is_empty() { Ok(()) } else { Err(errors) }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
     }
 
     /// Type-check supplies and apply defaults for omitted optional args.
@@ -374,9 +442,16 @@ impl ComponentSignature {
         let mut errors = self.validate_declaration().err().unwrap_or_default();
         for (i, (name, actual)) in supplied.iter().enumerate() {
             match self.arg(name) {
-                None => errors.push(ArgDiagnostic::new(name, ArgDiagnosticKind::UnknownArg, i, "")),
+                None => errors.push(ArgDiagnostic::new(
+                    name,
+                    ArgDiagnosticKind::UnknownArg,
+                    i,
+                    "",
+                )),
                 Some(def) if !def.ty.accepts(actual) => errors.push(ArgDiagnostic::new(
-                    name, ArgDiagnosticKind::TypeMismatch, i,
+                    name,
+                    ArgDiagnosticKind::TypeMismatch,
+                    i,
                     format!("expected {}, found {}", def.ty, actual),
                 )),
                 Some(_) => {}
@@ -384,17 +459,32 @@ impl ComponentSignature {
         }
         for (i, def) in self.args.iter().enumerate() {
             if def.is_required() && !supplied.contains_key(&def.name) {
-                errors.push(ArgDiagnostic::new(&def.name, ArgDiagnosticKind::MissingRequired, i, ""));
+                errors.push(ArgDiagnostic::new(
+                    &def.name,
+                    ArgDiagnosticKind::MissingRequired,
+                    i,
+                    "",
+                ));
             }
         }
-        if !errors.is_empty() { return Err(errors); }
-        let entries = self.args.iter().map(|def| {
-            let source = match supplied.get(&def.name) {
-                Some(_) => ArgSource::Supplied,
-                None => ArgSource::Default(def.default.clone().expect("optional has default")),
-            };
-            ResolvedArg { name: def.name.clone(), ty: def.ty.clone(), source }
-        }).collect();
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        let entries = self
+            .args
+            .iter()
+            .map(|def| {
+                let source = match supplied.get(&def.name) {
+                    Some(_) => ArgSource::Supplied,
+                    None => ArgSource::Default(def.default.clone().expect("optional has default")),
+                };
+                ResolvedArg {
+                    name: def.name.clone(),
+                    ty: def.ty.clone(),
+                    source,
+                }
+            })
+            .collect();
         Ok(ResolvedArgs { entries })
     }
 }
@@ -406,8 +496,12 @@ pub struct ActionSignature {
     pub payload: Option<ArgType>,
 }
 impl ActionSignature {
-    pub fn wildcard() -> Self { Self { payload: None } }
-    pub fn expecting(ty: ArgType) -> Self { Self { payload: Some(ty) } }
+    pub fn wildcard() -> Self {
+        Self { payload: None }
+    }
+    pub fn expecting(ty: ArgType) -> Self {
+        Self { payload: Some(ty) }
+    }
     pub fn accepts(&self, payload: Option<&ArgType>) -> bool {
         match (self.payload.as_ref(), payload) {
             (None, _) => true,
@@ -470,7 +564,9 @@ impl Default for Delimiters {
 impl Delimiters {
     pub fn new(open: char, close: char) -> Result<Self, TemplateError> {
         if open == close {
-            return Err(TemplateError("open and close delimiters must differ".into()));
+            return Err(TemplateError(
+                "open and close delimiters must differ".into(),
+            ));
         }
         Ok(Self { open, close })
     }
@@ -480,7 +576,9 @@ impl Delimiters {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TemplateError(pub String);
 impl fmt::Display for TemplateError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(&self.0) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 impl std::error::Error for TemplateError {}
 
@@ -528,8 +626,12 @@ impl Template {
         })
     }
 
-    pub fn source(&self) -> &str { &self.source }
-    pub fn delimiters(&self) -> Delimiters { self.delimiters }
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+    pub fn delimiters(&self) -> Delimiters {
+        self.delimiters
+    }
 
     /// Unique placeholder names in first-appearance order.
     pub fn placeholder_names(&self) -> Vec<&str> {
@@ -588,7 +690,9 @@ fn parse_template(source: &str, delimiters: Delimiters) -> Result<Vec<Segment>, 
                 end += 1;
             }
             if end == chars.len() {
-                return Err(TemplateError(format!("unclosed placeholder at char {index}")));
+                return Err(TemplateError(format!(
+                    "unclosed placeholder at char {index}"
+                )));
             }
             let name: String = chars[index + 1..end].iter().collect();
             if name.is_empty() {
@@ -597,7 +701,9 @@ fn parse_template(source: &str, delimiters: Delimiters) -> Result<Vec<Segment>, 
             if !is_placeholder_name(&name) {
                 return Err(TemplateError(format!("invalid placeholder name `{name}`")));
             }
-            if !text.is_empty() { segments.push(Segment::Text(std::mem::take(&mut text))); }
+            if !text.is_empty() {
+                segments.push(Segment::Text(std::mem::take(&mut text)));
+            }
             segments.push(Segment::Placeholder(name));
             index = end + 1;
         } else if ch == delimiters.close {
@@ -667,7 +773,10 @@ mod tests {
 
         let mut self_loop = ImportGraph::new();
         self_loop.add_import(&a, &a).unwrap();
-        assert_eq!(self_loop.detect_cycle().unwrap().path, vec!["ui/a.ame", "ui/a.ame"]);
+        assert_eq!(
+            self_loop.detect_cycle().unwrap().path,
+            vec!["ui/a.ame", "ui/a.ame"]
+        );
     }
 
     /// Specifier resolution and dependency-first ordering (REQ-172), plus the
@@ -676,18 +785,31 @@ mod tests {
     fn specifiers_ordering_and_descriptors_are_pinned() {
         let app = ModulePath::new("ui/app.ame").unwrap();
         assert_eq!(
-            resolve_import(&app, "./components/header.ame").unwrap().as_str(),
+            resolve_import(&app, "./components/header.ame")
+                .unwrap()
+                .as_str(),
             "ui/components/header.ame"
         );
-        assert_eq!(resolve_import(&app, "../theme.ame").unwrap().as_str(), "theme.ame");
-        assert_eq!(resolve_import(&app, "row.ame").unwrap().as_str(), "ui/row.ame");
+        assert_eq!(
+            resolve_import(&app, "../theme.ame").unwrap().as_str(),
+            "theme.ame"
+        );
+        assert_eq!(
+            resolve_import(&app, "row.ame").unwrap().as_str(),
+            "ui/row.ame"
+        );
         assert!(resolve_import(&app, "../../escape.ame").is_err());
         assert!(ModulePath::new("../x.ame").is_err());
 
         let theme = ModulePath::new("theme.ame").unwrap();
         let mut acyclic = ImportGraph::new();
         acyclic.add_import(&app, &theme).unwrap();
-        let order: Vec<String> = acyclic.resolve_order().unwrap().into_iter().map(|p| p.as_str().to_owned()).collect();
+        let order: Vec<String> = acyclic
+            .resolve_order()
+            .unwrap()
+            .into_iter()
+            .map(|p| p.as_str().to_owned())
+            .collect();
         assert_eq!(order, vec!["theme.ame", "ui/app.ame"], "deps come first");
         assert_eq!(acyclic.imports_of("ui/app.ame"), vec!["theme.ame"]);
 
@@ -711,22 +833,39 @@ mod tests {
         let resolved = user_card().resolve(&complete_supply()).unwrap();
         assert_eq!(resolved.len(), 3);
         assert_eq!(
-            resolved.entries().iter().map(|arg| arg.name.as_str()).collect::<Vec<_>>(),
+            resolved
+                .entries()
+                .iter()
+                .map(|arg| arg.name.as_str())
+                .collect::<Vec<_>>(),
             vec!["user", "tags", "title"]
         );
         assert_eq!(
             resolved.effective_type("tags"),
             Some(&ArgType::List(Box::new(ArgType::Record("Tag".into()))))
         );
-        assert_eq!(resolved.get("title").unwrap().source, ArgSource::Default("\"User\"".into()));
-        assert_eq!(resolved.defaulted().collect::<Vec<_>>(), vec![("title", "\"User\"")]);
+        assert_eq!(
+            resolved.get("title").unwrap().source,
+            ArgSource::Default("\"User\"".into())
+        );
+        assert_eq!(
+            resolved.defaulted().collect::<Vec<_>>(),
+            vec![("title", "\"User\"")]
+        );
         assert_eq!(resolved.get("user").unwrap().source, ArgSource::Supplied);
 
         let sig = user_card();
         let mut partial = BTreeMap::new();
         partial.insert("user".to_owned(), ArgType::Record("User".into()));
-        assert_eq!(sig.resolve(&partial),
-            Err(vec![ArgDiagnostic::new("tags", ArgDiagnosticKind::MissingRequired, 1, "")]));
+        assert_eq!(
+            sig.resolve(&partial),
+            Err(vec![ArgDiagnostic::new(
+                "tags",
+                ArgDiagnosticKind::MissingRequired,
+                1,
+                ""
+            )])
+        );
         let mut bad = complete_supply();
         bad.insert("extra".to_owned(), ArgType::Int);
         bad.insert("user".to_owned(), ArgType::String);
@@ -742,13 +881,24 @@ mod tests {
                 ),
             ])
         );
-        assert!(sig.resolve(&bad).unwrap_err()[1].to_string().contains("Record(User), found String"));
+        assert!(
+            sig.resolve(&bad).unwrap_err()[1]
+                .to_string()
+                .contains("Record(User), found String")
+        );
 
         let malformed = ComponentSignature::new("Bad")
             .with_arg(ArgDef::required("x", ArgType::Int))
             .with_arg(ArgDef::required("x", ArgType::Int));
-        assert_eq!(malformed.validate_declaration(),
-            Err(vec![ArgDiagnostic::new("x", ArgDiagnosticKind::DuplicateArg, 1, "")]));
+        assert_eq!(
+            malformed.validate_declaration(),
+            Err(vec![ArgDiagnostic::new(
+                "x",
+                ArgDiagnosticKind::DuplicateArg,
+                1,
+                ""
+            )])
+        );
     }
 
     /// PIN (REQ-183): escaped braces render literally, substituted values are
@@ -765,9 +915,19 @@ mod tests {
             "Hi {injected}, count=3, {x} and }",
             "escaped braces render literally and values are not re-parsed"
         );
-        assert!(template.substitute_with(|n| if n == "name" { Some("Ame".into()) } else { None }).is_err());
+        assert!(
+            template
+                .substitute_with(|n| if n == "name" {
+                    Some("Ame".into())
+                } else {
+                    None
+                })
+                .is_err()
+        );
         assert_eq!(
-            template.substitute_with(|name| Some(name.to_owned())).unwrap(),
+            template
+                .substitute_with(|name| Some(name.to_owned()))
+                .unwrap(),
             "Hi name, count=count, {x} and }"
         );
 
@@ -783,7 +943,8 @@ mod tests {
         dotted_values.insert("task.title".to_owned(), "Ship".to_owned());
         assert_eq!(dotted.substitute(&dotted_values).unwrap(), "Ship");
 
-        let custom = Template::with_delimiters("Hello <name>!", Delimiters::new('<', '>').unwrap()).unwrap();
+        let custom =
+            Template::with_delimiters("Hello <name>!", Delimiters::new('<', '>').unwrap()).unwrap();
         let mut custom_values = BTreeMap::new();
         custom_values.insert("name".to_owned(), "Ame".to_owned());
         assert_eq!(custom.substitute(&custom_values).unwrap(), "Hello Ame!");

@@ -12,9 +12,9 @@
 //! room below, and shifted left/up whenever its right/bottom edge would leave
 //! the viewport. The resolved rect is stored for headless pin tests.
 
-use std::time::Duration;
-use crate::wasm_time::Instant;
 use super::*;
+use crate::wasm_time::Instant;
+use std::time::Duration;
 
 /// Length of the shared warmup window after a tooltip becomes visible.
 pub(crate) const TOOLTIP_WARMUP: Duration = Duration::from_millis(500);
@@ -122,18 +122,17 @@ pub(crate) fn paint_tooltip_bubble(
     let font_size = theme.caption_font_size;
     let (text_width, _) = renderer.measure_text(text, font_size);
     let bubble_width = (text_width + 20.0).clamp(96.0, 320.0);
-    let viewport = renderer.last_painted_viewport.unwrap_or(crate::app::Viewport {
-        width: u32::MAX,
-        height: u32::MAX,
-    });
+    let viewport = renderer
+        .last_painted_viewport
+        .unwrap_or(crate::app::Viewport {
+            width: u32::MAX,
+            height: u32::MAX,
+        });
     // Wrapping is determined by the clamped bubble width, so measure the
     // content at that same width before sizing the bubble; the intrinsic
     // one-line height clips long hints.
-    let (_, wrapped_text_height) = renderer.measure_text_wrapped(
-        text,
-        font_size,
-        (bubble_width - 20.0).max(1.0),
-    );
+    let (_, wrapped_text_height) =
+        renderer.measure_text_wrapped(text, font_size, (bubble_width - 20.0).max(1.0));
     let max_bubble_height = (viewport.height as f32 - 8.0).max(1.0);
     let bubble_height = (wrapped_text_height + 14.0).min(max_bubble_height);
     // REQ-446: resolve placement from the control and viewport, flipping

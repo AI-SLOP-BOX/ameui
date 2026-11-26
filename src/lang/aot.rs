@@ -432,7 +432,9 @@ pub fn emit_rust_app_skeleton(
     main_rs.push_str("            default_cursor: None,\n");
     main_rs.push_str("            placement: ame_ui::app::WindowPlacement::Current,\n");
     if let Some(locale) = &locale {
-        main_rs.push_str(&format!("            locale: Some(\"{locale}\".to_owned()),\n"));
+        main_rs.push_str(&format!(
+            "            locale: Some(\"{locale}\".to_owned()),\n"
+        ));
     } else {
         main_rs.push_str("            locale: None,\n");
     }

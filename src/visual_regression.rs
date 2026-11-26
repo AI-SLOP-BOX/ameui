@@ -421,14 +421,8 @@ pub fn compare_snapshots_cpu(
         }
     }
 
-    let bbox = (changed > 0).then(|| {
-        PixelRect::new(
-            min_x,
-            min_y,
-            max_x - min_x + 1,
-            max_y - min_y + 1,
-        )
-    });
+    let bbox =
+        (changed > 0).then(|| PixelRect::new(min_x, min_y, max_x - min_x + 1, max_y - min_y + 1));
     VisualDiff {
         expected_size,
         actual_size,
@@ -478,7 +472,10 @@ mod tests {
 
         assert_eq!(baseline.to_hex().len(), 32);
         assert_eq!(CaseDigest::from_hex(&baseline.to_hex()), Some(baseline));
-        assert_eq!(CaseDigest::from_hex(&format!("0x{}", baseline.to_hex())), Some(baseline));
+        assert_eq!(
+            CaseDigest::from_hex(&format!("0x{}", baseline.to_hex())),
+            Some(baseline)
+        );
         assert_eq!(CaseDigest::from_hex("deadbeef"), None);
         assert_eq!(CaseDigest::from_hex(&"zz".repeat(16)), None);
         assert_eq!(baseline.bit_distance(baseline), 0);
@@ -499,8 +496,14 @@ mod tests {
         ];
         for (label, changed) in variants {
             let digest = case_digest(&changed);
-            assert_ne!(digest, baseline, "{label} change must alter the case digest");
-            assert!(digest.bit_distance(baseline) > 0, "{label}: zero bit distance");
+            assert_ne!(
+                digest, baseline,
+                "{label} change must alter the case digest"
+            );
+            assert!(
+                digest.bit_distance(baseline) > 0,
+                "{label}: zero bit distance"
+            );
         }
 
         // Distinct sizes/themes must never share a baseline key.
@@ -578,7 +581,10 @@ mod tests {
 
         let dead_zone = Tolerance::new(2, 0, false);
         let quiet = compare_snapshots_cpu(&baseline, &drift, 2, &dead_zone);
-        assert!(quiet.is_clean(), "delta within the dead zone must not count");
+        assert!(
+            quiet.is_clean(),
+            "delta within the dead zone must not count"
+        );
         assert_eq!(quiet.changed_pixels, 0);
         assert_eq!(quiet.max_channel_delta, 2);
 
@@ -597,7 +603,10 @@ mod tests {
         let no_alpha = Tolerance::new(0, 0, true);
         let ignored = compare_snapshots_cpu(&alpha_base, &alpha, 2, &no_alpha);
         assert!(ignored.is_clean());
-        assert_eq!(ignored.max_channel_delta, 0, "ignored channels must not skew max delta");
+        assert_eq!(
+            ignored.max_channel_delta, 0,
+            "ignored channels must not skew max delta"
+        );
         let counted = compare_snapshots_cpu(&alpha_base, &alpha, 2, &Tolerance::exact());
         assert_eq!(counted.changed_pixels, 1);
         assert_eq!(counted.max_channel_delta, 255);

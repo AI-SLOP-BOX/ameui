@@ -628,7 +628,10 @@ mod dock_keyword_tests {
     #[test]
     fn declarative_dock_keywords_are_published() {
         for name in ["DockWorkspace", "DockSplit", "DockTabs", "DockPane"] {
-            assert!(WIDGET_NAMES.contains(&name), "{name} must be published to agents");
+            assert!(
+                WIDGET_NAMES.contains(&name),
+                "{name} must be published to agents"
+            );
         }
     }
 }

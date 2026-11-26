@@ -792,6 +792,12 @@ pub enum ViewKind {
     },
 }
 
-#[path = "paint_effect.rs"] mod paint_effect; pub use paint_effect::*;
-#[path = "lottie_view.rs"] mod lottie_view; pub use lottie_view::*;
-#[path = "level_meter_view.rs"] mod level_meter_view; pub use level_meter_view::*;
+#[path = "paint_effect.rs"]
+mod paint_effect;
+pub use paint_effect::*;
+#[path = "lottie_view.rs"]
+mod lottie_view;
+pub use lottie_view::*;
+#[path = "level_meter_view.rs"]
+mod level_meter_view;
+pub use level_meter_view::*;

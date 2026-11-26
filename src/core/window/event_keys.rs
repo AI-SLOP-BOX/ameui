@@ -110,9 +110,7 @@ impl<A: App> AmeApplication<A> {
         let begins = self.shortcut_sequences.begins_sequence(&stroke);
         if let Some(action) = self.shortcut_sequences.feed(stroke) {
             self.app.on_event(&AmeEvent::ActionInvoked {
-                target: crate::view::ViewId(
-                    crate::shortcut_sequence::SHORTCUT_SEQUENCE_TARGET,
-                ),
+                target: crate::view::ViewId(crate::shortcut_sequence::SHORTCUT_SEQUENCE_TARGET),
                 action_id: action,
                 value: None,
             });
@@ -405,7 +403,9 @@ impl<A: App> AmeApplication<A> {
                         _ => (0, 0),
                     };
                     let scopes = self.declared_focus_scopes();
-                    let moved = self.widgets.move_focus_direction_with_scopes(dx, dy, &scopes);
+                    let moved = self
+                        .widgets
+                        .move_focus_direction_with_scopes(dx, dy, &scopes);
                     let scrolled = !moved
                         && dy != 0
                         && self.widgets.scroll_focused_virtual_neighbor(

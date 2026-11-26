@@ -615,10 +615,7 @@ mod tests {
         // The free function and the method agree.
         assert_eq!(
             bounds,
-            resolve_bounds(
-                Rect::new(0.0, 0.0, 1000.0, 600.0),
-                grid.areas()
-            )
+            resolve_bounds(Rect::new(0.0, 0.0, 1000.0, 600.0), grid.areas())
         );
     }
 
@@ -670,7 +667,11 @@ mod tests {
         close(at_wide[0].rect.width, 480.0, "wide content width");
         close(at_wide[0].rect.y, 150.0, "wide content y");
         close(at_wide[0].rect.height, 600.0, "wide content height");
-        close(at_wide[1].rect.width, 800.0, "wide header still spans all cols");
+        close(
+            at_wide[1].rect.width,
+            800.0,
+            "wide header still spans all cols",
+        );
         close(at_wide[1].rect.height, 150.0, "wide header height");
 
         // Re-assignment is by name; it also survives a later resize.
@@ -703,7 +704,11 @@ mod tests {
         );
         assert_eq!(
             grid.define_area("dup", "gutter", "gutter", "nav", "nav"),
-            Ok(GridArea::new("dup", Span::new(0.0, 1.0 / 6.0), Span::new(0.0, 1.0 / 5.0)))
+            Ok(GridArea::new(
+                "dup",
+                Span::new(0.0, 1.0 / 6.0),
+                Span::new(0.0, 1.0 / 5.0)
+            ))
         );
         assert_eq!(
             grid.define_area("dup", "gutter", "gutter", "nav", "nav"),
@@ -717,13 +722,14 @@ mod tests {
 
         // Non-finite viewport and hostile spans yield finite, contained rects.
         let hostile = [
-            GridArea::new("nan", Span::new(f64::NAN, 0.5), Span::new(0.0, f64::INFINITY)),
+            GridArea::new(
+                "nan",
+                Span::new(f64::NAN, 0.5),
+                Span::new(0.0, f64::INFINITY),
+            ),
             GridArea::new("reversed", Span::new(0.8, 0.2), Span::new(-1.0, 2.0)),
         ];
-        let rects = resolve_bounds(
-            Rect::new(f64::NAN, 1.0, -50.0, f64::INFINITY),
-            &hostile,
-        );
+        let rects = resolve_bounds(Rect::new(f64::NAN, 1.0, -50.0, f64::INFINITY), &hostile);
         assert_eq!(rects.len(), 2);
         for b in &rects {
             assert!(b.rect.is_finite(), "finite rect: {:?}", b.rect);
@@ -738,9 +744,7 @@ mod tests {
             vec![Track::new("a", 0.0), Track::new("b", f64::NAN)],
             vec![Track::new("x", -1.0), Track::new("y", 0.0)],
         );
-        let area = flat
-            .define_area("half", "b", "b", "x", "y")
-            .unwrap();
+        let area = flat.define_area("half", "b", "b", "x", "y").unwrap();
         close(area.row_span.start, 0.5, "fallback row start");
         close(area.row_span.end, 1.0, "fallback row end");
         close(area.col_span.len(), 1.0, "fallback covers both cols");
@@ -764,10 +768,7 @@ mod tests {
         ] {
             let bounds = grid.resolve_bounds(viewport, &[area.clone()]);
             let rect = bounds[0].rect;
-            let center = Point::new(
-                rect.x + rect.width * 0.5,
-                rect.y + rect.height * 0.5,
-            );
+            let center = Point::new(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
             assert!(rect.contains(center), "center of {area:?} inside {rect:?}");
         }
     }

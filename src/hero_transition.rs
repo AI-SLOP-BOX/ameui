@@ -662,28 +662,23 @@ app HeroBridge {{
     fn marker_key_becomes_a_pinnable_hero_match_and_flight() {
         let source = tree_with_shared("hero_a");
         let destination = tree_with_shared("hero_a");
-        let matches = hero_matches_between_trees(&source, &destination, |_, key, is_destination| {
-            let rect = HeroRect::new(0.0, 0.0, 50.0, 50.0);
-            let snapshot = if is_destination {
-                HeroSnapshot::destination(
-                    HeroRect::new(100.0, 100.0, 80.0, 80.0),
-                    4.0,
-                    HeroColor::WHITE,
-                    HeroLayer::Scene(2),
-                    1,
-                )
-            } else {
-                HeroSnapshot::source(
-                    rect,
-                    4.0,
-                    HeroColor::WHITE,
-                    HeroLayer::Scene(1),
-                    0,
-                )
-            };
-            assert_eq!(key, "hero_a");
-            Some(snapshot)
-        });
+        let matches =
+            hero_matches_between_trees(&source, &destination, |_, key, is_destination| {
+                let rect = HeroRect::new(0.0, 0.0, 50.0, 50.0);
+                let snapshot = if is_destination {
+                    HeroSnapshot::destination(
+                        HeroRect::new(100.0, 100.0, 80.0, 80.0),
+                        4.0,
+                        HeroColor::WHITE,
+                        HeroLayer::Scene(2),
+                        1,
+                    )
+                } else {
+                    HeroSnapshot::source(rect, 4.0, HeroColor::WHITE, HeroLayer::Scene(1), 0)
+                };
+                assert_eq!(key, "hero_a");
+                Some(snapshot)
+            });
         assert_eq!(matches.paired.len(), 1);
         assert!(matches.source_only.is_empty() && matches.destination_only.is_empty());
         let flights = hero_flights(matches, 100);
@@ -786,7 +781,10 @@ app HeroBridge {{
             ))
         });
         assert!(!from_node.is_empty());
-        assert_eq!(from_node.get(&HeroId::new("hero_node")).is_some(), from_tree.get(&HeroId::new("hero_node")).is_some());
+        assert_eq!(
+            from_node.get(&HeroId::new("hero_node")).is_some(),
+            from_tree.get(&HeroId::new("hero_node")).is_some()
+        );
     }
 }
 

@@ -17,9 +17,7 @@
 //! script class, is never split, and is cloned unchanged — so palette,
 //! control-center and measurement pins keep their byte-for-byte raster.
 
-use crate::text_engine::{
-    self, EngineFeature, MixedLayout, ScriptClass, TextEngine, TextFeatures,
-};
+use crate::text_engine::{self, EngineFeature, MixedLayout, ScriptClass, TextEngine, TextFeatures};
 use crate::view::TextSpan;
 
 /// The per-span paint path uses font_feature / letter-spacing / per-span metric
@@ -186,16 +184,8 @@ mod tests {
     #[test]
     fn selection_matches_text_engine_select_for_given_features() {
         let cases = [
-            (
-                "Hello",
-                vec![EngineFeature::Latin],
-                TextEngine::Cosmic,
-            ),
-            (
-                "日本語",
-                vec![EngineFeature::Cjk],
-                TextEngine::Cosmic,
-            ),
+            ("Hello", vec![EngineFeature::Latin], TextEngine::Cosmic),
+            ("日本語", vec![EngineFeature::Cjk], TextEngine::Cosmic),
             (
                 "ab日本",
                 vec![EngineFeature::Latin, EngineFeature::Cjk],
@@ -209,7 +199,11 @@ mod tests {
         ];
         for (text, expected_features, expected_engine) in cases {
             let (engine, features) = select_engine_for_text(text);
-            assert_eq!(features.required(), expected_features, "features for {text:?}");
+            assert_eq!(
+                features.required(),
+                expected_features,
+                "features for {text:?}"
+            );
             assert_eq!(engine, expected_engine, "engine for {text:?}");
             assert_eq!(engine, text_engine::select(TextEngine::Cosmic, features));
         }

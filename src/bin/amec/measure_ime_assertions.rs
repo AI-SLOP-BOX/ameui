@@ -7,16 +7,15 @@ use ame_ui::app::{App, Viewport};
 use ame_ui::testing::UiTestHarness;
 use serde_json::json;
 
-fn find_canvas(
-    node: &ame_ui::view::ViewNode,
-    wanted: &str,
-) -> Option<ame_ui::view::ViewId> {
+fn find_canvas(node: &ame_ui::view::ViewNode, wanted: &str) -> Option<ame_ui::view::ViewId> {
     if let ame_ui::view::ViewKind::Canvas { canvas_id } = &node.kind
         && (wanted == "*" || canvas_id == wanted)
     {
         return Some(node.id);
     }
-    node.children.iter().find_map(|child| find_canvas(child, wanted))
+    node.children
+        .iter()
+        .find_map(|child| find_canvas(child, wanted))
 }
 
 /// Assert the focused caret stays inside the viewport and the named canvas.
@@ -25,9 +24,9 @@ pub(super) fn ime_within_canvas<A: App>(
     canvas_id: &str,
     viewport: Viewport,
 ) -> Result<serde_json::Value, String> {
-    let area = harness
-        .ime_cursor_area()
-        .ok_or_else(|| "--assert-ime-in-canvas requires a focused editable text field".to_owned())?;
+    let area = harness.ime_cursor_area().ok_or_else(|| {
+        "--assert-ime-in-canvas requires a focused editable text field".to_owned()
+    })?;
     let canvas = find_canvas(&harness.tree().root, canvas_id)
         .ok_or_else(|| format!("no canvas `{canvas_id}` found for IME boundary assertion"))?;
     let [cx, cy, cw, ch] = harness

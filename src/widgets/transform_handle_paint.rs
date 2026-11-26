@@ -157,7 +157,10 @@ mod tests {
             Some(TransformHandleKind::NorthWest)
         );
         assert_eq!(hit_transform_handle(&spec, bounds, 60.0, 45.0), None);
-        let empty = TransformSpec { handles: Vec::new(), ..spec };
+        let empty = TransformSpec {
+            handles: Vec::new(),
+            ..spec
+        };
         assert_eq!(hit_transform_handle(&empty, bounds, 10.0, 20.0), None);
     }
 

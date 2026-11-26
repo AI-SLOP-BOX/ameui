@@ -28,7 +28,10 @@ impl WidgetRenderer {
         // arrives. Register the group here, alongside the scroll bounds that
         // are rebuilt in this same frame.
         if !self.preserve_interaction_metadata
-            && let ViewKind::SyncScroll { views, proportional } = &node.kind
+            && let ViewKind::SyncScroll {
+                views,
+                proportional,
+            } = &node.kind
         {
             self.register_sync_group(views, *proportional, node);
         }
@@ -164,8 +167,8 @@ impl WidgetRenderer {
                             // REQ-560 marker: expose the real tooltip child as a
                             // hover target while keeping the marker's identity,
                             // a11y detail, and cursor bounds untouched.
-                            let tooltip = node.children.first().and_then(|child| {
-                                match &child.kind {
+                            let tooltip =
+                                node.children.first().and_then(|child| match &child.kind {
                                     ViewKind::Tooltip { delay_ms, .. } => {
                                         Some(super::TooltipMarker {
                                             id: child.id,
@@ -174,8 +177,7 @@ impl WidgetRenderer {
                                         })
                                     }
                                     _ => None,
-                                }
-                            });
+                                });
                             self.cursor_bounds.push(super::CursorBounds {
                                 name: name.clone(),
                                 x,

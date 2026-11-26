@@ -132,7 +132,12 @@ pub fn parse_leading_number(text: &str) -> Option<f32> {
     let end = trimmed
         .char_indices()
         .find(|(_, ch)| {
-            !ch.is_ascii_digit() && *ch != '-' && *ch != '+' && *ch != '.' && *ch != 'e' && *ch != 'E'
+            !ch.is_ascii_digit()
+                && *ch != '-'
+                && *ch != '+'
+                && *ch != '.'
+                && *ch != 'e'
+                && *ch != 'E'
         })
         .map_or(trimmed.len(), |(index, _)| index);
     trimmed[..end].parse::<f32>().ok().filter(|v| v.is_finite())
@@ -195,7 +200,9 @@ pub(crate) fn lower_compact(mut field: crate::view::DragValueView) -> crate::vie
             .step
             .filter(|step| step.is_finite() && *step > 0.0)
             .unwrap_or(1.0),
-        fine_step: field.fine_step.filter(|step| step.is_finite() && *step > 0.0),
+        fine_step: field
+            .fine_step
+            .filter(|step| step.is_finite() && *step > 0.0),
         default_value: field.default_value.filter(|value| value.is_finite()),
         precision: field.precision,
     };
@@ -204,15 +211,17 @@ pub(crate) fn lower_compact(mut field: crate::view::DragValueView) -> crate::vie
     let min = field.min;
     let max = field.max;
     let callback = Rc::new(RefCell::new(field.on_change.take()));
-    let mut view = TextFieldView::new(text, "").scrub(spec).on_change(move |text| {
-        let Some(value) = parse_scrub_text(&text, unit.as_deref()) else {
-            return;
-        };
-        let value = quantize_scrub(value, min, max, spec.step);
-        if let Some(callback) = callback.borrow_mut().as_mut() {
-            callback(value);
-        }
-    });
+    let mut view = TextFieldView::new(text, "")
+        .scrub(spec)
+        .on_change(move |text| {
+            let Some(value) = parse_scrub_text(&text, unit.as_deref()) else {
+                return;
+            };
+            let value = quantize_scrub(value, min, max, spec.step);
+            if let Some(callback) = callback.borrow_mut().as_mut() {
+                callback(value);
+            }
+        });
     if let Some(action_id) = field.action_id.take() {
         view = view.change_action_id(action_id);
     }
@@ -259,7 +268,10 @@ mod tests {
         };
         assert_eq!(scrub_value(1.0, 16.0, 8.0, &spec, false, -2.0, 2.0), 2.0);
         assert_eq!(scrub_value(1.0, -8.0, 8.0, &spec, true, -2.0, 2.0), 0.95);
-        assert_eq!(scrub_value(f32::NAN, 8.0, 8.0, &spec, false, -2.0, 2.0), -2.0);
+        assert_eq!(
+            scrub_value(f32::NAN, 8.0, 8.0, &spec, false, -2.0, 2.0),
+            -2.0
+        );
     }
 
     #[test]

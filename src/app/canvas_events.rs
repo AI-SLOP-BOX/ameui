@@ -561,7 +561,12 @@ mod coalescer_tests {
     use super::*;
 
     fn sample(x: f64) -> CanvasPointerSample {
-        CanvasPointerSample { x, y: 0.0, pressure: None, tilt: None }
+        CanvasPointerSample {
+            x,
+            y: 0.0,
+            pressure: None,
+            tilt: None,
+        }
     }
 
     #[test]
@@ -571,7 +576,10 @@ mod coalescer_tests {
         assert_eq!(c.push(sample(2.0), 1.0, 8.0), None);
         assert_eq!(c.push(sample(3.0), 2.0, 8.0), None);
         let out = c.push(sample(4.0), 9.0, 8.0).expect("window ready");
-        assert_eq!(out.iter().map(|s| s.x).collect::<Vec<_>>(), vec![1.0, 2.0, 3.0]);
+        assert_eq!(
+            out.iter().map(|s| s.x).collect::<Vec<_>>(),
+            vec![1.0, 2.0, 3.0]
+        );
     }
 
     #[test]

@@ -169,7 +169,12 @@ pub fn wifi_glyph() -> String {
 }
 
 pub fn bluetooth_glyph() -> String {
-    svg_at("<path d='M7.2 7.1 16.8 17 12 21V3l4.8 4L7.2 17'/>", BLUE, 2.7, GLYPH_SIZE)
+    svg_at(
+        "<path d='M7.2 7.1 16.8 17 12 21V3l4.8 4L7.2 17'/>",
+        BLUE,
+        2.7,
+        GLYPH_SIZE,
+    )
 }
 
 pub fn airdrop_glyph() -> String {
@@ -282,18 +287,30 @@ pub fn pause_glyph(color: &str, size: u32) -> String {
     )
 }
 
-
 /// Right-edge disclosure chevron used by the brightness row in the reference.
 pub fn chevron_glyph(color: &str, size: u32) -> String {
-    svg_at("<path d='M9.2 5.0 L16.0 12.0 L9.2 19.0'/>", color, 2.4, size)
+    svg_at(
+        "<path d='M9.2 5.0 L16.0 12.0 L9.2 19.0'/>",
+        color,
+        2.4,
+        size,
+    )
 }
 
 pub fn skip_back_glyph(color: &str, size: u32) -> String {
-    filled_at("<path d='M18.6 5.1v13.8L8.4 12zM5.1 4.6h2.6v14.8H5.1z'/>", color, size)
+    filled_at(
+        "<path d='M18.6 5.1v13.8L8.4 12zM5.1 4.6h2.6v14.8H5.1z'/>",
+        color,
+        size,
+    )
 }
 
 pub fn skip_forward_glyph(color: &str, size: u32) -> String {
-    filled_at("<path d='M5.4 5.1v13.8L15.6 12zM16.3 4.6h2.6v14.8h-2.6z'/>", color, size)
+    filled_at(
+        "<path d='M5.4 5.1v13.8L15.6 12zM16.3 4.6h2.6v14.8h-2.6z'/>",
+        color,
+        size,
+    )
 }
 
 /// Reference: three filled white squares stacked at the left and a grey

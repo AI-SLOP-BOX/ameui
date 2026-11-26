@@ -52,7 +52,9 @@ pub(super) fn parse_snapshot_args(arguments: Vec<String>) -> Result<SnapshotArgs
                 ));
             }
             "--format" => {
-                let value = iter.next().ok_or("--format requires json|text".to_owned())?;
+                let value = iter
+                    .next()
+                    .ok_or("--format requires json|text".to_owned())?;
                 format = match value.as_str() {
                     "json" => "json",
                     "text" => "text",

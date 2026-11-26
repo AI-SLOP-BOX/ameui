@@ -380,10 +380,7 @@ impl WidgetRenderer {
         if spans.iter().any(|span| span.letter_spacing_milli.is_some()) {
             signature.push_str("|milli:");
             for span in spans {
-                signature.push_str(&format!(
-                    "{},",
-                    span.letter_spacing_milli.unwrap_or(0)
-                ));
+                signature.push_str(&format!("{},", span.letter_spacing_milli.unwrap_or(0)));
             }
         }
         if let Some(font) = self.font_family.as_deref() {

@@ -56,7 +56,9 @@ mod tests {
         // Other fields are untouched by the builder.
         assert_eq!(config, WindowConfig::default().locale("ja_JP.UTF-8"));
         assert_eq!(
-            WindowConfig::default().locale("fr-CA;q=0.9,en;q=0.8").locale,
+            WindowConfig::default()
+                .locale("fr-CA;q=0.9,en;q=0.8")
+                .locale,
             Some("fr-CA;q=0.9,en;q=0.8".to_owned())
         );
     }

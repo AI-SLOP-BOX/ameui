@@ -572,7 +572,10 @@ mod tests {
         assert!(item.enabled);
         assert!(!item.checked);
         assert!(item.icon_id.is_empty());
-        assert_eq!(item, TrayItem::new("open", "Open").unchecked().with_enabled(true));
+        assert_eq!(
+            item,
+            TrayItem::new("open", "Open").unchecked().with_enabled(true)
+        );
         assert_eq!(
             item.clone().checked().disabled().with_icon("x"),
             TrayItem {
@@ -589,10 +592,8 @@ mod tests {
         assert!(empty.visible);
         assert!(TraySpec::diff(&empty, &empty.clone()).is_empty());
 
-        let odd = TraySpec::new("tray", "tip").with_items(vec![
-            TrayItem::new("dup", "A"),
-            TrayItem::new("dup", "B"),
-        ]);
+        let odd = TraySpec::new("tray", "tip")
+            .with_items(vec![TrayItem::new("dup", "A"), TrayItem::new("dup", "B")]);
         assert!(TraySpec::diff(&odd, &odd.clone()).is_empty());
         let mut changed = odd.clone();
         changed.items[1].label = "C".into();

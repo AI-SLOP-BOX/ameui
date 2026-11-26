@@ -443,8 +443,15 @@ pub struct TranslationCatalogs<T> {
 impl<T> TranslationCatalogs<T> {
     /// Build a catalog set and negotiate its initial active locale from
     /// `requested` (e.g. the OS-discovered locale or an `Accept-Language` list).
-    pub fn new(catalogs: Vec<TranslationCatalog<T>>, default: Locale, requested: &[Locale]) -> Self {
-        let available: Vec<Locale> = catalogs.iter().map(|catalog| catalog.locale.clone()).collect();
+    pub fn new(
+        catalogs: Vec<TranslationCatalog<T>>,
+        default: Locale,
+        requested: &[Locale],
+    ) -> Self {
+        let available: Vec<Locale> = catalogs
+            .iter()
+            .map(|catalog| catalog.locale.clone())
+            .collect();
         let active = negotiate(requested, &available, default.clone());
         Self {
             catalogs,
@@ -504,7 +511,10 @@ impl<T> TranslationCatalogs<T> {
     pub fn resolve_with(&self, key: &str) -> Option<Resolved<'_, T>> {
         let chain = self.fallback_chain();
         for locale in &chain {
-            if let Some(catalog) = self.catalogs.iter().find(|catalog| catalog.locale == *locale)
+            if let Some(catalog) = self
+                .catalogs
+                .iter()
+                .find(|catalog| catalog.locale == *locale)
                 && let Some((_, value)) = catalog.entries.iter().find(|(entry, _)| entry == key)
             {
                 return Some(Resolved {
@@ -570,12 +580,11 @@ mod tests {
         assert_eq!(tags, ["ja", "en-US", "fr-CA", "fr", "zh-Hant"]);
 
         // Precision and validity are exact; bad q values never win by accident.
-        let tags: Vec<String> = parse_accept_language(
-            "en;q=1.5, fr;q=abc, de;q=0.1234, ja;q=0.901, zh;q=0.91",
-        )
-        .iter()
-        .map(Locale::to_tag)
-        .collect();
+        let tags: Vec<String> =
+            parse_accept_language("en;q=1.5, fr;q=abc, de;q=0.1234, ja;q=0.901, zh;q=0.91")
+                .iter()
+                .map(Locale::to_tag)
+                .collect();
         assert_eq!(tags, ["zh", "ja"]);
         // Equal quality keeps header order; a repeated tag keeps its best q.
         let tags: Vec<String> = parse_accept_language("en;q=0.3, en-US, en;q=0.9, fr")
@@ -589,26 +598,57 @@ mod tests {
 
     #[test]
     fn negotiate_prefers_exact_then_prefix_then_default() {
-        let available = [locale("en-US"), locale("en"), locale("ja-JP"), locale("zh-Hant")];
+        let available = [
+            locale("en-US"),
+            locale("en"),
+            locale("ja-JP"),
+            locale("zh-Hant"),
+        ];
         let default = locale("fr");
 
         // Exact wins even when a later preference also has an available match.
-        assert_eq!(negotiate(&[locale("ja-JP"), locale("en")], &available, default.clone()), locale("ja-JP"));
+        assert_eq!(
+            negotiate(
+                &[locale("ja-JP"), locale("en")],
+                &available,
+                default.clone()
+            ),
+            locale("ja-JP")
+        );
         // Region-stripped base beats a same-language sibling region.
-        assert_eq!(negotiate(&[locale("en-GB")], &available, default.clone()), locale("en"));
+        assert_eq!(
+            negotiate(&[locale("en-GB")], &available, default.clone()),
+            locale("en")
+        );
         // A generic request may still select a concrete regional catalog.
-        assert_eq!(negotiate(&[locale("ja")], &available, default.clone()), locale("ja-JP"));
+        assert_eq!(
+            negotiate(&[locale("ja")], &available, default.clone()),
+            locale("ja-JP")
+        );
         // Script prefix, and a script-stripped ancestor over a different script.
-        assert_eq!(negotiate(&[locale("zh-Hant-TW")], &available, default.clone()), locale("zh-Hant"));
-        assert_eq!(negotiate(&[locale("zh-Hans")], &available, default.clone()), locale("zh-Hant"));
+        assert_eq!(
+            negotiate(&[locale("zh-Hant-TW")], &available, default.clone()),
+            locale("zh-Hant")
+        );
+        assert_eq!(
+            negotiate(&[locale("zh-Hans")], &available, default.clone()),
+            locale("zh-Hant")
+        );
         // Nothing matches → declared default, even when default is not in the set.
-        assert_eq!(negotiate(&[locale("de-DE")], &available, default.clone()), locale("fr"));
+        assert_eq!(
+            negotiate(&[locale("de-DE")], &available, default.clone()),
+            locale("fr")
+        );
         assert_eq!(negotiate(&[], &available, default.clone()), locale("fr"));
         assert_eq!(negotiate(&[locale("en")], &[], locale("fr")), locale("fr"));
         // Wildcard takes the first available catalog; q=0 entries were already
         // dropped by parse_accept_language.
         assert_eq!(
-            negotiate(&parse_accept_language("de;q=0,*;q=0.5,en;q=0.1"), &available, default),
+            negotiate(
+                &parse_accept_language("de;q=0,*;q=0.5,en;q=0.1"),
+                &available,
+                default
+            ),
             locale("en-US")
         );
     }
@@ -632,14 +672,20 @@ mod tests {
             [locale("zh"), locale("en")]
         );
         // A missing locale contributes no ancestors: default only.
-        assert_eq!(fallback_chain(&locale("de-DE"), &available, &default), [locale("en")]);
+        assert_eq!(
+            fallback_chain(&locale("de-DE"), &available, &default),
+            [locale("en")]
+        );
         // Sibling regions are not ancestors of the chain.
         let siblings = [locale("en-US"), locale("en-GB"), locale("en")];
         assert_eq!(
             fallback_chain(&locale("en-AU"), &siblings, &default),
             [locale("en")]
         );
-        assert_eq!(fallback_chain(&locale("*"), &available, &default), [locale("en")]);
+        assert_eq!(
+            fallback_chain(&locale("*"), &available, &default),
+            [locale("en")]
+        );
     }
 
     #[test]
@@ -649,9 +695,15 @@ mod tests {
         assert_eq!(discovered, locale("ja-JP"));
         // A colon-separated LANGUAGE list is a priority list, not one locale.
         assert_eq!(discover_os_locale(["de:fr_FR", "en"]), Some(locale("de")));
-        assert_eq!(discover_os_locale(["*:C.UTF-8", "zh-Hant-TW"]), Some(locale("zh-Hant-TW")));
+        assert_eq!(
+            discover_os_locale(["*:C.UTF-8", "zh-Hant-TW"]),
+            Some(locale("zh-Hant-TW"))
+        );
         assert_eq!(discover_os_locale(["", "C", "POSIX"]), None);
-        assert_eq!(OS_LOCALE_ENV_KEYS, ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"]);
+        assert_eq!(
+            OS_LOCALE_ENV_KEYS,
+            ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"]
+        );
 
         let from_env = discover_os_locale_from_env(|key| match key {
             "LC_ALL" => Some("C".to_owned()),
@@ -679,7 +731,10 @@ mod tests {
 
         assert_eq!(catalogs.active_locale(), &default);
         assert_eq!(catalogs.generation(), 0);
-        assert_eq!(catalogs.resolve("greeting").map(String::as_str), Some("Hello"));
+        assert_eq!(
+            catalogs.resolve("greeting").map(String::as_str),
+            Some("Hello")
+        );
         let initial = catalogs.resolve_with("greeting").expect("key exists");
         assert_eq!(initial.locale, &default);
         assert_eq!(initial.generation, 0);
@@ -697,7 +752,10 @@ mod tests {
             Some("こんにちは")
         );
         assert_eq!(
-            catalogs.resolve_with("greeting").expect("key exists").locale,
+            catalogs
+                .resolve_with("greeting")
+                .expect("key exists")
+                .locale,
             &locale("ja-JP")
         );
         assert_eq!(catalogs.resolve("save").map(String::as_str), Some("Save"));
@@ -711,7 +769,10 @@ mod tests {
         let outcome = catalogs.switch(&[locale("de-DE")]);
         assert_eq!(outcome.to, locale("en"));
         assert_eq!(outcome.generation, 2);
-        assert_eq!(catalogs.resolve("greeting").map(String::as_str), Some("Hello"));
+        assert_eq!(
+            catalogs.resolve("greeting").map(String::as_str),
+            Some("Hello")
+        );
 
         // A repeated switch still records a new resolution generation, but is
         // not reported as a locale change.
@@ -719,7 +780,10 @@ mod tests {
         assert!(!outcome.changed);
         assert_eq!(outcome.to, locale("en"));
         assert_eq!(outcome.generation, 3);
-        assert_eq!(catalogs.resolve("greeting").map(String::as_str), Some("Hello"));
+        assert_eq!(
+            catalogs.resolve("greeting").map(String::as_str),
+            Some("Hello")
+        );
         assert_eq!(catalogs.resolve("missing"), None);
     }
 }

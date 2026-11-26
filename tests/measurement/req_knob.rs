@@ -169,13 +169,20 @@ fn pointer_ink(pixel: &image::Rgba<u8>) -> bool {
     a >= 128 && r > 200 && g > 200 && b > 200
 }
 
-fn ink_near(image: &image::RgbaImage, point: (f64, f64), predicate: fn(&image::Rgba<u8>) -> bool) -> u32 {
+fn ink_near(
+    image: &image::RgbaImage,
+    point: (f64, f64),
+    predicate: fn(&image::Rgba<u8>) -> bool,
+) -> u32 {
     let (cx, cy) = (point.0.round() as i64, point.1.round() as i64);
     let mut hits = 0;
     for dy in -2..=2 {
         for dx in -2..=2 {
             let (x, y) = (cx + dx, cy + dy);
-            if x >= 0 && y >= 0 && x < WIDTH as i64 && y < HEIGHT as i64
+            if x >= 0
+                && y >= 0
+                && x < WIDTH as i64
+                && y < HEIGHT as i64
                 && predicate(image.get_pixel(x as u32, y as u32))
             {
                 hits += 1;
@@ -240,13 +247,11 @@ fn req_knob_paint_pixels_change_with_value() {
     let min_tip = geometry.pointer_tip(0.0);
     let max_tip = geometry.pointer_tip(1.0);
     assert!(
-        ink_near(&low, min_tip, pointer_ink) >= 2
-            && ink_near(&low, max_tip, pointer_ink) == 0,
+        ink_near(&low, min_tip, pointer_ink) >= 2 && ink_near(&low, max_tip, pointer_ink) == 0,
         "min frame must point at the min tip: {min_tip:?} / {max_tip:?}"
     );
     assert!(
-        ink_near(&high, max_tip, pointer_ink) >= 2
-            && ink_near(&high, min_tip, pointer_ink) == 0,
+        ink_near(&high, max_tip, pointer_ink) >= 2 && ink_near(&high, min_tip, pointer_ink) == 0,
         "max frame must point at the max tip: {min_tip:?} / {max_tip:?}"
     );
 }
@@ -257,7 +262,10 @@ fn req_knob_paint_pixels_change_with_value() {
 fn req_knob_drag_updates_value_and_a11y_stays_stable() {
     // Pure drag mapping is monotonic in upward travel and clamps.
     let t = drag_normalized(0.25, 100.0, 40.0, 180.0);
-    assert!((t - (0.25 + 60.0 / 180.0)).abs() < 1e-12, "up increases: {t}");
+    assert!(
+        (t - (0.25 + 60.0 / 180.0)).abs() < 1e-12,
+        "up increases: {t}"
+    );
     assert_eq!(drag_normalized(0.25, 100.0, 100.0, 180.0), 0.25);
     assert_eq!(drag_normalized(0.25, 100.0, -10_000.0, 180.0), 1.0);
     assert_eq!(drag_normalized(0.25, 100.0, 10_000.0, 180.0), 0.0);
@@ -278,7 +286,10 @@ fn req_knob_drag_updates_value_and_a11y_stays_stable() {
     let dragged_up = knob.drag_move(96.0, 40.0);
     assert!(dragged_up > 25.0, "drag up must increase: {dragged_up}");
     let dragged_down = knob.drag_move(96.0, 160.0);
-    assert!(dragged_down < 25.0, "drag down must decrease: {dragged_down}");
+    assert!(
+        dragged_down < 25.0,
+        "drag down must decrease: {dragged_down}"
+    );
     knob.drag_end();
     assert!(!knob.dragging());
     assert_eq!(
@@ -308,8 +319,14 @@ fn req_knob_drag_updates_value_and_a11y_stays_stable() {
     assert!(dragged > 25.0);
     let after = knob.accessibility();
     assert_eq!(after.name, before.name, "name must not change with value");
-    assert_eq!(after.focus_key, before.focus_key, "focus key must be stable");
-    assert_ne!(after.value_text, before.value_text, "value text must update");
+    assert_eq!(
+        after.focus_key, before.focus_key,
+        "focus key must be stable"
+    );
+    assert_ne!(
+        after.value_text, before.value_text,
+        "value text must update"
+    );
 
     // Drag -> value -> pixels: the new normalized position repaints the knob.
     let mut rig = Rig::new();
@@ -347,7 +364,10 @@ fn req_knob_declarative_node_carries_value_and_stable_name() {
         } => (*value, *min, *max, *step, *default, name.clone()),
         other => panic!("expected a Knob node, got {other:?}"),
     };
-    assert_eq!((value, min, max, step, default), (37.5, -10.0, 90.0, 2.5, 0.0));
+    assert_eq!(
+        (value, min, max, step, default),
+        (37.5, -10.0, 90.0, 2.5, 0.0)
+    );
     assert_eq!(name, "Gain");
 
     let a11y = node.accessibility.as_ref().expect("knob has accessibility");

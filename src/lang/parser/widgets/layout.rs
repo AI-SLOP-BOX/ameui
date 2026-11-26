@@ -208,7 +208,9 @@ impl Parser {
                     child: Box::new(child),
                 })
             }
-            "DockWorkspace" => Ok(Widget::DockWorkspace(Box::new(self.parse_dock_workspace()?))),
+            "DockWorkspace" => Ok(Widget::DockWorkspace(Box::new(
+                self.parse_dock_workspace()?,
+            ))),
             "SplitPane" => {
                 self.expect_symbol('(')?;
                 let axis_name = self.take_ident("split axis (Horizontal or Vertical)")?;
@@ -629,7 +631,9 @@ impl Parser {
 impl Parser {
     // `DockWorkspace([layout: binding, action: name]) { <dock node> }` (REQ-545).
     // Dock nodes are parsed here, not in `parse_widget`, so they only appear inside a workspace.
-    fn parse_dock_workspace(&mut self) -> Result<crate::lang::widget::DockWorkspaceDecl, Diagnostic> {
+    fn parse_dock_workspace(
+        &mut self,
+    ) -> Result<crate::lang::widget::DockWorkspaceDecl, Diagnostic> {
         let mut layout_binding = None;
         let mut action = "dock_changed".to_owned();
         if self.at_symbol('(') {
@@ -640,9 +644,11 @@ impl Parser {
                 match key.as_str() {
                     "layout" => layout_binding = Some(self.take_ident("String layout binding")?),
                     "action" => action = self.take_ident("dock change action")?,
-                    other => return Err(self.error_here(format!(
-                        "unknown DockWorkspace argument `{other}`; expected layout or action"
-                    ))),
+                    other => {
+                        return Err(self.error_here(format!(
+                            "unknown DockWorkspace argument `{other}`; expected layout or action"
+                        )));
+                    }
                 }
                 self.dock_arg_separator("DockWorkspace")?;
             }
@@ -651,7 +657,11 @@ impl Parser {
         self.expect_symbol('{')?;
         let root = self.parse_dock_node()?;
         self.expect_symbol('}')?;
-        Ok(crate::lang::widget::DockWorkspaceDecl { layout_binding, action, root })
+        Ok(crate::lang::widget::DockWorkspaceDecl {
+            layout_binding,
+            action,
+            root,
+        })
     }
 
     fn parse_dock_node(&mut self) -> Result<crate::lang::widget::DockNodeDecl, Diagnostic> {
@@ -687,9 +697,11 @@ impl Parser {
                     match key.as_str() {
                         "id" => id = Some(self.take_dock_id("dock tab group id")?),
                         "active" => active = Some(self.parse_expression()?),
-                        other => return Err(self.error_here(format!(
-                            "unknown DockTabs argument `{other}`; expected id or active"
-                        ))),
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown DockTabs argument `{other}`; expected id or active"
+                            )));
+                        }
                     }
                     self.dock_arg_separator("DockTabs")?;
                 }
@@ -729,15 +741,19 @@ impl Parser {
                             axis = Some(match name.as_str() {
                                 "Horizontal" | "horizontal" => StackAxis::Horizontal,
                                 "Vertical" | "vertical" => StackAxis::Vertical,
-                                _ => return Err(self.error_here(
-                                    "dock split axis must be horizontal or vertical",
-                                )),
+                                _ => {
+                                    return Err(self.error_here(
+                                        "dock split axis must be horizontal or vertical",
+                                    ));
+                                }
                             });
                         }
                         "ratio" => ratio = Some(self.parse_expression()?),
-                        other => return Err(self.error_here(format!(
-                            "unknown DockSplit argument `{other}`; expected id, axis, or ratio"
-                        ))),
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown DockSplit argument `{other}`; expected id, axis, or ratio"
+                            )));
+                        }
                     }
                     self.dock_arg_separator("DockSplit")?;
                 }
@@ -749,7 +765,13 @@ impl Parser {
                 let first = Box::new(self.parse_dock_node()?);
                 let second = Box::new(self.parse_dock_node()?);
                 self.expect_symbol('}')?;
-                Ok(DockNodeDecl::Split { id, axis, ratio, first, second })
+                Ok(DockNodeDecl::Split {
+                    id,
+                    axis,
+                    ratio,
+                    first,
+                    second,
+                })
             }
             other => Err(self.error_here(format!(
                 "expected DockSplit, DockTabs, or DockPane; got `{other}`"

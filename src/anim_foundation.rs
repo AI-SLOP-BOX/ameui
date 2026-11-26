@@ -668,7 +668,10 @@ mod motion_token_tests {
         let hover = motion.value(EventKind::Hover, 1.0, 90);
         let select = motion.value(EventKind::Select, 1.0, 90);
         assert!(press > hover, "press must be faster: {press} vs {hover}");
-        assert!(hover > select, "select spring must be slower: {hover} vs {select}");
+        assert!(
+            hover > select,
+            "select spring must be slower: {hover} vs {select}"
+        );
         assert!((press - 1.0).abs() < 1e-6, "press must land by 70ms");
     }
 }

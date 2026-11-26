@@ -139,9 +139,9 @@ impl<A: App> AmeApplication<A> {
         {
             let budget = coalescing.expect("checked above");
             let now = Instant::now();
-            let elapsed = self
-                .canvas_move_window_start
-                .map_or(0.0, |started| now.saturating_duration_since(started).as_secs_f64() * 1000.0);
+            let elapsed = self.canvas_move_window_start.map_or(0.0, |started| {
+                now.saturating_duration_since(started).as_secs_f64() * 1000.0
+            });
             if self.canvas_move_window_start.is_none() {
                 self.canvas_move_window_start = Some(now);
             }
@@ -258,22 +258,23 @@ impl<A: App> AmeApplication<A> {
     /// canvas cursor wins inside a canvas slot, otherwise a named custom
     /// cursor under the pointer, otherwise widget icons and the default apply.
     pub(crate) fn cursor_for_pointer(&mut self, x: f64, y: f64) -> winit::window::Cursor {
-        let canvas = self.widgets.canvas_at(x, y).and_then(|(canvas_id, bounds)| {
-            self.app.canvas_cursor_spec(
-                canvas_id,
-                x - f64::from(bounds.x),
-                y - f64::from(bounds.y),
-            )
-        });
+        let canvas = self
+            .widgets
+            .canvas_at(x, y)
+            .and_then(|(canvas_id, bounds)| {
+                self.app.canvas_cursor_spec(
+                    canvas_id,
+                    x - f64::from(bounds.x),
+                    y - f64::from(bounds.y),
+                )
+            });
         let widget_named =
             crate::widgets::named_cursor_at(&self.widgets.cursor_bounds, x as f32, y as f32);
         let widget_icon = self.widgets.cursor_icon_at(x, y);
-        let choice = crate::app::choose_cursor(
-            canvas,
-            widget_named.as_deref(),
-            widget_icon,
-            |name| self.custom_cursors.contains_key(name),
-        );
+        let choice =
+            crate::app::choose_cursor(canvas, widget_named.as_deref(), widget_icon, |name| {
+                self.custom_cursors.contains_key(name)
+            });
         match choice {
             crate::app::CursorChoice::Icon(icon) => winit::window::Cursor::Icon(icon),
             crate::app::CursorChoice::Named(name) => self
@@ -631,7 +632,9 @@ impl<A: App> AmeApplication<A> {
         let Some(capture) = self.canvas_pointer_capture.clone() else {
             return;
         };
-        let declared_lock = self.widgets.pointer_lock_marker_at(capture.last_x, capture.last_y);
+        let declared_lock = self
+            .widgets
+            .pointer_lock_marker_at(capture.last_x, capture.last_y);
         if !declared_lock && !self.app.canvas_pointer_lock_requested(&capture.canvas_id) {
             return;
         }
@@ -640,10 +643,8 @@ impl<A: App> AmeApplication<A> {
         if let Some(event) = crate::app::translate_device_mouse_motion(delta) {
             self.app.on_event(&event);
         }
-        let (delta_x, delta_y) = crate::app::accumulate_delta(
-            (capture.raw_delta_x, capture.raw_delta_y),
-            delta,
-        );
+        let (delta_x, delta_y) =
+            crate::app::accumulate_delta((capture.raw_delta_x, capture.raw_delta_y), delta);
         if let Some(active) = self.canvas_pointer_capture.as_mut() {
             active.raw_delta_x = delta_x;
             active.raw_delta_y = delta_y;

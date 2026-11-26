@@ -349,7 +349,10 @@ pub fn snap_to_grid(value: f32, grid: Option<u32>) -> f32 {
         Some(grid) if grid > 0 => {
             let step = f64::from(grid);
             let snapped = (f64::from(finite_or(value, 0.0)) / step).round() * step;
-            snapped.clamp(f64::from(-MAX_TRANSFORM_OFFSET), f64::from(MAX_TRANSFORM_OFFSET)) as f32
+            snapped.clamp(
+                f64::from(-MAX_TRANSFORM_OFFSET),
+                f64::from(MAX_TRANSFORM_OFFSET),
+            ) as f32
         }
         _ => finite_or(value, 0.0),
     }
@@ -388,10 +391,8 @@ impl TransformHandle {
     /// Build a handle, clamping every field through the pure rules below.
     pub fn new(x: f32, y: f32, scale: f32, rotation_deg: f32) -> Self {
         Self {
-            x: finite_or(x, 0.0)
-                .clamp(-MAX_TRANSFORM_OFFSET, MAX_TRANSFORM_OFFSET),
-            y: finite_or(y, 0.0)
-                .clamp(-MAX_TRANSFORM_OFFSET, MAX_TRANSFORM_OFFSET),
+            x: finite_or(x, 0.0).clamp(-MAX_TRANSFORM_OFFSET, MAX_TRANSFORM_OFFSET),
+            y: finite_or(y, 0.0).clamp(-MAX_TRANSFORM_OFFSET, MAX_TRANSFORM_OFFSET),
             scale: finite_or(scale, 1.0).clamp(MIN_TRANSFORM_SCALE, MAX_TRANSFORM_SCALE),
             rotation_deg: normalize_angle(rotation_deg),
         }
@@ -409,7 +410,12 @@ impl TransformHandle {
 
     /// Multiply scale (e.g. from a corner drag), clamped to the legal range.
     pub fn scaled(self, factor: f32) -> Self {
-        Self::new(self.x, self.y, self.scale * finite_or(factor, 1.0), self.rotation_deg)
+        Self::new(
+            self.x,
+            self.y,
+            self.scale * finite_or(factor, 1.0),
+            self.rotation_deg,
+        )
     }
 
     /// Rotate by a delta, normalized around the wrap point.
@@ -500,7 +506,7 @@ mod tests {
                     .marker
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-                && mapping.marker.len() <= 64,
+                    && mapping.marker.len() <= 64,
                 "marker must satisfy View::Cursor validation"
             );
             assert!(markers.insert(mapping.marker), "duplicate marker");
@@ -510,11 +516,7 @@ mod tests {
     fn path(slots: &[u32]) -> NodePath {
         use crate::view::NodePathSegment;
         NodePath {
-            segments: slots
-                .iter()
-                .copied()
-                .map(NodePathSegment::Slot)
-                .collect(),
+            segments: slots.iter().copied().map(NodePathSegment::Slot).collect(),
         }
     }
 
@@ -524,13 +526,19 @@ mod tests {
         assert!(scope_contains(&path(&[1, 2]), &path(&[1, 2])));
         assert!(!scope_contains(&path(&[1]), &path(&[1, 2])));
         assert!(!scope_contains(&path(&[1, 3]), &path(&[1, 2])));
-        assert!(scope_contains(&path(&[9]), &NodePath::default()), "root contains all");
+        assert!(
+            scope_contains(&path(&[9]), &NodePath::default()),
+            "root contains all"
+        );
     }
 
     #[test]
     fn innermost_scope_prefers_the_deepest_match() {
         let scopes = vec![path(&[1]), path(&[1, 2]), path(&[3])];
-        assert_eq!(innermost_scope(&path(&[1, 2, 5]), &scopes), Some(&scopes[1]));
+        assert_eq!(
+            innermost_scope(&path(&[1, 2, 5]), &scopes),
+            Some(&scopes[1])
+        );
         assert_eq!(innermost_scope(&path(&[4]), &scopes), None);
     }
 
@@ -593,8 +601,14 @@ mod tests {
         };
         let moved = TransformHandle::IDENTITY.translated(7.0, -7.0, &spec);
         assert_eq!((moved.x, moved.y), (8.0, -8.0));
-        assert_eq!(TransformHandle::IDENTITY.scaled(0.001).scale, MIN_TRANSFORM_SCALE);
-        assert_eq!(TransformHandle::IDENTITY.rotated(190.0).rotation_deg, -170.0);
+        assert_eq!(
+            TransformHandle::IDENTITY.scaled(0.001).scale,
+            MIN_TRANSFORM_SCALE
+        );
+        assert_eq!(
+            TransformHandle::IDENTITY.rotated(190.0).rotation_deg,
+            -170.0
+        );
     }
 
     #[test]

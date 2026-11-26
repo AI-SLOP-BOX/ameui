@@ -28,8 +28,8 @@
 // The macOS sink and its helpers are intentionally unused on other targets.
 #![allow(dead_code)]
 
-use crate::app::App;
 use super::RuntimeEvent;
+use crate::app::App;
 use winit::event_loop::EventLoopProxy;
 
 #[cfg(target_os = "macos")]
@@ -51,7 +51,10 @@ use std::time::Duration;
 #[cfg(target_os = "linux")]
 use x11rb::{
     connection::Connection,
-    protocol::{Event, xproto::{self, ConnectionExt as _}},
+    protocol::{
+        Event,
+        xproto::{self, ConnectionExt as _},
+    },
 };
 
 /// Platform-independent modifier bits used by [`matches_chord`]. Plain `u16`
@@ -230,10 +233,7 @@ pub(crate) fn ensure_default_monitor(
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-pub(crate) fn ensure_default_monitor(
-    _slot: &mut Option<()>,
-    _proxy: EventLoopProxy<RuntimeEvent>,
-) {
+pub(crate) fn ensure_default_monitor(_slot: &mut Option<()>, _proxy: EventLoopProxy<RuntimeEvent>) {
 }
 
 #[cfg(target_os = "macos")]
@@ -306,9 +306,7 @@ fn modifier_mask_from_flags(flags: NSEventModifierFlags) -> u16 {
 /// XPROTO `GetKeyboardMapping` request and falls back to the standard evdev
 /// keycode if the keysym is not present.
 #[cfg(target_os = "linux")]
-fn resolve_space_keycode(
-    conn: &x11rb::rust_connection::RustConnection,
-) -> Result<u8, String> {
+fn resolve_space_keycode(conn: &x11rb::rust_connection::RustConnection) -> Result<u8, String> {
     let setup = conn.setup();
     let first = setup.min_keycode;
     let last = setup.max_keycode;
@@ -472,9 +470,9 @@ impl NativeHotkeyMonitor {
 #[cfg(test)]
 mod tests {
     use super::{
-        HotkeyChord, MOD_COMMAND, MOD_OPTION, MOD_SHIFT, matches_chord,
-        modifier_mask_from_x11_state, X11_CONTROL_MASK, X11_LOCK_MASK, X11_MOD1_MASK,
-        X11_MOD4_MASK, X11_SPACE_KEYCODE_FALLBACK,
+        HotkeyChord, MOD_COMMAND, MOD_OPTION, MOD_SHIFT, X11_CONTROL_MASK, X11_LOCK_MASK,
+        X11_MOD1_MASK, X11_MOD4_MASK, X11_SPACE_KEYCODE_FALLBACK, matches_chord,
+        modifier_mask_from_x11_state,
     };
     use super::{MOD_CONTROL, SPACE_KEY_CODE};
 
@@ -514,7 +512,11 @@ mod tests {
         let chord = HotkeyChord::option_space();
         assert_eq!(chord.key_code, SPACE_KEY_CODE);
         assert!(matches_chord(SPACE_KEY_CODE, MOD_OPTION, &chord));
-        assert!(!matches_chord(SPACE_KEY_CODE, MOD_OPTION | MOD_SHIFT, &chord));
+        assert!(!matches_chord(
+            SPACE_KEY_CODE,
+            MOD_OPTION | MOD_SHIFT,
+            &chord
+        ));
         assert_eq!(chord.chord_id(), 49 | (u32::from(MOD_OPTION) << 16));
     }
 
@@ -522,8 +524,16 @@ mod tests {
     fn linux_control_space_pure_core() {
         let chord = HotkeyChord::control_space();
         assert_eq!(chord.modifier_mask(), MOD_CONTROL);
-        assert!(matches_chord(X11_SPACE_KEYCODE_FALLBACK, MOD_CONTROL, &chord));
-        assert!(!matches_chord(X11_SPACE_KEYCODE_FALLBACK, MOD_OPTION, &chord));
+        assert!(matches_chord(
+            X11_SPACE_KEYCODE_FALLBACK,
+            MOD_CONTROL,
+            &chord
+        ));
+        assert!(!matches_chord(
+            X11_SPACE_KEYCODE_FALLBACK,
+            MOD_OPTION,
+            &chord
+        ));
         assert_eq!(
             modifier_mask_from_x11_state(X11_CONTROL_MASK | X11_LOCK_MASK),
             MOD_CONTROL,

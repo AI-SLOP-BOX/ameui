@@ -55,7 +55,12 @@ pub(super) fn build_leaves(
         }
         View::Padding { insets, child } => (
             ViewKind::Padding { insets },
-            vec![build_node(*child, next_id, actions, &identity.child_slot(0))?],
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
         ),
         View::MaxWidth { width, child } => (
             ViewKind::MaxWidth { width },

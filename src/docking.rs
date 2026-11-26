@@ -146,5 +146,5 @@ mod tests;
 mod part01;
 pub use part01::*;
 mod part02;
-pub use part02::*;
 pub use layout::*;
+pub use part02::*;

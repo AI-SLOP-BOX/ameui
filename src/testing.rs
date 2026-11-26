@@ -6,9 +6,9 @@
 //! and action registry used by the window runtime. Pointer movement can also
 //! drive hover visuals without opening a native window.
 
+use crate::wasm_time::Instant;
 use std::sync::Arc;
 use std::time::Duration;
-use crate::wasm_time::Instant;
 
 use crate::view::View;
 use crate::{

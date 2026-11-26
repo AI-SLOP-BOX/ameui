@@ -33,9 +33,9 @@ impl WidgetRenderer {
             ) else {
                 continue;
             };
-            let innermost = found.as_ref().is_none_or(|(best, _)| {
-                identity.segments.len() >= best.segments.len()
-            });
+            let innermost = found
+                .as_ref()
+                .is_none_or(|(best, _)| identity.segments.len() >= best.segments.len());
             if innermost {
                 found = Some((identity.clone(), kind));
             }
@@ -102,8 +102,7 @@ mod tests {
 
     fn marker_tree() -> ViewTree {
         View::accessible(
-            View::Text("transform me".to_owned())
-                .cursor(TRANSFORMABLE_MARKER),
+            View::Text("transform me".to_owned()).cursor(TRANSFORMABLE_MARKER),
             AccessibilityRole::Group,
             "transformable handles=se,rotate preserve_aspect=true snap_grid=8",
         )
@@ -127,7 +126,10 @@ mod tests {
             .draw(
                 &mut Scene::new(),
                 &tree,
-                Viewport { width: 400, height: 300 },
+                Viewport {
+                    width: 400,
+                    height: 300,
+                },
                 &mut states,
                 &Theme::light(),
                 1.0,
@@ -146,8 +148,14 @@ mod tests {
         renderer.update_slider_drag(px + 12.0, py + 4.0);
         renderer.end_slider_drag();
         assert!(renderer.active_transform_drag.is_none());
-        let after = renderer.transform_markers.get(&identity).expect("persisted");
-        assert!(after.handle != initial.handle, "drag must persist: {after:?}");
+        let after = renderer
+            .transform_markers
+            .get(&identity)
+            .expect("persisted");
+        assert!(
+            after.handle != initial.handle,
+            "drag must persist: {after:?}"
+        );
         assert_eq!(after.handle.x % 8.0, 0.0);
         assert_eq!(after.handle.y % 8.0, 0.0);
         assert!(after.handle.scale > 1.0);
@@ -167,7 +175,10 @@ mod tests {
         let context = StateContext::default();
         let mut states = context.view_state_store();
         let mut renderer = WidgetRenderer::default();
-        let viewport = Viewport { width: 400, height: 300 };
+        let viewport = Viewport {
+            width: 400,
+            height: 300,
+        };
         let mut baseline = Scene::new();
         renderer
             .draw(
@@ -185,7 +196,11 @@ mod tests {
         renderer.begin_slider_drag(px, py).expect("handle press");
         renderer.update_slider_drag(px + 80.0, py + 24.0);
         renderer.end_slider_drag();
-        let stored = renderer.transform_markers.get(&identity).expect("state").clone();
+        let stored = renderer
+            .transform_markers
+            .get(&identity)
+            .expect("state")
+            .clone();
 
         assert!(stored.handle.scale > 1.2, "test needs a visible scale");
         // Vello composes the appended affine into every child transform, so
@@ -199,13 +214,20 @@ mod tests {
         renderer.invalidate_paint_cache();
         let mut scene = Scene::new();
         renderer
-            .draw(&mut scene, &tree, viewport, &mut states, &Theme::light(), 1.0)
+            .draw(
+                &mut scene,
+                &tree,
+                viewport,
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
             .unwrap();
-        let match_found = scene
-            .encoding()
-            .transforms
-            .iter()
-            .any(|actual| expected.iter().any(|want| same_affine(actual.to_kurbo(), *want)));
+        let match_found = scene.encoding().transforms.iter().any(|actual| {
+            expected
+                .iter()
+                .any(|want| same_affine(actual.to_kurbo(), *want))
+        });
         assert!(
             match_found,
             "child scene must carry the stored affine {:?}",
@@ -253,7 +275,10 @@ mod tests {
             [10.0, 20.0, 100.0, 40.0],
         );
         assert!(state.is_default());
-        assert_eq!(transform_affine(state.handle, (state.origin_x, state.origin_y), state.bounds), vello::kurbo::Affine::IDENTITY);
+        assert_eq!(
+            transform_affine(state.handle, (state.origin_x, state.origin_y), state.bounds),
+            vello::kurbo::Affine::IDENTITY
+        );
         // The handle square itself is 8px regardless of the dragged scale.
         assert_eq!(HANDLE_SIZE, 8.0);
     }

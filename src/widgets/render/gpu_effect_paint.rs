@@ -350,12 +350,10 @@ fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 
     #[test]
     fn sdf_shape_change_rewrites_the_raster() {
-        let circle = GpuEffectKind::from_sdf_expr(&SdfExpr::shape(sdf::SdfShape::circle(
-            0.0, 0.0, 0.6,
-        )));
-        let box_shape = GpuEffectKind::from_sdf_expr(&SdfExpr::shape(sdf::SdfShape::box2d(
-            0.0, 0.0, 0.5, 0.5,
-        )));
+        let circle =
+            GpuEffectKind::from_sdf_expr(&SdfExpr::shape(sdf::SdfShape::circle(0.0, 0.0, 0.6)));
+        let box_shape =
+            GpuEffectKind::from_sdf_expr(&SdfExpr::shape(sdf::SdfShape::box2d(0.0, 0.0, 0.5, 0.5)));
         let GpuEffectKind::Sdf(circle_expr) = circle else {
             panic!("sdf kind");
         };

@@ -9,9 +9,9 @@
 
 use ame_ui::{
     app::{
-        App, AppEventSender, CanvasAccessibilityItem, CanvasBounds, CanvasContext, CanvasGestureEvent,
-        CanvasImeEvent, CanvasItemRole, CanvasKeyEvent, CanvasPointerEvent, CanvasScrollEvent,
-        Viewport, WindowConfig,
+        App, AppEventSender, CanvasAccessibilityItem, CanvasBounds, CanvasContext,
+        CanvasGestureEvent, CanvasImeEvent, CanvasItemRole, CanvasKeyEvent, CanvasPointerEvent,
+        CanvasScrollEvent, Viewport, WindowConfig,
     },
     view::{View, ViewTree},
 };

@@ -9,7 +9,10 @@ fn harness() -> UiTestHarness<crate::lang::AmeRuntime> {
     .expect("canvas modifier example compiles");
     UiTestHarness::new(
         runtime,
-        crate::app::Viewport { width: 640, height: 360 },
+        crate::app::Viewport {
+            width: 640,
+            height: 360,
+        },
     )
     .expect("harness builds")
 }
@@ -67,11 +70,9 @@ fn pointer_lock_marker_is_hit_testable_after_paint() {
         })
         .expect("canvas node exists");
     let [x, y, width, height] = harness.layout_bounds(canvas).expect("canvas bounds");
-    assert!(harness
-        .renderer
-        .pointer_lock_marker_at(
-            f64::from(x) + f64::from(width) * 0.5,
-            f64::from(y) + f64::from(height) * 0.5
-        ));
+    assert!(harness.renderer.pointer_lock_marker_at(
+        f64::from(x) + f64::from(width) * 0.5,
+        f64::from(y) + f64::from(height) * 0.5
+    ));
     assert!(!harness.renderer.pointer_lock_marker_at(-10.0, -10.0));
 }
