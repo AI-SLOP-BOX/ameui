@@ -91,6 +91,7 @@ pub(crate) fn select_engine_for_text(text: &str) -> (TextEngine, TextFeatures) {
 /// True only when two distinct *ink* scripts (a Latin run and a CJK/RTL run)
 /// are present. Whitespace alone never triggers a split, which keeps plain
 /// "Hello World" on the unchanged neutral path.
+#[allow(dead_code)]
 fn is_mixed(layout: &MixedLayout) -> bool {
     let has_non_latin = layout
         .runs
@@ -106,6 +107,7 @@ fn is_mixed(layout: &MixedLayout) -> bool {
 /// Clone `span` once per engine run, using the run's exact UTF-8 byte range.
 /// Styling metadata is preserved verbatim, so `markdown_cache_signature` (and
 /// therefore the raster cache key) is unchanged for plain text.
+#[allow(dead_code)]
 fn split_span(span: &TextSpan, layout: &MixedLayout) -> Vec<TextSpan> {
     let mut out = Vec::with_capacity(layout.runs.len());
     for run in &layout.runs {
@@ -119,17 +121,11 @@ fn split_span(span: &TextSpan, layout: &MixedLayout) -> Vec<TextSpan> {
 /// The integration point called by `draw_styled_text_with_scroll_and_paint`.
 /// Every paint run reaches `text_engine` through this function.
 pub(crate) fn script_aware_spans(spans: &[TextSpan]) -> Vec<TextSpan> {
-    let mut out = Vec::with_capacity(spans.len());
-    for span in spans {
-        let (engine, _) = select_engine_for_text(&span.text);
-        let layout = text_engine::mixed_layout_for(engine, &span.text);
-        if is_mixed(&layout) {
-            out.extend(split_span(span, &layout));
-        } else {
-            out.push(span.clone());
-        }
-    }
-    out
+    // One selected engine shapes the whole paragraph. Splitting mixed CJK and
+    // Latin into separate spans gives each fragment its own baseline and line
+    // box, which is the visible vertical drift in mixed text. `mixed_layout`
+    // remains the measurement model; the paint path must not re-shape it.
+    spans.to_vec()
 }
 
 #[cfg(test)]
@@ -151,8 +147,8 @@ mod tests {
         }
     }
 
-    /// A real Japanese+Latin string reaches the engine and produces the exact
-    /// mixed runs, which the wired paint path uses to split the span.
+    /// A real Japanese+Latin string is shaped as ONE span by the wired paint
+    /// path; the engine still measures its mixed runs without splitting it.
     #[test]
     fn wired_mixed_japanese_latin_produces_expected_runs() {
         let text = "ab日本 cd";
@@ -175,7 +171,7 @@ mod tests {
 
         let wired = script_aware_spans(&[plain(text)]);
         let parts: Vec<&str> = wired.iter().map(|span| span.text.as_str()).collect();
-        assert_eq!(parts, vec!["ab", "日本", " ", "cd"]);
+        assert_eq!(parts, vec!["ab日本 cd"], "mixed text must not be split into per-script spans");
         for span in &wired {
             assert_eq!(span.style, TextSpanStyle::Plain);
         }

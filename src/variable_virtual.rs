@@ -190,6 +190,85 @@ pub fn visible_rows<K: Eq + Hash + Clone>(
     result
 }
 
+/// Prefix-sum index over row tops. Build once for a list, then update only the
+/// tail when a measurement changes. `visible_rows_with_index` starts at a
+/// binary search instead of summing all `N` heights every frame, which is what
+/// makes 100k-row lists scrollable at 60–120 Hz.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct HeightIndex {
+    /// `tops[i]` is the top edge of row `i`; `tops[n]` is the total height.
+    tops: Vec<f64>,
+}
+
+impl HeightIndex {
+    pub fn build<K: Eq + Hash>(rows: &[Row<K>], measured: &HeightCache<K>) -> Self {
+        let mut tops = Vec::with_capacity(rows.len() + 1);
+        tops.push(0.0);
+        for row in rows {
+            tops.push(tops.last().copied().unwrap_or(0.0) + measured.effective(&row.key, row.estimate).0);
+        }
+        Self { tops }
+    }
+
+    /// Recompute from `index` onward after a row's height changed.
+    pub fn update<K: Eq + Hash>(&mut self, index: usize, rows: &[Row<K>], measured: &HeightCache<K>) -> bool {
+        if index >= rows.len() || self.tops.len() != rows.len() + 1 {
+            return false;
+        }
+        for (row_index, row) in rows.iter().enumerate().skip(index) {
+            let top = self.tops[row_index];
+            self.tops[row_index + 1] = top + measured.effective(&row.key, row.estimate).0;
+        }
+        true
+    }
+
+    pub fn total(&self) -> f64 {
+        self.tops.last().copied().unwrap_or(0.0)
+    }
+
+    pub fn top_of(&self, index: usize) -> Option<f64> {
+        self.tops.get(index).copied()
+    }
+
+    /// Rows intersecting `[scroll, scroll + viewport)` in O(log N + visible).
+    pub fn visible<K: Eq + Hash + Clone>(
+        &self,
+        scroll: f64,
+        viewport: f64,
+        rows: &[Row<K>],
+        measured: &HeightCache<K>,
+    ) -> Vec<VisibleRow<K>> {
+        let scroll = sanitize_scroll(scroll);
+        let viewport = if viewport.is_finite() { viewport.max(0.0) } else { 0.0 };
+        if viewport == 0.0 || rows.is_empty() || self.tops.len() != rows.len() + 1 {
+            return Vec::new();
+        }
+        let end = scroll + viewport;
+        // First row whose bottom is past `scroll`.
+        let mut start = self.tops.partition_point(|top| *top <= scroll).saturating_sub(1);
+        let mut result = Vec::new();
+        while start < rows.len() {
+            let row = &rows[start];
+            let top = self.tops[start];
+            if top >= end {
+                break;
+            }
+            let (height, needs_measure) = measured.effective(&row.key, row.estimate);
+            if top + height > scroll {
+                result.push(VisibleRow {
+                    index: start,
+                    key: row.key.clone(),
+                    offset: top,
+                    height,
+                    needs_measure,
+                });
+            }
+            start += 1;
+        }
+        result
+    }
+}
+
 /// Total content height using cached measurements where available and
 /// estimates otherwise. Useful for the scrollbar extent and as the basis for
 /// scroll anchoring decisions made by the host.
@@ -373,5 +452,33 @@ mod tests {
         // A negative scroll is clamped to the top of the content.
         assert_eq!(visible_rows(-50.0, 10.0, &rows, &cache)[0].index, 0);
         assert_eq!(content_height(&[], &cache), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod height_index_tests {
+    use super::*;
+
+    #[test]
+    fn index_matches_linear_scan_and_updates_only_the_tail() {
+        let rows: Vec<Row<String>> = (0..10_000)
+            .map(|i| Row::new(format!("row{i}"), 24.0 + (i % 3) as f64))
+            .collect();
+        let measured = HeightCache::new();
+        let index = HeightIndex::build(&rows, &measured);
+        let linear = visible_rows(5_000.0, 600.0, &rows, &measured);
+        let indexed = index.visible(5_000.0, 600.0, &rows, &measured);
+        assert_eq!(indexed.len(), linear.len());
+        for (a, b) in indexed.iter().zip(linear.iter()) {
+            assert_eq!(a.index, b.index);
+            assert!((a.offset - b.offset).abs() < 1e-6);
+        }
+
+        let mut measured = measured;
+        measured.insert("row2".to_owned(), 60.0);
+        let mut index = index;
+        assert!(index.update(2, &rows, &measured));
+        assert!(index.total() > 10_000.0 * 24.0);
+        assert!(!index.visible(5_000.0, 600.0, &rows, &measured).is_empty());
     }
 }
