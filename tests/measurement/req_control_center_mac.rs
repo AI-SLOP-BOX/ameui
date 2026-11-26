@@ -470,7 +470,7 @@ fn production_tree_has_glass_tokens_and_every_label() {
     for label in ["Wi-Fi", "Bluetooth", "AirDrop", "おやすみ", "モード", "ディスプレイ", "サウンド", "再生停止中"] {
         assert!(json.contains(label), "missing label {label}");
     }
-    for token in ["#161616cc", "#303030eb", "#434343eb", "#2F6EED", "#5E5CE6", "#eaeaea", "#f5f5f5"] {
+    for token in ["#161616a6", "#303030eb", "#434343eb", "#2F6EED", "#5E5CE6", "#eaeaea", "#f5f5f5"] {
         assert!(json.contains(token), "missing measured token {token}");
     }
     assert!(!json.contains("#ff9500"), "no orange may appear in the tree");
