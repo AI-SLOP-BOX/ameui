@@ -240,13 +240,13 @@ fn chip_sized(source: String, glyph_size: u32) -> View {
 /// `pad` is the inner inset; pill rows use ~25px to match the reference chip
 /// x=40 inset, while full-width slider rows keep a tighter 12px.
 /// Slider captions sit inside the pill's large rounded corner. The raw
-/// 12px tile padding puts the first glyph on the curve, so nudge the label
-/// down/right without changing the pill geometry or the bottom-aligned track.
+/// 12px tile padding puts the first glyph on the curve. The reference keeps
+/// the caption ~36px in and ~18px down, clear of the large pill radius.
 fn slider_label(title: &str) -> View {
     stack(StackAxis::Horizontal, 0, vec![bold(title, 15), Spacer()]).padding_insets(
         ame_ui::view::EdgeInsets {
-            left: 20,
-            top: 10,
+            left: 36,
+            top: 18,
             right: 0,
             bottom: 0,
         },
