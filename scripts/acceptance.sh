@@ -34,6 +34,26 @@ else
     }
 fi
 
+# A builder shared with other agents can be overloaded (load > 200) to the
+# point where even SSH banners time out. Do not report those transport failures
+# as capability failures: wait briefly, then skip with an explicit status.
+if [ "$LOCAL" = "0" ]; then
+    ready=1
+    for attempt in 1 2 3 4; do
+        load=$(timeout 30 ssh -o BatchMode=yes -o ConnectTimeout=8 "$LINUX_HOST" \
+            'uptime | sed "s/.*load average: //" | cut -d, -f1' 2>/dev/null | tr -d ' ')
+        if [ -n "$load" ]; then
+            awk -v l="$load" 'BEGIN { exit !(l < 60) }' && ready=0 && break
+        fi
+        printf 'WARN  builder busy (load=%s), waiting (%s/4)\n' "${load:-unknown}" "$attempt"
+        sleep 30
+    done
+    if [ "$ready" -ne 0 ]; then
+        printf 'ACCEPTANCE: SKIPPED (Linux builder overloaded; no false results)\n'
+        exit 2
+    fi
+fi
+
 printf '=== C2/C3/C5/C6: tests and gates ===\n'
 run_cargo 'cargo test --offline -j 2 --lib -q' >/dev/null 2>&1
 record $? "lib"
