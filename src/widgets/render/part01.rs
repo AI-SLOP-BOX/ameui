@@ -431,6 +431,8 @@ impl WidgetRenderer {
                 }
                 None => 1.0,
             };
+            self.set_magnify_target(&node.identity, factor);
+            let factor = self.magnify_value(&node.identity, factor);
             if (factor - 1.0).abs() < f32::EPSILON {
                 // No magnification to apply — reuse the unscaled paint path so
                 // the child scene is not composited twice.

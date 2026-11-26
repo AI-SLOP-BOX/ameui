@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Duration;
 
 impl WidgetRenderer {
     /// Sets the largest horizontal scroll viewport to an absolute logical offset.
@@ -404,6 +405,7 @@ impl WidgetRenderer {
         if elapsed == 0.0 {
             return false;
         }
+        let mut magnify_changed = self.advance_magnify(Duration::from_secs_f32(elapsed));
         let decay = (-elapsed / self.scroll_physics.decay_seconds).exp();
         let mut changed = false;
         let mut scrolled_sources: Vec<(crate::view::NodePath, f32, f32)> = Vec::new();
@@ -481,7 +483,8 @@ impl WidgetRenderer {
         for (identity, offset, extent) in scrolled_sources {
             self.sync_scroll_source(&identity, offset, extent);
         }
-        changed
+        magnify_changed |= changed;
+        magnify_changed
     }
 
     pub fn has_active_scroll_animation(&self) -> bool {

@@ -258,6 +258,8 @@ impl Default for WidgetRenderer {
             scroll_axis_lock: None,
             last_drag_autoscroll_tick: None,
             last_animation_tick: None,
+            magnify_targets: HashMap::new(),
+            magnify_state: HashMap::new(),
             animation_time_override: None,
             reduced_motion: false,
             high_contrast: false,

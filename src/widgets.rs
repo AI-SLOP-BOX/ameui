@@ -190,6 +190,8 @@ pub use state_types::*;
 pub(crate) mod backdrop_blur;
 #[path = "widgets/bounds.rs"]
 pub(crate) mod bounds;
+#[path = "widgets/magnify_spring.rs"]
+mod magnify_spring;
 #[path = "widgets/magnetic.rs"]
 pub(crate) mod magnetic;
 #[path = "widgets/table_reorder.rs"]
@@ -659,6 +661,9 @@ pub struct WidgetRenderer {
     scroll_axis_lock: Option<ScrollAxisLock>,
     last_drag_autoscroll_tick: Option<Instant>,
     last_animation_tick: Option<Instant>,
+    /// Spatial targets and spring-smoothed values for `View::Magnify`.
+    magnify_targets: HashMap<crate::view::NodePath, f32>,
+    magnify_state: HashMap<crate::view::NodePath, crate::motion::spring::SpringState>,
     // An injected clock keeps animations and delayed tooltip display
     // deterministic in headless scenarios; native rendering uses wall time.
     animation_time_override: Option<Instant>,
