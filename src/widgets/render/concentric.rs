@@ -21,7 +21,7 @@ pub(crate) fn concentric_child_radius(parent_radius: f32, padding: f32) -> f32 {
     if !parent_radius.is_finite() || !padding.is_finite() || parent_radius < 0.0 || padding < 0.0 {
         return 0.0;
     }
-    (parent_radius - padding).max(0.0)
+    crate::design_defaults::nested_radius(parent_radius, padding)
 }
 
 #[cfg(test)]

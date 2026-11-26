@@ -94,6 +94,7 @@ pub mod deep_link;
 // Raycast-grade visual theme presets: one declarative `DesignTheme` folds a
 // dark translucent palette, radii, shadow, glass blur and density into a fully
 // sanitized, serializable token set. Pure slice: no paint/View/DSL wiring.
+pub mod design_defaults;
 pub mod design_theme;
 // REQ-574 pure reusable design tokens + general property transitions: named
 // Color/f32 tokens with live inheritance/alias resolution and time-based

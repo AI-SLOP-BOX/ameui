@@ -121,8 +121,8 @@ impl Theme {
             density: UiDensity::Standard,
             // Same 12/6/6 radius ladder as dark for cross-mode consistency.
             panel_radius: 12.0,
-            panel_padding_x: 24.0,
-            panel_padding_y: 18.0,
+            panel_padding_x: crate::design_defaults::LIGHT_PADDING.0,
+            panel_padding_y: crate::design_defaults::LIGHT_PADDING.1,
             control_radius: 6.0,
             input_radius: 6.0,
             // Existing typography: deliberately untouched.
@@ -170,8 +170,8 @@ impl Theme {
         Self {
             density: UiDensity::Standard,
             panel_radius: 12.0,
-            panel_padding_x: 20.0,
-            panel_padding_y: 16.0,
+            panel_padding_x: crate::design_defaults::DARK_PADDING.0,
+            panel_padding_y: crate::design_defaults::DARK_PADDING.1,
             control_radius: 6.0,
             input_radius: 6.0,
             body_font_size: 13.0,
