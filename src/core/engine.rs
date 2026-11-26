@@ -19,6 +19,7 @@ pub struct Engine {
     hdr_tone_map: Option<HdrToneMap>,
     pending_hdr_layers: Vec<crate::core::hdr_overlay::HdrOverlayLayer>,
     hdr_overlay: Option<crate::core::hdr_overlay::HdrOverlay>,
+    alpha_mask: Option<crate::core::alpha_mask_gpu::AlphaMaskGpu>,
 }
 
 impl Engine {
@@ -40,6 +41,7 @@ impl Engine {
             hdr_tone_map: None,
             pending_hdr_layers: Vec::new(),
             hdr_overlay: None,
+            alpha_mask: None,
         })
     }
 
@@ -150,6 +152,23 @@ impl Engine {
             overlay.composite(device, queue, target, &layers);
         }
         Ok(())
+    }
+
+    /// Apply a gradient alpha mask on the GPU: `source` and `target` are
+    /// wgpu texture views, and the smoothstep is computed per pixel by the
+    /// WGSL pass — no `width * height` CPU loop or per-pixel `Vec`.
+    pub fn apply_alpha_mask_gpu(
+        &mut self,
+        device: &vello::wgpu::Device,
+        queue: &vello::wgpu::Queue,
+        source: &vello::wgpu::TextureView,
+        target: &vello::wgpu::TextureView,
+        mask: &crate::alpha_mask::MaskRect,
+    ) {
+        let pipeline = self
+            .alpha_mask
+            .get_or_insert_with(|| crate::core::alpha_mask_gpu::AlphaMaskGpu::new(device));
+        pipeline.apply(device, queue, source, target, mask);
     }
 
     /// Queue a wide-range texture for direct compositing into the next frame.

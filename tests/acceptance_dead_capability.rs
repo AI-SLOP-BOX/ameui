@@ -48,6 +48,7 @@ fn every_declared_capability_has_a_live_caller() {
             "double_click_canvas",
             "canvas_moved_batch",
             "composite_hdr_texture",
+            "apply_alpha_mask_gpu",
             "frosted",
             "choose_cursor",
             "patch_list_item",
