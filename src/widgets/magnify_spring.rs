@@ -74,7 +74,7 @@ mod tests {
         let spring = spring();
         let mut state = SpringState::new(1.0, 0.0);
         let mut seen = Vec::new();
-        for _ in 0..12 {
+        for _ in 0..30 {
             state = spring.advance(state, 2.5, Duration::from_millis(16));
             seen.push(state.position);
         }

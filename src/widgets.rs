@@ -252,9 +252,7 @@ pub(crate) use init::*;
 #[path = "widgets/timeline_interaction.rs"]
 pub(crate) mod timeline_interaction;
 pub(crate) use cache::*;
-// REQ-442 pure baseline-alignment / tabular-width math; registered here so
-// only this module list needs touching for wiring (layout/paint/DSL call sites
-// pending; tests consume the pure helpers today).
+// REQ-442 pure baseline/tabular math (tests consume the helpers).
 #[path = "widgets/animated_number.rs"]
 pub(crate) mod animated_number;
 #[path = "widgets/animation_sampling.rs"]
@@ -283,18 +281,14 @@ pub(crate) mod marquee;
 pub(crate) mod mask_apply;
 #[path = "widgets/micro_interaction.rs"]
 pub(crate) mod micro_interaction;
-// REQ-451 pure overscroll rubber-band / snap-point math; registered here so
-// ScrollView / pointer / snap_to_children wiring is the only future touch point
-// (all pending). Tests consume the pure helpers today.
+// REQ-451 pure overscroll/snap math (tests consume the helpers).
 #[path = "widgets/overscroll.rs"]
 pub(crate) mod overscroll;
 #[path = "widgets/pane_ops.rs"]
 pub(crate) mod pane_ops;
 #[path = "widgets/pie_menu.rs"]
 pub(crate) mod pie_menu;
-// REQ-436 pure anchored-popover rect morph / eased phase math; registered here
-// so view / paint wiring is the only future touch point (all pending). Tests
-// consume the pure helpers today.
+// REQ-436 pure anchored-popover morph math (tests consume the helpers).
 #[path = "widgets/popover_motion.rs"]
 pub(crate) mod popover_motion;
 #[path = "widgets/presence.rs"]
@@ -307,9 +301,7 @@ pub(crate) mod scroll_progress;
 pub(crate) mod scroll_sync;
 #[path = "widgets/spring_interrupt.rs"]
 pub(crate) mod spring_interrupt;
-// REQ-429 pure multi-phase appearance / Stagger timeline math; registered here
-// so view / paint wiring is the only future touch point (all pending). Tests
-// consume the pure helpers today.
+// REQ-429 pure appearance/stagger math (tests consume the helpers).
 #[path = "widgets/stagger.rs"]
 pub(crate) mod stagger;
 // REQ-445: renderer-side matched-geometry glide for a `.ame` Tabs indicator.
