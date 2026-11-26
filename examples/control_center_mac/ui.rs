@@ -12,7 +12,7 @@ use super::theme::{
     ART, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, GAP, GLYPH_SIZE, HAIRLINE, INNER_W, INK,
     FOCUS_W, MEDIA_GLASS, MEDIA_H, MUTED, PILL, PILL_GLASS, PILL_W, PANEL_GLASS, PANEL_H, PANEL_LINE, PANEL_PAD,
     PANEL_W, PANEL_Y, ROUND_SIZE, ROW_H, TRACK_BG, TRACK_FILL, airdrop_glyph,
-    airplay_glyph, bluetooth_glyph, card_glyph, contrast_glyph, copy_glyph, list_glyph,
+    airplay_glyph, bluetooth_glyph, card_glyph, chevron_glyph, contrast_glyph, copy_glyph, list_glyph,
     moon_stars_glyph, music_glyph, pause_glyph, play_glyph, skip_back_glyph, skip_forward_glyph,
     speaker_glyph, sun_glyph, wifi_glyph,
 };
@@ -22,7 +22,7 @@ use super::theme::{
 /// the 620x1082 screenshot), not a chunky 24px bar. The end icons are much
 /// taller than the track, exactly as in the reference.
 const TRACK_H: u32 = 8;
-const DISPLAY_TRACK_W: u32 = 436;
+const DISPLAY_TRACK_W: u32 = 408;
 const SOUND_TRACK_W: u32 = 380;
 const SLIDER_GAP: u32 = 12;
 
@@ -472,13 +472,13 @@ fn transport_button(id: &'static str, label: &str, source: String) -> View {
 fn backdrop_layer() -> View {
     let base = surface(vec![], Some("#161616"), None, 28.0, 0, 0)
         .frame(Some(CANVAS_W), Some(CANVAS_H));
-    let blue = surface(vec![], Some("#2F6EED33"), None, 190.0, 0, 0)
+    let blue = surface(vec![], Some("#2F6EED5e"), None, 190.0, 0, 0)
         .frame(Some(460), Some(400))
         .offset(-150, -240);
-    let purple = surface(vec![], Some("#5E5CE62e"), None, 200.0, 0, 0)
+    let purple = surface(vec![], Some("#5E5CE655"), None, 200.0, 0, 0)
         .frame(Some(420), Some(420))
         .offset(240, 430);
-    let steel = surface(vec![], Some("#3a4d6b28"), None, 180.0, 0, 0)
+    let steel = surface(vec![], Some("#3a4d6b4d"), None, 180.0, 0, 0)
         .frame(Some(500), Some(380))
         .offset(-220, 560);
     View::ZStack(vec![base, blue, purple, steel]).frame(Some(CANVAS_W), Some(CANVAS_H))
@@ -587,6 +587,14 @@ fn display_row(state: &CcState) -> View {
                 source: sun_glyph(36),
                 width: 36,
                 height: 36,
+                fit: ame_ui::view::ImageFit::Contain,
+                primary: None,
+                secondary: None,
+            },
+            View::Svg {
+                source: chevron_glyph(MUTED, 20),
+                width: 20,
+                height: 20,
                 fit: ame_ui::view::ImageFit::Contain,
                 primary: None,
                 secondary: None,

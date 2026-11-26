@@ -105,7 +105,7 @@ pub const ART_GLYPH: &str = "#8b8b8b";
 
 /// 8-digit alpha glass fill for the outer frosted panel. The painted blobs
 /// behind it stay perceptible (real source-over alpha, not a recolour).
-pub const PANEL_GLASS: &str = "#161616cc";
+pub const PANEL_GLASS: &str = "#161616a6";
 /// 8-digit alpha fill for tiles: keeps the frosted backdrop readable while the
 /// base colour remains the measured #303030 at ~92% opacity.
 pub const PILL_GLASS: &str = "#303030eb";
@@ -280,6 +280,12 @@ pub fn pause_glyph(color: &str, size: u32) -> String {
         color,
         size,
     )
+}
+
+
+/// Right-edge disclosure chevron used by the brightness row in the reference.
+pub fn chevron_glyph(color: &str, size: u32) -> String {
+    svg_at("<path d='M9.2 5.0 L16.0 12.0 L9.2 19.0'/>", color, 2.4, size)
 }
 
 pub fn skip_back_glyph(color: &str, size: u32) -> String {
