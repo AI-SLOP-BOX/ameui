@@ -380,6 +380,37 @@ def main() -> int:
     total = sum(c for c, *_ in data)
     results.check("frame non-empty", total >= 50_000, f"{total} px")
 
+    # Real-pixel overflow guard: slider captions must sit inside the pill's
+    # large rounded corner, not on the curve. Measured on the source frame
+    # with Pillow so the assertion uses the same pixels a human reviews.
+    local_frame = OPEN_FRAME + ".mac"
+    copied = subprocess.run(
+        ["scp", "-o", "BatchMode=yes", "-o", "ConnectTimeout=12",
+         f"{runner.host}:{OPEN_FRAME}", local_frame] if getattr(runner, "host", None)
+        else ["cp", OPEN_FRAME, local_frame],
+        capture_output=True,
+    ).returncode == 0 and Path(local_frame).exists()
+    if copied:
+        from PIL import Image
+        img = Image.open(local_frame).convert("RGB")
+        px = img.load()
+        def first_ink_x(y0: int, y1: int, x1: int = 260) -> int | None:
+            for x in range(0, min(x1, img.width)):
+                for y in range(y0, min(y1, img.height)):
+                    r, g, b = px[x, y]
+                    if r > 190 and g > 190 and b > 190:
+                        return x
+            return None
+        for name, band in (("display", (650, 690)), ("sound", (795, 835))):
+            ink_x = first_ink_x(*band)
+            results.check(
+                f"{name} caption clears rounded corner",
+                ink_x is not None and ink_x >= 34,
+                f"first caption ink at x={ink_x} (must be >=34)",
+            )
+    else:
+        results.info("caption inset check", "frame copy unavailable")
+
     # White circular chips: large runs of near-white pixels.
     white = sum(c for c, r, g, b in data if r > 235 and g > 235 and b > 235)
     results.check("white icon chips present", white >= 3000, f"white px={white}")
