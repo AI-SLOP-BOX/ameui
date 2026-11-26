@@ -42,13 +42,13 @@ pub const INNER_W: u32 = 541;
 // dark halo from the mismatched surfaces.
 pub const FOCUS_W: u32 = INNER_W - PILL_W - GAP;
 pub const PILL_X: u32 = PANEL_X + PANEL_PAD; // 15
-pub const ROW_H: u32 = 130;
+pub const ROW_H: u32 = 112;
 // Reference: Wi-Fi and Bluetooth pills stack in the LEFT column (centres
 // 152px apart), while the media tile occupies the RIGHT column spanning both
 // pill rows (y~22..297 = 275px). So the first block's height is two pill rows
 // plus one gap; the two pills live inside a left-hand VStack, not two global
 // rows. GAP=22 gives the reference 152px centre pitch.
-pub const GAP: u32 = 22;
+pub const GAP: u32 = 40;
 pub const MEDIA_H: u32 = ROW_H * 2 + GAP;
 pub const PILL_W: u32 = 273;
 pub const CHIP_SIZE: u32 = 66;
