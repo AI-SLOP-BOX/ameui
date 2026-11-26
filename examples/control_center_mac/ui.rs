@@ -238,6 +238,20 @@ fn chip_sized(source: String, glyph_size: u32) -> View {
 /// with pure white so real keyboard navigation is visible in a PNG.
 /// `pad` is the inner inset; pill rows use ~25px to match the reference chip
 /// x=40 inset, while full-width slider rows keep a tighter 12px.
+/// Slider captions sit inside the pill's large rounded corner. The raw
+/// 12px tile padding puts the first glyph on the curve, so nudge the label
+/// down/right without changing the pill geometry or the bottom-aligned track.
+fn slider_label(title: &str) -> View {
+    stack(StackAxis::Horizontal, 0, vec![bold(title, 15), Spacer()]).padding_insets(
+        ame_ui::view::EdgeInsets {
+            left: 20,
+            top: 10,
+            right: 0,
+            bottom: 0,
+        },
+    )
+}
+
 fn tile(children: Vec<View>, width: u32, height: u32, fill: &str, focused: bool, pad: u32) -> View {
     let border = if focused { "#ffffff" } else { HAIRLINE };
     surface(children, Some(fill), Some(border), (height / 2) as f32, pad, 0)
@@ -542,7 +556,7 @@ fn slider_row(
         StackAxis::Vertical,
         4,
         vec![
-            stack(StackAxis::Horizontal, 0, vec![bold(title, 15), Spacer()]),
+            slider_label(title),
             Spacer(),
             slider,
         ],
@@ -584,7 +598,7 @@ fn display_row(state: &CcState) -> View {
         StackAxis::Vertical,
         4,
         vec![
-            stack(StackAxis::Horizontal, 0, vec![bold("ディスプレイ", 15), Spacer()]),
+            slider_label("ディスプレイ"),
             Spacer(),
             slider,
         ],
