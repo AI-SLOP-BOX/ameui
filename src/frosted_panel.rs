@@ -7,18 +7,18 @@
 //! would double-draw corners/shadows and let the blur layer's rect leak past the
 //! fill layer's rounded clip.
 //!
-//! This is the pure algorithm/decision slice only. There is intentionally no
-//! Vello paint, `View` variant, `backdrop_blur` render call site or `.ame` DSL
-//! node here. Hosts feed a theme choice into [`FrostedSpec::resolve`] and mount
-//! the returned [`SurfaceSpec`]; when the render path cannot do backdrop blur
-//! or translucency they call [`FrostedSpec::fallback`] (or the combined
-//! [`FrostedSpec::resolve_for`]) and mount an opaque, readable surface instead
-//! of rejecting/invalidating the whole view tree.
+//! The pure decision slice lives here; mounting is done by
+//! [`crate::view::View::frosted`], which composes the already-supported
+//! `backdrop_blur` capture pass with the resolved translucent fill, border,
+//! specular highlight and shadow. The `.ame` modifier `.frosted(blur: …,
+//! alpha: …, radius: …, border: …, highlight: …)` lowers to the same mount.
+//! Hosts that cannot do backdrop blur or translucency still call
+//! [`FrostedSpec::fallback`] / [`FrostedSpec::resolve_for`] for an opaque,
+//! readable surface instead of rejecting the view tree.
 //!
-//! Residual (honest): the renderer-side capture/blur/composite adapter, the
-//! `View::FrostedPanel` variant and the `.ame` modifier are still pending. See
-//! the existing REQ-273 `backdrop_blur` marker for the renderer hook this spec
-//! is meant to feed.
+//! Residual (honest): the radial pointer-following specular highlight from the
+//! web reference is approximated by the static top highlight line; a shader
+//! uniform for pointer position is not wired yet.
 
 use crate::oklch::contrast_ratio;
 
