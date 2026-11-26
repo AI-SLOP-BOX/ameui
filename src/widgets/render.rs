@@ -195,11 +195,10 @@ pub(crate) mod text;
 // Pure style-computation helpers for REQ-457 (gradient text fill / text
 // stroke). The Vello text-paint wiring is pending, so only tests consume these
 // today.
+#[path = "render/text_decoration_cpu.rs"]
+pub(crate) mod text_decoration_cpu;
 #[path = "render/text_ink_center.rs"]
 pub(crate) mod text_ink_center;
-#[path = "render/text_decoration.rs"]
-pub(crate) mod text_decoration;
-
 // Pure (token, ordinal) matcher for REQ-360 reflow; paint interpolation is
 // not wired up yet, so the module currently serves the algorithm + its pins.
 #[path = "text_reflow.rs"]

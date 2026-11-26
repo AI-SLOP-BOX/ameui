@@ -561,6 +561,14 @@ impl<A: App> AmeApplication<A> {
             device,
             &self.context.devices[surface.dev_id].queue,
         );
+        // Real frames decorate glyph masks on the GPU instead of running the
+        // CPU per-ink-pixel gradient/stroke/shadow loop.
+        self.widgets.set_gpu_text_decoration(Some(std::sync::Arc::new(
+            crate::core::text_decoration_gpu::GpuDecorationHook::new(
+                device,
+                &self.context.devices[surface.dev_id].queue,
+            ),
+        )));
         let engine =
             Engine::new(device).map_err(|error| format!("failed to initialize Vello: {error}"))?;
 

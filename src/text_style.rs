@@ -11,9 +11,7 @@
 // is silenced for the descriptor variants that a given caller does not use.
 #![allow(dead_code)]
 
-use crate::widgets::render::text_decoration::{
-    gradient_stop_color, shadow_offset, stroke_outline_width,
-};
+use crate::text_decoration::{gradient_stop_color, shadow_offset, stroke_outline_width};
 
 /// How a gradient's normalized position `t` is derived from a pixel's location.
 ///

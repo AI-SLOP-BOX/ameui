@@ -4,6 +4,12 @@
 // policy and a coalescing `announce` decision that stops identical repeats
 // from being re-announced. No native a11y/OS wiring here.
 pub mod a11y_bridge;
+// REQ-457: text-decoration descriptors and shared paint math. Declared at the
+// crate root so the pure CPU path and the GPU decoration pass share one type.
+#[path = "text_style.rs"]
+pub(crate) mod text_style;
+#[path = "widgets/render/text_decoration.rs"]
+pub(crate) mod text_decoration;
 // REQ-443 pure rectangular gradient alpha-mask profile (edges/fade -> per-pixel
 // alpha). The renderer adapter lives in widgets/render/mask_apply.rs.
 pub mod alpha_mask;

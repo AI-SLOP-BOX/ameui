@@ -42,6 +42,11 @@ impl<A: App> UiTestHarness<A> {
             .ok_or_else(|| UiTestError::Render("no wgpu adapter found".into()))?;
         let device = &context.devices[device_id].device;
         let queue = &context.devices[device_id].queue;
+        // Same GPU decoration path the native window installs, so headless
+        // real-pixel frames exercise the production paint path too.
+        self.renderer.set_gpu_text_decoration(Some(std::sync::Arc::new(
+            crate::core::text_decoration_gpu::GpuDecorationHook::new(device, queue),
+        )));
         let mut engine =
             Engine::new(device).map_err(|error| UiTestError::Render(error.to_string()))?;
         let mut scene = vello::Scene::new();

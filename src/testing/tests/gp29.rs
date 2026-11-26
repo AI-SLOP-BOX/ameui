@@ -214,3 +214,20 @@ app Req547Canvas {
     assert!(harness.ime_cursor_area_within(canvas_rect));
     assert!(!harness.ime_cursor_area_within([0.0, 0.0, 4.0, 4.0]));
 }
+
+#[test]
+fn real_frames_install_the_gpu_text_decoration_pass() {
+    let mut harness = UiTestHarness::new(
+        perf_app(),
+        crate::app::Viewport { width: 120, height: 80 },
+    )
+    .expect("harness builds");
+    assert!(!harness.renderer.has_gpu_text_decoration());
+    harness
+        .capture_snapshot()
+        .expect("snapshot installs the real GPU pass");
+    assert!(
+        harness.renderer.has_gpu_text_decoration(),
+        "real frames must decorate text on the GPU, not the CPU pixel loop"
+    );
+}

@@ -1,19 +1,13 @@
 use super::*;
 use crate::widgets::render::text_ink_center::ink_centered_origin;
 
-// REQ-457: pure gradient/stroke descriptors and per-pixel paint math. The
-// `#[path]` keeps the new source at `src/text_style.rs` (a top-level module)
-// while limiting the declaration to this owned file.
-#[path = "../../text_style.rs"]
-pub(crate) mod text_style;
-
 // REQ-506: route every paint run through the pure text-engine selection before
 // the ad-hoc font-profile script shaping. Kept as a sibling source file so this
 // renderer stays within the 800-line budget.
 #[path = "../../text_engine_paint.rs"]
 pub(crate) mod text_engine_paint;
 
-use text_style::{
+use crate::text_style::{
     GradientGeometry, TextPaintStyle, gradient_rgb, outline_radius, shadow_pixel_offset,
 };
 
@@ -113,6 +107,20 @@ impl WidgetRenderer {
     /// Opt `draw_text` into glyph-ink centering (used by centered button labels).
     pub fn set_text_ink_centering(&mut self, enabled: bool) {
         self.center_text_ink = enabled;
+    }
+
+    /// Install the GPU decoration pass used by real frames. Pure/headless
+    /// renderers keep the CPU reference path.
+    pub fn set_gpu_text_decoration(
+        &mut self,
+        hook: Option<std::sync::Arc<crate::core::text_decoration_gpu::GpuDecorationHook>>,
+    ) {
+        self.gpu_text_decoration = hook;
+    }
+
+    /// Whether this renderer decorates text on the GPU.
+    pub fn has_gpu_text_decoration(&self) -> bool {
+        self.gpu_text_decoration.is_some()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -619,7 +627,11 @@ impl WidgetRenderer {
         let gradient = paint.and_then(|paint| paint.gradient.clone());
         let stroke = paint.and_then(|paint| paint.stroke);
         let shadow = paint.and_then(|paint| paint.shadow);
-        let has_gradient = gradient.is_some();
+        // With the GPU decoration pass the raster must carry the base glyph
+        // colour as a coverage mask; the shader derives the gradient itself.
+        let gpu_decoration = self.gpu_text_decoration.clone();
+        let decoration_active = gradient.is_some() || stroke.is_some() || shadow.is_some();
+        let has_gradient = gradient.is_some() && gpu_decoration.is_none();
         let mut pixels: Vec<u8> = vec![0; (raster_width * raster_height * 4) as usize];
         // Inked device-pixel samples `(rgba_offset, coverage, x, y)` for the
         // gradient ink-box mapping and stroke/shadow dilation.
@@ -661,77 +673,34 @@ impl WidgetRenderer {
                 }
             },
         );
-        // Drop shadow: offset ink copies behind the fill; the offset is bounded
-        // by the stroke helper so the shadow never detaches from its glyph.
-        if let Some(shadow) = shadow {
-            let (dx, dy) = shadow_pixel_offset(shadow, font_size, scale_factor);
-            for &(_, coverage, x, y) in &ink {
-                let nx = x as i32 + dx;
-                let ny = y as i32 + dy;
-                if nx < 0 || ny < 0 || nx >= raster_width as i32 || ny >= raster_height as i32 {
-                    continue;
-                }
-                let target = ((ny as u32 * raster_width + nx as u32) * 4) as usize;
-                let alpha = ((shadow.color[3] as u16 * coverage as u16) / 255) as u8;
-                if alpha > pixels[target + 3] {
-                    let c = shadow.color;
-                    pixels[target..target + 4].copy_from_slice(&[c[0], c[1], c[2], alpha]);
-                }
+        let mut pixels = pixels;
+        if let Some(hook) = gpu_decoration.filter(|_| decoration_active) {
+            let fallback = TextPaintStyle::default();
+            let style = paint.unwrap_or(&fallback);
+            if let Some(decorated) = hook.decorate(
+                &pixels,
+                raster_width,
+                raster_height,
+                style,
+                font_size,
+                scale_factor,
+            ) {
+                pixels = decorated;
             }
+        } else {
+            text_decoration_cpu::apply(
+                &mut pixels,
+                &ink,
+                raster_width,
+                raster_height,
+                font_size,
+                scale_factor,
+                gradient.as_ref(),
+                stroke,
+                shadow,
+            );
         }
-        // Stroke: dilate coverage into a bounded outline. Fill pixels keep
-        // their color (coverage alpha >= stroke alpha); neighbours change.
-        if let Some(stroke) = stroke {
-            let radius = outline_radius(stroke, font_size, scale_factor);
-            for &(_, coverage, x, y) in &ink {
-                for sy in -radius..=radius {
-                    for sx in -radius..=radius {
-                        let nx = x as i32 + sx;
-                        let ny = y as i32 + sy;
-                        if nx < 0
-                            || ny < 0
-                            || nx >= raster_width as i32
-                            || ny >= raster_height as i32
-                        {
-                            continue;
-                        }
-                        let target = ((ny as u32 * raster_width + nx as u32) * 4) as usize;
-                        let alpha = ((stroke.color[3] as u16 * coverage as u16) / 255) as u8;
-                        if alpha > pixels[target + 3] {
-                            let c = stroke.color;
-                            pixels[target..target + 4].copy_from_slice(&[c[0], c[1], c[2], alpha]);
-                        }
-                    }
-                }
-            }
-        }
-        // Gradient fill: a linear gradient uses the glyph ink box so the
-        // left/right glyph pixels hit the exact end stops; radial uses distance
-        // from the raster centre instead.
-        if let Some(gradient) = gradient {
-            let (min_x, max_x) = ink
-                .iter()
-                .map(|&(_, _, x, _)| x)
-                .fold((u32::MAX, 0u32), |(lo, hi), x| (lo.min(x), hi.max(x)));
-            let span = (max_x.saturating_sub(min_x)).max(1) as f32;
-            let center_x = raster_width as f32 * 0.5;
-            let center_y = raster_height as f32 * 0.5;
-            let radial_max = (raster_width as f32 * 0.5).max(1.0);
-            for &(offset, coverage, x, y) in &ink {
-                let t = match gradient.geometry {
-                    GradientGeometry::Linear => (x as f32 - min_x as f32) / span,
-                    GradientGeometry::Radial => {
-                        let dx = x as f32 - center_x;
-                        let dy = y as f32 - center_y;
-                        (dx * dx + dy * dy).sqrt() / radial_max
-                    }
-                };
-                let [r, g, b] = gradient_rgb(&gradient.stops, t);
-                if coverage >= pixels[offset + 3] {
-                    pixels[offset..offset + 4].copy_from_slice(&[r, g, b, coverage]);
-                }
-            }
-        }
+
         let image = ImageData {
             data: Blob::new(Arc::new(pixels.into_boxed_slice())),
             format: ImageFormat::Rgba8,

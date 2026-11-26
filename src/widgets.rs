@@ -355,8 +355,7 @@ pub mod knob_interaction;
 // Persistent drag state + scene transform for `.transformable(...)` markers.
 #[path = "widgets/transform_drag.rs"]
 pub(crate) mod transform_drag;
-/// Filer result-row paint adapter: selection pill, icon tile, text tiers,
-/// category chip and shortcut hint, drawn with Vello.
+/// Filer result-row paint adapter (pill, icon, text tiers, chip, hint) with Vello.
 #[path = "widgets/render/filer_row.rs"]
 pub mod filer_row;
 #[path = "widgets/text_edit.rs"]
@@ -365,6 +364,8 @@ mod text_edit;
 /// Shapes text with cosmic-text and paints the first built-in widgets with Vello.
 pub struct WidgetRenderer {
     theme: Theme,
+    /// GPU decoration pass for real frames (CPU loop is the fallback).
+    gpu_text_decoration: Option<Arc<crate::core::text_decoration_gpu::GpuDecorationHook>>,
     font_family: Option<String>,
     font_profile: Option<crate::font::FontProfile>,
     max_content_width: Option<f32>,

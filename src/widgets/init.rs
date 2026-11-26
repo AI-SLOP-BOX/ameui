@@ -262,6 +262,7 @@ impl Default for WidgetRenderer {
             magnify_state: HashMap::new(),
             animation_time_override: None,
             reduced_motion: false,
+            gpu_text_decoration: None,
             center_text_ink: false,
             high_contrast: false,
             full_bleed: false,
