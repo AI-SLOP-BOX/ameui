@@ -395,10 +395,14 @@ def main() -> int:
         img = Image.open(local_frame).convert("RGB")
         px = img.load()
         def first_ink_x(y0: int, y1: int, x1: int = 260) -> int | None:
+            # The pill hairline is also bright but only 1px thick. A glyph
+            # stroke spans several rows, so require a 3px vertical run.
             for x in range(0, min(x1, img.width)):
+                run = 0
                 for y in range(y0, min(y1, img.height)):
                     r, g, b = px[x, y]
-                    if r > 190 and g > 190 and b > 190:
+                    run = run + 1 if r > 190 and g > 190 and b > 190 else 0
+                    if run >= 3:
                         return x
             return None
         for name, band in (("display", (650, 690)), ("sound", (795, 835))):
