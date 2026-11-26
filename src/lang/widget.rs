@@ -59,6 +59,11 @@ pub(crate) enum Widget {
         radius: u32,
         child: Box<Widget>,
     },
+    /// Unified frosted-glass surface (blur / alpha / radius / border / highlight).
+    Frosted {
+        spec: crate::frosted_panel::FrostedSpec,
+        child: Box<Widget>,
+    },
     Pendulum {
         frequency_hz: f64,
         amplitude_rad: f64,

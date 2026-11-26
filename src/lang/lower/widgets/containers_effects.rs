@@ -104,6 +104,11 @@ pub(crate) fn lower_containers_effects(
             *radius,
             lower_widget(child, states, components, component_stack)?,
         ),
+        Widget::Frosted { spec, child } => crate::view::View::frosted(
+            *spec,
+            crate::frosted_panel::FrostedTheme::Dark,
+            lower_widget(child, states, components, component_stack)?,
+        ),
         Widget::Glow { child } => View::Glow {
             child: Box::new(lower_widget(child, states, components, component_stack)?),
         },

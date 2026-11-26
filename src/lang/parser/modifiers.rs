@@ -451,6 +451,33 @@ impl Parser {
                 };
                 continue;
             }
+            if modifier == "frosted" {
+                // `.frosted(blur: 28, alpha: 0.8, radius: 14, border: 1,
+                // highlight: 0.45)` mounts the unified FrostedSpec. Unknown
+                // keys and non-finite values are rejected at parse time.
+                self.expect_symbol('(')?;
+                let mut spec = crate::frosted_panel::FrostedSpec::default();
+                while !self.at_symbol(')') {
+                    let key = self.take_ident("frosted option")?;
+                    self.expect_symbol(':')?;
+                    let value = self.take_f64("frosted value")? as f32;
+                    if !value.is_finite() {
+                        return Err(self.error_here("frosted values must be finite"));
+                    }
+                    match key.as_str() {
+                        "blur" => spec.blur = value,
+                        "alpha" => spec.alpha = value,
+                        "radius" => spec.radius = value,
+                        "border" => spec.border = value,
+                        "highlight" => spec.highlight = value,
+                        other => return Err(self.error_here(format!("unknown frosted option `{other}`"))),
+                    }
+                    if self.at_symbol(',') { self.advance(); } else { break; }
+                }
+                self.expect_symbol(')')?;
+                widget = Widget::Frosted { spec, child: Box::new(widget) };
+                continue;
+            }
             if modifier == "glow" {
                 self.expect_symbol('(')?;
                 self.expect_symbol(')')?;

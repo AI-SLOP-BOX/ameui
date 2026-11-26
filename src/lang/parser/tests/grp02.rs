@@ -249,3 +249,41 @@ app OffsetDemo {
     assert!(find_button(&tree.root, "Static").is_some());
     let _ = moved;
 }
+
+#[test]
+fn frosted_modifier_lowers_to_a_mounted_blur_shell() {
+    let source = r##"
+app FrostedDsl {
+  window { title: "Frosted" size: 320, 240 }
+  theme dark;
+  view {
+    Card { Text("Glass") }
+      .frosted(blur: 28, alpha: 0.8, radius: 14, border: 1, highlight: 0.45)
+  }
+}
+"##;
+    let tree = crate::lang::compile("frosted_dsl.ame", source).expect("compiles");
+    let tree = tree.view_tree().expect("tree");
+    fn find(node: &crate::view::ViewNode, kind: &str, out: &mut usize) {
+        if let crate::view::ViewKind::BackdropBlur { .. } = &node.kind
+            && kind == "blur"
+        {
+            *out += 1;
+        }
+        if let crate::view::ViewKind::CardStyled { border, .. } = &node.kind
+            && *border == Some(true)
+            && kind == "border"
+        {
+            *out += 1;
+        }
+        for child in &node.children {
+            find(child, kind, out);
+        }
+    }
+    let mut blur = 0;
+    let mut border = 0;
+    find(&tree.root, "blur", &mut blur);
+    find(&tree.root, "border", &mut border);
+    assert!(blur >= 1, "frosted must mount a backdrop blur");
+    assert!(border >= 1, "frosted must mount a bordered surface");
+}
