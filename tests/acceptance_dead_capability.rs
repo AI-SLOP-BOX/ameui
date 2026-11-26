@@ -50,6 +50,7 @@ fn every_declared_capability_has_a_live_caller() {
             "composite_hdr_texture",
             "apply_alpha_mask_gpu",
             "frosted",
+            "ink_centered_origin",
             "choose_cursor",
             "patch_list_item",
             "apply_selection_binding",
