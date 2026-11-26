@@ -660,6 +660,8 @@ pub struct WidgetRenderer {
     // deterministic in headless scenarios; native rendering uses wall time.
     animation_time_override: Option<Instant>,
     reduced_motion: bool,
+    /// Center glyph ink (not the advance box) in `draw_text` labels.
+    center_text_ink: bool,
     high_contrast: bool,
     full_bleed: bool,
     scroll_physics: crate::platform::ScrollPhysics,

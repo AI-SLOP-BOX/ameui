@@ -1,4 +1,5 @@
 use super::*;
+use crate::widgets::render::text_ink_center::ink_centered_origin;
 
 // REQ-457: pure gradient/stroke descriptors and per-pixel paint math. The
 // `#[path]` keeps the new source at `src/text_style.rs` (a top-level module)
@@ -109,6 +110,11 @@ impl WidgetRenderer {
         Some((image.width, image.height, image.data.data().to_vec()))
     }
 
+    /// Opt `draw_text` into glyph-ink centering (used by centered button labels).
+    pub fn set_text_ink_centering(&mut self, enabled: bool) {
+        self.center_text_ink = enabled;
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_text(
         &mut self,
@@ -122,6 +128,12 @@ impl WidgetRenderer {
         color: Color,
         wrap: Wrap,
     ) {
+        let (x, y) = if self.center_text_ink && height > font_size * 1.2 {
+            let delta = self.text_ink_center_delta(text, font_size, width, height);
+            ink_centered_origin([x, y], delta, self.scale_factor).into()
+        } else {
+            (x, y)
+        };
         let spans = [TextSpan {
             text: text.to_owned(),
             style: TextSpanStyle::Plain,
@@ -774,48 +786,4 @@ pub(crate) fn snap_to_physical_pixel(logical: f32, scale_factor: f32) -> f32 {
     }
 }
 
-/// Correct a text origin using the glyph ink centroid measured by
-/// `TextRasterMeasurement::ink_center_delta_px`.
-///
-/// Layout boxes center the *advance box*, but glyph ink sits above/below it
-/// depending on the script (CJK glyphs fill the em box differently from Latin
-/// caps). Subtracting the measured delta makes the visible ink, not the
-/// invisible advance box, sit at the center of its parent.
-pub(crate) fn ink_centered_origin(
-    origin: [f32; 2],
-    ink_center_delta_px: Option<[f32; 2]>,
-    scale_factor: f32,
-) -> [f32; 2] {
-    let Some([dx, dy]) = ink_center_delta_px else {
-        return origin;
-    };
-    if !dx.is_finite() || !dy.is_finite() || !scale_factor.is_finite() || scale_factor <= 0.0 {
-        return origin;
-    }
-    [
-        snap_to_physical_pixel(origin[0] - dx / scale_factor, scale_factor),
-        snap_to_physical_pixel(origin[1] - dy / scale_factor, scale_factor),
-    ]
-}
 
-#[cfg(test)]
-mod ink_center_tests {
-    use super::*;
-
-    #[test]
-    fn measured_ink_offset_corrects_the_origin() {
-        assert_eq!(
-            ink_centered_origin([100.0, 50.0], Some([4.0, -6.0]), 2.0),
-            [98.0, 53.0]
-        );
-    }
-
-    #[test]
-    fn missing_or_invalid_measurement_is_a_noop() {
-        assert_eq!(ink_centered_origin([10.0, 20.0], None, 1.0), [10.0, 20.0]);
-        assert_eq!(
-            ink_centered_origin([10.0, 20.0], Some([f32::NAN, 0.0]), 1.0),
-            [10.0, 20.0]
-        );
-    }
-}

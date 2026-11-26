@@ -195,6 +195,8 @@ pub(crate) mod text;
 // Pure style-computation helpers for REQ-457 (gradient text fill / text
 // stroke). The Vello text-paint wiring is pending, so only tests consume these
 // today.
+#[path = "render/text_ink_center.rs"]
+pub(crate) mod text_ink_center;
 #[path = "render/text_decoration.rs"]
 pub(crate) mod text_decoration;
 

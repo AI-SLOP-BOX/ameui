@@ -16,6 +16,53 @@ pub struct TextRasterDiagnostics {
 }
 
 impl WidgetRenderer {
+    /// Alpha-weighted glyph ink center minus the raster center for a plain
+    /// string. The paint path uses this to center visible ink, not the
+    /// invisible advance box, inside a button/row label.
+    pub(crate) fn text_ink_center_delta(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        width: f32,
+        height: f32,
+    ) -> Option<[f32; 2]> {
+        if text.trim().is_empty() || !(width > 0.0 && height > 0.0) {
+            return None;
+        }
+        let scale = self.scale_factor;
+        let font_size = (font_size * scale).round().max(1.0);
+        let w = (width * scale).ceil().max(1.0) as u32;
+        let h = (height * scale).ceil().max(font_size) as u32;
+        if u64::from(w) * u64::from(h) > 16 * 1024 * 1024 {
+            return None;
+        }
+        let attrs = ui_font_attrs_with(self.font_family.as_deref());
+        let mut buffer = Buffer::new(&mut self.font_system, Metrics::new(font_size, font_size * 1.35));
+        buffer.set_size(Some((width * scale).max(1.0)), Some(height * scale));
+        buffer.set_wrap(Wrap::WordOrGlyph);
+        buffer.set_text(text, &attrs, Shaping::Advanced, None);
+        let (mut weight, mut sx, mut sy) = (0f64, 0f64, 0f64);
+        buffer.draw(
+            &mut self.font_system,
+            &mut self.swash_cache,
+            TextColor::rgba(255, 255, 255, 255),
+            |sample_x, sample_y, run_width, run_height, sample_color| {
+                let [_, _, _, alpha] = sample_color.as_rgba();
+                let weight_i = f64::from(alpha);
+                if weight_i <= 0.0 { return; }
+                weight += weight_i;
+                sx += weight_i * (f64::from(sample_x) + f64::from(run_width) * 0.5);
+                sy += weight_i * (f64::from(sample_y) + f64::from(run_height) * 0.5);
+            },
+        );
+        (weight > 0.0).then(|| {
+            [
+                (sx / weight) as f32 - w as f32 * 0.5,
+                (sy / weight) as f32 - h as f32 * 0.5,
+            ]
+        })
+    }
+
     /// Measures glyph ink for a plain text node against its painted bounds:
     /// ink pixel count, clipped ink, and the alpha-weighted visible center.
     /// Used by headless measurement reports to catch clipped or off-center

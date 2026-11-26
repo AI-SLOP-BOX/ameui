@@ -321,6 +321,7 @@ impl WidgetRenderer {
                             scene.draw_image(&ImageBrush::new(image), transform);
                         }
                         if has_visible_label {
+                            self.set_text_ink_centering(true);
                             self.draw_text(
                                 scene,
                                 preview_label,
@@ -332,8 +333,10 @@ impl WidgetRenderer {
                                 label_color,
                                 Wrap::None,
                             );
+                            self.set_text_ink_centering(false);
                         }
                     } else {
+                        self.set_text_ink_centering(true);
                         self.draw_text(
                             scene,
                             preview_label,
@@ -345,6 +348,7 @@ impl WidgetRenderer {
                             label_color,
                             Wrap::None,
                         );
+                        self.set_text_ink_centering(false);
                     }
                 } else {
                     // The button owns the background and hit target; the child
