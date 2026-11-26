@@ -28,7 +28,8 @@ if [ "$LOCAL" = "1" ]; then
     run_cargo() { sh -c "cd '$REMOTE_DIR' && $*"; }
 else
     run_cargo() {
-        ssh -o BatchMode=yes -o ConnectTimeout=15 "$LINUX_HOST" \
+        timeout 240 ssh -o BatchMode=yes -o ConnectTimeout=15 \
+            -o ServerAliveInterval=5 -o ServerAliveCountMax=3 "$LINUX_HOST" \
             "cd '$REMOTE_DIR' && $*" 2>/dev/null
     }
 fi
