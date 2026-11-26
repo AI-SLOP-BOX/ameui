@@ -11,7 +11,7 @@ use ame_ui::view::{
 
 use super::theme::{
     ART, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, GAP, GLYPH_SIZE, HAIRLINE, INNER_W, INK,
-    FOCUS_W, MEDIA_GLASS, MEDIA_H, MUTED, PILL, PILL_GLASS, PILL_W, PANEL_GLASS, PANEL_H, PANEL_LINE, PANEL_PAD,
+    FOCUS_W, MEDIA_GLASS, MEDIA_H, MUTED, PILL, PILL_GLASS, PILL_W, PANEL_H, PANEL_PAD,
     PANEL_W, PANEL_Y, ROUND_SIZE, ROW_H, TRACK_BG, TRACK_FILL, airdrop_glyph,
     airplay_glyph, bluetooth_glyph, card_glyph, chevron_glyph, contrast_glyph, copy_glyph, list_glyph,
     moon_stars_glyph, music_glyph, pause_glyph, play_glyph, skip_back_glyph, skip_forward_glyph,
