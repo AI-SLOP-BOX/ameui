@@ -259,7 +259,14 @@ impl App for ControlCenterMacApp {
             csd_corner_radius: 18.0,
             csd_shadow: true,
             transparent: true,
-            placement: if self.shell { shell_placement() } else { WindowPlacement::Center },
+            placement: if self.shell {
+                shell_placement(
+                    std::env::var("AMEUI_CC_SHELL_X").ok(),
+                    std::env::var("AMEUI_CC_SHELL_Y").ok(),
+                )
+            } else {
+                WindowPlacement::Center
+            },
             always_on_top: self.shell,
             ..WindowConfig::default()
         }
@@ -345,11 +352,9 @@ impl App for ControlCenterMacApp {
 }
 
 /// Pure placement policy for OS-shell mode: top-right of the current monitor.
-fn shell_placement() -> WindowPlacement {
-    let x = std::env::var("AMEUI_CC_SHELL_X").ok()
-        .and_then(|v| v.parse::<i32>().ok()).unwrap_or(772);
-    let y = std::env::var("AMEUI_CC_SHELL_Y").ok()
-        .and_then(|v| v.parse::<i32>().ok()).unwrap_or(8);
+fn shell_placement(x: Option<String>, y: Option<String>) -> WindowPlacement {
+    let x = x.and_then(|v| v.parse::<i32>().ok()).unwrap_or(772);
+    let y = y.and_then(|v| v.parse::<i32>().ok()).unwrap_or(8);
     WindowPlacement::AtPhysical { x, y }
 }
 
@@ -428,8 +433,13 @@ mod shell_tests {
     fn shell_placement_is_top_right_not_centered() {
         // With no env override the panel anchors near the right edge of the
         // 1400px reference desktop instead of floating in the middle.
-        std::env::remove_var("AMEUI_CC_SHELL_X");
-        std::env::remove_var("AMEUI_CC_SHELL_Y");
-        assert_eq!(shell_placement(), WindowPlacement::AtPhysical { x: 772, y: 8 });
+        assert_eq!(
+            shell_placement(None, None),
+            WindowPlacement::AtPhysical { x: 772, y: 8 }
+        );
+        assert_eq!(
+            shell_placement(Some("900".into()), Some("24".into())),
+            WindowPlacement::AtPhysical { x: 900, y: 24 }
+        );
     }
 }
