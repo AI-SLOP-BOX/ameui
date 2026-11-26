@@ -76,11 +76,31 @@ pub fn Divider() -> View {
 #[allow(non_snake_case)]
 pub fn DividerWithThickness(thickness: u32) -> View {
     let thickness = thickness.clamp(1, 16);
+    // A visual-only hairline. An empty `View::Card` inherits the card
+    // surface/border and paints a rounded box (visible in the Standard
+    // settings screen around "Export"); use an explicit borderless fill.
     View::Frame {
         width: None,
         height: Some(thickness),
         animation: None,
-        child: Box::new(View::Card(Vec::new())),
+        child: Box::new(View::CardStyled {
+            children: Vec::new(),
+            padding: Some(0),
+            spacing: Some(0),
+            hover_color: None,
+            hover_border_color: None,
+            hover_duration_ms: None,
+            hover_easing: None,
+            hover_elevation: None,
+            hover_strength: None,
+            hover_scale: None,
+            background_color: Some("#23252a".to_owned()),
+            border_color: None,
+            radius: Some(0.0),
+            border: Some(false),
+            corner_smoothing: None,
+            shadows: None,
+        }),
     }
 }
 
@@ -497,4 +517,23 @@ where
             .map(|item| (key(&item).into(), content(item).into()))
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod divider_tests {
+    use super::*;
+
+    #[test]
+    fn divider_is_a_hairline_not_a_bordered_card() {
+        let View::Frame { height, child, .. } = DividerWithThickness(4) else {
+            panic!("divider must be a fixed-height frame");
+        };
+        assert_eq!(height, Some(4));
+        let View::CardStyled { border, radius, background_color, .. } = *child else {
+            panic!("divider fill must be a styled card, not a bordered card");
+        };
+        assert_eq!(border, Some(false));
+        assert_eq!(radius, Some(0.0));
+        assert_eq!(background_color.as_deref(), Some("#23252a"));
+    }
 }
