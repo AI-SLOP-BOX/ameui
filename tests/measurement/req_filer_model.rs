@@ -176,14 +176,16 @@ fn range_selection_follows_anchor_in_both_directions() {
     for i in 1..=4 { assert!(selection.is_selected(Path::new(&format!("/d/{i}")))); }
     assert!(!selection.is_selected(Path::new("/d/0")));
     selection.select_range(&files, 0);
-    assert_eq!(selection.selected, files.iter().map(|f| f.path.clone()).collect());
+    // The anchor stays at /d/1: the range shrinks/expands from the same origin.
+    assert_eq!(selection.selected_count(), 2);
+    assert!(selection.is_selected(Path::new("/d/0")));
     let mut reverse = FilerSelection::new();
     reverse.select("/d/3");
     reverse.select_range(&files, 1);
     assert_eq!(reverse.selected_count(), 3);
     for i in 1..=3 { assert!(reverse.is_selected(Path::new(&format!("/d/{i}")))); }
     reverse.select_range(&files, 99);
-    assert_eq!(reverse.anchor, Some(PathBuf::from("/d/4")));
+    assert_eq!(reverse.anchor, Some(PathBuf::from("/d/3")));
 }
 
 #[test]

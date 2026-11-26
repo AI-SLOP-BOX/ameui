@@ -207,6 +207,9 @@ pub fn innermost_scope<'a>(focus: &NodePath, scopes: &'a [NodePath]) -> Option<&
 /// Options carried by a `.focus_scope(trap: ...)` marker. `trap: false`
 /// registers the boundary for queries but deliberately does not capture Tab.
 pub fn focus_scope_trap_enabled(detail: &str) -> bool {
+    if let Some(marker) = crate::widget_markers::decode::<crate::widget_markers::FocusScopeMarker>(detail) {
+        return marker.trap;
+    }
     detail
         .split_whitespace()
         .find_map(|token| token.strip_prefix("trap="))
@@ -313,6 +316,14 @@ pub struct TransformSpec {
 /// Parse `transformable handles=nw,se preserve_aspect=true snap_grid=8`.
 /// Unknown handle tokens are dropped rather than invalidating the whole spec.
 pub fn parse_transformable_detail(detail: &str) -> Option<TransformSpec> {
+    if let Some(marker) = crate::widget_markers::decode::<crate::widget_markers::TransformableMarker>(detail) {
+        let handles = marker.handles.iter().filter_map(|name| TransformHandleKind::parse(name)).collect();
+        return Some(TransformSpec {
+            handles,
+            preserve_aspect: marker.preserve_aspect,
+            snap_grid: marker.snap_grid,
+        });
+    }
     let body = detail.strip_prefix("transformable ")?;
     let mut handles = Vec::new();
     let mut preserve_aspect = false;
@@ -452,6 +463,9 @@ pub struct SharedElementBinding {
 
 /// Parse the stable id from a lowered marker's accessibility name.
 pub fn parse_shared_element_detail(detail: &str) -> Option<String> {
+    if let Some(marker) = crate::widget_markers::decode::<crate::widget_markers::SharedElementMarker>(detail) {
+        return (!marker.key.is_empty()).then_some(marker.key);
+    }
     let key = detail.strip_prefix("shared_element key=")?;
     (!key.is_empty()).then(|| key.to_owned())
 }
@@ -630,7 +644,7 @@ app MarkerProbe {
     fn all_three_semantic_markers_survive_lowering() {
         let tree = marker_tree();
         let focus = query(&tree, DeclarationKind::FocusScope).expect("focus marker");
-        assert_eq!(focus.detail, "focus_scope trap=true");
+        assert!(focus_scope_trap_enabled(&focus.detail));
         let transform = query(&tree, DeclarationKind::Transformable).expect("transform marker");
         let spec = parse_transformable_detail(&transform.detail).expect("transform detail");
         assert_eq!(spec.handles, vec![TransformHandleKind::SouthEast]);

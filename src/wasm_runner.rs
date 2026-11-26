@@ -137,6 +137,25 @@ impl WebHost {
         self.dispatch(dom_wheel(delta_x, delta_y));
     }
 
+    /// Dispatch an IME-aware key event with DOM primitives.
+    pub fn key_composed(
+        &mut self,
+        key: &str,
+        code: Option<String>,
+        is_composing: bool,
+        pressed: bool,
+        repeat: bool,
+        shift: bool,
+        ctrl: bool,
+        alt: bool,
+        meta: bool,
+    ) {
+        use crate::dom_event_map::dom_key_composed;
+        if let Some(event) = dom_key_composed(key, code.as_deref(), is_composing, pressed, repeat, shift, ctrl, alt, meta) {
+            self.dispatch(event);
+        }
+    }
+
     /// Dispatch a key event with DOM primitives.
     pub fn key(
         &mut self,

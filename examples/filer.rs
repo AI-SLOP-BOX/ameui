@@ -633,6 +633,23 @@ mod tests {
     }
 
     #[test]
+    fn shift_range_keeps_the_original_anchor_across_repeat_clicks() {
+        let paths: Vec<PathBuf> = ["a", "b", "c", "d", "e"].iter().map(PathBuf::from).collect();
+        let entries: Vec<FileEntry> = paths
+            .iter()
+            .map(|path| FileEntry::new(path.to_string_lossy(), path.clone()))
+            .collect();
+        let mut selection = FilerSelection::new();
+        selection.select(&paths[1]); // anchor = b
+        selection.select_range(&entries, 3); // b..d
+        assert_eq!(selection.selected_count(), 3);
+        selection.select_range(&entries, 4); // b..e, anchor must stay b
+        assert_eq!(selection.selected_count(), 4);
+        assert!(selection.is_selected(&paths[1]));
+        assert!(selection.is_selected(&paths[4]));
+    }
+
+    #[test]
     fn history_back_forward_and_branch_truncation() {
         let mut history = FilerHistory::new("/home");
         history.visit("/home/projects");

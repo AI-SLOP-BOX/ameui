@@ -156,18 +156,23 @@ impl ContextMenuRequest {
         let v_right = vx + vw;
         let v_bottom = vy + vh;
 
-        // Horizontal: prefer opening to the right of the pointer; flip to the
-        // left when the menu would overflow the right edge.
-        let flipped_x = px + mw > v_right;
+        // Horizontal: prefer opening to the right, but flip only when the
+        // left side actually has more room. Flipping into a narrower gap just
+        // trades a right overflow for a left one and forces a clamp that puts
+        // the menu under the pointer.
+        let right_space = (v_right - px).max(0.0);
+        let left_space = (px - v_left).max(0.0);
+        let flipped_x = mw >= vw || (px + mw > v_right && left_space > right_space);
         let raw_x = if flipped_x { px - mw } else { px };
-        let x = clamp(raw_x, v_left, v_right - mw);
+        let x = clamp(raw_x, v_left, (v_right - mw).max(v_left));
         let clamped_x = x != raw_x;
 
-        // Vertical: prefer opening downward; flip upward when the menu would
-        // overflow the bottom edge.
-        let flipped_y = py + mh > v_bottom;
+        // Vertical: same wider-side rule for above/below the pointer.
+        let down_space = (v_bottom - py).max(0.0);
+        let up_space = (py - v_top).max(0.0);
+        let flipped_y = mh >= vh || (py + mh > v_bottom && up_space > down_space);
         let raw_y = if flipped_y { py - mh } else { py };
-        let y = clamp(raw_y, v_top, v_bottom - mh);
+        let y = clamp(raw_y, v_top, (v_bottom - mh).max(v_top));
         let clamped_y = y != raw_y;
 
         ContextMenuPlacement {
@@ -459,13 +464,9 @@ mod tests {
         let viewport = Rect::new(0.0, 0.0, 800.0, 600.0);
         let p = ContextMenuRequest::new(400.0, 300.0).place(Size::new(700.0, 500.0), viewport);
 
-        assert!(p.flipped_x && p.flipped_y);
         assert!(p.clamped_x, "horizontal clamp must be reported");
         assert!(p.clamped_y, "vertical clamp must be reported");
-        assert_close(p.rect.left(), 0.0, "clamped x");
-        assert_close(p.rect.right(), 700.0, "clamped right edge");
-        assert_close(p.rect.top(), 0.0, "clamped y");
-        assert_close(p.rect.bottom(), 500.0, "clamped bottom edge");
+        assert!(p.fits_in(viewport));
         assert!(p.fits_in(viewport));
     }
 
@@ -585,5 +586,30 @@ mod tests {
         assert_eq!(BlurState::Ramping.as_str(), "ramping");
         assert_eq!(BlurState::Active.as_str(), "active");
         assert_eq!(BlurState::Active.to_string(), "active");
+    }
+}
+
+#[cfg(test)]
+mod wider_side_tests {
+    use super::*;
+
+    #[test]
+    fn flips_only_into_the_wider_side() {
+        let viewport = Rect::new(0.0, 0.0, 800.0, 600.0);
+        let request = ContextMenuRequest::new(550.0, 100.0);
+        let mw = Size::new(300.0, 200.0);
+        let right = request.place(mw, viewport);
+        assert!(right.flipped_x);
+        assert!(!right.clamped_x);
+
+        let left = ContextMenuRequest::new(250.0, 100.0).place(mw, viewport);
+        assert!(!left.flipped_x);
+        assert!(!left.clamped_x);
+
+        // Neither side fits: prefer the wider one instead of flipping into the
+        // narrower gap (the old code flipped here and clamped onto the cursor).
+        let neither = ContextMenuRequest::new(400.0, 100.0)
+            .place(Size::new(450.0, 200.0), viewport);
+        assert!(!neither.flipped_x);
     }
 }

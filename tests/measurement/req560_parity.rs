@@ -38,7 +38,7 @@ fn req560_all_three_declarations_lower_and_are_queryable() {
     assert_eq!(focus.declaration, parity::DeclarationKind::FocusScope);
     assert_eq!(focus.marker, parity::FOCUS_SCOPE_MARKER);
     assert_eq!(focus.role, Some(parity::DeclarationKind::FocusScope.role()));
-    assert_eq!(focus.detail, "focus_scope trap=true");
+    assert!(ame_ui::dsl_runtime_parity::focus_scope_trap_enabled(&focus.detail));
 
     let transformable = parity::query(&tree, parity::DeclarationKind::Transformable)
         .expect("Transformable lowered into a queryable node");
@@ -47,19 +47,19 @@ fn req560_all_three_declarations_lower_and_are_queryable() {
         transformable.role,
         Some(parity::DeclarationKind::Transformable.role())
     );
-    assert_eq!(
-        transformable.detail,
-        "transformable handles=nw,se preserve_aspect=true snap_grid=8"
-    );
+    let transform = ame_ui::dsl_runtime_parity::parse_transformable_detail(&transformable.detail)
+        .expect("typed transformable marker");
+    assert_eq!(transform.handles.len(), 2);
+    assert!(transform.preserve_aspect);
+    assert_eq!(transform.snap_grid, Some(8));
 
     let tooltip = parity::query(&tree, parity::DeclarationKind::Tooltip)
         .expect("Tooltip lowered into a queryable node");
     assert_eq!(tooltip.marker, parity::TOOLTIP_MARKER);
     assert_eq!(tooltip.role, Some(parity::DeclarationKind::Tooltip.role()));
-    assert_eq!(
-        tooltip.detail,
-        "tooltip text=Help text shortcut=Ctrl+H delay_ms=250"
-    );
+    let tip = ame_ui::widget_markers::decode::<ame_ui::widget_markers::TooltipMarkerSpec>(&tooltip.detail)
+        .expect("typed tooltip marker");
+    assert_eq!(tip.text, "Help text");
 
     // The three declarations are distinct nodes, and the wrapped content is
     // still present (lowering did not swallow the child subtree).

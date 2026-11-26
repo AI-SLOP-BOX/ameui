@@ -28,7 +28,6 @@
 //!   extraction and the actual filesystem walk live in the host adapter.
 
 use std::cmp::Ordering;
-use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
 /// Coarse, extension-driven classification of a file.
@@ -248,6 +247,50 @@ impl Default for SortMode {
 
 /// Single comparison used by both in-place and borrowed sorting so the two
 /// paths can never drift. Ties are broken by path, then remain stable.
+/// Finder-style natural comparison: digit runs compare by numeric value
+/// (`file2` < `file10`) and letters case-insensitively. No allocation per
+/// comparison — important with tens of thousands of files.
+fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let ac: Vec<char> = a.chars().collect();
+    let bc: Vec<char> = b.chars().collect();
+    let (mut i, mut j) = (0usize, 0usize);
+    while i < ac.len() && j < bc.len() {
+        if ac[i].is_ascii_digit() && bc[j].is_ascii_digit() {
+            let (a_start, b_start) = (i, j);
+            while i < ac.len() && ac[i] == '0' { i += 1; }
+            while j < bc.len() && bc[j] == '0' { j += 1; }
+            let (a_digits, b_digits) = (i, j);
+            while i < ac.len() && ac[i].is_ascii_digit() { i += 1; }
+            while j < bc.len() && bc[j].is_ascii_digit() { j += 1; }
+            let a_len = i - a_digits;
+            let b_len = j - b_digits;
+            match a_len.cmp(&b_len) {
+                Ordering::Equal => {
+                    let ord = ac[a_digits..i].iter().cmp(bc[b_digits..j].iter());
+                    if ord != Ordering::Equal {
+                        return ord;
+                    }
+                }
+                ord => return ord,
+            }
+            if i == ac.len() && j == bc.len() {
+                return Ordering::Equal;
+            }
+            // Numerically equal: leading-zero spelling stays a stable tie.
+            let _ = (a_start, b_start);
+            continue;
+        }
+        let al = ac[i].to_ascii_lowercase();
+        let bl = bc[j].to_ascii_lowercase();
+        if al != bl {
+            return al.cmp(&bl);
+        }
+        i += 1;
+        j += 1;
+    }
+    ac.len().cmp(&bc.len())
+}
+
 fn compare_entries(a: &FileEntry, b: &FileEntry, mode: SortMode) -> Ordering {
     if mode.directories_first {
         let dirs = b.is_dir().cmp(&a.is_dir());
@@ -256,7 +299,7 @@ fn compare_entries(a: &FileEntry, b: &FileEntry, mode: SortMode) -> Ordering {
         }
     }
     let primary = match mode.column {
-        SortColumn::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+        SortColumn::Name => natural_cmp(&a.name, &b.name),
         SortColumn::Size => a.size_bytes.cmp(&b.size_bytes),
         SortColumn::Modified => a.modified_ms.cmp(&b.modified_ms),
         SortColumn::Kind => a.kind.rank().cmp(&b.kind.rank()),
@@ -346,10 +389,25 @@ impl Breadcrumb {
 }
 
 /// Selection state, keyed by path so it survives re-sorting.
+///
+/// Delegates to the shared generic `SelectionSet<PathBuf>` so the filer and
+/// `.ame` collection rows follow the same single/toggle/range semantics.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FilerSelection {
-    pub selected: HashSet<PathBuf>,
-    pub anchor: Option<PathBuf>,
+    inner: crate::selection::SelectionSet<PathBuf>,
+}
+
+impl std::ops::Deref for FilerSelection {
+    type Target = crate::selection::SelectionSet<PathBuf>;
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl std::ops::DerefMut for FilerSelection {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.inner
+    }
 }
 
 impl FilerSelection {
@@ -357,57 +415,40 @@ impl FilerSelection {
         Self::default()
     }
 
-    /// Plain click: select exactly this path and make it the range anchor.
     pub fn select(&mut self, path: impl Into<PathBuf>) {
-        let path = path.into();
-        self.selected.clear();
-        self.selected.insert(path.clone());
-        self.anchor = Some(path);
+        self.inner.replace(path.into());
     }
 
-    /// Cmd/Ctrl click: flip membership and move the anchor to this path.
     pub fn toggle(&mut self, path: impl Into<PathBuf>) {
-        let path = path.into();
-        if !self.selected.remove(&path) {
-            self.selected.insert(path.clone());
-        }
-        self.anchor = Some(path);
+        self.inner.toggle(path.into());
     }
 
-    /// Shift click: replace the selection with the inclusive span between the
-    /// anchor and `to_index` in the currently displayed (sorted) slice.
-    /// If the anchor is absent from the slice, only the target is selected.
+    /// Shift click: the stored anchor stays fixed across repeated range clicks.
     pub fn select_range(&mut self, sorted: &[FileEntry], to_index: usize) {
         if sorted.is_empty() {
             return;
         }
         let target = to_index.min(sorted.len() - 1);
-        let anchor_index = self
-            .anchor
-            .as_ref()
-            .and_then(|anchor| sorted.iter().position(|entry| &entry.path == anchor));
-        let (start, end) = match anchor_index {
-            Some(anchor_index) => (anchor_index.min(target), anchor_index.max(target)),
-            None => (target, target),
-        };
-        self.selected = sorted[start..=end]
-            .iter()
-            .map(|entry| entry.path.clone())
-            .collect();
-        self.anchor = Some(sorted[target].path.clone());
+        let ordered: Vec<PathBuf> = sorted.iter().map(|entry| entry.path.clone()).collect();
+        let anchor = self
+            .inner
+            .anchor()
+            .cloned()
+            .unwrap_or_else(|| ordered[target].clone());
+        self.inner.apply_shift_range(&ordered, &anchor, &ordered[target]);
     }
 
     pub fn clear(&mut self) {
-        self.selected.clear();
-        self.anchor = None;
+        self.inner.clear();
+        self.inner.anchor = None;
     }
 
     pub fn selected_count(&self) -> usize {
-        self.selected.len()
+        self.inner.len()
     }
 
     pub fn is_selected(&self, path: &Path) -> bool {
-        self.selected.contains(path)
+        self.inner.selected.iter().any(|candidate| candidate.as_path() == path)
     }
 }
 
@@ -556,5 +597,25 @@ impl FilerHistory {
             self.forward.remove(0);
         }
         self.forward.push(path);
+    }
+}
+
+#[cfg(test)]
+mod natural_sort_tests {
+    use super::*;
+
+    #[test]
+    fn numbers_compare_numerically_not_lexicographically() {
+        assert_eq!(natural_cmp("file2.png", "file10.png"), Ordering::Less);
+        assert_eq!(natural_cmp("file10.png", "file2.png"), Ordering::Greater);
+        assert_eq!(natural_cmp("IMG_2", "IMG_10"), Ordering::Less);
+        assert_eq!(natural_cmp("file01", "file1"), Ordering::Equal);
+    }
+
+    #[test]
+    fn case_is_ignored_and_ties_are_stable() {
+        assert_eq!(natural_cmp("Alpha", "alpha"), Ordering::Equal);
+        assert_eq!(natural_cmp("a2", "a10"), Ordering::Less);
+        assert_eq!(natural_cmp("a", "a1"), Ordering::Less);
     }
 }

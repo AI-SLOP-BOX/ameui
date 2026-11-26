@@ -75,6 +75,51 @@ pub(crate) fn dom_key(
     }
 }
 
+/// Map a DOM `KeyboardEvent::code()` to a layout-independent shortcut key.
+///
+/// Japanese, Dvorak and full-width layouts change `key` but keep `code`, so
+/// shortcuts such as Ctrl+Z must read the physical code.
+pub(crate) fn physical_shortcut_key(code: &str) -> Option<String> {
+    let key = if let Some(rest) = code.strip_prefix("Key") {
+        if rest.len() == 1 && rest.chars().all(|c| c.is_ascii_alphabetic()) {
+            rest.to_ascii_lowercase()
+        } else {
+            return None;
+        }
+    } else if let Some(rest) = code.strip_prefix("Digit") {
+        if rest.len() == 1 && rest.chars().all(|c| c.is_ascii_digit()) {
+            rest.to_owned()
+        } else {
+            return None;
+        }
+    } else {
+        return None;
+    };
+    Some(key)
+}
+
+/// IME-aware key mapping. While `is_composing` is true the DOM `keydown` is
+/// part of an in-flight conversion (notably the Enter that confirms it), so
+/// no `Key` event is emitted — otherwise the commit also submits the form.
+/// A physical `code` is preferred for the reported shortcut key.
+pub(crate) fn dom_key_composed(
+    key: &str,
+    code: Option<&str>,
+    is_composing: bool,
+    pressed: bool,
+    repeat: bool,
+    shift: bool,
+    ctrl: bool,
+    alt: bool,
+    meta: bool,
+) -> Option<AmeEvent> {
+    if is_composing {
+        return None;
+    }
+    let shortcut_key = code.and_then(physical_shortcut_key).unwrap_or_else(|| key.to_owned());
+    Some(dom_key(&shortcut_key, pressed, repeat, shift, ctrl, alt, meta))
+}
+
 /// Converts DOM client coordinates to logical canvas coordinates using the
 /// canvas bounding rect origin and the device pixel ratio. Non-finite or
 /// non-positive DPR falls back to 1.0.
@@ -165,5 +210,32 @@ mod tests {
             dom_to_logical(120.0, 90.0, 20.0, 10.0, f64::NAN),
             (100.0, 80.0)
         );
+    }
+}
+
+#[cfg(test)]
+mod ime_key_tests {
+    use super::*;
+
+    #[test]
+    fn composing_enter_is_not_a_shortcut() {
+        assert!(dom_key_composed("Enter", Some("Enter"), true, true, false, false, false, false, false).is_none());
+        assert!(dom_key_composed("Enter", Some("Enter"), false, true, false, false, false, false, false).is_some());
+    }
+
+    #[test]
+    fn shortcut_key_uses_physical_code_on_non_latin_layout() {
+        // Japanese layout reports key="゚" (or similar) for the Z position.
+        let event = dom_key_composed("゚", Some("KeyZ"), false, true, false, false, true, false, false)
+            .expect("key event");
+        match event {
+            AmeEvent::Key { key, modifiers, .. } => {
+                assert_eq!(key, "z");
+                assert!(modifiers.control);
+            }
+            other => panic!("expected Key, got {other:?}"),
+        }
+        assert_eq!(physical_shortcut_key("Digit1").as_deref(), Some("1"));
+        assert_eq!(physical_shortcut_key("Enter"), None);
     }
 }

@@ -29,26 +29,47 @@ impl AsyncActionGuard {
     }
 
     pub(crate) fn is_running(&self, action: &str) -> bool {
-        self.running.contains(action)
+        self.is_running_scoped(action, "")
+    }
+
+    /// Scope key for one target instance. A NUL separator cannot occur in an
+    /// action name or in the string ids hosts pass as `scope`.
+    pub(crate) fn scoped_key(action: &str, scope: &str) -> String {
+        format!("{action}\0{scope}")
+    }
+
+    pub(crate) fn is_running_scoped(&self, action: &str, scope: &str) -> bool {
+        self.running.contains(&Self::scoped_key(action, scope))
     }
 
     /// Returns `Duplicate` (and leaves state untouched) when the action is
     /// already running. Registered-but-idle actions can start again.
     pub(crate) fn try_begin(&mut self, action: &str) -> GuardOutcome {
-        if self.running.contains(action) {
+        self.try_begin_scoped(action, "")
+    }
+
+    /// Guard one *instance* of an action. Two thumbnails with the same action
+    /// name but different ids must be able to load in parallel.
+    pub(crate) fn try_begin_scoped(&mut self, action: &str, scope: &str) -> GuardOutcome {
+        let key = Self::scoped_key(action, scope);
+        if self.running.contains(&key) {
             return GuardOutcome::Duplicate;
         }
-        self.running.insert(action.to_owned());
+        self.running.insert(key);
         GuardOutcome::Started
     }
 
     pub(crate) fn finish(&mut self, action: &str) {
-        self.running.remove(action);
+        self.finish_scoped(action, "");
+    }
+
+    pub(crate) fn finish_scoped(&mut self, action: &str, scope: &str) {
+        self.running.remove(&Self::scoped_key(action, scope));
     }
 
     /// True when the guard covered a running action that was just finished.
     pub(crate) fn finish_running(&mut self, action: &str) -> bool {
-        self.running.remove(action)
+        self.running.remove(&Self::scoped_key(action, ""))
     }
 }
 
@@ -84,5 +105,39 @@ mod tests {
         let guard = AsyncActionGuard::default();
         assert!(!guard.is_registered("plain"));
         assert!(!guard.is_running("plain"));
+    }
+}
+
+#[cfg(test)]
+mod scoped_tests {
+    use super::*;
+
+    #[test]
+    fn same_action_name_different_target_can_run_in_parallel() {
+        let mut guard = AsyncActionGuard::default();
+        guard.register("load_thumbnail");
+        assert_eq!(
+            guard.try_begin_scoped("load_thumbnail", "id_a"),
+            GuardOutcome::Started
+        );
+        assert_eq!(
+            guard.try_begin_scoped("load_thumbnail", "id_b"),
+            GuardOutcome::Started
+        );
+        assert!(guard.is_running_scoped("load_thumbnail", "id_a"));
+        assert_eq!(
+            guard.try_begin_scoped("load_thumbnail", "id_a"),
+            GuardOutcome::Duplicate
+        );
+        guard.finish_scoped("load_thumbnail", "id_a");
+        assert!(!guard.is_running_scoped("load_thumbnail", "id_a"));
+        assert!(guard.is_running_scoped("load_thumbnail", "id_b"));
+    }
+
+    #[test]
+    fn unscoped_api_is_compatible_with_scoped_state() {
+        let mut guard = AsyncActionGuard::default();
+        assert_eq!(guard.try_begin("save"), GuardOutcome::Started);
+        assert_eq!(guard.try_begin_scoped("save", ""), GuardOutcome::Duplicate);
     }
 }

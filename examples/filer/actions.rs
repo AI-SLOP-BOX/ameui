@@ -310,7 +310,7 @@ pub fn start_dir() -> PathBuf {
 fn selected_paths(ctl: &FilerControllers) -> Vec<PathBuf> {
     let selection = ctl.selection.get();
     if !selection.selected.is_empty() {
-        let mut paths: Vec<PathBuf> = selection.selected.into_iter().collect();
+        let mut paths: Vec<PathBuf> = selection.selected.iter().cloned().collect();
         paths.sort();
         return paths;
     }

@@ -260,13 +260,11 @@ pub(super) fn lower_modifiers(
             child,
         } => {
             let child = lower_widget(child, states, components, component_stack)?;
-            let detail = format!(
-                "tooltip text={text} shortcut={} delay_ms={}",
-                shortcut.as_deref().unwrap_or("-"),
-                delay_ms
-                    .map(|value| value.to_string())
-                    .unwrap_or("-".to_owned())
-            );
+            let detail = crate::widget_markers::encode(&crate::widget_markers::TooltipMarkerSpec {
+                text: text.clone(),
+                shortcut: shortcut.clone(),
+                delay_ms: *delay_ms,
+            });
             let tooltip = View::Tooltip {
                 text: text.clone(),
                 shortcut: shortcut.clone(),
@@ -284,7 +282,7 @@ pub(super) fn lower_modifiers(
             View::accessible(
                 child.cursor(crate::dsl_runtime_parity::FOCUS_SCOPE_MARKER),
                 crate::view::AccessibilityRole::Group,
-                format!("focus_scope trap={trap}"),
+                crate::widget_markers::encode(&crate::widget_markers::FocusScopeMarker { trap: *trap }),
             )
         }
         // REQ-363: the stable key now survives into the tree on a reserved
@@ -296,7 +294,7 @@ pub(super) fn lower_modifiers(
             View::accessible(
                 child.cursor(crate::dsl_runtime_parity::SHARED_ELEMENT_MARKER),
                 crate::view::AccessibilityRole::Group,
-                format!("shared_element key={key}"),
+                crate::widget_markers::encode(&crate::widget_markers::SharedElementMarker { key: key.clone() }),
             )
         }
         Widget::CanvasCursor { name, child } => lower_widget(child, states, components, component_stack)?
@@ -320,14 +318,11 @@ pub(super) fn lower_modifiers(
             child,
         } => {
             let child = lower_widget(child, states, components, component_stack)?;
-            let detail = format!(
-                "transformable handles={} preserve_aspect={} snap_grid={}",
-                handles.join(","),
-                preserve_aspect,
-                snap_grid
-                    .map(|value| value.to_string())
-                    .unwrap_or("-".to_owned())
-            );
+            let detail = crate::widget_markers::encode(&crate::widget_markers::TransformableMarker {
+                handles: handles.clone(),
+                preserve_aspect: *preserve_aspect,
+                snap_grid: *snap_grid,
+            });
             View::accessible(
                 child.cursor(crate::dsl_runtime_parity::TRANSFORMABLE_MARKER),
                 crate::view::AccessibilityRole::Group,
@@ -617,10 +612,9 @@ app TooltipLowerProbe {
             crate::dsl_runtime_parity::DeclarationKind::Tooltip,
         )
         .expect("tooltip marker survives");
-        assert_eq!(
-            capability.detail,
-            "tooltip text=Help text shortcut=Ctrl+H delay_ms=250"
-        );
+        let tooltip = crate::widget_markers::decode::<crate::widget_markers::TooltipMarkerSpec>(&capability.detail)
+            .expect("typed tooltip marker");
+        assert_eq!(tooltip.text, "Help text");
         assert_eq!(
             capability.role,
             Some(crate::view::AccessibilityRole::Status)

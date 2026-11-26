@@ -63,11 +63,7 @@ impl Direction {
 
     /// Build a direction from a boolean "is RTL?" flag (host-boundary helper).
     pub const fn from_rtl(is_rtl: bool) -> Self {
-        if is_rtl {
-            Self::Rtl
-        } else {
-            Self::Ltr
-        }
+        if is_rtl { Self::Rtl } else { Self::Ltr }
     }
 }
 
@@ -195,6 +191,87 @@ pub struct BidiMap {
 }
 
 impl BidiMap {
+    /// Precompute the visual permutation using real `text`.
+    ///
+    /// RTL runs are reversed by **grapheme cluster**, never by UTF-8 byte:
+    /// Arabic, Japanese and emoji all have multi-byte scalars, and reversing
+    /// bytes would split them into invalid UTF-8.
+    pub fn with_text(runs: &[BidiRun], dir: Direction, text: &str) -> Self {
+        use unicode_segmentation::UnicodeSegmentation;
+        let n = runs.iter().map(|run| run.byte_end).max().unwrap_or(0);
+        if n == 0 {
+            return Self::with_cells(Vec::new(), 0);
+        }
+        let boundaries: Vec<usize> = text
+            .grapheme_indices(true)
+            .map(|(index, _)| index)
+            .chain(std::iter::once(0))
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .take_while(|boundary| *boundary < n)
+            .collect();
+        let order = visual_order(runs, dir);
+        let mut visual_cells: Vec<usize> = Vec::with_capacity(n);
+        for &run_index in &order {
+            let run = &runs[run_index];
+            if run.byte_start >= run.byte_end {
+                continue;
+            }
+            let mut cells: Vec<usize> = boundaries
+                .iter()
+                .copied()
+                .filter(|boundary| {
+                    *boundary >= run.byte_start && *boundary <= run.byte_end.min(text.len())
+                })
+                .collect();
+            if cells.first() != Some(&run.byte_start) {
+                cells.insert(0, run.byte_start);
+            }
+            if run.is_visual_rtl(dir) {
+                cells.reverse();
+            }
+            visual_cells.extend(cells);
+        }
+        Self::from_cells(visual_cells, n)
+    }
+
+    /// Build directly from already-valid cell offsets. Text-aware runs must
+    /// not append "uncovered" inner bytes: those split multi-byte scalars.
+    fn from_cells(visual_cells: Vec<usize>, n: usize) -> Self {
+        let mut invpos = vec![0usize; n];
+        for (position, &cell) in visual_cells.iter().enumerate() {
+            if cell < n {
+                invpos[cell] = position;
+            }
+        }
+        Self { n, visual_cells, invpos }
+    }
+
+    fn with_cells(mut visual_cells: Vec<usize>, n: usize) -> Self {
+        let mut present = vec![false; n];
+        for &cell in &visual_cells {
+            if cell < n {
+                present[cell] = true;
+            }
+        }
+        for (byte, covered) in present.into_iter().enumerate() {
+            if !covered {
+                visual_cells.push(byte);
+            }
+        }
+        let mut invpos = vec![0usize; n];
+        for (position, &cell) in visual_cells.iter().enumerate() {
+            if cell < n {
+                invpos[cell] = position;
+            }
+        }
+        Self {
+            n,
+            visual_cells,
+            invpos,
+        }
+    }
+
     /// Precompute the visual permutation of `runs` for `dir`.
     pub fn new(runs: &[BidiRun], dir: Direction) -> Self {
         let n = runs.iter().map(|run| run.byte_end).max().unwrap_or(0);
@@ -320,6 +397,25 @@ pub fn visual_to_logical(
     direction: Direction,
 ) -> Option<usize> {
     BidiMap::new(runs, direction).visual_to_logical(visual_index)
+}
+
+/// Text-aware variants: pass the same string the runs were measured against.
+pub fn logical_to_visual_with_text(
+    logical_index: usize,
+    runs: &[BidiRun],
+    direction: Direction,
+    text: &str,
+) -> Option<usize> {
+    BidiMap::with_text(runs, direction, text).logical_to_visual(logical_index)
+}
+
+pub fn visual_to_logical_with_text(
+    visual_index: usize,
+    runs: &[BidiRun],
+    direction: Direction,
+    text: &str,
+) -> Option<usize> {
+    BidiMap::with_text(runs, direction, text).visual_to_logical(visual_index)
 }
 
 /// Caret positions and direction fold points of a logical selection.
@@ -551,10 +647,7 @@ mod tests {
         let bounds = selection_boundaries(2, 7, &runs);
         assert_eq!(bounds.carets, (2, 7));
         assert_eq!(bounds.folds, vec![3, 6]);
-        assert_eq!(
-            bounds.logical_spans,
-            vec![(2, 3), (3, 6), (6, 7)]
-        );
+        assert_eq!(bounds.logical_spans, vec![(2, 3), (3, 6), (6, 7)]);
 
         // Visual cell order: [0,1,2 | 5,4,3 | 6,7,8].
         // Carets 2 -> 2 and 7 -> 7 (LTR base, identity on the trailing run).
@@ -633,5 +726,50 @@ mod tests {
         assert!(!run.is_visual_rtl(Direction::Ltr));
         assert!(run.is_visual_rtl(Direction::Rtl));
         assert!(BidiRun::new(0, 2, 2).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod utf8_bidi_tests {
+    use super::*;
+    use unicode_segmentation::UnicodeSegmentation;
+
+    #[test]
+    fn rtl_run_reverses_graphemes_not_bytes() {
+        let text = "مرحبا"; // 5 Arabic letters, 10 UTF-8 bytes
+        assert_eq!(text.len(), 10);
+        let runs = [BidiRun::new(0, 0, text.len())];
+        let map = BidiMap::with_text(&runs, Direction::Rtl, text);
+        // Every visual cell must be a UTF-8 char boundary, never an inner byte.
+        for cell in 0..text.len() {
+            if map.visual_cells.contains(&cell) {
+                assert!(
+                    text.is_char_boundary(cell),
+                    "byte {cell} is not a char boundary"
+                );
+            }
+        }
+        let first = map.visual_cells.first().copied().expect("non-empty");
+        let last = map.visual_cells.last().copied().expect("non-empty");
+        assert!(first > 0, "first visual cell must be a later grapheme");
+        assert!(
+            last < text.len(),
+            "last visual cell must be an earlier grapheme"
+        );
+        assert_eq!(map.visual_cells.len(), text.graphemes(true).count());
+    }
+
+    #[test]
+    fn mixed_japanese_emoji_and_arabic_stay_valid_utf8() {
+        let text = "日本🙂مرحبا";
+        let runs = [BidiRun::new(0, 0, text.len())];
+        let map = BidiMap::with_text(&runs, Direction::Rtl, text);
+        assert_eq!(map.visual_cells.len(), text.graphemes(true).count());
+        for &cell in &map.visual_cells {
+            assert!(
+                text.is_char_boundary(cell),
+                "multi-byte scalar split at {cell}"
+            );
+        }
     }
 }

@@ -174,34 +174,48 @@ pub fn apply_shift_range(
 
 /// A host-facing selection set with an anchor for Shift ranges.
 ///
-/// The free functions above are the pure core; this type is the small stateful
-/// shell used by event-driven hosts. Single-select hosts can ignore it and
-/// keep using [`crate::selection::SelectionModel`] unchanged.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SelectionSet {
-    selected: BTreeSet<String>,
-    anchor: Option<String>,
+/// Generic over any key type (`String` for DSL rows, `PathBuf` for a filer),
+/// so hosts no longer hand-write the same click logic per key type. Selection
+/// order is preserved: a BTreeSet silently re-sorted "Layer_10" before "Layer_2".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectionSet<K = String> {
+    pub selected: Vec<K>,
+    pub anchor: Option<K>,
 }
 
-impl SelectionSet {
+impl<K> Default for SelectionSet<K> {
+    fn default() -> Self {
+        Self { selected: Vec::new(), anchor: None }
+    }
+}
+
+impl<K: Clone + PartialEq> SelectionSet<K> {
     pub fn new() -> Self {
         Self::default()
     }
 
-    pub fn is_selected(&self, key: &str) -> bool {
-        is_selected(&self.selected, key)
+    pub fn is_selected(&self, key: &K) -> bool {
+        self.selected.iter().any(|item| item == key)
     }
 
-    pub fn contains(&self, key: &str) -> bool {
+    pub fn contains(&self, key: &K) -> bool {
         self.is_selected(key)
     }
 
-    pub fn selected(&self) -> impl Iterator<Item = &str> {
-        self.selected.iter().map(String::as_str)
+    pub fn selected(&self) -> impl Iterator<Item = &K> {
+        self.selected.iter()
     }
 
-    pub fn anchor(&self) -> Option<&str> {
-        self.anchor.as_deref()
+    /// Selected keys in stable row order, for batch rename/group operations.
+    pub fn selected_in_rows<'a>(&self, ordered_keys: &'a [K]) -> Vec<&'a K> {
+        ordered_keys
+            .iter()
+            .filter(|key| self.is_selected(key))
+            .collect()
+    }
+
+    pub fn anchor(&self) -> Option<&K> {
+        self.anchor.as_ref()
     }
 
     pub fn len(&self) -> usize {
@@ -212,47 +226,53 @@ impl SelectionSet {
         self.selected.is_empty()
     }
 
-    pub fn set_anchor(&mut self, key: impl Into<String>) {
-        self.anchor = Some(key.into());
+    pub fn set_anchor(&mut self, key: K) {
+        self.anchor = Some(key);
     }
 
-    /// Plain click: one row, new anchor.
-    pub fn replace(&mut self, key: impl Into<String>) -> bool {
-        let key = key.into();
-        let changed = self.selected.len() != 1 || !self.selected.contains(&key);
-        self.selected = BTreeSet::from([key.clone()]);
+    pub fn replace(&mut self, key: K) -> bool {
+        let changed = self.selected.len() != 1 || !self.is_selected(&key);
+        self.selected = vec![key.clone()];
         self.anchor = Some(key);
         changed
     }
 
-    /// Cmd/Ctrl click: flip one row and move the anchor.
-    pub fn toggle(&mut self, key: impl Into<String>) -> bool {
-        let key = key.into();
-        self.selected = toggle(&self.selected, &key);
+    pub fn toggle(&mut self, key: K) -> bool {
+        if let Some(index) = self.selected.iter().position(|item| item == &key) {
+            self.selected.remove(index);
+        } else {
+            self.selected.push(key.clone());
+        }
         self.anchor = Some(key);
         true
     }
 
-    /// Shift click: select `anchor..=current` in the caller's full row order.
-    pub fn apply_shift_range(
-        &mut self,
-        ordered_keys: &[&str],
-        anchor: &str,
-        current: &str,
-    ) -> bool {
-        let next = apply_shift_range(&self.selected, ordered_keys, anchor, current);
+    /// Shift click: inclusive span between `anchor` and `current` in row order.
+    /// The anchor is intentionally left untouched so repeated Shift clicks
+    /// extend/shrink the same range, as in Finder / Explorer.
+    pub fn apply_shift_range(&mut self, ordered_keys: &[K], anchor: &K, current: &K) -> bool {
+        let Some(anchor_index) = ordered_keys.iter().position(|key| key == anchor) else {
+            let changed = self.selected.len() != 1 || !self.is_selected(current);
+            self.selected = vec![current.clone()];
+            return changed;
+        };
+        let Some(current_index) = ordered_keys.iter().position(|key| key == current) else {
+            return false;
+        };
+        let (start, end) = if anchor_index <= current_index {
+            (anchor_index, current_index)
+        } else {
+            (current_index, anchor_index)
+        };
+        let next: Vec<K> = ordered_keys[start..=end].to_vec();
         let changed = next != self.selected;
         self.selected = next;
-        self.anchor = Some(current.to_owned());
         changed
     }
 
-    /// Shift click using this set's stored anchor (falls back to `current`).
-    pub fn extend_to(&mut self, ordered_keys: &[&str], current: &str) -> bool {
-        let anchor = self.anchor.clone().unwrap_or_else(|| current.to_owned());
-        let changed = self.apply_shift_range(ordered_keys, &anchor, current);
-        self.anchor = Some(anchor);
-        changed
+    pub fn extend_to(&mut self, ordered_keys: &[K], current: &K) -> bool {
+        let anchor = self.anchor.clone().unwrap_or_else(|| current.clone());
+        self.apply_shift_range(ordered_keys, &anchor, current)
     }
 
     pub fn clear(&mut self) {
@@ -275,11 +295,12 @@ mod tests {
             BTreeSet::from(["l2".to_owned(), "l3".to_owned(), "l4".to_owned()])
         );
         let mut set = SelectionSet::new();
-        set.replace("l2");
-        assert!(set.apply_shift_range(ROWS, "l2", "l4"));
-        assert_eq!(set.selected().collect::<Vec<_>>(), ["l2", "l3", "l4"]);
-        assert!(set.is_selected("l3"));
-        assert!(!set.is_selected("l5"));
+        set.replace("l2".to_owned());
+        let rows: Vec<String> = ROWS.iter().map(|s| (*s).to_owned()).collect();
+        assert!(set.apply_shift_range(&rows, &"l2".to_owned(), &"l4".to_owned()));
+        assert_eq!(set.selected().cloned().collect::<Vec<_>>(), ["l2", "l3", "l4"]);
+        assert!(set.is_selected(&"l3".to_owned()));
+        assert!(!set.is_selected(&"l5".to_owned()));
     }
 
     #[test]
@@ -292,11 +313,11 @@ mod tests {
         assert_eq!(selected, BTreeSet::from(["l3".to_owned()]));
 
         let mut set = SelectionSet::new();
-        set.replace("l1");
-        set.toggle("l3");
-        set.toggle("l1");
-        assert_eq!(set.selected().collect::<Vec<_>>(), ["l3"]);
-        assert_eq!(set.anchor(), Some("l1"));
+        set.replace("l1".to_owned());
+        set.toggle("l3".to_owned());
+        set.toggle("l1".to_owned());
+        assert_eq!(set.selected().cloned().collect::<Vec<_>>(), ["l3"]);
+        assert_eq!(set.anchor(), Some(&"l1".to_owned()));
     }
 
     #[test]
@@ -321,10 +342,37 @@ mod tests {
     #[test]
     fn lost_anchor_falls_back_to_current_and_unknown_key_is_noop() {
         let mut set = SelectionSet::new();
-        set.replace("l2");
-        assert!(set.apply_shift_range(&["l1", "l3"], "l2", "l3"));
-        assert_eq!(set.selected().collect::<Vec<_>>(), ["l3"]);
-        assert!(!set.apply_shift_range(ROWS, "l1", "gone"));
-        assert_eq!(set.selected().collect::<Vec<_>>(), ["l3"]);
+        set.replace("l2".to_owned());
+        let rows: Vec<String> = ["l1", "l3"].iter().map(|s| (*s).to_owned()).collect();
+        assert!(set.apply_shift_range(&rows, &"l2".to_owned(), &"l3".to_owned()));
+        assert_eq!(set.selected().cloned().collect::<Vec<_>>(), ["l3"]);
+        let rows: Vec<String> = ROWS.iter().map(|s| (*s).to_owned()).collect();
+        assert!(!set.apply_shift_range(&rows, &"l1".to_owned(), &"gone".to_owned()));
+        assert_eq!(set.selected().cloned().collect::<Vec<_>>(), ["l3"]);
+    }
+}
+
+#[cfg(test)]
+mod ordered_selection_tests {
+    use super::*;
+
+    #[test]
+    fn selection_keeps_user_order_not_lexicographic_order() {
+        let mut set = SelectionSet::new();
+        set.toggle("Layer_10".to_owned());
+        set.toggle("Layer_2".to_owned());
+        assert_eq!(set.selected().cloned().collect::<Vec<_>>(), ["Layer_10", "Layer_2"]);
+    }
+
+    #[test]
+    fn batch_operations_can_request_row_order() {
+        let mut set = SelectionSet::new();
+        set.toggle("Layer_10".to_owned());
+        set.toggle("Layer_2".to_owned());
+        assert_eq!(
+            set.selected_in_rows(&["Layer_2".to_owned(), "Layer_10".to_owned()])
+                .into_iter().cloned().collect::<Vec<_>>(),
+            ["Layer_2", "Layer_10"]
+        );
     }
 }
