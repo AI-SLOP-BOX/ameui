@@ -287,3 +287,47 @@ app FrostedDsl {
     assert!(blur >= 1, "frosted must mount a backdrop blur");
     assert!(border >= 1, "frosted must mount a bordered surface");
 }
+
+#[test]
+fn transition_modifier_lowers_spring_and_ease_out_into_frame_animation() {
+    let src = r#"
+app TransitionSlice {
+  window { title: "Transition" size: 640, 480 min_size: 400, 300 }
+  bind shown: Bool = true;
+  action toggle;
+  view {
+    VStack(spacing: 8) {
+      Button("Panel", action: toggle).transition(spring(stiffness: 280, damping: 24))
+      If(shown) {
+        Text("Body").transition(ease_out(180ms))
+      }
+    }
+  }
+}
+"#;
+    let runtime = parse("transition_slice.ame".into(), src).expect("transition parses");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn collect(node: &crate::view::ViewNode, out: &mut Vec<crate::view::AnimationSpec>) {
+        if let crate::view::ViewKind::Frame { animation, .. } = &node.kind
+            && let Some(spec) = animation
+        {
+            out.push(spec.clone());
+        }
+        for child in &node.children {
+            collect(child, out);
+        }
+    }
+    let mut specs = Vec::new();
+    collect(&tree.root, &mut specs);
+    assert_eq!(specs.len(), 2, "both transitions must survive lowering");
+    assert!(specs.iter().any(|spec| matches!(
+        spec.easing,
+        crate::view::Easing::SpringPhysics {
+            stiffness: 280,
+            damping: 24,
+            ..
+        }
+    )));
+    assert!(specs.iter().any(|spec| spec.duration_ms == 180
+        && spec.easing == crate::view::Easing::EaseOut));
+}

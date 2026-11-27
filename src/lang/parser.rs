@@ -210,6 +210,8 @@ mod modifier_tail;
 mod modifier_tail2;
 #[path = "parser/modifiers.rs"]
 mod modifiers;
+#[path = "parser/modifiers_transition.rs"]
+mod modifiers_transition;
 #[path = "parser/reader.rs"]
 mod reader;
 #[path = "parser/validation.rs"]

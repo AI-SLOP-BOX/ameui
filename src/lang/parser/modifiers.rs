@@ -1,4 +1,3 @@
-//! Widget modifier parsing for the Ame language.
 
 pub(super) fn supports_text_decoration(widget: &Widget) -> bool {
     matches!(
@@ -162,6 +161,10 @@ impl Parser {
                         };
                     }
                 }
+                continue;
+            }
+            if modifier == "transition" {
+                widget = super::modifiers_transition::parse_transition(self, widget)?;
                 continue;
             }
             if modifier == "animate" {
@@ -414,11 +417,8 @@ impl Parser {
                 continue;
             }
             if modifier == "backdrop_blur" {
-                // Frosted panel surface for the wrapped subtree. The radius
-                // bounds 1..=128 logical pixels; `.backdrop_blur()` defaults
-                // to 12 (a typical macOS-style frosted panel). Accepts a
-                // bare pixel value (`.backdrop_blur(8)`), an option bag
-                // (`.backdrop_blur(radius: 24)`), or nothing.
+                // Frosted surface: radius 1..=128, default 12; accepts a bare
+                // value, an option bag, or nothing.
                 self.expect_symbol('(')?;
                 let radius = if self.at_symbol(')') {
                     self.advance();
