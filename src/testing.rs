@@ -388,6 +388,8 @@ pub struct HeadlessMeasurementReport {
     pub paint_clips: Vec<PaintClip>,
     /// Glyph ink measured against each supported text node's raster bounds.
     pub text_rasters: Vec<TextRasterMeasurement>,
+    /// REQ-561: visual-balance warnings derived from the measured boxes.
+    pub layout_quality: crate::layout_quality::LayoutQualityReport,
 }
 
 /// A single measured node in a headless report.

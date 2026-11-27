@@ -222,6 +222,7 @@ impl<A: App> UiTestHarness<A> {
                 parent_center_delta_px,
             });
         }
+        let layout_quality = crate::layout_quality::analyze(&nodes);
         Ok(HeadlessMeasurementReport {
             viewport: [self.viewport.width, self.viewport.height],
             scale_factor: self.scale_factor,
@@ -229,6 +230,7 @@ impl<A: App> UiTestHarness<A> {
             overflows,
             paint_clips,
             text_rasters,
+            layout_quality,
         })
     }
 }

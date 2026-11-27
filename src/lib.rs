@@ -253,6 +253,9 @@ pub mod layout;
 // the physical edge for the theme-aware scrollbar. No View/paint wiring here.
 pub mod layout_direction_bridge;
 pub mod lazy_list;
+// REQ-561: pure visual-balance diagnostics (edge hugging, empty space,
+// off-centre controls) consumed by headless measurement and `amec measure`.
+pub mod layout_quality;
 // REQ-543 pure generic level meter: multi-channel state (level/peak/hold/
 // overload), scale ticks, orientation and a layout-invariant `geometry()` so a
 // value update is paint-only. No Vello paint, `View` variant or `.ame` DSL.
