@@ -85,11 +85,24 @@ impl WidgetRenderer {
                     _ => (theme.body_font_size, theme.text),
                 };
                 let selectable = matches!(node.kind, ViewKind::SelectableText(_));
-                let table_cell = self.table_cell_paths.contains(&node.identity)
+                let is_table_cell_text = self.table_cell_paths.contains(&node.identity);
+                let table_cell = is_table_cell_text
                     && self
                         .active_scroll_paths
                         .iter()
                         .any(|path| self.table_virtual_list_paths.contains(path));
+                // REQ-561: centre a short cell label inside its fixed-height
+                // row. Presentation-only: layout and hit bounds are unchanged.
+                let cell_y_offset = if is_table_cell_text {
+                    let row_height = self
+                        .table_cell_row_heights
+                        .get(&node.identity)
+                        .copied()
+                        .unwrap_or(bounds.size.height);
+                    table_cell_y_offset(row_height, bounds.size.height)
+                } else {
+                    0.0
+                };
                 if selectable && !self.preserve_interaction_metadata {
                     let editor = states
                         .state_for(&node.identity, TextEditorState::default())
@@ -247,7 +260,8 @@ impl WidgetRenderer {
                     // REQ-478: a Table cell is a fixed-height row carved out of
                     // the panel width. Ellipsize the label into that clamped
                     // width instead of wrapping into (and clipping against)
-                    // the row's height.
+                    // the row's height. REQ-561: centre the short text box in
+                    // the row without changing layout or hit bounds.
                     let fitted = self.fit_text_with_overflow(
                         text,
                         (bounds.size.width - 2.0).max(1.0),
@@ -258,7 +272,7 @@ impl WidgetRenderer {
                         scene,
                         &fitted,
                         x + 1.0,
-                        y,
+                        y + cell_y_offset,
                         bounds.size.width,
                         bounds.size.height,
                         font_size,
@@ -271,7 +285,7 @@ impl WidgetRenderer {
                         scene,
                         text,
                         x + 1.0,
-                        y,
+                        y + cell_y_offset,
                         bounds.size.width,
                         bounds.size.height,
                         font_size,
@@ -329,5 +343,31 @@ impl WidgetRenderer {
             }
             _ => Ok(false),
         }
+    }
+}
+
+/// Vertical presentation offset that centres a short text box inside a
+/// fixed-height table row. Layout and hit bounds are never changed.
+pub(crate) fn table_cell_y_offset(row_height: f32, text_height: f32) -> f32 {
+    if !row_height.is_finite() || !text_height.is_finite() {
+        return 0.0;
+    }
+    ((row_height - text_height) * 0.5).max(0.0)
+}
+
+#[cfg(test)]
+mod table_cell_center_tests {
+    use super::table_cell_y_offset;
+
+    #[test]
+    fn short_label_is_centred_in_a_fixed_row() {
+        assert_eq!(table_cell_y_offset(34.0, 21.0), 6.5);
+        assert_eq!(table_cell_y_offset(40.0, 20.0), 10.0);
+    }
+
+    #[test]
+    fn tall_or_invalid_input_is_a_noop() {
+        assert_eq!(table_cell_y_offset(20.0, 34.0), 0.0);
+        assert_eq!(table_cell_y_offset(f32::NAN, 21.0), 0.0);
     }
 }

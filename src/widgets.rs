@@ -7,7 +7,6 @@ use std::{
         mpsc::{self, Receiver, Sender},
     },
 };
-/// Quiet default: plain Cards avoid a hover/selection-color flood.
 pub const DEFAULT_CARD_HOVER_STRENGTH: f32 = 0.0;
 // wasm32 browser host disables the threaded asset-decode pool, so `Mutex` is
 // only referenced by native builds (REQ-385).
@@ -198,9 +197,7 @@ pub(crate) mod magnetic;
 pub(crate) mod table_reorder;
 #[path = "widgets/thumbnail_cancel.rs"]
 pub(crate) mod thumbnail_cancel;
-/// Find the innermost named cursor under `(x, y)` and return its name.
-/// Union-find style: innermost match wins (pushed later → skipped first by
-/// reverse iteration).
+/// Innermost named cursor under `(x, y)`; later matches win in reverse order.
 pub(crate) fn named_cursor_at(cursor_bounds: &[CursorBounds], x: f32, y: f32) -> Option<String> {
     cursor_bounds
         .iter()
@@ -480,6 +477,9 @@ pub struct WidgetRenderer {
     table_cell_bounds: Vec<TableCellBounds>,
     table_virtual_list_paths: HashSet<crate::view::NodePath>,
     table_cell_paths: HashSet<crate::view::NodePath>,
+    /// Row height for each table-cell text identity, used to centre painted
+    /// ink inside a fixed-height row without touching layout boxes.
+    table_cell_row_heights: HashMap<crate::view::NodePath, f32>,
     table_column_resize_bounds: Vec<TableColumnResizeBounds>,
     split_pane_bounds: Vec<SplitPaneBounds>,
     active_split_pane: Option<crate::view::NodePath>,

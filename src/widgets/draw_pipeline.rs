@@ -116,10 +116,8 @@ impl WidgetRenderer {
         )
     }
 
-    /// Layout and paint widgets while invoking the canvas dispatch at each
-    /// visible Canvas slot, in tree order and under Ame's effective clip.
-    /// Slots whose dispatch reports a clean scene replay the cached scene
-    /// instead of calling back into the host.
+    /// Layout and paint with canvas dispatch per visible slot; clean scenes
+    /// replay the cached scene instead of calling back into the host.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_with_assets_and_canvas(
         &mut self,
@@ -286,11 +284,13 @@ impl WidgetRenderer {
         let profile_start = Instant::now();
         self.table_virtual_list_paths.clear();
         self.table_cell_paths.clear();
+        self.table_cell_row_heights.clear();
         render::collect_table_focus_paths(
             &tree.root,
             false,
             &mut self.table_virtual_list_paths,
             &mut self.table_cell_paths,
+            &mut self.table_cell_row_heights,
         );
         self.cacheable_scene_paths =
             collect_cacheable_scene_paths(&tree.root, &self.virtual_ranges);
@@ -768,10 +768,8 @@ impl WidgetRenderer {
         )
     }
 
-    /// Opt into backdrop-blur capture mode: panels paint nothing (their
-    /// subtrees are skipped) so the scratch scene holds everything behind
-    /// them. The caller then renders that scene offscreen and re-registers
-    /// the blurred panel regions with `set_backdrop_blur_images`.
+    /// Backdrop-blur capture: panels and subtrees are skipped so the scratch
+    /// scene holds only what sits behind them.
     pub(crate) fn set_backdrop_skip_pass(&mut self, skip: bool) {
         self.backdrop_skip_pass = skip;
     }

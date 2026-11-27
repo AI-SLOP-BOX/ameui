@@ -112,6 +112,7 @@ impl Default for WidgetRenderer {
             table_cell_bounds: Vec::new(),
             table_virtual_list_paths: HashSet::new(),
             table_cell_paths: HashSet::new(),
+            table_cell_row_heights: HashMap::new(),
             table_column_resize_bounds: Vec::new(),
             split_pane_bounds: Vec::new(),
             active_split_pane: None,
