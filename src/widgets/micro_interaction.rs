@@ -93,50 +93,24 @@ pub(crate) fn pointer_glow_alpha(distance: f32, radius: f32, max_alpha: f32) -> 
 mod tests {
     use super::*;
 
-    /// PIN (REQ-430): the two press endpoints are exact — idle is unscaled and
-    /// fully pressed is the configured `min_scale` (the `.press_scale(0.97)`
-    /// example from the request).
+    /// PIN (REQ-430): endpoints, clamping, midpoint and finite safety in one
+    /// table so the pure press-scale contract stays readable.
     #[test]
-    fn press_scale_endpoints() {
+    fn press_scale_contract() {
         assert_eq!(press_scale(0.0, 0.97), 1.0);
         assert_eq!(press_scale(1.0, 0.97), 0.97);
         assert_eq!(press_scale(0.0, 0.5), 1.0);
         assert_eq!(press_scale(1.0, 0.5), 0.5);
-    }
-
-    /// PIN (REQ-430): press progress saturates outside `0.0..=1.0` and the
-    /// midpoint interpolates linearly between the endpoints.
-    #[test]
-    fn press_scale_clamps_progress() {
         assert_eq!(press_scale(-2.0, 0.97), 1.0);
         assert_eq!(press_scale(5.0, 0.97), 0.97);
         let mid = press_scale(0.5, 0.8);
-        assert!(
-            (mid - 0.9).abs() < 1e-6,
-            "midpoint of 1.0 -> 0.8 should be 0.9, got {mid}"
-        );
-    }
-
-    /// PIN (REQ-430): for the usual `min_scale < 1.0`, pressing monotonically
-    /// shrinks the control — no frame of the press can grow back.
-    #[test]
-    fn press_scale_is_monotonic() {
+        assert!((mid - 0.9).abs() < 1e-6, "midpoint must be 0.9, got {mid}");
         let mut previous = 1.0_f32;
         for step in 1..=20 {
-            let progress = step as f32 / 20.0;
-            let scale = press_scale(progress, 0.9);
-            assert!(
-                scale <= previous,
-                "scale must be non-increasing at p={progress}: {scale} > {previous}"
-            );
+            let scale = press_scale(step as f32 / 20.0, 0.9);
+            assert!(scale <= previous, "press must not grow back: {scale} > {previous}");
             previous = scale;
         }
-    }
-
-    /// PIN (REQ-430): non-finite press progress or scale fails closed to the
-    /// unpressed rest value `1.0`.
-    #[test]
-    fn press_scale_finite_safety() {
         for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             assert_eq!(press_scale(bad, 0.97), 1.0);
             assert_eq!(press_scale(0.5, bad), 1.0);
