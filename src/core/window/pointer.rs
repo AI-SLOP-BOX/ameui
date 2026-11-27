@@ -19,7 +19,7 @@ impl<A: App> AmeApplication<A> {
                 tilt: None,
                 coalesced_samples: Vec::new(),
                 click_count: 1,
-                space_pressed: self.space_pan_active,
+                space_pressed: self.pointer_gestures.space_pan_active,
                 delta_x: 0.0,
                 delta_y: 0.0,
                 locked: false,
@@ -77,7 +77,7 @@ impl<A: App> AmeApplication<A> {
                 tilt.filter(|value| value.iter().all(|axis| axis.is_finite())),
                 coalesced_samples.clone(),
             ),
-            _ => self.active_touch.map_or(
+            _ => self.pointer_gestures.active_touch.map_or(
                 (
                     crate::app::CanvasPointerKind::Mouse,
                     None,
@@ -194,7 +194,7 @@ impl<A: App> AmeApplication<A> {
                     })
                     .collect(),
                 click_count,
-                space_pressed: self.space_pan_active,
+                space_pressed: self.pointer_gestures.space_pan_active,
                 delta_x: 0.0,
                 delta_y: 0.0,
                 locked: false,
@@ -291,7 +291,7 @@ impl<A: App> AmeApplication<A> {
         let AmeEvent::Scroll { delta_x, delta_y } = event else {
             return false;
         };
-        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.last_touch_position)
+        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.pointer_gestures.last_touch_position)
         else {
             return false;
         };
@@ -329,7 +329,7 @@ impl<A: App> AmeApplication<A> {
         let AmeEvent::Scroll { delta_x, delta_y } = event else {
             return false;
         };
-        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.last_touch_position)
+        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.pointer_gestures.last_touch_position)
         else {
             return false;
         };
@@ -381,7 +381,7 @@ impl<A: App> AmeApplication<A> {
             },
             _ => return false,
         };
-        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.last_touch_position)
+        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.pointer_gestures.last_touch_position)
         else {
             return false;
         };
@@ -484,11 +484,11 @@ impl<A: App> AmeApplication<A> {
 
     pub(crate) fn track_text_click(&mut self, x: f64, y: f64) -> u8 {
         let Some(field_id) = self.widgets.focused_text_field_id() else {
-            self.last_text_click = None;
+            self.text_selection.last_text_click = None;
             return 1;
         };
         let now = Instant::now();
-        let count = self.last_text_click.map_or(1, |previous| {
+        let count = self.text_selection.last_text_click.map_or(1, |previous| {
             let within_time =
                 now.saturating_duration_since(previous.at) <= Duration::from_millis(500);
             let dx = x - previous.x;
@@ -504,7 +504,7 @@ impl<A: App> AmeApplication<A> {
                 1
             }
         });
-        self.last_text_click = Some(TextClickState {
+        self.text_selection.last_text_click = Some(TextClickState {
             at: now,
             x,
             y,
@@ -522,7 +522,7 @@ impl<A: App> AmeApplication<A> {
         y: f64,
     ) -> u8 {
         let now = crate::wasm_time::Instant::now();
-        let count = self.last_slider_click.map_or(1, |previous| {
+        let count = self.text_selection.last_slider_click.map_or(1, |previous| {
             let (id, at, px, py, count) = previous;
             let within_time =
                 now.saturating_duration_since(at) <= std::time::Duration::from_millis(500);
@@ -534,7 +534,7 @@ impl<A: App> AmeApplication<A> {
                 1
             }
         });
-        self.last_slider_click = Some((slider_id, now, x, y, count));
+        self.text_selection.last_slider_click = Some((slider_id, now, x, y, count));
         count
     }
 
@@ -580,7 +580,7 @@ impl<A: App> AmeApplication<A> {
     }
 
     pub(crate) fn confine_pointer_for_drag(&mut self) {
-        if self.native_pointer_confined {
+        if self.pointer_gestures.native_pointer_confined {
             return;
         }
         if let Some(window) = &self.window
@@ -588,7 +588,7 @@ impl<A: App> AmeApplication<A> {
                 .set_cursor_grab(winit::window::CursorGrabMode::Confined)
                 .is_ok()
         {
-            self.native_pointer_confined = true;
+            self.pointer_gestures.native_pointer_confined = true;
         }
     }
 
@@ -599,7 +599,7 @@ impl<A: App> AmeApplication<A> {
     /// fall back to the pre-existing `Confined` grab so the drag still works,
     /// just without guaranteed raw deltas.
     pub(crate) fn lock_pointer_for_drag(&mut self, canvas_id: &str, button_held: bool) {
-        if self.native_pointer_confined
+        if self.pointer_gestures.native_pointer_confined
             || !crate::app::should_lock(
                 self.app.canvas_pointer_lock_requested(canvas_id),
                 button_held,
@@ -617,7 +617,7 @@ impl<A: App> AmeApplication<A> {
                 .set_cursor_grab(winit::window::CursorGrabMode::Confined)
                 .is_ok()
         {
-            self.native_pointer_confined = true;
+            self.pointer_gestures.native_pointer_confined = true;
         }
     }
 
@@ -625,7 +625,7 @@ impl<A: App> AmeApplication<A> {
     /// locked grab. Without opt-in this is a no-op, so normal pointer motion
     /// never produces extra events.
     pub(crate) fn handle_device_mouse_motion(&mut self, delta: (f64, f64)) {
-        if !self.native_pointer_confined || !crate::app::is_finite_delta(delta) {
+        if !self.pointer_gestures.native_pointer_confined || !crate::app::is_finite_delta(delta) {
             return;
         }
         let Some(capture) = self.canvas_pointer_capture.clone() else {
@@ -662,7 +662,7 @@ impl<A: App> AmeApplication<A> {
                 tilt: None,
                 coalesced_samples: Vec::new(),
                 click_count: 1,
-                space_pressed: self.space_pan_active,
+                space_pressed: self.pointer_gestures.space_pan_active,
                 delta_x,
                 delta_y,
                 locked: true,
@@ -678,39 +678,38 @@ impl<A: App> AmeApplication<A> {
     }
 
     pub(crate) fn maybe_confine_text_selection(&mut self, x: f64, y: f64) {
-        let Some((start_x, start_y)) = self.text_drag_origin else {
+        let Some((start_x, start_y)) = self.text_selection.text_drag_origin else {
             return;
         };
-        if !self.selecting_text || !self.widgets.focused_text_editable() {
-            self.text_drag_origin = None;
+        if !self.text_selection.selecting_text || !self.widgets.focused_text_editable() {
+            self.text_selection.text_drag_origin = None;
             return;
         }
         let dx = x - start_x;
         let dy = y - start_y;
         if dx * dx + dy * dy >= 9.0 {
-            self.text_drag_origin = None;
+            self.text_selection.text_drag_origin = None;
             self.confine_pointer_for_drag();
         }
     }
 
     pub(crate) fn release_pointer_after_drag(&mut self) {
-        if !self.native_pointer_confined {
+        if !self.pointer_gestures.native_pointer_confined {
             return;
         }
         if let Some(window) = &self.window {
             let _ = window.set_cursor_grab(winit::window::CursorGrabMode::None);
         }
-        self.native_pointer_confined = false;
+        self.pointer_gestures.native_pointer_confined = false;
     }
 
     pub(crate) fn handle_focus_lost(&mut self) {
         self.release_pointer_after_drag();
         self.cancel_canvas_pointer_capture();
-        self.selecting_text = false;
-        self.text_drag_origin = None;
-        self.last_text_click = None;
-        self.space_pan_active = false;
-        self.suppress_scroll_stop_click = false;
+        // One call cancels the whole gesture: no stale drag origin, slider
+        // click suppression or touch state survives into the next focus.
+        self.text_selection.cancel();
+        self.pointer_gestures.cancel();
         self.ime_enabled = false;
         self.ime_composing = false;
         self.last_ime_allowed = Some(false);
@@ -737,9 +736,9 @@ impl<A: App> AmeApplication<A> {
     pub(crate) fn handle_pointer_left(&mut self) {
         self.release_pointer_after_drag();
         self.cancel_canvas_pointer_capture();
-        self.selecting_text = false;
-        self.text_drag_origin = None;
-        self.suppress_scroll_stop_click = false;
+        self.text_selection.selecting_text = false;
+        self.text_selection.text_drag_origin = None;
+        self.pointer_gestures.suppress_scroll_stop_click = false;
         if let Some((id, value)) = self.widgets.end_slider_drag() {
             self.notify_slider_release(id, value);
         }

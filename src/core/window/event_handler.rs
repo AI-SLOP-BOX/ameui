@@ -156,7 +156,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         self.accessibility_active = false;
         self.widgets.set_accessibility_enabled(false);
         self.pointer_position = None;
-        self.active_touch = None;
+        self.pointer_gestures.active_touch = None;
         #[cfg(target_os = "android")]
         if self.touch_gestures.clear() {
             for gesture in AndroidTouchGestures::phase_events(crate::event::TouchPhase::Cancelled) {
@@ -409,10 +409,10 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 self.widgets.end_split_pane_drag();
                 self.widgets.end_table_column_drag();
                 self.widgets.cancel_pointer_drag();
-                self.selecting_text = false;
+                self.text_selection.selecting_text = false;
                 self.cancel_canvas_pointer_capture();
                 self.widgets.end_touch_scroll();
-                self.active_touch = None;
+                self.pointer_gestures.active_touch = None;
             }
             is_multi
         } else {
@@ -426,7 +426,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 let logical_y = touch.location.y / scale_factor;
                 match touch.phase {
                     winit::event::TouchPhase::Started | winit::event::TouchPhase::Moved => {
-                        self.last_touch_position = Some((logical_x, logical_y));
+                        self.pointer_gestures.last_touch_position = Some((logical_x, logical_y));
                     }
                     winit::event::TouchPhase::Ended | winit::event::TouchPhase::Cancelled => {
                         // Keep the last position: an ending touch often fires a
@@ -435,9 +435,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 }
                 let accepted = match touch.phase {
                     winit::event::TouchPhase::Started
-                        if self.active_touch.is_none() && !touch_is_multi =>
+                        if self.pointer_gestures.active_touch.is_none() && !touch_is_multi =>
                     {
-                        self.active_touch = Some(ActiveTouch {
+                        self.pointer_gestures.active_touch = Some(ActiveTouch {
                             pointer_id: touch.id,
                             pressure: touch.force.and_then(normalize_touch_pressure),
                             start_x: logical_x,
@@ -456,7 +456,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     }
                     winit::event::TouchPhase::Moved => {
                         if let Some(active) = self
-                            .active_touch
+                            .pointer_gestures.active_touch
                             .as_mut()
                             .filter(|active| active.pointer_id == touch.id)
                         {
@@ -487,7 +487,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     }
                     winit::event::TouchPhase::Ended | winit::event::TouchPhase::Cancelled => {
                         let active = self
-                            .active_touch
+                            .pointer_gestures.active_touch
                             .as_mut()
                             .filter(|active| active.pointer_id == touch.id);
                         if let Some(active) = active {
@@ -607,7 +607,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     self.widgets.move_external_file_drag(*x, *y);
                     if let Some((id, action, payload)) = self.widgets.update_pointer_drag(*x, *y) {
                         self.widgets.cancel_button_press();
-                        self.selecting_text = false;
+                        self.text_selection.selecting_text = false;
                         self.notify_named_action(id, action, payload);
                         if let Some(window) = &self.window {
                             window.request_redraw();
@@ -663,8 +663,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     if let Some((id, column, width)) = self.widgets.update_table_column_drag(*x) {
                         self.notify_table_column_width_change(id, column, width);
                     }
-                    if self.selecting_text {
-                        if self.block_text_selection {
+                    if self.text_selection.selecting_text {
+                        if self.text_selection.block_text_selection {
                             self.widgets.update_block_selection(*x, *y);
                         } else {
                             self.widgets.select_to_point(*x, *y);
@@ -740,10 +740,10 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     button: crate::event::PointerButton::Primary,
                     x,
                     y,
-                } if !self.suppress_scroll_stop_click => {
+                } if !self.pointer_gestures.suppress_scroll_stop_click => {
                     let stopped = self.widgets.stop_scroll_animation_at(*x, *y);
                     if stopped {
-                        self.suppress_scroll_stop_click = true;
+                        self.pointer_gestures.suppress_scroll_stop_click = true;
                         if let Some(window) = &self.window {
                             window.request_redraw();
                         }
@@ -753,18 +753,18 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 AmeEvent::PointerUp {
                     button: crate::event::PointerButton::Primary,
                     ..
-                } if self.suppress_scroll_stop_click => {
-                    self.suppress_scroll_stop_click = false;
+                } if self.pointer_gestures.suppress_scroll_stop_click => {
+                    self.pointer_gestures.suppress_scroll_stop_click = false;
                     true
                 }
                 AmeEvent::PointerDown {
                     button: crate::event::PointerButton::Primary,
                     ..
-                } if self.suppress_scroll_stop_click => {
+                } if self.pointer_gestures.suppress_scroll_stop_click => {
                     // A release can be lost when the pointer leaves the native
                     // window. Do not let that stale suppression swallow the
                     // release of a later, unrelated click.
-                    self.suppress_scroll_stop_click = false;
+                    self.pointer_gestures.suppress_scroll_stop_click = false;
                     false
                 }
                 _ => false,
@@ -792,7 +792,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         }
         if finish_touch_after_dispatch {
             self.widgets.end_touch_scroll();
-            self.active_touch = None;
+            self.pointer_gestures.active_touch = None;
             self.pointer_position = None;
         }
         self.sync_window_title();

@@ -182,7 +182,7 @@ impl<A: App> AmeApplication<A> {
                     if let Some((id, value)) = self.widgets.insert_text(" ") {
                         self.notify_text_change(id, value);
                     }
-                } else if !self.space_pan_active {
+                } else if !self.pointer_gestures.space_pan_active {
                     self.activate_focused_control_for_key(key, true, *repeat, self.ime_composing);
                 }
             }
@@ -512,7 +512,7 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             event @ (AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. }) => {
-                let position = self.pointer_position.or(self.last_touch_position);
+                let position = self.pointer_position.or(self.pointer_gestures.last_touch_position);
                 let consumed = position.is_some_and(|(x, y)| {
                     let Some(surface) = self.widgets.gesture_surface_at(x, y) else {
                         return false;

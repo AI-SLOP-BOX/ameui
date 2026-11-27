@@ -57,7 +57,7 @@ impl<A: App> AmeApplication<A> {
             && key == "Named(Space)"
         {
             if !pressed {
-                self.space_pan_active = false;
+                self.pointer_gestures.space_pan_active = false;
             } else {
                 let pointer_over_canvas = self.pointer_position.is_some_and(|(x, y)| {
                     self.window.as_ref().is_some_and(|window| {
@@ -65,7 +65,7 @@ impl<A: App> AmeApplication<A> {
                         self.widgets.canvas_at(x / scale, y / scale).is_some()
                     })
                 });
-                self.space_pan_active =
+                self.pointer_gestures.space_pan_active =
                     pointer_over_canvas && !self.ime_composing && !self.widgets.has_text_focus();
             }
         }
@@ -82,7 +82,7 @@ impl<A: App> AmeApplication<A> {
             if key == "Named(Space)" {
                 // The host consumed Space as a shortcut (for example play/pause
                 // in a DAW); the framework's space-pan must not also engage.
-                self.space_pan_active = false;
+                self.pointer_gestures.space_pan_active = false;
             }
             if let Some(window) = &self.window {
                 window.request_redraw();
@@ -153,7 +153,7 @@ impl<A: App> AmeApplication<A> {
                         self.handle_ame_event(event_loop, &AmeEvent::PointerMoved { x: *x, y: *y });
                         return;
                     }
-                    let touch_scroll = self.active_touch.as_mut().and_then(|active| {
+                    let touch_scroll = self.pointer_gestures.active_touch.as_mut().and_then(|active| {
                         if active.scrolling {
                             let claim = !active.scroll_claimed;
                             active.scroll_claimed = true;
@@ -170,7 +170,7 @@ impl<A: App> AmeApplication<A> {
                     });
                     if let Some((scroll_x, scroll_y, delta_x, delta_y, claim)) = touch_scroll {
                         if claim {
-                            self.selecting_text = false;
+                            self.text_selection.selecting_text = false;
                             self.widgets.cancel_button_press();
                             self.widgets.cancel_pointer_drag();
                             if let Some((id, value)) = self.widgets.end_slider_drag() {
@@ -192,7 +192,7 @@ impl<A: App> AmeApplication<A> {
                 }
                 crate::event::TouchPhase::Ended => {
                     if self.canvas_pointer_capture.is_some()
-                        || !self.active_touch.is_some_and(|active| {
+                        || !self.pointer_gestures.active_touch.is_some_and(|active| {
                             active.pointer_id == *pointer_id && active.scrolling
                         })
                     {

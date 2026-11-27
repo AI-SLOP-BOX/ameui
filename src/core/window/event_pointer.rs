@@ -55,7 +55,7 @@ impl<A: App> AmeApplication<A> {
                 x,
                 y,
             } => {
-                self.text_drag_origin = None;
+                self.text_selection.text_drag_origin = None;
                 self.widgets.end_rating_drag();
                 self.widgets.begin_rating_drag(*x, *y);
                 // Notification center clicks (INBOX pill toggle, per-row
@@ -76,21 +76,21 @@ impl<A: App> AmeApplication<A> {
                     self.widgets
                         .palette_pointer_down(&mut self.view_state, *x, *y);
                 if let Some(action_id) = notification_cancel {
-                    self.selecting_text = false;
+                    self.text_selection.selecting_text = false;
                     self.app
                         .on_event(&AmeEvent::NotificationCancel { action_id });
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }
                 } else if let Some(action_id) = notification_retry {
-                    self.selecting_text = false;
+                    self.text_selection.selecting_text = false;
                     self.app
                         .on_event(&AmeEvent::NotificationRetry { action_id });
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }
                 } else if notification_center_consumed {
-                    self.selecting_text = false;
+                    self.text_selection.selecting_text = false;
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }
@@ -105,7 +105,7 @@ impl<A: App> AmeApplication<A> {
                     self.widgets.cancel_pointer_drag();
                     self.widgets.cancel_button_press();
                 } else if self.widgets.select_menu_contains(*x, *y) {
-                    self.selecting_text = false;
+                    self.text_selection.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
                     self.widgets.cancel_button_press();
                 } else if self.widgets.begin_curve_drag(*x, *y)
@@ -132,14 +132,14 @@ impl<A: App> AmeApplication<A> {
                             true
                         })
                 {
-                    self.selecting_text = false;
+                    self.text_selection.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
                     self.widgets.cancel_button_press();
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }
                 } else if let Some((id, family)) = self.widgets.click_font_picker(*x, *y) {
-                    self.selecting_text = false;
+                    self.text_selection.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
                     self.widgets.cancel_button_press();
                     self.notify_font_change(id, family);
@@ -147,7 +147,7 @@ impl<A: App> AmeApplication<A> {
                         window.request_redraw();
                     }
                 } else if !matches!(palette_outcome, crate::widgets::PalettePointerOutcome::None) {
-                    self.selecting_text = false;
+                    self.text_selection.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
                     self.widgets.cancel_button_press();
                     if let crate::widgets::PalettePointerOutcome::Activated(id, command_id) =
@@ -199,7 +199,7 @@ impl<A: App> AmeApplication<A> {
                             self.notify_slider_change(id, value);
                             true
                         } else {
-                            self.last_slider_click = None;
+                            self.text_selection.last_slider_click = None;
                             false
                         };
                     let split_drag_started = if !slider_drag_started
@@ -297,17 +297,17 @@ impl<A: App> AmeApplication<A> {
                     }
                     if split_drag_started || table_column_drag_started {
                         self.widgets.set_focus_at(*x, *y);
-                        self.selecting_text = false;
+                        self.text_selection.selecting_text = false;
                     } else {
                         let focus_changed = self.widgets.set_focus_at(*x, *y);
-                        self.selecting_text = self.widgets.has_text_focus();
+                        self.text_selection.selecting_text = self.widgets.has_text_focus();
                         if self.widgets.focused_text_editable() {
-                            self.text_drag_origin = Some((*x, *y));
-                            self.block_text_selection = self.modifiers.alt
+                            self.text_selection.text_drag_origin = Some((*x, *y));
+                            self.text_selection.block_text_selection = self.modifiers.alt
                                 && self.widgets.focused_text_area()
                                 && self.widgets.begin_block_selection(*x, *y);
                             let click_count = self.track_text_click(*x, *y);
-                            let selected = if self.block_text_selection {
+                            let selected = if self.text_selection.block_text_selection {
                                 false
                             } else {
                                 match click_count {
@@ -320,8 +320,8 @@ impl<A: App> AmeApplication<A> {
                                 window.request_redraw();
                             }
                         } else {
-                            self.text_drag_origin = None;
-                            self.last_text_click = None;
+                            self.text_selection.text_drag_origin = None;
+                            self.text_selection.last_text_click = None;
                         }
                         if let Some(window) = self.window.clone() {
                             self.sync_ime_cursor_area(&window);
@@ -372,8 +372,8 @@ impl<A: App> AmeApplication<A> {
                 self.release_pointer_after_drag();
                 self.widgets.end_rating_drag();
                 let _ = self.widgets.end_block_selection(*x, *y);
-                self.text_drag_origin = None;
-                self.block_text_selection = false;
+                self.text_selection.text_drag_origin = None;
+                self.text_selection.block_text_selection = false;
                 let (context_menu_consumed, context_action) =
                     self.widgets.activate_context_menu_at(*x, *y);
                 if context_menu_consumed {
@@ -389,7 +389,7 @@ impl<A: App> AmeApplication<A> {
                         window.request_redraw();
                     }
                 } else {
-                    self.selecting_text = false;
+                    self.text_selection.selecting_text = false;
                     if let Some((id, Some(time))) =
                         self.widgets.end_timeline_drag(&mut self.view_state)
                     {
@@ -590,12 +590,12 @@ impl<A: App> AmeApplication<A> {
                     self.notify_split_pane_change(id, ratio);
                     cancelled = true;
                 }
-                if self.text_drag_origin.is_some()
-                    || (self.selecting_text && self.native_pointer_confined)
+                if self.text_selection.text_drag_origin.is_some()
+                    || (self.text_selection.selecting_text && self.pointer_gestures.native_pointer_confined)
                 {
-                    self.text_drag_origin = None;
-                    self.block_text_selection = false;
-                    self.selecting_text = false;
+                    self.text_selection.text_drag_origin = None;
+                    self.text_selection.block_text_selection = false;
+                    self.text_selection.selecting_text = false;
                     cancelled = true;
                 }
                 cancelled |= self.widgets.cancel_pointer_drag();
@@ -773,7 +773,7 @@ impl<A: App> AmeApplication<A> {
                     && !self.widgets.keyboard_drag_active()
                     && self.widgets.move_focus_with_scopes(modifiers.shift, &scopes)
                 {
-                    self.selecting_text = false;
+                    self.text_selection.selecting_text = false;
                     if let Some(window) = self.window.clone() {
                         self.sync_ime_cursor_area(&window);
                         window.request_redraw();

@@ -192,8 +192,6 @@ pub(crate) struct AmeApplication<A> {
     /// Last known touch position in logical pixels. Wheel and gesture events
     /// carry no position, so touch-first platforms (iOS, Android) deliver
     /// them at this location.
-    pub(crate) last_touch_position: Option<(f64, f64)>,
-    pub(crate) active_touch: Option<ActiveTouch>,
     #[cfg(target_os = "android")]
     pub(crate) touch_gestures: AndroidTouchGestures,
     pub(crate) ime_enabled: bool,
@@ -202,14 +200,10 @@ pub(crate) struct AmeApplication<A> {
     /// REQ-461: per-window state for two-stroke, scope-filtered key sequences.
     pub(crate) key_sequences: crate::key_sequence::KeySequenceMatcher<String>,
     pub(crate) shortcut_sequences: crate::shortcut_sequence::SequenceMatcher<crate::event::Shortcut, String>, // REQ-461: scope-free sibling fed by the same live key stream
-    pub(crate) selecting_text: bool,
-    pub(crate) text_drag_origin: Option<(f64, f64)>,
-    pub(crate) block_text_selection: bool,
-    pub(crate) last_text_click: Option<TextClickState>,
-    pub(crate) last_slider_click: Option<(crate::view::ViewId, crate::wasm_time::Instant, f64, f64, u8)>,
-    pub(crate) space_pan_active: bool,
-    pub(crate) suppress_scroll_stop_click: bool,
-    pub(crate) native_pointer_confined: bool,
+    /// Text-selection gesture machine (cancel as one unit on focus loss).
+    pub(crate) text_selection: interaction_state::TextSelectionMachine,
+    /// Space-pan / pointer-capture machine (cancel as one unit on focus loss).
+    pub(crate) pointer_gestures: interaction_state::PointerGestureMachine,
     pub(crate) canvas_pointer_capture: Option<CanvasPointerCapture>,
     pub(crate) canvas_move_coalescer: crate::app::CanvasMoveCoalescer,
     pub(crate) canvas_move_window_start: Option<crate::wasm_time::Instant>,
@@ -745,6 +739,8 @@ mod event_dispatch;
 mod event_handler;
 mod event_keys;
 mod event_pointer;
+#[path = "window/interaction_state.rs"]
+mod interaction_state;
 /// REQ-576: public pure chord encoding/matcher plus the OS-global monitor.
 /// Exposed so hosts and offscreen pins can exercise the platform-independent
 /// logic without a live display server.

@@ -87,7 +87,7 @@ fn locked_canvas_receives_raw_unclamped_deltas_and_host_event() {
     press_canvas(&mut app);
     // A headless harness has no native window, so no real grab is installed;
     // simulate the successful `CursorGrabMode::Locked` call.
-    app.native_pointer_confined = true;
+    app.pointer_gestures.native_pointer_confined = true;
 
     app.handle_device_mouse_motion((4096.0, -8192.0));
 
@@ -116,7 +116,7 @@ fn locked_canvas_receives_raw_unclamped_deltas_and_host_event() {
 fn non_finite_device_delta_is_dropped_without_touching_app_state() {
     let mut app = harness(true);
     press_canvas(&mut app);
-    app.native_pointer_confined = true;
+    app.pointer_gestures.native_pointer_confined = true;
     let before = app.app.host_events.len();
     app.handle_device_mouse_motion((f64::NAN, 4.0));
     assert_eq!(app.app.host_events.len(), before);
@@ -127,7 +127,7 @@ fn non_finite_device_delta_is_dropped_without_touching_app_state() {
 fn unlocked_canvas_ignores_device_deltas() {
     let mut app = harness(false);
     press_canvas(&mut app);
-    app.native_pointer_confined = true;
+    app.pointer_gestures.native_pointer_confined = true;
     app.handle_device_mouse_motion((8.0, 9.0));
     assert!(app.app.host_events.is_empty());
     assert_eq!(app.app.canvas_events.len(), 1, "only the Down event");

@@ -182,7 +182,7 @@ fn canvas_gestures_follow_the_last_touch_position_without_a_pointer() {
     let bounds = lay_out_single_canvas(&mut app, "scene");
     // Touch-first platforms never report a mouse pointer position; the
     // last touch location is the gesture anchor instead.
-    app.last_touch_position = Some((f64::from(bounds.x) + 9.0, f64::from(bounds.y) + 14.0));
+    app.pointer_gestures.last_touch_position = Some((f64::from(bounds.x) + 9.0, f64::from(bounds.y) + 14.0));
     assert!(app.dispatch_canvas_gesture(&AmeEvent::Pinch {
         delta: 0.25,
         phase: crate::event::TouchPhase::Moved,

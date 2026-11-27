@@ -178,3 +178,23 @@ fn real_key_events_wrong_second_stroke_cancels_shortcut_sequence() {
     assert!(!app.feed_key_sequences(&key_press("c", ctrl_modifiers())));
     assert!(app.app.actions.is_empty());
 }
+
+#[test]
+fn focus_loss_cancels_the_whole_interaction_state() {
+    let mut app = shortcut_seq_app();
+    app.text_selection.selecting_text = true;
+    app.text_selection.text_drag_origin = Some((10.0, 10.0));
+    app.text_selection.block_text_selection = true;
+    app.pointer_gestures.space_pan_active = true;
+    app.pointer_gestures.suppress_scroll_stop_click = true;
+    app.pointer_gestures.native_pointer_confined = true;
+
+    app.handle_focus_lost();
+
+    assert!(!app.text_selection.selecting_text);
+    assert!(app.text_selection.text_drag_origin.is_none());
+    assert!(!app.text_selection.block_text_selection);
+    assert!(!app.pointer_gestures.space_pan_active);
+    assert!(!app.pointer_gestures.suppress_scroll_stop_click);
+    assert!(!app.pointer_gestures.native_pointer_confined);
+}
