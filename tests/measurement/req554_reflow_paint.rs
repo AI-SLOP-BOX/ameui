@@ -54,6 +54,7 @@ impl App for ReflowRowApp {
                     TextRole::Body
                 },
                 line_height: None,
+                decoration: None,
             }
             // Relative positioning: paint and hit test move, wrapping and the
             // sibling layout slots do not.

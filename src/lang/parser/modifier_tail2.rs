@@ -1,6 +1,19 @@
 use super::*;
 use crate::lang::WidgetMisc;
 
+fn parse_hex_color(text: &str) -> Option<[u8; 4]> {
+    let digits = text.strip_prefix('#')?;
+    if digits.len() != 6 {
+        return None;
+    }
+    Some([
+        u8::from_str_radix(&digits[0..2], 16).ok()?,
+        u8::from_str_radix(&digits[2..4], 16).ok()?,
+        u8::from_str_radix(&digits[4..6], 16).ok()?,
+        255,
+    ])
+}
+
 impl Parser {
     /// Second half of the modifier dispatch table (800-line file budget).
     pub(super) fn parse_modifier_tail2(
@@ -92,6 +105,70 @@ impl Parser {
                 // transparently.
                 widget = Widget::LineHeight {
                     height,
+                    child: Box::new(widget),
+                };
+            }
+            "decorate" => {
+                let mut spec = crate::view::TextDecoration {
+                    gradient: None,
+                    stroke: None,
+                    shadow: None,
+                    radial: false,
+                };
+                let color = |parser: &mut Self| -> Result<[u8; 4], Diagnostic> {
+                    let raw = parser.take_string("hex colour")?;
+                    parse_hex_color(&raw).ok_or_else(|| {
+                        parser.error_here(format!(
+                            "invalid colour `{raw}`, expected #RRGGBB"
+                        ))
+                    })
+                };
+                loop {
+                    if self.at_symbol(')') {
+                        self.expect_symbol(')')?;
+                        break;
+                    }
+                    let field = self.take_ident("decoration field")?;
+                    self.expect_symbol(':')?;
+                    match field.as_str() {
+                        "gradient" => {
+                            let from = color(self)?;
+                            self.expect_symbol(',')?;
+                            let to = color(self)?;
+                            spec.gradient = Some((from, to));
+                        }
+                        "stroke" => {
+                            let value = color(self)?;
+                            self.expect_symbol(',')?;
+                            let width = self.take_f64("stroke width")? as f32;
+                            spec.stroke = Some((value, width));
+                        }
+                        "shadow" => {
+                            let value = color(self)?;
+                            self.expect_symbol(',')?;
+                            let dx = self.take_f64("shadow dx")? as f32;
+                            self.expect_symbol(',')?;
+                            let dy = self.take_f64("shadow dy")? as f32;
+                            spec.shadow = Some((value, [dx, dy]));
+                        }
+                        "radial" => spec.radial = self.take_bool("radial flag")?,
+                        other => {
+                            return Err(self.error_at(
+                                line,
+                                column,
+                                format!("unknown decoration field `{other}`"),
+                            ));
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.expect_symbol(',')?;
+                        continue;
+                    }
+                    self.expect_symbol(')')?;
+                    break;
+                }
+                widget = Widget::Decorate {
+                    spec,
                     child: Box::new(widget),
                 };
             }

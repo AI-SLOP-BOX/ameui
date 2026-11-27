@@ -19,12 +19,14 @@ impl App for BaselineProbe {
                     size: 60,
                     role: ame_ui::view::TextRole::Body,
                     line_height: None,
+                    decoration: None,
                 },
                 View::TextSized {
                     text: "fps".to_owned(),
                     size: 14,
                     role: ame_ui::view::TextRole::Caption,
                     line_height: None,
+                    decoration: None,
                 },
             ],
         }

@@ -238,12 +238,12 @@ impl View {
 
     /// Sets the logical-pixel font size of text.
     pub fn font_size(self, size: u32) -> Self {
-        let (text, role) = match self {
-            Self::Text(text) => (text, TextRole::Body),
-            Self::Title(text) => (text, TextRole::Title),
-            Self::Caption(text) => (text, TextRole::Caption),
-            Self::TextSized { text, role, .. } => (text, role),
-            Self::TextWeighted { text, role, .. } => (text, role),
+        let (text, role, decoration) = match self {
+            Self::Text(text) => (text, TextRole::Body, None),
+            Self::Title(text) => (text, TextRole::Title, None),
+            Self::Caption(text) => (text, TextRole::Caption, None),
+            Self::TextSized { text, role, decoration, .. } => (text, role, decoration),
+            Self::TextWeighted { text, role, decoration, .. } => (text, role, decoration),
             other => return other,
         };
         Self::TextSized {
@@ -251,6 +251,7 @@ impl View {
             size: size.clamp(1, 512),
             role,
             line_height: None,
+            decoration,
         }
     }
 
@@ -266,6 +267,7 @@ impl View {
                 role: TextRole::Body,
                 weight: TextWeight::Regular,
                 line_height: Some(height),
+                decoration: None,
             },
             Self::Title(text) => Self::TextWeighted {
                 text,
@@ -273,6 +275,7 @@ impl View {
                 role: TextRole::Title,
                 weight: TextWeight::Regular,
                 line_height: Some(height),
+                decoration: None,
             },
             Self::Caption(text) => Self::TextWeighted {
                 text,
@@ -280,20 +283,23 @@ impl View {
                 role: TextRole::Caption,
                 weight: TextWeight::Regular,
                 line_height: Some(height),
+                decoration: None,
             },
             Self::TextSized {
-                text, size, role, ..
+                text, size, role, decoration, ..
             } => Self::TextSized {
                 text,
                 size,
                 role,
                 line_height: Some(height),
+                decoration,
             },
             Self::TextWeighted {
                 text,
                 size,
                 role,
                 weight,
+                decoration,
                 ..
             } => Self::TextWeighted {
                 text,
@@ -301,6 +307,65 @@ impl View {
                 role,
                 weight,
                 line_height: Some(height),
+                decoration,
+            },
+            other => other,
+        }
+    }
+
+    /// Apply GPU-composited glyph decoration (gradient / stroke / shadow).
+    /// Other text modifiers preserve the decoration once it is set.
+    pub fn decorated(self, decoration: TextDecoration) -> Self {
+        let decoration = Some(decoration);
+        match self {
+            Self::Text(text) => Self::TextSized {
+                text,
+                size: 16,
+                role: TextRole::Body,
+                line_height: None,
+                decoration,
+            },
+            Self::Title(text) => Self::TextSized {
+                text,
+                size: 28,
+                role: TextRole::Title,
+                line_height: None,
+                decoration,
+            },
+            Self::Caption(text) => Self::TextSized {
+                text,
+                size: 13,
+                role: TextRole::Caption,
+                line_height: None,
+                decoration,
+            },
+            Self::TextSized {
+                text,
+                size,
+                role,
+                line_height,
+                ..
+            } => Self::TextSized {
+                text,
+                size,
+                role,
+                line_height,
+                decoration,
+            },
+            Self::TextWeighted {
+                text,
+                size,
+                role,
+                weight,
+                line_height,
+                ..
+            } => Self::TextWeighted {
+                text,
+                size,
+                role,
+                weight,
+                line_height,
+                decoration,
             },
             other => other,
         }
@@ -308,16 +373,16 @@ impl View {
 
     /// Sets the font weight while preserving the text's semantic role and size.
     pub fn weight(self, weight: TextWeight) -> Self {
-        let (text, size, role) = match self {
-            Self::Text(text) => (text, 16, TextRole::Body),
-            Self::Title(text) => (text, 28, TextRole::Title),
-            Self::Caption(text) => (text, 13, TextRole::Caption),
+        let (text, size, role, decoration) = match self {
+            Self::Text(text) => (text, 16, TextRole::Body, None),
+            Self::Title(text) => (text, 28, TextRole::Title, None),
+            Self::Caption(text) => (text, 13, TextRole::Caption, None),
             Self::TextSized {
-                text, size, role, ..
+                text, size, role, decoration, ..
             }
             | Self::TextWeighted {
-                text, size, role, ..
-            } => (text, size, role),
+                text, size, role, decoration, ..
+            } => (text, size, role, decoration),
             other => return other,
         };
         Self::TextWeighted {
@@ -326,6 +391,7 @@ impl View {
             role,
             weight,
             line_height: None,
+            decoration,
         }
     }
 
@@ -350,14 +416,16 @@ impl View {
     }
 
     pub(crate) fn with_text_role(self, role: TextRole) -> Self {
-        let (text, size, weight) = match self {
-            Self::Text(text) => (text, 16, TextWeight::Regular),
-            Self::Title(text) => (text, 28, TextWeight::Regular),
-            Self::Caption(text) => (text, 13, TextWeight::Regular),
-            Self::TextSized { text, size, .. } => (text, size, TextWeight::Regular),
+        let (text, size, weight, decoration) = match self {
+            Self::Text(text) => (text, 16, TextWeight::Regular, None),
+            Self::Title(text) => (text, 28, TextWeight::Regular, None),
+            Self::Caption(text) => (text, 13, TextWeight::Regular, None),
+            Self::TextSized { text, size, decoration, .. } => {
+                (text, size, TextWeight::Regular, decoration)
+            }
             Self::TextWeighted {
-                text, size, weight, ..
-            } => (text, size, weight),
+                text, size, weight, decoration, ..
+            } => (text, size, weight, decoration),
             other => return other,
         };
         Self::TextWeighted {
@@ -366,6 +434,7 @@ impl View {
             role,
             weight,
             line_height: None,
+            decoration,
         }
     }
 }

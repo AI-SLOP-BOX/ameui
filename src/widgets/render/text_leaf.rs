@@ -3,6 +3,33 @@
 
 use super::*;
 
+/// Convert a declarative text decoration into the renderer's paint style.
+fn paint_from_decoration(decoration: &crate::view::TextDecoration) -> crate::text_style::TextPaintStyle {
+    use crate::text_style::{GradientFill, GradientGeometry, ShadowStyle, StrokeStyle, TextPaintStyle};
+    let gradient = decoration.gradient.map(|(from, to)| GradientFill {
+        geometry: if decoration.radial {
+            GradientGeometry::Radial
+        } else {
+            GradientGeometry::Linear
+        },
+        stops: vec![(0.0, from), (1.0, to)],
+    });
+    let stroke = decoration
+        .stroke
+        .map(|(color, width_px)| StrokeStyle { color, width_px });
+    let shadow = decoration
+        .shadow
+        .map(|(color, offset)| ShadowStyle {
+            color,
+            offset: (offset[0], offset[1]),
+        });
+    TextPaintStyle {
+        gradient,
+        stroke,
+        shadow,
+    }
+}
+
 impl WidgetRenderer {
     pub(super) fn paint_text_or_progress(
         &mut self,
@@ -152,7 +179,30 @@ impl WidgetRenderer {
                     } => Some(*n as f32),
                     _ => None,
                 };
-                if let ViewKind::TextWeighted { weight, .. } = &node.kind {
+                let decoration = match &node.kind {
+                    ViewKind::TextSized { decoration, .. }
+                    | ViewKind::TextWeighted { decoration, .. } => decoration.clone(),
+                    _ => None,
+                };
+                if let Some(decoration) = decoration {
+                    let paint = paint_from_decoration(&decoration);
+                    self.draw_text_with_paint(
+                        scene,
+                        text,
+                        x + 1.0,
+                        y,
+                        bounds.size.width,
+                        bounds.size.height,
+                        font_size,
+                        color,
+                        if selectable || bounds.size.width <= font_size * 4.0 {
+                            Wrap::None
+                        } else {
+                            Wrap::WordOrGlyph
+                        },
+                        &paint,
+                    );
+                } else if let ViewKind::TextWeighted { weight, .. } = &node.kind {
                     let style = match *weight {
                         TextWeight::Regular => TextSpanStyle::Plain,
                         TextWeight::Medium => TextSpanStyle::Medium,

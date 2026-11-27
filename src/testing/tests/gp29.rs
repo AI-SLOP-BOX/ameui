@@ -231,3 +231,40 @@ fn real_frames_install_the_gpu_text_decoration_pass() {
         "real frames must decorate text on the GPU, not the CPU pixel loop"
     );
 }
+
+#[test]
+fn decorated_text_renders_real_gradient_ink() {
+    let runtime = crate::lang::compile(
+        "decorated_text.ame",
+        r##"
+app DecoratedText {
+  window { title: "decorated" size: 360, 120 min_size: 200, 80 }
+  view {
+    VStack(spacing: 8) {
+      Text("Gradient").decorate(gradient: "#ff0000", "#0000ff")
+      Caption("plain")
+    }
+  }
+}
+"##,
+    )
+    .expect("decorated text app compiles");
+    let mut harness = UiTestHarness::new(
+        runtime,
+        crate::app::Viewport { width: 360, height: 120 },
+    )
+    .expect("harness builds");
+    let image = harness.capture_snapshot().expect("real GPU frame captured");
+    let (mut red, mut blue) = (0usize, 0usize);
+    for pixel in image.as_raw().chunks_exact(4) {
+        let [r, g, b, a] = [pixel[0], pixel[1], pixel[2], pixel[3]];
+        if a > 0 && r > 140 && b < 90 && g < 90 {
+            red += 1;
+        }
+        if a > 0 && b > 140 && r < 90 && g < 90 {
+            blue += 1;
+        }
+    }
+    assert!(red > 8, "gradient start ink must be red, got {red}");
+    assert!(blue > 8, "gradient end ink must be blue, got {blue}");
+}

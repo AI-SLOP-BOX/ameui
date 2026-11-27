@@ -32,6 +32,7 @@ impl View {
                 size: 15,
                 role: label_role,
                 line_height: None,
+                decoration: None,
             }),
         };
         let content = View::Stack {

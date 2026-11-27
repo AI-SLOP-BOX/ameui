@@ -105,8 +105,7 @@ pub(crate) enum Widget {
         radius: Expr,
         child: Box<Widget>,
     },
-    /// REQ-463: declarative zoom-band LOD container. Slot 0 is the detailed
-    /// branch, slot 1 the cheap simplified placeholder; both stay mounted.
+    /// REQ-463: zoom-band LOD container: detailed slot + mounted placeholder.
     ZoomLod {
         min_scale: f64,
         max_scale: f64,
@@ -304,6 +303,10 @@ pub(crate) enum Widget {
         weight: TextWeight,
         child: Box<Widget>,
     },
+    Decorate {
+        spec: crate::view::TextDecoration,
+        child: Box<Widget>,
+    },
     LineHeight {
         height: u32,
         child: Box<Widget>,
@@ -394,8 +397,7 @@ pub(crate) enum Widget {
         default: Option<Expr>,
         precision: Option<Expr>,
     },
-    /// REQ-578: rotary knob. `step`/`default`/`name` are optional DSL options;
-    /// lowering supplies the model defaults when they are absent.
+    /// REQ-578: rotary knob; lowering supplies optional model defaults.
     Knob {
         binding: String,
         min: f64,
@@ -574,7 +576,6 @@ pub(crate) enum Widget {
         source_id: String,
         /// REQ-544: bound list of selected stable keys (`selection: selected_ids`).
         selection: Option<String>,
-        /// Host action receiving `ActionValue::Selection` for each row click.
         select_action: Option<String>,
         body: Box<Widget>,
     },
@@ -635,7 +636,6 @@ pub(crate) enum Widget {
         key: Option<Expr>,
         /// Selection group the target row belongs to.
         group: Option<String>,
-        /// Whether the target row is currently selected.
         selected: Option<Expr>,
         /// Optional pure insertion hint: before | inside | after.
         insertion: Option<String>,

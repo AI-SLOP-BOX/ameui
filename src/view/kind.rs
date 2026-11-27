@@ -36,9 +36,7 @@ pub struct AccessibilityProperties {
     pub reading_order: Option<u32>,
 }
 
-/// The accessibility live-region announcement level for dynamic text:
-/// screen readers announce polite updates without interrupting and
-/// assertive updates immediately; `Off` silences announcements.
+/// Live-region announcement level: `Polite` waits, `Assertive` interrupts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LedgerKind {
@@ -510,6 +508,8 @@ pub enum ViewKind {
         role: TextRole,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         line_height: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        decoration: Option<TextDecoration>,
     },
     TextWeighted {
         text: String,
@@ -518,6 +518,8 @@ pub enum ViewKind {
         weight: TextWeight,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         line_height: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        decoration: Option<TextDecoration>,
     },
     /// Backup history / saved-search ledger pane. Paints a header band and
     /// ordered row slots for composed children; row actions come from the

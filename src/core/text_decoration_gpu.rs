@@ -235,7 +235,7 @@ impl GpuDecorationHook {
 
     /// Decorate a glyph coverage raster and return tightly packed RGBA bytes.
     /// Returns `None` only for an empty/invalid raster or a poisoned pipeline.
-    pub fn decorate(
+    pub(crate) fn decorate(
         &self,
         mask: &[u8],
         width: u32,

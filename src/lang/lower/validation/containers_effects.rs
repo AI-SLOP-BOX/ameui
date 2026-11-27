@@ -264,6 +264,7 @@ pub(super) fn validate_containers_effects(
         Widget::TextWeight { child, .. }
         | Widget::TextContrast { child, .. }
         | Widget::LineHeight { child, .. }
+        | Widget::Decorate { child, .. }
         | Widget::TextDecoration { child, .. }
         | Widget::Cursor { child, .. } => validate_widget(
             child,

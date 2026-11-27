@@ -19,6 +19,7 @@ impl Parser {
                 | "cancel"
                 | "cancel_action"
                 | "contrast"
+                | "decorate"
                 | "critical"
                 | "enter"
                 | "exit"

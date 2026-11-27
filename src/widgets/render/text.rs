@@ -318,8 +318,9 @@ impl WidgetRenderer {
     /// REQ-457 entry point: paint a plain label with gradient/stroke/shadow
     /// decorations applied per glyph pixel. Kept separate from the ordinary
     /// label path so all existing callers keep their byte-for-byte raster and
-    /// cache behavior when no style is requested. View-layer wiring is pending.
-    #[allow(dead_code, clippy::too_many_arguments)]
+    /// cache behavior when no style is requested. Decorated `TextSized` views
+    /// reach this path through `text_leaf::paint_text_or_progress`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_text_with_paint(
         &mut self,
         scene: &mut Scene,

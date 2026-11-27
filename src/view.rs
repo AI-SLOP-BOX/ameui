@@ -18,9 +18,7 @@ fn is_default_ruler_height(value: &u32) -> bool {
     *value == DEFAULT_TIMELINE_RULER_HEIGHT
 }
 
-/// Deserialization default for the omitted ruler height; must match the
-/// skip predicate above so an omitted field round-trips to the same value
-/// the builder produces (and stays inside the schema's 16..=96 range).
+/// Omitted ruler height default, matching the skip predicate and schema range.
 fn default_timeline_ruler_height() -> u32 {
     DEFAULT_TIMELINE_RULER_HEIGHT
 }
@@ -37,10 +35,8 @@ fn is_default_axis(value: &TimelineTimeAxis) -> bool {
 // plus `auto_height`, keeping the special overlay behavior explicit on the wire.
 pub(crate) const OVERLAY_AUTO_SCROLL_HEIGHT: u32 = u32::MAX;
 
-/// REQ-449: an inset ("inner") shadow painted just inside a surface's border.
-/// `blur` is the inward falloff distance in logical pixels and `offset` shifts
-/// the band like a light source (positive x widens the left band, positive y
-/// widens the top band). All numeric inputs are made finite by the paint path.
+/// REQ-449: inner border shadow; `blur` is the inward falloff and `offset`
+/// shifts the band like a light source (finite inputs only).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InnerShadowSpec {
     /// `#RRGGBB` color of the shadow; invalid strings fall back to black.
@@ -594,6 +590,7 @@ pub enum View {
         size: u32,
         role: TextRole,
         line_height: Option<u32>,
+        decoration: Option<crate::view::TextDecoration>,
     },
     /// Text with an explicit font weight, retained through layout and painting.
     TextWeighted {
@@ -602,6 +599,7 @@ pub enum View {
         role: TextRole,
         weight: TextWeight,
         line_height: Option<u32>,
+        decoration: Option<crate::view::TextDecoration>,
     },
     Title(String),
     Caption(String),
@@ -777,6 +775,9 @@ mod validate_details;
 pub use constructors::*;
 pub use controls::*;
 pub use diff::*;
+#[path = "view/text_decoration.rs"]
+mod text_decoration;
+pub use text_decoration::*;
 pub use kind::*;
 pub use navigation::*;
 pub use paths::*;

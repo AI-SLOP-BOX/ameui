@@ -155,34 +155,12 @@ pub(super) fn build_leaves(
         }
         View::Title(text) => (ViewKind::Title(text), Vec::new()),
         View::Caption(text) => (ViewKind::Caption(text), Vec::new()),
-        View::TextSized {
-            text,
-            size,
-            role,
-            line_height,
-        } => (
-            ViewKind::TextSized {
-                text,
-                size,
-                role,
-                line_height,
-            },
+        View::TextSized { text, size, role, line_height, decoration } => (
+            ViewKind::TextSized { text, size, role, line_height, decoration },
             Vec::new(),
         ),
-        View::TextWeighted {
-            text,
-            size,
-            role,
-            weight,
-            line_height,
-        } => (
-            ViewKind::TextWeighted {
-                text,
-                size,
-                role,
-                weight,
-                line_height,
-            },
+        View::TextWeighted { text, size, role, weight, line_height, decoration } => (
+            ViewKind::TextWeighted { text, size, role, weight, line_height, decoration },
             Vec::new(),
         ),
         View::ProgressBar(value) => (ViewKind::ProgressBar { value }, Vec::new()),
@@ -240,8 +218,6 @@ pub(super) fn build_leaves(
                 )?],
             )
         }
-        // REQ-578: knob lowering lives in view-core constructors to keep this
-        // dispatch inside the 800-line budget.
         View::Knob(knob) => super::constructors::lower_knob(knob)?,
         View::Stepper(mut stepper) => {
             if !stepper.value.is_finite()
