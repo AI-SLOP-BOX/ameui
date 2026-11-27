@@ -7,9 +7,7 @@ use crate::widgets::render::text_ink_center::ink_centered_origin;
 #[path = "../../text_engine_paint.rs"]
 pub(crate) mod text_engine_paint;
 
-use crate::text_style::{
-    GradientGeometry, TextPaintStyle, gradient_rgb, outline_radius, shadow_pixel_offset,
-};
+use crate::text_style::TextPaintStyle;
 
 use cosmic_text::{
     Attrs, Buffer, Color as TextColor, Ellipsize, EllipsizeHeightLimit, Family, FeatureTag,
