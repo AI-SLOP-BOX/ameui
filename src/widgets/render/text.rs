@@ -712,22 +712,38 @@ impl WidgetRenderer {
             .saturating_mul(4);
         const TEXT_IMAGE_CACHE_LIMIT_BYTES: usize = 16 * 1024 * 1024;
         if image_bytes <= TEXT_IMAGE_CACHE_LIMIT_BYTES {
-            while self.text_image_cache_bytes.saturating_add(image_bytes)
-                > TEXT_IMAGE_CACHE_LIMIT_BYTES
-            {
-                let Some(oldest) = self
-                    .text_image_recency
-                    .iter()
-                    .min_by_key(|(_, used_at)| *used_at)
-                    .map(|(key, _)| key.clone())
-                else {
-                    break;
-                };
-                self.text_image_recency.remove(&oldest);
-                if self.text_images.remove(&oldest).is_some() {
+            // REQ-507: share the byte/entry LRU policy used by the raster and
+            // SVG caches instead of maintaining a private eviction loop here.
+            let usage: Vec<_> = self
+                .text_image_recency
+                .iter()
+                .map(|(key, stamp)| {
+                    let bytes = self
+                        .text_images
+                        .get(key)
+                        .map(|image| {
+                            (image.width as usize)
+                                .saturating_mul(image.height as usize)
+                                .saturating_mul(4)
+                        })
+                        .unwrap_or(0);
+                    (key.clone(), bytes, *stamp)
+                })
+                .collect();
+            let evicted = crate::memory_budget::evict_until_budget(
+                &usage,
+                crate::memory_budget::Budget {
+                    max_bytes: TEXT_IMAGE_CACHE_LIMIT_BYTES,
+                    max_entries: 512,
+                },
+                image_bytes,
+            );
+            for key in evicted {
+                self.text_image_recency.remove(&key);
+                if let Some(image) = self.text_images.remove(&key) {
                     self.text_image_cache_bytes = self.text_image_cache_bytes.saturating_sub(
-                        (oldest.width as usize)
-                            .saturating_mul(oldest.height as usize)
+                        (image.width as usize)
+                            .saturating_mul(image.height as usize)
                             .saturating_mul(4),
                     );
                 }
