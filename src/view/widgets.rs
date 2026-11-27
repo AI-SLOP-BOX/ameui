@@ -18,6 +18,8 @@ pub struct ButtonView {
     pub(crate) sort_field_binding: Option<String>,
     pub(crate) sort_descending_binding: Option<String>,
     pub(crate) swatch_color: Option<String>,
+    /// Scale applied to the button body while pressed (e.g. `0.97`).
+    pub(crate) press_scale: Option<f32>,
     pub(crate) on_press: Option<Box<dyn FnMut(PressEvent)>>,
 }
 
@@ -384,8 +386,15 @@ impl ButtonView {
             sort_field_binding: None,
             sort_descending_binding: None,
             swatch_color: None,
+            press_scale: None,
             on_press: None,
         }
+    }
+
+    /// Sink the button to `min_scale` while pressed (`1.0` at rest).
+    pub fn press_scale(mut self, min_scale: f32) -> Self {
+        self.press_scale = Some(min_scale);
+        self
     }
 
     pub fn primary(mut self) -> Self {

@@ -686,6 +686,7 @@ pub(super) fn build_leaves(
                     sort_field_binding: button.sort_field_binding,
                     sort_descending_binding: button.sort_descending_binding,
                     swatch_color: button.swatch_color,
+                    press_scale: button.press_scale,
                 },
                 children,
             )

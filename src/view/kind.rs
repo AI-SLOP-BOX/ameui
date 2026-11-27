@@ -29,9 +29,7 @@ pub struct AccessibilityProperties {
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live: Option<AccessibilityLive>,
-    /// Explicit reading-order slot used by assistive technology traversal.
-    /// Lower numbers come first; nodes without an order keep document order
-    /// among themselves (after the ordered group).
+    /// Reading-order slot; lower sorts first, unset keeps document order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading_order: Option<u32>,
 }
@@ -720,6 +718,8 @@ pub enum ViewKind {
         sort_descending_binding: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         swatch_color: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        press_scale: Option<f32>,
     },
     /// Invisible hit target: paints nothing of its own, still participates
     /// in the accessibility tree and hit testing like a ghost button. For

@@ -32,6 +32,7 @@ impl WidgetRenderer {
                 selected,
                 swatch_color,
                 loading,
+                press_scale,
                 ..
             } => {
                 let (font_size, corner_radius) = match size {
@@ -52,6 +53,9 @@ impl WidgetRenderer {
                     f64::from(y + bounds.size.height),
                     corner_radius,
                 );
+                // REQ-430: the pure press-scale math drives a presentation-only
+                // transform of the button body; hit bounds stay at full size.
+                let body_transform = press_transform(*press_scale, pressed.get(), x, y, &bounds);
                 let locked = *disabled || *loading;
                 let focused = !locked && self.focused_button.as_ref() == Some(&node.identity);
                 if focused {
@@ -184,7 +188,7 @@ impl WidgetRenderer {
                         );
                     }
                 } else {
-                    scene.fill(Fill::NonZero, Affine::IDENTITY, fill, None, &rect);
+                    scene.fill(Fill::NonZero, body_transform, fill, None, &rect);
                 }
                 if !self.preserve_interaction_metadata {
                     self.button_bounds.push(ButtonBounds {
@@ -439,6 +443,69 @@ mod button_tooltip_tests {
         assert!(
             !scene.encoding().draw_tags.is_empty(),
             "button bubble emitted real paint ops"
+        );
+    }
+}
+
+/// Presentation-only transform for a pressed button body. The scale is taken
+/// from the pure `micro_interaction::press_scale` helper; the rest state is
+/// always an identity transform.
+pub(crate) fn press_transform(
+    min_scale: Option<f32>,
+    is_pressed: bool,
+    x: f32,
+    y: f32,
+    bounds: &crate::layout::LayoutBox,
+) -> vello::kurbo::Affine {
+    use vello::kurbo::Affine;
+    let Some(min_scale) = min_scale else {
+        return Affine::IDENTITY;
+    };
+    let progress = if is_pressed { 1.0 } else { 0.0 };
+    let scale = crate::widgets::micro_interaction::press_scale(progress, min_scale);
+    if (scale - 1.0).abs() < 1e-6 {
+        return Affine::IDENTITY;
+    }
+    let cx = f64::from(x + bounds.size.width * 0.5);
+    let cy = f64::from(y + bounds.size.height * 0.5);
+    Affine::translate((cx, cy))
+        * Affine::scale(f64::from(scale))
+        * Affine::translate((-cx, -cy))
+}
+
+#[cfg(test)]
+mod press_scale_tests {
+    use super::*;
+
+    #[test]
+    fn pressed_button_uses_the_configured_scale_about_its_centre() {
+        let bounds = crate::layout::LayoutBox {
+            location: taffy::Point { x: 0.0, y: 0.0 },
+            size: taffy::Size { width: 100.0, height: 40.0 },
+        };
+        let pressed = press_transform(Some(0.97), true, 0.0, 0.0, &bounds);
+        let rest = press_transform(Some(0.97), false, 0.0, 0.0, &bounds);
+        assert_eq!(rest, vello::kurbo::Affine::IDENTITY);
+        assert!((pressed * vello::kurbo::Point::new(50.0, 20.0)
+            - vello::kurbo::Point::new(50.0, 20.0)).length() < 1e-6);
+        let scaled = pressed * vello::kurbo::Point::new(100.0, 20.0);
+        assert!((scaled.y - 20.0).abs() < 1e-6);
+        assert!(scaled.x < 100.0, "pressed body shrinks: {scaled:?}");
+    }
+
+    #[test]
+    fn no_config_or_non_finite_scale_is_a_noop() {
+        let bounds = crate::layout::LayoutBox {
+            location: taffy::Point { x: 0.0, y: 0.0 },
+            size: taffy::Size { width: 100.0, height: 40.0 },
+        };
+        assert_eq!(
+            press_transform(None, true, 0.0, 0.0, &bounds),
+            vello::kurbo::Affine::IDENTITY
+        );
+        assert_eq!(
+            press_transform(Some(f32::NAN), true, 0.0, 0.0, &bounds),
+            vello::kurbo::Affine::IDENTITY
         );
     }
 }
