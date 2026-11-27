@@ -49,6 +49,8 @@ pub struct UiTestHarness<A: App> {
     viewport: Viewport,
     /// Device pixel ratio used for snapshots and physical-pixel metrics.
     scale_factor: f32,
+    /// Render snapshots with a fully transparent canvas (REQ-559).
+    transparent_background: bool,
     /// The Arc behind `tree`, kept to skip revalidation of unchanged trees.
     shared_tree: Option<Arc<ViewTree>>,
     renderer: WidgetRenderer,

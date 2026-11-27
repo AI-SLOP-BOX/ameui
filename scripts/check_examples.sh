@@ -139,3 +139,21 @@ if ! cargo test --locked --offline --examples >/dev/null 2>&1; then
     fi
 fi
 echo "cargo test --examples passed"
+
+# REQ-559: `amec record` must produce a real, lossless frame sequence from a
+# headless `.ame` render. Two frames keep this gate cheap while still proving
+# the recorder, harness and PNG writer are wired end to end.
+record_dir="$(mktemp -d)"
+if ! "$amec_path" record examples/ameui_showcase.ame --out-dir "$record_dir" \
+    --fps 30 --frames 2 --width 320 --height 200 >/dev/null 2>&1; then
+    echo "amec record failed" >&2
+    rm -rf "$record_dir"
+    exit 1
+fi
+record_count="$(find "$record_dir" -maxdepth 1 -name 'frame_*.png' | wc -l | tr -d ' ')"
+rm -rf "$record_dir"
+if [ "$record_count" != "2" ]; then
+    echo "amec record produced $record_count frames, expected 2" >&2
+    exit 1
+fi
+echo "amec record produces real PNG frame sequences"

@@ -1,6 +1,16 @@
 use super::*;
 
 impl<A: App> UiTestHarness<A> {
+    /// Render headless frames with an alpha-zero canvas (REQ-559 `record
+    /// --transparent`). Cached snapshots from earlier opaque frames are
+    /// invalidated so a later toggle takes effect immediately.
+    pub fn set_transparent_background(&mut self, transparent: bool) {
+        if self.transparent_background != transparent {
+            self.transparent_background = transparent;
+            self.snapshot_cache = None;
+        }
+    }
+
     /// Render the current view offscreen and return its physical-pixel RGBA
     /// snapshot. Requires a wgpu adapter; used by visual regression suites.
     pub fn capture_snapshot(&mut self) -> Result<image::RgbaImage, UiTestError> {
@@ -187,7 +197,11 @@ impl<A: App> UiTestHarness<A> {
                 &view,
                 width,
                 height,
-                self.app.theme().background,
+                if self.transparent_background {
+                    vello::peniko::Color::TRANSPARENT
+                } else {
+                    self.app.theme().background
+                },
             )
             .map_err(|error| UiTestError::Render(error.to_string()))?;
         let image = read_snapshot_texture(device, queue, &texture, width, height)?;

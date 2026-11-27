@@ -342,6 +342,8 @@ pub mod persist;
 // index alternation and cross-frame feedback are pinned by the module's tests.
 pub mod ping_pong;
 pub mod platform;
+// REQ-559: pure, deterministic recording scenario model.
+pub mod record_scenario;
 // REQ-436 pure Dynamic-Island-style anchored-popover morph: five-component
 // rect lerp (x/y/w/h/radius), eased/spring progress and expand/collapse state.
 // View / paint / DSL wiring is pending; tests consume the pure slice today.

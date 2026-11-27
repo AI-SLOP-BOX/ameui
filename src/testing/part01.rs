@@ -47,6 +47,7 @@ impl<A: App> UiTestHarness<A> {
             window_focused: true,
             app_key_event_count: 0,
             text_change_debounces: std::collections::HashMap::new(),
+            transparent_background: false,
             snapshot_cache: None,
             snapshot_cache_hits: 0,
             snapshot_renders: 0,

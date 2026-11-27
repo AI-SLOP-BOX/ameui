@@ -13,6 +13,8 @@ mod build_profile;
 mod bundle;
 #[path = "amec/measure.rs"]
 mod measure;
+#[path = "amec/record.rs"]
+mod record;
 #[path = "amec/measure_ime_assertions.rs"]
 mod measure_ime_assertions;
 #[path = "amec/measure_ime_flags.rs"]
@@ -309,6 +311,14 @@ fn run() -> Result<(), String> {
         }
         let arguments: Vec<String> = args.collect();
         return trace::run(path, arguments);
+    }
+    if command == "record" {
+        if matches!(path.as_str(), "--help" | "-h") {
+            println!("{}", record::usage());
+            return Ok(());
+        }
+        let arguments: Vec<String> = args.collect();
+        return record::run(&path, &arguments);
     }
     if command == "measure" {
         // `measure` renders the app offscreen through the headless harness and
