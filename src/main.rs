@@ -430,41 +430,54 @@ impl App for TodoApp {
                                                 let important = todo.important;
                                                 let due_date = todo.due_date.clone();
                                                 let is_editing = editing_id == Some(id);
-                                                let todos = self.todos.clone();
-                                                let undo_history = self.undo_history.clone();
-                                                let writer = self.writer.handle();
-                                                let editing_for_button = editing_for_rows.clone();
+                                                // One shared Arc handle per row instead of
+                                                // cloning each State into every closure.
+                                                let handles = Arc::new(RowHandles {
+                                                    todos: self.todos.clone(),
+                                                    undo: self.undo_history.clone(),
+                                                    writer: self.writer.handle(),
+                                                    editing: editing_for_rows.clone(),
+                                                });
                                                 ame_ui::view! {
                                                     Card {
                                                     HStack {
                                                         Button(if completed { "✓" } else { "○" }).secondary().small().on_press(
-                                                            ame_ui::clone!(todos, undo_history, writer => move |_| {
-                                                                record_undo(&undo_history, todos.get(), "状態を変更しました");
-                                                                todos.update(|items| {
-                                                                    if let Some(item) = items.iter_mut().find(|item| item.id == id) {
-                                                                        item.completed = !item.completed;
-                                                                    }
-                                                                });
-                                                                writer.save(todos.get());
-                                                            })
+                                                            {
+                                                                let h = Arc::clone(&handles);
+                                                                move |_| {
+                                                                    record_undo(&h.undo, h.todos.get(), "状態を変更しました");
+                                                                    h.todos.update(|items| {
+                                                                        if let Some(item) = items.iter_mut().find(|item| item.id == id) {
+                                                                            item.completed = !item.completed;
+                                                                        }
+                                                                    });
+                                                                    h.writer.save(h.todos.get());
+                                                                }
+                                                            }
                                                         )
                                                         If(is_editing) {
                                                             VStack {
                                                                 TextField(title.clone(), "リマインダー名").on_change(
-                                                                    ame_ui::clone!(todos, writer => move |value| {
-                                                                        todos.update(|items| {
-                                                                            if let Some(item) = items.iter_mut().find(|item| item.id == id) { item.title = value; }
-                                                                        });
-                                                                        writer.save(todos.get());
-                                                                    })
+                                                                    {
+                                                                        let h = Arc::clone(&handles);
+                                                                        move |value| {
+                                                                            h.todos.update(|items| {
+                                                                                if let Some(item) = items.iter_mut().find(|item| item.id == id) { item.title = value; }
+                                                                            });
+                                                                            h.writer.save(h.todos.get());
+                                                                        }
+                                                                    }
                                                                 )
                                                                 TextField(due_date.clone(), "期限 YYYY-MM-DD").on_change(
-                                                                    ame_ui::clone!(todos, writer => move |value| {
-                                                                        todos.update(|items| {
-                                                                            if let Some(item) = items.iter_mut().find(|item| item.id == id) { item.due_date = value; }
-                                                                        });
-                                                                        writer.save(todos.get());
-                                                                    })
+                                                                    {
+                                                                        let h = Arc::clone(&handles);
+                                                                        move |value| {
+                                                                            h.todos.update(|items| {
+                                                                                if let Some(item) = items.iter_mut().find(|item| item.id == id) { item.due_date = value; }
+                                                                            });
+                                                                            h.writer.save(h.todos.get());
+                                                                        }
+                                                                    }
                                                                 )
                                                             }
                                                         } else {
@@ -477,23 +490,30 @@ impl App for TodoApp {
                                                         Spacer()
                                                         HStack {
                                                             Button(if important { "★" } else { "☆" }).secondary().small().on_press(
-                                                                ame_ui::clone!(todos, undo_history, writer => move |_| {
-                                                                    record_undo(&undo_history, todos.get(), "重要度を変更しました");
-                                                                    todos.update(|items| {
-                                                                        if let Some(item) = items.iter_mut().find(|item| item.id == id) { item.important = !item.important; }
-                                                                    });
-                                                                    writer.save(todos.get());
-                                                                })
+                                                                {
+                                                                    let h = Arc::clone(&handles);
+                                                                    move |_| {
+                                                                        record_undo(&h.undo, h.todos.get(), "重要度を変更しました");
+                                                                        h.todos.update(|items| {
+                                                                            if let Some(item) = items.iter_mut().find(|item| item.id == id) { item.important = !item.important; }
+                                                                        });
+                                                                        h.writer.save(h.todos.get());
+                                                                    }
+                                                                }
                                                             )
-                                                            Button(if is_editing { "完了" } else { "編集" }).secondary().small().on_press(move |_| {
-                                                                editing_for_button.set(if is_editing { None } else { Some(id) });
+                                                            Button(if is_editing { "完了" } else { "編集" }).secondary().small().on_press({
+                                                                let h = Arc::clone(&handles);
+                                                                move |_| h.editing.set(if is_editing { None } else { Some(id) })
                                                             })
                                                             Button("×").destructive().small().on_press(
-                                                                ame_ui::clone!(todos, undo_history, writer => move |_| {
-                                                                    record_undo(&undo_history, todos.get(), "項目を削除しました");
-                                                                    todos.update(|items| items.retain(|item| item.id != id));
-                                                                    writer.save(todos.get());
-                                                                })
+                                                                {
+                                                                    let h = Arc::clone(&handles);
+                                                                    move |_| {
+                                                                        record_undo(&h.undo, h.todos.get(), "項目を削除しました");
+                                                                        h.todos.update(|items| items.retain(|item| item.id != id));
+                                                                        h.writer.save(h.todos.get());
+                                                                    }
+                                                                }
                                                             )
                                                         }
                                                     }
@@ -508,6 +528,16 @@ impl App for TodoApp {
                     }
         }
     }
+}
+
+/// Handles captured by every closure in one todo row. One Arc clone per
+/// closure replaces several `State` clones.
+#[derive(Clone)]
+struct RowHandles {
+    todos: State<Vec<Todo>>,
+    undo: State<TodoHistory>,
+    writer: SaveHandle,
+    editing: State<Option<u64>>,
 }
 
 struct AddTodoContext<'a> {
