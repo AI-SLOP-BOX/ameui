@@ -274,7 +274,19 @@ impl Parser {
             "Text" | "Title" | "Caption" => {
                 self.expect_symbol('(')?;
                 if kind == "Text" && !matches!(self.current().kind, TokenKind::String(_)) {
+                    // A variable first argument may still carry a literal size,
+                    // exactly like the template branch below. Without this the
+                    // `,` terminated the call and `Text(msg, size: 13)` failed
+                    // with `expected )` even though the lowering variant exists.
                     let expression = self.parse_expression()?;
+                    if self.at_symbol(',') {
+                        self.advance();
+                        self.expect_keyword("size")?;
+                        self.expect_symbol(':')?;
+                        let size = self.take_u32("text size")?;
+                        self.expect_symbol(')')?;
+                        return Ok(Some(Widget::TextExpressionSized { expression, size }));
+                    }
                     self.expect_symbol(')')?;
                     return Ok(Some(Widget::TextExpression(expression)));
                 }

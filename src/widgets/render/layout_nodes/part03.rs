@@ -225,6 +225,10 @@ impl WidgetRenderer {
             if grid.is_none() && !variable_height {
                 layout.set_fixed_height(child_layout, row_height_f)?;
             }
+            // REQ-561: centre short cell text within its fixed-height row by
+            // aligning each text child itself, leaving row/grid track sizing
+            // (and therefore column widths) untouched.
+            center_cell_text_self(self, layout, child);
             content_children.push(child_layout);
         }
 
@@ -321,5 +325,26 @@ impl WidgetRenderer {
             ..Default::default()
         };
         self.upsert_layout_node(layout, node, style, &[content], parent_is_horizontal)
+    }
+}
+
+fn center_cell_text_self(
+    renderer: &crate::widgets::WidgetRenderer,
+    layout: &mut crate::layout::LayoutTree,
+    node: &crate::view::ViewNode,
+) {
+    if matches!(
+        node.kind,
+        crate::view::ViewKind::Text(_)
+            | crate::view::ViewKind::TextSized { .. }
+            | crate::view::ViewKind::TextWeighted { .. }
+            | crate::view::ViewKind::Caption(_)
+            | crate::view::ViewKind::Title(_)
+    ) && let Some(id) = renderer.layout_nodes.get(&node.id)
+    {
+        let _ = layout.set_align_self(*id, taffy::AlignSelf::CENTER);
+    }
+    for child in &node.children {
+        center_cell_text_self(renderer, layout, child);
     }
 }

@@ -663,3 +663,67 @@ fn counter_compiles_dispatches_and_rebuilds_a_shared_tree() {
     let after_json = serde_json::to_value(runtime.view_tree().unwrap()).unwrap();
     assert!(after_json.to_string().contains("Count: 1"));
 }
+
+#[test]
+fn text_expression_with_size_argument_lowers_sized_text() {
+    let source = r#"
+app TextExpressionSize {
+  window { title: "Text size" size: 640, 480 min_size: 400, 300 }
+  bind message: String = "こんにちは";
+  view {
+    Padding(12) {
+      VStack(spacing: 8) {
+        Text(message, size: 13)
+        Text(message)
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("text_expression_size.ame", source)
+        .expect("a variable first argument with a literal size must compile");
+    fn find_sized(node: &crate::view::ViewNode) -> Option<(&String, u32)> {
+        if let crate::view::ViewKind::TextSized { text, size, .. } = &node.kind {
+            return Some((text, *size));
+        }
+        node.children.iter().find_map(find_sized)
+    }
+    let tree = runtime.view_tree().expect("the view tree must lower");
+    let (text, size) = find_sized(&tree.root)
+        .expect("the sized expression text must lower to a TextSized view");
+    assert_eq!(text, "こんにちは");
+    assert_eq!(size, 13);
+}
+
+#[test]
+fn line_comments_between_widgets_do_not_break_the_list() {
+    let source = r#"
+app WidgetListComments {
+  window { title: "Comments" size: 640, 480 min_size: 400, 300 }
+  view {
+    Padding(12) {
+      VStack(spacing: 8) {
+        // a standalone comment between widgets
+        Text("最初") // trailing comment
+        // another standalone comment
+        Text("次")
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("widget_list_comments.ame", source)
+        .expect("comments inside widget lists must be ignored by the lexer");
+    let tree = runtime.view_tree().unwrap();
+    fn texts(node: &crate::view::ViewNode, out: &mut Vec<String>) {
+        if let crate::view::ViewKind::Text(text) | crate::view::ViewKind::Title(text) = &node.kind {
+            out.push(text.clone());
+        }
+        for child in &node.children {
+            texts(child, out);
+        }
+    }
+    let mut found = Vec::new();
+    texts(&tree.root, &mut found);
+    assert_eq!(found, ["最初", "次"]);
+}
