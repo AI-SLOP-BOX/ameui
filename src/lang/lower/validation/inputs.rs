@@ -25,7 +25,7 @@ pub(super) fn validate_inputs(
             ..
         } => {
             validate_template(label, state_types)?;
-            if !actions.contains_key(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!("button refers to unknown action `{action}`"));
             }
             if let Some(disabled) = disabled
@@ -103,8 +103,7 @@ pub(super) fn validate_inputs(
                 bindings,
             )?;
             if !is_implicit_binding_action(action)
-                && !host_actions.contains(action)
-                && !actions.contains_key(action)
+                && !known_action(action, actions, host_actions, state_types)
             {
                 return Err(format!(
                     "TextField requires a declared host action `{action}`"
@@ -114,7 +113,7 @@ pub(super) fn validate_inputs(
                 register_host_action_type(action, AmeType::String, "TextField", host_action_types)?;
             }
             if let Some(submit_action) = submit_action
-                && !actions.contains_key(submit_action)
+                && !known_action(submit_action, actions, host_actions, state_types)
             {
                 return Err(format!(
                     "TextField refers to unknown submit action `{submit_action}`"
@@ -151,8 +150,7 @@ pub(super) fn validate_inputs(
                 return Err("TextArea height must be between 1 and 16384 logical pixels".to_owned());
             }
             if !is_implicit_binding_action(action)
-                && !host_actions.contains(action)
-                && !actions.contains_key(action)
+                && !known_action(action, actions, host_actions, state_types)
             {
                 return Err(format!(
                     "TextArea requires a declared host action `{action}`"
@@ -162,7 +160,7 @@ pub(super) fn validate_inputs(
                 register_host_action_type(action, AmeType::String, "TextArea", host_action_types)?;
             }
             if let Some(submit_action) = submit_action
-                && !actions.contains_key(submit_action)
+                && !known_action(submit_action, actions, host_actions, state_types)
             {
                 return Err(format!(
                     "TextArea refers to unknown submit action `{submit_action}`"
@@ -189,8 +187,7 @@ pub(super) fn validate_inputs(
                 return Err("Checkbox disabled expression must have type Bool".to_owned());
             }
             if !is_implicit_binding_action(action)
-                && !host_actions.contains(action)
-                && !actions.contains_key(action)
+                && !known_action(action, actions, host_actions, state_types)
             {
                 return Err(format!(
                     "Checkbox requires a declared host action `{action}`"
@@ -208,8 +205,7 @@ pub(super) fn validate_inputs(
             validate_control_value_path(binding, AmeType::Bool, "Switch", state_types, bindings)?;
             validate_template(label, state_types)?;
             if !is_implicit_binding_action(action)
-                && !host_actions.contains(action)
-                && !actions.contains_key(action)
+                && !known_action(action, actions, host_actions, state_types)
             {
                 return Err(format!("Switch requires a declared host action `{action}`"));
             }
@@ -242,8 +238,7 @@ pub(super) fn validate_inputs(
                 validate_template(label, state_types)?;
             }
             if !is_implicit_binding_action(action)
-                && !host_actions.contains(action)
-                && !actions.contains_key(action)
+                && !known_action(action, actions, host_actions, state_types)
             {
                 return Err(format!(
                     "RadioGroup requires a declared host action `{action}`"
@@ -260,8 +255,7 @@ pub(super) fn validate_inputs(
                 return Err("Rating max must be between 1 and 10".to_owned());
             }
             if !is_implicit_binding_action(action)
-                && !host_actions.contains(action)
-                && !actions.contains_key(action)
+                && !known_action(action, actions, host_actions, state_types)
             {
                 return Err(format!("Rating requires a declared host action `{action}`"));
             }

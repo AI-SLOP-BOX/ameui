@@ -39,7 +39,7 @@ pub(super) fn lower_text_display(
                 }
                 select = select.action_value(text.clone());
                 if let Some(action) = on_select {
-                    select = select.action_id(action.clone());
+                    select = select.action_id(resolve_action_id(states, action).into_owned());
                 }
                 let mut children = vec![View::Button(select)];
                 if *closable {
@@ -48,7 +48,7 @@ pub(super) fn lower_text_display(
                         .ghost()
                         .action_value(text.clone());
                     if let Some(action) = on_close {
-                        close = close.action_id(action.clone());
+                        close = close.action_id(resolve_action_id(states, action).into_owned());
                     }
                     children.push(View::Button(close));
                 }

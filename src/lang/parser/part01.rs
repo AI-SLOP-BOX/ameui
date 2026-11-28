@@ -71,6 +71,19 @@ impl Parser {
             }
             return Ok((AmeType::ListRecord, Some(item_type)));
         }
+        // REQ-632: `component PillButton(label: String, on_press: Action)`.
+        // The body wires the parameter name into `action:`-taking widgets and
+        // each call site passes a real app or host action name. `Action` is
+        // not a state or constant type, so it is accepted here only.
+        if matches!(&self.current().kind, TokenKind::Ident(word) if word == "Action") {
+            self.advance();
+            if self.at_symbol('?') {
+                return Err(
+                    self.error_here("`Action?` is not valid; Action parameters cannot be optional"),
+                );
+            }
+            return Ok((AmeType::Action, None));
+        }
         let ty = self.take_declared_scalar_type("component parameter type")?;
         Ok((ty, None))
     }

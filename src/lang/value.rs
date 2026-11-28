@@ -145,6 +145,11 @@ pub(crate) enum AmeType {
     Float,
     Bool,
     String,
+    /// Component-parameter-only type: the argument names an app or host
+    /// action, and the component body wires it to buttons, fields and
+    /// other action-taking widgets (REQ-632). `Action` is not a runtime
+    /// value — it never appears as a state or constant type.
+    Action,
     Enum(u32),
     Optional(ScalarType),
     Record(u32),
@@ -186,6 +191,7 @@ impl AmeType {
                 Self::Float => Self::Optional(ScalarType::Float),
                 Self::Bool => Self::Optional(ScalarType::Bool),
                 Self::String
+                | Self::Action
                 | Self::Enum(_)
                 | Self::Optional(_)
                 | Self::Record(_)
@@ -216,6 +222,7 @@ impl AmeType {
             Self::Float => "Float",
             Self::Bool => "Bool",
             Self::String => "String",
+            Self::Action => "Action",
             Self::Enum(_) => "enum",
             Self::Optional(ScalarType::Int) => "Int?",
             Self::Optional(ScalarType::Float) => "Float?",

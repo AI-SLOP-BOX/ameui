@@ -35,7 +35,7 @@ pub(super) fn lower_knob(widget: &Widget, states: &dyn StateLookup) -> Result<Vi
     let mut knob = crate::view::KnobView::new(value, *min, *max)
         .step(step.unwrap_or(0.0))
         .default_value(default.unwrap_or(value))
-        .action_id(action);
+        .action_id(resolve_action_id(states, action));
     if let Some(name) = name {
         knob = knob.name(name.clone());
     }

@@ -31,8 +31,7 @@ pub(super) fn validate_text_display(
                     return Err("Chip selected expression must have type Bool".to_owned());
                 }
                 if let Some(action) = on_select
-                    && !actions.contains_key(action)
-                    && !host_actions.contains(action)
+                    && !known_action(action, actions, host_actions, state_types)
                 {
                     return Err(format!("Chip refers to unknown action `{action}`"));
                 }
@@ -40,7 +39,7 @@ pub(super) fn validate_text_display(
                     return Err("Chip `selected:` requires an `action:`".to_owned());
                 }
                 if let Some(action) = on_close {
-                    if !actions.contains_key(action) && !host_actions.contains(action) {
+                    if !known_action(action, actions, host_actions, state_types) {
                         return Err(format!("Chip on_close refers to unknown action `{action}`"));
                     }
                 } else if *closable {

@@ -28,7 +28,7 @@ pub(super) fn validate_modifiers(
             ) {
                 return Err("DragSource payload expression must produce String or Int".to_owned());
             }
-            if !host_actions.contains(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!(
                     "DragSource requires a declared host action `{action}`"
                 ));
@@ -162,7 +162,7 @@ pub(super) fn validate_modifiers(
                     &(super::IMPLICIT_BINDING_ACTION_PREFIX.to_owned() + binding)
                 ));
             } else {
-                if !host_actions.contains(action) {
+                if !known_action(action, actions, host_actions, state_types) {
                     return Err(format!(
                         "DropTarget requires a declared host action `{action}`"
                     ));
@@ -196,7 +196,7 @@ pub(super) fn validate_modifiers(
                     if item_label.trim().is_empty() || item_label.chars().count() > 256 {
                         return Err("MenuBar item labels must contain 1–256 characters".to_owned());
                     }
-                    if !actions.contains_key(action) {
+                    if !known_action(action, actions, host_actions, state_types) {
                         return Err(format!("MenuBarItem requires declared action `{action}`"));
                     }
                 }
@@ -205,7 +205,7 @@ pub(super) fn validate_modifiers(
         Widget::ContextMenu { items, child } => {
             for (label, action) in items {
                 validate_template(label, state_types)?;
-                if !host_actions.contains(action) {
+                if !known_action(action, actions, host_actions, state_types) {
                     return Err(format!(
                         "ContextMenu requires declared host action `{action}`"
                     ));
@@ -265,8 +265,7 @@ pub(super) fn validate_modifiers(
             }
             for (role, action) in [("enter", enter_action), ("exit", exit_action)] {
                 if let Some(action) = action
-                    && !actions.contains_key(action)
-                    && !host_actions.contains(action)
+                    && !known_action(action, actions, host_actions, state_types)
                 {
                     return Err(format!("unknown HoverAction {role} action `{action}`"));
                 }
@@ -381,12 +380,11 @@ pub(super) fn validate_modifiers(
             if !state_types.contains_key(binding) && !bindings.contains(binding) {
                 return Err(format!("unknown editable text binding `{binding}`"));
             }
-            if !host_actions.contains(action) && !actions.contains_key(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!("unknown editable text action `{action}`"));
             }
             if let Some(cancel) = cancel_action
-                && !host_actions.contains(cancel)
-                && !actions.contains_key(cancel)
+                && !known_action(cancel, actions, host_actions, state_types)
             {
                 return Err(format!("unknown editable text cancel action `{cancel}`"));
             }
@@ -522,8 +520,7 @@ pub(super) fn validate_modifiers(
                     ));
                 }
                 if let Some(action) = dismiss_action
-                    && !actions.contains_key(action)
-                    && !host_actions.contains(action)
+                    && !known_action(action, actions, host_actions, state_types)
                 {
                     return Err(format!("unknown ManagedOverlay dismiss action `{action}`"));
                 }

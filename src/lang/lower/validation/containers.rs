@@ -89,8 +89,7 @@ pub(super) fn validate_containers(
                 return Err("Overlay requires exactly two children: base and foreground".to_owned());
             }
             if let Some(action) = dismiss_action
-                && !actions.contains_key(action)
-                && !host_actions.contains(action)
+                && !known_action(action, actions, host_actions, state_types)
             {
                 return Err(format!(
                     "overlay refers to unknown dismissal action `{action}`"
@@ -334,7 +333,7 @@ pub(super) fn validate_containers(
             if check_expression(open, state_types)? != AmeType::Bool {
                 return Err("Dialog open condition must be Bool".to_owned());
             }
-            if !actions.contains_key(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!(
                     "Dialog refers to unknown dismissal action `{action}`"
                 ));
@@ -401,7 +400,7 @@ pub(super) fn validate_containers(
             {
                 return Err("NavigationItem compact condition must be Bool".to_owned());
             }
-            if !actions.contains_key(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!(
                     "NavigationItem refers to unknown action `{action}`"
                 ));

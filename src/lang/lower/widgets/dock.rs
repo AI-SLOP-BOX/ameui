@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::docking::{DockError, DockLayout, DockNode};
-use crate::lang::lower::lower_widget;
+use crate::lang::lower::{lower_widget, resolve_action_id};
 use crate::lang::widget::{DockNodeDecl, DockPaneDecl, DockWorkspaceDecl};
 use crate::lang::*;
 use crate::view::StackAxis;
@@ -210,12 +210,15 @@ pub(super) fn lower_dock_workspace(
     };
 
     let panels = collect_panels(&resolved, states, components, component_stack)?;
+    // REQ-632: resolve an `Action`-typed component parameter before the dock
+    // views embed the id.
+    let workspace_action = resolve_action_id(states, &decl.action).into_owned();
     let view = match saved {
         Some(layout) => layout
             .to_action_view(
                 panels,
                 decl.layout_binding.as_deref().unwrap_or(""),
-                &decl.action,
+                &workspace_action,
             )
             .map_err(|error| format!("DockWorkspace view build failed: {error}"))?,
         None => crate::docking::dock_binding_action_view(

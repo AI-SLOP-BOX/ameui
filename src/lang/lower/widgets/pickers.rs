@@ -33,7 +33,7 @@ pub(super) fn lower_pickers(
                 .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
             View::Stepper(
                 StepperView::new(*value as f32, *step as f32, *min as f32, *max as f32)
-                    .action_id(action),
+                    .action_id(resolve_action_id(states, &action)),
             )
         }
         Widget::ColorPicker { binding, action } => {
@@ -57,7 +57,10 @@ pub(super) fn lower_pickers(
             let action = action
                 .clone()
                 .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
-            View::ColorPicker(crate::view::ColorPickerView::new(lowered_color).action_id(action))
+            View::ColorPicker(
+                crate::view::ColorPickerView::new(lowered_color)
+                    .action_id(resolve_action_id(states, &action)),
+            )
         }
         Widget::Slider {
             binding,
@@ -84,7 +87,7 @@ pub(super) fn lower_pickers(
                     *min as f32,
                     *max as f32,
                 )
-                .action_id(action)
+                .action_id(resolve_action_id(states, action))
                 .disabled(disabled),
             )
         }
@@ -122,7 +125,8 @@ pub(super) fn lower_pickers(
                     // Keep a useful track length when the settings row is measured from
                     // intrinsic content; the dynamic value labels stay beside the control.
                     View::Slider(
-                        SliderView::new(*value as f32, *min as f32, *max as f32).action_id(action),
+                        SliderView::new(*value as f32, *min as f32, *max as f32)
+                            .action_id(resolve_action_id(states, action)),
                     )
                     .frame(Some(160), None),
                     View::AlignedStack {
@@ -155,7 +159,8 @@ pub(super) fn lower_pickers(
                 ));
             }
             let mut view =
-                DragValueView::new(*value as f32, *min as f32, *max as f32).action_id(action);
+                DragValueView::new(*value as f32, *min as f32, *max as f32)
+                    .action_id(resolve_action_id(states, action));
             if let Some(step) = step {
                 view = view.step(*step as f32);
             }
@@ -197,11 +202,11 @@ pub(super) fn lower_pickers(
                     _ => "node".to_owned(),
                 };
                 views.push(View::Button(
-                    crate::view::ButtonView::new(label).action_id(on_move.clone()),
+                    crate::view::ButtonView::new(label).action_id(resolve_action_id(states, on_move)),
                 ));
             }
             views.push(View::Button(
-                crate::view::ButtonView::new("Connect").action_id(on_connect.clone()),
+                crate::view::ButtonView::new("Connect").action_id(resolve_action_id(states, on_connect)),
             ));
             View::VStack(views)
         }
@@ -234,10 +239,11 @@ pub(super) fn lower_pickers(
                 Widget::ColorWheel { label, .. } => View::Text(label.clone()),
                 _ => View::Text("XY".to_owned()),
             };
+            let resolved_action = resolve_action_id(states, action).into_owned();
             let x_slider = crate::view::SliderView::new(*x as f32, lo as f32, hi as f32)
-                .action_id(action.clone());
+                .action_id(resolved_action.clone());
             let y_slider = crate::view::SliderView::new(*y as f32, lo as f32, hi as f32)
-                .action_id(action.clone());
+                .action_id(resolved_action);
             View::VStack(vec![label, View::Slider(x_slider), View::Slider(y_slider)])
         }
         Widget::UnitPicker {
@@ -330,9 +336,12 @@ pub(super) fn lower_pickers(
                 spacing: 8,
                 children: vec![
                     DragValueView::new(*value as f32, *min as f32, *max as f32)
-                        .action_id(value_action)
+                        .action_id(resolve_action_id(states, value_action))
                         .into(),
-                    View::Select(SelectView::new(selected_id, localized).action_id(unit_action)),
+                    View::Select(
+                        SelectView::new(selected_id, localized)
+                            .action_id(resolve_action_id(states, unit_action)),
+                    ),
                 ],
             }
         }
@@ -515,11 +524,11 @@ pub(super) fn lower_pickers(
                     .into(),
                 ButtonView::new("Import…")
                     .secondary()
-                    .action_id(import_action)
+                    .action_id(resolve_action_id(states, import_action))
                     .into(),
                 ButtonView::new("Export…")
                     .secondary()
-                    .action_id(export_action)
+                    .action_id(resolve_action_id(states, export_action))
                     .into(),
             ]));
             View::HStack(vec![
@@ -621,7 +630,7 @@ pub(super) fn lower_pickers(
             };
             View::Select(
                 SelectView::new(selected_id, localized_options)
-                    .action_id(action)
+                    .action_id(resolve_action_id(states, action))
                     .searchable(*searchable)
                     .disabled(is_disabled),
             )
@@ -631,7 +640,8 @@ pub(super) fn lower_pickers(
                 return Err(format!("FontPicker binding `{binding}` must be String"));
             };
             View::FontPicker(
-                crate::view::FontPickerView::new(selected.clone()).action_id(action.clone()),
+                crate::view::FontPickerView::new(selected.clone())
+                    .action_id(resolve_action_id(states, action)),
             )
         }
         Widget::CurveEditor { binding, action } => {
@@ -643,7 +653,10 @@ pub(super) fn lower_pickers(
                     "CurveEditor binding `{binding}` must hold a canonical [[x, y], ...] JSON array with pinned endpoints"
                 )
             })?;
-            View::CurveEditor(crate::view::CurveEditorView::new(points).action_id(action.clone()))
+            View::CurveEditor(
+                crate::view::CurveEditorView::new(points)
+                    .action_id(resolve_action_id(states, action)),
+            )
         }
         Widget::GradientPicker { binding, action } => {
             let Some(Value::String(css)) = states.get(binding) else {
@@ -657,7 +670,7 @@ pub(super) fn lower_pickers(
             View::GradientPicker(
                 crate::view::GradientPickerView::new(stops)
                     .angle(angle)
-                    .action_id(action.clone()),
+                    .action_id(resolve_action_id(states, action)),
             )
         }
         Widget::Diff { old, new, mode } => {
@@ -699,7 +712,7 @@ pub(super) fn lower_pickers(
                     })
                     .collect::<Vec<_>>(),
             )
-            .action_id(action.clone());
+            .action_id(resolve_action_id(states, action));
             if let Some(placeholder) = placeholder {
                 palette = palette.placeholder(placeholder.clone());
             }
@@ -729,7 +742,7 @@ pub(super) fn lower_pickers(
                 .map(|tab| {
                     let button = ButtonView::new(render_template(&tab.label, states)?)
                         .small()
-                        .action_id(action)
+                        .action_id(resolve_action_id(states, action))
                         .action_value(&tab.id);
                     Ok(View::Button(if &tab.id == effective {
                         button.primary()

@@ -6,7 +6,7 @@ use super::*;
 pub(super) fn validate_collections(
     widget: &Widget,
     state_types: &HashMap<String, AmeType>,
-    _actions: &HashMap<String, Vec<ActionStatement>>,
+    actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
     host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
     bindings: &HashSet<String>,
@@ -62,7 +62,7 @@ pub(super) fn validate_collections(
             require_field(expanded_field, AmeType::Bool)?;
             require_field(selected_field, AmeType::Bool)?;
             for action in [select_action, toggle_action] {
-                if !host_actions.contains(action) {
+                if !known_action(action, actions, host_actions, state_types) {
                     return Err(format!("Tree requires declared host action `{action}`"));
                 }
                 register_host_action_type(action, AmeType::String, "Tree", host_action_types)?;
@@ -272,13 +272,13 @@ pub(super) fn validate_collections(
                 }
             }
             if let Some(action) = sort_action {
-                if !host_actions.contains(action) {
+                if !known_action(action, actions, host_actions, state_types) {
                     return Err(format!("Table requires a declared sort action `{action}`"));
                 }
                 register_host_action_type(action, AmeType::String, "Table", host_action_types)?;
             }
             if let Some(action) = select_action {
-                if !host_actions.contains(action) {
+                if !known_action(action, actions, host_actions, state_types) {
                     return Err(format!(
                         "Table requires a declared selection action `{action}`"
                     ));
@@ -323,7 +323,7 @@ pub(super) fn validate_collections(
                 }
             }
             if let Some(action) = select_action {
-                if !host_actions.contains(action) {
+                if !known_action(action, actions, host_actions, state_types) {
                     return Err(format!(
                         "ForEach requires a declared selection action `{action}`"
                     ));

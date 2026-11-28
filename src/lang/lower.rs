@@ -3,6 +3,39 @@ mod validation;
 use super::*;
 pub(crate) use validation::*;
 
+/// REQ-632: whether `action` names something a widget may wire: a declared
+/// app action, a host-registered action, or an `Action`-typed component
+/// parameter visible in the current scope (component parameters shadow app
+/// state by construction, so a hit here is unambiguous).
+pub(crate) fn known_action(
+    action: &str,
+    actions: &HashMap<String, Vec<ActionStatement>>,
+    host_actions: &HashSet<String>,
+    state_types: &HashMap<String, AmeType>,
+) -> bool {
+    actions.contains_key(action)
+        || host_actions.contains(action)
+        || state_types.get(action) == Some(&AmeType::Action)
+}
+
+/// REQ-632: resolve a widget's `action:` string at lowering time. Inside a
+/// component body a parameter name (`Button(label, action: on_press)`) must
+/// become the call site's real action id; anything else passes through
+/// untouched. The resolved id lives in the scoped state under
+/// [`ACTION_PARAM_SCOPE_PREFIX`] — see the `ComponentCall` lowering.
+pub(crate) fn resolve_action_id<'a>(
+    states: &dyn StateLookup,
+    action: &'a str,
+) -> std::borrow::Cow<'a, str> {
+    if let Some(Value::String(resolved)) =
+        states.get(&format!("{ACTION_PARAM_SCOPE_PREFIX}{action}"))
+    {
+        std::borrow::Cow::Owned(resolved.clone())
+    } else {
+        std::borrow::Cow::Borrowed(action)
+    }
+}
+
 const MAX_MARKDOWN_CHARACTERS: usize = 32_768;
 const MAX_MARKDOWN_SPANS: usize = 2_048;
 

@@ -82,7 +82,36 @@ pub(super) fn validate_components_and_loops(
                             parameter.name
                         )
                     })?;
-                let actual = check_expression(expression, state_types)?;
+                // REQ-632: an `Action` parameter takes an action NAME — a
+                // declared app action, a host action, or an `Action`-typed
+                // parameter of the enclosing component (nested passing).
+                let actual = if parameter.ty == AmeType::Action {
+                    match expression {
+                        Expr::Variable(action_name) => {
+                            if known_action(
+                                action_name,
+                                actions,
+                                host_actions,
+                                state_types,
+                            ) {
+                                AmeType::Action
+                            } else {
+                                return Err(format!(
+                                    "component `{name}` argument `{}` expects Action: unknown action `{action_name}`",
+                                    parameter.name
+                                ));
+                            }
+                        }
+                        _ => {
+                            return Err(format!(
+                                "component `{name}` argument `{}` expects Action: pass an action name",
+                                parameter.name
+                            ));
+                        }
+                    }
+                } else {
+                    check_expression(expression, state_types)?
+                };
                 let optional_promotion = matches!(
                     (parameter.ty, actual),
                     (AmeType::Optional(ScalarType::Int), AmeType::Int)

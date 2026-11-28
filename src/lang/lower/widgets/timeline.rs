@@ -19,7 +19,10 @@ pub(super) fn lower_timeline(
             let action = action
                 .clone()
                 .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
-            View::DatePicker(crate::view::DatePickerView::new(date.clone()).action_id(action))
+            View::DatePicker(
+                crate::view::DatePickerView::new(date.clone())
+                    .action_id(resolve_action_id(states, &action)),
+            )
         }
         Widget::Accordion {
             header,
@@ -64,7 +67,8 @@ pub(super) fn lower_timeline(
                 .clone()
                 .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{page}"));
             View::Pagination(
-                crate::view::PaginationView::new(current, total.max(1)).action_id(action),
+                crate::view::PaginationView::new(current, total.max(1))
+                    .action_id(resolve_action_id(states, &action)),
             )
         }
         Widget::Timeline {
@@ -247,7 +251,10 @@ pub(super) fn lower_timeline(
             .markers(timeline_markers)
             .loop_region_if(loop_region)
             .selection_if(selection)
-            .action_id(keyframe_action.clone().unwrap_or_else(|| action.clone()));
+            .action_id(resolve_action_id(
+                states,
+                keyframe_action.as_deref().unwrap_or(action.as_str()),
+            ));
 
             if let Some(indent) = header_indent {
                 timeline_view = timeline_view.header_indent(*indent);

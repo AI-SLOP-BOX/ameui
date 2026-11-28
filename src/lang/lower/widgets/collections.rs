@@ -93,7 +93,7 @@ pub(super) fn lower_collections(
                             ButtonView::new(if expanded { "⌄" } else { "›" })
                                 .small()
                                 .secondary()
-                                .action_id(toggle_action)
+                                .action_id(resolve_action_id(states, toggle_action))
                                 .action_value(action_value.clone()),
                         ),
                         crate::view::AccessibilityRole::Button,
@@ -109,7 +109,7 @@ pub(super) fn lower_collections(
                 };
                 let label_button = ButtonView::new(label)
                     .small()
-                    .action_id(select_action)
+                    .action_id(resolve_action_id(states, select_action))
                     .action_value(action_value.clone())
                     .selectable(source_id.clone(), action_value, selected);
                 let label_button = if selected {
@@ -571,7 +571,7 @@ pub(super) fn lower_collections(
                                             ButtonView::new(if *expanded { "⌄" } else { "›" })
                                                 .small()
                                                 .secondary()
-                                                .action_id(action.as_str().to_owned())
+                                                .action_id(resolve_action_id(states, action).into_owned())
                                                 .action_value(key_text.clone()),
                                         ),
                                         crate::view::AccessibilityRole::Button,
@@ -680,7 +680,7 @@ pub(super) fn lower_collections(
                                 let mut button = ButtonView::new(label)
                                     .small()
                                     .secondary()
-                                    .action_id(action)
+                                    .action_id(resolve_action_id(states, action))
                                     .action_value(&column.field);
                                 if let Some(binding) = sort_field {
                                     button =

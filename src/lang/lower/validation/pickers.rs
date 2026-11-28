@@ -93,8 +93,7 @@ pub(super) fn validate_pickers(
                 return Err("Slider disabled expression must have type Bool".to_owned());
             }
             if !is_implicit_binding_action(action)
-                && !host_actions.contains(action)
-                && !actions.contains_key(action)
+                && !known_action(action, actions, host_actions, state_types)
             {
                 return Err(format!("Slider requires a declared host action `{action}`"));
             }
@@ -131,8 +130,7 @@ pub(super) fn validate_pickers(
                 return Err("ValueSlider unit or precision is invalid".to_owned());
             }
             if !is_implicit_binding_action(action)
-                && !host_actions.contains(action)
-                && !actions.contains_key(action)
+                && !known_action(action, actions, host_actions, state_types)
             {
                 return Err(format!(
                     "ValueSlider requires a declared host action `{action}`"
@@ -173,7 +171,7 @@ pub(super) fn validate_pickers(
             {
                 return Err("DragValue bounds must be finite f32 values with min < max".to_owned());
             }
-            if !host_actions.contains(action) && !actions.contains_key(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!("DragValue requires a declared action `{action}`"));
             }
             // REQ-542: reject malformed compact-mode options with an honest
@@ -224,7 +222,7 @@ pub(super) fn validate_pickers(
                 bindings,
             )?;
             for action in [on_move, on_connect] {
-                if !host_actions.contains(action) && !actions.contains_key(action) {
+                if !known_action(action, actions, host_actions, state_types) {
                     return Err(format!("NodeGraph requires a declared action `{action}`"));
                 }
             }
@@ -255,7 +253,7 @@ pub(super) fn validate_pickers(
                 state_types,
                 bindings,
             )?;
-            if !host_actions.contains(action) && !actions.contains_key(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!("2D widget requires a declared action `{action}`"));
             }
             register_host_action_type(action, AmeType::Float, "Vec2Pad", host_action_types)?;
@@ -291,12 +289,12 @@ pub(super) fn validate_pickers(
             {
                 return Err("UnitPicker bounds must be finite f32 values with min < max".to_owned());
             }
-            if !host_actions.contains(value_action) {
+            if !known_action(value_action, actions, host_actions, state_types) {
                 return Err(format!(
                     "UnitPicker requires a declared value action `{value_action}`"
                 ));
             }
-            if !host_actions.contains(unit_action) {
+            if !known_action(unit_action, actions, host_actions, state_types) {
                 return Err(format!(
                     "UnitPicker requires a declared unit action `{unit_action}`"
                 ));
@@ -373,7 +371,7 @@ pub(super) fn validate_pickers(
                 bindings,
             )?;
             for action in [reset_action, import_action, export_action] {
-                if !host_actions.contains(action) {
+                if !known_action(action, actions, host_actions, state_types) {
                     return Err(format!(
                         "ShortcutEditor requires declared action `{action}`"
                     ));
@@ -413,7 +411,7 @@ pub(super) fn validate_pickers(
                             state_types,
                             bindings,
                         )?;
-                        if !host_actions.contains(&item.record_action) {
+                        if !known_action(&item.record_action, actions, host_actions, state_types) {
                             return Err(format!(
                                 "ShortcutEditor requires declared recording action `{}`",
                                 item.record_action
@@ -446,7 +444,7 @@ pub(super) fn validate_pickers(
             tabs,
         } => {
             validate_control_value_path(binding, AmeType::String, "Tabs", state_types, bindings)?;
-            if !host_actions.contains(action) && !actions.contains_key(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!("Tabs requires a declared action `{action}`"));
             }
             register_host_action_type(action, AmeType::String, "Tabs", host_action_types)?;
@@ -483,8 +481,7 @@ pub(super) fn validate_pickers(
                 return Err("Select disabled expression must have type Bool".to_owned());
             }
             if !is_implicit_binding_action(action)
-                && !host_actions.contains(action)
-                && !actions.contains_key(action)
+                && !known_action(action, actions, host_actions, state_types)
             {
                 return Err(format!("Select requires a declared host action `{action}`"));
             }
@@ -506,7 +503,7 @@ pub(super) fn validate_pickers(
                 state_types,
                 bindings,
             )?;
-            if !host_actions.contains(action) && !actions.contains_key(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!("CurveEditor requires a declared action `{action}`"));
             }
             register_host_action_type(action, AmeType::String, "CurveEditor", host_action_types)?;
@@ -519,7 +516,7 @@ pub(super) fn validate_pickers(
                 state_types,
                 bindings,
             )?;
-            if !host_actions.contains(action) && !actions.contains_key(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!(
                     "GradientPicker requires a declared action `{action}`"
                 ));
@@ -539,7 +536,7 @@ pub(super) fn validate_pickers(
                 state_types,
                 bindings,
             )?;
-            if !host_actions.contains(action) && !actions.contains_key(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!("FontPicker requires a declared action `{action}`"));
             }
             register_host_action_type(action, AmeType::String, "FontPicker", host_action_types)?;
@@ -565,7 +562,7 @@ pub(super) fn validate_pickers(
             action,
             placeholder,
         } => {
-            if !host_actions.contains(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!(
                     "CommandPalette requires a declared host action `{action}`"
                 ));

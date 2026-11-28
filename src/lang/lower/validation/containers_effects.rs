@@ -197,7 +197,7 @@ pub(super) fn validate_containers_effects(
                 state_types,
                 bindings,
             )?;
-            if !host_actions.contains(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!(
                     "SplitPane requires a declared host action `{action}`"
                 ));
@@ -224,7 +224,7 @@ pub(super) fn validate_containers_effects(
             children,
             ..
         } => {
-            if !host_actions.contains(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!(
                     "MultiSplit requires a declared host action `{action}`"
                 ));
@@ -563,7 +563,7 @@ pub(super) fn validate_containers_effects(
             if label.trim().is_empty() || label.chars().count() > 128 {
                 return Err("AttachedButton label must contain 1–128 characters".to_owned());
             }
-            if !actions.contains_key(action) {
+            if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!(
                     "AttachedButton refers to unknown action `{action}`"
                 ));

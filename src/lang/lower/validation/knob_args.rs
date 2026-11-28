@@ -53,7 +53,7 @@ pub(crate) fn validate_knob(
     {
         return Err("Knob name must contain 1-128 characters".to_owned());
     }
-    if !host_actions.contains(action) && !actions.contains_key(action) {
+    if !known_action(action, actions, host_actions, state_types) {
         return Err(format!("Knob requires a declared action `{action}`"));
     }
     register_host_action_type(action, AmeType::Float, "Knob", host_action_types)?;

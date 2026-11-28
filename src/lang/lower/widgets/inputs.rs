@@ -34,7 +34,7 @@ pub(super) fn lower_inputs(
                 None => false,
             };
             let mut button = ButtonView::new(render_template(label, states)?)
-                .action_id(action)
+                .action_id(resolve_action_id(states, action))
                 .disabled(is_disabled)
                 .loading(is_loading);
             if let Some(icon_name) = icon_name {
@@ -122,7 +122,7 @@ pub(super) fn lower_inputs(
                 None => false,
             };
             let mut field = TextFieldView::new(value, render_template(placeholder, states)?)
-                .change_action_id(action)
+                .change_action_id(resolve_action_id(states, action))
                 .invalid(invalid)
                 .password(password)
                 .allow_reveal(allow_reveal)
@@ -130,7 +130,9 @@ pub(super) fn lower_inputs(
                 .read_only(read_only.unwrap_or(false))
                 .select_stem(select_stem.unwrap_or(false));
             if let Some(submit_action) = submit_action {
-                field = field.submit_action_id(submit_action.clone());
+                field = field.submit_action_id(
+                    resolve_action_id(states, submit_action).into_owned(),
+                );
             }
             if let Some(ms) = debounce_ms {
                 field = field.with_debounce_ms(*ms);
@@ -180,10 +182,12 @@ pub(super) fn lower_inputs(
             };
             let mut area = TextAreaView::new(value, render_template(placeholder, states)?)
                 .height(*height)
-                .change_action_id(action)
+                .change_action_id(resolve_action_id(states, action))
                 .read_only(read_only.unwrap_or(false));
             if let Some(submit_action) = submit_action {
-                area = area.submit_action_id(submit_action.clone());
+                area = area.submit_action_id(
+                    resolve_action_id(states, submit_action).into_owned(),
+                );
             }
             View::TextArea(area)
         }
@@ -277,7 +281,7 @@ pub(super) fn lower_inputs(
             View::Checkbox(
                 CheckboxView::new(render_template(label, states)?, *value)
                     .indeterminate(indeterminate)
-                    .action_id(action)
+                    .action_id(resolve_action_id(states, action))
                     .disabled(disabled),
             )
         }
@@ -292,7 +296,8 @@ pub(super) fn lower_inputs(
             let Value::Bool(value) = value else {
                 return Err(format!("Switch binding `{binding}` must be Bool"));
             };
-            View::Switch(SwitchView::new(render_template(label, states)?, *value).action_id(action))
+            View::Switch(SwitchView::new(render_template(label, states)?, *value)
+                    .action_id(resolve_action_id(states, action)))
         }
         Widget::RadioGroup {
             binding,
@@ -310,7 +315,7 @@ pub(super) fn lower_inputs(
             for (id, label) in options {
                 let is_selected = id == selected;
                 let button = ButtonView::new(render_template(label, states)?)
-                    .action_id(action)
+                    .action_id(resolve_action_id(states, action))
                     .action_value(id)
                     // REQ-476: make each radio a keyboard-navigable, exclusive
                     // selection target; arrow keys move within the group and

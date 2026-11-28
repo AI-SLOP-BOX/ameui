@@ -365,7 +365,8 @@ pub(super) fn lower_modifiers(
         } => {
             let current = states.get(binding).map(|v| v.display()).unwrap_or_default();
             View::TextField(
-                crate::view::TextFieldView::new(binding, current).change_action_id(action),
+                crate::view::TextFieldView::new(binding, current)
+                    .change_action_id(resolve_action_id(states, action)),
             )
         }
         Widget::AsyncBoundary {

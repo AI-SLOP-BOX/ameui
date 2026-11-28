@@ -233,6 +233,9 @@ fn ts_type(
     match ty {
         AmeType::Int | AmeType::Float => "number".into(),
         AmeType::Bool => "boolean".into(),
+        // `Action` is component-parameter-only (REQ-632) and never a record
+        // field; fall back to a string-shaped TS type defensively.
+        AmeType::Action => "string".into(),
         AmeType::String => "string".into(),
         AmeType::Enum(id) => enums
             .get(&id)
@@ -258,6 +261,9 @@ fn py_type(
         AmeType::Int => "int".into(),
         AmeType::Float => "float".into(),
         AmeType::Bool => "bool".into(),
+        // `Action` is component-parameter-only (REQ-632) and never a record
+        // field; fall back to a string-shaped Python type defensively.
+        AmeType::Action => "str".into(),
         AmeType::String => "str".into(),
         AmeType::Enum(id) => enums
             .get(&id)

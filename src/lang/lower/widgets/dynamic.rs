@@ -108,7 +108,33 @@ pub(super) fn lower_dynamic(
                 let expression = argument_map.get(parameter.name.as_str()).ok_or_else(|| {
                     format!("component `{name}` missing argument `{}`", parameter.name)
                 })?;
-                let value = super::optionalize(parameter.ty, evaluate(expression, states)?);
+                // REQ-632: an `Action` parameter carries an action NAME, not a
+                // state value. A bare ident is either an enclosing component's
+                // `Action` parameter (already resolved in scope, shadowing a
+                // same-named app action) or a declared app/host action
+                // validated to exist. Resolution is eager so every scope level
+                // stores a fully resolved id.
+                let value = if parameter.ty == AmeType::Action {
+                    match expression {
+                        Expr::Variable(action_name) => {
+                            match states.get(&format!("{ACTION_PARAM_SCOPE_PREFIX}{action_name}"))
+                            {
+                                Some(Value::String(resolved)) => {
+                                    Value::String(resolved.clone())
+                                }
+                                _ => Value::String(action_name.clone()),
+                            }
+                        }
+                        _ => {
+                            return Err(format!(
+                                "component `{name}` argument `{}` expects an action name",
+                                parameter.name
+                            ));
+                        }
+                    }
+                } else {
+                    super::optionalize(parameter.ty, evaluate(expression, states)?)
+                };
                 evaluated_arguments.push((parameter.name.clone(), value));
             }
             // REQ-231: a component whose body contains a windowed collection
@@ -158,8 +184,19 @@ pub(super) fn lower_dynamic(
                         (widget, states)
                     }
                 });
-                for (parameter_name, value) in &evaluated_arguments {
+                for (parameter_index, (parameter_name, value)) in
+                    evaluated_arguments.iter().enumerate()
+                {
                     local_states.insert(parameter_name, value.clone());
+                    // REQ-632: publish `Action` parameters under the reserved
+                    // scope key so `resolve_action_id` can substitute the
+                    // call site's action into the body's `action:` wires.
+                    if component.parameters[parameter_index].ty == AmeType::Action {
+                        local_states.insert(
+                            &format!("{ACTION_PARAM_SCOPE_PREFIX}{parameter_name}"),
+                            value.clone(),
+                        );
+                    }
                 }
                 component_stack.push(name.clone());
                 let lowered =

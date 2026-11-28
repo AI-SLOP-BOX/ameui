@@ -414,7 +414,11 @@ pub(crate) fn lower_containers_effects(
             child,
         } => {
             let input = lower_widget(child, states, components, component_stack)?.grow(1);
-            let button = View::Button(ButtonView::new(label).action_id(action).secondary());
+            let button = View::Button(
+                ButtonView::new(label)
+                    .action_id(resolve_action_id(states, action))
+                    .secondary(),
+            );
             // A zero-gap horizontal group keeps the trailing browse action
             // adjacent to its field while preserving normal focus and input nodes.
             View::Stack {
