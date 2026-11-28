@@ -461,8 +461,17 @@ pub(crate) fn press_transform(
     let Some(min_scale) = min_scale else {
         return Affine::IDENTITY;
     };
-    let progress = if is_pressed { 1.0 } else { 0.0 };
-    let scale = crate::widgets::micro_interaction::press_scale(progress, min_scale);
+    // The top-level eased press-state model produces the same transform a
+    // host renderer applies to a pressed control.
+    let state = if is_pressed {
+        crate::micro_interaction::PressState::pressed()
+    } else {
+        crate::micro_interaction::PressState::idle()
+    };
+    let scale = crate::micro_interaction::press_transform_scale(
+        state,
+        &crate::micro_interaction::PressScale::new(min_scale),
+    );
     if (scale - 1.0).abs() < 1e-6 {
         return Affine::IDENTITY;
     }
