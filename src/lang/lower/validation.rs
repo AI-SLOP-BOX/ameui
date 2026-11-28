@@ -203,14 +203,38 @@ pub(super) fn is_implicit_binding_action(action: &str) -> bool {
     action.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX)
 }
 
+/// REQ-632: `Action` parameters have no fixed payload type until the call
+/// site is known, so their payload registration is keyed per component
+/// parameter; `components_for` transfers it onto the resolved host action at
+/// each call site. Plain actions keep their raw id as the key.
 pub(super) fn register_host_action_type(
     action: &str,
     value_type: AmeType,
     context: &'static str,
     action_types: &mut HashMap<String, (AmeType, &'static str)>,
+    state_types: &HashMap<String, AmeType>,
+    component_stack: &[String],
+) -> Result<(), String> {
+    let key = if state_types.get(action) == Some(&AmeType::Action) {
+        match component_stack.last() {
+            Some(component) => format!("{component}\u{0}{action}"),
+            None => action.to_owned(),
+        }
+    } else {
+        action.to_owned()
+    };
+    register_action_payload(&key, value_type, context, action_types)
+}
+
+/// Register a payload type under an already-resolved key.
+pub(super) fn register_action_payload(
+    key: &str,
+    value_type: AmeType,
+    context: &'static str,
+    action_types: &mut HashMap<String, (AmeType, &'static str)>,
 ) -> Result<(), String> {
     if let Some((previous, previous_context)) =
-        action_types.insert(action.to_owned(), (value_type, context))
+        action_types.insert(key.to_owned(), (value_type, context))
         && previous != value_type
     {
         // Parser::validation_error resolves the first backtick-delimited
@@ -218,7 +242,7 @@ pub(super) fn register_host_action_type(
         // triggered the conflict so the diagnostic points at that widget's
         // declaration instead of, e.g., the shared action declaration.
         return Err(format!(
-            "`{context}` uses host action `{action}` with incompatible value types {} (via {previous_context}) and {} (via {context}); separate the action per control kind, or collapse payloads to one type",
+            "`{context}` uses host action `{key}` with incompatible value types {} (via {previous_context}) and {} (via {context}); separate the action per control kind, or collapse payloads to one type",
             previous.name(),
             value_type.name()
         ));

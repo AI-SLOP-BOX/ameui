@@ -578,6 +578,9 @@ impl Parser {
                     component_collection_types.insert(parameter.name.clone(), record_name.clone());
                 }
             }
+            // REQ-632: push the component name so `register_host_action_type`
+            // can key `Action` parameter payloads per component parameter.
+            let mut body_stack = vec![component_name.clone()];
             if let Err(message) = super::lower::validate_widget(
                 &component.body,
                 &component_types,
@@ -586,7 +589,7 @@ impl Parser {
                 host_action_types,
                 &component_bindings,
                 components,
-                &mut Vec::new(),
+                &mut body_stack,
                 records,
                 &component_collection_types,
             ) {

@@ -162,6 +162,40 @@ pub(super) fn validate_components_and_loops(
             );
             component_stack.pop();
             result?;
+            // REQ-632: transfer each `Action` parameter's payload type onto
+            // the resolved action id. The body walk recorded the payload under
+            // the per-component-parameter key; sharing one host action across
+            // components keeps its payload type consistent here.
+            for parameter in &component.parameters {
+                if parameter.ty != AmeType::Action {
+                    continue;
+                }
+                let param_key = format!("{name}\u{0}{}", parameter.name);
+                let Some((payload, _)) = host_action_types.get(&param_key) else {
+                    continue;
+                };
+                let payload = *payload;
+                let Some(expression) = argument_values.get(parameter.name.as_str()) else {
+                    continue;
+                };
+                let Expr::Variable(action_name) = expression else {
+                    continue;
+                };
+                let target_key = if state_types.get(action_name) == Some(&AmeType::Action) {
+                    match component_stack.last() {
+                        Some(enclosing) => format!("{enclosing}\u{0}{action_name}"),
+                        None => action_name.clone(),
+                    }
+                } else {
+                    action_name.clone()
+                };
+                register_action_payload(
+                    &target_key,
+                    payload,
+                    "component parameter",
+                    host_action_types,
+                )?;
+            }
         }
         Widget::ForEach {
             collection,

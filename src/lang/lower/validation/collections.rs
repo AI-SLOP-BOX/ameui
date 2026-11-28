@@ -11,7 +11,7 @@ pub(super) fn validate_collections(
     host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
     bindings: &HashSet<String>,
     _components: &HashMap<String, Component>,
-    _component_stack: &mut Vec<String>,
+    component_stack: &mut Vec<String>,
     records: &HashMap<String, HashMap<String, AmeType>>,
     collection_types: &HashMap<String, String>,
 ) -> Result<bool, String> {
@@ -65,7 +65,7 @@ pub(super) fn validate_collections(
                 if !known_action(action, actions, host_actions, state_types) {
                     return Err(format!("Tree requires declared host action `{action}`"));
                 }
-                register_host_action_type(action, AmeType::String, "Tree", host_action_types)?;
+                register_host_action_type(action, AmeType::String, "Tree", host_action_types, state_types, component_stack)?;
             }
         }
         Widget::Table {
@@ -275,7 +275,7 @@ pub(super) fn validate_collections(
                 if !known_action(action, actions, host_actions, state_types) {
                     return Err(format!("Table requires a declared sort action `{action}`"));
                 }
-                register_host_action_type(action, AmeType::String, "Table", host_action_types)?;
+                register_host_action_type(action, AmeType::String, "Table", host_action_types, state_types, component_stack)?;
             }
             if let Some(action) = select_action {
                 if !known_action(action, actions, host_actions, state_types) {
@@ -283,7 +283,7 @@ pub(super) fn validate_collections(
                         "Table requires a declared selection action `{action}`"
                     ));
                 }
-                register_host_action_type(action, AmeType::String, "Table", host_action_types)?;
+                register_host_action_type(action, AmeType::String, "Table", host_action_types, state_types, component_stack)?;
             }
         }
 
@@ -328,7 +328,7 @@ pub(super) fn validate_collections(
                         "ForEach requires a declared selection action `{action}`"
                     ));
                 }
-                register_host_action_type(action, AmeType::String, "ForEach", host_action_types)?;
+                register_host_action_type(action, AmeType::String, "ForEach", host_action_types, state_types, component_stack)?;
             }
             return Ok(false);
         }

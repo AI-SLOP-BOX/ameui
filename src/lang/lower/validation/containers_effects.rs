@@ -202,7 +202,7 @@ pub(super) fn validate_containers_effects(
                     "SplitPane requires a declared host action `{action}`"
                 ));
             }
-            register_host_action_type(action, AmeType::Float, "SplitPane", host_action_types)?;
+            register_host_action_type(action, AmeType::Float, "SplitPane", host_action_types, state_types, component_stack)?;
             for child in [first.as_ref(), second.as_ref()] {
                 validate_widget(
                     child,
@@ -229,7 +229,7 @@ pub(super) fn validate_containers_effects(
                     "MultiSplit requires a declared host action `{action}`"
                 ));
             }
-            register_host_action_type(action, AmeType::Float, "MultiSplit", host_action_types)?;
+            register_host_action_type(action, AmeType::Float, "MultiSplit", host_action_types, state_types, component_stack)?;
             if children.len() < 2 || children.len() != ratio_bindings.len() + 1 {
                 return Err(format!(
                     "MultiSplit requires at least two panes and one divider ratio per divider (got {} panes and {} ratios)",

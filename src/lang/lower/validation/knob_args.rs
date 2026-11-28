@@ -13,6 +13,7 @@ pub(crate) fn validate_knob(
     host_actions: &HashSet<String>,
     host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
     bindings: &HashSet<String>,
+    component_stack: &mut Vec<String>,
 ) -> Result<(), String> {
     let Widget::Knob {
         binding,
@@ -56,7 +57,7 @@ pub(crate) fn validate_knob(
     if !known_action(action, actions, host_actions, state_types) {
         return Err(format!("Knob requires a declared action `{action}`"));
     }
-    register_host_action_type(action, AmeType::Float, "Knob", host_action_types)?;
+    register_host_action_type(action, AmeType::Float, "Knob", host_action_types, state_types, component_stack)?;
     Ok(())
 }
 
@@ -87,6 +88,7 @@ mod tests {
             &host_actions,
             &mut action_types,
             &HashSet::new(),
+            &mut Vec::new(),
         )
     }
 
@@ -123,6 +125,7 @@ mod tests {
             &HashSet::new(),
             &mut action_types,
             &HashSet::new(),
+            &mut Vec::new(),
         )
         .unwrap_err();
         assert!(error.contains("Float"), "{error}");
@@ -135,6 +138,7 @@ mod tests {
             &HashSet::new(),
             &mut action_types,
             &HashSet::new(),
+            &mut Vec::new(),
         )
         .unwrap_err();
         assert!(error.contains("Knob requires a declared action"), "{error}");
