@@ -85,6 +85,8 @@ mod grp01;
 mod grp02;
 #[path = "tests/grp03.rs"]
 mod grp03;
+#[path = "tests/grp03_extra.rs"]
+mod grp03_extra;
 #[path = "tests/grp04.rs"]
 mod grp04;
 #[path = "tests/grp05.rs"]
