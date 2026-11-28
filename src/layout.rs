@@ -194,18 +194,6 @@ impl LayoutTree {
         self.tree.set_style(node, style).map_err(Into::into)
     }
 
-    /// Centre one child on its parent's cross axis without changing the
-    /// parent's alignment or any sibling's track sizing.
-    pub fn set_align_self(
-        &mut self,
-        node: NodeId,
-        align: taffy::AlignSelf,
-    ) -> Result<(), LayoutError> {
-        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
-        style.align_self = align;
-        self.tree.set_style(node, style).map_err(Into::into)
-    }
-
     pub fn set_flex_shrink(&mut self, node: NodeId, shrink: f32) -> Result<(), LayoutError> {
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
         style.flex_shrink = if shrink.is_finite() {

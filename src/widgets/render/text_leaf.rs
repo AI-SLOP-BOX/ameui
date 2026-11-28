@@ -348,6 +348,15 @@ impl WidgetRenderer {
 
 /// Vertical presentation offset that centres a short text box inside a
 /// fixed-height table row. Layout and hit bounds are never changed.
+/// Whether this identity receives the presentation-only vertical centring
+/// offset inside a fixed-height table row.
+pub(crate) fn is_table_cell_paint_centered(
+    renderer: &WidgetRenderer,
+    identity: &crate::view::NodePath,
+) -> bool {
+    renderer.table_cell_row_heights.contains_key(identity)
+}
+
 pub(crate) fn table_cell_y_offset(row_height: f32, text_height: f32) -> f32 {
     if !row_height.is_finite() || !text_height.is_finite() {
         return 0.0;

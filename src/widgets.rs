@@ -312,6 +312,7 @@ pub(crate) mod tooltip;
 #[path = "widgets/zoom_lod.rs"]
 pub(crate) mod zoom_lod;
 pub(crate) use inspector_helpers::*;
+pub(crate) use render::text_leaf::is_table_cell_paint_centered;
 #[path = "widgets/bidi.rs"]
 mod bidi;
 #[path = "widgets/inspector_overlay.rs"]
@@ -358,7 +359,7 @@ pub mod filer_row;
 #[path = "widgets/text_edit.rs"]
 mod text_edit;
 
-/// Shapes text with cosmic-text and paints the first built-in widgets with Vello.
+/// Shapes text with cosmic-text and paints built-in widgets with Vello.
 pub struct WidgetRenderer {
     theme: Theme,
     /// GPU decoration pass for real frames (CPU loop is the fallback).
@@ -412,7 +413,6 @@ pub struct WidgetRenderer {
     /// Shift-held slider scrub sensitivity.
     slider_fine_scrub: bool,
     drag_value_state: crate::widgets::control_interactions::CompactScrubState,
-    /// REQ: leading icons painted inside TextField nodes, keyed by identity.
     leading_icon_by_identity: HashMap<crate::view::NodePath, String>,
     machines: crate::interaction_fsm::InteractionMachines,
     /// Tooltip warmup state.

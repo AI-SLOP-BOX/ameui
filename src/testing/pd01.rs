@@ -138,6 +138,10 @@ impl<A: App> UiTestHarness<A> {
                 animation: animation.clone().or(inherited_animation.clone()),
                 animation_progress,
                 adaptive_grid,
+                paint_centered: crate::widgets::is_table_cell_paint_centered(
+                    &harness.renderer,
+                    &node.identity,
+                ),
                 text_baseline: geometry.and_then(|geometry| {
                     crate::widgets::baseline::text_baseline_from_kind(
                         &node.kind,

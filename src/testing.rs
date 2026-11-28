@@ -420,6 +420,10 @@ pub struct HeadlessNodeMeasurement {
     /// known (derived from painted top plus font metrics). `None` for all
     /// other nodes and for text kinds without an explicit size.
     pub text_baseline: Option<f32>,
+    /// REQ-561: table-cell text whose painted origin is vertically centred by
+    /// the renderer. Its layout box intentionally stays at the row's top edge.
+    #[serde(default, skip_serializing)]
+    pub paint_centered: bool,
 }
 
 mod pd01;

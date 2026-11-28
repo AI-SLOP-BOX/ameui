@@ -91,7 +91,9 @@ pub fn analyze(nodes: &[HeadlessNodeMeasurement]) -> LayoutQualityReport {
             if let Some([dx, dy]) = geometry.parent_center_delta {
                 let off_x = dx.abs() > parent[2] * OFF_CENTER_RATIO;
                 let off_y = dy.abs() > parent[3] * OFF_CENTER_RATIO;
-                if off_x || off_y {
+                // Paint-centred table labels have a top-aligned layout box by
+                // design; their visible ink is centred, so do not warn.
+                if (off_x || off_y) && !node.paint_centered {
                     report.off_center_controls.push(label(node));
                 }
             }
@@ -183,7 +185,27 @@ mod tests {
             animation_progress: None,
             adaptive_grid: None,
             text_baseline: None,
+            paint_centered: false,
         }
+    }
+
+    #[test]
+    fn paint_centered_table_text_is_not_a_visual_defect() {
+        let parent = [0.0, 0.0, 200.0, 34.0];
+        let mut node = node(
+            1,
+            &[0, 0, 1],
+            "Slider",
+            [4.0, 1.0, 20.0, 21.0],
+            Some(parent),
+            Some([-80.0, -6.5]),
+        );
+        let flagged = analyze(std::slice::from_ref(&node));
+        assert_eq!(flagged.off_center_controls, vec!["n1"]);
+        node.paint_centered = true;
+        assert!(analyze(std::slice::from_ref(&node))
+            .off_center_controls
+            .is_empty());
     }
 
     #[test]
