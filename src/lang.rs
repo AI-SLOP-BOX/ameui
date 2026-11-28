@@ -23,6 +23,13 @@ use crate::app::{FrameMetrics, NativeMenu, NativeMenuItem};
 use crate::event::ActionValue;
 
 pub(super) const IMPLICIT_BINDING_ACTION_PREFIX: &str = "__ame_binding_update_";
+/// Scope key prefix under which a component's resolved `Action` parameters
+/// (REQ-632) live: an `Action` parameter `on_press` is stored as
+/// `"__ame_action_param_on_press"` → the resolved app/host action id of the
+/// call site. Wiring sites route `action:` strings through
+/// `resolve_action_id` so a parameter reference resolves to the caller's
+/// action while plain app actions pass through untouched.
+pub(super) const ACTION_PARAM_SCOPE_PREFIX: &str = "__ame_action_param_";
 /// Selection rows write `<binding>|<source collection>` so the runtime can
 /// rebuild a record-list selection from the original rows (no host code).
 pub(super) const SELECTION_BINDING_ACTION_PREFIX: &str = "__ame_selection_update_";
