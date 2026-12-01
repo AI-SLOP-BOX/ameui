@@ -142,6 +142,7 @@ impl WidgetRenderer {
             &bounds,
             canvas_items,
             &self.canvas_bounds,
+            None,
             &mut self.canvas_item_a11y_targets,
             &mut nodes,
         );
@@ -196,6 +197,7 @@ pub(super) fn append_accessibility_nodes(
     bounds: &HashMap<ViewId, &InspectorNodeBounds>,
     canvas_items: &HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
     canvas_slots: &[(String, crate::app::CanvasBounds)],
+    inherited_name: Option<&str>,
     canvas_item_targets: &mut HashMap<accesskit::NodeId, (String, usize)>,
     output: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
 ) {
@@ -365,7 +367,8 @@ pub(super) fn append_accessibility_nodes(
     let explicit_name = view
         .accessibility
         .as_ref()
-        .and_then(|properties| properties.name.clone());
+        .and_then(|properties| properties.name.clone())
+        .filter(|s| !s.trim().is_empty());
     let label = match &view.kind {
         ViewKind::Text(text)
         | ViewKind::SelectableText(text)
@@ -388,8 +391,12 @@ pub(super) fn append_accessibility_nodes(
             .map(|option| option.label.clone()),
         ViewKind::SelectionItem { key, .. } => Some(key.clone()),
         _ => None,
-    };
-    if let Some(label) = explicit_name.or(label) {
+    }
+    .filter(|s| !s.trim().is_empty());
+    let child_inherited = explicit_name.as_deref().or(inherited_name);
+    if let Some(label) = explicit_name.clone().or(label).or_else(|| {
+        child_inherited.map(str::to_owned)
+    }) {
         node.set_label(label);
     }
     if let Some(description) = view
@@ -568,6 +575,7 @@ pub(super) fn append_accessibility_nodes(
             bounds,
             canvas_items,
             canvas_slots,
+            child_inherited,
             canvas_item_targets,
             output,
         );
