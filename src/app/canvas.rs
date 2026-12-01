@@ -513,15 +513,35 @@ impl<'a> CanvasContext<'a> {
         handle: &CanvasTexture,
         bounds: CanvasBounds,
     ) {
+        self.draw_texture_in_rect(
+            scene,
+            handle,
+            f64::from(bounds.x),
+            f64::from(bounds.y),
+            f64::from(bounds.width),
+            f64::from(bounds.height),
+        );
+    }
+
+    /// Draw a registered GPU texture into an arbitrary logical rect `(x, y, width, height)`.
+    pub fn draw_texture_in_rect(
+        &self,
+        scene: &mut vello::Scene,
+        handle: &CanvasTexture,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    ) {
         let (pixel_width, pixel_height) = handle.size();
         if pixel_width == 0
             || pixel_height == 0
-            || !bounds.x.is_finite()
-            || !bounds.y.is_finite()
-            || !bounds.width.is_finite()
-            || !bounds.height.is_finite()
-            || bounds.width <= 0.0
-            || bounds.height <= 0.0
+            || !x.is_finite()
+            || !y.is_finite()
+            || !width.is_finite()
+            || !height.is_finite()
+            || width <= 0.0
+            || height <= 0.0
         {
             return;
         }
@@ -534,10 +554,10 @@ impl<'a> CanvasContext<'a> {
                     .saturating_mul(4),
             ),
         );
-        let transform = vello::kurbo::Affine::translate((f64::from(bounds.x), f64::from(bounds.y)))
+        let transform = vello::kurbo::Affine::translate((x, y))
             * vello::kurbo::Affine::scale_non_uniform(
-                f64::from(bounds.width) / f64::from(pixel_width),
-                f64::from(bounds.height) / f64::from(pixel_height),
+                width / f64::from(pixel_width),
+                height / f64::from(pixel_height),
             );
         scene.draw_image(
             &vello::peniko::ImageBrush::new(handle.image.clone()),

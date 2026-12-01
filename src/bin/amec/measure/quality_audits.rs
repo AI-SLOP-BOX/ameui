@@ -10,6 +10,7 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) dump_a11y: bool,
     pub(crate) assert_a11y_complete: bool,
     pub(crate) sweep_scroll: bool,
+    pub(crate) assert_no_jitter: bool,
 }
 
 impl Default for QualityAuditOptions {
@@ -21,6 +22,7 @@ impl Default for QualityAuditOptions {
             dump_a11y: false,
             assert_a11y_complete: false,
             sweep_scroll: false,
+            assert_no_jitter: false,
         }
     }
 }
@@ -28,7 +30,11 @@ impl Default for QualityAuditOptions {
 pub(crate) fn is_boolean_flag(flag: &str) -> bool {
     matches!(
         flag,
-        "--assert-no-missing-glyphs" | "--dump-a11y" | "--assert-a11y-complete" | "--sweep-scroll"
+        "--assert-no-missing-glyphs"
+            | "--dump-a11y"
+            | "--assert-a11y-complete"
+            | "--sweep-scroll"
+            | "--assert-no-jitter"
     )
 }
 
@@ -78,6 +84,10 @@ pub(crate) fn parse_flag(
         }
         "--sweep-scroll" => {
             opts.sweep_scroll = true;
+            Ok(true)
+        }
+        "--assert-no-jitter" => {
+            opts.assert_no_jitter = true;
             Ok(true)
         }
         _ => Ok(false),
@@ -184,6 +194,33 @@ pub(crate) fn evaluate_frame(
             "max_overflows": sweep_overflows,
             "clipped_text_pixels": sweep_clipped_pixels,
             "missing_glyphs": sweep_missing_glyphs,
+            "passed": passed,
+        }));
+    }
+
+    if opts.assert_no_jitter {
+        let mut shifted_nodes = 0usize;
+        if let Ok(next_report) = harness.measurement_report() {
+            for before in &report.nodes {
+                let Some(b_geom) = before.geometry else {
+                    continue;
+                };
+                if let Some(after) = next_report.nodes.iter().find(|n| n.id == before.id)
+                    && let Some(a_geom) = after.geometry
+                {
+                    let dx = (a_geom.bounds[0] - b_geom.bounds[0]).abs();
+                    let dy = (a_geom.bounds[1] - b_geom.bounds[1]).abs();
+                    if dx > 0.5 || dy > 0.5 {
+                        shifted_nodes += 1;
+                    }
+                }
+            }
+        }
+        let passed = shifted_nodes == 0;
+        all_passed &= passed;
+        assertions.push(serde_json::json!({
+            "kind": "no_jitter",
+            "shifted_nodes": shifted_nodes,
             "passed": passed,
         }));
     }
