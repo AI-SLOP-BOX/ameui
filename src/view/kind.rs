@@ -17,7 +17,6 @@ pub struct ViewNode {
     pub accessibility: Option<AccessibilityProperties>,
     pub children: Vec<ViewNode>,
 }
-
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AccessibilityProperties {
@@ -608,6 +607,8 @@ pub enum ViewKind {
         header_indent: u32,
         #[serde(default, skip_serializing_if = "is_default_axis")]
         axis: TimelineTimeAxis,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        time_signature_changes: Vec<TimeSignatureChange>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         zoom: Option<f32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -618,6 +619,8 @@ pub enum ViewKind {
         loop_region: Option<(f64, f64)>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         selection: Option<(f64, f64)>,
+        #[serde(default, skip_serializing_if = "TimelineActions::is_empty")]
+        interaction_actions: TimelineActions,
         #[serde(default)]
         disabled: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]

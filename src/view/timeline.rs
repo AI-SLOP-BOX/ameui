@@ -1,5 +1,21 @@
 use super::*;
 
+/// Action slots understood by a declarative timeline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TimelineInteraction {
+    Scrub,
+    Navigate,
+    MarkerAdd,
+    MarkerMove,
+    MarkerDelete,
+    LoopChange,
+    SelectionChange,
+}
+
+/// Named action IDs for the gestures a timeline exposes.
+pub type TimelineActions = std::collections::BTreeMap<TimelineInteraction, String>;
+
 /// A named marker drawn on a timeline ruler and track area.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TimelineMarker {
@@ -74,6 +90,14 @@ pub struct TimelineMarkerSpec {
     pub label: String,
 }
 
+/// Time-signature change point in musical beat space (`REQ-679`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct TimeSignatureChange {
+    pub beat: f64,
+    pub numerator: u32,
+    pub denominator: u32,
+}
+
 /// The default ruler strip height in logical pixels.
 pub const DEFAULT_TIMELINE_RULER_HEIGHT: u32 = 24;
 /// The default zoom in logical pixels per axis unit (seconds, or beats in
@@ -91,6 +115,7 @@ pub struct TimelineView {
     pub(crate) ruler_height: u32,
     pub(crate) header_indent: u32,
     pub(crate) axis: TimelineTimeAxis,
+    pub(crate) time_signature_changes: Vec<TimeSignatureChange>,
     pub(crate) zoom: Option<f32>,
     pub(crate) offset: Option<f64>,
     pub(crate) markers: Vec<TimelineMarker>,
@@ -98,6 +123,7 @@ pub struct TimelineView {
     pub(crate) selection: Option<(f64, f64)>,
     pub(crate) disabled: bool,
     pub(crate) action_id: Option<String>,
+    pub(crate) interaction_actions: TimelineActions,
     pub(crate) on_scrub: Option<Box<dyn FnMut(f64)>>,
     pub(crate) on_zoom: Option<Box<dyn FnMut(f32)>>,
     pub(crate) on_pan: Option<Box<dyn FnMut(f64)>>,
@@ -121,6 +147,7 @@ impl TimelineView {
             ruler_height: DEFAULT_TIMELINE_RULER_HEIGHT,
             header_indent: 0,
             axis: TimelineTimeAxis::Seconds,
+            time_signature_changes: Vec::new(),
             zoom: None,
             offset: None,
             markers: Vec::new(),
@@ -128,6 +155,7 @@ impl TimelineView {
             selection: None,
             disabled: false,
             action_id: None,
+            interaction_actions: TimelineActions::new(),
             on_scrub: None,
             on_zoom: None,
             on_pan: None,
@@ -187,6 +215,27 @@ impl TimelineView {
             numerator: numerator.clamp(1, 64),
             denominator: denominator.clamp(1, 64),
         };
+        self
+    }
+
+    /// Supplies a time-signature map `(beat, numerator, denominator)` for
+    /// [`TimelineTimeAxis::BeatsDomain`], updating measure numbers and tick
+    /// intervals across meter changes (`REQ-679`).
+    pub fn time_signature_changes(
+        mut self,
+        changes: impl IntoIterator<Item = (f64, u32, u32)>,
+    ) -> Self {
+        let mut parsed: Vec<TimeSignatureChange> = changes
+            .into_iter()
+            .filter(|(beat, num, den)| beat.is_finite() && *beat >= 0.0 && *num >= 1 && *den >= 1)
+            .map(|(beat, numerator, denominator)| TimeSignatureChange {
+                beat,
+                numerator: numerator.clamp(1, 64),
+                denominator: denominator.clamp(1, 64),
+            })
+            .collect();
+        parsed.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+        self.time_signature_changes = parsed;
         self
     }
 

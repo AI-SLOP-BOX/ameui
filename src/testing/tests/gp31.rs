@@ -162,3 +162,15 @@ fn canvas_accessibility_item_tooltip_shows_after_hover_delay() {
         "canvas item tooltip must paint via shared HoverMachine after delay"
     );
 }
+
+#[test]
+fn send_back_requested_delivers_back_event_to_app() {
+    let mut harness = harness();
+    let should_exit = harness
+        .send_back_requested()
+        .expect("back request dispatches");
+    assert!(
+        !should_exit,
+        "default App::on_back_requested swallows back navigation"
+    );
+}

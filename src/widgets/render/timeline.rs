@@ -39,6 +39,7 @@ impl WidgetRenderer {
             ruler_height,
             header_indent,
             axis,
+            time_signature_changes,
             markers,
             loop_region,
             selection,
@@ -185,50 +186,101 @@ impl WidgetRenderer {
                 // Pure beat space: ticks land on exact beat fractions
                 // regardless of tempo, so the ruler stays aligned with
                 // a host canvas that grids in musical position.
-                let beats_per_measure = f64::from(*numerator) * (4.0 / f64::from(*denominator));
-                let (major_step, minor_step) =
-                    timeline_beat_domain_steps(zoom, min_major_px, *numerator, *denominator);
-                let mut tick_beat = (offset / minor_step).floor() * minor_step;
                 let visible_end = offset + f64::from(timeline_w) / f64::from(zoom);
-                while tick_beat <= visible_end {
-                    if tick_beat >= 0.0 && tick_beat <= *duration {
-                        let tick_x = time_to_x(tick_beat);
-                        if tick_x >= x + indent_f {
-                            let major_index = (tick_beat / major_step).round();
-                            let is_major = (tick_beat - major_index * major_step).abs() < 1e-6;
-                            let tick_top = if is_major { y + 4.0 } else { y + ruler_h - 6.0 };
-                            scene.stroke(
-                                &vello::kurbo::Stroke::new(1.0),
-                                Affine::IDENTITY,
-                                if is_major {
-                                    theme.secondary_text
-                                } else {
-                                    theme.surface_border
-                                },
-                                None,
-                                &vello::kurbo::Line::new(
-                                    (f64::from(tick_x), f64::from(tick_top)),
-                                    (f64::from(tick_x), f64::from(track_top)),
-                                ),
-                            );
-                            if is_major {
-                                let measure_num = (tick_beat / beats_per_measure).round();
-                                let label = format!("{}", measure_num as i64 + 1);
-                                self.draw_text(
-                                    scene,
-                                    &label,
-                                    tick_x + 3.0,
-                                    y + 2.0,
-                                    label_width + 8.0,
-                                    ruler_h - 10.0,
-                                    label_font,
-                                    theme.secondary_text,
-                                    Wrap::None,
+                if time_signature_changes.is_empty() {
+                    let beats_per_measure = f64::from(*numerator) * (4.0 / f64::from(*denominator));
+                    let (major_step, minor_step) =
+                        timeline_beat_domain_steps(zoom, min_major_px, *numerator, *denominator);
+                    let mut tick_beat = (offset / minor_step).floor() * minor_step;
+                    while tick_beat <= visible_end {
+                        if tick_beat >= 0.0 && tick_beat <= *duration {
+                            let tick_x = time_to_x(tick_beat);
+                            if tick_x >= x + indent_f {
+                                let major_index = (tick_beat / major_step).round();
+                                let is_major = (tick_beat - major_index * major_step).abs() < 1e-6;
+                                let tick_top = if is_major { y + 4.0 } else { y + ruler_h - 6.0 };
+                                scene.stroke(
+                                    &vello::kurbo::Stroke::new(1.0),
+                                    Affine::IDENTITY,
+                                    if is_major {
+                                        theme.secondary_text
+                                    } else {
+                                        theme.surface_border
+                                    },
+                                    None,
+                                    &vello::kurbo::Line::new(
+                                        (f64::from(tick_x), f64::from(tick_top)),
+                                        (f64::from(tick_x), f64::from(track_top)),
+                                    ),
                                 );
+                                if is_major {
+                                    let measure_num = (tick_beat / beats_per_measure).round();
+                                    let label = format!("{}", measure_num as i64 + 1);
+                                    self.draw_text(
+                                        scene,
+                                        &label,
+                                        tick_x + 3.0,
+                                        y + 2.0,
+                                        label_width + 8.0,
+                                        ruler_h - 10.0,
+                                        label_font,
+                                        theme.secondary_text,
+                                        Wrap::None,
+                                    );
+                                }
                             }
                         }
+                        tick_beat += minor_step;
                     }
-                    tick_beat += minor_step;
+                } else {
+                    for tick in compute_beats_domain_ticks(
+                        offset,
+                        visible_end,
+                        *duration,
+                        zoom,
+                        min_major_px,
+                        *numerator,
+                        *denominator,
+                        time_signature_changes,
+                    ) {
+                        let tick_x = time_to_x(tick.beat);
+                        if tick_x < x + indent_f {
+                            continue;
+                        }
+                        let tick_top = if tick.is_major {
+                            y + 4.0
+                        } else {
+                            y + ruler_h - 6.0
+                        };
+                        scene.stroke(
+                            &vello::kurbo::Stroke::new(1.0),
+                            Affine::IDENTITY,
+                            if tick.is_major {
+                                theme.secondary_text
+                            } else {
+                                theme.surface_border
+                            },
+                            None,
+                            &vello::kurbo::Line::new(
+                                (f64::from(tick_x), f64::from(tick_top)),
+                                (f64::from(tick_x), f64::from(track_top)),
+                            ),
+                        );
+                        if let Some(measure_num) = tick.measure_number {
+                            let label = format!("{measure_num}");
+                            self.draw_text(
+                                scene,
+                                &label,
+                                tick_x + 3.0,
+                                y + 2.0,
+                                label_width + 8.0,
+                                ruler_h - 10.0,
+                                label_font,
+                                theme.secondary_text,
+                                Wrap::None,
+                            );
+                        }
+                    }
                 }
             }
             crate::view::TimelineTimeAxis::Seconds => {
@@ -443,5 +495,131 @@ impl WidgetRenderer {
                 });
             }
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct BeatDomainTick {
+    pub beat: f64,
+    pub is_major: bool,
+    pub measure_number: Option<i64>,
+}
+
+pub(crate) fn compute_beats_domain_ticks(
+    offset: f64,
+    visible_end: f64,
+    duration: f64,
+    zoom: f32,
+    min_major_px: f64,
+    default_num: u32,
+    default_den: u32,
+    changes: &[crate::view::TimeSignatureChange],
+) -> Vec<BeatDomainTick> {
+    let end_limit = visible_end.min(duration);
+    let min_visible = offset.max(0.0);
+    if end_limit < min_visible {
+        return Vec::new();
+    }
+    let mut cur_num = default_num;
+    let mut cur_den = default_den;
+    let mut segments: Vec<(f64, u32, u32)> = Vec::new();
+    for change in changes {
+        if change.beat <= 1e-6 {
+            cur_num = change.numerator;
+            cur_den = change.denominator;
+        } else if change.beat <= end_limit + 1e-6 {
+            segments.push((change.beat, change.numerator, change.denominator));
+        }
+    }
+    segments.push((end_limit, cur_num, cur_den));
+
+    let mut ticks = Vec::new();
+    let mut cur_beat = 0.0_f64;
+    let mut measure_num = 1_i64;
+    for (next_beat, next_num, next_den) in segments {
+        let seg_end = next_beat.min(end_limit);
+        if seg_end > cur_beat - 1e-6 {
+            let beats_per_measure =
+                (f64::from(cur_num) * (4.0 / f64::from(cur_den))).max(0.125);
+            let (_major_step, minor_step) =
+                timeline_beat_domain_steps(zoom, min_major_px, cur_num, cur_den);
+            let mut m_start = cur_beat;
+            while m_start < seg_end - 1e-6 || (m_start - seg_end).abs() <= 1e-6 && m_start == cur_beat {
+                if m_start > end_limit + 1e-6 {
+                    break;
+                }
+                if m_start >= min_visible - 1e-6 && m_start <= end_limit + 1e-6 {
+                    ticks.push(BeatDomainTick {
+                        beat: m_start,
+                        is_major: true,
+                        measure_number: Some(measure_num),
+                    });
+                }
+                let mut sub = m_start + minor_step;
+                let m_end = (m_start + beats_per_measure).min(seg_end);
+                while sub < m_end - 1e-6 {
+                    if sub >= min_visible - 1e-6 && sub <= end_limit + 1e-6 {
+                        ticks.push(BeatDomainTick {
+                            beat: sub,
+                            is_major: false,
+                            measure_number: None,
+                        });
+                    }
+                    sub += minor_step;
+                }
+                if m_start + beats_per_measure <= seg_end + 1e-6 {
+                    m_start += beats_per_measure;
+                    measure_num += 1;
+                } else {
+                    measure_num += 1;
+                    break;
+                }
+            }
+            cur_beat = next_beat;
+        }
+        cur_num = next_num;
+        cur_den = next_den;
+    }
+    ticks
+}
+
+#[cfg(test)]
+mod time_signature_map_tests {
+    use super::*;
+
+    #[test]
+    fn beats_domain_time_signature_changes_update_measure_numbers_and_minor_steps() {
+        // 4/4 for beats 0..16 (4 bars: bars 1..=4), then 7/8 (3.5 beats/bar) @ beat 16 -> bar 5 @ 16.0, bar 6 @ 19.5
+        let changes = [
+            crate::view::TimeSignatureChange {
+                beat: 0.0,
+                numerator: 4,
+                denominator: 4,
+            },
+            crate::view::TimeSignatureChange {
+                beat: 16.0,
+                numerator: 7,
+                denominator: 8,
+            },
+        ];
+        let ticks = compute_beats_domain_ticks(0.0, 24.0, 32.0, 80.0, 60.0, 4, 4, &changes);
+        let majors: Vec<(f64, i64)> = ticks
+            .iter()
+            .filter_map(|t| t.measure_number.map(|m| (t.beat, m)))
+            .collect();
+        assert_eq!(
+            majors,
+            vec![
+                (0.0, 1),
+                (4.0, 2),
+                (8.0, 3),
+                (12.0, 4),
+                (16.0, 5),
+                (19.5, 6),
+                (23.0, 7),
+            ]
+        );
+        // Minor step in 7/8 segment (beat 16..19.5) should include eighth-note ticks (0.5 beat step).
+        assert!(ticks.iter().any(|t| !t.is_major && (t.beat - 16.5).abs() < 1e-6));
     }
 }

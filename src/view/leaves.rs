@@ -341,6 +341,7 @@ pub(super) fn build_leaves(
                     ruler_height: timeline.ruler_height,
                     header_indent: timeline.header_indent,
                     axis: timeline.axis,
+                    time_signature_changes: timeline.time_signature_changes,
                     zoom: timeline.zoom,
                     offset: timeline.offset,
                     markers: timeline

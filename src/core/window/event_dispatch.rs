@@ -227,6 +227,13 @@ impl<A: App> AmeApplication<A> {
                     window.request_redraw();
                 }
             }
+            AmeEvent::BackRequested => {
+                if self.app.on_back_requested() || self.app.exit_requested() {
+                    event_loop.exit();
+                } else if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
             AmeEvent::FileDropped { path, x, y } => {
                 let target = (*x)
                     .zip(*y)

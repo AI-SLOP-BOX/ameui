@@ -378,6 +378,15 @@ impl<A: App> UiTestHarness<A> {
         Ok(changed)
     }
 
+    /// Deliver a synthetic system/hardware back request (`AmeEvent::BackRequested`),
+    /// returning whether `App::on_back_requested()` requested exit.
+    pub fn send_back_requested(&mut self) -> Result<bool, UiTestError> {
+        self.app.on_event(&crate::event::AmeEvent::BackRequested);
+        let should_exit = self.app.on_back_requested() || self.app.exit_requested();
+        self.rebuild()?;
+        Ok(should_exit)
+    }
+
     /// Alias for [`Self::pointer_left`] used by interaction suites that read
     /// like a pointer session: move, hover, leave.
     pub fn pointer_leave(&mut self) -> Result<bool, UiTestError> {

@@ -205,6 +205,14 @@ pub trait App {
         true
     }
 
+    /// Decide whether a system/hardware back request (e.g. Android back
+    /// gesture) should exit the app. Return `false` (default) when the app
+    /// handles/swallows back navigation (for example popping a route in
+    /// `on_event(&AmeEvent::BackRequested)`).
+    fn on_back_requested(&mut self) -> bool {
+        false
+    }
+
     /// Tune scroll feel for this app. The default profile follows the current
     /// desktop OS; applications may adjust it without making the view tree
     /// platform-specific.

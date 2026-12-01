@@ -263,6 +263,8 @@ pub enum ClipboardOperation {
 #[serde(tag = "type", content = "data", rename_all = "snake_case")]
 pub enum AmeEvent {
     CloseRequested,
+    /// System/hardware back navigation request (e.g. Android back gesture/key).
+    BackRequested,
     WindowOccluded { occluded: bool },
     AppResumed,
     AppSuspended,
@@ -565,6 +567,14 @@ pub fn translate_with_modifiers(
             phase: normalize_touch_phase(*phase),
         },
         WindowEvent::KeyboardInput { event, .. } => {
+            if event.state == ElementState::Pressed
+                && matches!(
+                    &event.logical_key,
+                    Key::Named(NamedKey::GoBack | NamedKey::BrowserBack)
+                )
+            {
+                return Some(AmeEvent::BackRequested);
+            }
             if event.state == ElementState::Pressed
                 && !ime_enabled
                 && !modifiers.control
