@@ -49,6 +49,8 @@ impl WidgetRenderer {
         } else {
             None
         };
+        let host_undo = self.host_text_undo_enabled;
+        let mut queued_undo: Option<crate::app::TextEditUndoAction> = None;
         field.editor.update(|editor| {
             editor.last_insert = None;
             editor.last_insert_cursor = None;
@@ -60,6 +62,14 @@ impl WidgetRenderer {
                 anchor_affinity: editor.anchor_affinity,
             };
             if (key == "z" || key == "Z") && (modifiers.control || modifiers.super_key) {
+                if host_undo {
+                    queued_undo = Some(if modifiers.shift {
+                        crate::app::TextEditUndoAction::Redo
+                    } else {
+                        crate::app::TextEditUndoAction::Undo
+                    });
+                    return;
+                }
                 let snapshot = if modifiers.shift {
                     editor.redo.pop().inspect(|_| {
                         push_text_history(&mut editor.undo, previous);
@@ -82,6 +92,10 @@ impl WidgetRenderer {
                 return;
             }
             if (key == "y" || key == "Y") && (modifiers.control || modifiers.super_key) {
+                if host_undo {
+                    queued_undo = Some(crate::app::TextEditUndoAction::Redo);
+                    return;
+                }
                 if let Some(snapshot) = editor.redo.pop() {
                     push_text_history(&mut editor.undo, previous);
                     next_value = snapshot.value;
@@ -312,16 +326,30 @@ impl WidgetRenderer {
                 _ => {}
             }
             if changed && next_value != previous.value {
-                push_text_history(&mut editor.undo, previous);
+                if !host_undo {
+                    push_text_history(&mut editor.undo, previous);
+                }
                 editor.redo.clear();
             }
         });
+        if let Some(action) = queued_undo {
+            self.pending_text_undo_requests.push((field.id, action));
+            return None;
+        }
         if changed {
             self.update_cached_value(&path, &next_value);
             Some((field.id, next_value))
         } else {
             None
         }
+    }
+
+    pub fn set_host_text_undo_enabled(&mut self, enabled: bool) {
+        self.host_text_undo_enabled = enabled;
+    }
+
+    pub fn take_text_undo_requests(&mut self) -> Vec<(ViewId, crate::app::TextEditUndoAction)> {
+        std::mem::take(&mut self.pending_text_undo_requests)
     }
 
     pub(crate) fn update_cached_value(&mut self, path: &crate::view::NodePath, value: &str) {
@@ -348,5 +376,56 @@ impl WidgetRenderer {
             &path,
         )?;
         self.text_field_bounds.get(index)
+    }
+}
+
+#[cfg(test)]
+mod host_undo_tests {
+    use super::*;
+    use crate::app::Viewport;
+    use crate::view::{TextFieldView, View};
+
+    #[test]
+    fn host_text_undo_skips_local_history_and_queues_undo_redo_requests() {
+        let context = crate::state::StateContext::default();
+        let built = View::TextField(TextFieldView::new("hello", "Name"))
+            .build()
+            .expect("text field builds");
+        let mut renderer = WidgetRenderer::new();
+        renderer.set_host_text_undo_enabled(true);
+        let mut view_state = context.view_state_store();
+        renderer
+            .draw(
+                &mut vello::Scene::new(),
+                &built.tree,
+                Viewport {
+                    width: 240,
+                    height: 80,
+                },
+                &mut view_state,
+                &crate::theme::Theme::dark(),
+                1.0,
+            )
+            .expect("draws");
+        assert!(renderer.move_focus(false));
+
+        let edited = renderer.insert_text("!").expect("insert succeeds");
+        assert_eq!(edited.1, "hello!");
+        let field = renderer.focused_field().expect("focused");
+        assert!(
+            field.editor.get().undo.is_empty(),
+            "local undo stack must remain empty when host undo is enabled"
+        );
+
+        let ctrl = KeyModifiers {
+            control: true,
+            ..Default::default()
+        };
+        assert_eq!(renderer.edit_key("z", ctrl), None);
+        let requests = renderer.take_text_undo_requests();
+        assert_eq!(
+            requests,
+            vec![(edited.0, crate::app::TextEditUndoAction::Undo)]
+        );
     }
 }

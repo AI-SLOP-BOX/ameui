@@ -456,9 +456,22 @@ impl<A: App> AmeApplication<A> {
                 modifiers,
                 ..
             } => {
+                let host_undo = self.app.integrates_text_edit_undo();
+                self.widgets.set_host_text_undo_enabled(host_undo);
+                let prev_text = host_undo
+                    .then(|| self.widgets.focused_text_value())
+                    .flatten();
                 if !self.ime_composing
                     && let Some((id, value)) = self.widgets.edit_key(key, *modifiers)
                 {
+                    if host_undo {
+                        self.app.on_text_edit_commit(crate::app::TextEditUndoRecord {
+                            view_id: id,
+                            previous_value: prev_text.unwrap_or_default(),
+                            new_value: value.clone(),
+                            can_merge: matches!(key.as_str(), "Named(Backspace)" | "Named(Delete)"),
+                        });
+                    }
                     self.actions.invoke_text_change(id, value.clone());
                     self.app.on_event(&AmeEvent::TextFieldChanged(id, value));
                     if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
@@ -472,6 +485,13 @@ impl<A: App> AmeApplication<A> {
                         )
                     }) {
                         self.app.on_event(&action);
+                    }
+                }
+                for (view_id, undo_action) in self.widgets.take_text_undo_requests() {
+                    if self.app.on_text_edit_undo_request(view_id, undo_action)
+                        && let Some(window) = &self.window
+                    {
+                        window.request_redraw();
                     }
                 }
                 // Cursor-only moves (Arrow keys, Home/End, Cmd+A, Delete/Backspace

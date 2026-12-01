@@ -565,6 +565,8 @@ pub struct WidgetRenderer {
     focused_slider: Option<crate::view::NodePath>,
     pub(crate) focused_canvas_item: Option<(String, usize)>,
     pub(crate) canvas_item_a11y_targets: HashMap<accesskit::NodeId, (String, usize)>,
+    pub(crate) host_text_undo_enabled: bool,
+    pub(crate) pending_text_undo_requests: Vec<(ViewId, crate::app::TextEditUndoAction)>,
     focused_timeline: Option<crate::view::NodePath>,
     focused_split_pane: Option<crate::view::NodePath>,
     focused_drag_source: Option<crate::view::NodePath>,

@@ -1,6 +1,22 @@
 use super::*;
 use crate::deep_link::DeepLink;
 
+/// Host-integrated text undo/redo request (REQ-692).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextEditUndoAction {
+    Undo,
+    Redo,
+}
+
+/// Commit record emitted when `App::integrates_text_edit_undo` is enabled (REQ-692).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextEditUndoRecord {
+    pub view_id: crate::view::ViewId,
+    pub previous_value: String,
+    pub new_value: String,
+    pub can_merge: bool,
+}
+
 pub trait App {
     /// Called when Ame can deliver messages from background work to this app.
     fn on_event_loop_ready(&mut self, _sender: AppEventSender) {}
@@ -543,6 +559,23 @@ pub trait App {
         _x: f64,
         _y: f64,
         _payload: crate::cross_window_dnd::TypedPayload,
+    ) -> bool {
+        false
+    }
+
+    /// Opt in to host-owned text undo/redo instead of widget-local history (REQ-692).
+    fn integrates_text_edit_undo(&self) -> bool {
+        false
+    }
+
+    /// Receives a text edit commit with grouping hint when `integrates_text_edit_undo` is true.
+    fn on_text_edit_commit(&mut self, _record: TextEditUndoRecord) {}
+
+    /// Handles Cmd/Ctrl+Z or Cmd/Ctrl+Shift+Z/Y when `integrates_text_edit_undo` is true.
+    fn on_text_edit_undo_request(
+        &mut self,
+        _view_id: crate::view::ViewId,
+        _action: TextEditUndoAction,
     ) -> bool {
         false
     }

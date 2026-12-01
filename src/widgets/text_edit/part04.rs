@@ -12,6 +12,7 @@ impl WidgetRenderer {
         // A text insertion finalizes any in-progress IME composition (REQ-384 ph3).
         self.machines.ime.commit(text);
         self.machines.ime.finish();
+        let host_undo = self.host_text_undo_enabled;
         let path = field.identity.clone();
         let mut next_value = field.value.clone();
         if let Some(ranges) = field.editor.get().block_selection {
@@ -23,16 +24,18 @@ impl WidgetRenderer {
             if !ranges.is_empty() {
                 let cursor = ranges[0].start + text.len();
                 field.editor.update(|editor| {
-                    push_text_history(
-                        &mut editor.undo,
-                        TextEditSnapshot {
-                            value: next_value.clone(),
-                            cursor: editor.cursor,
-                            anchor: editor.anchor,
-                            cursor_affinity: editor.cursor_affinity,
-                            anchor_affinity: editor.anchor_affinity,
-                        },
-                    );
+                    if !host_undo {
+                        push_text_history(
+                            &mut editor.undo,
+                            TextEditSnapshot {
+                                value: next_value.clone(),
+                                cursor: editor.cursor,
+                                anchor: editor.anchor,
+                                cursor_affinity: editor.cursor_affinity,
+                                anchor_affinity: editor.anchor_affinity,
+                            },
+                        );
+                    }
                     for range in ranges.iter().rev() {
                         next_value.replace_range(range.clone(), &text);
                     }
@@ -86,7 +89,7 @@ impl WidgetRenderer {
                     .is_some_and(|last| last.elapsed() <= TEXT_EDIT_GROUP_INTERVAL);
             next_value.replace_range(start..end, &text);
             if next_value != previous.value {
-                if !grouped {
+                if !grouped && !host_undo {
                     push_text_history(&mut editor.undo, previous);
                 }
                 editor.redo.clear();
@@ -125,6 +128,7 @@ impl WidgetRenderer {
         if !field.editable {
             return None;
         }
+        let host_undo = self.host_text_undo_enabled;
         let path = field.identity.clone();
         let mut next_value = field.value.clone();
         let mut deleted = false;
@@ -138,16 +142,18 @@ impl WidgetRenderer {
                 if ranges.is_empty() {
                     return;
                 }
-                push_text_history(
-                    &mut editor.undo,
-                    TextEditSnapshot {
-                        value: next_value.clone(),
-                        cursor: editor.cursor,
-                        anchor: editor.anchor,
-                        cursor_affinity: editor.cursor_affinity,
-                        anchor_affinity: editor.anchor_affinity,
-                    },
-                );
+                if !host_undo {
+                    push_text_history(
+                        &mut editor.undo,
+                        TextEditSnapshot {
+                            value: next_value.clone(),
+                            cursor: editor.cursor,
+                            anchor: editor.anchor,
+                            cursor_affinity: editor.cursor_affinity,
+                            anchor_affinity: editor.anchor_affinity,
+                        },
+                    );
+                }
                 for range in ranges.iter().rev() {
                     next_value.replace_range(range.clone(), "");
                 }
@@ -165,16 +171,18 @@ impl WidgetRenderer {
             if start == end {
                 return;
             }
-            push_text_history(
-                &mut editor.undo,
-                TextEditSnapshot {
-                    value: next_value.clone(),
-                    cursor: editor.cursor,
-                    anchor: editor.anchor,
-                    cursor_affinity: editor.cursor_affinity,
-                    anchor_affinity: editor.anchor_affinity,
-                },
-            );
+            if !host_undo {
+                push_text_history(
+                    &mut editor.undo,
+                    TextEditSnapshot {
+                        value: next_value.clone(),
+                        cursor: editor.cursor,
+                        anchor: editor.anchor,
+                        cursor_affinity: editor.cursor_affinity,
+                        anchor_affinity: editor.anchor_affinity,
+                    },
+                );
+            }
             next_value.replace_range(start..end, "");
             editor.cursor = start;
             editor.anchor = start;

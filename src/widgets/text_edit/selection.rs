@@ -89,6 +89,7 @@ impl WidgetRenderer {
         if !field.editable {
             return None;
         }
+        let host_undo = self.host_text_undo_enabled;
         let path = field.identity.clone();
         let mut next_value = field.value.clone();
         let mut deleted = false;
@@ -97,16 +98,18 @@ impl WidgetRenderer {
             if start == end {
                 return;
             }
-            push_text_history(
-                &mut editor.undo,
-                TextEditSnapshot {
-                    value: next_value.clone(),
-                    cursor: editor.cursor,
-                    anchor: editor.anchor,
-                    cursor_affinity: editor.cursor_affinity,
-                    anchor_affinity: editor.anchor_affinity,
-                },
-            );
+            if !host_undo {
+                push_text_history(
+                    &mut editor.undo,
+                    TextEditSnapshot {
+                        value: next_value.clone(),
+                        cursor: editor.cursor,
+                        anchor: editor.anchor,
+                        cursor_affinity: editor.cursor_affinity,
+                        anchor_affinity: editor.anchor_affinity,
+                    },
+                );
+            }
             next_value.replace_range(start..end, "");
             editor.cursor = start;
             editor.anchor = start;

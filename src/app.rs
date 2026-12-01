@@ -62,7 +62,9 @@ pub use pointer_lock::{
 pub use crate::locale_negotiation::{
     LocalDateTime, Locale, TranslationCatalog, format_date_time, format_number,
 };
-pub use traits::{App, CanvasSlotDispatch, ClosureCanvasDispatch};
+pub use traits::{
+    App, CanvasSlotDispatch, ClosureCanvasDispatch, TextEditUndoAction, TextEditUndoRecord,
+};
 
 /// Thread-safe sender for messages delivered to an app on Ame's native event
 /// loop. Use it when a background operation must return data to app state.

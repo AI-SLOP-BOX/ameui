@@ -203,6 +203,8 @@ impl Default for WidgetRenderer {
             focused_slider: None,
             focused_canvas_item: None,
             canvas_item_a11y_targets: HashMap::new(),
+            host_text_undo_enabled: false,
+            pending_text_undo_requests: Vec::new(),
             focused_timeline: None,
             focused_split_pane: None,
             focused_drag_source: None,
