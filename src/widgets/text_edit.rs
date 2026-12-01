@@ -16,6 +16,8 @@ mod part03;
 mod part04;
 #[path = "text_edit/part05.rs"]
 mod part05;
+#[path = "text_edit/touch_selection.rs"]
+pub mod touch_selection;
 
 fn scroll_edge_speed(bounds: &ScrollBounds, x: f64, y: f64) -> Option<f32> {
     if bounds.max_offset <= 0.0
