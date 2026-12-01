@@ -356,6 +356,14 @@ pub(super) fn append_accessibility_nodes(
             if let Some(selected) = item.selected {
                 item_node.set_selected(selected);
             }
+            if let Some(tooltip) = item
+                .tooltip
+                .as_deref()
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+            {
+                item_node.set_description(tooltip.to_owned());
+            }
             let item_id = canvas_item_accesskit_id(view.id, item_index);
             canvas_item_targets.insert(item_id, (canvas_id.clone(), item_index));
             child_ids.push(item_id);

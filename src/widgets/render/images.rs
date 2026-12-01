@@ -112,6 +112,13 @@ impl WidgetRenderer {
                 height,
                 fit,
             } => {
+                if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
+                    return Ok(());
+                }
+                let clipped =
+                    bounds.size.width < *width as f32 || bounds.size.height < *height as f32;
+                let draw_w = (*width as f32).min(bounds.size.width).max(1.0);
+                let draw_h = (*height as f32).min(bounds.size.height).max(1.0);
                 let key = AssetKey {
                     id: asset_id.clone(),
                     revision: *revision,
@@ -119,9 +126,9 @@ impl WidgetRenderer {
                 match assets.get(&key) {
                     Some(Ok(asset)) => {
                         let pixel_width =
-                            ((*width as f32 * self.scale_factor).ceil() as u32).max(1);
+                            ((draw_w * self.scale_factor).ceil() as u32).max(1);
                         let pixel_height =
-                            ((*height as f32 * self.scale_factor).ceil() as u32).max(1);
+                            ((draw_h * self.scale_factor).ceil() as u32).max(1);
                         let render_key = AssetRenderKey {
                             asset: key,
                             width: pixel_width,
@@ -150,7 +157,23 @@ impl WidgetRenderer {
                                     self.active_animated_images = true;
                                     let transform = Affine::translate((f64::from(x), f64::from(y)))
                                         * Affine::scale(1.0 / f64::from(self.scale_factor));
-                                    scene.draw_image(&ImageBrush::new(image), transform);
+                                    if clipped {
+                                        let clip_rect = vello::kurbo::Rect::new(
+                                            f64::from(x),
+                                            f64::from(y),
+                                            f64::from(x + bounds.size.width),
+                                            f64::from(y + bounds.size.height),
+                                        );
+                                        scene.push_clip_layer(
+                                            Fill::NonZero,
+                                            Affine::IDENTITY,
+                                            &clip_rect,
+                                        );
+                                        scene.draw_image(&ImageBrush::new(image), transform);
+                                        scene.pop_layer();
+                                    } else {
+                                        scene.draw_image(&ImageBrush::new(image), transform);
+                                    }
                                     return Ok(());
                                 }
                                 Ok(None) => {
@@ -176,7 +199,19 @@ impl WidgetRenderer {
                             self.asset_image_order.push_back(render_key.clone());
                             let transform = Affine::translate((f64::from(x), f64::from(y)))
                                 * Affine::scale(1.0 / f64::from(self.scale_factor));
-                            scene.draw_image(&ImageBrush::new(image.clone()), transform);
+                            if clipped {
+                                let clip_rect = vello::kurbo::Rect::new(
+                                    f64::from(x),
+                                    f64::from(y),
+                                    f64::from(x + bounds.size.width),
+                                    f64::from(y + bounds.size.height),
+                                );
+                                scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                                scene.draw_image(&ImageBrush::new(image.clone()), transform);
+                                scene.pop_layer();
+                            } else {
+                                scene.draw_image(&ImageBrush::new(image.clone()), transform);
+                            }
                         } else {
                             if !self.asset_decode_in_flight.contains(&render_key)
                                 && !self.asset_decode_failures.contains(&render_key)

@@ -15,6 +15,29 @@ use serde_json::Value;
 
 static TEMP_SEQ: AtomicUsize = AtomicUsize::new(0);
 
+#[test]
+fn measure_click_dispatches_timeline_scrub_and_marker_delete() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/req685_timeline.ame");
+    let output = amec(&[
+        "measure",
+        path_str(&source),
+        "--viewport",
+        "640x220",
+        "--click",
+        "at:84,36",
+        "--click",
+        "at:148,36",
+        "--click",
+        "at:148,36",
+        "--assert-state",
+        "scrubbed=true",
+        "--assert-state",
+        "deleted=true",
+    ]);
+    assert_ok(&output, "Timeline ruler click and marker double-click");
+    assert_eq!(json_stdout(&output, "measure")["state_assertions_passed"], true);
+}
+
 /// Unique, self-cleaning temp directory. PID + in-process sequence keeps
 /// parallel tests from stepping on each other even with a shared TMPDIR.
 struct TempDir {
@@ -373,4 +396,26 @@ fn amec_new_android_scaffolds_expected_files() {
     assert!(manifest.contains("android:label=\"E2EDemo\""), "{manifest}");
     let cargo = std::fs::read_to_string(project.join("rust/Cargo.toml")).expect("rust manifest");
     assert!(cargo.contains("name = \"ame_e2edemo\""), "{cargo}");
+}
+
+#[test]
+fn amec_measure_accepts_app_message_flag() {
+    let dir = TempDir::new("app_message");
+    let source = dir.join("app.ame");
+    std::fs::write(
+        &source,
+        "app MsgTest {\n  window { title: \"Msg\" size: 400, 300 min_size: 320, 240 }\n  view { Text(\"ok\") }\n}\n",
+    )
+    .expect("source written");
+    let output = amec(&[
+        "measure",
+        path_str(&source),
+        "--app-message",
+        "tick",
+        "--output",
+        "summary",
+    ]);
+    assert_ok(&output, "amec measure --app-message tick");
+    let report = json_stdout(&output, "app_message summary");
+    assert_eq!(report["passed"], true);
 }
