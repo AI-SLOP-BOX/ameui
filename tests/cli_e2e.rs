@@ -419,3 +419,47 @@ fn amec_measure_accepts_app_message_flag() {
     let report = json_stdout(&output, "app_message summary");
     assert_eq!(report["passed"], true);
 }
+
+#[test]
+fn amec_semantic_tree_outputs_measured_bounds_and_labels() {
+    let dir = TempDir::new("semantic_probe");
+    let source = dir.join("probe.ame");
+    std::fs::write(
+        &source,
+        r##"app SemanticTreeProbe {
+  theme dark;
+  window { title: "Semantic Probe" size: 480, 240 min_size: 320, 180 }
+  action go_home;
+  action open_settings;
+  view {
+    Padding(20) {
+      HStack(spacing: 12, align_items: center) {
+        HitArea("ホームへ戻る", action: go_home) {
+          Surface(padding: 8, radius: 6, background: "#232933") { Text("ホーム") }
+        }
+        IconButton("settings", action: open_settings, tone: ghost)
+      }
+    }
+  }
+}
+"##,
+    )
+    .expect("probe written");
+    let output = amec(&["semantic-tree", path_str(&source)]);
+    assert_ok(&output, "amec semantic-tree");
+    let nodes = json_stdout(&output, "semantic-tree json");
+    let arr = nodes.as_array().expect("semantic-tree returns array");
+    assert!(
+        arr.iter().all(|n| {
+            let b = n["bounds"].as_array().expect("bounds array");
+            b[2].as_f64().unwrap_or(0.0) > 0.0 && b[3].as_f64().unwrap_or(0.0) > 0.0
+        }),
+        "all semantic nodes must have non-zero measured bounds: {nodes}"
+    );
+    assert!(
+        arr.iter()
+            .filter(|n| n["role"] == "button")
+            .all(|n| !n["label"].as_str().unwrap_or("").trim().is_empty()),
+        "all button nodes must have non-empty labels: {nodes}"
+    );
+}

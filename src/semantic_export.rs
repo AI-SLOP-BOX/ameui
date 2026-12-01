@@ -271,6 +271,24 @@ fn is_enabled(kind: &ViewKind) -> bool {
     }
 }
 
+fn collect_descendant_text(node: &ViewNode) -> String {
+    let mut parts = Vec::new();
+    fn visit(node: &ViewNode, parts: &mut Vec<String>) {
+        let label = inferred_label(&node.kind);
+        if !label.trim().is_empty() {
+            parts.push(label);
+            return;
+        }
+        for child in &node.children {
+            visit(child, parts);
+        }
+    }
+    for child in &node.children {
+        visit(child, &mut parts);
+    }
+    parts.join(" ")
+}
+
 fn describe(node: &ViewNode, geometry: Geometry, scale: f32) -> Option<Value> {
     let explicit_role = node
         .accessibility
@@ -284,8 +302,40 @@ fn describe(node: &ViewNode, geometry: Geometry, scale: f32) -> Option<Value> {
     let explicit_name = node
         .accessibility
         .as_ref()
-        .and_then(|properties| properties.name.clone());
-    let label = explicit_name.unwrap_or_else(|| inferred_label(&node.kind));
+        .and_then(|properties| properties.name.as_deref())
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned);
+    let mut label = explicit_name.unwrap_or_else(|| inferred_label(&node.kind));
+    if label.trim().is_empty() {
+        match &node.kind {
+            ViewKind::Button {
+                icon_name,
+                action_id,
+                ..
+            } => {
+                let descendant = collect_descendant_text(node);
+                if !descendant.is_empty() {
+                    label = descendant;
+                } else if let Some(icon) = icon_name.as_deref().filter(|s| !s.trim().is_empty()) {
+                    label = icon.to_owned();
+                } else if let Some(action) = action_id.as_deref().filter(|s| !s.trim().is_empty())
+                {
+                    label = action.to_owned();
+                }
+            }
+            ViewKind::AccessibleHitArea { action_id } => {
+                let descendant = collect_descendant_text(node);
+                if !descendant.is_empty() {
+                    label = descendant;
+                } else if let Some(action) = action_id.as_deref().filter(|s| !s.trim().is_empty())
+                {
+                    label = action.to_owned();
+                }
+            }
+            _ => {}
+        }
+    }
 
     Some(json!({
         "role": role,

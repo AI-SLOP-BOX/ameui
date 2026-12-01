@@ -54,6 +54,19 @@ fn main() -> ExitCode {
     // 64 MiB already overflew for some layouts. 256 MiB reserves virtual
     // address space only (threads commit lazily), so this is headroom, not a
     // permanent allocation.
+    // REQ-641: winit requires EventLoop construction on the main thread.
+    // Native run commands must bypass the big-stack worker entirely.
+    if runs_native_window(env::args().nth(1).as_deref()) {
+        return match run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(message) => {
+                if !message.is_empty() {
+                    eprintln!("{message}");
+                }
+                ExitCode::FAILURE
+            }
+        };
+    }
     const WORKER_STACK_SIZE: usize = 256 * 1024 * 1024;
     let worker = match std::thread::Builder::new()
         .stack_size(WORKER_STACK_SIZE)
@@ -80,6 +93,11 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// True for CLI commands that construct a winit `EventLoop`.
+fn runs_native_window(command: Option<&str>) -> bool {
+    matches!(command, Some("run") | Some("preview"))
 }
 
 fn run() -> Result<(), String> {
@@ -430,8 +448,21 @@ fn run() -> Result<(), String> {
             if !rest.is_empty() {
                 return Err(usage());
             }
-            let tree = runtime.view_tree().map_err(|error| error.to_string())?;
-            let exported = ame_ui::semantic_export::semantic_tree(&tree, scale);
+            use ame_ui::app::App as _;
+            let cfg = runtime.window_config();
+            let viewport = ame_ui::app::Viewport {
+                width: (cfg.width.round() as u32).max(1),
+                height: (cfg.height.round() as u32).max(1),
+            };
+            let harness = ame_ui::testing::UiTestHarness::new_with_scale_factor(
+                runtime, viewport, scale,
+            )
+            .map_err(|error| error.to_string())?;
+            let exported = ame_ui::semantic_export::semantic_tree_with_bounds(
+                harness.tree(),
+                scale,
+                &|id| harness.layout_metrics(id).map(|m| m.bounds),
+            );
             println!(
                 "{}",
                 serde_json::to_string_pretty(&exported).map_err(|e| e.to_string())?
@@ -690,7 +721,7 @@ Viewport and output:
   --list-targets             REQ-494: list clickable/typable elements as JSON (label, role, bounds, value, binding)
 
 Interactions and assertions:
-  --click LABEL              click a labeled widget; repeatable
+  --click LABEL|at:X,Y       click a labeled widget or logical coordinates; repeatable
   --action NAME              dispatch a named action
   --type FIELD=TEXT          type into a field matched by placeholder
   --key-press FIELD=KEY      press a key with modifiers (e.g. Notes=Primary+A)
@@ -732,5 +763,28 @@ fn format_file(path: &str, check_only: bool) -> Result<(), String> {
         fs::write(path, formatted).map_err(|error| format!("{path}: {error}"))?;
         println!("{path}: formatted");
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod main_thread_tests {
+    use super::runs_native_window;
+
+    #[test]
+    fn native_window_commands_stay_on_the_main_thread() {
+        assert!(runs_native_window(Some("run")));
+        assert!(runs_native_window(Some("preview")));
+        for command in [
+            None,
+            Some("measure"),
+            Some("check"),
+            Some("record"),
+            Some("--help"),
+        ] {
+            assert!(
+                !runs_native_window(command),
+                "{command:?} must use the worker"
+            );
+        }
     }
 }
