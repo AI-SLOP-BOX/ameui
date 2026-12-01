@@ -29,6 +29,22 @@ impl App for LockCanvasApp {
         }
         true
     }
+    fn canvas_accessibility_items(
+        &self,
+        _canvas_id: &str,
+    ) -> Vec<crate::app::CanvasAccessibilityItem> {
+        vec![crate::app::CanvasAccessibilityItem {
+            label: "EQ".into(),
+            role: crate::app::CanvasItemRole::Button,
+            x: 10.0,
+            y: 10.0,
+            width: 120.0,
+            height: 80.0,
+            value: None,
+            selected: None,
+            tooltip: Some("Pro-Q 3 (BYPASSED)".into()),
+        }]
+    }
     fn theme(&self) -> crate::theme::Theme {
         self.inner.theme()
     }
@@ -127,5 +143,22 @@ fn canvas_hover_emits_enter_moved_and_leave_phases() {
             crate::app::CanvasPointerPhase::Moved,
             crate::app::CanvasPointerPhase::Leave,
         ]
+    );
+}
+
+#[test]
+fn canvas_accessibility_item_tooltip_shows_after_hover_delay() {
+    let mut harness = harness();
+    harness.move_pointer(60.0, 60.0).expect("move over canvas item");
+    assert!(
+        harness.painted_tooltip_rect().is_none(),
+        "tooltip must wait for hover delay before appearing"
+    );
+    harness
+        .advance_time_by(std::time::Duration::from_millis(600))
+        .expect("advance hover timer");
+    assert!(
+        harness.painted_tooltip_rect().is_some(),
+        "canvas item tooltip must paint via shared HoverMachine after delay"
     );
 }

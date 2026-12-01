@@ -10,7 +10,7 @@ impl WidgetRenderer {
         node: &ViewNode,
         x: f32,
         y: f32,
-        _bounds: &crate::layout::LayoutBox,
+        bounds: &crate::layout::LayoutBox,
         assets: &AssetStore,
         state_context: &StateContext,
         theme: &Theme,
@@ -24,9 +24,16 @@ impl WidgetRenderer {
                 primary,
                 secondary,
             } => {
+                if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
+                    return Ok(());
+                }
                 let scale = self.scale_factor;
-                let pixel_width = ((*width as f32 * scale).ceil() as u32).max(1);
-                let pixel_height = ((*height as f32 * scale).ceil() as u32).max(1);
+                let clipped =
+                    bounds.size.width < *width as f32 || bounds.size.height < *height as f32;
+                let draw_w = (*width as f32).min(bounds.size.width).max(1.0);
+                let draw_h = (*height as f32).min(bounds.size.height).max(1.0);
+                let pixel_width = ((draw_w * scale).ceil() as u32).max(1);
+                let pixel_height = ((draw_h * scale).ceil() as u32).max(1);
                 // REQ-458: the duotone tokens are bound per raster request, so a
                 // changed primary color always repaints this node's fill.
                 let image = self.svg_rasterizer.rasterize_tinted(
@@ -39,7 +46,19 @@ impl WidgetRenderer {
                 )?;
                 let transform = Affine::translate((f64::from(x), f64::from(y)))
                     * Affine::scale(1.0 / f64::from(scale));
-                scene.draw_image(&ImageBrush::new(image), transform);
+                if clipped {
+                    let clip_rect = vello::kurbo::Rect::new(
+                        f64::from(x),
+                        f64::from(y),
+                        f64::from(x + bounds.size.width),
+                        f64::from(y + bounds.size.height),
+                    );
+                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                    scene.draw_image(&ImageBrush::new(image), transform);
+                    scene.pop_layer();
+                } else {
+                    scene.draw_image(&ImageBrush::new(image), transform);
+                }
             }
             ViewKind::Image {
                 source,
@@ -47,9 +66,16 @@ impl WidgetRenderer {
                 height,
                 fit,
             } => {
+                if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
+                    return Ok(());
+                }
                 let scale = self.scale_factor;
-                let pixel_width = ((*width as f32 * scale).ceil() as u32).max(1);
-                let pixel_height = ((*height as f32 * scale).ceil() as u32).max(1);
+                let clipped =
+                    bounds.size.width < *width as f32 || bounds.size.height < *height as f32;
+                let draw_w = (*width as f32).min(bounds.size.width).max(1.0);
+                let draw_h = (*height as f32).min(bounds.size.height).max(1.0);
+                let pixel_width = ((draw_w * scale).ceil() as u32).max(1);
+                let pixel_height = ((draw_h * scale).ceil() as u32).max(1);
                 let animated = self.image_decoder.decode_animated_frame(
                     source,
                     pixel_width,
@@ -65,7 +91,19 @@ impl WidgetRenderer {
                 };
                 let transform = Affine::translate((f64::from(x), f64::from(y)))
                     * Affine::scale(1.0 / f64::from(scale));
-                scene.draw_image(&ImageBrush::new(image), transform);
+                if clipped {
+                    let clip_rect = vello::kurbo::Rect::new(
+                        f64::from(x),
+                        f64::from(y),
+                        f64::from(x + bounds.size.width),
+                        f64::from(y + bounds.size.height),
+                    );
+                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                    scene.draw_image(&ImageBrush::new(image), transform);
+                    scene.pop_layer();
+                } else {
+                    scene.draw_image(&ImageBrush::new(image), transform);
+                }
             }
             ViewKind::AssetImage {
                 asset_id,

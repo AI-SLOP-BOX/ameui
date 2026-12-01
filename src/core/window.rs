@@ -390,6 +390,10 @@ impl<A: App> crate::app::CanvasSlotDispatch for RuntimeCanvasDispatch<'_, '_, '_
     fn scene_dirty(&self, canvas_id: &str) -> bool {
         self.app.canvas_scene_dirty(canvas_id)
     }
+
+    fn accessibility_items(&self, canvas_id: &str) -> Vec<crate::app::CanvasAccessibilityItem> {
+        self.app.canvas_accessibility_items(canvas_id)
+    }
 }
 
 /// Consecutive canvas click tracking for double/triple click delivery.

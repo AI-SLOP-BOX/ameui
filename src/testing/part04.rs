@@ -57,6 +57,7 @@ impl<A: App> UiTestHarness<A> {
         // of tearing the window down; mirror that here so headless measurement
         // also surfaces a deterministic error rather than an unwind.
         let shared = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.app.set_layout_viewport(self.viewport);
             self.app.try_shared_view_tree_arc()
         })) {
             Ok(Ok(tree)) => tree,
@@ -156,9 +157,31 @@ impl<A: App> UiTestHarness<A> {
             self.renderer.invalidate_paint_cache();
         }
         let theme = self.visible_theme();
+        struct HeadlessA11yCanvasDispatch<'a, A: App> {
+            app: &'a A,
+        }
+        impl<A: App> crate::app::CanvasSlotDispatch for HeadlessA11yCanvasDispatch<'_, A> {
+            fn draw(
+                &mut self,
+                _canvas_id: &str,
+                _scene: &mut vello::Scene,
+                _bounds: crate::app::CanvasBounds,
+            ) {
+            }
+            fn scene_dirty(&self, _canvas_id: &str) -> bool {
+                false
+            }
+            fn accessibility_items(
+                &self,
+                canvas_id: &str,
+            ) -> Vec<crate::app::CanvasAccessibilityItem> {
+                self.app.canvas_accessibility_items(canvas_id)
+            }
+        }
         let mut scene = vello::Scene::new();
+        let mut dispatch = HeadlessA11yCanvasDispatch { app: &self.app };
         self.renderer
-            .draw_with_assets(
+            .draw_with_assets_and_canvas(
                 &mut scene,
                 &self.tree,
                 self.viewport,
@@ -168,6 +191,7 @@ impl<A: App> UiTestHarness<A> {
                 false,
                 &AssetStore::default(),
                 &self.state_context,
+                &mut dispatch,
             )
             .map_err(UiTestError::Layout)
     }

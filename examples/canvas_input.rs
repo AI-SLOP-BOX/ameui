@@ -134,6 +134,7 @@ impl App for CanvasInputApp {
             height: 28.0,
             value: Some(self.value.borrow().to_string()),
             selected: None,
+            tooltip: None,
         }]
     }
 

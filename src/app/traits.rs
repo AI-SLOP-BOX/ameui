@@ -624,6 +624,12 @@ pub trait CanvasSlotDispatch {
         let _ = canvas_id;
         true
     }
+
+    /// Accessibility / tooltip items declared for `canvas_id`.
+    fn accessibility_items(&self, canvas_id: &str) -> Vec<crate::app::CanvasAccessibilityItem> {
+        let _ = canvas_id;
+        Vec::new()
+    }
 }
 
 #[cfg(test)]

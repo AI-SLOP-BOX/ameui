@@ -170,6 +170,8 @@ pub struct CanvasAccessibilityItem {
     pub value: Option<String>,
     /// Optional tri-state selection for check-box-like regions.
     pub selected: Option<bool>,
+    /// Optional hover tooltip text displayed when the pointer rests over this item.
+    pub tooltip: Option<String>,
 }
 
 /// Accessibility or keyboard-focus action dispatched to a canvas item.

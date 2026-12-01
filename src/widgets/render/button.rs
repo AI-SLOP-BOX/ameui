@@ -318,36 +318,47 @@ impl WidgetRenderer {
                         // Icon-only buttons use the glyph as the whole content;
                         // icon+label buttons center both as one row.
                         let button_width = bounds.size.width;
-                        let icon_size = ((bounds.size.height * 0.58).clamp(15.0, 24.0)
-                            * self.scale_factor)
-                            .ceil() as u32;
+                        let logical_icon_size = (bounds.size.height * 0.58)
+                            .clamp(15.0, 24.0)
+                            .min(bounds.size.width.max(0.0))
+                            .min(bounds.size.height.max(0.0));
+                        let icon_pixel_size =
+                            ((logical_icon_size * self.scale_factor).ceil() as u32).max(1);
                         let icon_image = crate::icons::svg_tinted(
                             icon_name,
-                            icon_size.max(1),
+                            icon_pixel_size,
                             label_color.to_rgba8().to_u8_array(),
                         )
                         .and_then(|source| {
                             self.svg_rasterizer
                                 .rasterize(
                                     &source,
-                                    icon_size.max(1),
-                                    icon_size.max(1),
+                                    icon_pixel_size,
+                                    icon_pixel_size,
                                     crate::view::ImageFit::Contain,
                                 )
                                 .ok()
                         });
                         let gap = 8.0;
-                        let content_width = icon_size as f32
+                        let content_width = logical_icon_size
                             + if has_visible_label {
                                 gap + text_width
                             } else {
                                 0.0
                             };
                         let content_x = x + (button_width - content_width) * 0.5;
+                        let needs_clip = bounds.size.width > 0.0
+                            && bounds.size.height > 0.0
+                            && (content_width > bounds.size.width
+                                || logical_icon_size > bounds.size.width
+                                || text_width > bounds.size.width);
+                        if needs_clip {
+                            scene.push_clip_layer(Fill::NonZero, body_transform, &rect);
+                        }
                         if let Some(image) = icon_image {
                             let transform = Affine::translate((
                                 f64::from(content_x),
-                                f64::from(y + (bounds.size.height - icon_size as f32) * 0.5),
+                                f64::from(y + (bounds.size.height - logical_icon_size) * 0.5),
                             )) * Affine::scale(1.0 / f64::from(self.scale_factor));
                             scene.draw_image(&ImageBrush::new(image), transform);
                         }
@@ -356,7 +367,7 @@ impl WidgetRenderer {
                             self.draw_text(
                                 scene,
                                 preview_label,
-                                content_x + icon_size as f32 + gap,
+                                content_x + logical_icon_size + gap,
                                 y + (bounds.size.height - text_height) / 2.0,
                                 text_width + 2.0,
                                 text_height + 2.0,
@@ -365,6 +376,9 @@ impl WidgetRenderer {
                                 Wrap::None,
                             );
                             self.set_text_ink_centering(false);
+                        }
+                        if needs_clip {
+                            scene.pop_layer();
                         }
                     } else {
                         self.set_text_ink_centering(true);
@@ -543,5 +557,33 @@ mod press_scale_tests {
             press_transform(Some(f32::NAN), true, 0.0, 0.0, &bounds),
             vello::kurbo::Affine::IDENTITY
         );
+    }
+
+    #[test]
+    fn squished_icon_button_clips_content_to_layout_bounds() {
+        use crate::view::View;
+        let tree = View::HStack(vec![
+            View::Button(crate::view::ButtonView::new("").icon("link")),
+            View::Button(crate::view::ButtonView::new("Browse")),
+        ])
+        .frame(Some(56), None)
+        .build()
+        .expect("squished row builds")
+        .tree;
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut renderer = WidgetRenderer::new();
+        renderer
+            .draw(
+                &mut Scene::new(),
+                &tree,
+                crate::app::Viewport { width: 200, height: 48 },
+                &mut states,
+                &Theme::dark(),
+                2.0,
+            )
+            .expect("squished icon button paints without error");
+        assert_eq!(renderer.button_bounds.len(), 2);
+        assert!(renderer.button_bounds[0].width < 42.0);
     }
 }

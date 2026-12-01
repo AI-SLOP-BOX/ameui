@@ -87,6 +87,53 @@ impl WidgetRenderer {
                         scene.append(&slot_scene, None);
                     }
                     scene.pop_layer();
+                    // REQ-672: CanvasAccessibilityItem tooltips share the widget
+                    // HoverMachine and bubble painter so timing, warmup, and
+                    // styling match Button/.tooltip() identically.
+                    for (idx, item) in canvas.accessibility_items(canvas_id).into_iter().enumerate()
+                    {
+                        let Some(tooltip_text) =
+                            item.tooltip.as_deref().map(str::trim).filter(|t| !t.is_empty())
+                        else {
+                            continue;
+                        };
+                        let ix = (x + item.x).max(clip_x);
+                        let iy = (y + item.y).max(clip_y);
+                        let ir = (x + item.x + item.width).min(clip_x + clip_width);
+                        let ib = (y + item.y + item.height).min(clip_y + clip_height);
+                        let iw = (ir - ix).max(0.0);
+                        let ih = (ib - iy).max(0.0);
+                        if iw <= 0.0 || ih <= 0.0 {
+                            continue;
+                        }
+                        let mut item_identity = node.identity.clone();
+                        item_identity.segments.push(crate::view::NodePathSegment::Key(
+                            crate::view::StableKey::String(format!("canvas_item:{idx}")),
+                        ));
+                        if !self.preserve_interaction_metadata {
+                            self.cursor_bounds.push(CursorBounds {
+                                name: String::new(),
+                                x: ix,
+                                y: iy,
+                                width: iw,
+                                height: ih,
+                                tooltip: Some(TooltipMarker {
+                                    id: node.id,
+                                    identity: item_identity.clone(),
+                                    delay_ms: None,
+                                }),
+                            });
+                        }
+                        if self.machines.hover.shown_target() == Some(&item_identity) {
+                            crate::widgets::tooltip::paint_tooltip_bubble(
+                                self,
+                                scene,
+                                theme,
+                                tooltip_text,
+                                [ix, iy, iw, ih],
+                            );
+                        }
+                    }
                 }
                 Ok(true)
             }
