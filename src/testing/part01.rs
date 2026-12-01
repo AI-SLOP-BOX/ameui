@@ -44,6 +44,7 @@ impl<A: App> UiTestHarness<A> {
             actions: placeholder.actions,
             animation_time,
             last_focused_text: None,
+            hovered_canvas: None,
             window_focused: true,
             app_key_event_count: 0,
             text_change_debounces: std::collections::HashMap::new(),

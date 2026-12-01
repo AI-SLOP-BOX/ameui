@@ -208,6 +208,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) canvas_move_coalescer: crate::app::CanvasMoveCoalescer,
     pub(crate) canvas_move_window_start: Option<crate::wasm_time::Instant>,
     pub(crate) canvas_pointer_focus: Option<String>,
+    pub(crate) hovered_canvas: Option<String>,
     pub(crate) last_canvas_click: Option<CanvasClickState>,
     pub(crate) last_focused_text: Option<crate::view::NodePath>,
     pub(crate) app: A,
@@ -761,6 +762,7 @@ pub mod native_hotkey;
 #[cfg(target_os = "macos")]
 mod native_stylus;
 mod pointer;
+mod pointer_hover;
 mod pointer_lock_device;
 mod touch;
 

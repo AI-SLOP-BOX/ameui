@@ -102,6 +102,20 @@ impl<A: App> AmeApplication<A> {
         {
             return false;
         }
+        let hovered_now = if phase == crate::app::CanvasPointerPhase::Moved {
+            self.widgets
+                .canvas_at(x, y)
+                .map(|(id, bounds)| (id.to_owned(), bounds))
+        } else {
+            None
+        };
+        if phase == crate::app::CanvasPointerPhase::Moved {
+            self.update_canvas_hover(
+                hovered_now
+                    .as_ref()
+                    .map(|(id, bounds)| (id.as_str(), *bounds, x, y, kind, pointer_id)),
+            );
+        }
         let target = if let Some(capture) = &capture {
             self.widgets
                 .canvas_bounds(&capture.canvas_id)
@@ -738,6 +752,7 @@ impl<A: App> AmeApplication<A> {
     /// release event before the cursor leaves the window. Pointer confinement
     /// is best-effort on some window systems, so CursorLeft is a final guard.
     pub(crate) fn handle_pointer_left(&mut self) {
+        self.update_canvas_hover(None);
         self.release_pointer_after_drag();
         self.cancel_canvas_pointer_capture();
         self.text_selection.selecting_text = false;

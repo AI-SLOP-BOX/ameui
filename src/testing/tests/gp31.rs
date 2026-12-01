@@ -7,6 +7,7 @@ struct LockCanvasApp {
     deltas: Vec<(f64, f64, bool)>,
     clicks: Vec<u32>,
     moves: Vec<usize>,
+    phases: Vec<crate::app::CanvasPointerPhase>,
 }
 
 impl App for LockCanvasApp {
@@ -18,6 +19,7 @@ impl App for LockCanvasApp {
         _canvas_id: &str,
         event: crate::app::CanvasPointerEvent,
     ) -> bool {
+        self.phases.push(event.phase);
         self.deltas.push((event.delta_x, event.delta_y, event.locked));
         if event.phase == crate::app::CanvasPointerPhase::Down {
             self.clicks.push(event.click_count);
@@ -54,7 +56,13 @@ app Req543Canvas {
     )
     .expect("REQ-543 repro compiles");
     UiTestHarness::new(
-        LockCanvasApp { inner: runtime, deltas: Vec::new(), clicks: Vec::new(), moves: Vec::new() },
+        LockCanvasApp {
+            inner: runtime,
+            deltas: Vec::new(),
+            clicks: Vec::new(),
+            moves: Vec::new(),
+            phases: Vec::new(),
+        },
         crate::app::Viewport { width: 640, height: 360 },
     )
     .expect("harness builds")
@@ -103,4 +111,21 @@ fn canvas_moved_batches_coalesce_intermediate_points() {
         )
         .expect("batch dispatch"));
     assert_eq!(harness.app().moves, vec![3]);
+}
+
+#[test]
+fn canvas_hover_emits_enter_moved_and_leave_phases() {
+    let mut harness = harness();
+    harness.move_pointer(100.0, 100.0).expect("move onto canvas");
+    harness.move_pointer(140.0, 120.0).expect("move inside canvas");
+    harness.pointer_leave().expect("leave window");
+    assert_eq!(
+        harness.app().phases,
+        vec![
+            crate::app::CanvasPointerPhase::Enter,
+            crate::app::CanvasPointerPhase::Moved,
+            crate::app::CanvasPointerPhase::Moved,
+            crate::app::CanvasPointerPhase::Leave,
+        ]
+    );
 }

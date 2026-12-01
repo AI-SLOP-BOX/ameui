@@ -290,17 +290,22 @@ pub(super) fn build_leaves(
                     "timeline markers must have finite times and non-empty labels".to_owned(),
                 ));
             }
-            for (start, end) in [timeline.loop_region, timeline.selection]
-                .into_iter()
-                .flatten()
-            {
-                if !start.is_finite() || !end.is_finite() || start < 0.0 || end > timeline.duration
-                {
-                    return Err(ViewBuildError::InvalidTree(
-                        "timeline regions must be finite and inside 0..=duration".to_owned(),
-                    ));
-                }
-            }
+            let clamp_region =
+                |region: Option<(f64, f64)>| -> Result<Option<(f64, f64)>, ViewBuildError> {
+                    let Some((start, end)) = region else {
+                        return Ok(None);
+                    };
+                    if !start.is_finite() || !end.is_finite() {
+                        return Err(ViewBuildError::InvalidTree(
+                            "timeline regions must be finite".to_owned(),
+                        ));
+                    }
+                    let s = start.clamp(0.0, timeline.duration);
+                    let e = end.clamp(0.0, timeline.duration);
+                    Ok(Some((s.min(e), s.max(e))))
+                };
+            let loop_region = clamp_region(timeline.loop_region)?;
+            let selection = clamp_region(timeline.selection)?;
             if let Some(action) = timeline.on_scrub.take() {
                 actions.timeline_scrubs.insert(id, action);
             }
@@ -346,8 +351,9 @@ pub(super) fn build_leaves(
                             label: marker.label,
                         })
                         .collect(),
-                    loop_region: timeline.loop_region,
-                    selection: timeline.selection,
+                    loop_region,
+                    selection,
+                    interaction_actions: timeline.interaction_actions,
                     disabled: timeline.disabled,
                     action_id: timeline.action_id,
                 },

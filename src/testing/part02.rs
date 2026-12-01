@@ -266,6 +266,35 @@ impl<A: App> UiTestHarness<A> {
         self.move_pointer_timed(x, y).map(|(changed, _)| changed)
     }
 
+    fn emit_canvas_hover_phase(
+        &mut self,
+        canvas_id: &str,
+        phase: crate::app::CanvasPointerPhase,
+        x: f64,
+        y: f64,
+    ) -> bool {
+        self.app.on_canvas_pointer_event(
+            canvas_id,
+            crate::app::CanvasPointerEvent {
+                phase,
+                kind: crate::app::CanvasPointerKind::Mouse,
+                pointer_id: None,
+                x,
+                y,
+                button: None,
+                modifiers: crate::event::KeyModifiers::default(),
+                pressure: None,
+                tilt: None,
+                coalesced_samples: Vec::new(),
+                click_count: 1,
+                space_pressed: false,
+                delta_x: 0.0,
+                delta_y: 0.0,
+                locked: false,
+            },
+        )
+    }
+
     /// Move the synthetic pointer and return the renderer hit-test time in ms.
     /// The timing excludes the app callback and any redraw after hover changes.
     pub fn move_pointer_timed(&mut self, x: f64, y: f64) -> Result<(bool, f64), UiTestError> {
@@ -274,11 +303,47 @@ impl<A: App> UiTestHarness<A> {
         }
         self.app
             .on_event(&crate::event::AmeEvent::PointerMoved { x, y });
+        let next_canvas = self
+            .renderer
+            .canvas_at(x, y)
+            .map(|(id, bounds)| (id.to_owned(), bounds));
+        let mut canvas_changed = false;
+        if self.hovered_canvas.as_deref() != next_canvas.as_ref().map(|(id, _)| id.as_str()) {
+            if let Some(prev_id) = self.hovered_canvas.take() {
+                let (lx, ly) = self
+                    .renderer
+                    .canvas_bounds(&prev_id)
+                    .map_or((0.0, 0.0), |b| (x - f64::from(b.x), y - f64::from(b.y)));
+                canvas_changed |= self.emit_canvas_hover_phase(
+                    &prev_id,
+                    crate::app::CanvasPointerPhase::Leave,
+                    lx,
+                    ly,
+                );
+            }
+            if let Some((new_id, bounds)) = &next_canvas {
+                self.hovered_canvas = Some(new_id.clone());
+                canvas_changed |= self.emit_canvas_hover_phase(
+                    new_id,
+                    crate::app::CanvasPointerPhase::Enter,
+                    x - f64::from(bounds.x),
+                    y - f64::from(bounds.y),
+                );
+            }
+        }
+        if let Some((id, bounds)) = next_canvas {
+            canvas_changed |= self.emit_canvas_hover_phase(
+                &id,
+                crate::app::CanvasPointerPhase::Moved,
+                x - f64::from(bounds.x),
+                y - f64::from(bounds.y),
+            );
+        }
         let hit_test_started = Instant::now();
         let changed = self.renderer.update_hover(x, y);
         let hit_test_ms = hit_test_started.elapsed().as_secs_f64() * 1000.0;
         let hover_actions = self.renderer.take_hover_actions();
-        if changed {
+        if changed || canvas_changed {
             self.draw_current()?;
         }
         for (target, action_id) in hover_actions {
@@ -297,8 +362,17 @@ impl<A: App> UiTestHarness<A> {
     /// stale hover must not remain painted after the pointer leaves the view.
     pub fn pointer_left(&mut self) -> Result<bool, UiTestError> {
         self.app.on_event(&crate::event::AmeEvent::PointerLeft);
+        let mut canvas_changed = false;
+        if let Some(prev_id) = self.hovered_canvas.take() {
+            canvas_changed = self.emit_canvas_hover_phase(
+                &prev_id,
+                crate::app::CanvasPointerPhase::Leave,
+                0.0,
+                0.0,
+            );
+        }
         let changed = self.renderer.clear_hover();
-        if changed {
+        if changed || canvas_changed {
             self.draw_current()?;
         }
         Ok(changed)
@@ -488,14 +562,7 @@ impl<A: App> UiTestHarness<A> {
     /// action path; implicit binding actions update the Float playhead state.
     pub(crate) fn notify_timeline_scrub(&mut self, id: ViewId, time: f64) {
         self.actions.invoke_timeline_scrub(id, time);
-        if let Some(action) = crate::event::action_invoked(
-            &self.tree,
-            id,
-            crate::event::ActionKind::TimelineScrub,
-            Some(crate::event::ActionValue::Number(time)),
-        ) {
-            self.app.on_event(&action);
-        }
+        self.dispatch_timeline_action(id, crate::event::TimelineInput::Scrub(time));
     }
 
     /// Delivers timeline navigation (zoom and pan offset) to attached Rust callbacks.
@@ -503,5 +570,22 @@ impl<A: App> UiTestHarness<A> {
         self.actions.invoke_timeline_zoom(id, zoom);
         self.actions.invoke_timeline_pan(id, offset);
         self.actions.invoke_timeline_navigation(id, zoom, offset);
+        self.dispatch_timeline_action(id, crate::event::TimelineInput::Navigate { zoom, offset });
+    }
+
+    pub(crate) fn notify_timeline_marker_add(&mut self, id: ViewId, time: f64) {
+        self.actions.invoke_timeline_marker_add(id, time);
+        self.dispatch_timeline_action(id, crate::event::TimelineInput::MarkerAdd(time));
+    }
+
+    pub(crate) fn notify_timeline_marker_delete(&mut self, id: ViewId, index: usize) {
+        self.actions.invoke_timeline_marker_delete(id, index);
+        self.dispatch_timeline_action(id, crate::event::TimelineInput::MarkerDelete(index));
+    }
+
+    pub(crate) fn dispatch_timeline_action(&mut self, id: ViewId, input: crate::event::TimelineInput) {
+        if let Some(action) = crate::event::timeline_action_invoked(&self.tree, id, input) {
+            self.app.on_event(&action);
+        }
     }
 }

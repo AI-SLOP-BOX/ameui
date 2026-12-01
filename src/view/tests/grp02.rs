@@ -1,6 +1,22 @@
 use super::*;
 
 #[test]
+fn timeline_named_actions_match_schema_and_round_trip() {
+    let runtime = crate::lang::compile(
+        "timeline.ame",
+        include_str!("../../../tests/fixtures/req685_timeline.ame"),
+    )
+    .unwrap();
+    let tree = runtime.view_tree().unwrap();
+    validate_schema(&tree);
+    let json = serde_json::to_value(&tree).unwrap();
+    let actions = &json["root"]["kind"]["value"]["interaction_actions"];
+    assert_eq!(actions["scrub"], "report_scrub");
+    assert_eq!(actions["marker_delete"], "report_delete");
+    assert_eq!(serde_json::from_value::<ViewTree>(json).unwrap(), tree);
+}
+
+#[test]
 fn timeline_beats_domain_tree_matches_schema_and_round_trips() {
     let tree = View::VStack(vec![
         View::Timeline(
@@ -43,6 +59,22 @@ fn timeline_beats_domain_tree_matches_schema_and_round_trips() {
     let seconds_axis = &encoded["root"]["children"][1]["kind"]["value"];
     assert_eq!(seconds_axis["axis"]["type"], "Beats");
     assert_eq!(seconds_axis["axis"]["bpm"], 120.0);
+}
+
+#[test]
+fn timeline_regions_exceeding_duration_clamp_instead_of_failing_build() {
+    let tree = View::Timeline(
+        view::TimelineView::new(2.0, 8.0, 64)
+            .loop_region(4.0, 16.0)
+            .selection(-2.0, 10.0),
+    )
+    .build()
+    .expect("out-of-range regions clamp to 0..=duration")
+    .tree;
+    let encoded = serde_json::to_value(&tree).expect("tree encodes");
+    let timeline = &encoded["root"]["kind"]["value"];
+    assert_eq!(timeline["loop_region"], serde_json::json!([4.0, 8.0]));
+    assert_eq!(timeline["selection"], serde_json::json!([0.0, 8.0]));
 }
 
 #[test]

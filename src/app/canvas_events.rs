@@ -1,8 +1,10 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CanvasPointerPhase {
+    Enter,
     Moved,
     Down,
     Up,
+    Leave,
     Cancelled,
 }
 

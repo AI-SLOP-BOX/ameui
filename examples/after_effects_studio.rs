@@ -241,7 +241,9 @@ impl App for AfterEffectsStudio {
                 true
             }
             CanvasPointerPhase::Up => true,
-            CanvasPointerPhase::Cancelled => false,
+            CanvasPointerPhase::Enter
+            | CanvasPointerPhase::Leave
+            | CanvasPointerPhase::Cancelled => false,
         }
     }
 

@@ -59,6 +59,7 @@ pub struct UiTestHarness<A: App> {
     tree: ViewTree,
     actions: ActionRegistry,
     last_focused_text: Option<crate::view::NodePath>,
+    hovered_canvas: Option<String>,
     animation_time: Instant,
     /// Headless window-focus latch for measuring focus-loss behavior;
     /// the native runtime owns the real latch.
