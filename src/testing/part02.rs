@@ -387,6 +387,14 @@ impl<A: App> UiTestHarness<A> {
         Ok(should_exit)
     }
 
+    /// Deliver an app-defined message (`AmeEvent::AppMessage`) and rebuild so
+    /// polling/message-driven UIs can be verified headlessly (`REQ-671`).
+    pub fn send_app_message(&mut self, message: &str) -> Result<(), UiTestError> {
+        self.app
+            .on_event(&crate::event::AmeEvent::AppMessage(message.to_owned()));
+        self.rebuild()
+    }
+
     /// Alias for [`Self::pointer_left`] used by interaction suites that read
     /// like a pointer session: move, hover, leave.
     pub fn pointer_leave(&mut self) -> Result<bool, UiTestError> {

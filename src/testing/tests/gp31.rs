@@ -174,3 +174,11 @@ fn send_back_requested_delivers_back_event_to_app() {
         "default App::on_back_requested swallows back navigation"
     );
 }
+
+#[test]
+fn send_app_message_delivers_event_and_rebuilds() {
+    let mut harness = harness();
+    harness
+        .send_app_message("tick")
+        .expect("app message dispatches and rebuilds");
+}

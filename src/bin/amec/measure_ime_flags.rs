@@ -8,6 +8,7 @@ pub(super) fn parse(
     value: &str,
 ) -> Result<Option<MeasureInteraction>, String> {
     match flag {
+        "--app-message" => Ok(Some(MeasureInteraction::AppMessage(value.to_owned()))),
         "--assert-ime-in-canvas" => {
             if value.is_empty() {
                 return Err("--assert-ime-in-canvas requires a canvas id or `*`".into());

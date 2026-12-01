@@ -7,6 +7,7 @@ pub(super) const DEFAULT_FRAME_COUNT: usize = 8;
 pub(super) const DEFAULT_FRAME_FPS: u32 = 30;
 
 pub enum MeasureInteraction {
+    AppMessage(String),
     Action(String),
     Click(String),
     Type {

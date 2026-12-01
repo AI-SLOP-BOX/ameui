@@ -181,6 +181,7 @@ pub(super) fn run(
             }
             for interaction in &interactions {
                 match interaction {
+                    MeasureInteraction::AppMessage(message) => harness.send_app_message(message).map_err(|e| e.to_string())?,
                     MeasureInteraction::Action(action) => {
                         let started = std::time::Instant::now();
                         harness
