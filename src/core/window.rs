@@ -233,6 +233,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) caret_blink_due: Option<Instant>,
     pub(crate) canvas_redraw_due: Option<Instant>,
     pub(crate) canvas_only_redraw: bool,
+    pub(crate) window_occluded: bool,
     /// Expiry of the soonest `TextField` debounce window (`debounce_ms`).
     pub(crate) debounce_due: Option<Instant>,
     /// Latest pending debounced change per node id: `(expiries, value)`.
@@ -646,6 +647,9 @@ pub(crate) fn should_submit_enter(
 ) -> bool {
     key == "Named(Enter)" && pressed && !repeat && !ime_composing
 }
+
+#[path = "window/occlusion.rs"]
+mod occlusion;
 
 /// Starts the native winit event loop and displays the first Vello frame.
 pub fn run<A: App + 'static>(app: A) -> Result<(), winit::error::EventLoopError> {

@@ -7,23 +7,28 @@ mod event_handler_trace;
 #[cfg(test)]
 #[path = "event_handler_pressure_tests.rs"]
 mod pressure_tests;
-pub(crate) use event_handler_trace::trace_key_event;
+pub(crate) use event_handler_trace::{trace_ime_allowed, trace_ime_cursor_area, trace_key_event};
 
 use super::*;
 impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let now = Instant::now();
-        let canvas_interval = self.window.as_ref().and_then(|_| {
-            self.app
-                .canvas_frame_interval()
-                .map(|interval| interval.max(Duration::from_millis(8)))
-        });
+        let render_paused = self.is_render_paused();
+        let canvas_interval = if render_paused {
+            None
+        } else {
+            self.window.as_ref().and_then(|_| {
+                self.app
+                    .canvas_frame_interval()
+                    .map(|interval| interval.max(Duration::from_millis(8)))
+            })
+        };
         if canvas_interval.is_none() {
             self.canvas_redraw_due = None;
         } else if self.canvas_redraw_due.is_none() {
             self.canvas_redraw_due = canvas_interval.map(|interval| now + interval);
         }
-        let caret_tick = if self.widgets.has_text_focus() {
+        let caret_tick = if !render_paused && self.widgets.has_text_focus() {
             Some(
                 *self
                     .caret_blink_due
@@ -33,14 +38,14 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             self.caret_blink_due = None;
             None
         };
-        let drag_tick = self
-            .widgets
-            .has_drag_autoscroll_candidate()
+        let drag_tick = (!render_paused && self.widgets.has_drag_autoscroll_candidate())
             .then_some(now + Duration::from_millis(16));
-        let tooltip_tick = self.widgets.tooltip_deadline();
-        let animation_tick = self
-            .widgets
-            .has_active_animations()
+        let tooltip_tick = if render_paused {
+            None
+        } else {
+            self.widgets.tooltip_deadline()
+        };
+        let animation_tick = (!render_paused && self.widgets.has_active_animations())
             .then_some(now + Duration::from_millis(16));
         let debounce_due = self.debounce_due;
         if self.widgets.activate_hover_exits_if_due(now) {
@@ -538,10 +543,12 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         }
 
         match &event {
+            WindowEvent::Occluded(occluded) => self.handle_window_occlusion(*occluded),
             WindowEvent::Ime(ime) => {
                 if std::env::var_os("AME_DEBUG_KEYS").is_some() {
                     eprintln!("AME_IME_EVENT: {ime:?}");
                 }
+                event_handler_trace::trace_ime_event(ime);
                 if matches!(ime, winit::event::Ime::Enabled) {
                     self.ime_enabled = true;
                 } else if matches!(ime, winit::event::Ime::Disabled) {

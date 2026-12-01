@@ -742,3 +742,50 @@ fn canvas_pointer_focus_routes_keys_and_clears_when_clicking_outside() {
         modifiers: KeyModifiers::default(),
     }));
 }
+
+#[test]
+fn native_ime_commit_reaches_the_bound_text_field() {
+    let source = r#"
+app NativeImeApp {
+  window { title: "Ime" size: 400, 300 min_size: 300, 200 }
+  theme dark;
+  bind query: String = "";
+  view { Padding(12) { TextField(query, "placeholder") } }
+}
+"#;
+    let runtime = crate::lang::compile("native_ime_app.ame", source).expect("app compiles");
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(runtime, context.clone(), context.view_state_store());
+    let tree = app.app.view_tree().expect("tree builds");
+    let field = tree
+        .root
+        .children
+        .first()
+        .and_then(|padding| padding.children.first())
+        .expect("text field node");
+    app.last_view_tree = Some(std::sync::Arc::new(tree.clone()));
+    app.widgets
+        .set_focused_text_field(Some(field.identity.clone()));
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 400,
+                height: 300,
+            },
+            &mut app.view_state,
+            &crate::theme::Theme::dark(),
+            1.0,
+        )
+        .expect("field paints");
+
+    app.dispatch_pointer_event_for_test(&AmeEvent::ImeCommit("普通に".to_owned()));
+
+    println!("DBG focused={:?}", app.widgets.focused_text_value());
+    assert_eq!(
+        app.app.state_json("query"),
+        Some(serde_json::json!("普通に")),
+        "native IME commit must flow through insert_text into the binding"
+    );
+}

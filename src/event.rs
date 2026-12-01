@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 #[path = "event/theme.rs"]
 mod theme;
 pub use theme::theme_changed_to_dark;
+mod timeline;
+pub(crate) use timeline::{TimelineInput, timeline_action_invoked};
 
 use crate::deep_link::DeepLink;
 use winit::{
@@ -261,6 +263,7 @@ pub enum ClipboardOperation {
 #[serde(tag = "type", content = "data", rename_all = "snake_case")]
 pub enum AmeEvent {
     CloseRequested,
+    WindowOccluded { occluded: bool },
     AppResumed,
     AppSuspended,
     /// A task spawned through [`crate::task::TaskManager`] changed status or
@@ -514,6 +517,9 @@ pub fn translate_with_modifiers(
 ) -> Option<AmeEvent> {
     Some(match event {
         WindowEvent::CloseRequested => AmeEvent::CloseRequested,
+        WindowEvent::Occluded(occluded) => AmeEvent::WindowOccluded {
+            occluded: *occluded,
+        },
         WindowEvent::Resized(size) => AmeEvent::Resized {
             width: size.width,
             height: size.height,

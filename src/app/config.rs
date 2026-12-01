@@ -185,6 +185,10 @@ pub struct WindowConfig {
     /// action keeps the window alive (e.g. to show a save dialog). `None`
     /// (default) accepts the close as before.
     pub close_action: Option<String>,
+    /// Pause redraws and canvas `draw_canvas` callbacks while the OS reports
+    /// the window as occluded/minimized (`WindowEvent::Occluded(true)`).
+    /// Defaults to `true`; set `false` to opt out (e.g. for continuous capture).
+    pub pause_when_occluded: bool,
 }
 
 impl WindowConfig {
@@ -223,6 +227,12 @@ impl WindowConfig {
     /// Declare the action to run on a native close request.
     pub fn close_action(mut self, name: impl Into<String>) -> Self {
         self.close_action = Some(name.into());
+        self
+    }
+
+    /// Control whether redraws and canvas draw callbacks pause while occluded.
+    pub fn pause_when_occluded(mut self, pause: bool) -> Self {
+        self.pause_when_occluded = pause;
         self
     }
 }
@@ -442,6 +452,7 @@ impl Default for WindowConfig {
             zoom_binding: None,
             safe_area: None,
             close_action: None,
+            pause_when_occluded: true,
         }
     }
 }

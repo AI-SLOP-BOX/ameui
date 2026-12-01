@@ -421,6 +421,7 @@ impl Parser {
             zoom_binding,
             safe_area,
             close_action,
+            pause_when_occluded: true,
         })
     }
 

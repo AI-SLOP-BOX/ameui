@@ -220,6 +220,7 @@ impl<A: App> AmeApplication<A> {
             caret_blink_due: None,
             canvas_redraw_due: None,
             canvas_only_redraw: false,
+            window_occluded: false,
             debounce_due: None,
             text_change_debounces: std::collections::HashMap::new(),
             event_entry_instant: Instant::now(),

@@ -86,6 +86,20 @@ pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
             window.set_outer_position(PhysicalPosition::new(x, y));
             true
         }
+        WindowCommand::SetFullscreen { fullscreen, .. } => {
+            window.set_fullscreen(
+                fullscreen.then_some(winit::window::Fullscreen::Borderless(None)),
+            );
+            true
+        }
+        WindowCommand::SetMaximized { maximized, .. } => {
+            window.set_maximized(*maximized);
+            true
+        }
+        WindowCommand::SetMinimized { minimized, .. } => {
+            window.set_minimized(*minimized);
+            true
+        }
         _ => false,
     }
 }
@@ -99,6 +113,15 @@ pub fn apply_registered_command(command: WindowCommand) -> bool {
             (key.clone(), format!("MoveToPhysical {key} -> ({x}, {y})"))
         }
         WindowCommand::Center { key } => (key.clone(), format!("Center {key}")),
+        WindowCommand::SetFullscreen { key, fullscreen } => {
+            (key.clone(), format!("SetFullscreen {key} -> {fullscreen}"))
+        }
+        WindowCommand::SetMaximized { key, maximized } => {
+            (key.clone(), format!("SetMaximized {key} -> {maximized}"))
+        }
+        WindowCommand::SetMinimized { key, minimized } => {
+            (key.clone(), format!("SetMinimized {key} -> {minimized}"))
+        }
         _ => return false,
     };
     let window = native_windows()
@@ -139,6 +162,12 @@ pub enum WindowCommand {
     /// The event-loop side queries the real outer size and monitor work area,
     /// so client-side decoration insets and scale factors are handled there.
     Center { key: String },
+    /// Toggle borderless fullscreen on an open window.
+    SetFullscreen { key: String, fullscreen: bool },
+    /// Maximize or restore an open window.
+    SetMaximized { key: String, maximized: bool },
+    /// Minimize or restore an open window.
+    SetMinimized { key: String, minimized: bool },
     Close(String),
     SendMessage { key: String, message: String },
 }
@@ -250,6 +279,33 @@ impl WindowManager {
             return false;
         }
         (self.send)(WindowCommand::Center { key })
+    }
+
+    /// Toggle borderless fullscreen on an open window.
+    pub fn set_fullscreen(&self, key: impl Into<String>, fullscreen: bool) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        (self.send)(WindowCommand::SetFullscreen { key, fullscreen })
+    }
+
+    /// Maximize or restore an open window.
+    pub fn set_maximized(&self, key: impl Into<String>, maximized: bool) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        (self.send)(WindowCommand::SetMaximized { key, maximized })
+    }
+
+    /// Minimize or restore an open window.
+    pub fn set_minimized(&self, key: impl Into<String>, minimized: bool) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        (self.send)(WindowCommand::SetMinimized { key, minimized })
     }
 
     /// Request a window close. The target app's `on_close_requested` policy is
@@ -457,5 +513,37 @@ mod window_manager_tests {
 
         manager.publish_open_keys([]);
         assert_eq!(manager.focused_window_key(), None);
+    }
+
+    #[test]
+    fn manager_emits_fullscreen_maximize_and_minimize_commands() {
+        let commands = Arc::new(Mutex::new(Vec::new()));
+        let target = Arc::clone(&commands);
+        let manager = WindowManager::new(move |command| {
+            target.lock().unwrap().push(command);
+            true
+        });
+
+        assert!(!manager.set_fullscreen(" ", true));
+        assert!(!manager.set_maximized("", true));
+        assert!(!manager.set_minimized("  ", true));
+        assert!(manager.set_fullscreen(PRIMARY_WINDOW_KEY, true));
+        assert!(manager.set_maximized(PRIMARY_WINDOW_KEY, true));
+        assert!(manager.set_minimized(PRIMARY_WINDOW_KEY, false));
+
+        let commands = commands.lock().unwrap();
+        assert_eq!(commands.len(), 3);
+        assert!(matches!(
+            &commands[0],
+            WindowCommand::SetFullscreen { key, fullscreen: true } if key == PRIMARY_WINDOW_KEY
+        ));
+        assert!(matches!(
+            &commands[1],
+            WindowCommand::SetMaximized { key, maximized: true } if key == PRIMARY_WINDOW_KEY
+        ));
+        assert!(matches!(
+            &commands[2],
+            WindowCommand::SetMinimized { key, minimized: false } if key == PRIMARY_WINDOW_KEY
+        ));
     }
 }

@@ -250,6 +250,7 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             AmeEvent::RedrawRequested => {
+                if self.is_render_paused() { return; }
                 let frame_started = Instant::now();
                 self.resize_redraw_due = None;
                 self.last_resize_redraw = Some(Instant::now());
@@ -304,6 +305,10 @@ impl<A: App> AmeApplication<A> {
                             .resize_surface(surface, size.width, size.height);
                     }
                     let mut scene = Scene::new();
+                    let scale_factor = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
+                    let (width, height) =
+                        logical_size(surface.config.width, surface.config.height, scale_factor);
+                    let viewport = Viewport { width, height };
                     let tree_build_started = Instant::now();
                     let canvas_only_frame = std::mem::take(&mut self.canvas_only_redraw)
                         && self.last_view_tree.is_some();
@@ -322,6 +327,7 @@ impl<A: App> AmeApplication<A> {
                         }
                         let shared_tree =
                             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                self.app.set_layout_viewport(viewport);
                                 self.app.try_shared_view_tree_arc()
                             })) {
                                 Ok(Ok(tree)) => tree,
@@ -454,13 +460,6 @@ impl<A: App> AmeApplication<A> {
                     if !canvas_only_frame && let Some(actions) = built_actions {
                         self.actions = actions;
                     }
-                    let scale_factor = self
-                        .window
-                        .as_ref()
-                        .map_or(1.0, |window| window.scale_factor());
-                    let (width, height) =
-                        logical_size(surface.config.width, surface.config.height, scale_factor);
-                    let viewport = Viewport { width, height };
                     let reuse_layout = same_tree
                         && self.last_layout_scale_bits == Some((scale_factor as f32).to_bits())
                         && !self.widgets.has_active_animations();
