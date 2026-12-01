@@ -617,6 +617,8 @@ pub enum ViewKind {
         markers: Vec<TimelineMarkerSpec>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         loop_region: Option<(f64, f64)>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        loop_gesture_band: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         selection: Option<(f64, f64)>,
         #[serde(default, skip_serializing_if = "TimelineActions::is_empty")]

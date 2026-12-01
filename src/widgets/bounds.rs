@@ -279,6 +279,9 @@ pub(crate) enum TimelineDragMode {
         loop_length: f64,
         offset_to_start: f64,
     },
+    CreateLoop {
+        anchor_time: f64,
+    },
     ResizeSelectionStart {
         current_end: f64,
     },
@@ -304,6 +307,7 @@ pub(crate) struct TimelineBounds {
     pub(crate) axis: crate::view::TimelineTimeAxis,
     pub(crate) markers: Vec<crate::view::TimelineMarkerSpec>,
     pub(crate) loop_region: Option<(f64, f64)>,
+    pub(crate) loop_gesture_band: bool,
     pub(crate) selection: Option<(f64, f64)>,
     pub(crate) x: f32,
     pub(crate) y: f32,

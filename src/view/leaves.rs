@@ -353,6 +353,7 @@ pub(super) fn build_leaves(
                         })
                         .collect(),
                     loop_region,
+                    loop_gesture_band: timeline.loop_gesture_band,
                     selection,
                     interaction_actions: timeline.interaction_actions,
                     disabled: timeline.disabled,

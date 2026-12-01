@@ -42,6 +42,7 @@ impl WidgetRenderer {
             time_signature_changes,
             markers,
             loop_region,
+            loop_gesture_band,
             selection,
             disabled,
             ..
@@ -342,13 +343,32 @@ impl WidgetRenderer {
             &track_rect,
         );
 
+        // Subtle idle band when loop_gesture_band is enabled and no loop is set yet.
+        if *loop_gesture_band && loop_region.is_none() && timeline_w > 0.0 {
+            let idle_band = RoundedRect::new(
+                f64::from(x + indent_f),
+                f64::from(track_top),
+                f64::from(x + width),
+                f64::from(y + total_height),
+                0.0,
+            );
+            scene.fill(
+                vello::peniko::Fill::EvenOdd,
+                Affine::IDENTITY,
+                theme.accent.multiply_alpha(0.06),
+                None,
+                &idle_band,
+            );
+        }
+
         // Loop and selection bands span the full track height.
-        for (start, end, color) in [
+        for (idx, (start, end, color)) in [
             loop_region.map(|(start, end)| (start, end, theme.accent)),
             selection.map(|(start, end)| (start, end, theme.focus_ring)),
         ]
         .into_iter()
-        .flatten()
+        .enumerate()
+        .filter_map(|(idx, opt)| opt.map(|v| (idx, v)))
         {
             let band_x = time_to_x(start);
             let band_right = time_to_x(end);
@@ -369,6 +389,32 @@ impl WidgetRenderer {
                     None,
                     &band,
                 );
+                // Always-visible locator handles at loop endpoints (REQ-678).
+                if idx == 0 {
+                    let handle_h = (y + total_height - track_top).min(8.0);
+                    for (hx, dir) in [(band_x, 1.0_f64), (band_right, -1.0_f64)] {
+                        if hx >= x - 2.0 && hx <= x + width + 2.0 {
+                            scene.stroke(
+                                &vello::kurbo::Stroke::new(2.0),
+                                Affine::IDENTITY,
+                                color,
+                                None,
+                                &vello::kurbo::Line::new(
+                                    (f64::from(hx), f64::from(track_top)),
+                                    (f64::from(hx), f64::from(y + total_height)),
+                                ),
+                            );
+                            if handle_h > 2.0 {
+                                let mut flag = vello::kurbo::BezPath::new();
+                                flag.move_to((f64::from(hx), f64::from(track_top)));
+                                flag.line_to((f64::from(hx) + dir * 6.0, f64::from(track_top)));
+                                flag.line_to((f64::from(hx), f64::from(track_top) + f64::from(handle_h)));
+                                flag.close_path();
+                                scene.fill(Fill::NonZero, Affine::IDENTITY, color, None, &flag);
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -472,6 +518,7 @@ impl WidgetRenderer {
                 axis: *axis,
                 markers: markers.clone(),
                 loop_region: *loop_region,
+                loop_gesture_band: *loop_gesture_band,
                 selection: *selection,
                 x,
                 y,

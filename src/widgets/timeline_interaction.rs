@@ -294,6 +294,17 @@ impl WidgetRenderer {
                     scrub_time: None,
                 });
             }
+            if target.loop_gesture_band {
+                let anchor_time = self.timeline_time_at(states, &target, x);
+                self.active_timeline = Some((
+                    target.identity.clone(),
+                    TimelineDragMode::CreateLoop { anchor_time },
+                ));
+                return Some(TimelinePressOutcome::Drag {
+                    id: target.id,
+                    scrub_time: None,
+                });
+            }
             self.active_timeline = Some((
                 target.identity.clone(),
                 TimelineDragMode::Pan {
@@ -456,6 +467,11 @@ impl WidgetRenderer {
                 let start = (time - offset_to_start)
                     .clamp(0.0, (target.duration - selection_length).max(0.0));
                 Some(self.timeline_region_drag(&target, false, (start, start + selection_length)))
+            }
+            TimelineDragMode::CreateLoop { anchor_time } => {
+                let time = self.timeline_time_at(states, &target, x);
+                let next = (anchor_time.min(time), anchor_time.max(time));
+                Some(self.timeline_region_drag(&target, true, next))
             }
         }
     }
@@ -709,5 +725,58 @@ impl WidgetRenderer {
         }
         self.invalidate_paint_cache();
         (true, Some((target.id, next.zoom, next.offset)))
+    }
+}
+
+#[cfg(test)]
+mod loop_gesture_band_tests {
+    use super::*;
+    use crate::view::View;
+
+    #[test]
+    fn loop_gesture_band_creates_loop_region_from_none() {
+        let tree = View::Timeline(
+            crate::view::TimelineView::new(0.0, 16.0, 48)
+                .ruler_height(28)
+                .loop_gesture_band(true),
+        )
+        .build()
+        .expect("timeline builds")
+        .tree;
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut renderer = WidgetRenderer::new();
+        renderer
+            .draw(
+                &mut vello::Scene::new(),
+                &tree,
+                crate::app::Viewport {
+                    width: 480,
+                    height: 80,
+                },
+                &mut states,
+                &Theme::dark(),
+                1.0,
+            )
+            .expect("timeline paints");
+        let tb = renderer.timeline_bounds[0].clone();
+        let band_y = f64::from(tb.y + tb.ruler_height + 4.0);
+        let start_x = f64::from(tb.x) + 60.0;
+        let end_x = f64::from(tb.x) + 180.0;
+        let press = renderer
+            .begin_timeline_drag(&mut states, start_x, band_y)
+            .expect("drag starts in loop gesture band");
+        assert!(matches!(
+            press,
+            TimelinePressOutcome::Drag {
+                scrub_time: None,
+                ..
+            }
+        ));
+        let update = renderer
+            .update_timeline_drag(&mut states, end_x, band_y)
+            .expect("drag emits loop change");
+        let (s, e) = update.loop_change.expect("loop_change populated");
+        assert!(e > s, "created loop region has positive span: ({s}, {e})");
     }
 }

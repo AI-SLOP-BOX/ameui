@@ -120,6 +120,7 @@ pub struct TimelineView {
     pub(crate) offset: Option<f64>,
     pub(crate) markers: Vec<TimelineMarker>,
     pub(crate) loop_region: Option<(f64, f64)>,
+    pub(crate) loop_gesture_band: bool,
     pub(crate) selection: Option<(f64, f64)>,
     pub(crate) disabled: bool,
     pub(crate) action_id: Option<String>,
@@ -152,6 +153,7 @@ impl TimelineView {
             offset: None,
             markers: Vec::new(),
             loop_region: None,
+            loop_gesture_band: false,
             selection: None,
             disabled: false,
             action_id: None,
@@ -282,6 +284,13 @@ impl TimelineView {
     /// frontends whose region bindings resolve to nothing.
     pub fn loop_region_if(mut self, region: Option<(f64, f64)>) -> Self {
         self.loop_region = region.map(|(start, end)| (start.min(end), end.max(start)));
+        self
+    }
+
+    /// Enables dragging in the track band to create a new loop region even when
+    /// `loop_region` is `None` or outside an existing loop (`REQ-678`).
+    pub fn loop_gesture_band(mut self, enabled: bool) -> Self {
+        self.loop_gesture_band = enabled;
         self
     }
 
