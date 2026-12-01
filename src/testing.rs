@@ -516,10 +516,12 @@ fn contrast_weighted_centroid(
 
 mod a11y_audit;
 mod contrast;
+mod gpu_probe;
 mod pe01;
 
 pub use a11y_audit::{A11yAuditReport, A11yNodeSummary};
 pub use contrast::{ContrastAuditReport, TextContrastIssue, audit_text_contrast, contrast_ratio};
+pub use gpu_probe::{GpuProbeReport, probe_headless_wgpu};
 
 #[cfg(test)]
 mod tests;

@@ -11,6 +11,7 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) assert_a11y_complete: bool,
     pub(crate) sweep_scroll: bool,
     pub(crate) assert_no_jitter: bool,
+    pub(crate) gpu_probe: bool,
 }
 
 impl Default for QualityAuditOptions {
@@ -23,6 +24,7 @@ impl Default for QualityAuditOptions {
             assert_a11y_complete: false,
             sweep_scroll: false,
             assert_no_jitter: false,
+            gpu_probe: false,
         }
     }
 }
@@ -35,6 +37,7 @@ pub(crate) fn is_boolean_flag(flag: &str) -> bool {
             | "--assert-a11y-complete"
             | "--sweep-scroll"
             | "--assert-no-jitter"
+            | "--gpu"
     )
 }
 
@@ -88,6 +91,10 @@ pub(crate) fn parse_flag(
         }
         "--assert-no-jitter" => {
             opts.assert_no_jitter = true;
+            Ok(true)
+        }
+        "--gpu" => {
+            opts.gpu_probe = true;
             Ok(true)
         }
         _ => Ok(false),
@@ -221,6 +228,22 @@ pub(crate) fn evaluate_frame(
         assertions.push(serde_json::json!({
             "kind": "no_jitter",
             "shifted_nodes": shifted_nodes,
+            "passed": passed,
+        }));
+    }
+
+    if opts.gpu_probe {
+        let probe = ame_ui::testing::probe_headless_wgpu();
+        let passed = probe.adapter_available && probe.vello_render_ok;
+        all_passed &= passed;
+        assertions.push(serde_json::json!({
+            "kind": "gpu_probe",
+            "adapter_available": probe.adapter_available,
+            "vello_render_ok": probe.vello_render_ok,
+            "adapter_name": probe.adapter_name,
+            "backend": probe.backend,
+            "device_type": probe.device_type,
+            "error": probe.error,
             "passed": passed,
         }));
     }

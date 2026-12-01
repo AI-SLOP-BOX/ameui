@@ -227,6 +227,8 @@ pub struct WindowConfig {
     pub pause_when_occluded: bool,
     /// Optional RGBA window/dock icon applied at creation.
     pub icon: Option<WindowIcon>,
+    /// Layout / reading direction for this window (`Ltr` or `Rtl`, REQ-687).
+    pub text_direction: crate::rtl_layout::TextDirection,
 }
 
 impl WindowConfig {
@@ -277,6 +279,12 @@ impl WindowConfig {
     /// Set the native window/dock icon.
     pub fn icon(mut self, icon: WindowIcon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// Set the window's layout direction (`Ltr` or `Rtl`).
+    pub fn text_direction(mut self, direction: crate::rtl_layout::TextDirection) -> Self {
+        self.text_direction = direction;
         self
     }
 }
@@ -498,6 +506,7 @@ impl Default for WindowConfig {
             close_action: None,
             pause_when_occluded: true,
             icon: None,
+            text_direction: crate::rtl_layout::TextDirection::Ltr,
         }
     }
 }

@@ -423,6 +423,7 @@ impl Parser {
             close_action,
             pause_when_occluded: true,
             icon: None,
+            text_direction: crate::rtl_layout::TextDirection::Ltr,
         })
     }
 
