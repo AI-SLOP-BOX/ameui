@@ -82,6 +82,10 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
             .iter()
             .filter_map(|raster| raster["clipped_pixels"].as_u64())
             .fold(0u64, u64::saturating_add);
+        let missing_glyphs = text_rasters
+            .iter()
+            .filter_map(|raster| raster["missing_glyphs"].as_u64())
+            .fold(0u64, u64::saturating_add);
 
         fn is_layout_wrapper(node: &Value) -> bool {
             matches!(
@@ -204,6 +208,10 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
             "overflow_details": overflow_details,
             "overflow_assertions": metadata["overflow_assertions"].as_array().cloned().unwrap_or_default(),
             "clipped_text_pixels": clipped_text_pixels,
+            "missing_glyphs": missing_glyphs,
+            "quality_assertions": metadata["quality_assertions"].as_array().cloned().unwrap_or_default(),
+            "contrast_audit": metadata["contrast_audit"],
+            "a11y_audit": metadata["a11y_audit"],
             "largest_parent_center_offsets": largest_center_offsets,
             "largest_alignment_reference_center_offsets": largest_alignment_center_offsets,
             "tracked_nodes": tracked_nodes,
@@ -366,6 +374,7 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
             && assertions_passed("stationary_assertions")
             && assertions_passed("motion_assertions")
             && assertions_passed("settled_assertions")
+            && assertions_passed("quality_assertions")
             && regression_passed
     });
     let initial_build_max_ms = viewports

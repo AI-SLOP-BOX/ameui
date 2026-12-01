@@ -653,7 +653,7 @@ pub(crate) fn build_measurement_output(
             "layout_assertions": report["layout_assertions"],
             "overflow_assertions": report["overflow_assertions"],
             "paint_clip_assertions": report["paint_clip_assertions"],
-            "text_clip_assertions": report["text_clip_assertions"],
+            "text_clip_assertions": report["text_clip_assertions"], "quality_assertions": report["quality_assertions"], "contrast_audit": report["contrast_audit"], "a11y_audit": report["a11y_audit"],
             "tracked_labels": tracked_labels,
         })
     } else {

@@ -220,6 +220,7 @@ impl<A: App> UiTestHarness<A> {
                 raster_size: diagnostic.raster_size,
                 ink_pixels: diagnostic.ink_pixels,
                 clipped_pixels: diagnostic.clipped_pixels,
+                missing_glyphs: diagnostic.missing_glyphs,
                 clipped_bounds_px: diagnostic.clipped_bounds_px,
                 ink_centroid_px: diagnostic.ink_centroid_px,
                 ink_center_delta_px: diagnostic.ink_center_delta_px,

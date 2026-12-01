@@ -47,6 +47,7 @@ pub(super) fn measure_frame(
     bounds_failed: &mut bool,
     max_overflows: Option<usize>,
     max_clipped_text_pixels: Option<u64>,
+    quality_options: &QualityAuditOptions,
     no_overflow_labels: &[String],
     no_clip_labels: &[String],
     overflow_budget_failed: &mut bool,
@@ -244,7 +245,12 @@ pub(super) fn measure_frame(
     *paint_clip_assertion_failed |= !no_clip_matches;
     *text_clip_budget_failed |= !text_clip_matches;
     let mut snapshot_result = None;
-    if snapshot_path.is_some() || baseline_path.is_some() || approve_baseline_path.is_some() {
+    let mut captured_image = None;
+    if snapshot_path.is_some()
+        || baseline_path.is_some()
+        || approve_baseline_path.is_some()
+        || quality_options.max_low_contrast_texts.is_some()
+    {
         let image = if full_page {
             harness.capture_full_page_snapshot()
         } else {
@@ -294,14 +300,22 @@ pub(super) fn measure_frame(
                     "approved": true,
                     "physical_size": [image.width(), image.height()],
                 }));
-            } else {
+            } else if snapshot_path.is_some() {
                 snapshot_result = Some(serde_json::json!({
                     "snapshot": snapshot_path.as_ref().map(|path| measurement_output_path(path, viewport, scale, sample_ms).display().to_string()),
                     "physical_size": [image.width(), image.height()],
                 }));
             }
         }
+        captured_image = Some(image);
     }
+    let (quality_json, quality_passed) = quality_audits::evaluate_frame(
+        harness,
+        &report,
+        captured_image.as_ref(),
+        quality_options,
+    );
+    *regression_failed |= !quality_passed;
     Ok(serde_json::json!({
         "report": report,
         "diagnostics_ms": report_started.elapsed().as_secs_f64() * 1000.0,
@@ -323,5 +337,8 @@ pub(super) fn measure_frame(
         "overflow_assertions": overflow_assertions,
         "paint_clip_assertions": paint_clip_assertions,
         "text_clip_assertions": layout_assertions["clipped_text_pixels"],
+        "quality_assertions": quality_json["quality_assertions"],
+        "contrast_audit": quality_json["contrast_audit"],
+        "a11y_audit": quality_json["a11y_audit"],
     }))
 }

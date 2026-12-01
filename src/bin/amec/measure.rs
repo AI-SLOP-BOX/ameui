@@ -14,6 +14,12 @@ use std::path::PathBuf;
 mod measure_args;
 use measure_args::{MeasureArgs, parse_measure_args};
 
+fn parse_click_point(point: &str) -> Option<(f64, f64)> {
+    let (x, y) = point.split_once(',')?;
+    let (x, y) = (x.trim().parse::<f64>().ok()?, y.trim().parse::<f64>().ok()?);
+    (x.is_finite() && y.is_finite()).then_some((x, y))
+}
+
 pub(super) fn run(
     path: String,
     _source: String,
@@ -42,6 +48,7 @@ pub(super) fn run(
         max_headless_frame_ms,
         max_overflows,
         max_clipped_text_pixels,
+        quality_options,
         no_overflow_labels,
         no_clip_labels,
         output_format,
@@ -194,18 +201,22 @@ pub(super) fn run(
                         }));
                     }
                     MeasureInteraction::Click(label) => {
-                        let target = harness.find_interactive(label).ok_or_else(|| {
-                            format!("could not find an interactive target labeled `{label}`")
-                        })?;
-                        let started = std::time::Instant::now();
-                        let activated = harness
-                            .click_interactive(target)
-                            .map_err(|error| error.to_string())?;
-                        if !activated {
-                            return Err(format!(
-                                "interactive target `{label}` could not be activated"
-                            ));
-                        }
+                        let started;
+                        let target = if let Some(point) = label.strip_prefix("at:")
+                            && let Some((x, y)) = parse_click_point(point)
+                        {
+                            started = std::time::Instant::now();
+                            harness.click(x, y).map_err(|error| error.to_string())?
+                        } else {
+                            let target = harness.find_interactive(label).ok_or_else(|| {
+                                format!("could not find an interactive target labeled `{label}`")
+                            })?;
+                            started = std::time::Instant::now();
+                            if !harness.click_interactive(target).map_err(|error| error.to_string())? {
+                                return Err(format!("interactive target `{label}` could not be activated"));
+                            }
+                            Some(target)
+                        };
                         let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
                         headless_frame_max_ms = headless_frame_max_ms.max(dispatch_and_rebuild_ms);
                         if max_click_dispatch_ms
@@ -581,6 +592,7 @@ pub(super) fn run(
                     &mut bounds_failed,
                     max_overflows,
                     max_clipped_text_pixels,
+                    &quality_options,
                     &no_overflow_labels,
                     &no_clip_labels,
                     &mut overflow_budget_failed,
@@ -616,6 +628,9 @@ pub(super) fn run(
                     "overflow_assertions": frame["overflow_assertions"],
                     "paint_clip_assertions": frame["paint_clip_assertions"],
                     "text_clip_assertions": frame["text_clip_assertions"],
+                    "quality_assertions": frame["quality_assertions"],
+                    "contrast_audit": frame["contrast_audit"],
+                    "a11y_audit": frame["a11y_audit"],
                 }));
             } else {
                 let mut previous_ms = 0;
@@ -676,6 +691,7 @@ pub(super) fn run(
                         &mut bounds_failed,
                         max_overflows,
                         max_clipped_text_pixels,
+                    &quality_options,
                         &no_overflow_labels,
                         &no_clip_labels,
                         &mut overflow_budget_failed,
@@ -778,3 +794,6 @@ mod assertions;
 mod frame;
 #[path = "measure/summary.rs"]
 mod summary;
+#[path = "measure/quality_audits.rs"]
+pub(crate) mod quality_audits;
+pub(crate) use quality_audits::QualityAuditOptions;

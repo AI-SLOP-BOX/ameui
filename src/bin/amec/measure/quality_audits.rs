@@ -1,0 +1,149 @@
+use ame_ui::testing::{
+    HeadlessMeasurementReport, UiTestHarness, audit_text_contrast,
+};
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct QualityAuditOptions {
+    pub(crate) max_missing_glyphs: Option<u64>,
+    pub(crate) max_low_contrast_texts: Option<usize>,
+    pub(crate) min_contrast_ratio: f64,
+    pub(crate) dump_a11y: bool,
+    pub(crate) assert_a11y_complete: bool,
+}
+
+impl Default for QualityAuditOptions {
+    fn default() -> Self {
+        Self {
+            max_missing_glyphs: None,
+            max_low_contrast_texts: None,
+            min_contrast_ratio: 4.5,
+            dump_a11y: false,
+            assert_a11y_complete: false,
+        }
+    }
+}
+
+pub(crate) fn is_boolean_flag(flag: &str) -> bool {
+    matches!(
+        flag,
+        "--assert-no-missing-glyphs" | "--dump-a11y" | "--assert-a11y-complete"
+    )
+}
+
+pub(crate) fn parse_flag(
+    flag: &str,
+    value: &str,
+    opts: &mut QualityAuditOptions,
+) -> Result<bool, String> {
+    match flag {
+        "--assert-no-missing-glyphs" => {
+            opts.max_missing_glyphs = Some(0);
+            Ok(true)
+        }
+        "--max-missing-glyphs" => {
+            opts.max_missing_glyphs = Some(
+                value
+                    .parse()
+                    .map_err(|_| "maximum missing glyphs must be a non-negative integer")?,
+            );
+            Ok(true)
+        }
+        "--max-low-contrast-texts" => {
+            opts.max_low_contrast_texts = Some(
+                value
+                    .parse()
+                    .map_err(|_| "maximum low contrast texts must be a non-negative integer")?,
+            );
+            Ok(true)
+        }
+        "--min-contrast-ratio" => {
+            let ratio: f64 = value
+                .parse()
+                .map_err(|_| "minimum contrast ratio must be a positive number")?;
+            if !ratio.is_finite() || ratio < 1.0 {
+                return Err("minimum contrast ratio must be >= 1.0".into());
+            }
+            opts.min_contrast_ratio = ratio;
+            Ok(true)
+        }
+        "--dump-a11y" => {
+            opts.dump_a11y = true;
+            Ok(true)
+        }
+        "--assert-a11y-complete" => {
+            opts.assert_a11y_complete = true;
+            Ok(true)
+        }
+        _ => Ok(false),
+    }
+}
+
+pub(crate) fn evaluate_frame(
+    harness: &mut UiTestHarness<ame_ui::lang::AmeRuntime>,
+    report: &HeadlessMeasurementReport,
+    snapshot_image: Option<&image::RgbaImage>,
+    opts: &QualityAuditOptions,
+) -> (serde_json::Value, bool) {
+    let mut assertions = Vec::new();
+    let mut all_passed = true;
+
+    let missing_glyphs = report
+        .text_rasters
+        .iter()
+        .fold(0u64, |acc, r| acc.saturating_add(r.missing_glyphs));
+    if let Some(max_missing) = opts.max_missing_glyphs {
+        let passed = missing_glyphs <= max_missing;
+        all_passed &= passed;
+        assertions.push(serde_json::json!({
+            "kind": "missing_glyphs",
+            "observed": missing_glyphs,
+            "maximum": max_missing,
+            "passed": passed,
+        }));
+    }
+
+    let mut contrast_json = serde_json::Value::Null;
+    if let (Some(max_low), Some(image)) = (opts.max_low_contrast_texts, snapshot_image) {
+        let audit = audit_text_contrast(image, report, opts.min_contrast_ratio);
+        let passed = audit.low_contrast_count <= max_low;
+        all_passed &= passed;
+        assertions.push(serde_json::json!({
+            "kind": "text_contrast",
+            "observed_low_contrast": audit.low_contrast_count,
+            "maximum": max_low,
+            "min_contrast_ratio": audit.min_contrast_ratio,
+            "required_ratio": opts.min_contrast_ratio,
+            "passed": passed,
+        }));
+        contrast_json = serde_json::to_value(audit).unwrap_or(serde_json::Value::Null);
+    }
+
+    let mut a11y_json = serde_json::Value::Null;
+    if opts.dump_a11y || opts.assert_a11y_complete {
+        let audit = harness.audit_accessibility();
+        if opts.assert_a11y_complete {
+            let passed = audit.unlabeled_interactive_count == 0;
+            all_passed &= passed;
+            assertions.push(serde_json::json!({
+                "kind": "a11y_complete",
+                "interactive_nodes": audit.interactive_nodes,
+                "unlabeled_interactive_count": audit.unlabeled_interactive_count,
+                "unlabeled_roles": audit.unlabeled_roles,
+                "passed": passed,
+            }));
+        }
+        if opts.dump_a11y {
+            a11y_json = serde_json::to_value(audit).unwrap_or(serde_json::Value::Null);
+        }
+    }
+
+    (
+        serde_json::json!({
+            "missing_glyphs": missing_glyphs,
+            "quality_assertions": assertions,
+            "contrast_audit": contrast_json,
+            "a11y_audit": a11y_json,
+        }),
+        all_passed,
+    )
+}

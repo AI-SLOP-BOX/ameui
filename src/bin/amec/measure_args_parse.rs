@@ -22,6 +22,7 @@ pub(super) struct ParsedArgs {
     pub(super) max_headless_frame_ms: Option<f64>,
     pub(super) max_overflows: Option<usize>,
     pub(super) max_clipped_text_pixels: Option<u64>,
+    pub(super) quality_options: super::super::QualityAuditOptions,
     pub(super) no_overflow_labels: Vec<String>,
     pub(super) no_clip_labels: Vec<String>,
     pub(super) output_format: &'static str,
@@ -102,6 +103,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
     let mut max_headless_frame_ms: Option<f64> = None;
     let mut max_overflows: Option<usize> = None;
     let mut max_clipped_text_pixels: Option<u64> = None;
+    let mut quality_options = super::super::QualityAuditOptions::default();
     let mut no_overflow_labels = Vec::new();
     let mut no_clip_labels = Vec::new();
     let mut output_format = "json";
@@ -153,7 +155,8 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
         if matches!(
             remaining[index].as_str(),
             "--full-page" | "--full-bleed" | "--inspect" | "--inspect-hud"
-        ) {
+        ) || super::super::quality_audits::is_boolean_flag(remaining[index].as_str())
+        {
             normalized.push(remaining[index].clone());
             normalized.push("true".to_owned());
             index += 1;
@@ -171,6 +174,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
     }
     for [flag, value] in pairs {
         if let Some(i) = crate::measure_ime_flags::parse(flag, value)? { interactions.push(i); continue; }
+        if super::super::quality_audits::parse_flag(flag, value, &mut quality_options)? { continue; }
         match flag.as_str() {
             "--assert-window-title" => expected_window_title = Some(value.clone()),
             "--pinch-zoom" => {
@@ -746,6 +750,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
         max_headless_frame_ms,
         max_overflows,
         max_clipped_text_pixels,
+        quality_options,
         no_overflow_labels,
         no_clip_labels,
         output_format,

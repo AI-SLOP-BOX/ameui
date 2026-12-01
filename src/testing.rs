@@ -247,6 +247,8 @@ pub struct TextRasterMeasurement {
     pub raster_size: [u32; 2],
     pub ink_pixels: u64,
     pub clipped_pixels: u64,
+    /// Number of `.notdef` (glyph_id == 0) glyphs shaped for this text node.
+    pub missing_glyphs: u64,
     /// Maximum raster overflow past the text image edges, ordered left, top,
     /// right, bottom. `None` means no glyph ink was clipped.
     pub clipped_bounds_px: Option<[u32; 4]>,
@@ -512,7 +514,12 @@ fn contrast_weighted_centroid(
     )
 }
 
+mod a11y_audit;
+mod contrast;
 mod pe01;
+
+pub use a11y_audit::{A11yAuditReport, A11yNodeSummary};
+pub use contrast::{ContrastAuditReport, TextContrastIssue, audit_text_contrast, contrast_ratio};
 
 #[cfg(test)]
 mod tests;

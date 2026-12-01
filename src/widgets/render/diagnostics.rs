@@ -6,6 +6,8 @@ pub struct TextRasterDiagnostics {
     pub raster_size: [u32; 2],
     pub ink_pixels: u64,
     pub clipped_pixels: u64,
+    /// Number of `.notdef` (glyph_id == 0) glyphs shaped for this text node.
+    pub missing_glyphs: u64,
     /// Maximum raster overflow past the text image edges, ordered left, top,
     /// right, bottom. `None` means no glyph ink was clipped.
     pub clipped_bounds_px: Option<[u32; 4]>,
@@ -113,6 +115,12 @@ impl WidgetRenderer {
         buffer.set_size(Some((bounds[2] * scale).max(1.0)), Some(bounds[3] * scale));
         buffer.set_wrap(Wrap::WordOrGlyph);
         buffer.set_text(&text, &attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(&mut self.font_system, true);
+        let missing_glyphs = buffer
+            .layout_runs()
+            .flat_map(|run| run.glyphs.iter())
+            .filter(|glyph| glyph.glyph_id == 0)
+            .count() as u64;
         buffer.draw(
             &mut self.font_system,
             &mut self.swash_cache,
@@ -171,6 +179,7 @@ impl WidgetRenderer {
             raster_size: [width, height],
             ink_pixels,
             clipped_pixels,
+            missing_glyphs,
             clipped_bounds_px,
             ink_centroid_px,
             ink_center_delta_px,
