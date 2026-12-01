@@ -496,6 +496,8 @@ pub mod workspace;
 // event mapping, a permission-denied in-app fallback that keeps the action, and
 // declarative tray-state sync. No real OS window/notification/tray calls here.
 pub mod window_lifecycle;
+pub mod styled_text;
+pub mod virtual_grid;
 
 pub use app::{
     AppEventSender, CacheMetrics, CanvasAccessibilityAction, CanvasAccessibilityItem, CanvasBounds,
