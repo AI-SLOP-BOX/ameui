@@ -40,6 +40,10 @@ pub(crate) enum WidgetMisc {
         action_id: String,
         child: Box<Widget>,
     },
+    AccessibilityLabel {
+        name: String,
+        child: Box<Widget>,
+    },
     SettingsSection {
         title: String,
         children: Vec<Widget>,

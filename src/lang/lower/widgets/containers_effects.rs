@@ -734,6 +734,11 @@ pub(crate) fn lower_containers_effects(
                 name.clone(),
                 action_id.clone(),
             ),
+            WidgetMisc::AccessibilityLabel { name, child } => {
+                let resolved = render_template(name, states)?;
+                lower_widget(child, states, components, component_stack)?
+                    .with_accessibility_name(resolved)
+            }
             WidgetMisc::SettingsSection { title, children } => {
                 let mut section = vec![View::Caption(title.clone())];
                 for child in children {

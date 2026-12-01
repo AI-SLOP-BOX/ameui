@@ -164,6 +164,25 @@ impl View {
             }
         }
     }
+
+    /// Attaches an explicit accessible name/label to a view (for sliders, checkboxes, etc.).
+    pub fn with_accessibility_name(mut self, name: impl Into<String>) -> Self {
+        if let Self::Accessible { properties, .. } = &mut self {
+            properties.name = Some(name.into());
+            self
+        } else {
+            Self::Accessible {
+                child: Box::new(self),
+                properties: AccessibilityProperties {
+                    role: None,
+                    name: Some(name.into()),
+                    description: None,
+                    live: None,
+                    reading_order: None,
+                },
+            }
+        }
+    }
     /// Places a modal-style foreground over a full-size base view. The
     /// foreground is wrapped in an auto-height scroll region capped at 88% of
     /// the viewport, with equal grow spacers so short dialogs center while

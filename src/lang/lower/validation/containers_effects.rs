@@ -702,6 +702,23 @@ pub(super) fn validate_containers_effects(
                     )?;
                 }
             }
+            WidgetMisc::AccessibilityLabel { name, child } => {
+                if name.trim().is_empty() || name.chars().count() > 256 {
+                    return Err("a11y_label must contain 1–256 characters".to_owned());
+                }
+                validate_widget(
+                    child,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
             _ => {}
         },
         _ => return Ok(false),

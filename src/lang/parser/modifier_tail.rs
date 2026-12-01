@@ -416,6 +416,14 @@ impl Parser {
                     child: Box::new(widget),
                 };
             }
+            "a11y_label" => {
+                let name = self.take_string("accessibility label")?;
+                self.expect_symbol(')')?;
+                widget = Widget::Misc(Box::new(WidgetMisc::AccessibilityLabel {
+                    name,
+                    child: Box::new(widget),
+                }));
+            }
             "cursor" => {
                 let name = self.take_string("cursor name")?;
                 self.expect_symbol(')')?;

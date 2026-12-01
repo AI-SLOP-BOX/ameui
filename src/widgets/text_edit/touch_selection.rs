@@ -1,4 +1,5 @@
 //! REQ-688: touch long-press word selection and selection handle geometry.
+#![allow(dead_code)]
 
 /// Which touch selection handle is currently being dragged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

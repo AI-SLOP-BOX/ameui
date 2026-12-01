@@ -223,6 +223,8 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         Widget::Misc(misc) => match misc.as_ref() {
             WidgetMisc::SettingsSection { children, .. }
             | WidgetMisc::SettingsCard { children, .. } => children.iter().collect(),
+            WidgetMisc::AccessibleHitArea { child, .. }
+            | WidgetMisc::AccessibilityLabel { child, .. } => vec![child.as_ref()],
             WidgetMisc::ManagedOverlay { base, overlay, .. } => {
                 vec![base.as_ref(), overlay.as_ref()]
             }
@@ -378,6 +380,14 @@ impl Parser {
             let (line, column) = action_lines[action_name];
             match statement {
                 ActionStatement::Assignment(assignment) => {
+                    if super::VIEWPORT_DIMENSIONS.contains(&assignment.name.as_str()) {
+                        diagnostics.push(self.error_at(
+                            line,
+                            column,
+                            format!("`{}` is a read-only viewport dimension", assignment.name),
+                        ));
+                        continue;
+                    }
                     if self.constants.contains_key(&assignment.name) {
                         diagnostics.push(self.error_at(
                             line,
