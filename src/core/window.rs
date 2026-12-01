@@ -478,7 +478,7 @@ pub(crate) fn validate_system_tray_config(
 }
 
 pub(crate) fn window_attributes(config: &WindowConfig) -> WindowAttributes {
-    Window::default_attributes()
+    let attrs = Window::default_attributes()
         .with_title(config.title.clone())
         .with_decorations(!config.titlebar_hidden)
         .with_transparent(config.transparent)
@@ -490,7 +490,12 @@ pub(crate) fn window_attributes(config: &WindowConfig) -> WindowAttributes {
         .with_resizable(true)
         .with_maximized(false)
         .with_inner_size(LogicalSize::new(config.width, config.height))
-        .with_min_inner_size(LogicalSize::new(config.min_width, config.min_height))
+        .with_min_inner_size(LogicalSize::new(config.min_width, config.min_height));
+    if let Some(icon) = config.icon.as_ref().and_then(|i| i.to_winit_icon().ok()) {
+        attrs.with_window_icon(Some(icon))
+    } else {
+        attrs
+    }
 }
 
 pub(crate) fn to_logical_event(
@@ -652,6 +657,8 @@ pub(crate) fn should_submit_enter(
 mod occlusion;
 #[path = "window/canvas_a11y.rs"]
 mod canvas_a11y;
+#[path = "window/canvas_dnd.rs"]
+mod canvas_dnd;
 
 /// Starts the native winit event loop and displays the first Vello frame.
 pub fn run<A: App + 'static>(app: A) -> Result<(), winit::error::EventLoopError> {

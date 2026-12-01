@@ -122,6 +122,42 @@ impl CustomCursorSpec {
         Ok(())
     }
 }
+/// RGBA icon bitmap for native window / dock / taskbar presentation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowIcon {
+    pub rgba: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl WindowIcon {
+    pub fn new(rgba: Vec<u8>, width: u32, height: u32) -> Result<Self, String> {
+        let expected = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|px| px.checked_mul(4))
+            .ok_or_else(|| "window icon dimensions overflow".to_owned())?;
+        if width == 0 || height == 0 || rgba.len() != expected {
+            return Err(format!(
+                "window icon expects {}x{}*4={} rgba bytes, got {}",
+                width,
+                height,
+                expected,
+                rgba.len()
+            ));
+        }
+        Ok(Self {
+            rgba,
+            width,
+            height,
+        })
+    }
+
+    pub fn to_winit_icon(&self) -> Result<winit::window::Icon, String> {
+        winit::window::Icon::from_rgba(self.rgba.clone(), self.width, self.height)
+            .map_err(|e| format!("invalid window icon: {e}"))
+    }
+}
+
 /// Initial native window settings for an Ame application.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WindowConfig {
@@ -189,6 +225,8 @@ pub struct WindowConfig {
     /// the window as occluded/minimized (`WindowEvent::Occluded(true)`).
     /// Defaults to `true`; set `false` to opt out (e.g. for continuous capture).
     pub pause_when_occluded: bool,
+    /// Optional RGBA window/dock icon applied at creation.
+    pub icon: Option<WindowIcon>,
 }
 
 impl WindowConfig {
@@ -233,6 +271,12 @@ impl WindowConfig {
     /// Control whether redraws and canvas draw callbacks pause while occluded.
     pub fn pause_when_occluded(mut self, pause: bool) -> Self {
         self.pause_when_occluded = pause;
+        self
+    }
+
+    /// Set the native window/dock icon.
+    pub fn icon(mut self, icon: WindowIcon) -> Self {
+        self.icon = Some(icon);
         self
     }
 }
@@ -453,6 +497,7 @@ impl Default for WindowConfig {
             safe_area: None,
             close_action: None,
             pause_when_occluded: true,
+            icon: None,
         }
     }
 }

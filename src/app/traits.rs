@@ -515,6 +515,38 @@ pub trait App {
         false
     }
 
+    /// Starts a typed drag-and-drop payload from a canvas at canvas-local `(x, y)`.
+    fn begin_canvas_drag(
+        &mut self,
+        _canvas_id: &str,
+        _x: f64,
+        _y: f64,
+    ) -> Option<crate::cross_window_dnd::TypedPayload> {
+        None
+    }
+
+    /// Queries whether a canvas accepts `payload` at canvas-local `(x, y)`.
+    fn accepts_canvas_payload(
+        &self,
+        _canvas_id: &str,
+        _x: f64,
+        _y: f64,
+        _payload: &crate::cross_window_dnd::TypedPayload,
+    ) -> bool {
+        false
+    }
+
+    /// Delivers a dropped `TypedPayload` to a canvas at canvas-local `(x, y)`.
+    fn on_canvas_drop(
+        &mut self,
+        _canvas_id: &str,
+        _x: f64,
+        _y: f64,
+        _payload: crate::cross_window_dnd::TypedPayload,
+    ) -> bool {
+        false
+    }
+
     /// Whether a canvas slot's recorded scene must be re-recorded this frame.
     /// Returning `false` replays the cached scene and skips the `draw_canvas`
     /// callback entirely, so idle canvases cost neither host CPU time nor

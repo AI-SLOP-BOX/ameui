@@ -100,6 +100,12 @@ pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
             window.set_minimized(*minimized);
             true
         }
+        WindowCommand::SetIcon { icon, .. } => {
+            let winit_icon = icon.as_ref().and_then(|i| i.to_winit_icon().ok());
+            window.set_window_icon(winit_icon);
+            true
+        }
+        WindowCommand::SetProgress { .. } => true,
         _ => false,
     }
 }
@@ -122,6 +128,15 @@ pub fn apply_registered_command(command: WindowCommand) -> bool {
         WindowCommand::SetMinimized { key, minimized } => {
             (key.clone(), format!("SetMinimized {key} -> {minimized}"))
         }
+        WindowCommand::SetIcon { key, .. } => (key.clone(), format!("SetIcon {key}")),
+        WindowCommand::SetProgress {
+            key,
+            fraction,
+            state,
+        } => (
+            key.clone(),
+            format!("SetProgress {key} -> {fraction:?} ({state:?})"),
+        ),
         _ => return false,
     };
     let window = native_windows()
@@ -150,6 +165,16 @@ struct WindowRegistrySnapshot {
     focused_key: Option<String>,
 }
 
+/// Taskbar / dock progress indicator state for [`WindowCommand::SetProgress`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TaskbarProgressState {
+    None,
+    Normal,
+    Indeterminate,
+    Paused,
+    Error,
+}
+
 #[derive(Clone)]
 pub enum WindowCommand {
     Open(String),
@@ -168,6 +193,17 @@ pub enum WindowCommand {
     SetMaximized { key: String, maximized: bool },
     /// Minimize or restore an open window.
     SetMinimized { key: String, minimized: bool },
+    /// Update or clear the window/dock icon on an open window.
+    SetIcon {
+        key: String,
+        icon: Option<crate::app::WindowIcon>,
+    },
+    /// Update or clear taskbar/dock progress for an open window.
+    SetProgress {
+        key: String,
+        fraction: Option<f64>,
+        state: TaskbarProgressState,
+    },
     Close(String),
     SendMessage { key: String, message: String },
 }
@@ -306,6 +342,34 @@ impl WindowManager {
             return false;
         }
         (self.send)(WindowCommand::SetMinimized { key, minimized })
+    }
+
+    /// Update or clear the window/dock icon on an open window.
+    pub fn set_icon(&self, key: impl Into<String>, icon: Option<crate::app::WindowIcon>) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        (self.send)(WindowCommand::SetIcon { key, icon })
+    }
+
+    /// Update or clear taskbar/dock progress for an open window.
+    pub fn set_progress(
+        &self,
+        key: impl Into<String>,
+        fraction: Option<f64>,
+        state: TaskbarProgressState,
+    ) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        let clamped = fraction.filter(|f| f.is_finite()).map(|f| f.clamp(0.0, 1.0));
+        (self.send)(WindowCommand::SetProgress {
+            key,
+            fraction: clamped,
+            state,
+        })
     }
 
     /// Request a window close. The target app's `on_close_requested` policy is
@@ -544,6 +608,46 @@ mod window_manager_tests {
         assert!(matches!(
             &commands[2],
             WindowCommand::SetMinimized { key, minimized: false } if key == PRIMARY_WINDOW_KEY
+        ));
+    }
+
+    #[test]
+    fn manager_emits_icon_and_progress_commands_with_clamped_fraction() {
+        let commands = Arc::new(Mutex::new(Vec::new()));
+        let target = Arc::clone(&commands);
+        let manager = WindowManager::new(move |command| {
+            target.lock().unwrap().push(command);
+            true
+        });
+
+        let icon = crate::app::WindowIcon::new(vec![255, 0, 0, 255], 1, 1).expect("1x1 icon");
+        assert!(manager.set_icon(PRIMARY_WINDOW_KEY, Some(icon.clone())));
+        assert!(manager.set_progress(
+            PRIMARY_WINDOW_KEY,
+            Some(1.5),
+            super::TaskbarProgressState::Normal
+        ));
+        assert!(manager.set_progress(
+            PRIMARY_WINDOW_KEY,
+            None,
+            super::TaskbarProgressState::None
+        ));
+
+        let commands = commands.lock().unwrap();
+        assert_eq!(commands.len(), 3);
+        assert!(matches!(
+            &commands[0],
+            WindowCommand::SetIcon { key, icon: Some(i) } if key == PRIMARY_WINDOW_KEY && i == &icon
+        ));
+        assert!(matches!(
+            &commands[1],
+            WindowCommand::SetProgress { key, fraction: Some(f), state: super::TaskbarProgressState::Normal }
+                if key == PRIMARY_WINDOW_KEY && (*f - 1.0).abs() < 1e-9
+        ));
+        assert!(matches!(
+            &commands[2],
+            WindowCommand::SetProgress { key, fraction: None, state: super::TaskbarProgressState::None }
+                if key == PRIMARY_WINDOW_KEY
         ));
     }
 }

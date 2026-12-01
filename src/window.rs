@@ -328,7 +328,7 @@ fn validate_system_tray_config(config: &crate::app::SystemTrayConfig) -> Result<
 }
 
 fn window_attributes(config: &WindowConfig) -> WindowAttributes {
-    Window::default_attributes()
+    let attrs = Window::default_attributes()
         .with_title(config.title.clone())
         .with_decorations(!config.titlebar_hidden)
         .with_transparent(config.transparent)
@@ -340,7 +340,12 @@ fn window_attributes(config: &WindowConfig) -> WindowAttributes {
         .with_resizable(true)
         .with_maximized(false)
         .with_inner_size(LogicalSize::new(config.width, config.height))
-        .with_min_inner_size(LogicalSize::new(config.min_width, config.min_height))
+        .with_min_inner_size(LogicalSize::new(config.min_width, config.min_height));
+    if let Some(icon) = config.icon.as_ref().and_then(|i| i.to_winit_icon().ok()) {
+        attrs.with_window_icon(Some(icon))
+    } else {
+        attrs
+    }
 }
 
 fn to_logical_event(event: &AmeEvent, source: &WindowEvent, scale_factor: f64) -> AmeEvent {

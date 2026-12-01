@@ -422,6 +422,7 @@ impl Parser {
             safe_area,
             close_action,
             pause_when_occluded: true,
+            icon: None,
         })
     }
 

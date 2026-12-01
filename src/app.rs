@@ -47,8 +47,9 @@ pub use canvas_events::{
 };
 pub use config::{
     NativeMenu, NativeMenuItem, SystemTrayConfig, TrayMenuItem, Viewport, WindowConfig,
-    WindowPlacement, WindowRuntimeConfig,
+    WindowIcon, WindowPlacement, WindowRuntimeConfig,
 };
+pub use window_manager::TaskbarProgressState;
 
 #[doc(inline)]
 pub use config::CustomCursorSpec;
