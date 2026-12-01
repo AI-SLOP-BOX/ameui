@@ -126,6 +126,9 @@ impl<A: App> AmeApplication<A> {
 
     pub(crate) fn handle_accessibility_action(&mut self, request: accesskit::ActionRequest) {
         use accesskit::{Action, ActionData};
+        if self.handle_canvas_accessibility_action(&request) {
+            return;
+        }
         if request.target.0 & (1_u64 << 63) != 0 {
             let Some(raw_id) = (request.target.0 & !(1_u64 << 63)).checked_sub(1) else {
                 return;
@@ -471,16 +474,7 @@ impl<A: App> AmeApplication<A> {
     /// action path; implicit binding actions update the Float playhead state.
     pub(crate) fn notify_timeline_scrub(&mut self, id: crate::view::ViewId, time: f64) {
         self.actions.invoke_timeline_scrub(id, time);
-        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
-            event::action_invoked(
-                tree,
-                id,
-                event::ActionKind::TimelineScrub,
-                Some(event::ActionValue::Number(time)),
-            )
-        }) {
-            self.app.on_event(&action);
-        }
+        self.dispatch_timeline_action(id, event::TimelineInput::Scrub(time));
     }
 
     /// Delivers timeline navigation (zoom and pan offset) to attached Rust callbacks.
@@ -493,6 +487,7 @@ impl<A: App> AmeApplication<A> {
         self.actions.invoke_timeline_zoom(id, zoom);
         self.actions.invoke_timeline_pan(id, offset);
         self.actions.invoke_timeline_navigation(id, zoom, offset);
+        self.dispatch_timeline_action(id, event::TimelineInput::Navigate { zoom, offset });
     }
 
     /// Delivers a marker flag drag to the host's `on_marker_move` callback.
@@ -503,26 +498,19 @@ impl<A: App> AmeApplication<A> {
         time: f64,
     ) {
         self.actions.invoke_timeline_marker_move(id, index, time);
-        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
-            event::action_invoked(
-                tree,
-                id,
-                event::ActionKind::TimelineMarkerMove,
-                Some(event::ActionValue::Number(time)),
-            )
-        }) {
-            self.app.on_event(&action);
-        }
+        self.dispatch_timeline_action(id, event::TimelineInput::MarkerMove { index, time });
     }
 
     /// Delivers a ruler double-click add request to the host's `on_marker_add`.
     pub(crate) fn notify_timeline_marker_add(&mut self, id: crate::view::ViewId, time: f64) {
         self.actions.invoke_timeline_marker_add(id, time);
+        self.dispatch_timeline_action(id, event::TimelineInput::MarkerAdd(time));
     }
 
     /// Delivers a marker flag double-click delete request to `on_marker_delete`.
     pub(crate) fn notify_timeline_marker_delete(&mut self, id: crate::view::ViewId, index: usize) {
         self.actions.invoke_timeline_marker_delete(id, index);
+        self.dispatch_timeline_action(id, event::TimelineInput::MarkerDelete(index));
     }
 
     /// Delivers a loop region drag (resize or move) to `on_loop_region_change`.
@@ -533,6 +521,7 @@ impl<A: App> AmeApplication<A> {
         end: f64,
     ) {
         self.actions.invoke_timeline_loop_change(id, start, end);
+        self.dispatch_timeline_action(id, event::TimelineInput::LoopChange { start, end });
     }
 
     /// Delivers a selection range drag (resize or move) to `on_selection_change`.
@@ -544,6 +533,15 @@ impl<A: App> AmeApplication<A> {
     ) {
         self.actions
             .invoke_timeline_selection_change(id, start, end);
+        self.dispatch_timeline_action(id, event::TimelineInput::SelectionChange { start, end });
+    }
+
+    fn dispatch_timeline_action(&mut self, id: crate::view::ViewId, input: event::TimelineInput) {
+        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+            event::timeline_action_invoked(tree, id, input)
+        }) {
+            self.app.on_event(&action);
+        }
     }
 
     pub(crate) fn notify_slider_change(&mut self, id: crate::view::ViewId, value: f32) {

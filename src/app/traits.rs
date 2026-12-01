@@ -39,6 +39,9 @@ pub trait App {
         crate::view::EdgeInsets::default()
     }
 
+    /// Receives the logical window size before building the next view tree.
+    fn set_layout_viewport(&mut self, _viewport: Viewport) {}
+
     /// Title shown in the native window chrome. Headless harnesses echo it
     /// through `amec measure --assert-window-title`; windowless backends report `None`.
     fn window_title(&self) -> Option<String> {
@@ -492,12 +495,24 @@ pub trait App {
 
     /// Declares a canvas slot's content for screen readers: one entry per
     /// meaningful element (clip, note, marker) with canvas-local logical
-    /// bounds. Items become read-only labeled regions in the accessibility
-    /// tree under the canvas node; activation and value editing stay with the
-    /// host's own keyboard/pointer handling. Return an empty `Vec` to keep a
-    /// canvas opaque (the default).
+    /// bounds. Items expose their role's actions (click, increment/decrement,
+    /// set value, focus) to AccessKit and keyboard navigation. Return an empty
+    /// `Vec` to keep a canvas opaque (the default).
     fn canvas_accessibility_items(&self, _canvas_id: &str) -> Vec<CanvasAccessibilityItem> {
         Vec::new()
+    }
+
+    /// Handles an accessibility or keyboard-focus action on an item declared by
+    /// [`Self::canvas_accessibility_items`]. Return `true` if handled (requests
+    /// a redraw).
+    fn on_canvas_item_action(
+        &mut self,
+        _canvas_id: &str,
+        _item_index: usize,
+        _item: &CanvasAccessibilityItem,
+        _action: CanvasAccessibilityAction,
+    ) -> bool {
+        false
     }
 
     /// Whether a canvas slot's recorded scene must be re-recorded this frame.

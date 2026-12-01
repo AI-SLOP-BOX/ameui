@@ -121,7 +121,7 @@ impl WidgetRenderer {
     }
 
     pub(crate) fn accessibility_tree_update(
-        &self,
+        &mut self,
         tree: &ViewTree,
         window_title: &str,
         canvas_items: &HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
@@ -135,12 +135,14 @@ impl WidgetRenderer {
         root.set_label(window_title.to_owned());
         root.set_children(vec![accesskit_id(tree.root.id)]);
         let mut nodes = vec![(accesskit::NodeId(0), root)];
+        self.canvas_item_a11y_targets.clear();
         append_accessibility_nodes(
             &tree.root,
             self.scale_factor,
             &bounds,
             canvas_items,
             &self.canvas_bounds,
+            &mut self.canvas_item_a11y_targets,
             &mut nodes,
         );
         let focused_identity = self
@@ -151,13 +153,24 @@ impl WidgetRenderer {
             .or(self.focused_timeline.as_ref())
             .or(self.focused_split_pane.as_ref())
             .or(self.focused_drag_source.as_ref());
-        let focus = focused_identity
-            .and_then(|identity| {
-                self.focus_order
+        let focus = self
+            .focused_canvas_item
+            .as_ref()
+            .and_then(|(canvas_id, idx)| {
+                self.canvas_item_a11y_targets
                     .iter()
-                    .find(|target| &target.identity == identity)
+                    .find(|(_, target)| target.0 == *canvas_id && target.1 == *idx)
+                    .map(|(node_id, _)| *node_id)
             })
-            .map_or(accesskit::NodeId(0), |target| accesskit_id(target.id));
+            .unwrap_or_else(|| {
+                focused_identity
+                    .and_then(|identity| {
+                        self.focus_order
+                            .iter()
+                            .find(|target| &target.identity == identity)
+                    })
+                    .map_or(accesskit::NodeId(0), |target| accesskit_id(target.id))
+            });
         accesskit::TreeUpdate {
             nodes,
             tree: Some(accesskit::Tree::new(accesskit::NodeId(0))),
@@ -183,6 +196,7 @@ pub(super) fn append_accessibility_nodes(
     bounds: &HashMap<ViewId, &InspectorNodeBounds>,
     canvas_items: &HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
     canvas_slots: &[(String, crate::app::CanvasBounds)],
+    canvas_item_targets: &mut HashMap<accesskit::NodeId, (String, usize)>,
     output: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
 ) {
     use crate::view::{AccessibilityRole, ViewKind};
@@ -303,7 +317,7 @@ pub(super) fn append_accessibility_nodes(
         && let Some((_, slot)) = canvas_slots.iter().find(|(id, _)| id == canvas_id)
     {
         let slot_scale = f64::from(slot.scale_factor.max(1.0));
-        for item in items {
+        for (item_index, item) in items.iter().enumerate() {
             let mut item_node = Node::new(match item.role {
                 crate::app::CanvasItemRole::Button => Role::Button,
                 crate::app::CanvasItemRole::Slider => Role::Slider,
@@ -311,6 +325,18 @@ pub(super) fn append_accessibility_nodes(
                 crate::app::CanvasItemRole::Image => Role::Image,
                 crate::app::CanvasItemRole::Label => Role::Label,
             });
+            item_node.add_action(Action::Focus);
+            match item.role {
+                crate::app::CanvasItemRole::Button | crate::app::CanvasItemRole::CheckBox => {
+                    item_node.add_action(Action::Click);
+                }
+                crate::app::CanvasItemRole::Slider => {
+                    item_node.add_action(Action::Increment);
+                    item_node.add_action(Action::Decrement);
+                    item_node.add_action(Action::SetValue);
+                }
+                crate::app::CanvasItemRole::Image | crate::app::CanvasItemRole::Label => {}
+            }
             item_node.set_label(item.label.clone());
             let x = f64::from(slot.x + item.x);
             let y = f64::from(slot.y + item.y);
@@ -328,7 +354,8 @@ pub(super) fn append_accessibility_nodes(
             if let Some(selected) = item.selected {
                 item_node.set_selected(selected);
             }
-            let item_id = canvas_item_accesskit_id(view.id, output.len());
+            let item_id = canvas_item_accesskit_id(view.id, item_index);
+            canvas_item_targets.insert(item_id, (canvas_id.clone(), item_index));
             child_ids.push(item_id);
             output.push((item_id, item_node));
         }
@@ -535,7 +562,15 @@ pub(super) fn append_accessibility_nodes(
         output.push((password_reveal_accesskit_id(view.id), reveal));
     }
     for child in &view.children {
-        append_accessibility_nodes(child, scale, bounds, canvas_items, canvas_slots, output);
+        append_accessibility_nodes(
+            child,
+            scale,
+            bounds,
+            canvas_items,
+            canvas_slots,
+            canvas_item_targets,
+            output,
+        );
     }
 }
 

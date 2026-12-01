@@ -498,11 +498,12 @@ pub mod workspace;
 pub mod window_lifecycle;
 
 pub use app::{
-    AppEventSender, CacheMetrics, CanvasBounds, CanvasCaret, CanvasContext, CanvasGestureEvent,
-    CanvasGestureKind, CanvasImeEvent, CanvasItemRole, CanvasKeyEvent, CanvasPointerEvent,
-    CanvasPointerKind, CanvasPointerPhase, CanvasPointerSample, CanvasScrollEvent,
-    CanvasTextVAlign, CanvasTexture, FrameMetrics, NativeMenu, NativeMenuItem, SystemTrayConfig,
-    TrayMenuItem, WindowPlacement, WindowRuntimeConfig,
+    AppEventSender, CacheMetrics, CanvasAccessibilityAction, CanvasAccessibilityItem, CanvasBounds,
+    CanvasCaret, CanvasContext, CanvasGestureEvent, CanvasGestureKind, CanvasImeEvent,
+    CanvasItemRole, CanvasKeyEvent, CanvasPointerEvent, CanvasPointerKind, CanvasPointerPhase,
+    CanvasPointerSample, CanvasScrollEvent, CanvasTextVAlign, CanvasTexture, FrameMetrics,
+    NativeMenu, NativeMenuItem, SystemTrayConfig, TrayMenuItem, WindowPlacement,
+    WindowRuntimeConfig,
 };
 pub use clipboard::{Clipboard, ClipboardImage};
 pub use event::{KeyModifiers, Shortcut, StylusPointerPhase};

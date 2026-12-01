@@ -436,10 +436,13 @@ impl<A: App> AmeApplication<A> {
             modifiers: *modifiers,
         };
         let consumed = self.app.on_canvas_key_event(&canvas_id, key_event);
-        if consumed && let Some(window) = &self.window {
-            window.request_redraw();
+        if consumed {
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+            return true;
         }
-        consumed
+        self.handle_focused_canvas_item_key(key, *pressed, modifiers.shift)
     }
 
     /// Delivers IME composition or committed text to a canvas slot that holds
@@ -571,6 +574,7 @@ impl<A: App> AmeApplication<A> {
 
     /// Releases canvas keyboard focus, notifying the host only on a change.
     pub(crate) fn release_canvas_focus(&mut self) {
+        self.widgets.focused_canvas_item = None;
         if let Some(previous) = self.canvas_pointer_focus.take() {
             self.app.on_canvas_focus_changed(&previous, false);
             if let Some(window) = &self.window {

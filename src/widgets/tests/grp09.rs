@@ -260,7 +260,7 @@ fn selection_rows_announce_as_list_items_with_selected_state() {
     .build()
     .expect("rows build")
     .tree;
-    let renderer = WidgetRenderer::new();
+    let mut renderer = WidgetRenderer::new();
     let update = renderer.accessibility_tree_update(&tree, "Rows", &Default::default());
     let node = update
         .nodes
@@ -295,7 +295,7 @@ fn declared_reading_order_reorders_accessibility_siblings() {
         .build()
         .expect("tree builds")
         .tree;
-    let renderer = WidgetRenderer::new();
+    let mut renderer = WidgetRenderer::new();
     let update = renderer.accessibility_tree_update(&tree, "Test", &Default::default());
     let root_id = update.tree.as_ref().expect("tree").root;
     let root_node = update

@@ -650,6 +650,8 @@ pub(crate) fn should_submit_enter(
 
 #[path = "window/occlusion.rs"]
 mod occlusion;
+#[path = "window/canvas_a11y.rs"]
+mod canvas_a11y;
 
 /// Starts the native winit event loop and displays the first Vello frame.
 pub fn run<A: App + 'static>(app: A) -> Result<(), winit::error::EventLoopError> {

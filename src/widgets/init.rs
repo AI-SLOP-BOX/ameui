@@ -201,6 +201,8 @@ impl Default for WidgetRenderer {
             caret_visible: true,
             focused_button: None,
             focused_slider: None,
+            focused_canvas_item: None,
+            canvas_item_a11y_targets: HashMap::new(),
             focused_timeline: None,
             focused_split_pane: None,
             focused_drag_source: None,

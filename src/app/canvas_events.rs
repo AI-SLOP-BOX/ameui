@@ -170,6 +170,16 @@ pub struct CanvasAccessibilityItem {
     pub selected: Option<bool>,
 }
 
+/// Accessibility or keyboard-focus action dispatched to a canvas item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CanvasAccessibilityAction {
+    Focus,
+    Click,
+    Increment,
+    Decrement,
+    SetValue(String),
+}
+
 /// Scroll-wheel input delivered in logical coordinates relative to a Canvas slot.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CanvasScrollEvent {

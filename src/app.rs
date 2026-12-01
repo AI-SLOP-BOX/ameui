@@ -40,9 +40,10 @@ mod traits;
 pub use canvas::{CanvasBounds, CanvasContext, CanvasTextVAlign, CanvasTexture};
 pub use canvas_cursor::{CanvasCursorSpec, CursorChoice, choose_cursor};
 pub use canvas_events::{
-    CacheMetrics, CanvasAccessibilityItem, CanvasCaret, CanvasGestureEvent, CanvasGestureKind,
-    CanvasImeEvent, CanvasItemRole, CanvasKeyEvent, CanvasPointerEvent, CanvasPointerKind,
-    CanvasMoveCoalescer, CanvasPointerPhase, CanvasPointerSample, CanvasScrollEvent, FrameMetrics,
+    CacheMetrics, CanvasAccessibilityAction, CanvasAccessibilityItem, CanvasCaret,
+    CanvasGestureEvent, CanvasGestureKind, CanvasImeEvent, CanvasItemRole, CanvasKeyEvent,
+    CanvasPointerEvent, CanvasPointerKind, CanvasMoveCoalescer, CanvasPointerPhase,
+    CanvasPointerSample, CanvasScrollEvent, FrameMetrics,
 };
 pub use config::{
     NativeMenu, NativeMenuItem, SystemTrayConfig, TrayMenuItem, Viewport, WindowConfig,
@@ -57,7 +58,9 @@ pub use pointer_lock::{
     CANVAS_POINTER_LOCK_MARKER, accumulate_delta, is_finite_delta, should_lock,
     translate_device_mouse_motion,
 };
-pub use crate::locale_negotiation::{Locale, TranslationCatalog};
+pub use crate::locale_negotiation::{
+    LocalDateTime, Locale, TranslationCatalog, format_date_time, format_number,
+};
 pub use traits::{App, CanvasSlotDispatch, ClosureCanvasDispatch};
 
 /// Thread-safe sender for messages delivered to an app on Ame's native event

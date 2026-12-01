@@ -621,6 +621,12 @@ impl<A: App> AmeApplication<A> {
                         tree,
                         &mut self.view_state,
                     );
+                    super::canvas_a11y::draw_focused_canvas_item_ring_for(
+                        &self.widgets,
+                        &self.app,
+                        &mut logical_scene,
+                        &theme,
+                    );
                     if self.accessibility_active {
                         let mut canvas_items = std::collections::HashMap::new();
                         for (canvas_id, _) in self.widgets.canvas_slots() {
