@@ -9,6 +9,7 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) min_contrast_ratio: f64,
     pub(crate) dump_a11y: bool,
     pub(crate) assert_a11y_complete: bool,
+    pub(crate) sweep_scroll: bool,
 }
 
 impl Default for QualityAuditOptions {
@@ -19,6 +20,7 @@ impl Default for QualityAuditOptions {
             min_contrast_ratio: 4.5,
             dump_a11y: false,
             assert_a11y_complete: false,
+            sweep_scroll: false,
         }
     }
 }
@@ -26,7 +28,7 @@ impl Default for QualityAuditOptions {
 pub(crate) fn is_boolean_flag(flag: &str) -> bool {
     matches!(
         flag,
-        "--assert-no-missing-glyphs" | "--dump-a11y" | "--assert-a11y-complete"
+        "--assert-no-missing-glyphs" | "--dump-a11y" | "--assert-a11y-complete" | "--sweep-scroll"
     )
 }
 
@@ -72,6 +74,10 @@ pub(crate) fn parse_flag(
         }
         "--assert-a11y-complete" => {
             opts.assert_a11y_complete = true;
+            Ok(true)
+        }
+        "--sweep-scroll" => {
+            opts.sweep_scroll = true;
             Ok(true)
         }
         _ => Ok(false),
@@ -135,6 +141,51 @@ pub(crate) fn evaluate_frame(
         if opts.dump_a11y {
             a11y_json = serde_json::to_value(audit).unwrap_or(serde_json::Value::Null);
         }
+    }
+
+    if opts.sweep_scroll {
+        let scroll_centers = report
+            .nodes
+            .iter()
+            .filter(|n| matches!(n.kind.as_str(), "scroll_view" | "virtual_list"))
+            .filter_map(|n| n.geometry.map(|g| g.bounds))
+            .filter(|b| b[2] > 0.0 && b[3] > 0.0)
+            .take(4)
+            .map(|b| (f64::from(b[0] + b[2] * 0.5), f64::from(b[1] + b[3] * 0.5)))
+            .collect::<Vec<_>>();
+        let mut steps_swept = 0usize;
+        let mut sweep_overflows = 0usize;
+        let mut sweep_clipped_pixels = 0u64;
+        let mut sweep_missing_glyphs = 0u64;
+        for (cx, cy) in scroll_centers {
+            for _ in 0..8 {
+                if !harness.scroll_at(cx, cy, 0.0, -240.0, true).unwrap_or(false) {
+                    break;
+                }
+                steps_swept += 1;
+                if let Ok(step_report) = harness.measurement_report() {
+                    sweep_overflows = sweep_overflows.max(step_report.overflows.len());
+                    sweep_clipped_pixels += step_report
+                        .text_rasters
+                        .iter()
+                        .fold(0u64, |acc, r| acc.saturating_add(r.clipped_pixels));
+                    sweep_missing_glyphs += step_report
+                        .text_rasters
+                        .iter()
+                        .fold(0u64, |acc, r| acc.saturating_add(r.missing_glyphs));
+                }
+            }
+        }
+        let passed = sweep_overflows == 0 && sweep_clipped_pixels == 0 && sweep_missing_glyphs == 0;
+        all_passed &= passed;
+        assertions.push(serde_json::json!({
+            "kind": "scroll_sweep",
+            "steps_swept": steps_swept,
+            "max_overflows": sweep_overflows,
+            "clipped_text_pixels": sweep_clipped_pixels,
+            "missing_glyphs": sweep_missing_glyphs,
+            "passed": passed,
+        }));
     }
 
     (
