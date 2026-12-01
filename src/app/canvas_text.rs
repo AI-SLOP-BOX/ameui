@@ -4,8 +4,8 @@ pub(super) struct CanvasTextSystem {
     font_system: FontSystem,
     swash_cache: SwashCache,
     loaded_fonts: usize,
-    parley_font_cx: parley::FontContext,
-    parley_layout_cx: parley::LayoutContext<[u8; 4]>,
+    pub(super) parley_font_cx: parley::FontContext,
+    pub(super) parley_layout_cx: parley::LayoutContext<[u8; 4]>,
 }
 
 impl CanvasTextSystem {

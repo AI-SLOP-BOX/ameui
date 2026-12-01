@@ -29,6 +29,7 @@ mod canvas;
 mod canvas_cursor;
 mod canvas_events;
 mod canvas_text;
+mod canvas_vector_text;
 #[cfg(test)]
 mod canvas_text_tests;
 mod config;
@@ -38,6 +39,7 @@ pub mod pointer_lock;
 mod traits;
 
 pub use canvas::{CanvasBounds, CanvasContext, CanvasTextVAlign, CanvasTexture};
+pub use canvas_vector_text::{CanvasTextAlign, CanvasTextStyle};
 pub use canvas_cursor::{CanvasCursorSpec, CursorChoice, choose_cursor};
 pub use canvas_events::{
     CacheMetrics, CanvasAccessibilityAction, CanvasAccessibilityItem, CanvasCaret,

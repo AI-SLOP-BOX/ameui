@@ -503,7 +503,8 @@ pub use app::{
     AppEventSender, CacheMetrics, CanvasAccessibilityAction, CanvasAccessibilityItem, CanvasBounds,
     CanvasCaret, CanvasContext, CanvasGestureEvent, CanvasGestureKind, CanvasImeEvent,
     CanvasItemRole, CanvasKeyEvent, CanvasPointerEvent, CanvasPointerKind, CanvasPointerPhase,
-    CanvasPointerSample, CanvasScrollEvent, CanvasTextVAlign, CanvasTexture, FrameMetrics,
+    CanvasPointerSample, CanvasScrollEvent, CanvasTextAlign, CanvasTextStyle, CanvasTextVAlign,
+    CanvasTexture, FrameMetrics,
     NativeMenu, NativeMenuItem, SystemTrayConfig, TaskbarProgressState, TextEditUndoAction,
     TextEditUndoRecord, TrayMenuItem, WindowIcon, WindowPlacement, WindowRuntimeConfig,
 };
