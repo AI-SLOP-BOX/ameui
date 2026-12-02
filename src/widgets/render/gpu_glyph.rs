@@ -246,14 +246,15 @@ mod tests {
         // Noto Color Emoji (CBDT/CBLC), Apple Color Emoji (sbix), and COLR/SVG
         // faces have no outlines Vello can fill, so they must stay on the CPU
         // path that REQ-653 pins.
-        for tags in [
-            [b"CBDT", b"CBLC", b"cmap"],
-            [b"sbix", b"glyf", b"cmap"],
-            [b"COLR", b"CPAL", b"glyf"],
-            [b"SVG ", b"glyf"],
-        ] {
+        let cases: [&[&[u8; 4]]; 4] = [
+            &[b"CBDT", b"CBLC", b"cmap"],
+            &[b"sbix", b"glyf", b"cmap"],
+            &[b"COLR", b"CPAL", b"glyf"],
+            &[b"SVG ", b"glyf"],
+        ];
+        for tags in cases {
             assert!(
-                !outline_capable(&sfnt(&tags), 0),
+                !outline_capable(&sfnt(tags), 0),
                 "{tags:?} must not use draw_glyphs"
             );
         }
