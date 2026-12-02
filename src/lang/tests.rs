@@ -127,3 +127,5 @@ mod req514_form_validation;
 mod req685_timeline;
 #[path = "tests/req711_theme_tokens.rs"]
 mod req711_theme_tokens;
+#[path = "tests/req714_slider_style.rs"]
+mod req714_slider_style;

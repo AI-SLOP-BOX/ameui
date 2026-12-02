@@ -182,7 +182,18 @@ const WIDGET_SIGNATURES: &[(&str, &[&str], bool)] = &[
     ("Switch", &["label", "binding", "action", "disabled"], false),
     (
         "Slider",
-        &["binding", "min", "max", "action", "disabled"],
+        &[
+            "binding",
+            "min",
+            "max",
+            "action",
+            "disabled",
+            "track_color",
+            "active_color",
+            "thumb_color",
+            "track_thickness",
+            "height",
+        ],
         false,
     ),
     (
@@ -295,6 +306,9 @@ const THEME_KEYS: &[&str] = &[
     "accent",
     "selection",
     "focus_ring",
+    "accent_hover",
+    "accent_pressed",
+    "accent_text",
 ];
 
 /// Keys accepted by `accessibility { ... }` and `.accessibility(...)`.
@@ -630,7 +644,10 @@ mod dock_keyword_tests {
     #[test]
     fn declarative_dock_keywords_are_published() {
         for name in ["DockWorkspace", "DockSplit", "DockTabs", "DockPane"] {
-            assert!(WIDGET_NAMES.contains(&name), "{name} must be published to agents");
+            assert!(
+                WIDGET_NAMES.contains(&name),
+                "{name} must be published to agents"
+            );
         }
     }
 }

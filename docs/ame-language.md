@@ -289,7 +289,11 @@ text-area     = "TextArea" "(" identifier "," string "," integer
 checkbox      = "Checkbox" "(" string "," identifier "," "action" ":" identifier ")"
 rating        = "Rating" "(" ["bind" ":"] identifier "," "max" ":" integer
                 ["," "action" ":" identifier] ")"
-slider        = "Slider" "(" identifier "," "min" ":" number "," "max" ":" number "," "action" ":" identifier ")"
+slider        = "Slider" "(" identifier "," "min" ":" number "," "max" ":" number
+                ["," "action" ":" identifier]
+                ["," "track_color" ":" string] ["," "active_color" ":" string]
+                ["," "thumb_color" ":" string]
+                ["," "track_thickness" ":" number] ["," "height" ":" number] ")"
 drag-value    = "DragValue" "(" identifier "," "min" ":" number "," "max" ":" number "," "action" ":" identifier ")"
 select        = ("Select" | "DropdownButton") "(" identifier
                 ["," "action" ":" identifier]
@@ -743,6 +747,14 @@ What is NOT implemented yet:
   binding and a declared host action. Dragging or using arrow keys emits a
   finite JSON number; the host applies its policy and writes the accepted value
   back with `set_binding`. Float bindings also work in scalar record fields.
+  Optional style options keep a themed slider from fighting a monochrome or
+  cinema-dark UI: `track_color`, `active_color`, and `thumb_color` take
+  `#RRGGBB` strings, `track_thickness` takes 2–24 logical pixels, and `height`
+  takes 16–96 logical pixels for the control box (the default is the shipped
+  6px bar, 8px thumb, and 32px box, unchanged). For example
+  `Slider(gain, min: -60.0, max: 6.0, action: gain_changed, height: 20, track_thickness: 10, active_color: "#E98245")`.
+  All five also appear on the view-tree wire (schema v80) so JSON hosts can
+  style a slider without forking the theme.
   `DragValue(binding, min: -100.0, max: 100.0, action: value_changed)` combines
   a compact numeric text field with a horizontal scrub slider. Scrubbing emits a
   finite numeric payload; text editing emits the entered string through the
@@ -1493,6 +1505,10 @@ What is NOT implemented yet:
   `focus_ring` override those two tokens directly when an app needs a tint that
   is *not* the accent hue (a monochrome or cinema-dark UI, for example).
   `selection` keeps the built-in 70/255 alpha tint and `focus_ring` is opaque.
+  The derived hover/pressed steps are a flat +22/-25 in RGB, which saturates to
+  white on a bright accent, so `accent_hover`, `accent_pressed`, and
+  `accent_text` are tokens too. Tokens apply in declaration order: put `accent`
+  before them or the derived values overwrite the pinned ones.
   Body and caption sizes accept 8–32px; title size accepts 8–72px;
   radii and padding are range-checked. Embedders can still provide a complete custom palette
   from the host language. The UI source is not forked by OS.

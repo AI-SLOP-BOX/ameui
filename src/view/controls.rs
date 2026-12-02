@@ -8,9 +8,7 @@ pub use drag_value_scrub::{
     DragValueScrub, SCRUB_PX_PER_STEP, format_scrub_value, parse_leading_number, parse_scrub_text,
     quantize_scrub, reset_value, scrub_delta, scrub_step, scrub_value,
 };
-pub use text_field_metrics::{
-    LEADING_ICON_WIDTH, text_field_content_width, text_field_text_x,
-};
+pub use text_field_metrics::{LEADING_ICON_WIDTH, text_field_content_width, text_field_text_x};
 
 /// Displays a controlled, keyboard-focusable checkbox with a change callback.
 #[allow(non_snake_case)]
@@ -359,6 +357,8 @@ pub struct SliderView {
     pub(crate) thumb_color: Option<String>,
     pub(crate) active_color: Option<String>,
     pub(crate) track_color: Option<String>,
+    pub(crate) track_thickness: Option<f32>,
+    pub(crate) height: Option<f32>,
     pub(crate) on_change: Option<Box<dyn FnMut(f32)>>,
     pub(crate) on_release: Option<Box<dyn FnMut(f32)>>,
 }
@@ -461,6 +461,18 @@ impl SplitPaneView {
     /// Smoothly animates programmatic ratio changes. User dragging remains immediate.
     pub fn animate(mut self, duration_ms: u32, easing: Easing) -> Self {
         self.animation = Some(AnimationSpec::new(duration_ms, easing));
+        self
+    }
+
+    /// Track bar thickness in logical pixels (`2`–`24`) (`REQ-714`).
+    pub fn track_thickness(mut self, thickness: f32) -> Self {
+        self.track_thickness = Some(thickness);
+        self
+    }
+
+    /// Control box height in logical pixels (`16`–`96`) (`REQ-714`).
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
         self
     }
 
@@ -670,6 +682,8 @@ impl SliderView {
             thumb_color: None,
             active_color: None,
             track_color: None,
+            track_thickness: None,
+            height: None,
             on_change: None,
             on_release: None,
         }

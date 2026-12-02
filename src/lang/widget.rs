@@ -331,6 +331,11 @@ pub(crate) enum Widget {
         max: f64,
         action: String,
         disabled: Option<Expr>,
+        track_color: Option<String>,
+        active_color: Option<String>,
+        thumb_color: Option<String>,
+        track_thickness: Option<f32>,
+        height: Option<f32>,
     },
     ColorPicker {
         binding: String,

@@ -148,7 +148,8 @@ impl Parser {
                 }
                 "background" | "surface" | "surface_border" | "text" | "secondary_text"
                 | "placeholder_text" | "input_background" | "input_border" | "accent"
-                | "selection" | "focus_ring" => {
+                | "selection" | "focus_ring" | "accent_hover" | "accent_pressed"
+                | "accent_text" => {
                     overrides.push(Override::Color(
                         field,
                         self.take_string("#RRGGBB theme color")?,
@@ -224,6 +225,12 @@ impl Parser {
                                 vello::peniko::Color::from_rgba8(tint.r, tint.g, tint.b, 70);
                         }
                         "focus_ring" => theme.focus_ring = color,
+                        // REQ-711 residual: `with_accent` derives hover/pressed
+                        // with a flat +22/-25 step, which saturates to white on
+                        // a bright accent. Apps can pin the real ramp instead.
+                        "accent_hover" => theme.accent_hover = color,
+                        "accent_pressed" => theme.accent_pressed = color,
+                        "accent_text" => theme.accent_text = color,
                         _ => unreachable!("theme color field was validated while parsing"),
                     }
                 }

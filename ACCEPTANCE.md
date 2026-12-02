@@ -18,7 +18,9 @@
 | REQ-695 | ロケール別の数値・日時 | `locale_negotiation::formatting` のテスト | 同じ値を日本語・ドイツ語・英語の各書式で表示できる |
 | REQ-709 | GPU テキストの安全な高速路 | `gpu_glyph::tests::*` 4 本 + `gpu_glyph_text_is_opt_in` | アウトライン書体だけが `draw_glyphs` に載り、色/ビットマップ絵文字は CPU ラスタへ落ちる。既定は CPU で、ネイティブホストだけが opt-in する（REQ-653 と既存の画素ピンが緑のまま） |
 | REQ-710 | アイコンの解像度 | `leading_icon_rasters_at_device_scale` | 16 論理 px の leading icon が 1x/1.5x/2x で 16/24/32 px のラスタになる |
-| REQ-711 | テーマ色トークン | `theme_block_overrides_selection_and_focus_ring` 他 2 本 | `selection` / `focus_ring` が `.ame` から上書きでき、未指定なら既存パレットが変わらない |
+| REQ-711 | テーマ色トークン | `theme_block_overrides_selection_and_focus_ring` 他 3 本 | `selection` / `focus_ring` / `accent_hover` / `accent_pressed` / `accent_text` が `.ame` から上書きでき、未指定なら既存パレットが変わらない |
+| REQ-714 | Slider のスタイル | `slider_style_options_reach_the_view_and_the_layout` / `slider_style_options_are_validated` | `height: 20` が実レイアウトの 20px になり、未指定の Slider は 32px のまま。色・太さ・高さの範囲外はコンパイル時に落ちる |
+| REQ-714 (wire) | view-tree v80 | `current_view_tree_version_matches_latest_schema_filename` + python `test_view` | `CURRENT_VERSION == 80`、v80 schema / fixture / python `TREE_VERSION` が揃い、v79 は履歴として残る |
 
 ## 既知の境界（正直に明示）
 

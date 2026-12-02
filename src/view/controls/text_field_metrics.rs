@@ -40,7 +40,10 @@ mod tests {
     #[test]
     fn leading_icon_reserves_one_slot_for_paint_and_hit_test() {
         assert_eq!(text_field_text_x(100.0, 0.0, Some("search")), 136.0);
-        assert_eq!(text_field_text_x(100.0, 0.0, Some("search")) - text_field_text_x(100.0, 0.0, None), LEADING_ICON_WIDTH);
+        assert_eq!(
+            text_field_text_x(100.0, 0.0, Some("search")) - text_field_text_x(100.0, 0.0, None),
+            LEADING_ICON_WIDTH
+        );
         assert_eq!(text_field_content_width(200.0, Some("search")), 152.0);
     }
 }

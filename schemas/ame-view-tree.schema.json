@@ -679,11 +679,33 @@
                 "action_id": {
                   "type": "string",
                   "minLength": 1
+                },
+                "track_color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "active_color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "thumb_color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "track_thickness": {
+                  "type": "number",
+                  "minimum": 2,
+                  "maximum": 24
+                },
+                "height": {
+                  "type": "number",
+                  "minimum": 16,
+                  "maximum": 96
                 }
               }
             }
           },
-          "description": "Controlled floating-point slider with optional action dispatch."
+          "description": "Controlled floating-point slider with optional action dispatch and REQ-714 style overrides (track/active/thumb colour, track thickness, control height)."
         },
         {
           "type": "object",

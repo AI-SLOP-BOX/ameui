@@ -68,6 +68,11 @@ pub(super) fn lower_pickers(
             max,
             action,
             disabled,
+            track_color,
+            active_color,
+            thumb_color,
+            track_thickness,
+            height,
         } => {
             let Some(Value::Float(value)) = states.get(binding) else {
                 return Err(format!("Slider binding `{binding}` must be Float"));
@@ -81,15 +86,29 @@ pub(super) fn lower_pickers(
             };
             // Sanitize the value handed to the view tree; the bound `Float`
             // itself stays exactly as the host wrote it (REQ-492).
-            View::Slider(
-                SliderView::new(
-                    clamp_slider_value(*value, *min, *max),
-                    *min as f32,
-                    *max as f32,
-                )
-                .action_id(resolve_action_id(states, action))
-                .disabled(disabled),
+            let mut slider = SliderView::new(
+                clamp_slider_value(*value, *min, *max),
+                *min as f32,
+                *max as f32,
             )
+            .action_id(resolve_action_id(states, action))
+            .disabled(disabled);
+            if let Some(color) = track_color {
+                slider = slider.track_color(color.clone());
+            }
+            if let Some(color) = active_color {
+                slider = slider.active_color(color.clone());
+            }
+            if let Some(color) = thumb_color {
+                slider = slider.thumb_color(color.clone());
+            }
+            if let Some(thickness) = track_thickness {
+                slider = slider.track_thickness(*thickness);
+            }
+            if let Some(box_height) = height {
+                slider = slider.height(*box_height);
+            }
+            View::Slider(slider)
         }
         Widget::ValueSlider {
             binding,
@@ -158,9 +177,8 @@ pub(super) fn lower_pickers(
                     "DragValue binding `{binding}` must be finite and within [{min}, {max}]"
                 ));
             }
-            let mut view =
-                DragValueView::new(*value as f32, *min as f32, *max as f32)
-                    .action_id(resolve_action_id(states, action));
+            let mut view = DragValueView::new(*value as f32, *min as f32, *max as f32)
+                .action_id(resolve_action_id(states, action));
             if let Some(step) = step {
                 view = view.step(*step as f32);
             }
@@ -202,11 +220,13 @@ pub(super) fn lower_pickers(
                     _ => "node".to_owned(),
                 };
                 views.push(View::Button(
-                    crate::view::ButtonView::new(label).action_id(resolve_action_id(states, on_move)),
+                    crate::view::ButtonView::new(label)
+                        .action_id(resolve_action_id(states, on_move)),
                 ));
             }
             views.push(View::Button(
-                crate::view::ButtonView::new("Connect").action_id(resolve_action_id(states, on_connect)),
+                crate::view::ButtonView::new("Connect")
+                    .action_id(resolve_action_id(states, on_connect)),
             ));
             View::VStack(views)
         }

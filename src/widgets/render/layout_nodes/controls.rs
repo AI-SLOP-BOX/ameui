@@ -354,25 +354,31 @@ impl WidgetRenderer {
                     parent_is_horizontal,
                 )
             }
-            ViewKind::Slider { .. } => self.upsert_layout_node(
-                layout,
-                node,
-                FlexStyle {
-                    size: LayoutSize {
-                        width: taffy::style::Dimension::auto(),
-                        height: length(32.0),
+            // REQ-714: the shipped slider box is 32px tall; `.height()` moves
+            // both the preferred size and the floor so a compact DAW strip can
+            // ask for 20px without the old 32px minimum fighting it.
+            ViewKind::Slider { height, .. } => {
+                let box_height = height.unwrap_or(32.0);
+                self.upsert_layout_node(
+                    layout,
+                    node,
+                    FlexStyle {
+                        size: LayoutSize {
+                            width: taffy::style::Dimension::auto(),
+                            height: length(box_height),
+                        },
+                        min_size: LayoutSize {
+                            width: length(48.0),
+                            height: length(box_height),
+                        },
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        ..Default::default()
                     },
-                    min_size: LayoutSize {
-                        width: length(48.0),
-                        height: length(32.0),
-                    },
-                    flex_grow: 1.0,
-                    flex_shrink: 1.0,
-                    ..Default::default()
-                },
-                &[],
-                parent_is_horizontal,
-            ),
+                    &[],
+                    parent_is_horizontal,
+                )
+            }
             // REQ-next: a rotary knob sizes its dial from laid-out bounds.
             // Give it a square default footprint so a declarative
             // `Knob(...)` is visible without a manual `.frame(...)` wrapper.

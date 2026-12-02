@@ -412,6 +412,8 @@ pub(super) fn build_leaves(
                     thumb_color: slider.thumb_color,
                     active_color: slider.active_color,
                     track_color: slider.track_color,
+                    track_thickness: slider.track_thickness,
+                    height: slider.height,
                 },
                 Vec::new(),
             )

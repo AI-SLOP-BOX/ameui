@@ -76,3 +76,43 @@ app BadTheme {
         "diagnostic should name the offending token: {error}"
     );
 }
+
+/// `with_accent` derives hover/pressed with a flat +22/-25 step, which
+/// saturates on a bright accent. An app can pin the real ramp instead; the
+/// tokens are applied in declaration order, so `accent` comes first.
+#[test]
+fn theme_block_can_pin_the_accent_ramp() {
+    let source = r##"
+app AccentRamp {
+  theme {
+    mode: light;
+    accent: "#E98245";
+    accent_hover: "#F2A46F";
+    accent_pressed: "#C96A31";
+    accent_text: "#14181C";
+  }
+  window { title: "Ramp" size: 320, 200 min_size: 160, 100 }
+  view { Text("Hello") }
+}
+"##;
+    let rt = crate::lang::compile("accent_ramp.ame", source).expect("compiles");
+    let theme = rt.theme;
+    assert_eq!(
+        theme.accent,
+        vello::peniko::Color::from_rgb8(0xE9, 0x82, 0x45)
+    );
+    assert_eq!(
+        theme.accent_hover,
+        vello::peniko::Color::from_rgb8(0xF2, 0xA4, 0x6F),
+        "hover must take the pinned token, not the derived +22 step"
+    );
+    assert_eq!(
+        theme.accent_pressed,
+        vello::peniko::Color::from_rgb8(0xC9, 0x6A, 0x31)
+    );
+    assert_eq!(
+        theme.accent_text,
+        vello::peniko::Color::from_rgb8(0x14, 0x18, 0x1C),
+        "bright accents need dark label ink"
+    );
+}

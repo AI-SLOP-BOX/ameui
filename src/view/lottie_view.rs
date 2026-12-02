@@ -181,18 +181,24 @@ mod tests {
     fn spec_validates_document_and_instant() {
         assert!(LottieSpec::new(document()).validate().is_ok());
         assert!(LottieSpec::new("not json").validate().is_err());
-        assert!(LottieSpec::new(document())
-            .with_progress(f32::NAN)
-            .validate()
-            .is_err());
-        assert!(LottieSpec::new(document())
-            .with_progress(1.5)
-            .validate()
-            .is_err());
-        assert!(LottieSpec::new(document())
-            .with_frame(f32::INFINITY)
-            .validate()
-            .is_err());
+        assert!(
+            LottieSpec::new(document())
+                .with_progress(f32::NAN)
+                .validate()
+                .is_err()
+        );
+        assert!(
+            LottieSpec::new(document())
+                .with_progress(1.5)
+                .validate()
+                .is_err()
+        );
+        assert!(
+            LottieSpec::new(document())
+                .with_frame(f32::INFINITY)
+                .validate()
+                .is_err()
+        );
     }
 
     #[test]
@@ -208,7 +214,10 @@ mod tests {
             panic!("expected Lottie kind, got {:?}", built.tree.root.kind);
         };
         assert_eq!(spec.frame, Some(5.0));
-        assert!(serde_json::to_string(&built.tree).is_ok(), "tree serializes");
+        assert!(
+            serde_json::to_string(&built.tree).is_ok(),
+            "tree serializes"
+        );
         assert_eq!(built.tree.root.children.len(), 1);
     }
 

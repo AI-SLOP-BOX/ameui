@@ -20,9 +20,20 @@ impl WidgetRenderer {
                 thumb_color,
                 active_color,
                 track_color,
+                track_thickness,
                 ..
             } => {
                 let width = bounds.size.width.max(32.0);
+                // REQ-714: the shipped bar is 6px with an 8px thumb. A caller
+                // that asks for a thicker bar gets a thumb that still stands
+                // proud of it; the default stays byte-identical.
+                let half_track =
+                    track_thickness.map_or(3.0, |thickness| (thickness.clamp(2.0, 24.0)) / 2.0);
+                let thumb_radius = if track_thickness.is_some() {
+                    (half_track + 5.0).clamp(8.0, 14.0)
+                } else {
+                    8.0
+                };
                 let center_y = y + bounds.size.height / 2.0;
                 let track_x = x + 8.0;
                 let track_width = (width - 16.0).max(1.0);
@@ -59,10 +70,10 @@ impl WidgetRenderer {
                 }
                 let track = RoundedRect::new(
                     f64::from(track_x),
-                    f64::from(center_y - 3.0),
+                    f64::from(center_y - half_track),
                     f64::from(track_x + track_width),
-                    f64::from(center_y + 3.0),
-                    3.0,
+                    f64::from(center_y + half_track),
+                    f64::from(half_track),
                 );
                 scene.fill(
                     Fill::NonZero,
@@ -81,10 +92,10 @@ impl WidgetRenderer {
                 if fraction > 0.0 {
                     let active = RoundedRect::new(
                         f64::from(track_x),
-                        f64::from(center_y - 3.0),
+                        f64::from(center_y - half_track),
                         f64::from(thumb_x.max(track_x + 1.0)),
-                        f64::from(center_y + 3.0),
-                        3.0,
+                        f64::from(center_y + half_track),
+                        f64::from(half_track),
                     );
                     scene.fill(
                         Fill::NonZero,
@@ -102,11 +113,11 @@ impl WidgetRenderer {
                     );
                 }
                 let thumb = RoundedRect::new(
-                    f64::from(thumb_x - 8.0),
-                    f64::from(center_y - 8.0),
-                    f64::from(thumb_x + 8.0),
-                    f64::from(center_y + 8.0),
-                    8.0,
+                    f64::from(thumb_x - thumb_radius),
+                    f64::from(center_y - thumb_radius),
+                    f64::from(thumb_x + thumb_radius),
+                    f64::from(center_y + thumb_radius),
+                    f64::from(thumb_radius),
                 );
                 scene.fill(
                     Fill::NonZero,

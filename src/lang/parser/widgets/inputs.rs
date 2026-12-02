@@ -199,7 +199,11 @@ impl Parser {
                     if let Some(interaction) = interaction {
                         let action = self.take_ident("timeline action")?;
                         if interaction_actions.insert(interaction, action).is_some() {
-                            return Err(self.error_at(line, column, format!("timeline option `{option}` is repeated")));
+                            return Err(self.error_at(
+                                line,
+                                column,
+                                format!("timeline option `{option}` is repeated"),
+                            ));
                         }
                         continue;
                     }
@@ -360,6 +364,12 @@ impl Parser {
                 let max = self.take_f64("slider maximum")?;
                 let mut action = None;
                 let mut disabled = None;
+                // REQ-714: style knobs, all optional and independent.
+                let mut track_color = None;
+                let mut active_color = None;
+                let mut thumb_color = None;
+                let mut track_thickness = None;
+                let mut height = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident("Slider option")?;
@@ -375,7 +385,47 @@ impl Parser {
                         "disabled" if disabled.is_none() => {
                             disabled = Some(self.parse_expression()?);
                         }
-                        "action" | "disabled" => {
+                        "track_color" if track_color.is_none() => {
+                            let color = self.take_string("#RRGGBB slider track color")?;
+                            if parse_theme_color(&color).is_none() {
+                                return Err(self.error_here("Slider track_color must be #RRGGBB"));
+                            }
+                            track_color = Some(color);
+                        }
+                        "active_color" if active_color.is_none() => {
+                            let color = self.take_string("#RRGGBB slider filled track color")?;
+                            if parse_theme_color(&color).is_none() {
+                                return Err(self.error_here("Slider active_color must be #RRGGBB"));
+                            }
+                            active_color = Some(color);
+                        }
+                        "thumb_color" if thumb_color.is_none() => {
+                            let color = self.take_string("#RRGGBB slider thumb color")?;
+                            if parse_theme_color(&color).is_none() {
+                                return Err(self.error_here("Slider thumb_color must be #RRGGBB"));
+                            }
+                            thumb_color = Some(color);
+                        }
+                        "track_thickness" if track_thickness.is_none() => {
+                            let thickness = self.take_f64("slider track thickness")?;
+                            if !(2.0..=24.0).contains(&thickness) {
+                                return Err(self.error_here(
+                                    "Slider track_thickness must be between 2 and 24",
+                                ));
+                            }
+                            track_thickness = Some(thickness as f32);
+                        }
+                        "height" if height.is_none() => {
+                            let box_height = self.take_f64("slider height")?;
+                            if !(16.0..=96.0).contains(&box_height) {
+                                return Err(
+                                    self.error_here("Slider height must be between 16 and 96")
+                                );
+                            }
+                            height = Some(box_height as f32);
+                        }
+                        "action" | "disabled" | "track_color" | "active_color" | "thumb_color"
+                        | "track_thickness" | "height" => {
                             return Err(
                                 self.error_here(format!("Slider option `{option}` is repeated"))
                             );
@@ -414,6 +464,11 @@ impl Parser {
                     max,
                     action,
                     disabled,
+                    track_color,
+                    active_color,
+                    thumb_color,
+                    track_thickness,
+                    height,
                 })
             }
             "ValueSlider" => {

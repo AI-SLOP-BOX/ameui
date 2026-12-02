@@ -251,7 +251,7 @@ mod tests {
     #[test]
     fn shared_tree_fixtures_match_host_validation() {
         let fixtures: serde_json::Value =
-            serde_json::from_str(include_str!("../tests/fixtures/view-tree-v79.json")).unwrap();
+            serde_json::from_str(include_str!("../tests/fixtures/view-tree-v80.json")).unwrap();
         for case in fixtures["cases"].as_array().unwrap() {
             let input = case["input"].to_string();
             let result = read_tree(&input);

@@ -4,12 +4,12 @@ use super::*;
 fn current_view_tree_version_matches_latest_schema_filename() {
     let current_version = ViewTree::CURRENT_VERSION;
     assert_eq!(
-        current_version, 79,
+        current_version, 80,
         "ViewTree::CURRENT_VERSION should match the latest schema version"
     );
-    let schema_str = include_str!("../../../schemas/ame-view-tree-v79.schema.json");
+    let schema_str = include_str!("../../../schemas/ame-view-tree-v80.schema.json");
     let schema: serde_json::Value =
-        serde_json::from_str(schema_str).expect("v73 schema JSON is valid");
+        serde_json::from_str(schema_str).expect("v80 schema JSON is valid");
     assert!(schema.is_object());
 }
 

@@ -77,6 +77,7 @@ pub(super) fn validate_pickers(
             max,
             action,
             disabled,
+            ..
         } => {
             validate_control_value_path(binding, AmeType::Float, "Slider", state_types, bindings)?;
             if !min.is_finite()

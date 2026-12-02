@@ -34,9 +34,7 @@ pub fn parse_sdf_expr(source: &str) -> Result<SdfExpr, String> {
         }
         "box" => {
             let n = numbers(args, 4, name)?;
-            Ok(SdfExpr::shape(SdfShape::box2d(
-                n[0], n[1], n[2], n[3],
-            )))
+            Ok(SdfExpr::shape(SdfShape::box2d(n[0], n[1], n[2], n[3])))
         }
         "union" | "subtract" | "intersect" => {
             let parts = top_level(args, ',')?;
@@ -90,9 +88,7 @@ fn split_call(source: &str) -> Result<(&str, &str), String> {
         .chars()
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_');
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     if !valid_name {
         return Err(format!("invalid SDF operator name: {name:?}"));
     }
@@ -108,9 +104,9 @@ fn top_level(args: &str, separator: char) -> Result<Vec<&str>, String> {
         match ch {
             '(' => depth += 1,
             ')' => {
-                depth = depth.checked_sub(1).ok_or_else(|| {
-                    format!("unbalanced parentheses in SDF arguments: {args:?}")
-                })?;
+                depth = depth
+                    .checked_sub(1)
+                    .ok_or_else(|| format!("unbalanced parentheses in SDF arguments: {args:?}"))?;
             }
             c if c == separator && depth == 0 => {
                 parts.push(args[start..offset].trim());
@@ -133,7 +129,10 @@ fn top_level(args: &str, separator: char) -> Result<Vec<&str>, String> {
 fn numbers(source: &str, count: usize, context: &str) -> Result<Vec<f32>, String> {
     let parts = top_level(source, ',')?;
     if parts.len() != count {
-        return Err(format!("{context} expects {count} numbers, got {}", parts.len()));
+        return Err(format!(
+            "{context} expects {count} numbers, got {}",
+            parts.len()
+        ));
     }
     parts
         .into_iter()
@@ -203,10 +202,8 @@ mod tests {
         assert!(sdf_expr_at(&merged, -0.4, 0.0) < 0.0);
         assert!(sdf_expr_at(&merged, 0.4, 0.0) < 0.0);
 
-        let smooth = parse_sdf_expr(
-            "smooth_union(circle(-0.4, 0, 0.5), circle(0.4, 0, 0.5), 0.4)",
-        )
-        .expect("smooth union parses");
+        let smooth = parse_sdf_expr("smooth_union(circle(-0.4, 0, 0.5), circle(0.4, 0, 0.5), 0.4)")
+            .expect("smooth union parses");
         assert!(matches!(smooth, SdfExpr::SmoothUnion { .. }));
     }
 

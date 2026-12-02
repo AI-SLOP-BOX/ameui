@@ -543,6 +543,13 @@ pub enum ViewKind {
         active_color: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         track_color: Option<String>,
+        /// Track bar thickness in logical pixels (REQ-714). `None` keeps the
+        /// shipped 6px bar so existing frames are unchanged.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        track_thickness: Option<f32>,
+        /// Control box height in logical pixels (REQ-714). `None` keeps 32px.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        height: Option<f32>,
     },
     /// REQ-578: rotary knob. `value` is absolute; `step` drives keyboard
     /// fine-tuning; `name` is the stable accessibility/focus identity.
@@ -805,6 +812,12 @@ pub enum ViewKind {
     },
 }
 
-#[path = "paint_effect.rs"] mod paint_effect; pub use paint_effect::*;
-#[path = "lottie_view.rs"] mod lottie_view; pub use lottie_view::*;
-#[path = "level_meter_view.rs"] mod level_meter_view; pub use level_meter_view::*;
+#[path = "paint_effect.rs"]
+mod paint_effect;
+pub use paint_effect::*;
+#[path = "lottie_view.rs"]
+mod lottie_view;
+pub use lottie_view::*;
+#[path = "level_meter_view.rs"]
+mod level_meter_view;
+pub use level_meter_view::*;
