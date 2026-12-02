@@ -106,6 +106,14 @@ pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
             true
         }
         WindowCommand::SetProgress { .. } => true,
+        WindowCommand::SetAlwaysOnTop { always_on_top, .. } => {
+            window.set_window_level(if *always_on_top {
+                winit::window::WindowLevel::AlwaysOnTop
+            } else {
+                winit::window::WindowLevel::Normal
+            });
+            true
+        }
         _ => false,
     }
 }
@@ -136,6 +144,10 @@ pub fn apply_registered_command(command: WindowCommand) -> bool {
         } => (
             key.clone(),
             format!("SetProgress {key} -> {fraction:?} ({state:?})"),
+        ),
+        WindowCommand::SetAlwaysOnTop { key, always_on_top } => (
+            key.clone(),
+            format!("SetAlwaysOnTop {key} -> {always_on_top}"),
         ),
         _ => return false,
     };
@@ -204,6 +216,8 @@ pub enum WindowCommand {
         fraction: Option<f64>,
         state: TaskbarProgressState,
     },
+    /// Toggle runtime always-on-top window level (`REQ-665`).
+    SetAlwaysOnTop { key: String, always_on_top: bool },
     Close(String),
     SendMessage { key: String, message: String },
 }
@@ -370,6 +384,24 @@ impl WindowManager {
             fraction: clamped,
             state,
         })
+    }
+
+    /// Toggle always-on-top window level for the primary window (`REQ-665`).
+    pub fn set_always_on_top(&self, always_on_top: bool) -> bool {
+        self.set_window_always_on_top(PRIMARY_WINDOW_KEY, always_on_top)
+    }
+
+    /// Toggle always-on-top window level for a named window (`REQ-665`).
+    pub fn set_window_always_on_top(
+        &self,
+        key: impl Into<String>,
+        always_on_top: bool,
+    ) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        (self.send)(WindowCommand::SetAlwaysOnTop { key, always_on_top })
     }
 
     /// Request a window close. The target app's `on_close_requested` policy is
@@ -648,6 +680,27 @@ mod window_manager_tests {
             &commands[2],
             WindowCommand::SetProgress { key, fraction: None, state: super::TaskbarProgressState::None }
                 if key == PRIMARY_WINDOW_KEY
+        ));
+    }
+
+    #[test]
+    fn set_always_on_top_emits_window_command() {
+        let commands = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = std::sync::Arc::clone(&commands);
+        let manager = WindowManager::new(move |cmd| {
+            sink.lock().unwrap().push(cmd);
+            true
+        });
+        assert!(manager.set_always_on_top(true));
+        assert!(manager.set_window_always_on_top("pip", false));
+        let recorded = commands.lock().unwrap();
+        assert!(matches!(
+            &recorded[0],
+            WindowCommand::SetAlwaysOnTop { key, always_on_top: true } if key == PRIMARY_WINDOW_KEY
+        ));
+        assert!(matches!(
+            &recorded[1],
+            WindowCommand::SetAlwaysOnTop { key, always_on_top: false } if key == "pip"
         ));
     }
 }

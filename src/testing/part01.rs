@@ -152,16 +152,35 @@ impl<A: App> UiTestHarness<A> {
         self.shared_tree.clone()
     }
 
-    /// Find the first built-in button with this visible label.
-    pub fn find_button(&self, label: &str) -> Option<ViewId> {
-        fn find(node: &crate::view::ViewNode, label: &str) -> Option<ViewId> {
+    /// Find the first built-in button with this visible label, falling back
+    /// to an exact `action_id` match (`REQ-676`).
+    pub fn find_button(&self, label_or_action: &str) -> Option<ViewId> {
+        fn find_by_label(node: &crate::view::ViewNode, label: &str) -> Option<ViewId> {
             if matches!(&node.kind, crate::view::ViewKind::Button { label: value, .. } if value == label)
             {
                 return Some(node.id);
             }
-            node.children.iter().find_map(|child| find(child, label))
+            node.children.iter().find_map(|child| find_by_label(child, label))
         }
-        find(&self.tree.root, label)
+        find_by_label(&self.tree.root, label_or_action)
+            .or_else(|| self.find_button_by_action(label_or_action))
+    }
+
+    /// Find the first built-in button with this exact `action_id` (`REQ-676`).
+    pub fn find_button_by_action(&self, action_id: &str) -> Option<ViewId> {
+        fn find(node: &crate::view::ViewNode, action_id: &str) -> Option<ViewId> {
+            if matches!(
+                &node.kind,
+                crate::view::ViewKind::Button {
+                    action_id: Some(value),
+                    ..
+                } if value == action_id
+            ) {
+                return Some(node.id);
+            }
+            node.children.iter().find_map(|child| find(child, action_id))
+        }
+        find(&self.tree.root, action_id)
     }
 
     /// Read the application state after an interaction.

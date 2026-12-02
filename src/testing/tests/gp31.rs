@@ -244,3 +244,29 @@ fn full_bleed_and_content_max_width_match_native_window_in_harness() {
         "harness.tree() must also reflect the rebuilt tree"
     );
 }
+
+#[test]
+fn find_button_falls_back_to_action_id_when_label_is_empty() {
+    struct IconButtonApp;
+    impl App for IconButtonApp {
+        fn view(&mut self) -> View {
+            View::Button(
+                crate::view::ButtonView::new("")
+                    .icon("clock")
+                    .action_id("transport.time_mode"),
+            )
+        }
+    }
+    let harness = UiTestHarness::new(
+        IconButtonApp,
+        crate::app::Viewport {
+            width: 320,
+            height: 120,
+        },
+    )
+    .expect("icon button harness builds");
+    let by_action = harness
+        .find_button_by_action("transport.time_mode")
+        .expect("find_button_by_action finds icon-only button");
+    assert_eq!(harness.find_button("transport.time_mode"), Some(by_action));
+}
