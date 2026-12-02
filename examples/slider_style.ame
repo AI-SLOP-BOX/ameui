@@ -1,0 +1,32 @@
+// REQ-714: slider styling from `.ame`. Track / active / thumb colours, bar
+// thickness and control height are opt-in per slider; the last row keeps every
+// default so the shipped 6px bar, 8px thumb and 32px box stay visible next to
+// the styled ones. The theme block also pins the accent ramp, because the
+// derived hover step saturates on a bright accent like this orange.
+app SliderStyle {
+  window { title: "Slider style" size: 560, 320 min_size: 420, 260 }
+  theme {
+    mode: dark;
+    accent: "#E98245";
+    accent_hover: "#F2A46F";
+    accent_pressed: "#C96A31";
+    accent_text: "#14181C";
+  }
+  bind gain: Float = -6.0;
+  bind mix: Float = 0.35;
+  bind tone: Float = 0.5;
+  action changed;
+  view {
+    Padding(20) {
+      VStack(spacing: 14) {
+        Title("Slider style")
+        Text("Thick bar, compact box")
+        Slider(gain, min: -60.0, max: 6.0, action: changed, height: 20, track_thickness: 10, track_color: "#202225", active_color: "#E98245", thumb_color: "#F4F5F6")
+        Text("Mid box, default bar")
+        Slider(mix, min: 0.0, max: 1.0, action: changed, height: 28, track_color: "#25272B", active_color: "#3888E8")
+        Text("Everything default")
+        Slider(tone, min: 0.0, max: 1.0, action: changed)
+      }
+    }
+  }
+}
