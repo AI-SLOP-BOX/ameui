@@ -24,6 +24,9 @@ pub struct LayoutQualityReport {
     /// Sliders / lone child groups whose centre is off by >15% of the parent
     /// extent on either axis.
     pub off_center_controls: Vec<String>,
+    /// Horizontal stack rows whose implicit ~10px child gaps pack children up
+    /// against or past the container's right edge (REQ-663).
+    pub default_gap_overconstrained: Vec<String>,
 }
 
 fn is_visual_leaf(kind: &str) -> bool {
@@ -103,7 +106,8 @@ pub fn analyze(nodes: &[HeadlessNodeMeasurement]) -> LayoutQualityReport {
         let Some(parent_geometry) = &parent.geometry else {
             continue;
         };
-        if !is_container(&parent.kind) || parent_geometry.parent_bounds.is_none() {
+        let is_stack = parent.kind.contains("stack") || parent.kind.contains("Stack");
+        if !is_container(&parent.kind) && !is_stack {
             continue;
         }
         let parent_bounds = parent_geometry.bounds;
@@ -112,7 +116,25 @@ pub fn analyze(nodes: &[HeadlessNodeMeasurement]) -> LayoutQualityReport {
             .filter(|child| direct_child(child, parent))
             .filter_map(|child| child.geometry.as_ref())
             .collect();
-        if children.len() != 1 {
+        if children.len() >= 2 && is_stack {
+            let mut row_boxes: Vec<[f32; 4]> = children.iter().map(|c| c.bounds).collect();
+            row_boxes.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            let horizontal_with_default_gap = row_boxes.windows(2).all(|pair| {
+                let gap = pair[1][0] - (pair[0][0] + pair[0][2]);
+                (9.0..=11.0).contains(&gap)
+            });
+            if horizontal_with_default_gap {
+                let last = row_boxes[row_boxes.len() - 1];
+                let parent_right = parent_bounds[0] + parent_bounds[2];
+                if last[0] + last[2] >= parent_right - 1.0 {
+                    report.default_gap_overconstrained.push(label(parent));
+                }
+            }
+        }
+        if !is_container(&parent.kind)
+            || parent_geometry.parent_bounds.is_none()
+            || children.len() != 1
+        {
             continue;
         }
         let child = children[0].bounds;
@@ -264,5 +286,18 @@ mod tests {
             balanced_child,
         ]);
         assert!(report.unbalanced_empty_space.is_empty());
+    }
+
+    #[test]
+    fn req663_detects_default_gap_overconstrained_hstack() {
+        let parent = [0.0, 0.0, 220.0, 40.0];
+        let nodes = vec![
+            node(1, &[0], "stack", parent, Some([0.0, 0.0, 400.0, 200.0]), None),
+            node(2, &[0, 0], "button", [0.0, 4.0, 66.0, 32.0], Some(parent), None),
+            node(3, &[0, 1], "button", [76.0, 4.0, 66.0, 32.0], Some(parent), None),
+            node(4, &[0, 2], "button", [152.0, 4.0, 68.0, 32.0], Some(parent), None),
+        ];
+        let report = analyze(&nodes);
+        assert_eq!(report.default_gap_overconstrained, vec!["n1"]);
     }
 }
