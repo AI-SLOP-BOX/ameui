@@ -16,7 +16,7 @@
 | REQ-685 | `.ame` の Timeline 操作 | `req685_timeline` と `measure_click_dispatches_timeline_scrub_and_marker_delete` | 7 種類の操作が指定したアクションに届き、CLI からのスクラブとマーカー削除でも状態が変わる |
 | REQ-686 | プレビューの状態保持 | `preview_reload_keeps_text_edits_and_resets_changed_binding_types` | 入力とトグルは保存後も残り、型が変わったバインディングには新しい初期値が入る |
 | REQ-695 | ロケール別の数値・日時 | `locale_negotiation::formatting` のテスト | 同じ値を日本語・ドイツ語・英語の各書式で表示できる |
-| REQ-709 | GPU テキストの安全な高速路 | `widgets::render::gpu_glyph::tests::*` 4 本 | アウトライン書体だけが `draw_glyphs` に載り、色/ビットマップ絵文字は CPU ラスタへ落ちる（REQ-653 が緑のまま） |
+| REQ-709 | GPU テキストの安全な高速路 | `gpu_glyph::tests::*` 4 本 + `gpu_glyph_text_is_opt_in` | アウトライン書体だけが `draw_glyphs` に載り、色/ビットマップ絵文字は CPU ラスタへ落ちる。既定は CPU で、ネイティブホストだけが opt-in する（REQ-653 と既存の画素ピンが緑のまま） |
 | REQ-710 | アイコンの解像度 | `leading_icon_rasters_at_device_scale` | 16 論理 px の leading icon が 1x/1.5x/2x で 16/24/32 px のラスタになる |
 | REQ-711 | テーマ色トークン | `theme_block_overrides_selection_and_focus_ring` 他 2 本 | `selection` / `focus_ring` が `.ame` から上書きでき、未指定なら既存パレットが変わらない |
 
@@ -27,6 +27,11 @@
   atlas に対する zero-copy 要求は `CanvasTexturePlan::Unsupported` として理由付きで拒否する。
 - **ランチャー** は利用者から明示的に削除を指示されたため存在しない。Raycast 風パレットを
   復活させて「Spotlight より良い」と主張することはしない。
+- **C6（800 行制約）は現状「目標」であって事実ではない**（2026-12-02 時点で 11 ファイルが超過:
+  `lang/aot.rs` 902 / `widgets.rs` 851 / `core/window.rs` 845 / `bin/amec.rs` 827 / `view/controls.rs` 822 /
+  `core/window/event_dispatch.rs` 815 / `event.rs` 814 / `view/kind.rs` 810 /
+  `core/window/event_handler.rs` 807 / `bin/amec/measure_args_parse.rs` 804 / `bin/amec/measure_helpers.rs` 801）。
+  新規コードは 800 行以下を守るが、既存分の分割は別作業として残る。
 
 新しい要望が `リクエスト.md` に追記されたら、この表に受け入れ基準を追加し、
 `リクエスト履歴.md` に完了記録を残してから C1〜C7 を再実行する。
