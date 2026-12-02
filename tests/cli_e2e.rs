@@ -463,3 +463,28 @@ fn amec_semantic_tree_outputs_measured_bounds_and_labels() {
         "all button nodes must have non-empty labels: {nodes}"
     );
 }
+
+#[test]
+fn amec_measure_detects_small_touch_targets() {
+    let dir = TempDir::new("touch_targets");
+    let source = dir.join("mobile.ame");
+    std::fs::write(
+        &source,
+        "app TouchProbe {\n  window { title: \"Touch\" size: 390, 844 min_size: 320, 480 }\n  action noop;\n  view { Button(\"Ok\", action: noop, size: small) }\n}\n",
+    )
+    .expect("mobile ame written");
+    let output = amec(&[
+        "measure",
+        path_str(&source),
+        "--width",
+        "390",
+        "--height",
+        "844",
+        "--assert-touch-targets",
+        "--output",
+        "summary",
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    let report = json_stdout(&output, "touch_targets summary");
+    assert_eq!(report["passed"], false);
+}

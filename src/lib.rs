@@ -499,6 +499,7 @@ pub mod window_lifecycle;
 pub mod native_embed;
 pub mod styled_text;
 pub mod virtual_grid;
+pub mod mobile_ui;
 
 pub use app::{
     AppEventSender, CacheMetrics, CanvasAccessibilityAction, CanvasAccessibilityItem, CanvasBounds,

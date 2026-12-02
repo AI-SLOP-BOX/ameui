@@ -12,6 +12,7 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) sweep_scroll: bool,
     pub(crate) assert_no_jitter: bool,
     pub(crate) gpu_probe: bool,
+    pub(crate) assert_touch_targets: bool,
 }
 
 impl Default for QualityAuditOptions {
@@ -25,6 +26,7 @@ impl Default for QualityAuditOptions {
             sweep_scroll: false,
             assert_no_jitter: false,
             gpu_probe: false,
+            assert_touch_targets: false,
         }
     }
 }
@@ -38,6 +40,7 @@ pub(crate) fn is_boolean_flag(flag: &str) -> bool {
             | "--sweep-scroll"
             | "--assert-no-jitter"
             | "--gpu"
+            | "--assert-touch-targets"
     )
 }
 
@@ -91,6 +94,10 @@ pub(crate) fn parse_flag(
         }
         "--assert-no-jitter" => {
             opts.assert_no_jitter = true;
+            Ok(true)
+        }
+        "--assert-touch-targets" => {
+            opts.assert_touch_targets = true;
             Ok(true)
         }
         "--gpu" => {
@@ -244,6 +251,42 @@ pub(crate) fn evaluate_frame(
             "backend": probe.backend,
             "device_type": probe.device_type,
             "error": probe.error,
+            "passed": passed,
+        }));
+    }
+
+    if opts.assert_touch_targets {
+        let small = report
+            .nodes
+            .iter()
+            .filter(|n| {
+                matches!(
+                    n.kind.as_str(),
+                    "button" | "checkbox" | "switch" | "slider" | "text_field" | "select"
+                )
+            })
+            .filter_map(|n| {
+                let b = n.geometry?.bounds;
+                if b[2] > 0.0 && b[3] > 0.0 && (b[2] < 44.0 || b[3] < 44.0) {
+                    Some(serde_json::json!({
+                        "id": n.id.0,
+                        "kind": n.kind,
+                        "label": n.label,
+                        "width": b[2],
+                        "height": b[3],
+                    }))
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        let passed = small.is_empty();
+        all_passed &= passed;
+        assertions.push(serde_json::json!({
+            "kind": "touch_targets",
+            "min_dp": 44.0,
+            "small_touch_targets": small.len(),
+            "details": small,
             "passed": passed,
         }));
     }
