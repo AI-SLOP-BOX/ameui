@@ -233,7 +233,7 @@ impl<A: App> AmeApplication<A> {
         let area: Option<(f64, f64, f64, f64)> = if text_focused {
             self.widgets
                 .ime_cursor_location()
-                .map(|(x, y)| (x * scale, y * scale, scale.max(1.0), 24.0 * scale))
+                .map(|(x, y)| (x * scale, y * scale, scale.max(1.0), 20.0 * scale))
         } else if canvas_focused {
             self.canvas_pointer_focus.as_ref().and_then(|canvas_id| {
                 self.widgets.canvas_bounds(canvas_id).and_then(|bounds| {

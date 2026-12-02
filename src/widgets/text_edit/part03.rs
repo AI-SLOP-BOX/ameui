@@ -589,14 +589,14 @@ impl WidgetRenderer {
             } else {
                 field.editor.get().horizontal_scroll
             };
+        let line_height = field.font_size * 1.35;
         let y = field.y
-            + 12.0
             + if field.multiline {
-                multiline_position
-                    .map_or(line as f32 * field.font_size * 1.35, |position| position.1)
+                12.0 + multiline_position
+                    .map_or(line as f32 * line_height, |position| position.1)
                     - field.editor.get().vertical_scroll
             } else {
-                0.0
+                ((field.height - line_height) * 0.5).max(4.0)
             };
         Some((f64::from(x), f64::from(y)))
     }

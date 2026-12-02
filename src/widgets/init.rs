@@ -15,7 +15,8 @@ impl Default for WidgetRenderer {
             fonts
         };
         #[cfg(not(target_arch = "wasm32"))]
-        let font_system = FontSystem::new();
+        let mut font_system = FontSystem::new();
+        prune_unrenderable_colrv1_emoji_faces(&mut font_system);
         Self {
             theme: Theme::default(),
             font_family: None,
@@ -629,5 +630,33 @@ impl WidgetRenderer {
     pub fn invalidate_paint_cache(&mut self) {
         self.scene_cache_valid = false;
         self.asset_only_invalidation = false;
+    }
+}
+
+fn prune_unrenderable_colrv1_emoji_faces(font_system: &mut FontSystem) {
+    let mut colrv1_ids = Vec::new();
+    let mut has_other_emoji = false;
+    for face in font_system.db().faces() {
+        let is_colrv1 = match &face.source {
+            cosmic_text::fontdb::Source::File(path) => path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| name.contains("COLRv1")),
+            _ => false,
+        };
+        if is_colrv1 {
+            colrv1_ids.push(face.id);
+        } else if face
+            .families
+            .iter()
+            .any(|(name, _)| name.contains("Emoji") || name.contains("emoji"))
+        {
+            has_other_emoji = true;
+        }
+    }
+    if has_other_emoji {
+        for id in colrv1_ids {
+            font_system.db_mut().remove_face(id);
+        }
     }
 }

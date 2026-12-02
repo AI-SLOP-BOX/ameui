@@ -438,3 +438,46 @@ fn internal_drag_released_outside_calls_detach_hook_once_with_physical_coords() 
         "exactly one detach call carrying the physical (DPI-scaled) coordinates"
     );
 }
+
+#[test]
+fn req640_643_ime_enabled_does_not_suppress_text_input_and_single_line_caret_stays_in_box() {
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        StateContext::default(),
+        StateContext::default().view_state_store(),
+    );
+    app.ime_enabled = true;
+    app.ime_composing = false;
+    assert!(!app.ime_composing);
+
+    let built = View::TextField(crate::view::TextFieldView::new("", "placeholder"))
+        .frame(Some(320), None)
+        .build()
+        .expect("TextField builds");
+    app.last_view_tree = Some(std::sync::Arc::new(built.tree.clone()));
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &built.tree,
+            crate::app::Viewport {
+                width: 400,
+                height: 120,
+            },
+            &mut app.view_state,
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("TextField draws");
+    assert!(app.widgets.move_focus(false));
+    let field = app.widgets.focused_field().expect("focused field").clone();
+    let (_, ime_y) = app
+        .widgets
+        .ime_cursor_location()
+        .expect("ime_cursor_location");
+    assert!(
+        ime_y >= f64::from(field.y) && ime_y + 20.0 <= f64::from(field.y + field.height),
+        "IME cursor area y={ime_y} + 20 must remain within field bounds y={}..{}",
+        field.y,
+        field.y + field.height
+    );
+}

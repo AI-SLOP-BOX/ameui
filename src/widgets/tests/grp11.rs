@@ -524,3 +524,36 @@ app TitleWidthProbe {
     .expect("title harness");
     assert!(title_h.layout_overflows().is_empty());
 }
+
+#[test]
+fn req653_emoji_text_renders_nonzero_ink_pixels() {
+    let source = r#"
+app EmojiOnly {
+  theme light;
+  window { title: "Emoji" size: 240, 120 min_size: 160, 80 }
+  view {
+    Padding(20) {
+      Text("👍")
+    }
+  }
+}
+"#;
+    let rt = crate::lang::compile("emoji_only.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        rt,
+        crate::app::Viewport {
+            width: 240,
+            height: 120,
+        },
+    )
+    .expect("harness builds");
+    let image = harness.capture_snapshot().expect("snapshot captures");
+    let non_white = image
+        .pixels()
+        .filter(|px| px.0[0] < 240 || px.0[1] < 240 || px.0[2] < 240)
+        .count();
+    assert!(
+        non_white > 0,
+        "emoji glyph must render nonzero non-white pixels, got {non_white}"
+    );
+}

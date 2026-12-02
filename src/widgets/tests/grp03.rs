@@ -200,9 +200,10 @@ fn long_text_field_scrolls_to_caret_and_maps_clicks_through_offset() {
     // inside the first line box instead of moving down through wrapped rows.
     let line_height = field.font_size * 1.35;
     let ime_y = renderer.ime_cursor_location().unwrap().1;
+    let expected_single_line_y = f64::from(field.y + ((field.height - line_height) * 0.5).max(4.0));
     assert!(
-        ime_y < f64::from(field.y + 12.0 + line_height),
-        "single-line input must not wrap (ime_y={ime_y})"
+        (ime_y - expected_single_line_y).abs() < 1.0,
+        "single-line input must not wrap (ime_y={ime_y}, expected={expected_single_line_y})"
     );
 }
 
