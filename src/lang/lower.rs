@@ -90,6 +90,7 @@ fn push_markdown_span(
         font_family: None,
         font_scale_per_mille: None,
         font_feature: None,
+        color: None,
     });
     Ok(())
 }

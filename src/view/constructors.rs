@@ -173,6 +173,12 @@ pub fn Caption(text: impl ToString) -> View {
     View::Caption(text.to_string())
 }
 
+/// Inline multi-color / styled text runs laid out on one flowing paragraph (`REQ-667`).
+#[allow(non_snake_case)]
+pub fn RichText(spans: impl IntoIterator<Item = TextSpan>) -> View {
+    View::Markdown(spans.into_iter().collect())
+}
+
 /// Displays a non-interactive progress indicator. Values are clamped to 0–100.
 #[allow(non_snake_case)]
 pub fn ProgressBar(percent: u8) -> View {

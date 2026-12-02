@@ -144,6 +144,7 @@ mod tests {
             font_family: None,
             font_scale_per_mille: None,
             font_feature: None,
+            color: None,
         }
     }
 

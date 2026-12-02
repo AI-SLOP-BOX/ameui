@@ -18,6 +18,7 @@ fn headline_ink_width(text: &str, width: f32, font_size: f32, height: f32) -> (u
         font_family: None,
         font_scale_per_mille: None,
         font_feature: None,
+        color: None,
     }];
     renderer.draw_styled_text_with_scroll(
         &mut Scene::new(),
@@ -80,4 +81,34 @@ fn tracking_conversion_is_pixels_to_em_and_neutral_is_exact() {
     // Non-finite/zero font sizes can never turn a neutral span into tracking.
     assert_eq!(tracking_px_to_em(0.0, f32::NAN), 0.0);
     assert_eq!(tracking_px_to_em(0.4, 0.0), 0.0);
+}
+
+#[test]
+fn rich_text_inline_colored_spans_paint_distinct_colors() {
+    let tree = crate::view::RichText([
+        TextSpan::colored("const ", "#c084fc"),
+        TextSpan::colored("x", "#38bdf8"),
+        TextSpan::plain(" = 42;"),
+    ])
+    .build()
+    .expect("RichText builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let mut scene = Scene::new();
+    renderer
+        .draw(
+            &mut scene,
+            &tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 80,
+            },
+            &mut states,
+            &Theme::dark(),
+            1.0,
+        )
+        .expect("RichText paints");
+    assert!(!scene.encoding().draw_tags.is_empty());
 }

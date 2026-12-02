@@ -150,6 +150,7 @@ impl WidgetRenderer {
             font_family: None,
             font_scale_per_mille: None,
             font_feature: None,
+            color: None,
         }];
         // Ordinary labels should signal hidden overflow instead of silently
         // ending mid-word; scrollable editors use the separate non-ellipsized path.
@@ -197,6 +198,7 @@ impl WidgetRenderer {
             font_family: None,
             font_scale_per_mille: None,
             font_feature: None,
+            color: None,
         }];
         self.draw_styled_text_with_scroll(
             scene,
@@ -241,6 +243,7 @@ impl WidgetRenderer {
             font_family: None,
             font_scale_per_mille: None,
             font_feature: None,
+            color: None,
         }];
         self.draw_styled_text_with_scroll(
             scene, &spans, x, y, width, height, font_size, color, wrap, scroll, None, None, None,
@@ -342,6 +345,7 @@ impl WidgetRenderer {
             font_family: None,
             font_scale_per_mille: None,
             font_feature: None,
+            color: None,
         }];
         self.draw_styled_text_with_scroll_and_paint(
             scene,
@@ -403,6 +407,13 @@ impl WidgetRenderer {
                     "{},",
                     span.letter_spacing_milli.unwrap_or(0)
                 ));
+            }
+        }
+        if spans.iter().any(|span| span.color.is_some()) {
+            signature.push_str("|color:");
+            for span in spans {
+                signature.push_str(span.color.as_deref().unwrap_or(""));
+                signature.push(',');
             }
         }
         if let Some(font) = self.font_family.as_deref() {
@@ -542,6 +553,9 @@ impl WidgetRenderer {
                 }
                 .to_rgba8();
                 attrs = attrs.color(TextColor::rgba(color.r, color.g, color.b, color.a));
+            }
+            if let Some([r, g, b, a]) = span.color.as_deref().and_then(parse_span_hex_color) {
+                attrs = attrs.color(TextColor::rgba(r, g, b, a));
             }
             match span.style {
                 TextSpanStyle::Plain => {}
@@ -767,6 +781,25 @@ pub(crate) fn snap_to_physical_pixel(logical: f32, scale_factor: f32) -> f32 {
         (logical * scale_factor).round() / scale_factor
     } else {
         logical
+    }
+}
+
+fn parse_span_hex_color(value: &str) -> Option<[u8; 4]> {
+    let hex = value.strip_prefix('#')?;
+    match hex.len() {
+        6 => Some([
+            u8::from_str_radix(&hex[0..2], 16).ok()?,
+            u8::from_str_radix(&hex[2..4], 16).ok()?,
+            u8::from_str_radix(&hex[4..6], 16).ok()?,
+            255,
+        ]),
+        8 => Some([
+            u8::from_str_radix(&hex[0..2], 16).ok()?,
+            u8::from_str_radix(&hex[2..4], 16).ok()?,
+            u8::from_str_radix(&hex[4..6], 16).ok()?,
+            u8::from_str_radix(&hex[6..8], 16).ok()?,
+        ]),
+        _ => None,
     }
 }
 

@@ -488,6 +488,7 @@ impl WidgetRenderer {
                         font_family: Some(family.clone()),
                         font_scale_per_mille: None,
                         font_feature: None,
+                        color: None,
                     }];
                     let preview_x = x + (width * 0.5).floor();
                     let preview_width = (x + width - preview_x - 12.0).max(1.0);

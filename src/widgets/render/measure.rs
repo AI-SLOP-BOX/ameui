@@ -183,6 +183,7 @@ impl WidgetRenderer {
                 font_family: None,
                 font_scale_per_mille: None,
                 font_feature: None,
+                color: None,
             }];
             let spans = font_profile_spans(&source, profile);
             let font_family = self.font_family.clone();

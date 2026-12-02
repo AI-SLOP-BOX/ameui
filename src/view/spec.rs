@@ -205,7 +205,7 @@ pub enum TextOverflow {
 }
 
 /// A text range and its inline presentation metadata.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextSpan {
     pub text: String,
@@ -235,6 +235,34 @@ pub struct TextSpan {
     /// numerals. Only `tnum` is interpreted today; other tags are inert.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_feature: Option<String>,
+    /// Optional inline `#RRGGBB` / `#RRGGBBAA` color override (`REQ-667`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+impl TextSpan {
+    /// Create a plain inline span.
+    pub fn plain(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            ..Self::default()
+        }
+    }
+
+    /// Create an inline span with an explicit `#RRGGBB` / `#RRGGBBAA` color (`REQ-667`).
+    pub fn colored(text: impl Into<String>, color: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            color: Some(color.into()),
+            ..Self::default()
+        }
+    }
+
+    /// Override the inline `#RRGGBB` / `#RRGGBBAA` color on this span (`REQ-667`).
+    pub fn with_color(mut self, color: impl Into<String>) -> Self {
+        self.color = Some(color.into());
+        self
+    }
 }
 
 /// A font picker: the host's available family names with previews rendered
