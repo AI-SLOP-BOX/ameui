@@ -27,6 +27,7 @@ impl Default for WidgetRenderer {
             font_system,
             swash_cache: SwashCache::new(),
             gpu_glyph_cache: render::gpu_glyph::GpuGlyphCache::default(),
+            gpu_glyph_text: false,
             parley_font_cx: parley::FontContext::default(),
             parley_layout_cx: parley::LayoutContext::new(),
             button_bounds: Vec::new(),
@@ -535,6 +536,18 @@ impl WidgetRenderer {
         Self::default()
     }
 
+    /// REQ-709: opt into vector-outline text. Native hosts enable this for
+    /// crisp HiDPI glyphs; headless harnesses keep the CPU raster so
+    /// `text_raster_rgba()` and the offscreen pixel pins stay meaningful.
+    pub fn set_gpu_glyph_text(&mut self, enabled: bool) {
+        self.gpu_glyph_text = enabled;
+    }
+
+    /// Whether plain text currently paints through `draw_glyphs`.
+    pub fn gpu_glyph_text_enabled(&self) -> bool {
+        self.gpu_glyph_text
+    }
+
     /// REQ-462: coalesced undo session backing one slider/DragValue control.
     /// Hosts can read `undo_len()` / `undo()` from the returned session's
     /// history to treat a whole drag as one undo step.
@@ -664,5 +677,20 @@ fn prune_unrenderable_colrv1_emoji_faces(font_system: &mut FontSystem) {
         for id in colrv1_ids {
             font_system.db_mut().remove_face(id);
         }
+    }
+}
+
+#[cfg(test)]
+mod gpu_text_toggle_tests {
+    use super::*;
+
+    /// REQ-709: vector-outline text is opt-in, so a headless renderer keeps the
+    /// CPU raster that `text_raster_rgba()` and the offscreen pins read back.
+    #[test]
+    fn gpu_glyph_text_is_opt_in() {
+        let mut renderer = WidgetRenderer::new();
+        assert!(!renderer.gpu_glyph_text_enabled());
+        renderer.set_gpu_glyph_text(true);
+        assert!(renderer.gpu_glyph_text_enabled());
     }
 }

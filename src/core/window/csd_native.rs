@@ -208,7 +208,16 @@ mod tests {
         assert!(config.csd_shadow);
         // The pure predicate is false for an app that never opted in, even on
         // an otherwise perfect drag point.
-        assert!(!should_start_drag(false, active_spec(), 100.0, 100.0, 50.0, 8.0, false, true));
+        assert!(!should_start_drag(
+            false,
+            active_spec(),
+            100.0,
+            100.0,
+            50.0,
+            8.0,
+            false,
+            true
+        ));
     }
 
     #[test]
@@ -233,25 +242,41 @@ mod tests {
     #[test]
     fn drag_requires_csd_enabled() {
         let spec = active_spec();
-        assert!(!should_start_drag(false, spec, 300.0, 200.0, 120.0, 12.0, false, true));
-        assert!(should_start_drag(true, spec, 300.0, 200.0, 120.0, 12.0, false, true));
+        assert!(!should_start_drag(
+            false, spec, 300.0, 200.0, 120.0, 12.0, false, true
+        ));
+        assert!(should_start_drag(
+            true, spec, 300.0, 200.0, 120.0, 12.0, false, true
+        ));
     }
 
     #[test]
     fn drag_requires_left_button_and_no_widget_hit() {
         let spec = active_spec();
-        assert!(!should_start_drag(true, spec, 300.0, 200.0, 120.0, 12.0, false, false));
-        assert!(!should_start_drag(true, spec, 300.0, 200.0, 120.0, 12.0, true, true));
-        assert!(should_start_drag(true, spec, 300.0, 200.0, 120.0, 12.0, false, true));
+        assert!(!should_start_drag(
+            true, spec, 300.0, 200.0, 120.0, 12.0, false, false
+        ));
+        assert!(!should_start_drag(
+            true, spec, 300.0, 200.0, 120.0, 12.0, true, true
+        ));
+        assert!(should_start_drag(
+            true, spec, 300.0, 200.0, 120.0, 12.0, false, true
+        ));
     }
 
     #[test]
     fn drag_never_starts_in_a_rounded_corner_cutout() {
         let spec = CsdSpec::new(20.0, true).expect("valid spec");
         let (width, height) = (100.0, 100.0);
-        assert!(!should_start_drag(true, spec, width, height, 1.0, 1.0, false, true));
-        assert!(!should_start_drag(true, spec, width, height, -1.0, 50.0, false, true));
-        assert!(should_start_drag(true, spec, width, height, 50.0, 5.0, false, true));
+        assert!(!should_start_drag(
+            true, spec, width, height, 1.0, 1.0, false, true
+        ));
+        assert!(!should_start_drag(
+            true, spec, width, height, -1.0, 50.0, false, true
+        ));
+        assert!(should_start_drag(
+            true, spec, width, height, 50.0, 5.0, false, true
+        ));
         assert_eq!(spec.effective_corner_radius(width, height), 20.0);
     }
 

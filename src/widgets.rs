@@ -411,6 +411,10 @@ pub struct WidgetRenderer {
     /// Without this the GPU glyph path copied the whole font file for every
     /// text node on every frame.
     gpu_glyph_cache: render::gpu_glyph::GpuGlyphCache,
+    /// REQ-709: paint plain text as vector outlines instead of a CPU coverage
+    /// raster. Off by default so headless pins keep their byte-for-byte raster
+    /// and `text_raster_rgba()` stays populated; native hosts opt in.
+    gpu_glyph_text: bool,
     parley_font_cx: parley::FontContext,
     parley_layout_cx: parley::LayoutContext<[u8; 4]>,
     button_bounds: Vec<ButtonBounds>,

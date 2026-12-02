@@ -15,7 +15,7 @@ app ThemeTokens {
     selection: "#00FF00";
     focus_ring: "#FF0000";
   }
-  window { title: "Theme tokens" size: 320, 200 }
+  window { title: "Theme tokens" size: 320, 200 min_size: 160, 100 }
   view { Text("Hello") }
 }
 "##;
@@ -46,7 +46,7 @@ fn theme_block_without_selection_tokens_keeps_the_shipped_palette() {
     let source = r##"
 app ThemeDefaults {
   theme { mode: light; focus_ring: "#111318"; }
-  window { title: "Theme defaults" size: 320, 200 }
+  window { title: "Theme defaults" size: 320, 200 min_size: 160, 100 }
   view { Text("Hello") }
 }
 "##;
@@ -66,7 +66,7 @@ fn unknown_theme_token_is_rejected() {
     let source = r##"
 app BadTheme {
   theme { mode: dark; selection_tint: "#00FF00"; }
-  window { title: "Bad" size: 320, 200 }
+  window { title: "Bad" size: 320, 200 min_size: 160, 100 }
   view { Text("Hello") }
 }
 "##;

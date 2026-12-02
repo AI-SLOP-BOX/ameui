@@ -355,10 +355,7 @@ impl WidgetRenderer {
         if spans.iter().any(|span| span.letter_spacing_milli.is_some()) {
             signature.push_str("|milli:");
             for span in spans {
-                signature.push_str(&format!(
-                    "{},",
-                    span.letter_spacing_milli.unwrap_or(0)
-                ));
+                signature.push_str(&format!("{},", span.letter_spacing_milli.unwrap_or(0)));
             }
         }
         if spans.iter().any(|span| span.color.is_some()) {
@@ -447,6 +444,7 @@ impl WidgetRenderer {
             swash_cache,
             text_buffers,
             gpu_glyph_cache,
+            gpu_glyph_text,
             ..
         } = self;
         fn attrs_for_span<'a>(
@@ -603,7 +601,8 @@ impl WidgetRenderer {
                 TextSpanStyle::Underline | TextSpanStyle::EmphasisUnderline | TextSpanStyle::Link
             )
         });
-        if !decoration_active
+        if *gpu_glyph_text
+            && !decoration_active
             && !has_line_style
             && gpu_glyph::paint(
                 scene,

@@ -50,7 +50,10 @@ mod centered_outer_position_tests {
 
     #[test]
     fn centers_exactly_when_window_fits() {
-        assert_eq!(centered_outer_position(0, 0, 1000, 800, 400, 300), (300, 250));
+        assert_eq!(
+            centered_outer_position(0, 0, 1000, 800, 400, 300),
+            (300, 250)
+        );
     }
 
     #[test]
@@ -130,6 +133,9 @@ impl<A: App> AmeApplication<A> {
 
     pub(crate) fn new(app: A, state_context: StateContext, view_state: ViewStateStore) -> Self {
         let mut widgets = WidgetRenderer::new();
+        // REQ-709: the native window paints plain text as vector outlines; the
+        // headless harness keeps the CPU raster its pixel pins read back.
+        widgets.set_gpu_glyph_text(true);
         widgets.set_scroll_physics(app.scroll_physics());
         widgets.set_max_content_width(app.content_max_width());
         for font in app.font_data() {
@@ -255,8 +261,7 @@ impl<A: App> AmeApplication<A> {
                 eprintln!("Ame UI ignored an invalid deep link: {error}");
             }
         } else {
-            self.app
-                .on_event(&AmeEvent::AppMessage(message.to_owned()));
+            self.app.on_event(&AmeEvent::AppMessage(message.to_owned()));
         }
     }
 
@@ -557,12 +562,13 @@ impl<A: App> AmeApplication<A> {
         );
         // Real frames decorate glyph masks on the GPU instead of running the
         // CPU per-ink-pixel gradient/stroke/shadow loop.
-        self.widgets.set_gpu_text_decoration(Some(std::sync::Arc::new(
-            crate::core::text_decoration_gpu::GpuDecorationHook::new(
-                device,
-                &self.context.devices[surface.dev_id].queue,
-            ),
-        )));
+        self.widgets
+            .set_gpu_text_decoration(Some(std::sync::Arc::new(
+                crate::core::text_decoration_gpu::GpuDecorationHook::new(
+                    device,
+                    &self.context.devices[surface.dev_id].queue,
+                ),
+            )));
         let engine =
             Engine::new(device).map_err(|error| format!("failed to initialize Vello: {error}"))?;
 
