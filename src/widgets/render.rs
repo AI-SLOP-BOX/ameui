@@ -203,6 +203,11 @@ pub(crate) mod gpu_glyph;
 #[path = "render/kinsoku.rs"]
 pub(crate) mod kinsoku;
 
+// REQ-540 / REQ-414 pure text metrics, split out of `render/text.rs` for the
+// same 800-line budget.
+#[path = "render/text_metrics.rs"]
+pub(crate) mod text_metrics;
+
 // Pure style-computation helpers for REQ-457 (gradient text fill / text
 // stroke). The Vello text-paint wiring is pending, so only tests consume these
 // today.

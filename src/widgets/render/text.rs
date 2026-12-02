@@ -20,24 +20,15 @@ use vello::kurbo::Affine;
 use vello::peniko::{Blob, Color, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 
 // REQ-416 kinsoku binding lives in its own module to keep this file
-// inside the 800-line budget; re-exported for existing callers.
-pub(crate) use super::kinsoku::{KINSOKU_NO_LINE_START, kinsoku_bind};
+// inside the 800-line budget; re-exported for the paint path below.
+pub(crate) use super::kinsoku::kinsoku_bind;
+// REQ-540 / REQ-414 pure text metrics live beside the renderer, re-exported so
+// `render::text::tracking_px_to_em` keeps its callers in `measure.rs`.
+pub(crate) use super::text_metrics::{snap_text_viewport_to_lines, tracking_px_to_em};
 
-/// Snaps a multiline text viewport height down to a whole number of line
-/// heights so the editor never paints a partial last line cut mid-glyph at
-/// its bottom border (REQ-414). When less than one line fits, one full line
-/// is kept.
-pub(crate) fn snap_text_viewport_to_lines(height: f32, line_height: f32) -> f32 {
-    if !line_height.is_finite() || line_height <= 0.0 || !height.is_finite() {
-        return height;
-    }
-    let lines = (height / line_height).floor();
-    if lines < 1.0 {
-        line_height
-    } else {
-        lines * line_height
-    }
-}
+#[cfg(test)]
+#[path = "req540_tests.rs"]
+mod req540_tests;
 
 impl WidgetRenderer {
     /// Test accessor: raster width of the cached text image whose text
@@ -787,5 +778,3 @@ fn parse_span_hex_color(value: &str) -> Option<[u8; 4]> {
         _ => None,
     }
 }
-
-

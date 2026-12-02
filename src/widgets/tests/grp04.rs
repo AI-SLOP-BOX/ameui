@@ -734,7 +734,7 @@ fn text_area_viewport_snaps_to_whole_lines() {
 
 #[test]
 fn japanese_kinsoku_glues_prohibited_line_starts() {
-    use crate::widgets::render::text::{KINSOKU_NO_LINE_START, kinsoku_bind};
+    use crate::widgets::render::kinsoku::{KINSOKU_NO_LINE_START, kinsoku_bind};
     use std::borrow::Cow;
 
     // The exact characters from REQ-416 are prohibited line starts.
