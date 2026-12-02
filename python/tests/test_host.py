@@ -5,8 +5,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ame_ui import (
-    HostProtocolError, JsonHost, asset_error_response, asset_response, text,
-    validate_asset_response,
+    HOST_PROTOCOL_VERSION, TREE_VERSION, HostProtocolError, JsonHost,
+    asset_error_response, asset_response, text, validate_asset_response,
 )
 
 
@@ -35,9 +35,11 @@ class JsonHostTests(unittest.TestCase):
         )
 
     def test_sends_validated_tree_and_theme_and_reads_protocol_events(self):
-        host_program = r'''
+        # The handshake numbers come from the shipped constants, so a version
+        # bump cannot leave this fake runtime announcing a stale tree.
+        host_program = '''
 import json, sys
-print(json.dumps({"type":"ready", "protocol_version":9, "tree_version":79}), flush=True)
+print(json.dumps({"type":"ready", "protocol_version":%d, "tree_version":%d}), flush=True)
 for _ in range(4):
     line = sys.stdin.readline()
     if not line:
@@ -49,7 +51,7 @@ for _ in range(4):
         print(json.dumps({"type":"binding_seen", "name":record["name"], "value":record["value"]}), flush=True)
     else:
         print(json.dumps({"type":"tree_seen", "version":record["version"]}), flush=True)
-'''
+''' % (HOST_PROTOCOL_VERSION, TREE_VERSION)
         with JsonHost([sys.executable, "-u", "-c", host_program]) as host:
             host.send_tree(text("hello"))
             host.send_theme("dark")
@@ -60,8 +62,8 @@ for _ in range(4):
         self.assertEqual(
             events,
             [
-                {"type": "ready", "protocol_version": 9, "tree_version": 79},
-                {"type": "tree_seen", "version": 79},
+                {"type": "ready", "protocol_version": HOST_PROTOCOL_VERSION, "tree_version": TREE_VERSION},
+                {"type": "tree_seen", "version": TREE_VERSION},
                 {"type": "theme_seen", "theme": "dark"},
                 {"type": "binding_seen", "name": "query", "value": "東京"},
                 {"type": "binding_seen", "name": "subtitle", "value": None},

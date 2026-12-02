@@ -13,7 +13,7 @@ private func helperPath() -> String {
 
 final class AmeHostTests: XCTestCase {
     private func makeTree() -> Data {
-        Data(#"{"version":77,"root":{"id":0,"identity":{"segments":[]},"kind":{"type":"text","value":"Swift host"},"children":[]}}"#.utf8)
+        Data(#"{"version":\#(AmeHost.treeVersion),"root":{"id":0,"identity":{"segments":[]},"kind":{"type":"text","value":"Swift host"},"children":[]}}"#.utf8)
     }
 
     func testClientRoundTrip() throws {

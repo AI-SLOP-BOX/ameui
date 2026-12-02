@@ -1,4 +1,5 @@
 import Foundation
+import AmeHost
 
 let out = FileHandle.standardOutput
 func send(_ line: String) {
@@ -9,7 +10,7 @@ let programMode = CommandLine.arguments.contains("--program")
 if !programMode {
     guard readLine(strippingNewline: true) != nil else { exit(3) }
 }
-send("{\"type\":\"ready\",\"protocol_version\":9,\"tree_version\":77}")
+send("{\"type\":\"ready\",\"protocol_version\":\(AmeHost.protocolVersion),\"tree_version\":\(AmeHost.treeVersion)}")
 send("{\"type\":\"headless_frame\",\"theme\":\"light\"}")
 while let line = readLine(strippingNewline: true) {
     if line.contains("\"set_binding\"") {

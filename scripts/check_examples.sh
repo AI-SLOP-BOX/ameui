@@ -122,6 +122,16 @@ if [ "$doc_bad" -ne 0 ]; then
     exit 1
 fi
 
+# The six shipped host adapters (JS, Go, Java, Kotlin, Swift, Python) each keep
+# their own copy of `ViewTree::CURRENT_VERSION` and `HOST_PROTOCOL_VERSION`.
+# They live outside the cargo workspace, so no Rust test can see them drift; a
+# stale copy makes the adapter reject every real runtime handshake. Every one of
+# them was stuck on tree v77 when the engine moved to v80, so this gate is not
+# theoretical.
+echo "Checking host adapter wire versions"
+python3 scripts/check_adapter_versions.py --self-test >/dev/null
+python3 scripts/check_adapter_versions.py
+
 # Rust examples are not referenced by lib tests, so they can silently break
 # unless this script builds them too.
 cargo check --locked --examples >/dev/null 2>&1 || { echo "cargo check --examples failed"; exit 1; }

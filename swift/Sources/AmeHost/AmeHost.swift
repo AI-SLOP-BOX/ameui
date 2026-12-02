@@ -5,7 +5,7 @@ import Foundation
 /// Layout, input dispatch, and rendering live in the Ame runtime; this library
 /// only owns the process and the line-based protocol. The handshake, asset
 /// policy, and binding validation mirror the Go, Java, JavaScript, and Python
-/// host bindings (host protocol v9, shared ViewTree v77).
+/// host bindings (same host protocol and shared ViewTree version).
 public enum AmeHostError: Error, CustomStringConvertible {
     case hostMustNotBeEmpty
     case incompatibleHandshake(String)
@@ -38,7 +38,7 @@ public enum AmeHostError: Error, CustomStringConvertible {
 
 public final class AmeHost {
     public static let protocolVersion = 9
-    public static let treeVersion = 77
+    public static let treeVersion = 80
 
     private let process: Process
     private let stdinHandle: FileHandle

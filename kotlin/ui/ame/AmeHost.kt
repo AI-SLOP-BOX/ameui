@@ -1,6 +1,6 @@
 /*
  * Ame host SDK for Kotlin. Mirrors java/ui/ame/AmeHost.java exactly:
- * same JSON Lines protocol (v9), same shared ViewTree version (77), the same
+ * same JSON Lines protocol and shared ViewTree version, the same
  * handshake, the same binding/asset validation contract. No dependencies.
  */
 package ui.ame
@@ -24,7 +24,7 @@ import java.util.regex.Pattern
 class AmeHost private constructor(private val process: Process) : AutoCloseable {
     public companion object {
         const val PROTOCOL_VERSION = 9
-        const val TREE_VERSION = 77
+        const val TREE_VERSION = 80
 
         private val VERSION = Pattern.compile("\\\"version\\\"\\s*:\\s*(\\d+)")
         private val TYPE = Pattern.compile("\\\"type\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")

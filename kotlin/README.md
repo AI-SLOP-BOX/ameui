@@ -2,7 +2,7 @@
 
 A single-file, dependency-free JSON Lines client for the native Ame runtime.
 Mirror the Java adapter (`java/ui/ame/AmeHost.java`) when reading at a
-glance: the same host protocol (v9), the same shared ViewTree version (77),
+glance: the same host protocol, the same shared ViewTree version,
 the same handshake, the same binding/asset validation policy.
 
 ```kotlin
@@ -27,7 +27,7 @@ kotlinc kotlin/ui/ame/AmeHost.kt -include-runtime -d ame-host.jar
 ## Contract
 
 - `start(command, initialTree)` / `startProgram(command)`: launch the host,
-  validate the ready handshake (protocol v9, tree v77), and hand back a
+  validate the ready handshake (protocol and tree versions), and hand back a
   ready-to-use client. stdout remains protocol-only; diagnostics inherit
   stderr on purpose.
 - `sendTree(json)`: sends one complete tree replacement; version must be 74.
