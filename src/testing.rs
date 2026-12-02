@@ -177,7 +177,7 @@ impl std::fmt::Display for UiTestError {
 impl std::error::Error for UiTestError {}
 
 /// A direct child whose computed box exceeds its parent's box.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LayoutOverflow {
     pub parent: ViewId,
     pub node: ViewId,
@@ -188,7 +188,7 @@ pub struct LayoutOverflow {
 }
 
 /// Absolute layout measurements for a node and its direct parent.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LayoutMetrics {
     /// Node rectangle in logical coordinates: `[x, y, width, height]`.
     pub bounds: [f32; 4],
@@ -242,7 +242,7 @@ impl LayoutMetrics {
 }
 
 /// Physical-pixel glyph diagnostics for one plain text node.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TextRasterMeasurement {
     pub node: ViewId,
     pub raster_size: [u32; 2],
@@ -273,7 +273,7 @@ impl TextRasterMeasurement {
 }
 
 /// A node whose painted rectangle is cut by an active clip layer.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PaintClip {
     pub node: ViewId,
     /// Node rectangle in logical coordinates: `[x, y, width, height]`.
@@ -341,7 +341,7 @@ fn is_alignment_container(kind: &crate::view::ViewKind) -> bool {
 mod pc01;
 
 /// Runtime sizing decisions made by a parent-width adaptive grid.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AdaptiveGridMeasurement {
     pub available_width: f32,
     pub columns: usize,
@@ -352,7 +352,7 @@ pub struct AdaptiveGridMeasurement {
 }
 
 /// Deterministic progress for an active retained-widget animation.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AnimationProgress {
     /// Animated property, such as `opacity` or `scale`.
     pub property: &'static str,

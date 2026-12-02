@@ -11,6 +11,8 @@ mod agent_cli;
 mod build_profile;
 #[path = "amec/bundle.rs"]
 mod bundle;
+#[path = "amec/verify_dump.rs"]
+mod verify_dump;
 #[path = "amec/measure.rs"]
 mod measure;
 #[path = "amec/record.rs"]
@@ -361,6 +363,9 @@ fn run() -> Result<(), String> {
         let runtime = compile_headless(&path)?;
         let compile_ms = compile_started.elapsed().as_secs_f64() * 1000.0;
         return measure::run(path, source, runtime, compile_ms, arguments);
+    }
+    if command == "verify-dump" {
+        return verify_dump::run(&path);
     }
     if command == "export-assets" {
         let mut output_dir = PathBuf::from("assets");

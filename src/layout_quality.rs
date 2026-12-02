@@ -14,7 +14,7 @@ const EMPTY_SPACE_RATIO: f32 = 0.35;
 const OFF_CENTER_RATIO: f32 = 0.15;
 
 /// Warning lists produced from one measured frame.
-#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LayoutQualityReport {
     /// Visual leaves whose ink box touches a parent edge within 3 logical px.
     pub edge_hugging_nodes: Vec<String>,

@@ -557,3 +557,28 @@ app EmojiOnly {
         "emoji glyph must render nonzero non-white pixels, got {non_white}"
     );
 }
+
+#[test]
+fn req670_dump_layout_json_round_trips_measurement_report() {
+    let mut harness = crate::testing::UiTestHarness::from_view_factory(
+        || {
+            View::VStack(vec![
+                View::Title("Rust Host".to_owned()),
+                View::Text("Save".to_owned()),
+            ])
+            .padding(16)
+        },
+        crate::app::Viewport {
+            width: 480,
+            height: 240,
+        },
+        1.0,
+    )
+    .expect("harness builds");
+    let json = harness.dump_layout_json().expect("dump_layout_json");
+    let parsed: serde_json::Value =
+        serde_json::from_str(&json).expect("deserializes as JSON");
+    assert_eq!(parsed["viewport"], serde_json::json!([480, 240]));
+    assert_eq!(parsed["overflows"], serde_json::json!([]));
+    assert!(!parsed["nodes"].as_array().unwrap().is_empty());
+}

@@ -488,3 +488,57 @@ fn amec_measure_detects_small_touch_targets() {
     let report = json_stdout(&output, "touch_targets summary");
     assert_eq!(report["passed"], false);
 }
+
+#[test]
+fn amec_verify_dump_checks_rust_host_layout_json() {
+    let dir = TempDir::new("verify_dump");
+    let dump_ok = dir.join("ok.json");
+    let ok_json = serde_json::json!({
+        "viewport": [800, 600],
+        "scale_factor": 1.0,
+        "nodes": [],
+        "overflows": [],
+        "paint_clips": [],
+        "text_rasters": [],
+        "layout_quality": {
+            "edge_hugging_nodes": [],
+            "unbalanced_empty_space": [],
+            "off_center_controls": [],
+            "default_gap_overconstrained": []
+        }
+    });
+    std::fs::write(&dump_ok, serde_json::to_string_pretty(&ok_json).unwrap()).unwrap();
+    let out_ok = amec(&["verify-dump", path_str(&dump_ok)]);
+    assert_eq!(out_ok.status.code(), Some(0));
+    let summary_ok = json_stdout(&out_ok, "verify-dump ok");
+    assert_eq!(summary_ok["passed"], true);
+
+    let dump_bad = dir.join("bad.json");
+    let bad_json = serde_json::json!({
+        "viewport": [800, 600],
+        "scale_factor": 1.0,
+        "nodes": [],
+        "overflows": [{
+            "parent": 1,
+            "node": 2,
+            "horizontal": true,
+            "vertical": false,
+            "overflow_x": 24.0,
+            "overflow_y": 0.0
+        }],
+        "paint_clips": [],
+        "text_rasters": [],
+        "layout_quality": {
+            "edge_hugging_nodes": [],
+            "unbalanced_empty_space": [],
+            "off_center_controls": [],
+            "default_gap_overconstrained": []
+        }
+    });
+    std::fs::write(&dump_bad, serde_json::to_string_pretty(&bad_json).unwrap()).unwrap();
+    let out_bad = amec(&["verify-dump", path_str(&dump_bad)]);
+    assert_eq!(out_bad.status.code(), Some(1));
+    let summary_bad = json_stdout(&out_bad, "verify-dump bad");
+    assert_eq!(summary_bad["passed"], false);
+    assert_eq!(summary_bad["overflow_count"], 1);
+}

@@ -238,4 +238,12 @@ impl<A: App> UiTestHarness<A> {
             layout_quality,
         })
     }
+
+    /// Serialize the current headless layout and paint diagnostics as JSON
+    /// suitable for `amec verify-dump` (REQ-670).
+    pub fn dump_layout_json(&mut self) -> Result<String, UiTestError> {
+        let report = self.measurement_report()?;
+        serde_json::to_string_pretty(&report)
+            .map_err(|error| UiTestError::Layout(format!("failed to serialize layout dump: {error}")))
+    }
 }
