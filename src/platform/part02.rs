@@ -149,18 +149,109 @@ impl NativeMessageDialog {
     }
 }
 
+static SAFE_AREA_OVERRIDE: std::sync::RwLock<Option<crate::view::EdgeInsets>> =
+    std::sync::RwLock::new(None);
+
+/// Overrides OS-reported safe area insets in logical pixels (for example from
+/// an Android Kotlin/JNI `WindowInsets` listener).
+pub fn set_safe_area_insets(insets: crate::view::EdgeInsets) {
+    if let Ok(mut guard) = SAFE_AREA_OVERRIDE.write() {
+        *guard = Some(insets);
+    }
+}
+
+/// Clears any explicit safe area inset override so OS-native detection applies.
+pub fn clear_safe_area_insets_override() {
+    if let Ok(mut guard) = SAFE_AREA_OVERRIDE.write() {
+        *guard = None;
+    }
+}
+
+/// Combines host-supplied viewport insets with OS safe area insets.
+pub fn combine_viewport_insets(
+    host: crate::view::EdgeInsets,
+    safe: crate::view::EdgeInsets,
+) -> crate::view::EdgeInsets {
+    crate::view::EdgeInsets {
+        top: host.top.saturating_add(safe.top),
+        right: host.right.saturating_add(safe.right),
+        bottom: host.bottom.saturating_add(safe.bottom),
+        left: host.left.saturating_add(safe.left),
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod safe_area_test_hooks {
+    pub(crate) fn set_safe_area_insets(insets: Option<crate::view::EdgeInsets>) {
+        match insets {
+            Some(v) => super::set_safe_area_insets(v),
+            None => super::clear_safe_area_insets_override(),
+        }
+    }
+}
+
 /// OS-level safe area insets in logical pixels: the notch/Dynamic Island and
-/// home indicator bands on iOS, zero on every other platform. Ame adds these
-/// to the host's [`crate::app::App::viewport_insets`] automatically, so hosts
-/// must not include the safe area in their own insets.
+/// home indicator bands on iOS, system bars / content rect insets on Android,
+/// or zero when unavailable. Ame adds these to [`crate::app::App::viewport_insets`]
+/// automatically, so hosts must not include the safe area in their own insets.
 pub fn safe_area_insets() -> crate::view::EdgeInsets {
+    if let Ok(guard) = SAFE_AREA_OVERRIDE.read()
+        && let Some(override_insets) = *guard
+    {
+        return override_insets;
+    }
     #[cfg(target_os = "ios")]
     {
         crate::platform::ios::key_window_safe_area_insets().unwrap_or_default()
     }
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(target_os = "android")]
+    {
+        crate::platform::android::content_rect_safe_area_insets().unwrap_or_default()
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     {
         crate::view::EdgeInsets::default()
+    }
+}
+
+#[cfg(target_os = "android")]
+pub(crate) mod android {
+    use crate::view::EdgeInsets;
+    use std::sync::OnceLock;
+
+    static ANDROID_APP: OnceLock<crate::app::AndroidApp> = OnceLock::new();
+
+    pub(crate) fn register_android_app(app: crate::app::AndroidApp) {
+        let _ = ANDROID_APP.set(app);
+    }
+
+    pub(crate) fn content_rect_safe_area_insets() -> Option<EdgeInsets> {
+        let app = ANDROID_APP.get()?;
+        let window = app.native_window()?;
+        let rect = app.content_rect();
+        let win_w = window.width();
+        let win_h = window.height();
+        if win_w <= 0 || win_h <= 0 {
+            return None;
+        }
+        let density = app
+            .config()
+            .density()
+            .map(|dpi| (dpi as f32 / 160.0).max(1.0))
+            .unwrap_or(1.0);
+        let to_logical = |px: i32| -> u32 {
+            if px <= 0 {
+                0
+            } else {
+                (px as f32 / density).ceil() as u32
+            }
+        };
+        Some(EdgeInsets {
+            top: to_logical(rect.top),
+            right: to_logical(win_w - rect.right),
+            bottom: to_logical(win_h - rect.bottom),
+            left: to_logical(rect.left),
+        })
     }
 }
 
@@ -463,4 +554,41 @@ pub fn parse_gtk_settings_bool(contents: &str, key: &str) -> Option<bool> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod safe_area_tests {
+    use super::*;
+
+    #[test]
+    fn req681_safe_area_insets_override_and_host_combination() {
+        safe_area_test_hooks::set_safe_area_insets(Some(crate::view::EdgeInsets {
+            top: 44,
+            right: 0,
+            bottom: 34,
+            left: 0,
+        }));
+        let safe = safe_area_insets();
+        assert_eq!(safe.top, 44);
+        assert_eq!(safe.bottom, 34);
+        let combined = combine_viewport_insets(
+            crate::view::EdgeInsets {
+                top: 8,
+                right: 12,
+                bottom: 8,
+                left: 12,
+            },
+            safe,
+        );
+        assert_eq!(
+            combined,
+            crate::view::EdgeInsets {
+                top: 52,
+                right: 12,
+                bottom: 42,
+                left: 12,
+            }
+        );
+        safe_area_test_hooks::set_safe_area_insets(None);
+    }
 }

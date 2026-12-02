@@ -438,3 +438,89 @@ app ConcentricRadiusProbe {
         center
     );
 }
+
+#[test]
+fn req644_645_646_cjk_badge_tabs_and_title_width_probes() {
+    let badge_src = r#"
+app BadgeCjkClipProbe {
+  theme light;
+  window { title: "Badge CJK Probe" size: 480, 200 min_size: 320, 160 }
+  view {
+    Padding(24) {
+      HStack(spacing: 12, align_items: center) {
+        Badge("Beta 日本語", tone: primary)
+        Badge("ステータス: 正常稼働中", tone: neutral)
+      }
+    }
+  }
+}
+"#;
+    let badge_rt = crate::lang::compile("badge_cjk.ame", badge_src).expect("compiles");
+    let badge_h = crate::testing::UiTestHarness::new(
+        badge_rt,
+        crate::app::Viewport {
+            width: 480,
+            height: 200,
+        },
+    )
+    .expect("badge harness");
+    assert!(badge_h.layout_overflows().is_empty());
+
+    let tabs_src = r#"
+app TabsCjkPaddingProbe {
+  theme light;
+  window { title: "Tabs CJK Probe" size: 600, 240 min_size: 400, 180 }
+  bind tab: String = "general";
+  action tab_changed;
+  view {
+    Padding(24) {
+      Tabs(tab, action: tab_changed) {
+        Tab("general", "一般設定") { Text("一般") }
+        Tab("jp", "日本語タブ確認") { Text("日本語") }
+        Tab("adv", "詳細オプション") { Text("詳細") }
+      }
+    }
+  }
+}
+"#;
+    let tabs_rt = crate::lang::compile("tabs_cjk.ame", tabs_src).expect("compiles");
+    let tabs_h = crate::testing::UiTestHarness::new(
+        tabs_rt,
+        crate::app::Viewport {
+            width: 600,
+            height: 240,
+        },
+    )
+    .expect("tabs harness");
+    assert!(tabs_h.layout_overflows().is_empty());
+    for label in ["一般設定", "日本語タブ確認", "詳細オプション"] {
+        let btn = tabs_h.find_button(label).expect("tab button exists");
+        let [_, _, bw, _] = tabs_h.layout_bounds(btn).expect("tab bounds");
+        assert!(bw >= 60.0, "tab `{label}` width too small: {bw}");
+    }
+
+    let title_src = r#"
+app TitleWidthProbe {
+  theme light;
+  window { title: "Title Width Probe" size: 800, 300 min_size: 480, 200 }
+  view {
+    Padding(24) {
+      VStack(spacing: 16) {
+        Title("IME Test (White Background)")
+        Title("Select (searchable) & Tabs & Progress Probe")
+      }
+    }
+  }
+}
+"#;
+    let title_rt = crate::lang::compile("title_w.ame", title_src).expect("compiles");
+    let title_h = crate::testing::UiTestHarness::new(
+        title_rt,
+        crate::app::Viewport {
+            width: 800,
+            height: 300,
+        },
+    )
+    .expect("title harness");
+    assert!(title_h.layout_overflows().is_empty());
+}

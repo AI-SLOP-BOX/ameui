@@ -725,6 +725,7 @@ pub fn run_with_android<A: App + 'static>(
 ) -> Result<(), winit::error::EventLoopError> {
     use winit::platform::android::EventLoopBuilderExtAndroid;
 
+    crate::platform::android::register_android_app(android_app.clone());
     let event_loop = EventLoop::<RuntimeEvent>::with_user_event()
         .with_android_app(android_app)
         .build()?;

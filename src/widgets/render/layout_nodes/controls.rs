@@ -235,7 +235,10 @@ impl WidgetRenderer {
                     node,
                     FlexStyle {
                         size: LayoutSize {
-                            width: length(text_width + 16.0),
+                            // Ceil text_width so taffy layout rounding never
+                            // shrinks bounds below measured text width and
+                            // triggers spurious ellipsis (REQ-644).
+                            width: length(text_width.ceil() + 16.0),
                             height: length(height),
                         },
                         flex_shrink: 0.0,
