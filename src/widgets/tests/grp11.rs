@@ -582,3 +582,32 @@ fn req670_dump_layout_json_round_trips_measurement_report() {
     assert_eq!(parsed["overflows"], serde_json::json!([]));
     assert!(!parsed["nodes"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn req650_hint_and_help_modifiers_compile_with_shortcut_and_delay() {
+    let source = r#"
+app HoverHintProbe {
+  theme dark;
+  window { title: "Hover Hint Probe" size: 520, 240 min_size: 360, 180 }
+  action do_split;
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Button("分割", action: do_split, tone: secondary).hint("クリップを分割", shortcut: "Ctrl+Shift+D", delay: 300)
+        Text("詳細説明").help("ヘルプ表示", shortcut: "F1")
+      }
+    }
+  }
+}
+"#;
+    let rt = crate::lang::compile("hover_hint_probe.ame", source).expect("compiles");
+    let harness = crate::testing::UiTestHarness::new(
+        rt,
+        crate::app::Viewport {
+            width: 520,
+            height: 240,
+        },
+    )
+    .expect("harness builds");
+    assert!(harness.layout_overflows().is_empty());
+}
