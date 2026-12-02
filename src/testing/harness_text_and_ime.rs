@@ -46,12 +46,12 @@ impl<A: App> UiTestHarness<A> {
         let (id, time) = match outcome {
             crate::widgets::TimelinePressOutcome::Drag { id, scrub_time } => (id, scrub_time),
             crate::widgets::TimelinePressOutcome::MarkerAdd { id, time } => {
-                self.actions.invoke_timeline_marker_add(id, time);
+                self.notify_timeline_marker_add(id, time);
                 self.rebuild()?;
                 return Ok(true);
             }
             crate::widgets::TimelinePressOutcome::MarkerDelete { id, index } => {
-                self.actions.invoke_timeline_marker_delete(id, index);
+                self.notify_timeline_marker_delete(id, index);
                 self.rebuild()?;
                 return Ok(true);
             }
@@ -72,22 +72,26 @@ impl<A: App> UiTestHarness<A> {
             if let Some((index, time)) = update.marker_move {
                 self.actions
                     .invoke_timeline_marker_move(update.id, index, time);
-                if let Some(action) = crate::event::action_invoked(
-                    &self.tree,
+                self.dispatch_timeline_action(
                     update.id,
-                    crate::event::ActionKind::TimelineMarkerMove,
-                    Some(crate::event::ActionValue::Number(time)),
-                ) {
-                    self.app.on_event(&action);
-                }
+                    crate::event::TimelineInput::MarkerMove { index, time },
+                );
             }
             if let Some((start, end)) = update.loop_change {
                 self.actions
                     .invoke_timeline_loop_change(update.id, start, end);
+                self.dispatch_timeline_action(
+                    update.id,
+                    crate::event::TimelineInput::LoopChange { start, end },
+                );
             }
             if let Some((start, end)) = update.selection_change {
                 self.actions
                     .invoke_timeline_selection_change(update.id, start, end);
+                self.dispatch_timeline_action(
+                    update.id,
+                    crate::event::TimelineInput::SelectionChange { start, end },
+                );
             }
         }
         if let Some((id, Some(final_time))) = self.renderer.end_timeline_drag(&mut self.state) {
@@ -265,10 +269,10 @@ impl<A: App> UiTestHarness<A> {
                     }
                 }
                 crate::widgets::TimelinePressOutcome::MarkerAdd { id, time } => {
-                    self.actions.invoke_timeline_marker_add(id, time);
+                    self.notify_timeline_marker_add(id, time);
                 }
                 crate::widgets::TimelinePressOutcome::MarkerDelete { id, index } => {
-                    self.actions.invoke_timeline_marker_delete(id, index);
+                    self.notify_timeline_marker_delete(id, index);
                 }
             }
             self.rebuild()?;

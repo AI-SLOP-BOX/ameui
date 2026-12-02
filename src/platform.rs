@@ -97,7 +97,7 @@ mod high_contrast_tests {
     }
 }
 
-mod part01;
-pub use part01::*;
-mod part02;
-pub use part02::*;
+mod scroll_and_dialogs;
+pub use scroll_and_dialogs::*;
+mod native_dialogs_and_safe_area;
+pub use native_dialogs_and_safe_area::*;

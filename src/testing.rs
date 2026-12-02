@@ -83,11 +83,11 @@ struct SnapshotCacheEntry {
     scale_factor: f32,
 }
 
-mod part01;
-mod part02;
-mod part03;
-mod part04;
-mod pf01;
+mod harness_core;
+mod harness_pointer_and_keys;
+mod harness_text_and_ime;
+mod harness_state_and_events;
+mod canvas_and_benchmarks;
 
 /// One synthetic interaction in [`UiTestHarness::run_interaction_benchmark`].
 /// Coordinates and durations are logical, matching the rest of the harness.
@@ -145,7 +145,7 @@ pub enum UiTestError {
     Assertion(String),
 }
 
-mod pb01;
+mod layout_tree_collect;
 
 /// Diagnostic helper used by overlay instrumentation to walk the retained tree.
 #[doc(hidden)]
@@ -338,7 +338,7 @@ fn is_alignment_container(kind: &crate::view::ViewKind) -> bool {
     )
 }
 
-mod pc01;
+mod visual_capture;
 
 /// Runtime sizing decisions made by a parent-width adaptive grid.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -429,7 +429,7 @@ pub struct HeadlessNodeMeasurement {
     pub paint_centered: bool,
 }
 
-mod pd01;
+mod headless_measure_report;
 
 /// Pixel-level comparison result for two same-sized UI snapshots.
 #[derive(Debug, Clone, PartialEq)]
@@ -518,7 +518,7 @@ fn contrast_weighted_centroid(
 mod a11y_audit;
 mod contrast;
 mod gpu_probe;
-mod pe01;
+mod assertion_helpers;
 
 pub use a11y_audit::{A11yAuditReport, A11yNodeSummary};
 pub use contrast::{ContrastAuditReport, TextContrastIssue, audit_text_contrast, contrast_ratio};
