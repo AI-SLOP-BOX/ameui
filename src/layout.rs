@@ -295,6 +295,24 @@ impl LayoutTree {
         self.tree.set_style(node, style).map_err(Into::into)
     }
 
+    /// Positions the content of a box the parent has just absolute-filled.
+    ///
+    /// Deliberately a separate step from building the box: `.align(...)` in
+    /// normal flow must keep the default stretch behaviour so wrapped text
+    /// still fills its card. Only a parent that edge-fills the box (a `ZStack`)
+    /// needs the content moved inside it.
+    pub fn set_content_alignment(
+        &mut self,
+        node: NodeId,
+        justify_content: taffy::JustifyContent,
+        align_items: taffy::AlignItems,
+    ) -> Result<(), LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        style.justify_content = justify_content;
+        style.align_items = align_items;
+        self.tree.set_style(node, style).map_err(Into::into)
+    }
+
     /// Replaces the node's column tracks and marks the grid dirty when they
     /// changed. Each track is `minmax(min_item_width, max)`; without a
     /// maximum the track grows to an equal fraction of the free width, and

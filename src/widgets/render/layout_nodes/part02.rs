@@ -22,6 +22,33 @@ impl WidgetRenderer {
                 {
                     if !matches!(child_view.kind, ViewKind::Positioned { .. }) {
                         layout.set_absolute_fill(*child_node)?;
+                        // REQ-712: the aligned wrapper is now edge-to-edge, so
+                        // `.align(center)` has to move its own content too.
+                        // Doing this here (and only here) keeps ordinary stacks
+                        // on their original stretch behaviour.
+                        if let ViewKind::Aligned { alignment } = child_view.kind {
+                            let (justify_content, align_items) = match alignment {
+                                crate::view::CrossAlignment::Start => (
+                                    taffy::JustifyContent::FLEX_START,
+                                    taffy::AlignItems::FLEX_START,
+                                ),
+                                crate::view::CrossAlignment::Center => {
+                                    (taffy::JustifyContent::CENTER, taffy::AlignItems::CENTER)
+                                }
+                                crate::view::CrossAlignment::End => {
+                                    (taffy::JustifyContent::FLEX_END, taffy::AlignItems::FLEX_END)
+                                }
+                                crate::view::CrossAlignment::Stretch
+                                | crate::view::CrossAlignment::Baseline => {
+                                    (taffy::JustifyContent::FLEX_START, taffy::AlignItems::STRETCH)
+                                }
+                            };
+                            layout.set_content_alignment(
+                                *child_node,
+                                justify_content,
+                                align_items,
+                            )?;
+                        }
                     }
                 }
                 let style = FlexStyle {

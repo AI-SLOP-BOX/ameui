@@ -420,34 +420,13 @@ impl WidgetRenderer {
                     crate::view::CrossAlignment::Stretch => taffy::AlignSelf::STRETCH,
                     crate::view::CrossAlignment::Baseline => taffy::AlignSelf::BASELINE,
                 };
-                // REQ-712: the same alignment also positions the content inside
-                // the aligned box. When the box hugs its content (the common
-                // case in a stack) this changes nothing; when a parent fills
-                // the box — a `ZStack`, whose children are absolute-filled —
-                // this is the only thing that can move the content, so
-                // `ZStack { Text("x").align(center) }` really centres.
-                let (justify_content, align_items) = match alignment {
-                    crate::view::CrossAlignment::Start => (
-                        taffy::JustifyContent::FLEX_START,
-                        taffy::AlignItems::FLEX_START,
-                    ),
-                    crate::view::CrossAlignment::Center => {
-                        (taffy::JustifyContent::CENTER, taffy::AlignItems::CENTER)
-                    }
-                    crate::view::CrossAlignment::End => {
-                        (taffy::JustifyContent::FLEX_END, taffy::AlignItems::FLEX_END)
-                    }
-                    crate::view::CrossAlignment::Stretch
-                    | crate::view::CrossAlignment::Baseline => (
-                        taffy::JustifyContent::FLEX_START,
-                        taffy::AlignItems::STRETCH,
-                    ),
-                };
+                // REQ-712: content alignment is applied by the parent that
+                // edge-fills this box (see `ViewKind::ZStack`). Setting it here
+                // as well would stop wrapped text from stretching to its card
+                // in ordinary flow, so the two cases must stay separate.
                 let style = FlexStyle {
                     flex_direction: taffy::FlexDirection::Column,
                     align_self: Some(align_self),
-                    justify_content,
-                    align_items,
                     min_size: LayoutSize {
                         width: length(0.0),
                         height: taffy::style::LengthPercentageAuto::auto(),
