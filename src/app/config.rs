@@ -47,6 +47,31 @@ mod tests {
         // Locale negotiation is opt-in: the neutral default preserves all
         // existing app behavior byte-for-byte.
         assert_eq!(config.locale, None);
+        assert!(config.restore_geometry.is_none());
+    }
+
+    #[test]
+    fn window_geometry_persists_and_clamps_offscreen_coordinates() {
+        let dir = std::env::temp_dir().join("ame_ui_geometry_test");
+        let path = dir.join("geometry.json");
+        let _ = std::fs::remove_file(&path);
+        assert!(WindowGeometry::load_from_path(&path).is_none());
+
+        let geom = WindowGeometry {
+            width: 1440.0,
+            height: 900.0,
+            x: Some(5000),
+            y: Some(-400),
+            maximized: false,
+        };
+        geom.save_to_path(&path).expect("geometry saves");
+        let loaded = WindowGeometry::load_from_path(&path).expect("geometry loads");
+        assert_eq!(loaded, geom);
+
+        let clamped = loaded.clamp_to_monitor(0, 0, 1920, 1080, 640.0, 480.0);
+        assert_eq!(clamped.x, Some(480));
+        assert_eq!(clamped.y, Some(0));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -229,6 +254,77 @@ pub struct WindowConfig {
     pub icon: Option<WindowIcon>,
     /// Layout / reading direction for this window (`Ltr` or `Rtl`, REQ-687).
     pub text_direction: crate::rtl_layout::TextDirection,
+    /// Optional path to persist and restore native window geometry (`REQ-655`).
+    pub restore_geometry: Option<std::path::PathBuf>,
+}
+
+/// Persisted native window geometry (`REQ-655`).
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct WindowGeometry {
+    pub width: f64,
+    pub height: f64,
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    pub maximized: bool,
+}
+
+impl WindowGeometry {
+    /// Clamp size and position so the restored window fits within a visible monitor.
+    pub fn clamp_to_monitor(
+        mut self,
+        mon_x: i32,
+        mon_y: i32,
+        mon_w: u32,
+        mon_h: u32,
+        min_w: f64,
+        min_h: f64,
+    ) -> Self {
+        let max_w = f64::from(mon_w.max(1));
+        let max_h = f64::from(mon_h.max(1));
+        self.width = if self.width.is_finite() {
+            self.width.clamp(min_w.min(max_w), max_w)
+        } else {
+            min_w.min(max_w)
+        };
+        self.height = if self.height.is_finite() {
+            self.height.clamp(min_h.min(max_h), max_h)
+        } else {
+            min_h.min(max_h)
+        };
+        if let (Some(x), Some(y)) = (self.x, self.y) {
+            let max_x = mon_x + (mon_w as i32 - self.width.round() as i32).max(0);
+            let max_y = mon_y + (mon_h as i32 - self.height.round() as i32).max(0);
+            self.x = Some(x.clamp(mon_x, max_x));
+            self.y = Some(y.clamp(mon_y, max_y));
+        }
+        self
+    }
+
+    /// Load persisted geometry from disk, returning `None` if absent or invalid.
+    pub fn load_from_path(path: &std::path::Path) -> Option<Self> {
+        let raw = std::fs::read_to_string(path).ok()?;
+        let parsed: Self = serde_json::from_str(&raw).ok()?;
+        if !parsed.width.is_finite()
+            || !parsed.height.is_finite()
+            || parsed.width <= 0.0
+            || parsed.height <= 0.0
+        {
+            return None;
+        }
+        Some(parsed)
+    }
+
+    /// Persist geometry to disk, creating parent directories if needed.
+    pub fn save_to_path(&self, path: &std::path::Path) -> std::io::Result<()> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)?;
+        }
+        let json = serde_json::to_string_pretty(self)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        std::fs::write(path, json)
+    }
 }
 
 impl WindowConfig {
@@ -273,6 +369,12 @@ impl WindowConfig {
     /// Control whether redraws and canvas draw callbacks pause while occluded.
     pub fn pause_when_occluded(mut self, pause: bool) -> Self {
         self.pause_when_occluded = pause;
+        self
+    }
+
+    /// Persist and restore native window geometry at `path` (`REQ-655`).
+    pub fn restore_geometry(mut self, path: impl Into<std::path::PathBuf>) -> Self {
+        self.restore_geometry = Some(path.into());
         self
     }
 
@@ -507,6 +609,7 @@ impl Default for WindowConfig {
             pause_when_occluded: true,
             icon: None,
             text_direction: crate::rtl_layout::TextDirection::Ltr,
+            restore_geometry: None,
         }
     }
 }

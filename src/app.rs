@@ -49,7 +49,7 @@ pub use canvas_events::{
 };
 pub use config::{
     NativeMenu, NativeMenuItem, SystemTrayConfig, TrayMenuItem, Viewport, WindowConfig,
-    WindowIcon, WindowPlacement, WindowRuntimeConfig,
+    WindowGeometry, WindowIcon, WindowPlacement, WindowRuntimeConfig,
 };
 pub use window_manager::TaskbarProgressState;
 

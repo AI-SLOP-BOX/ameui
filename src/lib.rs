@@ -508,7 +508,7 @@ pub use app::{
     CanvasPointerSample, CanvasScrollEvent, CanvasTextAlign, CanvasTextStyle, CanvasTextVAlign,
     CanvasTexture, FrameMetrics,
     NativeMenu, NativeMenuItem, SystemTrayConfig, TaskbarProgressState, TextEditUndoAction,
-    TextEditUndoRecord, TrayMenuItem, WindowIcon, WindowPlacement, WindowRuntimeConfig,
+    TextEditUndoRecord, TrayMenuItem, WindowGeometry, WindowIcon, WindowPlacement, WindowRuntimeConfig,
 };
 pub use clipboard::{Clipboard, ClipboardImage};
 pub use event::{KeyModifiers, Shortcut, StylusPointerPhase};

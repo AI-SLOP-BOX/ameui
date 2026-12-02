@@ -222,6 +222,9 @@ impl<A: App> AmeApplication<A> {
                     return;
                 }
                 if self.app.on_close_requested() || self.app.exit_requested() {
+                    if let (Some(window), Some(cfg)) = (&self.window, &self.window_config) {
+                        persist_window_geometry(window, cfg);
+                    }
                     event_loop.exit();
                 } else if let Some(window) = &self.window {
                     window.request_redraw();

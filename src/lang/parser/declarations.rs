@@ -424,6 +424,7 @@ impl Parser {
             pause_when_occluded: true,
             icon: None,
             text_direction: crate::rtl_layout::TextDirection::Ltr,
+            restore_geometry: None,
         })
     }
 

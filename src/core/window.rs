@@ -483,7 +483,20 @@ pub(crate) fn validate_system_tray_config(
 }
 
 pub(crate) fn window_attributes(config: &WindowConfig) -> WindowAttributes {
-    let attrs = Window::default_attributes()
+    let saved = config
+        .restore_geometry
+        .as_deref()
+        .and_then(crate::app::WindowGeometry::load_from_path);
+    let (width, height, maximized, position) = match saved {
+        Some(g) => (
+            g.width.max(config.min_width),
+            g.height.max(config.min_height),
+            g.maximized,
+            g.x.zip(g.y),
+        ),
+        None => (config.width, config.height, false, None),
+    };
+    let mut attrs = Window::default_attributes()
         .with_title(config.title.clone())
         .with_decorations(!config.titlebar_hidden)
         .with_transparent(config.transparent)
@@ -493,14 +506,34 @@ pub(crate) fn window_attributes(config: &WindowConfig) -> WindowAttributes {
             WindowLevel::Normal
         })
         .with_resizable(true)
-        .with_maximized(false)
-        .with_inner_size(LogicalSize::new(config.width, config.height))
+        .with_maximized(maximized)
+        .with_inner_size(LogicalSize::new(width, height))
         .with_min_inner_size(LogicalSize::new(config.min_width, config.min_height));
+    if let Some((x, y)) = position {
+        attrs = attrs.with_position(winit::dpi::PhysicalPosition::new(x, y));
+    }
     if let Some(icon) = config.icon.as_ref().and_then(|i| i.to_winit_icon().ok()) {
         attrs.with_window_icon(Some(icon))
     } else {
         attrs
     }
+}
+
+pub(crate) fn persist_window_geometry(window: &Window, config: &WindowConfig) {
+    let Some(path) = config.restore_geometry.as_deref() else {
+        return;
+    };
+    let scale = valid_scale_factor(window.scale_factor());
+    let inner = window.inner_size().to_logical::<f64>(scale);
+    let pos = window.outer_position().ok();
+    let geom = crate::app::WindowGeometry {
+        width: inner.width,
+        height: inner.height,
+        x: pos.map(|p| p.x),
+        y: pos.map(|p| p.y),
+        maximized: window.is_maximized(),
+    };
+    let _ = geom.save_to_path(path);
 }
 
 pub(crate) fn to_logical_event(
