@@ -135,6 +135,7 @@ impl App for CanvasInputApp {
             value: Some(self.value.borrow().to_string()),
             selected: None,
             tooltip: None,
+            action: None,
         }]
     }
 

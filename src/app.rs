@@ -28,6 +28,7 @@ pub use window_manager::{
 mod canvas;
 mod canvas_cursor;
 mod canvas_events;
+pub(crate) use canvas_events::canvas_button_action_at;
 mod canvas_text;
 mod canvas_vector_text;
 #[cfg(test)]

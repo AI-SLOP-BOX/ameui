@@ -245,6 +245,7 @@ mod tests {
                     value: None,
                     selected: None,
                     tooltip: None,
+                    action: None,
                 },
                 CanvasAccessibilityItem {
                     label: "Gain".into(),
@@ -256,6 +257,7 @@ mod tests {
                     value: Some(format!("{} dB", self.slider_value)),
                     selected: None,
                     tooltip: None,
+                    action: None,
                 },
             ]
         }

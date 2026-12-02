@@ -455,9 +455,25 @@ impl<A: App> UiTestHarness<A> {
             delta_y: 0.0,
             locked: false,
         };
-        let consumed = self
+        let mut consumed = self
             .app
             .on_canvas_pointer_event_with_bounds(canvas_id, event, bounds);
+        if !consumed
+            && phase == crate::app::CanvasPointerPhase::Up
+            && button == Some(crate::event::PointerButton::Primary)
+            && let Some(action_id) = crate::app::canvas_button_action_at(
+                &self.app.canvas_accessibility_items(canvas_id),
+                x,
+                y,
+            )
+        {
+            self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                target: ViewId(0),
+                action_id,
+                value: None,
+            });
+            consumed = true;
+        }
         if consumed {
             self.rebuild()?;
             self.renderer.invalidate_paint_cache();
@@ -608,5 +624,67 @@ mod benchmark_tests {
             .expect("canvas_scroll succeeds");
         assert!(scrolled);
         assert_eq!(harness.app().scroll_sum, -12.0);
+    }
+
+    #[test]
+    fn req673_canvas_a11y_button_dispatches_action_invoked() {
+        struct DeclarativeCanvasApp {
+            invoked: Vec<String>,
+        }
+        impl crate::app::App for DeclarativeCanvasApp {
+            fn view(&mut self) -> View {
+                View::Canvas("mixer".to_owned()).frame(Some(200), Some(100))
+            }
+            fn canvas_accessibility_items(
+                &self,
+                canvas_id: &str,
+            ) -> Vec<crate::app::CanvasAccessibilityItem> {
+                if canvas_id != "mixer" {
+                    return Vec::new();
+                }
+                vec![crate::app::CanvasAccessibilityItem::button(
+                    "Mute",
+                    "mixer.mute.7",
+                    10.0,
+                    12.0,
+                    48.0,
+                    24.0,
+                )]
+            }
+            fn on_event(&mut self, event: &crate::event::AmeEvent) {
+                if let crate::event::AmeEvent::ActionInvoked { action_id, .. } = event {
+                    self.invoked.push(action_id.clone());
+                }
+            }
+        }
+        let mut harness = UiTestHarness::new(
+            DeclarativeCanvasApp {
+                invoked: Vec::new(),
+            },
+            crate::app::Viewport {
+                width: 240,
+                height: 140,
+            },
+        )
+        .expect("harness builds");
+        let mods = crate::event::KeyModifiers::default();
+        // Click outside the declared button: no action dispatched.
+        harness
+            .canvas_pointer("mixer", crate::app::CanvasPointerPhase::Down, 120.0, 20.0, mods)
+            .unwrap();
+        harness
+            .canvas_pointer("mixer", crate::app::CanvasPointerPhase::Up, 120.0, 20.0, mods)
+            .unwrap();
+        assert!(harness.app().invoked.is_empty());
+
+        // Click inside the declared button: ActionInvoked("mixer.mute.7") dispatched.
+        harness
+            .canvas_pointer("mixer", crate::app::CanvasPointerPhase::Down, 25.0, 20.0, mods)
+            .unwrap();
+        let fired = harness
+            .canvas_pointer("mixer", crate::app::CanvasPointerPhase::Up, 25.0, 20.0, mods)
+            .unwrap();
+        assert!(fired);
+        assert_eq!(harness.app().invoked, vec!["mixer.mute.7"]);
     }
 }

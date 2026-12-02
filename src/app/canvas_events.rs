@@ -172,6 +172,56 @@ pub struct CanvasAccessibilityItem {
     pub selected: Option<bool>,
     /// Optional hover tooltip text displayed when the pointer rests over this item.
     pub tooltip: Option<String>,
+    /// Optional declarative action ID dispatched as `AmeEvent::ActionInvoked`
+    /// when a primary click lands inside this `CanvasItemRole::Button` (REQ-673).
+    pub action: Option<String>,
+}
+
+impl CanvasAccessibilityItem {
+    /// Constructs a declarative clickable button region inside a canvas.
+    pub fn button(
+        label: impl Into<String>,
+        action: impl Into<String>,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            role: CanvasItemRole::Button,
+            x,
+            y,
+            width,
+            height,
+            value: None,
+            selected: None,
+            tooltip: None,
+            action: Some(action.into()),
+        }
+    }
+}
+
+pub(crate) fn canvas_button_action_at(
+    items: &[CanvasAccessibilityItem],
+    x: f64,
+    y: f64,
+) -> Option<String> {
+    items.iter().rev().find_map(|item| {
+        if item.role != CanvasItemRole::Button {
+            return None;
+        }
+        let action = item.action.as_ref()?;
+        let ix = f64::from(item.x);
+        let iy = f64::from(item.y);
+        let iw = f64::from(item.width);
+        let ih = f64::from(item.height);
+        if x >= ix && x <= ix + iw && y >= iy && y <= iy + ih {
+            Some(action.clone())
+        } else {
+            None
+        }
+    })
 }
 
 /// Accessibility or keyboard-focus action dispatched to a canvas item.

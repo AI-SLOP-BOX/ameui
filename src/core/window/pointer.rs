@@ -234,6 +234,8 @@ impl<A: App> AmeApplication<A> {
             },
             bounds,
         );
+        if !consumed && phase == crate::app::CanvasPointerPhase::Up && button == Some(crate::event::PointerButton::Primary) && let Some(action_id) = crate::app::canvas_button_action_at(&self.app.canvas_accessibility_items(&canvas_id), local_x, local_y) {
+            self.app.on_event(&AmeEvent::ActionInvoked { target: crate::view::ViewId(0), action_id, value: None }); }
         if phase == crate::app::CanvasPointerPhase::Down {
             if consumed {
                 if self.canvas_pointer_focus.as_deref() != Some(canvas_id.as_str()) {

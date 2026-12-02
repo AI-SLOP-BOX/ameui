@@ -43,6 +43,7 @@ impl App for LockCanvasApp {
             value: None,
             selected: None,
             tooltip: Some("Pro-Q 3 (BYPASSED)".into()),
+            action: None,
         }]
     }
     fn theme(&self) -> crate::theme::Theme {
