@@ -356,6 +356,9 @@ pub struct SliderView {
     pub(crate) max: f32,
     pub(crate) disabled: bool,
     pub(crate) action_id: Option<String>,
+    pub(crate) thumb_color: Option<String>,
+    pub(crate) active_color: Option<String>,
+    pub(crate) track_color: Option<String>,
     pub(crate) on_change: Option<Box<dyn FnMut(f32)>>,
     pub(crate) on_release: Option<Box<dyn FnMut(f32)>>,
 }
@@ -664,6 +667,9 @@ impl SliderView {
             max,
             disabled: false,
             action_id: None,
+            thumb_color: None,
+            active_color: None,
+            track_color: None,
             on_change: None,
             on_release: None,
         }
@@ -676,6 +682,24 @@ impl SliderView {
 
     pub fn action_id(mut self, id: impl Into<String>) -> Self {
         self.action_id = Some(id.into());
+        self
+    }
+
+    /// Override the thumb color (`#RRGGBB` or `#RRGGBBAA`) without changing the theme (`REQ-661`).
+    pub fn thumb_color(mut self, hex: impl Into<String>) -> Self {
+        self.thumb_color = Some(hex.into());
+        self
+    }
+
+    /// Override the active (filled) track color (`#RRGGBB` or `#RRGGBBAA`) (`REQ-661`).
+    pub fn active_color(mut self, hex: impl Into<String>) -> Self {
+        self.active_color = Some(hex.into());
+        self
+    }
+
+    /// Override the inactive track color (`#RRGGBB` or `#RRGGBBAA`) (`REQ-661`).
+    pub fn track_color(mut self, hex: impl Into<String>) -> Self {
+        self.track_color = Some(hex.into());
         self
     }
 

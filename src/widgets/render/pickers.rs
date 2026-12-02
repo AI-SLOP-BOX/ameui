@@ -17,6 +17,9 @@ impl WidgetRenderer {
                 min,
                 max,
                 disabled,
+                thumb_color,
+                active_color,
+                track_color,
                 ..
             } => {
                 let width = bounds.size.width.max(32.0);
@@ -67,7 +70,10 @@ impl WidgetRenderer {
                     if *disabled {
                         theme.disabled_button
                     } else {
-                        theme.secondary_button
+                        track_color
+                            .as_deref()
+                            .and_then(parse_slider_hex_color)
+                            .unwrap_or(theme.secondary_button)
                     },
                     None,
                     &track,
@@ -86,7 +92,10 @@ impl WidgetRenderer {
                         if *disabled {
                             theme.disabled_text
                         } else {
-                            theme.accent
+                            active_color
+                                .as_deref()
+                                .and_then(parse_slider_hex_color)
+                                .unwrap_or(theme.accent)
                         },
                         None,
                         &active,
@@ -105,7 +114,10 @@ impl WidgetRenderer {
                     if *disabled {
                         theme.disabled_button
                     } else {
-                        theme.accent
+                        thumb_color
+                            .as_deref()
+                            .and_then(parse_slider_hex_color)
+                            .unwrap_or(theme.accent)
                     },
                     None,
                     &thumb,
@@ -523,5 +535,66 @@ impl WidgetRenderer {
             }
             _ => Ok(false),
         }
+    }
+}
+
+fn parse_slider_hex_color(value: &str) -> Option<vello::peniko::Color> {
+    let hex = value.strip_prefix('#')?;
+    match hex.len() {
+        6 => {
+            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+            Some(vello::peniko::Color::from_rgb8(r, g, b))
+        }
+        8 => {
+            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+            let a = u8::from_str_radix(&hex[6..8], 16).ok()?;
+            Some(vello::peniko::Color::from_rgba8(r, g, b, a))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod slider_color_tests {
+    use super::*;
+    use crate::view::View;
+
+    #[test]
+    fn slider_custom_colors_paint_and_serialize_cleanly() {
+        let tree = View::Slider(
+            crate::view::SliderView::new(0.4, 0.0, 1.0)
+                .thumb_color("#ffffff")
+                .active_color("#38bdf8")
+                .track_color("#334155"),
+        )
+        .build()
+        .expect("slider builds")
+        .tree;
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut renderer = WidgetRenderer::new();
+        let mut scene = Scene::new();
+        renderer
+            .draw(
+                &mut scene,
+                &tree,
+                crate::app::Viewport {
+                    width: 280,
+                    height: 60,
+                },
+                &mut states,
+                &Theme::dark(),
+                1.0,
+            )
+            .expect("custom-colored slider paints");
+        assert!(!scene.encoding().draw_tags.is_empty());
+        assert_eq!(
+            parse_slider_hex_color("#38bdf8"),
+            Some(vello::peniko::Color::from_rgb8(0x38, 0xbd, 0xf8))
+        );
     }
 }

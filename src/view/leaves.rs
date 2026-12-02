@@ -409,6 +409,9 @@ pub(super) fn build_leaves(
                     max: slider.max,
                     disabled: slider.disabled,
                     action_id: slider.action_id,
+                    thumb_color: slider.thumb_color,
+                    active_color: slider.active_color,
+                    track_color: slider.track_color,
                 },
                 Vec::new(),
             )
