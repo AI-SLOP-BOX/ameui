@@ -423,11 +423,21 @@ pub trait App {
         false
     }
 
+    /// Like `on_canvas_pointer_event`, supplying the canvas's scene `CanvasBounds`.
+    fn on_canvas_pointer_event_with_bounds(&mut self, canvas_id: &str, event: CanvasPointerEvent, _bounds: CanvasBounds) -> bool {
+        self.on_canvas_pointer_event(canvas_id, event)
+    }
+
     /// Receive scroll-wheel input over a canvas in slot-local logical
     /// coordinates. Returning `true` consumes the wheel delta so underlying
     /// scroll containers do not also scroll.
     fn on_canvas_scroll(&mut self, _canvas_id: &str, _event: CanvasScrollEvent) -> bool {
         false
+    }
+
+    /// Like `on_canvas_scroll`, supplying the canvas's scene `CanvasBounds`.
+    fn on_canvas_scroll_with_bounds(&mut self, canvas_id: &str, event: CanvasScrollEvent, _bounds: CanvasBounds) -> bool {
+        self.on_canvas_scroll(canvas_id, event)
     }
 
     /// Receive a native multi-touch gesture (pinch/pan/rotate) over a canvas

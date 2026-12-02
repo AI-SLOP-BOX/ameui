@@ -55,7 +55,8 @@ impl<A: App> AmeApplication<A> {
         x: f64,
         y: f64,
     ) {
-        self.app.on_canvas_pointer_event(
+        let bounds = self.canvas_bounds_or_zero(canvas_id);
+        self.app.on_canvas_pointer_event_with_bounds(
             canvas_id,
             crate::app::CanvasPointerEvent {
                 phase,
@@ -74,6 +75,7 @@ impl<A: App> AmeApplication<A> {
                 delta_y: 0.0,
                 locked: false,
             },
+            bounds,
         );
     }
 }

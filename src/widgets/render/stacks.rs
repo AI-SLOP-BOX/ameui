@@ -311,11 +311,15 @@ impl WidgetRenderer {
                     // stay concentric. Gate on the *parent* context being present
                     // (we only push for explicit-radius cards) so default-themed
                     // nested cards keep their original radius.
-                    if let Some(&(parent_radius, parent_padding)) = self.concentric_parents.last() {
-                        effective_radius = super::concentric::concentric_child_radius(
-                            parent_radius,
-                            parent_padding,
-                        );
+                    if declared_radius.is_none() {
+                        if let Some(&(parent_radius, parent_padding)) =
+                            self.concentric_parents.last()
+                        {
+                            effective_radius = super::concentric::concentric_child_radius(
+                                parent_radius,
+                                parent_padding,
+                            );
+                        }
                     }
                     if declared_radius.is_some() {
                         let this_card_padding: f32 = match &node.kind {

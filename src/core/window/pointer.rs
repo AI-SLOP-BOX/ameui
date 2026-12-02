@@ -1,11 +1,28 @@
 use super::*;
 
 impl<A: App> AmeApplication<A> {
+    pub(crate) fn canvas_bounds_or_zero(&self, canvas_id: &str) -> crate::app::CanvasBounds {
+        self.widgets
+            .canvas_bounds(canvas_id)
+            .unwrap_or(crate::app::CanvasBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 0.0,
+                height: 0.0,
+                clip_x: 0.0,
+                clip_y: 0.0,
+                clip_width: 0.0,
+                clip_height: 0.0,
+                scale_factor: 1.0,
+            })
+    }
+
     pub(crate) fn cancel_canvas_pointer_capture(&mut self) {
         let Some(capture) = self.canvas_pointer_capture.take() else {
             return;
         };
-        self.app.on_canvas_pointer_event(
+        let bounds = self.canvas_bounds_or_zero(&capture.canvas_id);
+        self.app.on_canvas_pointer_event_with_bounds(
             &capture.canvas_id,
             crate::app::CanvasPointerEvent {
                 phase: crate::app::CanvasPointerPhase::Cancelled,
@@ -24,6 +41,7 @@ impl<A: App> AmeApplication<A> {
                 delta_y: 0.0,
                 locked: false,
             },
+            bounds,
         );
     }
 
@@ -180,7 +198,8 @@ impl<A: App> AmeApplication<A> {
             self.canvas_move_coalescer.clear();
             self.canvas_move_window_start = None;
         }
-        let consumed = self.app.on_canvas_pointer_event(
+        let bounds = self.canvas_bounds_or_zero(&canvas_id);
+        let consumed = self.app.on_canvas_pointer_event_with_bounds(
             &canvas_id,
             crate::app::CanvasPointerEvent {
                 phase,
@@ -213,6 +232,7 @@ impl<A: App> AmeApplication<A> {
                 delta_y: 0.0,
                 locked: false,
             },
+            bounds,
         );
         if phase == crate::app::CanvasPointerPhase::Down {
             if consumed {
@@ -362,7 +382,9 @@ impl<A: App> AmeApplication<A> {
             delta_y: *delta_y,
             modifiers: self.modifiers,
         };
-        let consumed = self.app.on_canvas_scroll(canvas_id, scroll);
+        let consumed = self
+            .app
+            .on_canvas_scroll_with_bounds(canvas_id, scroll, bounds);
         if consumed && let Some(window) = &self.window {
             window.request_redraw();
         }
@@ -666,7 +688,8 @@ impl<A: App> AmeApplication<A> {
             active.raw_delta_x = delta_x;
             active.raw_delta_y = delta_y;
         }
-        let consumed = self.app.on_canvas_pointer_event(
+        let bounds = self.canvas_bounds_or_zero(&capture.canvas_id);
+        let consumed = self.app.on_canvas_pointer_event_with_bounds(
             &capture.canvas_id,
             crate::app::CanvasPointerEvent {
                 phase: crate::app::CanvasPointerPhase::Moved,
@@ -685,6 +708,7 @@ impl<A: App> AmeApplication<A> {
                 delta_y,
                 locked: true,
             },
+            bounds,
         );
         if let Some(active) = self.canvas_pointer_capture.as_mut() {
             active.raw_delta_x = 0.0;

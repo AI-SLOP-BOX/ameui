@@ -384,3 +384,57 @@ app ClipProbe {
         center
     );
 }
+
+#[test]
+fn req657_explicit_child_radius_not_squished_by_concentric_parent() {
+    let source = r##"
+app ConcentricRadiusProbe {
+  window { title: "Concentric" size: 240, 240 min_size: 160, 160 }
+  view {
+    Surface(padding: 20, radius: 14, border: false, background: "#000000") {
+      Surface(padding: 0, radius: 12, border: false, background: "#ff0000") {
+        Padding(40) { Text(" ") }
+      }
+    }
+  }
+}
+"##;
+    let runtime = crate::lang::compile("concentric_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 240,
+            height: 240,
+        },
+    )
+    .expect("harness builds");
+    let image = harness.capture_snapshot().expect("snapshot captures");
+    let mut ox = u32::MAX;
+    let mut oy = u32::MAX;
+    for y in 0..image.height() {
+        for x in 0..image.width() {
+            let p = image.get_pixel(x, y).0;
+            if p[0] < 40 && p[1] < 40 && p[2] < 40 {
+                ox = ox.min(x);
+                oy = oy.min(y);
+            }
+        }
+    }
+    assert!(ox < image.width() && oy < image.height(), "outer black surface must be rendered");
+    // Child card starts at (ox + 20, oy + 20). With radius: 12 preserved,
+    // its top-left corner pixel must remain outer black (not 0px red).
+    let corner = image.get_pixel(ox + 20, oy + 20).0;
+    assert!(
+        corner[0] < 40 && corner[1] < 40 && corner[2] < 40,
+        "inner card corner ({}, {}) should show parent black (radius 12 preserved), got {:?}",
+        ox + 20,
+        oy + 20,
+        corner
+    );
+    let center = image.get_pixel(ox + 50, oy + 50).0;
+    assert!(
+        center[0] > 200 && center[1] < 40 && center[2] < 40,
+        "inner card center should be red, got {:?}",
+        center
+    );
+}

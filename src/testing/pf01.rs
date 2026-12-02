@@ -405,6 +405,120 @@ impl<A: App> UiTestHarness<A> {
             && y + height <= rect[1] + rect[3];
         viewport_ok && rect_ok
     }
+
+    fn resolve_canvas_bounds(
+        &mut self,
+        canvas_id: &str,
+    ) -> Result<crate::app::CanvasBounds, UiTestError> {
+        if let Some(bounds) = self.renderer.canvas_bounds(canvas_id) {
+            return Ok(bounds);
+        }
+        self.rebuild()?;
+        self.renderer
+            .canvas_bounds(canvas_id)
+            .ok_or_else(|| UiTestError::Layout(format!("canvas `{canvas_id}` not found")))
+    }
+
+    /// Inject a synthetic pointer event into `canvas_id` at canvas-local
+    /// logical coordinates `(x, y)`, supplying the canvas's current
+    /// `CanvasBounds` via `App::on_canvas_pointer_event_with_bounds` and
+    /// rebuilding the view tree when consumed.
+    pub fn canvas_pointer(
+        &mut self,
+        canvas_id: &str,
+        phase: crate::app::CanvasPointerPhase,
+        x: f64,
+        y: f64,
+        modifiers: crate::event::KeyModifiers,
+    ) -> Result<bool, UiTestError> {
+        let bounds = self.resolve_canvas_bounds(canvas_id)?;
+        let button = match phase {
+            crate::app::CanvasPointerPhase::Down | crate::app::CanvasPointerPhase::Up => {
+                Some(crate::event::PointerButton::Primary)
+            }
+            _ => None,
+        };
+        let event = crate::app::CanvasPointerEvent {
+            phase,
+            kind: crate::app::CanvasPointerKind::Mouse,
+            pointer_id: None,
+            x,
+            y,
+            button,
+            modifiers,
+            pressure: None,
+            tilt: None,
+            coalesced_samples: Vec::new(),
+            click_count: 1,
+            space_pressed: false,
+            delta_x: 0.0,
+            delta_y: 0.0,
+            locked: false,
+        };
+        let consumed = self
+            .app
+            .on_canvas_pointer_event_with_bounds(canvas_id, event, bounds);
+        if consumed {
+            self.rebuild()?;
+            self.renderer.invalidate_paint_cache();
+        }
+        Ok(consumed)
+    }
+
+    /// Inject a synthetic scroll-wheel event into `canvas_id` at canvas-local
+    /// logical coordinates `(x, y)`, supplying the canvas's current
+    /// `CanvasBounds` via `App::on_canvas_scroll_with_bounds` and rebuilding the
+    /// view tree when consumed.
+    pub fn canvas_scroll(
+        &mut self,
+        canvas_id: &str,
+        x: f64,
+        y: f64,
+        delta_x: f64,
+        delta_y: f64,
+        modifiers: crate::event::KeyModifiers,
+    ) -> Result<bool, UiTestError> {
+        let bounds = self.resolve_canvas_bounds(canvas_id)?;
+        let event = crate::app::CanvasScrollEvent {
+            x,
+            y,
+            delta_x,
+            delta_y,
+            modifiers,
+        };
+        let consumed = self
+            .app
+            .on_canvas_scroll_with_bounds(canvas_id, event, bounds);
+        if consumed {
+            self.rebuild()?;
+            self.renderer.invalidate_paint_cache();
+        }
+        Ok(consumed)
+    }
+
+    /// Inject a full pointer drag sequence (`Down` at `from` -> `steps`
+    /// interpolated `Moved` events -> `Up` at `to`) into `canvas_id`.
+    /// Returns whether the initial `Down` (or any drag phase) was consumed.
+    pub fn canvas_drag(
+        &mut self,
+        canvas_id: &str,
+        from: (f64, f64),
+        to: (f64, f64),
+        steps: usize,
+    ) -> Result<bool, UiTestError> {
+        use crate::app::CanvasPointerPhase as Phase;
+        let mods = crate::event::KeyModifiers::default();
+        let mut any_consumed = self.canvas_pointer(canvas_id, Phase::Down, from.0, from.1, mods)?;
+        let n = steps.max(1);
+        for i in 1..=n {
+            let t = i as f64 / n as f64;
+            let mx = from.0 + (to.0 - from.0) * t;
+            let my = from.1 + (to.1 - from.1) * t;
+            any_consumed |= self.canvas_pointer(canvas_id, Phase::Moved, mx, my, mods)?;
+        }
+        any_consumed |= self.canvas_pointer(canvas_id, Phase::Up, to.0, to.1, mods)?;
+        Ok(any_consumed)
+    }
 }
 
 #[cfg(test)]
@@ -418,5 +532,81 @@ mod benchmark_tests {
         let samples = [1.0, 2.0, 3.0, 4.0];
         assert_eq!(percentile(&samples, 0.5), 2.0);
         assert_eq!(percentile(&samples, 0.95), 4.0);
+    }
+
+    #[test]
+    fn req674_canvas_pointer_scroll_drag_and_req675_bounds() {
+        struct CanvasHarnessApp {
+            value: f64,
+            scroll_sum: f64,
+            last_bounds: Option<crate::app::CanvasBounds>,
+            phases: Vec<crate::app::CanvasPointerPhase>,
+        }
+        impl crate::app::App for CanvasHarnessApp {
+            fn view(&mut self) -> View {
+                View::VStack(vec![
+                    View::Text(format!("val={:.1}", self.value)),
+                    View::Canvas("eq".to_owned()).frame(Some(200), Some(120)),
+                ])
+                .padding(16)
+            }
+            fn on_canvas_pointer_event_with_bounds(
+                &mut self,
+                canvas_id: &str,
+                event: crate::app::CanvasPointerEvent,
+                bounds: crate::app::CanvasBounds,
+            ) -> bool {
+                if canvas_id != "eq" {
+                    return false;
+                }
+                self.last_bounds = Some(bounds);
+                self.phases.push(event.phase);
+                self.value = event.x;
+                true
+            }
+            fn on_canvas_scroll_with_bounds(
+                &mut self,
+                canvas_id: &str,
+                event: crate::app::CanvasScrollEvent,
+                bounds: crate::app::CanvasBounds,
+            ) -> bool {
+                if canvas_id != "eq" {
+                    return false;
+                }
+                self.last_bounds = Some(bounds);
+                self.scroll_sum += event.delta_y;
+                true
+            }
+        }
+        let app = CanvasHarnessApp {
+            value: 0.0,
+            scroll_sum: 0.0,
+            last_bounds: None,
+            phases: Vec::new(),
+        };
+        let mut harness = UiTestHarness::new(
+            app,
+            crate::app::Viewport {
+                width: 320,
+                height: 240,
+            },
+        )
+        .expect("harness builds");
+        let dragged = harness
+            .canvas_drag("eq", (10.0, 20.0), (90.0, 50.0), 4)
+            .expect("canvas_drag succeeds");
+        assert!(dragged);
+        assert_eq!(harness.app().phases.len(), 6); // Down + 4 Moved + Up
+        assert_eq!(harness.app().value, 90.0);
+        let bounds = harness
+            .app()
+            .last_bounds
+            .expect("bounds delivered via with_bounds");
+        assert!(bounds.width >= 199.0 && bounds.height >= 119.0);
+        let scrolled = harness
+            .canvas_scroll("eq", 30.0, 40.0, 0.0, -12.0, crate::event::KeyModifiers::default())
+            .expect("canvas_scroll succeeds");
+        assert!(scrolled);
+        assert_eq!(harness.app().scroll_sum, -12.0);
     }
 }
