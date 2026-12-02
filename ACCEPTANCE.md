@@ -19,9 +19,10 @@
 | REQ-709 | GPU テキストの安全な高速路 | `gpu_glyph::tests::*` 4 本 + `gpu_glyph_text_is_opt_in` | アウトライン書体だけが `draw_glyphs` に載り、色/ビットマップ絵文字は CPU ラスタへ落ちる。既定は CPU で、ネイティブホストだけが opt-in する（REQ-653 と既存の画素ピンが緑のまま） |
 | REQ-710 | アイコンの解像度 | `leading_icon_rasters_at_device_scale` | 16 論理 px の leading icon が 1x/1.5x/2x で 16/24/32 px のラスタになる |
 | REQ-711 | テーマ色トークン | `theme_block_overrides_selection_and_focus_ring` 他 3 本 | `selection` / `focus_ring` / `accent_hover` / `accent_pressed` / `accent_text` が `.ame` から上書きでき、未指定なら既存パレットが変わらない |
-| REQ-712 | ZStack の子アライメント | `zstack_child_alignment_centres_the_content` | `ZStack { Text.align(center) }` の文字が箱の中央（±1px）に来て、`align(start)` は左上に貼り付く |
+| REQ-712 | ZStack の子アライメント | `zstack_child_alignment_centres_the_content` + `horizontal_columns_shrink_to_the_desktop_viewport_without_changing_row_height` | 絶対塗りされた ZStack の子だけが内容も中央（±1px）に来て、`align(start)` は左上に貼り付く。通常フローの `.align(center)` は stretch を維持し、600px で詳細カードが溢れない |
 | REQ-714 | Slider のスタイル | `slider_style_options_reach_the_view_and_the_layout` / `slider_style_options_are_validated` | `height: 20` が実レイアウトの 20px になり、未指定の Slider は 32px のまま。色・太さ・高さの範囲外はコンパイル時に落ちる |
 | REQ-714 (wire) | view-tree v80 | `current_view_tree_version_matches_latest_schema_filename` + python `test_view` | `CURRENT_VERSION == 80`、v80 schema / fixture / python `TREE_VERSION` が揃い、v79 は履歴として残る |
+| REQ-715 | アダプタの wire バージョン | `scripts/check_adapter_versions.py --self-test` + 同スクリプト（CI ゲート） | 6 アダプタの tree / protocol 定数とテストダブルのリテラルが Rust の `CURRENT_VERSION` / `HOST_PROTOCOL_VERSION` に一致する。一致しないと push が red になる |
 
 ## 既知の境界（正直に明示）
 
