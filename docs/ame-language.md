@@ -1488,6 +1488,11 @@ What is NOT implemented yet:
   radii together without touching typography. Supported tokens include panel/control/input radii, panel padding, body/title/caption
   font sizes, semantic surface/text/border colors, and accent. The font scale applies to
   Text, Title, Caption, buttons, text inputs, Select and checkbox labels, menus, and drag previews.
+  `accent` also re-derives `accent_hover`, `accent_pressed`, and the selection
+  tint so a single hue keeps the control family coherent; `selection` and
+  `focus_ring` override those two tokens directly when an app needs a tint that
+  is *not* the accent hue (a monochrome or cinema-dark UI, for example).
+  `selection` keeps the built-in 70/255 alpha tint and `focus_ring` is opaque.
   Body and caption sizes accept 8–32px; title size accepts 8–72px;
   radii and padding are range-checked. Embedders can still provide a complete custom palette
   from the host language. The UI source is not forked by OS.
@@ -1606,6 +1611,24 @@ What is NOT implemented yet:
   the ruler's empty tick area requests a new marker via `on_marker_add(time)`,
   and double-clicking an existing flag requests its removal via
   `on_marker_delete(index)`; the host owns the marker list and rebuilds it.
+
+  In `.ame`, declare the named action in each interaction option you want to
+  handle. Positions use the timeline's axis units and marker indices start at zero.
+
+  | Option | Host action value |
+  | --- | --- |
+  | `on_scrub` | Playhead time as a Float |
+  | `on_navigate` | JSON string with `zoom` and `offset` |
+  | `on_marker_add` | New marker time as a Float |
+  | `on_marker_move` | JSON string with `index` and `time` |
+  | `on_marker_delete` | Marker index as a Float |
+  | `on_loop_change` | JSON string with `start` and `end` clamped to the timeline duration |
+  | `on_selection_change` | JSON string with `start` and `end` clamped to the timeline duration |
+
+  An explicit interaction option takes precedence for that gesture. The
+  `action:` and `on_keyframe_move:` shorthand still provide the legacy
+  scrub and marker-move fallback. To drive the ruler from the CLI, use
+  `amec measure --click at:X,Y` with logical viewport coordinates.
 - `Accordion("Details", expanded: false) { ... }` renders a collapsible
   section: clicking the header toggles the single body child. The open state
   is node-scoped, so sibling sections stay independent; `expanded:` seeds the

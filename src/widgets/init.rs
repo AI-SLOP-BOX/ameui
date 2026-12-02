@@ -16,6 +16,8 @@ impl Default for WidgetRenderer {
         };
         #[cfg(not(target_arch = "wasm32"))]
         let mut font_system = FontSystem::new();
+        let preferred_sans = super::resolve_ui_font_family_in_cosmic(font_system.db());
+        font_system.db_mut().set_sans_serif_family(preferred_sans);
         prune_unrenderable_colrv1_emoji_faces(&mut font_system);
         Self {
             theme: Theme::default(),
@@ -24,6 +26,7 @@ impl Default for WidgetRenderer {
             max_content_width: Some(1240.0),
             font_system,
             swash_cache: SwashCache::new(),
+            gpu_glyph_cache: render::gpu_glyph::GpuGlyphCache::default(),
             parley_font_cx: parley::FontContext::default(),
             parley_layout_cx: parley::LayoutContext::new(),
             button_bounds: Vec::new(),
@@ -617,6 +620,9 @@ impl WidgetRenderer {
         self.text_images.clear();
         self.text_image_recency.clear();
         self.text_image_cache_bytes = 0;
+        // New faces can re-map an existing family name, so the Vello face
+        // cache must not outlive the font database it was built from.
+        self.gpu_glyph_cache.clear();
         self.invalidate_paint_cache();
         Ok(loaded)
     }

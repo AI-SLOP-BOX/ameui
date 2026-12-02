@@ -338,6 +338,11 @@ impl WidgetRenderer {
 
     /// Returns the focused field ID through the lazily built identity index.
     /// The focused field's identity path, for focus-change transition checks.
+    /// Focus a text field by structural identity (used by hosts and tests).
+    pub fn set_focused_text_field(&mut self, identity: Option<crate::view::NodePath>) {
+        self.focused_text_field = identity;
+    }
+
     pub fn focused_text_field_identity(&self) -> Option<&crate::view::NodePath> {
         self.focused_text_field.as_ref()
     }

@@ -669,6 +669,11 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         {
             return Err("text area action IDs must not be empty".to_owned());
         }
+        ViewKind::Timeline { interaction_actions, .. }
+            if interaction_actions.values().any(String::is_empty) =>
+        {
+            return Err("timeline interaction action IDs must not be empty".to_owned());
+        }
         _ => {}
     }
     Ok(())

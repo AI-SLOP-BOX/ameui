@@ -1,0 +1,78 @@
+use super::*;
+
+/// REQ-711: `theme { ... }` can retarget the selection tint and the focus ring,
+/// so a monochrome or cinema-dark app stops showing the lavender `#5e6ad2`
+/// ring on sliders, text fields, and focus outlines. The accent token already
+/// existed; these two were the missing half of "control the accent family from
+/// `.ame`".
+#[test]
+fn theme_block_overrides_selection_and_focus_ring() {
+    let source = r##"
+app ThemeTokens {
+  theme {
+    mode: dark;
+    accent: "#E98245";
+    selection: "#00FF00";
+    focus_ring: "#FF0000";
+  }
+  window { title: "Theme tokens" size: 320, 200 }
+  view { Text("Hello") }
+}
+"##;
+    let rt = crate::lang::compile("theme_tokens.ame", source).expect("compiles");
+    let theme = rt.theme;
+
+    assert_eq!(
+        theme.focus_ring,
+        vello::peniko::Color::from_rgb8(255, 0, 0),
+        "focus_ring must take the literal token, not the accent-derived hover"
+    );
+    let selection = theme.selection.to_rgba8();
+    assert_eq!(
+        (selection.r, selection.g, selection.b),
+        (0, 255, 0),
+        "selection keeps the token hue"
+    );
+    assert_eq!(selection.a, 70, "selection stays a 70/255 tint");
+    // `accent` still derives the hover/pressed/selection family around it.
+    assert_eq!(theme.accent, vello::peniko::Color::from_rgb8(233, 130, 69));
+    assert_ne!(theme.accent_hover, theme.accent);
+}
+
+/// A light theme that only flips `focus_ring` must leave the shipped palette
+/// otherwise intact, so existing screens do not shift.
+#[test]
+fn theme_block_without_selection_tokens_keeps_the_shipped_palette() {
+    let source = r##"
+app ThemeDefaults {
+  theme { mode: light; focus_ring: "#111318"; }
+  window { title: "Theme defaults" size: 320, 200 }
+  view { Text("Hello") }
+}
+"##;
+    let rt = crate::lang::compile("theme_defaults.ame", source).expect("compiles");
+    let shipped = crate::theme::Theme::light();
+    assert_eq!(rt.theme.selection, shipped.selection);
+    assert_eq!(rt.theme.accent, shipped.accent);
+    assert_eq!(
+        rt.theme.focus_ring,
+        vello::peniko::Color::from_rgb8(0x11, 0x13, 0x18)
+    );
+}
+
+/// Unknown tokens still fail loudly instead of being silently ignored.
+#[test]
+fn unknown_theme_token_is_rejected() {
+    let source = r##"
+app BadTheme {
+  theme { mode: dark; selection_tint: "#00FF00"; }
+  window { title: "Bad" size: 320, 200 }
+  view { Text("Hello") }
+}
+"##;
+    let error = crate::lang::compile("bad_theme.ame", source).expect_err("must be rejected");
+    assert!(
+        error.to_string().contains("selection_tint"),
+        "diagnostic should name the offending token: {error}"
+    );
+}

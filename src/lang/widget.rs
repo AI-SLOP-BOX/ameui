@@ -371,6 +371,7 @@ pub(crate) enum Widget {
         selection_end: Option<String>,
         action: Option<String>,
         keyframe_action: Option<String>,
+        interaction_actions: crate::view::TimelineActions,
     },
     DatePicker {
         binding: String,
@@ -384,7 +385,6 @@ pub(crate) enum Widget {
         precision: u8,
         action: String,
     },
-    // REQ-542: compact/fine_step/default/precision are optional expressions.
     DragValue {
         binding: String,
         min: f64,

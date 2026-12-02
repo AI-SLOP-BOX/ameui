@@ -293,6 +293,8 @@ const THEME_KEYS: &[&str] = &[
     "input_background",
     "input_border",
     "accent",
+    "selection",
+    "focus_ring",
 ];
 
 /// Keys accepted by `accessibility { ... }` and `.accessibility(...)`.

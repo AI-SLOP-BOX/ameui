@@ -1,10 +1,7 @@
 // Responsive shell: a workspace layout that reacts to bound state.
-// Width-query expressions (ViewportWidth) are not yet part of the .ame
-// expression language; hosts that need width-driven layouts serve them
-// through `App::viewport_insets()` / `.ame` `AdaptiveGrid`, or compute the
-// selection host-side and toggle a binding. This example demonstrates the
-// supported primitives: a host-toggled binding, `If` branches, fixed frames,
-// and grow weights.
+// This example uses a host-toggled binding, If branches, fixed frames, and
+// grow weights. For window-size conditions, use ViewportWidth or ViewportHeight
+// in an expression such as If(ViewportWidth < 480).
 app ResponsiveShell {
   // Hosts can lift the default 1240 px content cap through
   // `App::content_max_width()`; the presentation language has no app-level

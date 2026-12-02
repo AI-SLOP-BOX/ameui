@@ -34,6 +34,9 @@
 
 use std::fmt;
 
+mod formatting;
+pub use formatting::{LocalDateTime, format_date_time, format_number};
+
 /// A canonical language tag: `language[-script][-REGION]`.
 ///
 /// Parsing accepts both BCP-47 (`-`) and POSIX (`_`) separators, ignores

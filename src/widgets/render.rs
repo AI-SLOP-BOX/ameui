@@ -192,6 +192,17 @@ pub(super) mod remeasure;
 #[path = "render/text.rs"]
 pub(crate) mod text;
 
+// REQ-709: outline glyphs painted straight into the Vello scene (plain text
+// only), with a per-renderer face cache and a CPU-raster fallback for
+// colour/bitmap faces.
+#[path = "render/gpu_glyph.rs"]
+pub(crate) mod gpu_glyph;
+
+// REQ-416 kin-soku line breaking, split out of `render/text.rs` so that file
+// stays inside the 800-line budget.
+#[path = "render/kinsoku.rs"]
+pub(crate) mod kinsoku;
+
 // Pure style-computation helpers for REQ-457 (gradient text fill / text
 // stroke). The Vello text-paint wiring is pending, so only tests consume these
 // today.

@@ -178,12 +178,31 @@ impl Parser {
                 let mut selection_end: Option<String> = None;
                 let mut action: Option<String> = None;
                 let mut keyframe_action: Option<String> = None;
+                let mut interaction_actions = crate::view::TimelineActions::new();
                 let mut seen: HashSet<&'static str> = HashSet::new();
                 while self.at_symbol(',') {
                     self.advance();
                     let (line, column) = self.location();
                     let option = self.take_ident("timeline option")?;
                     self.expect_symbol(':')?;
+                    use crate::view::TimelineInteraction::*;
+                    let interaction = match option.as_str() {
+                        "on_scrub" => Some(Scrub),
+                        "on_navigate" => Some(Navigate),
+                        "on_marker_add" => Some(MarkerAdd),
+                        "on_marker_move" => Some(MarkerMove),
+                        "on_marker_delete" => Some(MarkerDelete),
+                        "on_loop_change" => Some(LoopChange),
+                        "on_selection_change" => Some(SelectionChange),
+                        _ => None,
+                    };
+                    if let Some(interaction) = interaction {
+                        let action = self.take_ident("timeline action")?;
+                        if interaction_actions.insert(interaction, action).is_some() {
+                            return Err(self.error_at(line, column, format!("timeline option `{option}` is repeated")));
+                        }
+                        continue;
+                    }
                     let slot: &'static str = match option.as_str() {
                         "duration" => "duration",
                         "height" => "height",
@@ -206,7 +225,7 @@ impl Parser {
                                 line,
                                 column,
                                 format!(
-                                    "unknown timeline option `{other}`; expected duration, height, ruler_height, header_indent, bpm, time_signature, beats_domain, zoom, offset, markers, loop_start, loop_end, selection_start, selection_end, or action"
+                                    "unknown timeline option `{other}`; expected a geometry, binding, or action option"
                                 ),
                             ));
                         }
@@ -281,7 +300,7 @@ impl Parser {
                         "on_keyframe_move" => {
                             keyframe_action = Some(self.take_ident("keyframe move action")?)
                         }
-                        _ => action = Some(self.take_ident("timeline scrub action")?),
+                        _ => action = Some(self.take_ident("timeline action")?),
                     }
                 }
                 self.expect_symbol(')')?;
@@ -311,6 +330,7 @@ impl Parser {
                     selection_end,
                     action,
                     keyframe_action,
+                    interaction_actions,
                 })
             }
             "ColorPicker" => {

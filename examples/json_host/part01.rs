@@ -17,6 +17,12 @@ impl App for AmeProgramHost {
         Some(self.tree.get())
     }
 
+    fn set_layout_viewport(&mut self, viewport: Viewport) {
+        if let Ok(mut program) = self.program.lock() {
+            ame_ui::app::App::set_layout_viewport(&mut *program, viewport);
+        }
+    }
+
     fn on_event(&mut self, event: &AmeEvent) {
         if let AmeEvent::ActionInvoked { .. } = event {
             let (tree, host_action) = {
@@ -54,7 +60,10 @@ impl App for AmeProgramHost {
             }
         } else if matches!(
             event,
-            AmeEvent::CloseRequested | AmeEvent::AssetRequested { .. }
+            AmeEvent::CloseRequested
+                | AmeEvent::AssetRequested { .. }
+                | AmeEvent::FileDropped { .. }
+                | AmeEvent::Scroll { .. }
         ) {
             let mut output = io::stdout().lock();
             if serde_json::to_writer(&mut output, event).is_ok() {
@@ -122,6 +131,16 @@ pub(crate) fn read_update(line: &str) -> Result<HostUpdate, Box<dyn std::error::
         let theme = match name {
             "light" => Theme::light(),
             "dark" => Theme::dark(),
+            "cinema" => {
+                let mut t = Theme::dark();
+                t.background = vello::peniko::Color::TRANSPARENT;
+                t.accent = vello::peniko::Color::from_rgb8(244, 244, 245);
+                t.accent_hover = vello::peniko::Color::from_rgb8(255, 255, 255);
+                t.accent_pressed = vello::peniko::Color::from_rgb8(212, 212, 216);
+                t.accent_text = vello::peniko::Color::from_rgb8(17, 17, 20);
+                t.selection = vello::peniko::Color::from_rgba8(255, 255, 255, 42);
+                t
+            }
             _ => return Err(format!("unsupported theme: {name}").into()),
         };
         return Ok(HostUpdate::Theme(theme));

@@ -28,19 +28,28 @@ pub(super) fn paint_leading_icon(
     renderer
         .leading_icon_by_identity
         .insert(node.identity.clone(), name.to_owned());
+    // REQ-710: the field's leading icon is 16 logical pixels, but the raster
+    // must be 16 * device pixels or the 1px strokes are resampled at 2x on
+    // Retina and look washed out. The draw transform below already divides by
+    // `scale_factor`, so a device-sized raster still occupies 16 logical px.
     let icon_size = 16u32;
-    let image = crate::icons::svg_tinted(name, icon_size, theme.secondary_text.to_rgba8().to_u8_array())
-        .and_then(|source| {
-            renderer
-                .svg_rasterizer
-                .rasterize(
-                    &source,
-                    icon_size,
-                    icon_size,
-                    crate::view::ImageFit::Contain,
-                )
-                .ok()
-        });
+    let icon_pixels = leading_icon_pixels(renderer.scale_factor);
+    let image = crate::icons::svg_tinted(
+        name,
+        icon_pixels,
+        theme.secondary_text.to_rgba8().to_u8_array(),
+    )
+    .and_then(|source| {
+        renderer
+            .svg_rasterizer
+            .rasterize(
+                &source,
+                icon_pixels,
+                icon_pixels,
+                crate::view::ImageFit::Contain,
+            )
+            .ok()
+    });
     if let Some(image) = image {
         let transform = Affine::translate((
             f64::from(x + 12.0),
@@ -49,4 +58,24 @@ pub(super) fn paint_leading_icon(
         scene.draw_image(&ImageBrush::new(image), transform);
     }
     crate::view::LEADING_ICON_WIDTH
+}
+
+/// Device-pixel raster size for the 16 logical-pixel leading icon. Drawing it
+/// at 16 * device pixels keeps hairline icon strokes from being resampled at
+/// 2x on Retina (REQ-710).
+pub(super) fn leading_icon_pixels(scale_factor: f32) -> u32 {
+    ((16.0 * scale_factor).ceil() as u32).max(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leading_icon_rasters_at_device_scale() {
+        assert_eq!(leading_icon_pixels(1.0), 16);
+        assert_eq!(leading_icon_pixels(2.0), 32);
+        assert_eq!(leading_icon_pixels(1.5), 24);
+        assert_eq!(leading_icon_pixels(0.0), 1, "never ask for a 0px raster");
+    }
 }

@@ -123,3 +123,7 @@ mod req498_import_sandbox;
 mod req513_async_guard;
 #[path = "tests/req514_form_validation.rs"]
 mod req514_form_validation;
+#[path = "tests/req685_timeline.rs"]
+mod req685_timeline;
+#[path = "tests/req711_theme_tokens.rs"]
+mod req711_theme_tokens;

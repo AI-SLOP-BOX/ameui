@@ -1,6 +1,65 @@
 use super::*;
 
 impl AmeRuntime {
+    pub(in crate::lang) fn set_viewport_dimensions(&mut self, sizes: [f64; 2]) {
+        let mut changed = Vec::new();
+        for (name, size) in super::VIEWPORT_DIMENSIONS.into_iter().zip(sizes) {
+            let Some(value) = self.states.get_mut(name) else {
+                continue;
+            };
+            if *value != Value::Float(size) {
+                *value = Value::Float(size);
+                let generation = self.binding_generations.entry(name.to_owned()).or_default();
+                *generation = generation.saturating_add(1);
+                changed.push(name.to_owned());
+            }
+        }
+        if !changed.is_empty() {
+            self.invalidate_view_tree_for_bindings(&changed);
+        }
+    }
+
+    pub(in crate::lang) fn restore_preview_bindings(&mut self, previous: &Self) {
+        for name in &previous.bindings {
+            // Root values carry their complete records, including nested bindings.
+            if name.contains('.') || !self.bindings.contains(name) {
+                continue;
+            }
+            let (Some(old_type), Some(new_type), Some(value)) = (
+                previous.binding_types.get(name),
+                self.binding_types.get(name),
+                previous.states.get(name),
+            ) else {
+                continue;
+            };
+            // Enum and record IDs belong to a single compilation.
+            let same_type = match (old_type, new_type) {
+                (AmeType::Enum(old), AmeType::Enum(new)) => {
+                    previous.enum_names.get(old) == self.enum_names.get(new)
+                }
+                (AmeType::Record(old), AmeType::Record(new)) => {
+                    previous.record_names.get(old) == self.record_names.get(new)
+                }
+                (AmeType::ListRecord, AmeType::ListRecord) => {
+                    previous.collection_types.get(name) == self.collection_types.get(name)
+                }
+                _ => old_type == new_type,
+            };
+            if same_type
+                && value_matches_type(
+                    new_type,
+                    self.collection_types.get(name).map(String::as_str),
+                    value,
+                    &self.records,
+                    &self.enum_variants,
+                )
+            {
+                // New Select options or list key constraints may invalidate an old value.
+                let _ = self.set_binding(name, value.clone());
+            }
+        }
+    }
+
     /// Parser-resolved symbol occurrences for the language server.
     pub fn symbols(&self) -> &[SymbolOccurrence] {
         &self.symbols

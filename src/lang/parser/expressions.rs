@@ -116,6 +116,18 @@ impl Parser {
         if let TokenKind::Compare(op) = self.current().kind {
             self.advance();
             let mut right = self.parse_sum()?;
+            // Viewport thresholds may use whole pixels, without changing the
+            // comparison rules for ordinary Int and Float expressions.
+            if matches!(&expression, Expr::Variable(name) if super::VIEWPORT_DIMENSIONS.contains(&name.as_str()))
+                && let Expr::Literal(Value::Int(value)) = right
+            {
+                right = Expr::Literal(Value::Float(value as f64));
+            }
+            if matches!(&right, Expr::Variable(name) if super::VIEWPORT_DIMENSIONS.contains(&name.as_str()))
+                && let Expr::Literal(Value::Int(value)) = expression
+            {
+                expression = Expr::Literal(Value::Float(value as f64));
+            }
             let left_is_null = is_null_literal(&expression);
             let right_is_null = is_null_literal(&right);
             if left_is_null ^ right_is_null {

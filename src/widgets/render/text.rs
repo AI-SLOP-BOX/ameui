@@ -17,50 +17,11 @@ use std::borrow::Cow;
 use std::sync::Arc;
 use vello::Scene;
 use vello::kurbo::Affine;
-use vello::peniko::ImageAlphaType;
-use vello::peniko::{Blob, Color, ImageBrush, ImageData, ImageFormat};
+use vello::peniko::{Blob, Color, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 
-/// Japanese prohibited line-start characters (kin-soku): closing brackets
-/// and punctuation may not begin a wrapped line (REQ-416).
-pub(crate) const KINSOKU_NO_LINE_START: &str = "、。，．：；？！）］｝〉》」』】〕";
-
-/// REQ-540: AmeUI span tracking is in *physical pixels*, but cosmic-text's
-/// `Attrs::letter_spacing` is in *EM*: `shape.rs` adds it to the EM-space
-/// `x_advance` and the layout multiplies by the glyph font size. Passing a
-/// pixel value straight through made 13px kana advance ~18.2px instead of
-/// ~13.4px, so a five-character headline wrapped after three glyphs.
-/// Neutral (zero) tracking stays exactly zero, including for hostile sizes.
-pub(super) fn tracking_px_to_em(spacing_px: f32, font_size_px: f32) -> f32 {
-    if spacing_px == 0.0 || !font_size_px.is_finite() || font_size_px <= 0.0 {
-        return 0.0;
-    }
-    spacing_px / font_size_px
-}
-
-#[cfg(test)]
-#[path = "req540_tests.rs"]
-mod req540_tests;
-
-/// Inserts a U+2060 WORD JOINER before each prohibited line-start character
-/// so UAX #14 line breaking (unicode-linebreak, used by cosmic-text) cannot
-/// place it at the start of a wrapped line. The joiner is zero-width and does
-/// not affect rendering.
-pub(crate) fn kinsoku_bind(text: &str) -> Cow<'_, str> {
-    if !text.chars().any(|c| KINSOKU_NO_LINE_START.contains(c)) {
-        return Cow::Borrowed(text);
-    }
-    const WORD_JOINER: char = '\u{2060}';
-    let mut out = String::with_capacity(text.len() + 8);
-    let mut previous = None;
-    for c in text.chars() {
-        if KINSOKU_NO_LINE_START.contains(c) && previous != Some(WORD_JOINER) {
-            out.push(WORD_JOINER);
-        }
-        out.push(c);
-        previous = Some(c);
-    }
-    Cow::Owned(out)
-}
+// REQ-416 kinsoku binding lives in its own module to keep this file
+// inside the 800-line budget; re-exported for existing callers.
+pub(crate) use super::kinsoku::{KINSOKU_NO_LINE_START, kinsoku_bind};
 
 /// Snaps a multiline text viewport height down to a whole number of line
 /// heights so the editor never paints a partial last line cut mid-glyph at
@@ -494,6 +455,7 @@ impl WidgetRenderer {
             font_system,
             swash_cache,
             text_buffers,
+            gpu_glyph_cache,
             ..
         } = self;
         fn attrs_for_span<'a>(
@@ -644,6 +606,29 @@ impl WidgetRenderer {
         // colour as a coverage mask; the shader derives the gradient itself.
         let gpu_decoration = self.gpu_text_decoration.clone();
         let decoration_active = gradient.is_some() || stroke.is_some() || shadow.is_some();
+        let has_line_style = spans.iter().any(|s| {
+            matches!(
+                s.style,
+                TextSpanStyle::Underline | TextSpanStyle::EmphasisUnderline | TextSpanStyle::Link
+            )
+        });
+        if !decoration_active
+            && !has_line_style
+            && gpu_glyph::paint(
+                scene,
+                font_system,
+                gpu_glyph_cache,
+                buffer,
+                x,
+                y,
+                width,
+                height,
+                color,
+                scale_factor,
+            )
+        {
+            return;
+        }
         let has_gradient = gradient.is_some() && gpu_decoration.is_none();
         let mut pixels: Vec<u8> = vec![0; (raster_width * raster_height * 4) as usize];
         // Inked device-pixel samples `(rgba_offset, coverage, x, y)` for the

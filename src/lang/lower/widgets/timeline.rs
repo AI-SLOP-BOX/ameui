@@ -89,6 +89,7 @@ pub(super) fn lower_timeline(
             selection_end,
             action,
             keyframe_action,
+            interaction_actions,
         } => {
             let Some(Value::Float(playhead)) = states.get(binding) else {
                 return Err(format!("Timeline binding `{binding}` must be Float"));
@@ -255,6 +256,12 @@ pub(super) fn lower_timeline(
                 states,
                 keyframe_action.as_deref().unwrap_or(action.as_str()),
             ));
+            timeline_view.interaction_actions = interaction_actions
+                .iter()
+                .map(|(interaction, action)| {
+                    (*interaction, resolve_action_id(states, action).into_owned())
+                })
+                .collect();
 
             if let Some(indent) = header_indent {
                 timeline_view = timeline_view.header_indent(*indent);

@@ -274,6 +274,7 @@ def validate_tree(tree: Any) -> None:
                     "markers",
                     "loop_region",
                     "selection",
+                    "interaction_actions",
                     "disabled",
                     "action_id",
                 },
@@ -343,6 +344,15 @@ def validate_tree(tree: Any) -> None:
                         raise ValueError(f"timeline {region} must stay within 0..=duration")
             if "disabled" in value and type(value["disabled"]) is not bool:
                 raise ValueError("timeline disabled must be a boolean")
+            if "interaction_actions" in value:
+                actions = optional_fields(
+                    value["interaction_actions"],
+                    set(),
+                    {"scrub", "navigate", "marker_add", "marker_move", "marker_delete", "loop_change", "selection_change"},
+                    "timeline interaction actions",
+                )
+                if any(not isinstance(action, str) or not action for action in actions.values()):
+                    raise ValueError("timeline interaction action IDs must be non-empty strings")
             action_fields(value, {"action_id"})
         elif kind == "command_palette":
             value = optional_fields(value, {"commands"}, {"action_id", "placeholder"}, "command palette value")

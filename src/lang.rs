@@ -22,6 +22,8 @@ use std::{
 use crate::app::{FrameMetrics, NativeMenu, NativeMenuItem};
 use crate::event::ActionValue;
 
+const VIEWPORT_DIMENSIONS: [&str; 2] = ["ViewportWidth", "ViewportHeight"];
+
 pub(super) const IMPLICIT_BINDING_ACTION_PREFIX: &str = "__ame_binding_update_";
 /// Scope key prefix under which a component's resolved `Action` parameters
 /// (REQ-632) live: an `Action` parameter `on_press` is stored as
@@ -95,8 +97,9 @@ pub(crate) type ComponentDependencyScanCache = RefCell<HashMap<String, Arc<BTree
 #[path = "lang/eval.rs"]
 mod eval;
 pub use aot::{
-    AMEC_MAGIC, AMEC_VERSION, AmecDocument, AmecHeader, decode_bytecode_amec, emit_bytecode_amec,
-    emit_rust_app_skeleton, emit_static_view_rust,
+    AMEC_MAGIC, AMEC_VERSION, AMEP_MAGIC, AMEP_VERSION, AmecDocument, AmecHeader,
+    PackedAmecBundle, decode_bytecode_amec, decode_packed_amec, emit_bytecode_amec,
+    emit_packed_amec, emit_rust_app_skeleton, emit_static_view_rust, run_amec_blob,
 };
 use eval::*;
 pub use eval::{ExpressionError, ExpressionErrorKind};

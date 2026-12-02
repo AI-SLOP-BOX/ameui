@@ -77,6 +77,8 @@ impl Default for SvgRasterizer {
     fn default() -> Self {
         let mut fontdb = resvg::usvg::fontdb::Database::new();
         fontdb.load_system_fonts();
+        let preferred = crate::widgets::resolve_ui_font_family_in_usvg(&fontdb);
+        fontdb.set_sans_serif_family(preferred);
         Self {
             cache: ImageCache::default(),
             fontdb: Arc::new(fontdb),

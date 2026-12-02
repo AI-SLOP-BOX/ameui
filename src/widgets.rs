@@ -30,14 +30,52 @@ use vello::peniko::{Blob, ImageAlphaType, ImageFormat};
 
 #[cfg(target_os = "macos")]
 pub const DEFAULT_UI_FONT_FAMILY: &str = "Hiragino Sans";
-#[cfg(target_os = "windows")]
-pub const DEFAULT_UI_FONT_FAMILY: &str = "Yu Gothic UI";
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 pub const DEFAULT_UI_FONT_FAMILY: &str = "Noto Sans CJK JP";
-#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-pub const DEFAULT_UI_FONT_FAMILY: &str = "sans-serif";
 
 pub const UI_FONT_FAMILY: &str = DEFAULT_UI_FONT_FAMILY;
+
+/// Picks the best available Japanese-capable sans-serif family from a `fontdb::Database`:
+/// macOS prefers Hiragino Sans; all other platforms search Noto Sans first.
+pub(crate) fn resolve_ui_font_family_in_usvg(
+    db: &resvg::usvg::fontdb::Database,
+) -> &'static str {
+    #[cfg(target_os = "macos")]
+    let candidates: &[&str] = &["Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans"];
+    #[cfg(not(target_os = "macos"))]
+    let candidates: &[&str] = &["Noto Sans CJK JP", "Noto Sans JP", "Noto Sans", "Yu Gothic UI"];
+
+    for candidate in candidates {
+        if db.faces().any(|face| {
+            face.families
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(candidate))
+        }) {
+            return candidate;
+        }
+    }
+    DEFAULT_UI_FONT_FAMILY
+}
+
+pub(crate) fn resolve_ui_font_family_in_cosmic(
+    db: &cosmic_text::fontdb::Database,
+) -> &'static str {
+    #[cfg(target_os = "macos")]
+    let candidates: &[&str] = &["Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans"];
+    #[cfg(not(target_os = "macos"))]
+    let candidates: &[&str] = &["Noto Sans CJK JP", "Noto Sans JP", "Noto Sans", "Yu Gothic UI"];
+
+    for candidate in candidates {
+        if db.faces().any(|face| {
+            face.families
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(candidate))
+        }) {
+            return candidate;
+        }
+    }
+    DEFAULT_UI_FONT_FAMILY
+}
 
 /// Returns Cosmic-Text attributes for the system default UI font family.
 pub fn ui_font_attrs() -> Attrs<'static> {
@@ -369,6 +407,10 @@ pub struct WidgetRenderer {
     max_content_width: Option<f32>,
     font_system: FontSystem,
     swash_cache: SwashCache,
+    /// REQ-709: one Vello `FontData` blob per shaped face, kept across frames.
+    /// Without this the GPU glyph path copied the whole font file for every
+    /// text node on every frame.
+    gpu_glyph_cache: render::gpu_glyph::GpuGlyphCache,
     parley_font_cx: parley::FontContext,
     parley_layout_cx: parley::LayoutContext<[u8; 4]>,
     button_bounds: Vec<ButtonBounds>,

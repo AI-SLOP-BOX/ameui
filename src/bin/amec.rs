@@ -411,6 +411,38 @@ fn run() -> Result<(), String> {
         );
         return Ok(());
     }
+    if command == "pack" {
+        let mut out_path: Option<String> = None;
+        let mut remaining: Vec<_> = args.collect();
+        remaining.push(path);
+        let mut source_path: Option<String> = None;
+        let mut iter = remaining.into_iter();
+        while let Some(item) = iter.next() {
+            match item.as_str() {
+                "-o" | "--output" => out_path = iter.next(),
+                other if source_path.is_none() => source_path = Some(other.to_owned()),
+                other => return Err(format!("unexpected pack argument `{other}`")),
+            }
+        }
+        let Some(source_path) = source_path else {
+            return Err(usage());
+        };
+        let dest = out_path.unwrap_or_else(|| {
+            let p = PathBuf::from(&source_path);
+            p.with_extension("amec").to_string_lossy().into_owned()
+        });
+        let blob = ame_ui::lang::emit_packed_amec(std::path::Path::new(&source_path))?;
+        fs::write(&dest, &blob).map_err(|e| format!("{dest}: {e}"))?;
+        println!("packed {} bytes -> {dest}", blob.len());
+        return Ok(());
+    }
+    if command == "run" && path.ends_with(".amec") {
+        if args.next().is_some() {
+            return Err(usage());
+        }
+        let blob = fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
+        return ame_ui::lang::run_amec_blob(&blob);
+    }
     let source = fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?;
     let mut runtime = compile_headless(&path)?;
     match command.as_str() {

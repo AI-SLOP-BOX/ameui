@@ -15,6 +15,11 @@ impl Parser {
         let mut font_profile = None;
         let mut states = HashMap::new();
         let mut state_types = HashMap::new();
+        for name in super::VIEWPORT_DIMENSIONS {
+            states.insert(name.to_owned(), Value::Float(0.0));
+            state_types.insert(name.to_owned(), AmeType::Float);
+            self.visible_types.insert(name.to_owned(), AmeType::Float);
+        }
         let mut bindings = HashSet::new();
         let mut binding_types = HashMap::new();
         let mut binding_spans = HashMap::new();
@@ -427,6 +432,12 @@ impl Parser {
             return Err(self.error_here("unexpected content after app declaration"));
         }
         let window = window.ok_or_else(|| self.error_here("missing `window` block"))?;
+        for (name, size) in super::VIEWPORT_DIMENSIONS
+            .into_iter()
+            .zip([window.width, window.height])
+        {
+            states.insert(name.to_owned(), Value::Float(size));
+        }
         let view = view.ok_or_else(|| self.error_here("missing `view` block"))?;
 
         self.validate_translations_and_menus(

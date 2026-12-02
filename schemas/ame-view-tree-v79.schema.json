@@ -1090,6 +1090,24 @@
                 "disabled": {
                   "type": "boolean"
                 },
+                "interaction_actions": {
+                  "type": "object",
+                  "propertyNames": {
+                    "enum": [
+                      "scrub",
+                      "navigate",
+                      "marker_add",
+                      "marker_move",
+                      "marker_delete",
+                      "loop_change",
+                      "selection_change"
+                    ]
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
                 "action_id": {
                   "type": [
                     "string",

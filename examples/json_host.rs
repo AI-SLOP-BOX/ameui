@@ -61,7 +61,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .ok_or("--ame requires a .ame source path")?;
         let source_path = PathBuf::from(source_path);
         let source = std::fs::read_to_string(&source_path)?;
-        let program = compile(source_path.display().to_string(), &source)?;
+        let mut program = compile(source_path.display().to_string(), &source)?;
+        if arguments.iter().any(|argument| argument == "--transparent") {
+            program.window.transparent = true;
+        }
         if arguments.iter().any(|argument| argument == "--headless") {
             let stdin = io::stdin();
             let stdout = io::stdout();

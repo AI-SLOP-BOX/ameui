@@ -12,6 +12,13 @@
 | C5 | dead capability が無い | `tests/acceptance_dead_capability.rs` | 宣言した全機能がテスト・example・CLI のいずれかから到達可能 |
 | C6 | 800 行制約 | `wc -l` 走査 | 全 `.rs` が 800 行以下 |
 | C7 | 環境先回り | `scripts/preflight.sh` | 全ビルド/CI エントリポイントで先に実行され、容量・SSH・CI 異常を検知/是正する |
+| REQ-683 | ビューポート式 | `viewport_expressions_follow_headless_resize_in_logical_pixels` | 幅・高さの閾値を越えると、HiDPI でも論理ピクセルに従ってスタックの方向が切り替わる |
+| REQ-685 | `.ame` の Timeline 操作 | `req685_timeline` と `measure_click_dispatches_timeline_scrub_and_marker_delete` | 7 種類の操作が指定したアクションに届き、CLI からのスクラブとマーカー削除でも状態が変わる |
+| REQ-686 | プレビューの状態保持 | `preview_reload_keeps_text_edits_and_resets_changed_binding_types` | 入力とトグルは保存後も残り、型が変わったバインディングには新しい初期値が入る |
+| REQ-695 | ロケール別の数値・日時 | `locale_negotiation::formatting` のテスト | 同じ値を日本語・ドイツ語・英語の各書式で表示できる |
+| REQ-709 | GPU テキストの安全な高速路 | `widgets::render::gpu_glyph::tests::*` 4 本 | アウトライン書体だけが `draw_glyphs` に載り、色/ビットマップ絵文字は CPU ラスタへ落ちる（REQ-653 が緑のまま） |
+| REQ-710 | アイコンの解像度 | `leading_icon_rasters_at_device_scale` | 16 論理 px の leading icon が 1x/1.5x/2x で 16/24/32 px のラスタになる |
+| REQ-711 | テーマ色トークン | `theme_block_overrides_selection_and_focus_ring` 他 2 本 | `selection` / `focus_ring` が `.ame` から上書きでき、未指定なら既存パレットが変わらない |
 
 ## 既知の境界（正直に明示）
 

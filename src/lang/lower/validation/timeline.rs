@@ -83,8 +83,24 @@ pub(super) fn validate_timeline(
             loop_end,
             selection_start,
             selection_end,
+            interaction_actions,
             ..
         } => {
+            use crate::view::TimelineInteraction::*;
+            for (interaction, action) in interaction_actions {
+                if !known_action(action, actions, host_actions, state_types) {
+                    return Err(format!("Timeline refers to unknown action `{action}`"));
+                }
+                if host_actions.contains(action) || state_types.get(action) == Some(&AmeType::Action) {
+                    let value_type = match interaction {
+                        Scrub | MarkerAdd | MarkerDelete => AmeType::Float,
+                        Navigate | MarkerMove | LoopChange | SelectionChange => AmeType::String,
+                    };
+                    register_host_action_type(
+                        action, value_type, "Timeline", host_action_types, state_types, component_stack,
+                    )?;
+                }
+            }
             match state_types.get(binding) {
                 Some(AmeType::Float) => {}
                 Some(other) => {

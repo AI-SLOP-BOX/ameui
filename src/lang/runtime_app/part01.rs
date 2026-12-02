@@ -1,6 +1,11 @@
 pub use super::*;
 
 impl crate::app::App for AmeRuntime {
+    fn set_layout_viewport(&mut self, viewport: crate::app::Viewport) {
+        let sizes = [f64::from(viewport.width), f64::from(viewport.height)];
+        self.set_viewport_dimensions(sizes);
+    }
+
     fn on_event_loop_ready(&mut self, sender: crate::app::AppEventSender) {
         self.app_event_sender = Some(sender);
     }
@@ -543,7 +548,41 @@ impl Drop for PreviewApp {
     }
 }
 
+impl PreviewApp {
+    fn apply_pending_reloads(&mut self) {
+        // Register the watcher's revision as a view dependency.
+        let _revision = self.revision.get();
+        while let Ok(reloaded) = self.receiver.try_recv() {
+            let reloaded = reloaded.and_then(|mut runtime| {
+                runtime.restore_preview_bindings(&self.runtime);
+                let [width, height] = super::VIEWPORT_DIMENSIONS.map(|name| self.runtime.state(name));
+                if let [Some(Value::Float(width)), Some(Value::Float(height))] = [width, height] {
+                    runtime.set_viewport_dimensions([*width, *height]);
+                }
+                runtime.frame_metrics_output = self.frame_metrics_output;
+                runtime.layout_inspector_output = self.layout_inspector_output;
+                runtime.cached_view_tree_arc().map_err(|error| error.to_string())?;
+                Ok(runtime)
+            });
+            match reloaded {
+                Ok(runtime) => {
+                    self.runtime = runtime;
+                    self.reload_error = None;
+                }
+                Err(diagnostic) => {
+                    eprintln!("{diagnostic}");
+                    self.reload_error = Some(diagnostic);
+                }
+            }
+        }
+    }
+}
+
 impl crate::app::App for PreviewApp {
+    fn set_layout_viewport(&mut self, viewport: crate::app::Viewport) {
+        crate::app::App::set_layout_viewport(&mut self.runtime, viewport);
+    }
+
     fn window_title(&self) -> Option<String> {
         crate::app::App::window_title(&self.runtime)
     }
@@ -642,23 +681,7 @@ impl crate::app::App for PreviewApp {
     }
 
     fn try_shared_view_tree(&mut self) -> Result<Option<ViewTree>, String> {
-        // Reading this state registers the preview as a dependent view so a
-        // successful compile from the watcher requests a fresh frame.
-        let _revision = self.revision.get();
-        while let Ok(reloaded) = self.receiver.try_recv() {
-            match reloaded {
-                Ok(mut runtime) => {
-                    runtime.frame_metrics_output = self.frame_metrics_output;
-                    runtime.layout_inspector_output = self.layout_inspector_output;
-                    self.runtime = runtime;
-                    self.reload_error = None;
-                }
-                Err(diagnostic) => {
-                    eprintln!("{diagnostic}");
-                    self.reload_error = Some(diagnostic);
-                }
-            }
-        }
+        self.apply_pending_reloads();
         self.runtime
             .view_tree()
             .map(Some)
@@ -666,23 +689,7 @@ impl crate::app::App for PreviewApp {
     }
 
     fn try_shared_view_tree_arc(&mut self) -> Result<Option<Arc<ViewTree>>, String> {
-        // Keep the preview's watcher revision dependency while sharing the
-        // runtime's cached immutable tree with the window loop.
-        let _revision = self.revision.get();
-        while let Ok(reloaded) = self.receiver.try_recv() {
-            match reloaded {
-                Ok(mut runtime) => {
-                    runtime.frame_metrics_output = self.frame_metrics_output;
-                    runtime.layout_inspector_output = self.layout_inspector_output;
-                    self.runtime = runtime;
-                    self.reload_error = None;
-                }
-                Err(diagnostic) => {
-                    eprintln!("{diagnostic}");
-                    self.reload_error = Some(diagnostic);
-                }
-            }
-        }
+        self.apply_pending_reloads();
         self.runtime
             .cached_view_tree_arc()
             .map(Some)

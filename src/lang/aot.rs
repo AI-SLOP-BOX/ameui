@@ -689,3 +689,214 @@ pub fn decode_bytecode_amec(blob: &[u8]) -> Result<AmecDocument, Diagnostic> {
         })?;
     Ok(AmecDocument { header, tree })
 }
+
+pub const AMEP_MAGIC: &[u8; 4] = b"AMEP";
+pub const AMEP_VERSION: u32 = 1;
+
+/// Dynamic packed `.amec` bundle containing the entry `.ame` and all imported `.ame` modules.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackedAmecBundle {
+    pub entry_rel: String,
+    pub files: Vec<(String, Vec<u8>)>,
+}
+
+fn collect_ame_imports(
+    root_dir: &std::path::Path,
+    file_path: &std::path::Path,
+    visited: &mut std::collections::BTreeSet<std::path::PathBuf>,
+    out: &mut Vec<(String, Vec<u8>)>,
+) -> Result<(), String> {
+    let canonical = std::fs::canonicalize(file_path)
+        .map_err(|e| format!("{}: {e}", file_path.display()))?;
+    if !visited.insert(canonical.clone()) {
+        return Ok(());
+    }
+    let bytes = std::fs::read(&canonical)
+        .map_err(|e| format!("{}: {e}", canonical.display()))?;
+    let rel = canonical
+        .strip_prefix(root_dir)
+        .unwrap_or(canonical.file_name().map(std::path::Path::new).unwrap_or(&canonical))
+        .to_string_lossy()
+        .replace('\\', "/");
+    let text = String::from_utf8_lossy(&bytes);
+    let parent = canonical.parent().unwrap_or(root_dir);
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("import ") {
+            if let Some(start) = rest.find('"') {
+                if let Some(end) = rest[start + 1..].find('"') {
+                    let import_rel = &rest[start + 1..start + 1 + end];
+                    let target = parent.join(import_rel);
+                    if target.exists() {
+                        collect_ame_imports(root_dir, &target, visited, out)?;
+                    }
+                }
+            }
+        }
+    }
+    out.push((rel, bytes));
+    Ok(())
+}
+
+/// Pack an `.ame` app and its imported `.ame` modules into a dynamic `AMEP` `.amec` blob.
+pub fn emit_packed_amec(entry_path: &std::path::Path) -> Result<Vec<u8>, String> {
+    let canonical_entry = std::fs::canonicalize(entry_path)
+        .map_err(|e| format!("{}: {e}", entry_path.display()))?;
+    let root_dir = canonical_entry
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."))
+        .to_path_buf();
+    let mut visited = std::collections::BTreeSet::new();
+    let mut files = Vec::new();
+    collect_ame_imports(&root_dir, &canonical_entry, &mut visited, &mut files)?;
+    let entry_rel = canonical_entry
+        .strip_prefix(&root_dir)
+        .unwrap_or(canonical_entry.file_name().map(std::path::Path::new).unwrap_or(&canonical_entry))
+        .to_string_lossy()
+        .replace('\\', "/");
+
+    let mut out = Vec::new();
+    out.extend_from_slice(AMEP_MAGIC);
+    out.extend_from_slice(&AMEP_VERSION.to_le_bytes());
+    let entry_bytes = entry_rel.as_bytes();
+    out.extend_from_slice(&(entry_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(entry_bytes);
+    out.extend_from_slice(&(files.len() as u32).to_le_bytes());
+    for (rel, data) in files {
+        let rb = rel.as_bytes();
+        out.extend_from_slice(&(rb.len() as u32).to_le_bytes());
+        out.extend_from_slice(rb);
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&data);
+    }
+    Ok(out)
+}
+
+/// Decode a dynamic `AMEP` `.amec` blob.
+pub fn decode_packed_amec(blob: &[u8]) -> Result<PackedAmecBundle, String> {
+    if blob.len() < 12 || &blob[..4] != AMEP_MAGIC {
+        return Err("not a dynamic AMEP .amec bundle".to_owned());
+    }
+    let version = u32::from_le_bytes(blob[4..8].try_into().map_err(|_| "bad version")?);
+    if version != AMEP_VERSION {
+        return Err(format!("unsupported AMEP version {version}"));
+    }
+    let mut pos = 8usize;
+    let take_u32 = |pos: &mut usize| -> Result<u32, String> {
+        if *pos + 4 > blob.len() {
+            return Err("truncated AMEP blob".to_owned());
+        }
+        let v = u32::from_le_bytes(blob[*pos..*pos + 4].try_into().map_err(|_| "bad u32")?);
+        *pos += 4;
+        Ok(v)
+    };
+    let take_bytes = |pos: &mut usize, len: usize| -> Result<Vec<u8>, String> {
+        if *pos + len > blob.len() {
+            return Err("truncated AMEP entry".to_owned());
+        }
+        let slice = blob[*pos..*pos + len].to_vec();
+        *pos += len;
+        Ok(slice)
+    };
+    let entry_len = take_u32(&mut pos)? as usize;
+    let entry_rel = String::from_utf8(take_bytes(&mut pos, entry_len)?)
+        .map_err(|e| format!("invalid UTF-8 entry path: {e}"))?;
+    let count = take_u32(&mut pos)? as usize;
+    let mut files = Vec::with_capacity(count);
+    for _ in 0..count {
+        let p_len = take_u32(&mut pos)? as usize;
+        let path = String::from_utf8(take_bytes(&mut pos, p_len)?)
+            .map_err(|e| format!("invalid UTF-8 file path: {e}"))?;
+        let d_len = take_u32(&mut pos)? as usize;
+        let data = take_bytes(&mut pos, d_len)?;
+        files.push((path, data));
+    }
+    Ok(PackedAmecBundle { entry_rel, files })
+}
+
+/// Run either a dynamic `AMEP` `.amec` bundle or a static `AMEC` `.amec` blob.
+pub fn run_amec_blob(blob: &[u8]) -> Result<(), String> {
+    if blob.starts_with(AMEP_MAGIC) {
+        let bundle = decode_packed_amec(blob)?;
+        let temp_root = std::env::temp_dir().join(format!("ame_rt_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&temp_root);
+        std::fs::create_dir_all(&temp_root)
+            .map_err(|e| format!("{}: {e}", temp_root.display()))?;
+        for (rel, data) in &bundle.files {
+            let dest = temp_root.join(rel);
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("{}: {e}", parent.display()))?;
+            }
+            std::fs::write(&dest, data)
+                .map_err(|e| format!("{}: {e}", dest.display()))?;
+        }
+        let entry = temp_root.join(&bundle.entry_rel);
+        let runtime = super::compile_file(&entry).map_err(|e| e.to_string())?;
+        let result = runtime.run().map_err(|e| format!("failed to run .amec: {e}"));
+        let _ = std::fs::remove_dir_all(&temp_root);
+        return result;
+    }
+    if blob.starts_with(AMEC_MAGIC) {
+        struct StaticAmecApp {
+            doc: AmecDocument,
+            theme: crate::theme::Theme,
+            cfg: crate::app::WindowConfig,
+        }
+        impl crate::app::App for StaticAmecApp {
+            fn window_title(&self) -> Option<String> {
+                Some(self.doc.header.title.clone())
+            }
+            fn window_config(&self) -> crate::app::WindowConfig {
+                self.cfg.clone()
+            }
+            fn theme(&self) -> crate::theme::Theme {
+                self.theme.clone()
+            }
+            fn shared_view_tree(&mut self) -> Option<crate::view::ViewTree> {
+                Some(self.doc.tree.clone())
+            }
+        }
+
+        let doc = decode_bytecode_amec(blob).map_err(|e| e.to_string())?;
+        let theme = if doc.header.theme == "dark" {
+            crate::theme::Theme::dark()
+        } else {
+            crate::theme::Theme::light()
+        };
+        let cfg = crate::app::WindowConfig {
+            title: doc.header.title.clone(),
+            width: doc.header.width,
+            height: doc.header.height,
+            min_width: doc.header.min_width,
+            min_height: doc.header.min_height,
+            ..Default::default()
+        };
+        return crate::app::run(StaticAmecApp { doc, theme, cfg })
+            .map_err(|e| format!("failed to run static .amec: {e}"));
+    }
+    Err("unrecognized .amec format (expected AMEP or AMEC header)".to_owned())
+}
+
+#[cfg(test)]
+mod pack_tests {
+    use super::*;
+
+    #[test]
+    fn packed_amec_round_trips_entry_and_imports() {
+        let dir = std::env::temp_dir().join(format!("amep_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("parts")).unwrap();
+        std::fs::write(dir.join("parts/sub.ame"), "component Sub() { Text(\"ok\") }").unwrap();
+        std::fs::write(
+            dir.join("main.ame"),
+            "app Main {\n  window { title: \"M\" size: 300, 200 min_size: 200, 120 }\n  import \"parts/sub.ame\";\n  view { Sub() }\n}\n",
+        )
+        .unwrap();
+        let blob = emit_packed_amec(&dir.join("main.ame")).expect("packs");
+        let decoded = decode_packed_amec(&blob).expect("decodes");
+        assert_eq!(decoded.entry_rel, "main.ame");
+        assert_eq!(decoded.files.len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
