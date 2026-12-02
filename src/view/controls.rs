@@ -464,18 +464,6 @@ impl SplitPaneView {
         self
     }
 
-    /// Track bar thickness in logical pixels (`2`–`24`) (`REQ-714`).
-    pub fn track_thickness(mut self, thickness: f32) -> Self {
-        self.track_thickness = Some(thickness);
-        self
-    }
-
-    /// Control box height in logical pixels (`16`–`96`) (`REQ-714`).
-    pub fn height(mut self, height: f32) -> Self {
-        self.height = Some(height);
-        self
-    }
-
     pub fn on_change(mut self, action: impl FnMut(f32) + 'static) -> Self {
         self.on_change = Some(Box::new(action));
         self
@@ -714,6 +702,18 @@ impl SliderView {
     /// Override the inactive track color (`#RRGGBB` or `#RRGGBBAA`) (`REQ-661`).
     pub fn track_color(mut self, hex: impl Into<String>) -> Self {
         self.track_color = Some(hex.into());
+        self
+    }
+
+    /// Track bar thickness in logical pixels (`2`–`24`) (`REQ-714`).
+    pub fn track_thickness(mut self, thickness: f32) -> Self {
+        self.track_thickness = Some(thickness);
+        self
+    }
+
+    /// Control box height in logical pixels (`16`–`96`) (`REQ-714`).
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
         self
     }
 
