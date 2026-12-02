@@ -292,3 +292,95 @@ fn rtl_text_field_click_maps_to_expected_logical_bytes() {
         "mid-field click must land on a byte boundary inside the RTL run; got {mid_hit}",
     );
 }
+
+#[test]
+fn req654_hstack_button_not_squished_by_long_checkbox() {
+    let source = r#"
+app LongTokenProbe {
+  window { title: "LongToken" size: 420, 120 min_size: 200, 100 }
+  bind checked_flag: Bool = true;
+  action on_inspect;
+  view {
+    Surface(padding: 12) {
+      HStack(spacing: 8) {
+        Checkbox("project_file_path_very_long_unbroken_identifier_token", checked_flag)
+        Button("Inspect", action: on_inspect)
+      }
+    }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("long_token.ame", source).expect("compiles");
+    let harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 420,
+            height: 120,
+        },
+    )
+    .expect("harness builds");
+    let button = harness
+        .find_button("Inspect")
+        .expect("Inspect button exists");
+    let [_, _, bw, bh] = harness.layout_bounds(button).expect("button bounds");
+    assert!(bw >= 50.0 && bh >= 24.0, "Button must not be squished: {bw}x{bh}");
+    assert!(
+        harness.layout_overflows().is_empty(),
+        "no layout overflows expected: {:?}",
+        harness.layout_overflows()
+    );
+}
+
+#[test]
+fn req660_surface_clips_child_to_rounded_corners() {
+    let source = r##"
+app ClipProbe {
+  window { title: "ClipProbe" size: 200, 200 min_size: 160, 160 }
+  view {
+    Padding(20) {
+      Surface(padding: 0, radius: 24, border: false, background: "#000000") {
+        Surface(padding: 0, radius: 0, border: false, background: "#ff0000") {
+          Padding(50) { Text(" ") }
+        }
+      }
+    }
+  }
+}
+"##;
+    let runtime = crate::lang::compile("clip_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 200,
+            height: 200,
+        },
+    )
+    .expect("harness builds");
+    fn find_outer_card(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, crate::view::ViewKind::CardStyled { radius: Some(r), .. } if (r - 24.0).abs() < 0.1) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_outer_card)
+    }
+    let outer_card = find_outer_card(&harness.tree().root).expect("outer rounded surface exists");
+    let [cx, cy, cw, ch] = harness.layout_bounds(outer_card).expect("outer card bounds");
+    let image = harness.capture_snapshot().expect("snapshot captures");
+    // Corner pixel (cx + 1, cy + 1) lies outside radius=24 arc and must not be red.
+    let corner = image.get_pixel(cx as u32 + 1, cy as u32 + 1).0;
+    assert!(
+        !(corner[0] > 200 && corner[1] < 40 && corner[2] < 40),
+        "corner pixel ({}, {}) should be clipped by rounded Surface (not red), got {:?}",
+        cx as u32 + 1,
+        cy as u32 + 1,
+        corner
+    );
+    // Center pixel must show the child's red fill.
+    let center = image
+        .get_pixel((cx + cw * 0.5) as u32, (cy + ch * 0.5) as u32)
+        .0;
+    assert!(
+        center[0] > 200 && center[1] < 40 && center[2] < 40,
+        "center pixel should be red child fill, got {:?}",
+        center
+    );
+}

@@ -298,6 +298,7 @@ impl WidgetRenderer {
                 // carried past the paint block so children can be pushed/popped
                 // around their paint loops.
                 let mut concentric_context: Option<(f32, f32)> = None;
+                let mut card_clip_shape: Option<vello::kurbo::BezPath> = None;
                 if matches!(&node.kind, ViewKind::Card | ViewKind::CardStyled { .. }) {
                     let declared_radius: Option<f32> = match &node.kind {
                         ViewKind::CardStyled { radius, .. } => *radius,
@@ -456,6 +457,7 @@ impl WidgetRenderer {
                         (radius - f64::from(inset)).max(0.0),
                         corner_smoothing,
                     );
+                    card_clip_shape = Some(card.clone());
                     // REQ-449: shadow effects are an optional Rust view option
                     // on CardStyled; absent means the original paint path.
                     let shadows = match &node.kind {
@@ -597,13 +599,17 @@ impl WidgetRenderer {
                     self.concentric_parents.push(context);
                 }
                 if let Some(clip) = forced_clip {
-                    let clip_rect = Rect::new(
-                        f64::from(clip.x),
-                        f64::from(clip.y),
-                        f64::from(clip.x + clip.width),
-                        f64::from(clip.y + clip.height),
-                    );
-                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                    if let Some(shape) = card_clip_shape.as_ref() {
+                        scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, shape);
+                    } else {
+                        let clip_rect = Rect::new(
+                            f64::from(clip.x),
+                            f64::from(clip.y),
+                            f64::from(clip.x + clip.width),
+                            f64::from(clip.y + clip.height),
+                        );
+                        scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                    }
                     self.active_clips.push(clip);
                     let result = self.paint_transformable_children(
                         scene,
