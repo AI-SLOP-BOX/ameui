@@ -34,6 +34,10 @@ impl<A: App> UiTestHarness<A> {
             }
         }
         self.snapshot_cache = None;
+        self.rebuild()?;
+        let full_bleed = self.renderer.is_full_bleed();
+        self.renderer
+            .set_max_content_width(self.app.content_max_width());
 
         let width = (self.viewport.width as f32 * self.scale_factor).ceil() as u32;
         let height = (self.viewport.height as f32 * self.scale_factor).ceil() as u32;
@@ -98,7 +102,7 @@ impl<A: App> UiTestHarness<A> {
                         &mut self.state,
                         &theme,
                         scale,
-                        false,
+                        full_bleed,
                         assets,
                         &self.state_context,
                         &mut dispatch,
@@ -156,7 +160,7 @@ impl<A: App> UiTestHarness<A> {
                     &mut self.state,
                     &theme,
                     scale,
-                    false,
+                    full_bleed,
                     assets,
                     &self.state_context,
                     &mut dispatch,

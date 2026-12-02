@@ -31,6 +31,8 @@ impl<A: App> UiTestHarness<A> {
         }
         renderer.set_font_family(app.font_family());
         renderer.set_font_profile(app.font_profile());
+        renderer.set_max_content_width(app.content_max_width());
+        renderer.set_full_bleed(app.full_bleed_layout());
         renderer.set_animation_time_override(Some(animation_time));
         let mut harness = Self {
             app,
@@ -53,6 +55,10 @@ impl<A: App> UiTestHarness<A> {
             snapshot_cache_hits: 0,
             snapshot_renders: 0,
         };
+        harness.app.on_event(&crate::event::AmeEvent::Resized {
+            width: viewport.width,
+            height: viewport.height,
+        });
         harness.rebuild()?;
         Ok(harness)
     }
@@ -164,7 +170,10 @@ impl<A: App> UiTestHarness<A> {
     }
 
     /// Mutate application-owned test inputs before rebuilding the view.
+    /// Invalidates the cached snapshot so the next capture rebuilds and paints
+    /// the updated state (`REQ-656`).
     pub fn app_mut(&mut self) -> &mut A {
+        self.snapshot_cache = None;
         &mut self.app
     }
 

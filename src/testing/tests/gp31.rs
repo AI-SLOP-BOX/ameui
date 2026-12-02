@@ -182,3 +182,65 @@ fn send_app_message_delivers_event_and_rebuilds() {
         .send_app_message("tick")
         .expect("app message dispatches and rebuilds");
 }
+
+#[test]
+fn full_bleed_and_content_max_width_match_native_window_in_harness() {
+    struct FullBleedApp {
+        resized_sizes: Vec<(u32, u32)>,
+        count: usize,
+    }
+    impl App for FullBleedApp {
+        fn full_bleed_layout(&self) -> bool {
+            true
+        }
+        fn content_max_width(&self) -> Option<f32> {
+            None
+        }
+        fn on_event(&mut self, event: &crate::event::AmeEvent) {
+            if let crate::event::AmeEvent::Resized { width, height } = event {
+                self.resized_sizes.push((*width, *height));
+            } else if let crate::event::AmeEvent::AppMessage(_) = event {
+                self.count += 1;
+            }
+        }
+        fn view(&mut self) -> View {
+            View::HStack(vec![
+                View::Text(format!("count={}", self.count)),
+                View::Button(crate::view::ButtonView::new("Action")),
+            ])
+        }
+    }
+    let mut harness = UiTestHarness::new(
+        FullBleedApp {
+            resized_sizes: Vec::new(),
+            count: 0,
+        },
+        crate::app::Viewport {
+            width: 1600,
+            height: 1000,
+        },
+    )
+    .expect("full bleed harness builds");
+    assert_eq!(harness.app().resized_sizes, vec![(1600, 1000)]);
+    let root_metrics = harness
+        .layout_metrics(harness.tree().root.id)
+        .expect("root metrics exist");
+    assert_eq!(
+        root_metrics.bounds[2], 1600.0,
+        "full_bleed + content_max_width(None) must use full 1600px width, not 1240px"
+    );
+
+    // REQ-656: app_mut() + capture_snapshot() must rebuild and reflect the updated tree.
+    let before = harness.capture_snapshot().expect("initial snapshot");
+    harness
+        .app_mut()
+        .on_event(&crate::event::AmeEvent::AppMessage("tick".to_owned()));
+    let after = harness.capture_snapshot().expect("updated snapshot");
+    assert_ne!(before.as_raw(), after.as_raw(), "snapshot must reflect updated state");
+    assert!(
+        serde_json::to_string(harness.tree())
+            .expect("tree json")
+            .contains("count=1"),
+        "harness.tree() must also reflect the rebuilt tree"
+    );
+}

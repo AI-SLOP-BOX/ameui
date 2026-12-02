@@ -48,7 +48,9 @@ impl<A: App> UiTestHarness<A> {
         Ok(Some(id))
     }
 
-    pub(crate) fn rebuild(&mut self) -> Result<(), UiTestError> {
+    /// Rebuild the view tree from the app (`try_shared_view_tree_arc` or
+    /// `view_with_state`) and re-run layout/paint (`REQ-656`).
+    pub fn rebuild(&mut self) -> Result<(), UiTestError> {
         self.snapshot_cache = None;
         // Language-driven apps own their whole tree through the shared-view
         // contract; prefer it so headless measurement matches the native
@@ -180,6 +182,9 @@ impl<A: App> UiTestHarness<A> {
         }
         let mut scene = vello::Scene::new();
         let mut dispatch = HeadlessA11yCanvasDispatch { app: &self.app };
+        let full_bleed = self.renderer.is_full_bleed();
+        self.renderer
+            .set_max_content_width(self.app.content_max_width());
         self.renderer
             .draw_with_assets_and_canvas(
                 &mut scene,
@@ -188,7 +193,7 @@ impl<A: App> UiTestHarness<A> {
                 &mut self.state,
                 &theme,
                 1.0,
-                false,
+                full_bleed,
                 &AssetStore::default(),
                 &self.state_context,
                 &mut dispatch,

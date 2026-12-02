@@ -301,6 +301,10 @@ impl WidgetRenderer {
         }
     }
 
+    pub(crate) fn is_full_bleed(&self) -> bool {
+        self.full_bleed
+    }
+
     pub(crate) fn set_viewport_insets(&mut self, insets: crate::view::EdgeInsets) {
         let insets = crate::view::EdgeInsets {
             top: insets.top.min(32768),
