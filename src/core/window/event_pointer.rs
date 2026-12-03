@@ -586,39 +586,34 @@ impl<A: App> AmeApplication<A> {
                     self.notify_slider_change(id, value);
                     cancelled = true;
                 }
-                if let Some((id, ratio)) = self.widgets.cancel_split_pane_drag() {
-                    self.notify_split_pane_change(id, ratio);
-                    cancelled = true;
-                }
-                if self.text_selection.text_drag_origin.is_some()
-                    || (self.text_selection.selecting_text && self.pointer_gestures.native_pointer_confined)
+                if self.widgets.close_context_menu()
+                    || self.widgets.close_open_select()
+                    || self.widgets.clear_palette_query(&mut self.view_state)
+                    || self.widgets.blur_palette()
+                    || self.widgets.close_notification_center()
                 {
-                    self.text_selection.text_drag_origin = None;
-                    self.text_selection.block_text_selection = false;
-                    self.text_selection.selecting_text = false;
                     cancelled = true;
                 }
-                cancelled |= self.widgets.cancel_pointer_drag();
-                cancelled |= self.widgets.close_notification_center();
-                cancelled |= self.widgets.clear_palette_query(&mut self.view_state);
-                cancelled |= self.widgets.close_select_menu();
-                cancelled |= self.widgets.close_context_menu();
-                cancelled |= self.widgets.clear_inspector_selection();
-                if cancelled {
-                    self.widgets.cancel_button_press();
-                    self.release_pointer_after_drag();
-                    self.widgets.invalidate_paint_cache();
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
-                } else if let Some(id) = self.widgets.active_overlay_dismiss_target() {
-                    self.activate_overlay_dismiss(id);
+                if cancelled && let Some(window) = &self.window {
+                    window.request_redraw();
                 }
             }
             AmeEvent::Key {
                 key,
                 pressed: true,
                 repeat: false,
+                ..
+            } if key == "Named(Escape)"
+                && !self.ime_composing
+                && !self.widgets.has_text_focus() =>
+            {
+                if let Some(id) = self.widgets.topmost_overlay_dismiss_id() {
+                    self.activate_overlay_dismiss(id);
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
                 ..
             } if self.widgets.palette_focused()
                 && !self.ime_composing
@@ -634,7 +629,6 @@ impl<A: App> AmeApplication<A> {
             AmeEvent::Key {
                 key,
                 pressed: true,
-                repeat: false,
                 ..
             } if key == "Named(Backspace)" && !self.ime_composing => {
                 if self.widgets.palette_focused() {
@@ -653,7 +647,6 @@ impl<A: App> AmeApplication<A> {
             AmeEvent::Key {
                 key,
                 pressed: true,
-                repeat: false,
                 ..
             } if self.widgets.context_menu_open()
                 && (key == "Named(ArrowDown)" || key == "Named(ArrowUp)") =>
