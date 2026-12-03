@@ -167,6 +167,36 @@ pub(crate) fn evaluate_frame(
         }
     }
 
+    // REQ-717: jitter is a *passive* re-measurement of the same state. It must
+    // run before any audit that mutates scroll offsets; measuring after the
+    // sweep made every scrollable example look jittery even with stable layout.
+    if opts.assert_no_jitter {
+        let mut shifted_nodes = 0usize;
+        if let Ok(next_report) = harness.measurement_report() {
+            for before in &report.nodes {
+                let Some(b_geom) = before.geometry else {
+                    continue;
+                };
+                if let Some(after) = next_report.nodes.iter().find(|n| n.id == before.id)
+                    && let Some(a_geom) = after.geometry
+                {
+                    let dx = (a_geom.bounds[0] - b_geom.bounds[0]).abs();
+                    let dy = (a_geom.bounds[1] - b_geom.bounds[1]).abs();
+                    if dx > 0.5 || dy > 0.5 {
+                        shifted_nodes += 1;
+                    }
+                }
+            }
+        }
+        let passed = shifted_nodes == 0;
+        all_passed &= passed;
+        assertions.push(serde_json::json!({
+            "kind": "no_jitter",
+            "shifted_nodes": shifted_nodes,
+            "passed": passed,
+        }));
+    }
+
     if opts.sweep_scroll {
         let scroll_centers = report
             .nodes
@@ -208,33 +238,6 @@ pub(crate) fn evaluate_frame(
             "max_overflows": sweep_overflows,
             "clipped_text_pixels": sweep_clipped_pixels,
             "missing_glyphs": sweep_missing_glyphs,
-            "passed": passed,
-        }));
-    }
-
-    if opts.assert_no_jitter {
-        let mut shifted_nodes = 0usize;
-        if let Ok(next_report) = harness.measurement_report() {
-            for before in &report.nodes {
-                let Some(b_geom) = before.geometry else {
-                    continue;
-                };
-                if let Some(after) = next_report.nodes.iter().find(|n| n.id == before.id)
-                    && let Some(a_geom) = after.geometry
-                {
-                    let dx = (a_geom.bounds[0] - b_geom.bounds[0]).abs();
-                    let dy = (a_geom.bounds[1] - b_geom.bounds[1]).abs();
-                    if dx > 0.5 || dy > 0.5 {
-                        shifted_nodes += 1;
-                    }
-                }
-            }
-        }
-        let passed = shifted_nodes == 0;
-        all_passed &= passed;
-        assertions.push(serde_json::json!({
-            "kind": "no_jitter",
-            "shifted_nodes": shifted_nodes,
             "passed": passed,
         }));
     }

@@ -21,11 +21,11 @@ app SliderStyle {
       VStack(spacing: 14) {
         Title("Slider style")
         Text("Thick bar, compact box")
-        Slider(gain, min: -60.0, max: 6.0, action: changed, height: 20, track_thickness: 10, track_color: "#202225", active_color: "#E98245", thumb_color: "#F4F5F6")
+        Slider(gain, min: -60.0, max: 6.0, action: changed, height: 20, track_thickness: 10, track_color: "#202225", active_color: "#E98245", thumb_color: "#F4F5F6").a11y_label("Gain in dB")
         Text("Mid box, default bar")
-        Slider(mix, min: 0.0, max: 1.0, action: changed, height: 28, track_color: "#25272B", active_color: "#3888E8")
+        Slider(mix, min: 0.0, max: 1.0, action: changed, height: 28, track_color: "#25272B", active_color: "#3888E8").a11y_label("Mix amount")
         Text("Everything default")
-        Slider(tone, min: 0.0, max: 1.0, action: changed)
+        Slider(tone, min: 0.0, max: 1.0, action: changed).a11y_label("Tone amount")
       }
     }
   }

@@ -179,6 +179,27 @@ fi
 rm -f "$qerr"
 echo "quality audit failures name the failing audit"
 
+# REQ-717: the negative probe above proves failures are named; this positive
+# pin proves a real example can pass `--assert-a11y-complete`. REQ-714 added
+# three sliders without accessible names, and no gate noticed.
+if ! "$amec_path" measure examples/slider_style.ame \
+    --assert-a11y-complete >/dev/null 2>&1; then
+    echo "slider_style example failed the a11y completeness audit" >&2
+    exit 1
+fi
+echo "slider_style example passes the a11y completeness audit"
+
+# REQ-717: jitter is a passive re-measurement. Running it after --sweep-scroll
+# compared pre-scroll bounds with post-scroll bounds, so every scrollable
+# example falsely failed when both flags were set. This example passed
+# --assert-no-jitter alone but fails the combination before the fix.
+if ! "$amec_path" measure examples/table_column_widths.ame \
+    --sweep-scroll --assert-no-jitter >/dev/null 2>&1; then
+    echo "combined scroll-sweep and jitter audit failed" >&2
+    exit 1
+fi
+echo "scroll sweep and jitter audits compose correctly"
+
 # REQ-559: `amec record` must produce a real, lossless frame sequence from a
 # headless `.ame` render. Two frames keep this gate cheap while still proving
 # the recorder, harness and PNG writer are wired end to end.
