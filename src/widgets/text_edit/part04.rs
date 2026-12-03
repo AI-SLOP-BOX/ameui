@@ -119,7 +119,12 @@ impl WidgetRenderer {
         if let Some(ranges) = field.editor.get().block_selection {
             let rows = ranges
                 .iter()
-                .filter(|range| range.start < range.end)
+                .filter(|range| {
+                    range.start < range.end
+                        && range.end <= field.value.len()
+                        && field.value.is_char_boundary(range.start)
+                        && field.value.is_char_boundary(range.end)
+                })
                 .map(|range| field.value[range.clone()].to_owned())
                 .collect::<Vec<_>>();
             return (!rows.is_empty()).then(|| rows.join("\n"));
