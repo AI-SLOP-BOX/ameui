@@ -26,6 +26,7 @@
 | REQ-715 | アダプタの wire バージョン | `scripts/check_adapter_versions.py --self-test` + 同スクリプト（CI ゲート） | 6 アダプタの tree / protocol 定数とテストダブルのリテラル、および現行 view-tree / host-protocol schema の `$id` と `ready` レコードの定数が Rust の `CURRENT_VERSION` / `HOST_PROTOCOL_VERSION` に一致する。一致しないと push が red になる |
 | REQ-716 | amec 品質監査の可視化 | `measure_help_documents_every_quality_audit_flag` + `cargo test --bins` + `tests/fixtures/quality_audit_probe.ame` を使う CI ゲート | `measure --help` が全監査フラグを記載し、`src/bin` のテストが CI で走る。ラベルなし Slider の `--assert-a11y-complete` 失敗が `visual regression` ではなく `a11y_complete` と名指しされる |
 | REQ-717 | 監査フラグの合成 | `measure examples/table_column_widths.ame --sweep-scroll --assert-no-jitter` + `measure examples/slider_style.ame --assert-a11y-complete` | スクロール sweep の後に jitter を測っても状態変化を揺らぎと誤報しない。ラベル付き Slider の例は a11y completeness を通過する |
+| REQ-718 | 残る監査フラグ | `quality_contrast_probe.ame` / `quality_glyph_probe.ame` を使う CI ゲート + `--dump-a11y` の JSON 検査 | コントラストと欠落グリフはゼロ予算で kind を名指しして失敗し、緩和閾値では通る。`--dump-a11y` は `a11y_audit` をレポートに残す |
 
 ## 既知の境界（正直に明示）
 

@@ -1,0 +1,9 @@
+// REQ-718: these historic-script codepoints are absent from the bundled
+// fallback font, so the missing-glyph audit must observe at least one .notdef.
+// `--assert-no-missing-glyphs` must fail and `--max-missing-glyphs 3` must pass.
+app GlyphProbe {
+  window { title: "Glyph probe" size: 320, 200 min_size: 240, 160 }
+  view {
+    Text("𐀀 𓀀 𒀀 𝔘")
+  }
+}

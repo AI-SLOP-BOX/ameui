@@ -200,6 +200,64 @@ if ! "$amec_path" measure examples/table_column_widths.ame \
 fi
 echo "scroll sweep and jitter audits compose correctly"
 
+# REQ-718: the remaining audit flags had no end-to-end pin at all. These two
+# fixtures make the contrast floor and missing-glyph budget deterministic:
+# both fail with a budget of zero, pass with an allowance, and the contrast
+# floor can be relaxed explicitly. `--dump-a11y` must put the audit in the
+# JSON report; `--gpu` is covered by src/testing/gpu_probe.rs unit tests.
+qerr="$(mktemp)"
+if "$amec_path" measure tests/fixtures/quality_contrast_probe.ame \
+    --max-low-contrast-texts 0 >/dev/null 2>"$qerr"; then
+    echo "contrast probe unexpectedly passed" >&2
+    rm -f "$qerr"
+    exit 1
+fi
+if ! grep -q "text_contrast" "$qerr"; then
+    echo "contrast failure was not reported by name" >&2
+    cat "$qerr" >&2
+    rm -f "$qerr"
+    exit 1
+fi
+if ! "$amec_path" measure tests/fixtures/quality_contrast_probe.ame \
+    --max-low-contrast-texts 1 >/dev/null 2>&1; then
+    echo "contrast allowance was not honoured" >&2
+    rm -f "$qerr"
+    exit 1
+fi
+if ! "$amec_path" measure tests/fixtures/quality_contrast_probe.ame \
+    --max-low-contrast-texts 0 --min-contrast-ratio 1.0 >/dev/null 2>&1; then
+    echo "custom contrast ratio was not honoured" >&2
+    rm -f "$qerr"
+    exit 1
+fi
+
+if "$amec_path" measure tests/fixtures/quality_glyph_probe.ame \
+    --assert-no-missing-glyphs >/dev/null 2>"$qerr"; then
+    echo "missing-glyph probe unexpectedly passed" >&2
+    rm -f "$qerr"
+    exit 1
+fi
+if ! grep -q "missing_glyphs" "$qerr"; then
+    echo "missing-glyph failure was not reported by name" >&2
+    cat "$qerr" >&2
+    rm -f "$qerr"
+    exit 1
+fi
+if ! "$amec_path" measure tests/fixtures/quality_glyph_probe.ame \
+    --max-missing-glyphs 3 >/dev/null 2>&1; then
+    echo "missing-glyph allowance was not honoured" >&2
+    rm -f "$qerr"
+    exit 1
+fi
+rm -f "$qerr"
+
+if ! "$amec_path" measure examples/slider_style.ame --dump-a11y 2>/dev/null \
+    | python3 -c 'import json, sys; assert json.load(sys.stdin).get("a11y_audit")'; then
+    echo "--dump-a11y did not record the accessibility audit" >&2
+    exit 1
+fi
+echo "contrast, glyph and a11y dump flags are pinned"
+
 # REQ-559: `amec record` must produce a real, lossless frame sequence from a
 # headless `.ame` render. Two frames keep this gate cheap while still proving
 # the recorder, harness and PNG writer are wired end to end.

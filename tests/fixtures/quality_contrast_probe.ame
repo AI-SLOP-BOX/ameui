@@ -1,0 +1,14 @@
+// REQ-718: text and background are the same colour, so the WCAG contrast
+// audit must report one low-contrast text at the default 4.5 floor. The
+// allowance flag and a relaxed --min-contrast-ratio must both make it pass.
+app ContrastProbe {
+  window { title: "Contrast probe" size: 320, 200 min_size: 240, 160 }
+  theme {
+    mode: dark;
+    background: "#1A1A1A";
+    text: "#1A1A1A";
+  }
+  view {
+    Text("low contrast")
+  }
+}
