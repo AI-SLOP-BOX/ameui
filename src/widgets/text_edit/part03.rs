@@ -590,6 +590,9 @@ impl WidgetRenderer {
                 field.editor.get().horizontal_scroll
             };
         let line_height = field.font_size * 1.35;
+        let min_x = field.x + 12.0;
+        let max_x = (field.x + field.width - 12.0).max(min_x);
+        let x = x.clamp(min_x, max_x);
         let y = field.y
             + if field.multiline {
                 12.0 + multiline_position
@@ -598,6 +601,9 @@ impl WidgetRenderer {
             } else {
                 ((field.height - line_height) * 0.5).max(4.0)
             };
+        let min_y = field.y;
+        let max_y = (field.y + field.height - line_height).max(min_y);
+        let y = y.clamp(min_y, max_y);
         Some((f64::from(x), f64::from(y)))
     }
 }
