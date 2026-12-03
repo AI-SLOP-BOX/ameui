@@ -25,6 +25,20 @@ public final class Example {
                 throw new IllegalStateException("dark theme update was not applied: " + themed);
             }
             System.out.println("dark theme applied by Java host");
+            // Host protocol v10: an optional #RRGGBB accent is accepted by the
+            // runtime, while a malformed one is rejected before any write.
+            host.sendTheme("dark", "#E98245");
+            String accented = host.next();
+            if (!"headless_frame".equals(AmeHost.eventType(accented))) {
+                throw new IllegalStateException("accented theme update failed: " + accented);
+            }
+            try {
+                host.sendTheme("dark", "#ABC");
+                throw new IllegalStateException("invalid accent must be rejected");
+            } catch (IllegalArgumentException expected) {
+                // Expected: validation happens before writing to the host.
+            }
+            System.out.println("accented dark theme applied by Java host");
             host.sendBinding("include_archived", "true");
             String boolUpdate = host.next();
             if (!boolUpdate.contains("\"name\":\"include_archived\"") || !boolUpdate.contains("true")) {

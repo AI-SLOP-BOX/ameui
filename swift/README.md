@@ -17,6 +17,7 @@ let host = try AmeHost.startProgram(
 let frame = try host.next()
 try host.sendBinding(name: "query", value: "東京")
 try host.sendTheme("dark")
+try host.sendTheme("dark", accent: "#E98245") // optional host protocol v10 brand colour
 try? host.close()
 ```
 

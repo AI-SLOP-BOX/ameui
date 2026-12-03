@@ -34,6 +34,7 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
 
         private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991L
         private val BINDING_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
+        private val ACCENT = Regex("#[0-9a-fA-F]{6}")
 
         /** Start the host with a complete replacement tree; validates the handshake. */
         @JvmStatic
@@ -173,10 +174,19 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
         write(compact)
     }
 
+    /**
+     * Send a theme update. A non-null accent is the optional host protocol v10
+     * #RRGGBB brand colour; null keeps the v9 wire shape and runtime palette.
+     */
     @Throws(IOException::class, IllegalArgumentException::class)
-    fun sendTheme(theme: String) {
+    fun sendTheme(theme: String, accent: String? = null) {
         require(theme == "light" || theme == "dark") { "theme must be light or dark" }
-        write("{\"type\":\"set_theme\",\"theme\":\"$theme\"}")
+        if (accent == null) {
+            write("{\"type\":\"set_theme\",\"theme\":\"$theme\"}")
+            return
+        }
+        require(ACCENT.matches(accent)) { "accent must be '#RRGGBB'" }
+        write("{\"type\":\"set_theme\",\"theme\":\"$theme\",\"accent\":\"$accent\"}")
     }
 
     @Throws(IOException::class, IllegalArgumentException::class)

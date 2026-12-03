@@ -30,10 +30,13 @@ kotlinc kotlin/ui/ame/AmeHost.kt -include-runtime -d ame-host.jar
   validate the ready handshake (protocol and tree versions), and hand back a
   ready-to-use client. stdout remains protocol-only; diagnostics inherit
   stderr on purpose.
-- `sendTree(json)`: sends one complete tree replacement; version must be 74.
+- `sendTree(json)`: sends one complete tree replacement; version must match
+  `AmeHost.TREE_VERSION` (currently 80).
   Send exactly one `sendTree` per launch before reading events (mirrors the
   Go/Java adapters).
-- `sendTheme(theme)`: `light` or `dark`.
+- `sendTheme(theme, accent = null)`: `light` or `dark`, with an optional
+  host protocol v10 `#RRGGBB` brand colour. A null accent keeps the v9 wire
+  shape and the runtime theme palette.
 - `sendBinding(name, jsonValue)`: Ame identifier rules, finite floats,
   cross-language-safe integers, recursion limit 128 — same rules as the Java
   and Go adapters.

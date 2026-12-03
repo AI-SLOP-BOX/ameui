@@ -48,6 +48,27 @@ class JsonHostTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "accent"):
                 theme_update("dark", bad)
 
+    def test_host_client_sends_an_accented_theme_update(self):
+        host_program = '''
+import json, sys
+print(json.dumps({"type":"ready", "protocol_version":%d, "tree_version":%d}), flush=True)
+line = sys.stdin.readline()
+record = json.loads(line)
+print(json.dumps({"type":"theme_seen", "theme":record["theme"],
+                  "accent":record.get("accent")}), flush=True)
+''' % (HOST_PROTOCOL_VERSION, TREE_VERSION)
+        with JsonHost([sys.executable, "-u", "-c", host_program]) as host:
+            host.send_theme("dark", "#E98245")
+            events = list(host.events())
+        self.assertEqual(
+            events,
+            [
+                {"type": "ready", "protocol_version": HOST_PROTOCOL_VERSION,
+                 "tree_version": TREE_VERSION},
+                {"type": "theme_seen", "theme": "dark", "accent": "#E98245"},
+            ],
+        )
+
     def test_sends_validated_tree_and_theme_and_reads_protocol_events(self):
         # The handshake numbers come from the shipped constants, so a version
         # bump cannot leave this fake runtime announcing a stale tree.

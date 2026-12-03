@@ -30,6 +30,17 @@ func TestClientRoundTrip(t *testing.T) {
 	if err != nil || dark["theme"] != "dark" {
 		t.Fatalf("theme roundtrip = %v, %v", dark, err)
 	}
+	// Host protocol v10: an optional accent reaches the runtime verbatim.
+	if err := host.SendTheme("dark", "#E98245"); err != nil {
+		t.Fatal(err)
+	}
+	accented, err := host.Next()
+	if err != nil || accented["theme"] != "dark" || accented["accent"] != "#E98245" {
+		t.Fatalf("accented theme roundtrip = %v, %v", accented, err)
+	}
+	if err := host.SendTheme("dark", "#ABC"); err == nil {
+		t.Fatal("invalid accent must be rejected")
+	}
 }
 
 func TestProgramBindingRoundTrip(t *testing.T) {
@@ -78,7 +89,11 @@ func TestHostHelperProcess(t *testing.T) {
 			fmt.Println(`{"type":"binding_updated","name":"query","value":"東京"}`)
 			fmt.Println(`{"type":"headless_frame","theme":"light"}`)
 		} else if strings.Contains(input.Text(), `"type":"set_theme"`) && strings.Contains(input.Text(), `"theme":"dark"`) {
-			fmt.Println(`{"type":"headless_frame","theme":"dark"}`)
+			var record map[string]string
+			if json.Unmarshal([]byte(input.Text()), &record) != nil {
+				continue
+			}
+			fmt.Printf("{\"type\":\"headless_frame\",\"theme\":\"dark\",\"accent\":%q}\n", record["accent"])
 		}
 	}
 	os.Exit(0)

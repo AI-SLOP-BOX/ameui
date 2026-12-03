@@ -6,7 +6,8 @@
 > same JSON Lines client protocol as the Java adapter (see
 > `AmeHost.PROTOCOL_VERSION` / `AmeHost.TREE_VERSION` for the pinned wire
 > versions): `AmeHost.start` / `startProgram`, `sendTree`,
-> `sendTheme`, `sendBinding`, `sendAsset`/`failAsset`, bounded assets, and a
+> `sendTheme` (with an optional host protocol v10 `#RRGGBB` accent),
+> `sendBinding`, `sendAsset`/`failAsset`, bounded assets, and a
 > self-contained roundtrip harness. Compile and run it with `kotlinc`, no
 > Gradle required. See [`kotlin/README.md`](../kotlin/README.md).
 

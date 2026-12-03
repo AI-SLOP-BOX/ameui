@@ -24,6 +24,12 @@ final class AmeHostTests: XCTestCase {
         try host.sendTheme("dark")
         let dark = try host.next()
         XCTAssertEqual(dark["theme"] as? String, "dark")
+        // Host protocol v10: the accent must reach the runtime verbatim.
+        try host.sendTheme("dark", accent: "#E98245")
+        let accented = try host.next()
+        XCTAssertEqual(accented["theme"] as? String, "dark")
+        XCTAssertEqual(accented["accent"] as? String, "#E98245")
+        XCTAssertThrowsError(try host.sendTheme("dark", accent: "#ABC"))
     }
 
     func testProgramBindingRoundTrip() throws {

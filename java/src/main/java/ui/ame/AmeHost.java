@@ -27,6 +27,7 @@ public final class AmeHost implements AutoCloseable {
     private static final Pattern PROTOCOL = Pattern.compile("\\\"protocol_version\\\"\\s*:\\s*(\\d+)");
     private static final Pattern TREE = Pattern.compile("\\\"tree_version\\\"\\s*:\\s*(\\d+)");
     private static final Pattern THEME = Pattern.compile("\\\"theme\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
+    private static final Pattern ACCENT = Pattern.compile("#[0-9a-fA-F]{6}");
 
     private final Process process;
     private final BufferedWriter input;
@@ -97,11 +98,28 @@ public final class AmeHost implements AutoCloseable {
         write(compact);
     }
 
+    /** Send a theme update using the runtime palette (the v9 wire shape). */
     public void sendTheme(String theme) throws IOException {
+        sendTheme(theme, null);
+    }
+
+    /**
+     * Send a theme update with an optional host brand colour (host protocol
+     * v10). A null accent keeps the v9 wire shape; a non-null value must be
+     * #RRGGBB, matching the protocol schema and the native runtime.
+     */
+    public void sendTheme(String theme, String accent) throws IOException {
         if (!"light".equals(theme) && !"dark".equals(theme)) {
             throw new IllegalArgumentException("theme must be light or dark");
         }
-        write("{\"type\":\"set_theme\",\"theme\":\"" + theme + "\"}");
+        if (accent == null) {
+            write("{\"type\":\"set_theme\",\"theme\":\"" + theme + "\"}");
+            return;
+        }
+        if (!ACCENT.matcher(accent).matches()) {
+            throw new IllegalArgumentException("accent must be '#RRGGBB'");
+        }
+        write("{\"type\":\"set_theme\",\"theme\":\"" + theme + "\",\"accent\":\"" + accent + "\"}");
     }
 
     public void sendBinding(String name, String jsonValue) throws IOException {

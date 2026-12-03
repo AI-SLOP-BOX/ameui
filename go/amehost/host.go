@@ -13,6 +13,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"sync"
 	"time"
@@ -23,6 +24,9 @@ const (
 	ProtocolVersion = 10
 	TreeVersion     = 80
 )
+
+// Protocol v10 accepts an optional host brand colour on set_theme.
+var accentPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 // Host owns one native Ame process. Send the initial ViewTree before reading
 // events; the runtime responds with a versioned ready record.
@@ -134,12 +138,24 @@ func (h *Host) SendTree(tree json.RawMessage) error {
 	return h.write(tree)
 }
 
-// SendTheme changes the semantic palette used by the native runtime.
-func (h *Host) SendTheme(theme string) error {
+// SendTheme changes the semantic palette used by the native runtime. The
+// optional accent is a #RRGGBB brand colour from host protocol v10; callers
+// that pass none keep the v9 wire shape and the runtime theme palette.
+func (h *Host) SendTheme(theme string, accent ...string) error {
 	if theme != "light" && theme != "dark" {
 		return fmt.Errorf("unknown Ame theme %q", theme)
 	}
-	return h.writeJSON(map[string]string{"type": "set_theme", "theme": theme})
+	if len(accent) > 1 {
+		return errors.New("accent must be a single #RRGGBB value")
+	}
+	record := map[string]string{"type": "set_theme", "theme": theme}
+	if len(accent) == 1 {
+		if !accentPattern.MatchString(accent[0]) {
+			return fmt.Errorf("accent must be '#RRGGBB', got %q", accent[0])
+		}
+		record["accent"] = accent[0]
+	}
+	return h.writeJSON(record)
 }
 
 // SendBinding submits a JSON value for a binding declared in .ame. The native

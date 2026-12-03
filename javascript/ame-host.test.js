@@ -18,7 +18,7 @@ test("host sends a tree, validates versions, and exchanges a theme update", asyn
       ` if (first) { first = false; if (record.version !== ${TREE_VERSION}) process.exit(4);\n` +
       `  console.log(JSON.stringify({type:'ready',protocol_version:${PROTOCOL_VERSION},tree_version:${TREE_VERSION}}));\n` +
       `  console.log(JSON.stringify({type:'headless_frame',theme:'light'})); return; }\n` +
-	      ` if (record.type === 'set_theme') console.log(JSON.stringify({type:'headless_frame',theme:record.theme}));\n` +
+	      ` if (record.type === 'set_theme') console.log(JSON.stringify({type:'headless_frame',theme:record.theme,accent:record.accent ?? null}));\n` +
       `});\n`,
   );
   const host = await AmeHost.start([process.execPath, helper], {
@@ -29,6 +29,15 @@ test("host sends a tree, validates versions, and exchanges a theme update", asyn
     assert.equal((await host.next()).type, "headless_frame");
     await host.sendTheme("dark");
     assert.equal((await host.next()).theme, "dark");
+    // Host protocol v10: the optional accent must reach the runtime verbatim.
+    await host.sendTheme("dark", "#E98245");
+    const accented = await host.next();
+    assert.equal(accented.theme, "dark");
+    assert.equal(accented.accent, "#E98245");
+    await assert.rejects(
+      () => host.sendTheme("dark", "#ABC"),
+      /accent must be '#RRGGBB'/,
+    );
   } finally {
     await host.close();
     await rm(directory, { recursive: true, force: true });

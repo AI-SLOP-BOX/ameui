@@ -397,7 +397,9 @@ also accepts an optional palette override,
 `{"type":"set_theme","theme":"dark","accent":"#E98245"}`. The runtime derives
 the hover / pressed / selection ramp from the accent exactly as it does for
 `theme { accent: ... }` in `.ame`; a malformed `#RRGGBB` or an unknown field is
-rejected without changing the current theme.
+rejected without changing the current theme. All six host adapters expose the
+accent as an optional argument on their theme API; omitting it preserves the
+v9 wire shape and the runtime palette.
 
 Run the Python-owned Notes reference app with the native Ame UI host using
 `python3 examples/python_notes.py`. Its notes model stays in Python; keyed

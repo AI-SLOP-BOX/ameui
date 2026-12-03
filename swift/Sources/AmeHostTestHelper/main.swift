@@ -17,6 +17,9 @@ while let line = readLine(strippingNewline: true) {
         send("{\"type\":\"binding_updated\",\"name\":\"query\",\"value\":\"東京\"}")
         send("{\"type\":\"headless_frame\",\"theme\":\"light\"}")
     } else if line.contains("\"set_theme\"") && line.contains("\"theme\":\"dark\"") {
-        send("{\"type\":\"headless_frame\",\"theme\":\"dark\"}")
+        let accent = line.range(of: "\"accent\":\"([^\"]+)\"", options: .regularExpression)
+            .map { String(line[$0]).replacingOccurrences(of: "\"accent\":\"", with: "").replacingOccurrences(of: "\"", with: "") }
+            ?? ""
+        send("{\"type\":\"headless_frame\",\"theme\":\"dark\",\"accent\":\"\(accent)\"}")
     }
 }

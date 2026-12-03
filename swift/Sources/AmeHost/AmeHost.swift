@@ -11,6 +11,7 @@ public enum AmeHostError: Error, CustomStringConvertible {
     case incompatibleHandshake(String)
     case invalidTree(String)
     case invalidTheme(String)
+    case invalidAccent(String)
     case invalidBindingName(String)
     case invalidBindingValue(String)
     case invalidAssetIdentity(String)
@@ -25,6 +26,7 @@ public enum AmeHostError: Error, CustomStringConvertible {
         case .incompatibleHandshake(let line): return "incompatible Ame host handshake: \(line)"
         case .invalidTree(let message): return message
         case .invalidTheme(let theme): return "unknown Ame theme \(theme)"
+        case .invalidAccent(let accent): return "accent must be '#RRGGBB', got \(accent)"
         case .invalidBindingName(let name): return "binding name must be an Ame identifier: \(name)"
         case .invalidBindingValue(let message): return message
         case .invalidAssetIdentity(let message): return message
@@ -133,12 +135,21 @@ public final class AmeHost {
         try write(tree)
     }
 
-    /// Switch the semantic palette used by the native runtime.
-    public func sendTheme(_ theme: String) throws {
+    /// Switch the semantic palette used by the native runtime. A non-nil
+    /// accent is the optional host protocol v10 #RRGGBB brand colour; nil
+    /// keeps the v9 wire shape and the runtime theme palette.
+    public func sendTheme(_ theme: String, accent: String? = nil) throws {
         guard theme == "light" || theme == "dark" else {
             throw AmeHostError.invalidTheme(theme)
         }
-        try writeJSON(["type": "set_theme", "theme": theme])
+        var record: [String: Any] = ["type": "set_theme", "theme": theme]
+        if let accent = accent {
+            guard accent.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil else {
+                throw AmeHostError.invalidAccent(accent)
+            }
+            record["accent"] = accent
+        }
+        try writeJSON(record)
     }
 
     /// Submit a JSON value for a binding declared in .ame.

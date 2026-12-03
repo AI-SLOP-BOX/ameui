@@ -52,9 +52,9 @@ class JsonHost:
         payload = build_tree(tree) if isinstance(tree, View) else tree
         self._write(dump_tree(payload))
 
-    def send_theme(self, theme: str) -> None:
-        """Update the host's semantic light or dark appearance."""
-        self._write(theme_update(theme))
+    def send_theme(self, theme: str, accent: str | None = None) -> None:
+        """Update the light/dark appearance with an optional v10 #RRGGBB accent."""
+        self._write(theme_update(theme, accent))
 
     def send_binding(self, name: str, value: Any) -> None:
         """Update a typed binding declared by a running `.ame` program."""

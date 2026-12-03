@@ -9,6 +9,8 @@ import ui.ame.AmeHost
 import java.io.File
 import java.util.concurrent.TimeUnit
 
+private val accentPattern = Regex("\"accent\":\"([^\"]+)\"")
+
 fun main(args: Array<String>) {
     if (args.isNotEmpty() && args[0] == "helper") {
         val reader = System.`in`.bufferedReader()
@@ -25,7 +27,8 @@ fun main(args: Array<String>) {
                 println("""{"type":"binding_updated","name":"query","value":"東京"}""")
                 println("""{"type":"headless_frame","theme":"light"}""")
             } else if (line.contains("\"set_theme\"") && line.contains("\"theme\":\"dark\"")) {
-                println("""{"type":"headless_frame","theme":"dark"}""")
+                val accent = accentPattern.find(line)?.groupValues?.get(1).orEmpty()
+                println("""{"type":"headless_frame","theme":"dark","accent":"$accent"}""")
             }
         }
         return
@@ -46,6 +49,13 @@ fun main(args: Array<String>) {
         first.sendTheme("dark")
         val themed = first.next()
         check(themed.contains("\"theme\":\"dark\"")) { "theme roundtrip: $themed" }
+        // Host protocol v10: the accent must reach the runtime verbatim.
+        first.sendTheme("dark", "#E98245")
+        val accented = first.next()
+        check(accented.contains("\"accent\":\"#E98245\"")) { "accent roundtrip: $accented" }
+        check(runCatching { first.sendTheme("dark", "#ABC") }.exceptionOrNull() != null) {
+            "invalid accent must be rejected"
+        }
     } finally {
         first.close()
     }

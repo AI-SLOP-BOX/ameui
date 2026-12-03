@@ -83,11 +83,18 @@ export class AmeHost {
     return this.#write(tree);
   }
 
-  sendTheme(theme) {
+  // Protocol v10: an optional #RRGGBB accent pins the host's brand colour.
+  // Omitting it keeps the runtime theme palette unchanged for v9 callers.
+  sendTheme(theme, accent = null) {
     if (theme !== "light" && theme !== "dark") {
       return Promise.reject(new TypeError(`unknown Ame theme ${theme}`));
     }
-		return this.#write({ type: "set_theme", theme });
+    if (accent !== null && (typeof accent !== "string" || !/^#[0-9a-fA-F]{6}$/.test(accent))) {
+      return Promise.reject(new TypeError("accent must be '#RRGGBB'"));
+    }
+    const record = { type: "set_theme", theme };
+    if (accent !== null) record.accent = accent;
+    return this.#write(record);
   }
 
   sendBinding(name, value) {

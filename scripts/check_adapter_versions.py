@@ -27,6 +27,9 @@ Three things are checked:
 4. the current-version claims and migration notes in the docs: the roadmap
    still said "v77 is current / protocol v9" after the v80/v10 bump, so a
    reader following it would build hosts that the runtime rejects.
+5. the v10 `set_theme.accent` API in each adapter: five of six announced
+   protocol v10 but still hard-rejected every theme without light/dark only,
+   so the advertised accent could not be sent by those hosts.
 
 Run with `--self-test` to pin the parsers themselves.
 """
@@ -81,6 +84,44 @@ ADAPTERS = (
         "python/ame_ui/__init__.py",
         r"^TREE_VERSION = (\d+)$",
         r"^HOST_PROTOCOL_VERSION = (\d+)$",
+    ),
+)
+
+#: Host protocol v10 adds an optional `set_theme.accent`. Announcing protocol
+#: v10 is not enough: five adapters used to accept only light/dark, so a host
+#: could never send the accent the schema advertised. These markers pin the
+#: public API surface in each adapter; their own test suites pin the behavior.
+#: (label, path, required marker)
+ACCENT_CAPABILITY = (
+    (
+        "javascript",
+        "javascript/ame-host.js",
+        "sendTheme(theme, accent = null)",
+    ),
+    (
+        "go",
+        "go/amehost/host.go",
+        "func (h *Host) SendTheme(theme string, accent ...string)",
+    ),
+    (
+        "java",
+        "java/src/main/java/ui/ame/AmeHost.java",
+        "sendTheme(String theme, String accent)",
+    ),
+    (
+        "kotlin",
+        "kotlin/ui/ame/AmeHost.kt",
+        "fun sendTheme(theme: String, accent: String? = null)",
+    ),
+    (
+        "swift",
+        "swift/Sources/AmeHost/AmeHost.swift",
+        "sendTheme(_ theme: String, accent: String? = nil)",
+    ),
+    (
+        "python-host",
+        "python/ame_ui/host.py",
+        "def send_theme(self, theme: str, accent: str | None = None)",
     ),
 )
 
@@ -250,10 +291,24 @@ def check_docs(root: Path, tree: int, protocol: int) -> list[str]:
     return problems
 
 
+def check_accents(root: Path) -> list[str]:
+    problems: list[str] = []
+    for label, relative, marker in ACCENT_CAPABILITY:
+        path = root / relative
+        if not path.is_file():
+            problems.append(f"{label}: missing adapter file {relative}")
+        elif marker not in path.read_text(encoding="utf-8"):
+            problems.append(
+                f"{label}: {relative} does not expose v10 set_theme.accent ({marker})"
+            )
+    return problems
+
+
 def check(root: Path) -> list[str]:
     tree, protocol = runtime_versions(root)
     problems: list[str] = check_schemas(root, tree, protocol)
     problems.extend(check_docs(root, tree, protocol))
+    problems.extend(check_accents(root))
 
     for label, relative, tree_pattern, protocol_pattern in ADAPTERS:
         path = root / relative

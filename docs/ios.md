@@ -11,8 +11,9 @@ A small, dependency-free Swift package is available in `swift/` — a JSON
 Lines client for the native Ame runtime (see `AmeHost.protocolVersion` /
 `AmeHost.treeVersion` for the pinned wire versions). It mirrors the Go, Java,
 JavaScript, and Kotlin adapters: ready
-handshake validation, `sendTree`/`sendTheme`/`sendBinding`/`sendAsset`/
-`failAsset`, bounded assets, and `AmeHostTestHelper` for self-tests. Build
+handshake validation, `sendTree`/`sendTheme` (optional v10 `#RRGGBB` accent)/
+`sendBinding`/`sendAsset`/`failAsset`, bounded assets, and
+`AmeHostTestHelper` for self-tests. Build
 and run its tests with `swift test`. See [`swift/README.md`](../swift/README.md).
 
 ## Building
