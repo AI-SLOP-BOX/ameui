@@ -88,7 +88,7 @@ impl WidgetRenderer {
             .cloned();
         if let Some(field) = text_area {
             let content_height =
-                self.text_area_content_height(&field.value, field.width - 24.0, field.font_size);
+                self.text_area_content_height(&field.value, (field.width - 24.0).max(1.0), field.font_size);
             let max_offset = (content_height - (field.height - 24.0).max(1.0)).max(0.0);
             let previous = field.editor.get().vertical_scroll;
             let next = finite_scroll_offset(previous - delta_y as f32, max_offset);
