@@ -46,11 +46,16 @@ impl WidgetRenderer {
 
     /// Appends typed text to the open searchable select's query.
     pub fn select_search_append(&mut self, text: &str) -> bool {
-        if !self.searchable_select_open() || text.is_empty() {
+        if !self.searchable_select_open() {
+            return false;
+        }
+        let (clamped, _) = crate::cap_policy::clamp_paste_text(text);
+        let filtered: String = clamped.chars().filter(|c| !c.is_control()).collect();
+        if filtered.is_empty() {
             return false;
         }
         self.select_search_preedit.clear();
-        self.select_search_query.push_str(text);
+        self.select_search_query.push_str(&filtered);
         self.select_menu_cursor = 0;
         self.select_menu_scroll = 0;
         self.invalidate_paint_cache();

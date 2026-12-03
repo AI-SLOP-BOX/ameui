@@ -107,14 +107,16 @@ impl WidgetRenderer {
         let Some(identity) = self.active_palette.clone() else {
             return false;
         };
-        if text.is_empty() {
+        let (clamped, _) = crate::cap_policy::clamp_paste_text(text);
+        let filtered: String = clamped.chars().filter(|c| !c.is_control()).collect();
+        if filtered.is_empty() {
             return false;
         }
         let Some(state) = self.palette_state(states, &identity) else {
             return false;
         };
         let mut next = state.get();
-        next.query.push_str(text);
+        next.query.push_str(&filtered);
         if commit_preedit {
             self.palette_preedit.clear();
         }
@@ -306,8 +308,8 @@ impl WidgetRenderer {
         Some((
             bounds.x + 8.0,
             bounds.y + 4.0,
-            bounds.width - 16.0,
-            PALETTE_QUERY_ROW_HEIGHT - 8.0,
+            (bounds.width - 16.0).max(1.0),
+            (PALETTE_QUERY_ROW_HEIGHT - 8.0).max(1.0),
         ))
     }
 }
