@@ -24,6 +24,9 @@ Three things are checked:
    advertise the runtime's versions. Checking only the *filename* of the
    versioned schema missed a real regression where the live schema still said
    v79 while `CURRENT_VERSION` was 80, making every generated tree invalid.
+4. the current-version claims and migration notes in the docs: the roadmap
+   still said "v77 is current / protocol v9" after the v80/v10 bump, so a
+   reader following it would build hosts that the runtime rejects.
 
 Run with `--self-test` to pin the parsers themselves.
 """
@@ -202,9 +205,55 @@ def check_schemas(root: Path, tree: int, protocol: int) -> list[str]:
     return problems
 
 
+def missing_doc_claims(text: str, tree: int, protocol: int) -> list[str]:
+    """Current-version claims the roadmap must make, in this order."""
+    wanted = (
+        f"v{tree} is current",
+        f"Host protocol v{protocol}",
+        f"protocol_version: {protocol}",
+        f"tree_version: {tree}",
+    )
+    return [claim for claim in wanted if claim not in text]
+
+
+def has_migration_note(text: str, tree: int, protocol: int) -> bool:
+    """A migration note must end at the version the runtime actually speaks."""
+    return all(
+        pattern.search(text)
+        for pattern in (
+            re.compile(rf"^## View tree v\d+ to v{tree}$", re.MULTILINE),
+            re.compile(rf"^## Host protocol v\d+ to v{protocol}$", re.MULTILINE),
+        )
+    )
+
+
+def check_docs(root: Path, tree: int, protocol: int) -> list[str]:
+    problems: list[str] = []
+    roadmap = root / "docs/roadmap-status.md"
+    notes = root / "docs/schema-compatibility.md"
+    for relative in (roadmap, notes):
+        if not relative.is_file():
+            problems.append(f"missing {relative.relative_to(root)}")
+    if problems:
+        return problems
+    missing = missing_doc_claims(roadmap.read_text(encoding="utf-8"), tree, protocol)
+    if missing:
+        problems.append(
+            "docs/roadmap-status.md does not announce the runtime versions: "
+            + ", ".join(repr(claim) for claim in missing)
+        )
+    if not has_migration_note(notes.read_text(encoding="utf-8"), tree, protocol):
+        problems.append(
+            f"docs/schema-compatibility.md needs migration notes ending at "
+            f"v{tree} / protocol v{protocol}"
+        )
+    return problems
+
+
 def check(root: Path) -> list[str]:
     tree, protocol = runtime_versions(root)
     problems: list[str] = check_schemas(root, tree, protocol)
+    problems.extend(check_docs(root, tree, protocol))
 
     for label, relative, tree_pattern, protocol_pattern in ADAPTERS:
         path = root / relative
@@ -314,6 +363,35 @@ def self_test() -> int:
         (11, 80),
     )
     expect("no ready variant", ready_versions({"oneOf": []}), (None, None))
+    expect(
+        "current doc claims",
+        missing_doc_claims(
+            "v80 is current; Host protocol v10; protocol_version: 10; tree_version: 80",
+            80,
+            10,
+        ),
+        [],
+    )
+    expect(
+        "stale doc claim",
+        missing_doc_claims("v77 is current", 80, 10),
+        [
+            "v80 is current",
+            "Host protocol v10",
+            "protocol_version: 10",
+            "tree_version: 80",
+        ],
+    )
+    expect(
+        "fresh migration notes",
+        has_migration_note("## View tree v79 to v80\n## Host protocol v9 to v10", 80, 10),
+        True,
+    )
+    expect(
+        "stale migration notes",
+        has_migration_note("## View tree v76 to v77\n## Host protocol v8 to v9", 80, 10),
+        False,
+    )
 
     if failures:
         print(f"self-test failed ({failures})")

@@ -720,3 +720,23 @@ JSON検証をbindingのcompact処理より前に適用し、JSON仕様外のUnic
 Kagari 側で完了した改善（環境設定の再設計、アクセント色/グリッド等の core 接続、MLT/MOGRT/Lottie エクスポート、不可见 Select 値による黒窗修正など）と、それに付随する AmeUI 側の残件は、コードレビュー対象ではなく機能要求のため、このファイルではなく `REQUESTS.md` の「2026-11-04 Kagari セッション」節に追記した。重複記述を避けるため、ここには要約と参照だけを残す。
 
 - `REQUESTS.md` にホスト側改善の一覧と AmeUI 側残件（Overlay/Center 裁剪、異步 AssetImage repaint、透明ナビ行高度、導航プリミティブ、Select 値校验）がまとまっている。
+
+## 2026-12-03 現行状態の再確認（R-009 / W-017 / 受け入れゲート）
+
+- 上記 2026-11-03 の集計はその時点のスナップショットとして残す。現行は
+  `ViewTree::CURRENT_VERSION = 80`、`HOST_PROTOCOL_VERSION = 10` で、
+  `schemas/ame-host-protocol-v10.schema.json` の `ready.tree_version` も 80。
+  したがって R-009 と W-017 は解消済み（根拠: `scripts/check_adapter_versions.py`
+  の self-test と push gate、および `tests/fixtures/host-protocol-v10.json`）。
+- ドキュメント側の古い記述も更新した。`docs/roadmap-status.md` の API
+  compatibility 行は v77 / protocol v9 のままだったため、v80 / v10 と
+  `set_theme.accent`、guard の CI 接続を反映した。
+- JS アダプタの検証は `node --test javascript/` ではなく
+  `node --test javascript/*.test.js`（または `cd javascript && npm test`）。
+  Node v22 でディレクトリ指定は `MODULE_NOT_FOUND` になる。
+- Linux ビルダーの push gate は `cargo check` / `scripts/check_examples.sh`
+  / Python unittest / `xvfb-run cargo test --lib`。`scripts/host_language_smoke.sh`
+  と C++ embedding smoke は GitHub Actions 側のステップであり、この
+  push gate では走らない（両者を混同しないこと）。
+- `scripts/acceptance.sh` は C2 / C3 / C5 / C1 と C4 の 5 本すべて PASS。
+  唯一 C6 の 800 行/target だけが既知の境界として FAIL のまま（正直に維持）。

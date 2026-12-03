@@ -28,6 +28,7 @@
 | REQ-717 | 監査フラグの合成 | `measure examples/table_column_widths.ame --sweep-scroll --assert-no-jitter` + `measure examples/slider_style.ame --assert-a11y-complete` | スクロール sweep の後に jitter を測っても状態変化を揺らぎと誤報しない。ラベル付き Slider の例は a11y completeness を通過する |
 | REQ-718 | 残る監査フラグ | `quality_contrast_probe.ame` / `quality_glyph_probe.ame` を使う CI ゲート + `--dump-a11y` の JSON 検査 | コントラストと欠落グリフはゼロ予算で kind を名指しして失敗し、緩和閾値では通る。`--dump-a11y` は `a11y_audit` をレポートに残す |
 | REQ-719 | 受け入れゲート自身 | `cargo test integration targets passed` + `scripts/acceptance.sh` | C2 の 5 integration target が CI で走り、C4 の 5 本が Linux で PASS。macOS 限定の CSD 角丸は INFO（unit test は別途 green）。control E2E は `stale instances cleared` を pin し、終了後残留プロセス 0 |
+| REQ-720 | ドキュメントの現行バージョン | `scripts/check_adapter_versions.py --self-test` + 同スクリプト（CI ゲート） | roadmap が `v80 is current` / `Host protocol v10` / `protocol_version: 10` / `tree_version: 80` を表明し、schema-compatibility が v80 / v10 到達の migration 見出しを持つ。漂移 self-test が両方の古い表記を検出 |
 
 ## 既知の境界（正直に明示）
 
