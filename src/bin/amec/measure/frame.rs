@@ -309,7 +309,8 @@ pub(super) fn measure_frame(
         }
         captured_image = Some(image);
     }
-    let (quality_json, quality_passed) = quality_audits::evaluate_frame(
+    let (quality_json, quality_passed, failed_quality_assertions) =
+        quality_audits::evaluate_frame(
         harness,
         &report,
         captured_image.as_ref(),
@@ -340,5 +341,6 @@ pub(super) fn measure_frame(
         "quality_assertions": quality_json["quality_assertions"],
         "contrast_audit": quality_json["contrast_audit"],
         "a11y_audit": quality_json["a11y_audit"],
+        "failed_quality_assertions": failed_quality_assertions,
     }))
 }

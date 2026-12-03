@@ -710,6 +710,29 @@ pub(crate) fn build_measurement_output(
             "tracked_labels": tracked_labels,
         })
     };
+    // Diagnose quality audit failures by name. They set `regression_failed`
+    // through frame.rs, but blaming `--max-changed-ratio` hid the real cause.
+    fn failed_kinds(value: &serde_json::Value) -> Vec<String> {
+        value["quality_assertions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|item| {
+                item.get("passed").and_then(serde_json::Value::as_bool) == Some(false)
+            })
+            .filter_map(|item| {
+                item.get("kind")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned)
+            })
+            .collect()
+    }
+    let mut failed_quality = failed_kinds(&output);
+    for report in output["reports"].as_array().into_iter().flatten() {
+        failed_quality.extend(failed_kinds(report));
+    }
+    failed_quality.sort_unstable();
+    failed_quality.dedup();
     let output = if output_format == "summary" {
         summarize_measurement_output(&output)
     } else {
@@ -720,6 +743,12 @@ pub(crate) fn build_measurement_output(
         serde_json::to_string_pretty(&output).map_err(|error| error.to_string())?
     );
     if regression_failed {
+        if !failed_quality.is_empty() {
+            return Err(format!(
+                "one or more quality audits failed: {}",
+                failed_quality.join(", ")
+            ));
+        }
         return Err(
             "visual regression exceeded --max-changed-ratio for at least one viewport".into(),
         );

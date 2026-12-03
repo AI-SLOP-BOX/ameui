@@ -1,0 +1,10 @@
+// REQ-716: an intentionally unlabeled interactive control. CI measures this
+// with `--assert-a11y-complete` and requires the failure to name the audit
+// instead of blaming an unrelated visual-regression budget.
+app QualityAuditProbe {
+  window { title: "Quality audit probe" size: 320, 200 min_size: 240, 160 }
+  bind level: Float = 0.5
+  view {
+    Slider(level, min: 0.0, max: 1.0)
+  }
+}

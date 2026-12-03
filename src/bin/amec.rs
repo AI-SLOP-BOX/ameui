@@ -772,6 +772,18 @@ Interactions and assertions:
   --assert-stationary|--assert-motion|--assert-settled
   --assert-window-title TEXT --assert-cursor LABEL --assert-ime-* ...
 
+Quality audits (results are also recorded in the JSON report):
+  --assert-no-missing-glyphs    fail on `.notdef` / tofu glyphs
+  --max-missing-glyphs N        allow up to N missing glyphs
+  --max-low-contrast-texts N    allow up to N texts below the contrast floor
+  --min-contrast-ratio R        WCAG contrast floor (default 4.5)
+  --dump-a11y                   include the accessibility audit in the report
+  --assert-a11y-complete        fail on unlabeled interactive controls
+  --sweep-scroll                scroll the first few scroll regions and re-audit
+  --assert-no-jitter            fail when a re-measure moves layout bounds
+  --assert-touch-targets        fail on interactive controls below 44dp
+  --gpu                         probe the headless wgpu + Vello render path
+
 Budgets:
   --max-click-dispatch-ms MS --max-headless-frame-ms MS
   --max-overflows N --max-clipped-text-pixels N --max-changed-ratio R
@@ -806,6 +818,35 @@ fn format_file(path: &str, check_only: bool) -> Result<(), String> {
 #[cfg(test)]
 mod main_thread_tests {
     use super::runs_native_window;
+
+    #[test]
+    fn measure_help_documents_every_quality_audit_flag() {
+        let help = super::measure_usage();
+        let source = include_str!("amec/measure/quality_audits.rs");
+        let mut flags: Vec<&str> = source
+            .match_indices("\"--")
+            .filter_map(|(index, _)| {
+                let rest = &source[index + 1..];
+                let end = rest.find('"')?;
+                let flag = &rest[..end];
+                (flag.len() > 2
+                    && flag
+                        .chars()
+                        .all(|ch| ch.is_ascii_lowercase() || ch == '-'))
+                .then_some(flag)
+            })
+            .collect();
+        flags.sort_unstable();
+        flags.dedup();
+        assert!(
+            flags.len() >= 10,
+            "expected at least the ten audit flags, parsed {}",
+            flags.len()
+        );
+        for flag in flags {
+            assert!(help.contains(flag), "amec measure --help is missing {flag}");
+        }
+    }
 
     #[test]
     fn native_window_commands_stay_on_the_main_thread() {

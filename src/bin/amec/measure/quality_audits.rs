@@ -113,7 +113,7 @@ pub(crate) fn evaluate_frame(
     report: &HeadlessMeasurementReport,
     snapshot_image: Option<&image::RgbaImage>,
     opts: &QualityAuditOptions,
-) -> (serde_json::Value, bool) {
+) -> (serde_json::Value, bool, Vec<String>) {
     let mut assertions = Vec::new();
     let mut all_passed = true;
 
@@ -291,6 +291,24 @@ pub(crate) fn evaluate_frame(
         }));
     }
 
+    // Keep the failing assertion kinds separate from the pass/fail bit: the
+    // CLI uses them to say *which* audit failed instead of blaming an
+    // unrelated visual-regression budget.
+    let failed_kinds = assertions
+        .iter()
+        .filter(|assertion| {
+            assertion
+                .get("passed")
+                .and_then(serde_json::Value::as_bool)
+                == Some(false)
+        })
+        .filter_map(|assertion| {
+            assertion
+                .get("kind")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .collect();
     (
         serde_json::json!({
             "missing_glyphs": missing_glyphs,
@@ -299,5 +317,6 @@ pub(crate) fn evaluate_frame(
             "a11y_audit": a11y_json,
         }),
         all_passed,
+        failed_kinds,
     )
 }

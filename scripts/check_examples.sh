@@ -150,6 +150,35 @@ if ! cargo test --locked --offline --examples >/dev/null 2>&1; then
 fi
 echo "cargo test --examples passed"
 
+# The six `#[cfg(test)]` modules under src/bin (34 tests as of REQ-716) are
+# neither `--lib` nor `--examples`, so without this gate they never run in CI.
+if ! cargo test --locked --offline --bins >/dev/null 2>&1; then
+    if ! cargo test --locked --bins; then
+        echo "cargo test --bins failed" >&2
+        exit 1
+    fi
+fi
+echo "cargo test --bins passed"
+
+# REQ-716: a failing quality audit must name itself. The probe deliberately
+# has an unlabeled Slider, so `--assert-a11y-complete` must fail and report
+# "a11y_complete" rather than blaming --max-changed-ratio.
+qerr="$(mktemp)"
+if "$amec_path" measure tests/fixtures/quality_audit_probe.ame \
+    --assert-a11y-complete >/dev/null 2>"$qerr"; then
+    echo "quality audit probe unexpectedly passed" >&2
+    rm -f "$qerr"
+    exit 1
+fi
+if ! grep -q "a11y_complete" "$qerr"; then
+    echo "quality audit failure was not reported by name" >&2
+    cat "$qerr" >&2
+    rm -f "$qerr"
+    exit 1
+fi
+rm -f "$qerr"
+echo "quality audit failures name the failing audit"
+
 # REQ-559: `amec record` must produce a real, lossless frame sequence from a
 # headless `.ame` render. Two frames keep this gate cheap while still proving
 # the recorder, harness and PNG writer are wired end to end.

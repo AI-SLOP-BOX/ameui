@@ -24,6 +24,7 @@
 | REQ-714 | Slider のスタイル | `slider_style_options_reach_the_view_and_the_layout` / `slider_style_options_are_validated` | `height: 20` が実レイアウトの 20px になり、未指定の Slider は 32px のまま。色・太さ・高さの範囲外はコンパイル時に落ちる |
 | REQ-714 (wire) | view-tree v80 | `current_view_tree_version_matches_latest_schema_filename` + python `test_view` | `CURRENT_VERSION == 80`、v80 schema / fixture / python `TREE_VERSION` が揃い、v79 は履歴として残る |
 | REQ-715 | アダプタの wire バージョン | `scripts/check_adapter_versions.py --self-test` + 同スクリプト（CI ゲート） | 6 アダプタの tree / protocol 定数とテストダブルのリテラル、および現行 view-tree / host-protocol schema の `$id` と `ready` レコードの定数が Rust の `CURRENT_VERSION` / `HOST_PROTOCOL_VERSION` に一致する。一致しないと push が red になる |
+| REQ-716 | amec 品質監査の可視化 | `measure_help_documents_every_quality_audit_flag` + `cargo test --bins` + `tests/fixtures/quality_audit_probe.ame` を使う CI ゲート | `measure --help` が全監査フラグを記載し、`src/bin` のテストが CI で走る。ラベルなし Slider の `--assert-a11y-complete` 失敗が `visual regression` ではなく `a11y_complete` と名指しされる |
 
 ## 既知の境界（正直に明示）
 
