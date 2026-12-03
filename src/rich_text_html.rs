@@ -63,6 +63,31 @@ fn escape_html_attr(input: &str) -> String {
     out
 }
 
+/// Returns `true` when `target` is safe to place in `<a href="...">`:
+/// allows `http://`, `https://`, `mailto:`, `tel:`, and relative URLs, while
+/// rejecting executable/scriptable schemes like `javascript:`, `vbscript:`,
+/// `data:`, or `file:` (even with embedded whitespace/control characters).
+fn is_safe_link_target(target: &str) -> bool {
+    let cleaned: String = target
+        .chars()
+        .filter(|ch| !ch.is_ascii_whitespace() && !ch.is_control())
+        .collect();
+    if cleaned.is_empty() {
+        return false;
+    }
+    // Find scheme separator before any path/query/fragment delimiter.
+    let prefix = cleaned.split(['/', '?', '#']).next().unwrap_or("");
+    if let Some(colon) = prefix.find(':') {
+        let scheme = &prefix[..colon];
+        scheme.eq_ignore_ascii_case("http")
+            || scheme.eq_ignore_ascii_case("https")
+            || scheme.eq_ignore_ascii_case("mailto")
+            || scheme.eq_ignore_ascii_case("tel")
+    } else {
+        true
+    }
+}
+
 fn write_span(out: &mut String, style: TextSpanStyle, target: Option<&str>, escaped_text: &str) {
     match style {
         TextSpanStyle::Plain => write_text_lines(out, escaped_text),
@@ -102,8 +127,9 @@ fn write_span(out: &mut String, style: TextSpanStyle, target: Option<&str>, esca
             out.push_str("</code>");
         }
         TextSpanStyle::Link => {
+            let safe_target = target.filter(|url| is_safe_link_target(url)).unwrap_or("#");
             out.push_str("<a href=\"");
-            out.push_str(&escape_html_attr(target.unwrap_or("")));
+            out.push_str(&escape_html_attr(safe_target));
             out.push_str("\">");
             write_text_lines(out, escaped_text);
             out.push_str("</a>");
@@ -246,6 +272,9 @@ pub fn spans_from_html(source: &str) -> Result<Vec<TextSpan>, String> {
                             "code" | "kbd" | "samp" => state.code = true,
                             "a" => {
                                 let href = attribute(attributes, "href")?;
+                                if !is_safe_link_target(&href) {
+                                    return Err(format!("unsafe link URL scheme in href: {href}"));
+                                }
                                 state.link = Some(href);
                             }
                             _ => {}
@@ -498,5 +527,33 @@ mod tests {
     fn br_inserts_newline() {
         let back = spans_from_html("a<br>b").expect("parses");
         assert_eq!(back[0].text, "a\nb");
+    }
+
+    #[test]
+    fn unsafe_href_schemes_are_rejected_and_sanitized() {
+        assert!(spans_from_html("<a href=\"javascript:alert(1)\">x</a>").is_err());
+        assert!(spans_from_html("<a href=\"  JaVaScRiPt:alert(1)\">x</a>").is_err());
+        assert!(spans_from_html("<a href=\"java&#x09;script:alert(1)\">x</a>").is_err());
+        assert!(spans_from_html("<a href=\"data:text/html,<script>alert(1)</script>\">x</a>").is_err());
+        assert!(spans_from_html("<a href=\"vbscript:msgbox(1)\">x</a>").is_err());
+
+        // Safe schemes and relative URLs still parse.
+        assert!(spans_from_html("<a href=\"mailto:hi@example.com\">m</a>").is_ok());
+        assert!(spans_from_html("<a href=\"/docs/start#top\">r</a>").is_ok());
+
+        // spans_to_html never emits an unsafe href even if constructed directly.
+        let html = spans_to_html(&[TextSpan {
+            text: "click".to_owned(),
+            style: TextSpanStyle::Link,
+            role: None,
+            target: Some("javascript:alert(1)".to_owned()),
+            letter_spacing: None,
+            letter_spacing_milli: None,
+            font_family: None,
+            font_scale_per_mille: None,
+            font_feature: None,
+            color: None,
+        }]);
+        assert_eq!(html, "<a href=\"#\">click</a>");
     }
 }

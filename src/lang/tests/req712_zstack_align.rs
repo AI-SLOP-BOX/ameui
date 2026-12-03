@@ -112,7 +112,7 @@ fn zstack_child_alignment_centres_the_content() {
     // cannot move them — only the child's own alignment can.
     let start_box =
         find_parent(&harness.tree().root, top_left.id).expect("top-left text has a box");
-    let [tx, _, tw, _] = harness
+    let [_tx, _, tw, _] = harness
         .layout_bounds(start_box.id)
         .expect("start box has bounds");
     assert!(
