@@ -167,9 +167,8 @@ impl<A: App> AmeApplication<A> {
         let coalescing = self.app.canvas_move_coalescing_ms();
         if phase == crate::app::CanvasPointerPhase::Moved
             && capture.is_some()
-            && coalescing.is_some()
+            && let Some(budget) = coalescing
         {
-            let budget = coalescing.expect("checked above");
             let now = Instant::now();
             let elapsed = self
                 .canvas_move_window_start

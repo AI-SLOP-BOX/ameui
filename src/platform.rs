@@ -82,6 +82,17 @@ mod high_contrast_tests {
     use super::detect_os_high_contrast;
 
     #[test]
+    fn applescript_escape_neutralizes_trailing_backslash_and_quotes() {
+        use super::escape_applescript_string;
+        assert_eq!(escape_applescript_string("foo\\"), "foo\\\\");
+        assert_eq!(
+            escape_applescript_string("\"; do shell script \"id\"; --"),
+            "\\\"; do shell script \\\"id\\\"; --"
+        );
+        assert_eq!(escape_applescript_string("a\nb\tc\0d"), "a\\nb\\tc d");
+    }
+
+    #[test]
     fn detect_os_high_contrast_honors_env_override() {
         let previous = std::env::var("AMEUI_HIGH_CONTRAST").ok();
         unsafe {
@@ -95,6 +106,26 @@ mod high_contrast_tests {
             }
         }
     }
+}
+
+
+/// Escape a string for safe interpolation inside an AppleScript `"..."` literal.
+/// Escapes backslashes before quotes so trailing `\` cannot break out of quotes,
+/// and neutralizes control characters.
+pub(crate) fn escape_applescript_string(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 8);
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 mod scroll_and_dialogs;
