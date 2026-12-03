@@ -320,9 +320,14 @@ impl<A: App> UiTestHarness<A> {
     /// IME anchor rectangle in the current scale's physical pixels,
     /// matching the native `set_ime_cursor_area` contract.
     pub fn ime_cursor_area_physical(&mut self) -> Option<[f64; 4]> {
-        let (x, y) = self.renderer.ime_cursor_location()?;
+        let (x, y, w, h) = self.renderer.ime_cursor_geometry()?;
         let scale = f64::from(self.scale_factor);
-        Some([x * scale, y * scale, scale.max(1.0), 24.0 * scale])
+        Some([
+            x * scale,
+            y * scale,
+            (w * scale).max(1.0),
+            (h * scale).max(1.0),
+        ])
     }
 
     /// Render the current app offscreen and also snapshot the full
