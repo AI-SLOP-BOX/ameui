@@ -171,7 +171,7 @@ jobs:
 
       - name: Set up Java host adapter toolchain
         if: runner.os == 'Linux'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
