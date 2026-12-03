@@ -1,5 +1,3 @@
-use super::*;
-
 /// REQ-711: `theme { ... }` can retarget the selection tint and the focus ring,
 /// so a monochrome or cinema-dark app stops showing the lavender `#5e6ad2`
 /// ring on sliders, text fields, and focus outlines. The accent token already

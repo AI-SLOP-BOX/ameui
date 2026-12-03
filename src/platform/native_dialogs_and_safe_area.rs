@@ -117,7 +117,7 @@ impl NativeMessageDialog {
                 MessageDialogLevel::Warning => cmd.arg("--warning"),
                 MessageDialogLevel::Error => cmd.arg("--error"),
             };
-            cmd.arg(format!("--text={}", self.message));
+            cmd.arg("--no-markup").arg(format!("--text={}", self.message));
             if let Some(title) = &self.title {
                 cmd.arg(format!("--title={title}"));
             }
@@ -126,6 +126,7 @@ impl NativeMessageDialog {
             {
                 cmd = std::process::Command::new("zenity");
                 cmd.arg("--question")
+                    .arg("--no-markup")
                     .arg(format!("--text={}", self.message));
                 if let Some(title) = &self.title {
                     cmd.arg(format!("--title={title}"));
