@@ -26,7 +26,7 @@ impl WidgetRenderer {
                 let editor = field.editor.get();
                 self.text_area_vertical_target(
                     &next_value,
-                    field.width - 24.0,
+                    (field.width - 24.0).max(1.0),
                     editor.cursor,
                     editor.preferred_x,
                     key == "Named(ArrowUp)",
@@ -42,7 +42,7 @@ impl WidgetRenderer {
             let cursor = field.editor.get().cursor;
             self.text_area_visual_line_edge(
                 &next_value,
-                field.width - 24.0,
+                (field.width - 24.0).max(1.0),
                 cursor,
                 key == "Named(End)",
             )
@@ -162,7 +162,7 @@ impl WidgetRenderer {
                             &next_value,
                             field.font_size,
                             if field.multiline {
-                                field.width - 24.0
+                                (field.width - 24.0).max(1.0)
                             } else {
                                 field.width
                             },
@@ -183,7 +183,7 @@ impl WidgetRenderer {
                             &next_value,
                             field.font_size,
                             if field.multiline {
-                                field.width - 24.0
+                                (field.width - 24.0).max(1.0)
                             } else {
                                 field.width
                             },
@@ -220,7 +220,7 @@ impl WidgetRenderer {
                             &next_value,
                             field.font_size,
                             if field.multiline {
-                                field.width - 24.0
+                                (field.width - 24.0).max(1.0)
                             } else {
                                 field.width
                             },
@@ -241,7 +241,7 @@ impl WidgetRenderer {
                             &next_value,
                             field.font_size,
                             if field.multiline {
-                                field.width - 24.0
+                                (field.width - 24.0).max(1.0)
                             } else {
                                 field.width
                             },
