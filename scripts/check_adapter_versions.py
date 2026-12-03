@@ -15,17 +15,22 @@ that looks fine in its own unit tests cannot talk to the engine at all. That
 happened: all five non-Python adapters were stuck on tree v77 while the engine
 moved to v80.
 
-Two things are checked:
+Three things are checked:
 
-1. the declared constants in every adapter, and
+1. the declared constants in every adapter,
 2. `tree_version` / `protocol_version` literals inside adapter test doubles,
-   which drift the same way and break the adapter's own suite.
+   which drift the same way and break the adapter's own suite, and
+3. the live view-tree schema plus the current host-protocol schema: both must
+   advertise the runtime's versions. Checking only the *filename* of the
+   versioned schema missed a real regression where the live schema still said
+   v79 while `CURRENT_VERSION` was 80, making every generated tree invalid.
 
 Run with `--self-test` to pin the parsers themselves.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -136,9 +141,70 @@ def literal_versions(text: str) -> list[tuple[int, int, int, str]]:
     return found
 
 
+def ready_versions(schema: dict) -> tuple[int | None, int | None]:
+    """Read the protocol / tree versions from a host-protocol `ready` variant."""
+    for variant in schema.get("oneOf", []):
+        props = variant.get("properties", {})
+        if props.get("type", {}).get("const") == "ready":
+            return (
+                props.get("protocol_version", {}).get("const"),
+                props.get("tree_version", {}).get("const"),
+            )
+    return (None, None)
+
+
+def check_schemas(root: Path, tree: int, protocol: int) -> list[str]:
+    """Pin the schema *contents*, not just the versioned filename."""
+    problems: list[str] = []
+    tree_schemas = (
+        "schemas/ame-view-tree.schema.json",
+        f"schemas/ame-view-tree-v{tree}.schema.json",
+    )
+    wanted_id = f"urn:ame-ui:schema:view-tree:v{tree}"
+    for relative in tree_schemas:
+        path = root / relative
+        if not path.is_file():
+            problems.append(f"missing {relative}")
+            continue
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            problems.append(f"{relative}: invalid JSON: {error}")
+            continue
+        if document.get("$id") != wanted_id:
+            problems.append(f"{relative}: $id is {document.get('$id')!r}, wanted {wanted_id!r}")
+        const = document.get("properties", {}).get("version", {}).get("const")
+        if const != tree:
+            problems.append(f"{relative}: version.const is {const!r}, runtime is v{tree}")
+
+    relative = f"schemas/ame-host-protocol-v{protocol}.schema.json"
+    path = root / relative
+    if not path.is_file():
+        problems.append(f"missing {relative}")
+        return problems
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        problems.append(f"{relative}: invalid JSON: {error}")
+        return problems
+    wanted_id = f"urn:ame-ui:schema:host-protocol:v{protocol}"
+    if document.get("$id") != wanted_id:
+        problems.append(f"{relative}: $id is {document.get('$id')!r}, wanted {wanted_id!r}")
+    announced_protocol, announced_tree = ready_versions(document)
+    if announced_protocol != protocol:
+        problems.append(
+            f"{relative}: ready.protocol_version is {announced_protocol!r}, runtime is {protocol}"
+        )
+    if announced_tree != tree:
+        problems.append(
+            f"{relative}: ready.tree_version is {announced_tree!r}, runtime is v{tree}"
+        )
+    return problems
+
+
 def check(root: Path) -> list[str]:
     tree, protocol = runtime_versions(root)
-    problems: list[str] = []
+    problems: list[str] = check_schemas(root, tree, protocol)
 
     for label, relative, tree_pattern, protocol_pattern in ADAPTERS:
         path = root / relative
@@ -229,6 +295,25 @@ def self_test() -> int:
     expect("literal kinds", [kind for _l, _c, _v, kind in literals],
            ["protocol_version", "tree_version", "tree_version"])
     expect("literal line numbers", [line for line, _c, _v, _k in literals], [1, 1, 2])
+
+    expect(
+        "ready versions",
+        ready_versions(
+            {
+                "oneOf": [
+                    {
+                        "properties": {
+                            "type": {"const": "ready"},
+                            "protocol_version": {"const": 11},
+                            "tree_version": {"const": 80},
+                        }
+                    }
+                ]
+            }
+        ),
+        (11, 80),
+    )
+    expect("no ready variant", ready_versions({"oneOf": []}), (None, None))
 
     if failures:
         print(f"self-test failed ({failures})")
