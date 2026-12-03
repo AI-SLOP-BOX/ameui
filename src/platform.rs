@@ -112,6 +112,7 @@ mod high_contrast_tests {
 /// Escape a string for safe interpolation inside an AppleScript `"..."` literal.
 /// Escapes backslashes before quotes so trailing `\` cannot break out of quotes,
 /// and neutralizes control characters.
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn escape_applescript_string(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 8);
     for ch in value.chars() {

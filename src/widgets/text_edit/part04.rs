@@ -19,7 +19,12 @@ impl WidgetRenderer {
             let text = text.replace("\r\n", "\n").replace('\r', "\n");
             let ranges = ranges
                 .into_iter()
-                .filter(|range| range.start <= range.end && range.end <= next_value.len())
+                .filter(|range| {
+                    range.start <= range.end
+                        && range.end <= next_value.len()
+                        && next_value.is_char_boundary(range.start)
+                        && next_value.is_char_boundary(range.end)
+                })
                 .collect::<Vec<_>>();
             if !ranges.is_empty() {
                 let cursor = ranges[0].start + text.len();
@@ -137,7 +142,12 @@ impl WidgetRenderer {
                 editor.block_selection_anchor = None;
                 let ranges = ranges
                     .into_iter()
-                    .filter(|range| range.start < range.end)
+                    .filter(|range| {
+                        range.start < range.end
+                            && range.end <= next_value.len()
+                            && next_value.is_char_boundary(range.start)
+                            && next_value.is_char_boundary(range.end)
+                    })
                     .collect::<Vec<_>>();
                 if ranges.is_empty() {
                     return;
@@ -157,7 +167,7 @@ impl WidgetRenderer {
                 for range in ranges.iter().rev() {
                     next_value.replace_range(range.clone(), "");
                 }
-                let cursor = ranges[0].start;
+                let cursor = ranges[0].start.min(next_value.len());
                 editor.cursor = cursor;
                 editor.anchor = cursor;
                 editor.block_selection_anchor = None;
