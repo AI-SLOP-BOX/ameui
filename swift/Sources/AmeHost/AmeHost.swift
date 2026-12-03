@@ -37,7 +37,7 @@ public enum AmeHostError: Error, CustomStringConvertible {
 }
 
 public final class AmeHost {
-    public static let protocolVersion = 9
+    public static let protocolVersion = 10
     public static let treeVersion = 80
 
     private let process: Process

@@ -560,7 +560,16 @@ Rust API の公開状況を現行経路で再確認する:
 `include/ame_ui.h` は compile/invoke/状態取得/ウィンドウJSON は揃うが、**set_theme が無い**（`ame_runtime_theme` は読み取り専用）。メニュー・クリップボード・ファイルダイアログ・ウィンドウ制御も C 経由では不可。ネイティブ埋め込み（C++ホスト）を本気で支援するならこの差分が次の ABI（v3）候補。
 - **直近のバグとしてメモ:** `include/ame_ui.h:12` と `src/lang/ffi.rs:34` は ABI version 2 を返すのに、`tests/embedding/cpp_smoke.cpp:8` は `== 1` を assert している。**この C++ スモークテストは現状必ず失敗する（陳腐化済み）**。修正待ち。
 
-### W-017 ホストプロトコル v10 スキーマが「書いただけ」
+### W-017 ホストプロトコル v10 スキーマが「書いただけ」（2026-12-03 解消）
+
+`HOST_PROTOCOL_VERSION` と 6 アダプタを v10 に揃え、v10 schema の
+`ready.tree_version` を現行の 80 に修正。`tests/fixtures/host-protocol-v10.json`
+を追加し、`set_theme` の `accent` 拡張（REQ-713）も v10 で定義した。
+要求されていた「bump 時に schema + アダプタ + フィクスチャを一括更新する CI」
+は `scripts/check_adapter_versions.py`（self-test 付き）として
+`scripts/check_examples.sh` に接続済み。以下は解消前の記録。
+
+### W-017（解消前の記録）ホストプロトコル v10 スキーマが「書いただけ」
 `schemas/ame-host-protocol-v10.schema.json` は `protocol_version: 10` と docking ドロップ位置・file-drag を定義するが、実装側は全員 `HOST_PROTOCOL_VERSION = 9`（`src/event.rs:192`、js:4、go:21、java:17）。v10 は未実装契約。どちらか一方に寄せる（v10 実装 or スキーマ差し戻し）必要。テストフィクスチャも host-protocol は v6 で止まっている。R-009 と同系の「スキーマ×実装乖離」パターンの再発なので、**プロトコルバージョン bump 時にスキーマ＋全アダプタ＋フィクスチャを一括更新する手順を CI か make で強制したい**。
 
 ### W-018 ヘッドレスハーネスに hover / scroll / 非同期の操作がない

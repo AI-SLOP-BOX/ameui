@@ -1260,7 +1260,9 @@ What is NOT implemented yet:
   declared `Float` binding. A successful update returns `binding_updated` and
   rebuilds the shared tree. Invalid names or types return an `error` record
   without changing the current UI. `set_theme` and revisioned asset responses
-  work in this mode as well.
+  work in this mode as well. Host protocol v10 additionally accepts an optional
+`"accent": "#RRGGBB"` on `set_theme`, which applies the same derived accent
+ramp as the `.ame` theme block without replacing the whole palette.
 - `component Name(title: String) { ... }` defines a reusable presentation
   subtree. Call it with named, typed values such as
   `Name(title: "Preferences")`; arguments may refer to app state and update on

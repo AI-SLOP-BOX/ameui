@@ -18,7 +18,7 @@ import re
 
 
 TREE_VERSION = 80
-HOST_PROTOCOL_VERSION = 9
+HOST_PROTOCOL_VERSION = 10
 
 
 def _integer(value: Any, name: str, minimum: int, maximum: int) -> None:
@@ -545,13 +545,21 @@ def dump_tree(tree: dict[str, Any]) -> str:
 
 from .validate import validate_tree
 
-def theme_update(theme: str) -> str:
-    """Serialize a host-level semantic appearance update as one JSONL record."""
+def theme_update(theme: str, accent: str | None = None) -> str:
+    """Serialize a host-level semantic appearance update as one JSONL record.
+
+    Protocol v10 accepts an optional ``#RRGGBB`` accent: a host with its own
+    brand palette can pin it without shipping a whole theme. The runtime
+    derives the hover / pressed / selection ramp from it.
+    """
     if theme not in ("light", "dark"):
         raise ValueError("theme must be 'light' or 'dark'")
-    return json.dumps(
-        {"type": "set_theme", "theme": theme}, separators=(",", ":")
-    )
+    record: dict[str, Any] = {"type": "set_theme", "theme": theme}
+    if accent is not None:
+        if not isinstance(accent, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
+            raise ValueError("accent must be '#RRGGBB'")
+        record["accent"] = accent
+    return json.dumps(record, separators=(",", ":"))
 
 
 def asset_response(asset_id: str, revision: int, mime: str, data: bytes) -> dict[str, Any]:

@@ -53,7 +53,7 @@ Every frontend lowers to the same versioned, declarative `ViewTree`. Rust's
 hosts consume that same tree and runtime contract. The JSON representation is defined by
 [`docs/history/schemas/ame-view-tree-v59.schema.json`](../docs/history/schemas/ame-view-tree-v59.schema.json).
 Asset requests and native file drag/drop events in JSON Lines use the separate
-[`schemas/ame-host-protocol-v9.schema.json`](../schemas/ame-host-protocol-v9.schema.json)
+[`schemas/ame-host-protocol-v10.schema.json`](../schemas/ame-host-protocol-v10.schema.json)
 contract.
 The Rust `ViewTree`, `ViewNode`, `ViewKind`, `NodePath`, and `StableKey` types
 are the current reference implementation of that contract.

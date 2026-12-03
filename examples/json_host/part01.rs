@@ -124,11 +124,20 @@ pub(crate) fn read_tree(line: &str) -> Result<ViewTree, Box<dyn std::error::Erro
 pub(crate) fn read_update(line: &str) -> Result<HostUpdate, Box<dyn std::error::Error>> {
     let value: serde_json::Value = serde_json::from_str(line)?;
     if value.get("type").and_then(serde_json::Value::as_str) == Some("set_theme") {
+        let object = value
+            .as_object()
+            .ok_or("set_theme must be an object")?;
+        if object
+            .keys()
+            .any(|key| !["type", "theme", "accent"].contains(&key.as_str()))
+        {
+            return Err("set_theme accepts only type, theme, and accent".into());
+        }
         let name = value
             .get("theme")
             .and_then(serde_json::Value::as_str)
             .ok_or("set_theme requires a string theme")?;
-        let theme = match name {
+        let mut theme = match name {
             "light" => Theme::light(),
             "dark" => Theme::dark(),
             "cinema" => {
@@ -143,6 +152,17 @@ pub(crate) fn read_update(line: &str) -> Result<HostUpdate, Box<dyn std::error::
             }
             _ => return Err(format!("unsupported theme: {name}").into()),
         };
+        // Protocol v10: a host with its own brand palette can pin the accent
+        // without shipping a whole theme. `with_accent` derives the hover /
+        // pressed / selection / text ramp so the runtime stays consistent.
+        if let Some(raw) = object.get("accent") {
+            let hex = raw
+                .as_str()
+                .ok_or("set_theme accent must be a #RRGGBB string")?;
+            let rgb = ame_ui::view::hex_to_rgb(hex)
+                .ok_or_else(|| format!("set_theme accent must be #RRGGBB, got {hex}"))?;
+            theme = theme.with_accent(vello::peniko::Color::from_rgb8(rgb[0], rgb[1], rgb[2]));
+        }
         return Ok(HostUpdate::Theme(theme));
     }
     if value.get("type").and_then(serde_json::Value::as_str) == Some("asset_response") {

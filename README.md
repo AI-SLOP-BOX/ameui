@@ -59,7 +59,7 @@ The project direction and versioned cross-language tree contract are recorded
 in [docs/architecture.md](docs/architecture.md). The current JSON Schema is
 [`schemas/ame-view-tree.schema.json`](schemas/ame-view-tree.schema.json) (v80; versioned snapshots live in `schemas/ame-view-tree-v80.schema.json`).
 JSON host asset responses use the separately versioned
-[`schemas/ame-host-protocol-v9.schema.json`](schemas/ame-host-protocol-v9.schema.json).
+[`schemas/ame-host-protocol-v10.schema.json`](schemas/ame-host-protocol-v10.schema.json).
 Ame is intended to support fast iteration and production hardening over the
 same `.ame` source and runtime. Rust `view!` remains the native rapid-prototype
 and integration path; screens can move incrementally into `.ame` without
@@ -392,7 +392,12 @@ invalid JSON or unsupported tree versions. The interactive host uses the same
 tree parser and ignores invalid updates while its window remains open. A host
 frontend may also send `{"type":"set_theme","theme":"dark"}` or the
 corresponding `light` record; semantic appearance is runtime configuration,
-so it does not add platform-specific fields to the shared tree.
+so it does not add platform-specific fields to the shared tree. Protocol v10
+also accepts an optional palette override,
+`{"type":"set_theme","theme":"dark","accent":"#E98245"}`. The runtime derives
+the hover / pressed / selection ramp from the accent exactly as it does for
+`theme { accent: ... }` in `.ame`; a malformed `#RRGGBB` or an unknown field is
+rejected without changing the current theme.
 
 Run the Python-owned Notes reference app with the native Ame UI host using
 `python3 examples/python_notes.py`. Its notes model stays in Python; keyed

@@ -6,7 +6,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ame_ui import (
     HOST_PROTOCOL_VERSION, TREE_VERSION, HostProtocolError, JsonHost,
-    asset_error_response, asset_response, text, validate_asset_response,
+    asset_error_response, asset_response, text, theme_update,
+    validate_asset_response,
 )
 
 
@@ -33,6 +34,19 @@ class JsonHostTests(unittest.TestCase):
             {"type": "asset_response", "asset_id": "gallery.missing", "revision": 2,
              "error": "not found"},
         )
+
+    def test_theme_update_can_pin_a_custom_accent(self):
+        self.assertEqual(
+            theme_update("dark", "#E98245"),
+            '{"type":"set_theme","theme":"dark","accent":"#E98245"}',
+        )
+        self.assertEqual(
+            json.loads(theme_update("light")),
+            {"type": "set_theme", "theme": "light"},
+        )
+        for bad in ("orange", "#ABC", "123456", 3):
+            with self.assertRaisesRegex(ValueError, "accent"):
+                theme_update("dark", bad)
 
     def test_sends_validated_tree_and_theme_and_reads_protocol_events(self):
         # The handshake numbers come from the shipped constants, so a version

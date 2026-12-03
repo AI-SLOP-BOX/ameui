@@ -23,7 +23,7 @@ import java.util.regex.Pattern
 /** Thin JSON Lines process adapter. Ame owns layout, input, and rendering. */
 class AmeHost private constructor(private val process: Process) : AutoCloseable {
     public companion object {
-        const val PROTOCOL_VERSION = 9
+        const val PROTOCOL_VERSION = 10
         const val TREE_VERSION = 80
 
         private val VERSION = Pattern.compile("\\\"version\\\"\\s*:\\s*(\\d+)")

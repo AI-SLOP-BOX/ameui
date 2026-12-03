@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	ProtocolVersion = 9
+	ProtocolVersion = 10
 	TreeVersion     = 80
 )
 

@@ -222,6 +222,75 @@ mod tests {
     }
 
     #[test]
+    fn host_updates_apply_a_custom_accent_and_reject_bad_ones() {
+        let themed =
+            read_update(r##"{"type":"set_theme","theme":"dark","accent":"#E98245"}"##).unwrap();
+        let HostUpdate::Theme(theme) = themed else {
+            panic!("expected a theme update");
+        };
+        // REQ-713: a host palette is not shipped as a whole theme; the derived
+        // ramp must follow the same rules as `theme { accent: ... }` in .ame.
+        assert_eq!(
+            theme.accent,
+            vello::peniko::Color::from_rgb8(0xE9, 0x82, 0x45)
+        );
+        assert_eq!(
+            theme.accent_hover,
+            vello::peniko::Color::from_rgb8(0xE9u8 + 22, 0x82 + 22, 0x45 + 22)
+        );
+        assert_eq!(
+            theme.accent_text,
+            vello::peniko::Color::from_rgb8(20, 24, 28)
+        );
+        let HostUpdate::Theme(plain) =
+            read_update(r#"{"type":"set_theme","theme":"dark"}"#).unwrap()
+        else {
+            panic!("expected a theme update");
+        };
+        assert_eq!(plain.accent, ame_ui::theme::Theme::dark().accent);
+        assert_ne!(theme.accent, plain.accent);
+
+        for bad in [
+            r#"{"type":"set_theme","theme":"dark","accent":"orange"}"#,
+            r##"{"type":"set_theme","theme":"dark","accent":"#ABC"}"##,
+            r#"{"type":"set_theme","theme":"dark","accent":3}"#,
+            r#"{"type":"set_theme","theme":"dark","palette":"brand"}"#,
+        ] {
+            assert!(read_update(bad).is_err(), "must reject {bad}");
+        }
+
+        let program =
+            read_program_update(r##"{"type":"set_theme","theme":"light","accent":"#3888E8"}"##)
+                .unwrap();
+        let ProgramUpdate::Theme(theme) = program else {
+            panic!("program mode must propagate the accented theme");
+        };
+        assert_eq!(
+            theme.accent,
+            vello::peniko::Color::from_rgb8(0x38, 0x88, 0xE8)
+        );
+    }
+
+    #[test]
+    fn v10_host_protocol_fixtures_match_the_protocol_schema() {
+        assert_eq!(ame_ui::event::HOST_PROTOCOL_VERSION, 10);
+        let fixtures: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/host-protocol-v10.json")).unwrap();
+        let schema: serde_json::Value =
+            serde_json::from_str(include_str!("../schemas/ame-host-protocol-v10.schema.json"))
+                .unwrap();
+        let validator = jsonschema::validator_for(&schema).unwrap();
+        for case in fixtures["cases"].as_array().unwrap() {
+            assert_eq!(
+                validator.is_valid(&case["input"]),
+                case["valid"].as_bool().unwrap(),
+                "protocol fixture: {}",
+                case["name"]
+            );
+        }
+    }
+
+    #[test]
     fn typed_binding_updates_validate_type_and_rebuild_ame_tree() {
         let source = include_str!("../examples/host_bound_controls.ame");
         let mut program = ame_ui::lang::compile("host_bound_controls.ame", source).unwrap();

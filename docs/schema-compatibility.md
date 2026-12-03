@@ -248,6 +248,26 @@ finite value from 0 to 1. An optional animation object specifies duration and
 easing for target changes; omitting it applies opacity immediately. v49 trees
 remain historical and are not accepted by the current runtime.
 
+## Host protocol v9 to v10
+
+Protocol v10 pairs with view-tree v80. It keeps the v9 event shapes and adds
+two things that had already shipped in the runtime but were not advertised on
+the wire: the four-edge docking drop positions (`left` / `right` / `top` /
+`bottom`) and `image/gif` in asset responses. Hosts must report
+`protocol_version: 10` and `tree_version: 80` in their `ready` record; the
+verified contract is [`schemas/ame-host-protocol-v10.schema.json`](../schemas/ame-host-protocol-v10.schema.json)
+with fixtures in `tests/fixtures/host-protocol-v10.json`.
+
+`set_theme` gains an optional `accent` field (`#RRGGBB`). It is additive: a v9
+record without the field keeps working, and the runtime derives the hover /
+pressed / selection / accent-text ramp from it. Unknown fields are rejected,
+because the protocol schema uses `additionalProperties: false`.
+
+The six shipped adapters (JS, Go, Java, Kotlin, Swift, Python) pin both
+numbers. `scripts/check_adapter_versions.py` compares their constants with
+`CURRENT_VERSION` / `HOST_PROTOCOL_VERSION` on every push so a future bump
+cannot leave an adapter silently rejecting every real runtime handshake.
+
 ## Host protocol v8 to v9
 
 Protocol v9 retains the same event shape and accepts the current view-tree v50

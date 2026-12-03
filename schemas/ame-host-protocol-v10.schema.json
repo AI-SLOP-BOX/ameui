@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:ame-ui:schema:host-protocol:v10",
   "title": "Ame UI JSON Lines Host Protocol v10",
-  "description": "Host-to-runtime updates and native four-edge docking drop positions for the version 10 JSON Lines protocol, ready for the current view tree contract.",
+  "description": "Host-to-runtime updates, structured drops, and native file drag/drop events for version 10 of the JSON Lines protocol. v10 accepts a per-theme custom accent and pairs with view-tree v80.",
   "oneOf": [
     {
       "type": "object",
@@ -42,6 +42,10 @@
             "light",
             "dark"
           ]
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
         }
       }
     },
@@ -61,7 +65,7 @@
           "const": 10
         },
         "tree_version": {
-          "const": 1
+          "const": 80
         },
         "mode": {
           "enum": [

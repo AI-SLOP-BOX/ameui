@@ -249,7 +249,7 @@ pub enum DropPosition {
 }
 
 /// Version of the JSON Lines host/action protocol, independent of tree schema versions.
-pub const HOST_PROTOCOL_VERSION: u32 = 9;
+pub const HOST_PROTOCOL_VERSION: u32 = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
