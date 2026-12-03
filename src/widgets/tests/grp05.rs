@@ -60,6 +60,10 @@ fn searchable_select_filters_and_commits_the_highlighted_row() {
         highlighted.1, "us",
         "filtered results keep declaration order: United States first"
     );
+    assert!(
+        !renderer.select_search_append("\n\x08\x7f"),
+        "control characters must be filtered out of searchable select queries"
+    );
 }
 
 #[test]
@@ -91,6 +95,11 @@ fn select_filtered_indices_prefers_prefix_then_substring_then_subsequence() {
         SelectOption::new("d", "Freedom"),
     ];
     // Prefix beats substring: both contain "alp" at pos 0 for Alpine/Alpha and "alp" at pos 2 for Stable.
+    assert_eq!(
+        crate::widgets::select_filtered_indices(&options, "alp"),
+        vec![0, 2]
+    );
+    // Substring in the middle beats fuzzy subsequence fallback.
     assert_eq!(
         crate::widgets::select_filtered_indices(&options, "alp"),
         vec![0, 2]
