@@ -32,6 +32,7 @@ fn span(milli: Option<i16>, whole: Option<i16>) -> TextSpan {
         font_family: None,
         font_scale_per_mille: None,
         font_feature: None,
+        color: None,
     }
 }
 

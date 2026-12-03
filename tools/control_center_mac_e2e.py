@@ -24,6 +24,7 @@ CONTROL_CENTER_MAC_E2E: PASS|FAIL. Exit 0 on PASS, 1 on FAIL.
 from __future__ import annotations
 
 import argparse
+import atexit
 import re
 import shlex
 import subprocess
@@ -33,7 +34,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_BINARY = str(REPO / "target" / "debug" / "examples" / "control_center_mac")
 DEFAULT_HOST = "aislopbox@192.168.0.21"
-DEFAULT_DISPLAY = ":103"  # 1400x1200 Xvfb so the 620x1082 reference window fits
+DEFAULT_DISPLAY = ":203"  # 1400x1200 Xvfb so the 620x1082 reference window fits; :103 was stale
 LOG = "/tmp/control_center_mac_e2e.log"
 OPEN_FRAME = "/tmp/control_center_mac_open.png"
 TOGGLE_FRAME = "/tmp/control_center_mac_toggle.png"
@@ -194,7 +195,7 @@ def read_brightness(runner: Runner, output: str) -> float | None:
     return None
 
 
-def os_phase(runner: Runner, results: "Results") -> None:
+def os_phase(runner: Runner, results: "Results", wid: int) -> None:
     """Drive real controls via keys and verify the OS actually reacted.
 
     Every check is honest: if the backend cannot be read or the call fails, the
@@ -227,10 +228,11 @@ def os_phase(runner: Runner, results: "Results") -> None:
             seed_field(seed, "volume_src") == "os",
             seed,
         )
+    runner.ok(f"xdotool windowfocus {wid} 2>/dev/null || true")
     for _ in range(6):
-        runner.ok("xdotool key Down")
+        runner.ok(f"xdotool key --window {wid} Down")
         time.sleep(0.08)
-    runner.ok("xdotool key Right")
+    runner.ok(f"xdotool key --window {wid} Right")
     time.sleep(1.0)
     volume_trace = cc_trace(runner)
     volume_press = press_outcome(runner, "volume")
@@ -269,6 +271,8 @@ def os_phase(runner: Runner, results: "Results") -> None:
             seed_field(seed, "brightness_src") == "os",
             seed,
         )
+    runner.ok(f"xdotool windowactivate --sync {wid} 2>/dev/null || true")
+    runner.ok(f"xdotool windowfocus {wid} 2>/dev/null || true")
     runner.ok("xdotool key Up")
     time.sleep(0.15)
     runner.ok("xdotool key Right")
@@ -332,6 +336,16 @@ def main() -> int:
             f"xrandr --output {q(reset_output)} --brightness 0.5 2>/dev/null || true"
         )
     runner.ok(f"rm -f {LOG}")
+    # Leftover instances from an earlier failed run keep the global hotkeys
+    # grabbed. Keys then go to a stale window and this E2E fails for reasons
+    # unrelated to the app. Clean them up first (the E2E is the only user of
+    # this binary on the builder) and assert the display is actually clean.
+    # Match the kernel comm, not the command line: -f would also match this
+    # E2E's own `--binary .../control_center_mac` argument and kill itself.
+    runner.ok("pkill -x control_center_ 2>/dev/null || true")
+    time.sleep(0.5)
+    _, stale, _ = runner.run("pgrep -x control_center_ | wc -l")
+    results.check("stale instances cleared", stale.strip() == "0", f"count={stale.strip()}")
     _, out, _ = runner.run(
         f"AME_DEBUG_KEYS=1 nohup {q(args.binary)} >{LOG} 2>&1 </dev/null & echo __PID__=$!"
     )
@@ -340,6 +354,9 @@ def main() -> int:
         print(f"CONTROL_CENTER_MAC_E2E: FAIL (no pid: {out!r})")
         return 1
     pid = int(m.group(1))
+    # Every early return below must leave the display clean, not just the
+    # happy path; otherwise the next run inherits a hotkey-grabbing zombie.
+    atexit.register(lambda: runner.ok(f"kill {pid} 2>/dev/null || true"))
     results.check("process started", runner.ok(f"kill -0 {pid}"), f"pid={pid}")
 
     wid = None
@@ -350,7 +367,10 @@ def main() -> int:
             _, wout, _ = runner.run("xdotool search --onlyvisible --name 'Control' 2>/dev/null")
             ids = [t for t in wout.split() if t.isdigit()]
         if ids:
-            wid = ids[0]
+            # Shared Xvfb displays can hold windows from earlier runs. X ids
+            # increase monotonically, so the newest window is the one just
+            # launched; taking ids[0] drove keys into a stale instance.
+            wid = max(ids, key=int)
             break
         time.sleep(0.3)
     if not results.check("window appeared", wid is not None, f"wid={wid}"):
@@ -433,10 +453,13 @@ def main() -> int:
 
     # Real key delivery + repaint on toggle (Down then Enter on focused control).
     before = key_events(runner)
+    # On a shared Xvfb display windowfocus alone can leave another window
+    # raised; activate --sync first, as the filer E2E tools already do.
+    runner.ok(f"xdotool windowactivate --sync {wid} 2>/dev/null || true")
     runner.ok(f"xdotool windowfocus {wid} 2>/dev/null || true")
     time.sleep(0.4)
-    runner.ok("xdotool key Down")
-    runner.ok("xdotool key Return")
+    runner.ok(f"xdotool key --window {wid} Down")
+    runner.ok(f"xdotool key --window {wid} Return")
     time.sleep(1.2)
     runner.ok(f"import -silent -window {wid} {TOGGLE_FRAME}", timeout=40)
     diff_out = runner.run(f"compare -metric AE {q(OPEN_FRAME)} {q(TOGGLE_FRAME)} null: 2>&1")[1]
@@ -448,9 +471,10 @@ def main() -> int:
     delivered = key_events(runner) - before
     results.check("keys reached engine", delivered > 0, f"AME_DEBUG_KEYS +{delivered}")
 
-    os_phase(runner, results)
+    os_phase(runner, results, wid)
 
     results.check("process alive", runner.ok(f"kill -0 {pid}"))
+    runner.ok(f"kill {pid} 2>/dev/null || true")
     results.info("open frame", OPEN_FRAME)
     print("CONTROL_CENTER_MAC_E2E: PASS" if results.passed else "CONTROL_CENTER_MAC_E2E: FAIL")
     return 0 if results.passed else 1

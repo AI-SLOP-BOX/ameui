@@ -77,8 +77,10 @@ record $? "800-line budget"
 
 printf '=== C4: flagship real-pixel E2E ===\n'
 if [ "$LOCAL" = "1" ]; then
-    e2e_filer="python3 tools/filer_e2e.py --local --binary ${REMOTE_BIN}/filer"
-    e2e_actions="python3 tools/filer_actions_e2e.py --local --binary ${REMOTE_BIN}/filer"
+    # filer_e2e.py and filer_actions_e2e.py run on the Linux host without an
+    # explicit --local flag; only the visual/standard/control tools expose it.
+    e2e_filer="python3 tools/filer_e2e.py --binary ${REMOTE_BIN}/filer"
+    e2e_actions="python3 tools/filer_actions_e2e.py --binary ${REMOTE_BIN}/filer"
     e2e_visual="python3 tools/filer_visual_e2e.py --local --binary ${REMOTE_BIN}/filer"
     e2e_standard="python3 tools/standard_visual_e2e.py --local --binary ${REMOTE_BIN}/render_ame"
     e2e_control="python3 tools/control_center_mac_e2e.py --local --binary ${REMOTE_BIN}/control_center_mac"

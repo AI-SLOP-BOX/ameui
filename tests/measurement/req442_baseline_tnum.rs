@@ -93,6 +93,7 @@ impl App for TnumProbe {
             font_family: None,
             font_scale_per_mille: None,
             font_feature: self.feature.map(str::to_owned),
+            color: None,
         }])])
         .frame(Some(480), Some(120))
     }

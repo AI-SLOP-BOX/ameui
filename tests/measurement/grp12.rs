@@ -5,8 +5,8 @@ struct ConcentricCardApp;
 impl App for ConcentricCardApp {
     fn view(&mut self) -> View {
         // Parent declares an explicit radius 16 with 8px padding. The child
-        // declares a deliberately different radius (24) so a missing concentric
-        // override would stay visibly distinct from the expected 8.
+        // leaves its radius unset so REQ-440's concentric override applies;
+        // REQ-657 separately pins that an explicit child radius is preserved.
         View::CardStyled {
             children: vec![View::CardStyled {
                 children: vec![View::Text("inner".to_owned())],
@@ -21,7 +21,7 @@ impl App for ConcentricCardApp {
                 hover_scale: None,
                 background_color: None,
                 border_color: None,
-                radius: Some(24.0),
+                radius: None,
                 border: None,
                 corner_smoothing: None,
                 shadows: None,
@@ -81,8 +81,7 @@ fn req440_child_card_uses_concentric_radius() {
     // The parent is unconstrained by any ancestor, so it keeps its explicit 16.
     assert_eq!(harness.painted_card_radius(parent_id), Some(16.0));
 
-    // The discriminating assertion: 16 - 8 = 8, not the child's own 24 and
-    // not the parent's 16.
+    // The discriminating assertion: 16 - 8 = 8, not the parent's 16.
     assert_eq!(
         harness.painted_card_radius(inner_id),
         Some(8.0),

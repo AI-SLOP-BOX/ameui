@@ -27,6 +27,7 @@
 | REQ-716 | amec 品質監査の可視化 | `measure_help_documents_every_quality_audit_flag` + `cargo test --bins` + `tests/fixtures/quality_audit_probe.ame` を使う CI ゲート | `measure --help` が全監査フラグを記載し、`src/bin` のテストが CI で走る。ラベルなし Slider の `--assert-a11y-complete` 失敗が `visual regression` ではなく `a11y_complete` と名指しされる |
 | REQ-717 | 監査フラグの合成 | `measure examples/table_column_widths.ame --sweep-scroll --assert-no-jitter` + `measure examples/slider_style.ame --assert-a11y-complete` | スクロール sweep の後に jitter を測っても状態変化を揺らぎと誤報しない。ラベル付き Slider の例は a11y completeness を通過する |
 | REQ-718 | 残る監査フラグ | `quality_contrast_probe.ame` / `quality_glyph_probe.ame` を使う CI ゲート + `--dump-a11y` の JSON 検査 | コントラストと欠落グリフはゼロ予算で kind を名指しして失敗し、緩和閾値では通る。`--dump-a11y` は `a11y_audit` をレポートに残す |
+| REQ-719 | 受け入れゲート自身 | `cargo test integration targets passed` + `scripts/acceptance.sh` | C2 の 5 integration target が CI で走り、C4 の 5 本が Linux で PASS。macOS 限定の CSD 角丸は INFO（unit test は別途 green）。control E2E は `stale instances cleared` を pin し、終了後残留プロセス 0 |
 
 ## 既知の境界（正直に明示）
 

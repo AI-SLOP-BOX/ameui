@@ -160,6 +160,20 @@ if ! cargo test --locked --offline --bins >/dev/null 2>&1; then
 fi
 echo "cargo test --bins passed"
 
+# The integration test targets are neither --lib, --examples nor --bins, so a
+# struct field addition (TextSpan.color) broke `measurement` for weeks while
+# CI stayed green. C2 in ACCEPTANCE.md names these targets explicitly; run the
+# same set here so push and acceptance cannot disagree.
+for test_target in measurement codegen_cli cli_e2e req547_cli acceptance_dead_capability; do
+    if ! cargo test --locked --offline --test "$test_target" >/dev/null 2>&1; then
+        if ! cargo test --locked --test "$test_target"; then
+            echo "cargo test --test $test_target failed" >&2
+            exit 1
+        fi
+    fi
+done
+echo "cargo test integration targets passed"
+
 # REQ-716: a failing quality audit must name itself. The probe deliberately
 # has an unlabeled Slider, so `--assert-a11y-complete` must fail and report
 # "a11y_complete" rather than blaming --max-changed-ratio.
