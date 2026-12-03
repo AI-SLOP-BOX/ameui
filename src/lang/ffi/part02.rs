@@ -150,16 +150,19 @@ pub unsafe extern "C" fn ame_runtime_view_json_with_error(
 /// `runtime` must be null or point to a live Ame runtime handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_app_name(runtime: *const FfiRuntime) -> *mut c_char {
-    if runtime.is_null() {
-        return ptr::null_mut();
-    }
-    // SAFETY: caller passes a live handle returned from ame_runtime_new.
-    let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
-        return ptr::null_mut();
-    };
-    cstring(runtime.app_name.as_str())
-        .map(CString::into_raw)
-        .unwrap_or(ptr::null_mut())
+    catch_unwind(AssertUnwindSafe(|| {
+        if runtime.is_null() {
+            return ptr::null_mut();
+        }
+        // SAFETY: caller passes a live handle returned from ame_runtime_new.
+        let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
+            return ptr::null_mut();
+        };
+        cstring(runtime.app_name.as_str())
+            .map(CString::into_raw)
+            .unwrap_or(ptr::null_mut())
+    }))
+    .unwrap_or(ptr::null_mut())
 }
 
 /// Read an integer state. Returns 1 when found with the requested type, 0 for
@@ -175,22 +178,25 @@ pub unsafe extern "C" fn ame_runtime_get_int(
     name: *const c_char,
     output: *mut i64,
 ) -> i32 {
-    if runtime.is_null() || name.is_null() || output.is_null() {
-        return -1;
-    }
-    // SAFETY: inputs are required to point to a live runtime, a C string, and writable output.
-    let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
-        return -1;
-    };
-    let name = unsafe { CStr::from_ptr(name) };
-    let Ok(name) = name.to_str() else { return -1 };
-    match runtime.state(name) {
-        Some(super::Value::Int(value)) => {
-            unsafe { *output = *value };
-            1
+    catch_unwind(AssertUnwindSafe(|| {
+        if runtime.is_null() || name.is_null() || output.is_null() {
+            return -1;
         }
-        _ => 0,
-    }
+        // SAFETY: inputs are required to point to a live runtime, a C string, and writable output.
+        let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
+            return -1;
+        };
+        let name = unsafe { CStr::from_ptr(name) };
+        let Ok(name) = name.to_str() else { return -1 };
+        match runtime.state(name) {
+            Some(super::Value::Int(value)) => {
+                unsafe { *output = *value };
+                1
+            }
+            _ => 0,
+        }
+    }))
+    .unwrap_or(-1)
 }
 
 /// Read a boolean state. Returns 1 when found with the requested type, 0 for
@@ -206,22 +212,25 @@ pub unsafe extern "C" fn ame_runtime_get_bool(
     name: *const c_char,
     output: *mut i32,
 ) -> i32 {
-    if runtime.is_null() || name.is_null() || output.is_null() {
-        return -1;
-    }
-    // SAFETY: inputs are required to point to a live runtime, a C string, and writable output.
-    let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
-        return -1;
-    };
-    let name = unsafe { CStr::from_ptr(name) };
-    let Ok(name) = name.to_str() else { return -1 };
-    match runtime.state(name) {
-        Some(super::Value::Bool(value)) => {
-            unsafe { *output = i32::from(*value) };
-            1
+    catch_unwind(AssertUnwindSafe(|| {
+        if runtime.is_null() || name.is_null() || output.is_null() {
+            return -1;
         }
-        _ => 0,
-    }
+        // SAFETY: inputs are required to point to a live runtime, a C string, and writable output.
+        let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
+            return -1;
+        };
+        let name = unsafe { CStr::from_ptr(name) };
+        let Ok(name) = name.to_str() else { return -1 };
+        match runtime.state(name) {
+            Some(super::Value::Bool(value)) => {
+                unsafe { *output = i32::from(*value) };
+                1
+            }
+            _ => 0,
+        }
+    }))
+    .unwrap_or(-1)
 }
 
 /// Read a string state as an owned UTF-8 string; caller frees it with
@@ -235,29 +244,32 @@ pub unsafe extern "C" fn ame_runtime_get_string(
     runtime: *const FfiRuntime,
     name: *const c_char,
 ) -> *mut c_char {
-    if runtime.is_null() || name.is_null() {
-        return ptr::null_mut();
-    }
-    // SAFETY: inputs are required to point to a live runtime and a C string.
-    let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
-        return ptr::null_mut();
-    };
-    let name = unsafe { CStr::from_ptr(name) };
-    let Ok(name) = name.to_str() else {
-        return ptr::null_mut();
-    };
-    match runtime.state(name) {
-        Some(super::Value::String(value)) => cstring(value)
-            .map(CString::into_raw)
-            .unwrap_or(ptr::null_mut()),
-        Some(super::Value::Optional(Some(value))) => match value.as_ref() {
-            super::Value::String(value) => cstring(value)
+    catch_unwind(AssertUnwindSafe(|| {
+        if runtime.is_null() || name.is_null() {
+            return ptr::null_mut();
+        }
+        // SAFETY: inputs are required to point to a live runtime and a C string.
+        let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
+            return ptr::null_mut();
+        };
+        let name = unsafe { CStr::from_ptr(name) };
+        let Ok(name) = name.to_str() else {
+            return ptr::null_mut();
+        };
+        match runtime.state(name) {
+            Some(super::Value::String(value)) => cstring(value)
                 .map(CString::into_raw)
                 .unwrap_or(ptr::null_mut()),
+            Some(super::Value::Optional(Some(value))) => match value.as_ref() {
+                super::Value::String(value) => cstring(value)
+                    .map(CString::into_raw)
+                    .unwrap_or(ptr::null_mut()),
+                _ => ptr::null_mut(),
+            },
             _ => ptr::null_mut(),
-        },
-        _ => ptr::null_mut(),
-    }
+        }
+    }))
+    .unwrap_or(ptr::null_mut())
 }
 
 /// Return the immutable window configuration as an owned JSON string.
@@ -266,24 +278,27 @@ pub unsafe extern "C" fn ame_runtime_get_string(
 /// `runtime` must be null or point to a live Ame runtime handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_window_json(runtime: *const FfiRuntime) -> *mut c_char {
-    if runtime.is_null() {
-        return ptr::null_mut();
-    }
-    // SAFETY: caller passes a live handle returned from ame_runtime_new.
-    let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
-        return ptr::null_mut();
-    };
-    let config = &runtime.window;
-    serde_json::to_string(&serde_json::json!({
-        "title": config.title,
-        "width": config.width,
-        "height": config.height,
-        "min_width": config.min_width,
-        "min_height": config.min_height,
+    catch_unwind(AssertUnwindSafe(|| {
+        if runtime.is_null() {
+            return ptr::null_mut();
+        }
+        // SAFETY: caller passes a live handle returned from ame_runtime_new.
+        let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
+            return ptr::null_mut();
+        };
+        let config = &runtime.window;
+        serde_json::to_string(&serde_json::json!({
+            "title": config.title,
+            "width": config.width,
+            "height": config.height,
+            "min_width": config.min_width,
+            "min_height": config.min_height,
+        }))
+        .ok()
+        .and_then(cstring)
+        .map(CString::into_raw)
+        .unwrap_or(ptr::null_mut())
     }))
-    .ok()
-    .and_then(cstring)
-    .map(CString::into_raw)
     .unwrap_or(ptr::null_mut())
 }
 
@@ -294,10 +309,12 @@ pub unsafe extern "C" fn ame_runtime_window_json(runtime: *const FfiRuntime) -> 
 /// and it must not be used or freed again after this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_free(runtime: *mut FfiRuntime) {
-    if !runtime.is_null() {
-        // SAFETY: handle was allocated by ame_runtime_new and is freed once.
-        drop(unsafe { Box::from_raw(runtime) });
-    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if !runtime.is_null() {
+            // SAFETY: handle was allocated by ame_runtime_new and is freed once.
+            drop(unsafe { Box::from_raw(runtime) });
+        }
+    }));
 }
 
 /// Free a string returned by any Ame C ABI function; null is accepted.
@@ -307,8 +324,10 @@ pub unsafe extern "C" fn ame_runtime_free(runtime: *mut FfiRuntime) {
 /// must not have been freed already.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_string_free(value: *mut c_char) {
-    if !value.is_null() {
-        // SAFETY: pointer was returned by a function in this ABI and freed once.
-        drop(unsafe { CString::from_raw(value) });
-    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if !value.is_null() {
+            // SAFETY: pointer was returned by a function in this ABI and freed once.
+            drop(unsafe { CString::from_raw(value) });
+        }
+    }));
 }

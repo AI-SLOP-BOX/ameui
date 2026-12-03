@@ -27,14 +27,17 @@ pub extern "C" fn ame_ui_abi_version() -> u32 {
 /// `runtime` must be null or point to a live Ame runtime handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_theme(runtime: *const FfiRuntime) -> i32 {
-    if runtime.is_null() {
-        return -1;
-    }
-    match unsafe { lock_runtime(runtime) }.map(|runtime| runtime.theme_mode) {
-        Some(ThemeMode::Light) => 0,
-        Some(ThemeMode::Dark) => 1,
-        None => -1,
-    }
+    catch_unwind(AssertUnwindSafe(|| {
+        if runtime.is_null() {
+            return -1;
+        }
+        match unsafe { lock_runtime(runtime) }.map(|runtime| runtime.theme_mode) {
+            Some(ThemeMode::Light) => 0,
+            Some(ThemeMode::Dark) => 1,
+            None => -1,
+        }
+    }))
+    .unwrap_or(-1)
 }
 
 /// Set the runtime's semantic theme (0 = light, 1 = dark). Returns 1 on
@@ -292,7 +295,7 @@ pub unsafe extern "C" fn ame_runtime_emit_checkbox_change(
 /// Emit a slider or other floating-point control event to a declared host action.
 ///
 /// # Safety
-/// `runtime` must be null or a live handle; freeing it must not race with calls.
+/// `runtime` must be null or a live handle; freeing the handle must not race with calls.
 /// `action` must be null or a readable NUL-terminated UTF-8 string. `error_out`
 /// must be null or point to writable storage initialized to null or an Ame-owned string.
 #[unsafe(no_mangle)]
@@ -341,15 +344,18 @@ pub unsafe extern "C" fn ame_runtime_emit_number_change(
 /// `runtime` must be null or a live handle; freeing the handle must not race with calls.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_next_action(runtime: *mut FfiRuntime) -> *mut c_char {
-    if runtime.is_null() {
-        return ptr::null_mut();
-    }
-    // SAFETY: caller passes a live mutable handle returned from ame_runtime_new.
-    unsafe { lock_runtime(runtime) }
-        .and_then(|mut runtime| runtime.take_pending_action())
-        .and_then(cstring)
-        .map(CString::into_raw)
-        .unwrap_or(ptr::null_mut())
+    catch_unwind(AssertUnwindSafe(|| {
+        if runtime.is_null() {
+            return ptr::null_mut();
+        }
+        // SAFETY: caller passes a live mutable handle returned from ame_runtime_new.
+        unsafe { lock_runtime(runtime) }
+            .and_then(|mut runtime| runtime.take_pending_action())
+            .and_then(cstring)
+            .map(CString::into_raw)
+            .unwrap_or(ptr::null_mut())
+    }))
+    .unwrap_or(ptr::null_mut())
 }
 
 /// Poll a host action as a JSON object with name, typed value, and optional
@@ -362,25 +368,28 @@ pub unsafe extern "C" fn ame_runtime_next_action(runtime: *mut FfiRuntime) -> *m
 /// `runtime` must be null or a live handle; freeing the handle must not race with calls.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_next_event_json(runtime: *mut FfiRuntime) -> *mut c_char {
-    if runtime.is_null() {
-        return ptr::null_mut();
-    }
-    // SAFETY: caller passes a live mutable handle returned from ame_runtime_new.
-    let Some(event) =
-        (unsafe { lock_runtime(runtime) }).and_then(|mut runtime| runtime.take_pending_event())
-    else {
-        return ptr::null_mut();
-    };
-    let binding = event.binding_name().map(str::to_owned);
-    serde_json::to_string(&serde_json::json!({
-        "name": event.name,
-        "value": event.value,
-        "target": event.target,
-        "binding": binding
+    catch_unwind(AssertUnwindSafe(|| {
+        if runtime.is_null() {
+            return ptr::null_mut();
+        }
+        // SAFETY: caller passes a live mutable handle returned from ame_runtime_new.
+        let Some(event) =
+            (unsafe { lock_runtime(runtime) }).and_then(|mut runtime| runtime.take_pending_event())
+        else {
+            return ptr::null_mut();
+        };
+        let binding = event.binding_name().map(str::to_owned);
+        serde_json::to_string(&serde_json::json!({
+            "name": event.name,
+            "value": event.value,
+            "target": event.target,
+            "binding": binding
+        }))
+        .ok()
+        .and_then(cstring)
+        .map(CString::into_raw)
+        .unwrap_or(ptr::null_mut())
     }))
-    .ok()
-    .and_then(cstring)
-    .map(CString::into_raw)
     .unwrap_or(ptr::null_mut())
 }
 
@@ -404,7 +413,7 @@ pub unsafe extern "C" fn ame_runtime_set_int(
 /// Set a Float binding from the foreign host. Non-finite values are rejected.
 ///
 /// # Safety
-/// `runtime` must be null or a live handle; freeing it must not race with calls.
+/// `runtime` must be null or a live handle; freeing the handle must not race with calls.
 /// `name` must be null or a readable NUL-terminated UTF-8 string; `error_out`
 /// must be null or point to writable storage for one `char*`.
 #[unsafe(no_mangle)]
