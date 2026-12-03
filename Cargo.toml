@@ -55,7 +55,7 @@ studio = ["aot-runtime", "compiler", "watch", "svg", "tray", "ffi", "motion-fx"]
 
 [dependencies]
 accesskit = "0.22"
-accesskit_winit = "0.30"
+accesskit_winit = "0.34"
 base64 = "0.22"
 cosmic-text = "0.19"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
