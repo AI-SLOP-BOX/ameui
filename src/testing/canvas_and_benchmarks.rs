@@ -385,8 +385,8 @@ impl<A: App> UiTestHarness<A> {
     /// caret, 24 px line height). `ime_cursor_area_physical` is the scaled
     /// counterpart used by `set_ime_cursor_area`.
     pub fn ime_cursor_area(&mut self) -> Option<[f64; 4]> {
-        let (x, y) = self.renderer.ime_cursor_location()?;
-        Some([x, y, 1.0, 24.0])
+        let (x, y, w, h) = self.renderer.ime_cursor_geometry()?;
+        Some([x, y, w, h])
     }
 
     /// Whether the current logical IME caret area lies inside both the

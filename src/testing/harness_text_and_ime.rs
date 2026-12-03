@@ -150,6 +150,11 @@ impl<A: App> UiTestHarness<A> {
         Ok(true)
     }
 
+    /// Read the current text value of the focused text field, if any.
+    pub fn focused_text_value(&mut self) -> Option<String> {
+        self.renderer.focused_text_value()
+    }
+
     /// Send an IME preedit update to the focused text field.
     ///
     /// The committed field value remains unchanged until [`Self::ime_commit`]
