@@ -188,6 +188,7 @@ fn focus_loss_cancels_the_whole_interaction_state() {
     app.pointer_gestures.space_pan_active = true;
     app.pointer_gestures.suppress_scroll_stop_click = true;
     app.pointer_gestures.native_pointer_confined = true;
+    app.modifiers = ctrl_modifiers();
 
     app.handle_focus_lost();
 
@@ -197,4 +198,5 @@ fn focus_loss_cancels_the_whole_interaction_state() {
     assert!(!app.pointer_gestures.space_pan_active);
     assert!(!app.pointer_gestures.suppress_scroll_stop_click);
     assert!(!app.pointer_gestures.native_pointer_confined);
+    assert_eq!(app.modifiers, KeyModifiers::default());
 }
