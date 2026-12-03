@@ -13,6 +13,9 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) assert_no_jitter: bool,
     pub(crate) gpu_probe: bool,
     pub(crate) assert_touch_targets: bool,
+    pub(crate) probe_ime: bool,
+    pub(crate) bench_frames: Option<usize>,
+    pub(crate) max_p95_ms: Option<f64>,
 }
 
 impl Default for QualityAuditOptions {
@@ -27,6 +30,9 @@ impl Default for QualityAuditOptions {
             assert_no_jitter: false,
             gpu_probe: false,
             assert_touch_targets: false,
+            probe_ime: false,
+            bench_frames: None,
+            max_p95_ms: None,
         }
     }
 }
@@ -41,6 +47,7 @@ pub(crate) fn is_boolean_flag(flag: &str) -> bool {
             | "--assert-no-jitter"
             | "--gpu"
             | "--assert-touch-targets"
+            | "--probe-ime"
     )
 }
 
@@ -102,6 +109,30 @@ pub(crate) fn parse_flag(
         }
         "--gpu" => {
             opts.gpu_probe = true;
+            Ok(true)
+        }
+        "--probe-ime" => {
+            opts.probe_ime = true;
+            Ok(true)
+        }
+        "--bench-frames" => {
+            let count: usize = value
+                .parse()
+                .map_err(|_| "bench frames must be a positive integer (1..=1000)")?;
+            if count == 0 || count > 1000 {
+                return Err("bench frames must be between 1 and 1000".into());
+            }
+            opts.bench_frames = Some(count);
+            Ok(true)
+        }
+        "--max-p95-ms" => {
+            let ms: f64 = value
+                .parse()
+                .map_err(|_| "max p95 ms must be a positive finite number")?;
+            if !ms.is_finite() || ms <= 0.0 {
+                return Err("max p95 ms must be a positive finite number".into());
+            }
+            opts.max_p95_ms = Some(ms);
             Ok(true)
         }
         _ => Ok(false),
@@ -294,6 +325,51 @@ pub(crate) fn evaluate_frame(
         }));
     }
 
+    if opts.probe_ime {
+        let probe = crate::measure_ime_assertions::probe_ime_round_trip(harness, report);
+        let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
+        all_passed &= passed;
+        assertions.push(probe);
+    }
+
+    if let Some(frames) = opts.bench_frames {
+        let mut samples_ms = Vec::with_capacity(frames);
+        // Warm up GPU pipeline/surface once so frame latencies reflect steady-state redraws.
+        let mut bench_ok = harness.capture_snapshot().is_ok();
+        if bench_ok {
+            for _ in 0..frames {
+                let started = std::time::Instant::now();
+                if harness.capture_snapshot().is_err() {
+                    bench_ok = false;
+                    break;
+                }
+                samples_ms.push(started.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
+        samples_ms.sort_by(f64::total_cmp);
+        let p50_ms = percentile_ms(&samples_ms, 0.50);
+        let p95_ms = percentile_ms(&samples_ms, 0.95);
+        let max_ms = samples_ms.last().copied().unwrap_or(0.0);
+        let mean_ms = if samples_ms.is_empty() {
+            0.0
+        } else {
+            samples_ms.iter().sum::<f64>() / samples_ms.len() as f64
+        };
+        let budget_ok = opts.max_p95_ms.is_none_or(|budget| p95_ms <= budget);
+        let passed = bench_ok && budget_ok;
+        all_passed &= passed;
+        assertions.push(serde_json::json!({
+            "kind": "frame_benchmark",
+            "frames": samples_ms.len(),
+            "p50_ms": p50_ms,
+            "p95_ms": p95_ms,
+            "max_ms": max_ms,
+            "mean_ms": mean_ms,
+            "max_p95_ms": opts.max_p95_ms,
+            "passed": passed,
+        }));
+    }
+
     // Keep the failing assertion kinds separate from the pass/fail bit: the
     // CLI uses them to say *which* audit failed instead of blaming an
     // unrelated visual-regression budget.
@@ -322,4 +398,12 @@ pub(crate) fn evaluate_frame(
         all_passed,
         failed_kinds,
     )
+}
+
+fn percentile_ms(sorted: &[f64], quantile: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    let idx = ((sorted.len() - 1) as f64 * quantile).round() as usize;
+    sorted[idx.min(sorted.len() - 1)]
 }
