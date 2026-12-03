@@ -38,7 +38,7 @@ pub const DEFAULT_OCTAVES: u32 = 5;
 pub const MAX_OCTAVES: u32 = 16;
 
 /// `sqrt(2)`, the maximum possible nearest-feature distance in a unit cell.
-const SQRT_2: f32 = 1.414_213_6;
+const SQRT_2: f32 = std::f32::consts::SQRT_2;
 
 /// Catalog key. The discriminants double as indices into [`catalog`].
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

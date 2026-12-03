@@ -268,13 +268,13 @@ impl NativeFileDialog {
         {
             let mut script = String::from("choose file");
             if let Some(title) = &self.title {
-                script.push_str(&format!(" with prompt \"{}\"", title.replace('\"', "\\\"")));
+                script.push_str(&format!(" with prompt \"{}\"", super::escape_applescript_string(title)));
             }
             if !self.filters.is_empty() {
                 let mut exts = Vec::new();
                 for filter in &self.filters {
                     for ext in &filter.extensions {
-                        exts.push(format!("\"{}\"", ext.trim_start_matches('.')));
+                        exts.push(format!("\"{}\"", super::escape_applescript_string(ext.trim_start_matches('.'))));
                     }
                 }
                 if !exts.is_empty() {
@@ -389,12 +389,12 @@ impl NativeFileDialog {
         {
             let mut script = String::from("choose folder");
             if let Some(title) = &self.title {
-                script.push_str(&format!(" with prompt \"{}\"", title.replace('\"', "\\\"")));
+                script.push_str(&format!(" with prompt \"{}\"", super::escape_applescript_string(title)));
             }
             if let Some(dir) = &self.directory {
                 script.push_str(&format!(
                     " default location POSIX file \"{}\"",
-                    dir.display().to_string().replace('\"', "\\\"")
+                    super::escape_applescript_string(&dir.display().to_string())
                 ));
             }
             script.push_str(" as «class furl»");
@@ -475,12 +475,12 @@ impl NativeFileDialog {
         {
             let mut script = String::from("choose file name");
             if let Some(title) = &self.title {
-                script.push_str(&format!(" with prompt \"{}\"", title.replace('\"', "\\\"")));
+                script.push_str(&format!(" with prompt \"{}\"", super::escape_applescript_string(title)));
             }
             if let Some(file_name) = &self.file_name {
                 script.push_str(&format!(
                     " default name \"{}\"",
-                    file_name.replace('\"', "\\\"")
+                    super::escape_applescript_string(file_name)
                 ));
             }
             script.push_str(" as «class furl»");

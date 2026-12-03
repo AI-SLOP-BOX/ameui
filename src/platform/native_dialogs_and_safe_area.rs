@@ -57,8 +57,8 @@ impl NativeMessageDialog {
             };
             let script = format!(
                 "display dialog \"{}\" with title \"{}\" with icon {} {}",
-                self.message.replace('\"', "\\\""),
-                title.replace('\"', "\\\""),
+                super::escape_applescript_string(&self.message),
+                super::escape_applescript_string(title),
                 icon_str,
                 buttons_str,
             );
