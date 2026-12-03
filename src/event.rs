@@ -576,11 +576,8 @@ pub fn translate_with_modifiers(
                 return Some(AmeEvent::BackRequested);
             }
             if event.state == ElementState::Pressed
-                && !ime_enabled
-                && !modifiers.control
-                && !modifiers.super_key
-                && !matches!(&event.logical_key, Key::Named(key) if matches!(key, NamedKey::Enter | NamedKey::Space))
                 && let Some(text) = &event.text
+                && should_emit_text_input(&event.logical_key, text.as_str(), ime_enabled, modifiers)
             {
                 return Some(AmeEvent::TextInput(text.to_string()));
             }
@@ -620,6 +617,20 @@ pub fn translate_with_modifiers(
         WindowEvent::RedrawRequested => AmeEvent::RedrawRequested,
         _ => return None,
     })
+}
+
+fn should_emit_text_input(
+    logical_key: &Key,
+    text: &str,
+    ime_enabled: bool,
+    modifiers: KeyModifiers,
+) -> bool {
+    !ime_enabled
+        && !modifiers.control
+        && !modifiers.super_key
+        && !matches!(logical_key, Key::Named(_))
+        && !text.is_empty()
+        && !text.chars().any(char::is_control)
 }
 
 fn normalize_touch_phase(phase: winit::event::TouchPhase) -> TouchPhase {
@@ -810,5 +821,47 @@ mod tests {
             None,
             "IME lifecycle events stay private to the window runtime"
         );
+    }
+
+    #[test]
+    fn named_backspace_and_delete_with_control_text_never_become_text_input() {
+        use winit::keyboard::{Key, NamedKey};
+        let plain = KeyModifiers::default();
+        assert!(!should_emit_text_input(
+            &Key::Named(NamedKey::Backspace),
+            "\u{8}",
+            false,
+            plain
+        ));
+        assert!(!should_emit_text_input(
+            &Key::Named(NamedKey::Delete),
+            "\u{7f}",
+            false,
+            plain
+        ));
+        assert!(!should_emit_text_input(
+            &Key::Named(NamedKey::Space),
+            " ",
+            false,
+            plain
+        ));
+        assert!(!should_emit_text_input(
+            &Key::Character("\u{7f}".into()),
+            "\u{7f}",
+            false,
+            plain
+        ));
+        assert!(should_emit_text_input(
+            &Key::Character("a".into()),
+            "a",
+            false,
+            plain
+        ));
+        assert!(!should_emit_text_input(
+            &Key::Character("a".into()),
+            "a",
+            true,
+            plain
+        ));
     }
 }

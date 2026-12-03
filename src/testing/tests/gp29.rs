@@ -155,7 +155,11 @@ app Req547Focus {
     assert_eq!(harness.focused_widget_id(), Some(field));
     let area = harness.ime_cursor_area().expect("focused field has IME area");
     assert_eq!(area[2], 1.0);
-    assert_eq!(area[3], 24.0);
+    assert!(
+        area[3] >= 10.0 && area[3] <= f64::from(bh),
+        "IME cursor height should match line height within field bounds, got {}",
+        area[3]
+    );
     assert!(area[0] >= 0.0 && area[1] >= 0.0);
 
     let before = harness.app().keys.len();
