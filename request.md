@@ -286,7 +286,10 @@ test result: ok
 
 ### R-009 [Medium] `ame-host-protocol-v10` スキーマの `ready.tree_version` が `74`、実装は全て `1`
 
-**状態:** 未修正（2026-10-31 16:28 に `const: 74` を再確認）
+**状態:** 2026-12-03 解消済み。v10 schema の `ready.tree_version` は現行の `80`、
+`HOST_PROTOCOL_VERSION` と 6 アダプタも v10 に揃った。`scripts/check_adapter_versions.py`
+が schema 本文（`$id` / `version.const` / `ready` 定数）を毎 push 検証する。
+以下は当時の記録（2026-10-31 16:28 に `const: 74` を再確認）。
 
 **実装側は全て 1:**
 
