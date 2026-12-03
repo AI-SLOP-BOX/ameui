@@ -546,6 +546,13 @@ impl WidgetRenderer {
     }
 
     pub fn ime_cursor_location(&mut self) -> Option<(f64, f64)> {
+        self.ime_cursor_geometry().map(|(x, y, _, _)| (x, y))
+    }
+
+    /// Logical-pixel IME cursor rectangle `(x, y, width, height)` for the
+    /// currently focused text field, accounting for `leading_icon`, scroll
+    /// offsets, `paint_transform`, and actual line height (REQ-718).
+    pub fn ime_cursor_geometry(&mut self) -> Option<(f64, f64, f64, f64)> {
         let field = self.focused_field()?.clone();
         let (display, caret) = compose_preedit(&field.value, &field.editor.get());
         let caret = clamp_boundary(&display, caret);
@@ -554,26 +561,42 @@ impl WidgetRenderer {
         } else {
             (0, 0)
         };
+        let icon = (!field.multiline)
+            .then(|| {
+                self.leading_icon_by_identity
+                    .get(&field.identity)
+                    .map(String::as_str)
+            })
+            .flatten();
+        let text_origin_x = if field.multiline {
+            field.x + 12.0
+        } else {
+            crate::view::text_field_text_x(field.x, 0.0, icon)
+        };
+        let content_width = if field.multiline {
+            (field.width - 24.0).max(1.0)
+        } else {
+            crate::view::text_field_content_width(field.width, icon)
+        };
         let multiline_position = field
             .multiline
             .then(|| {
                 self.text_area_cursor_position(
                     &display,
-                    field.width - 24.0,
+                    content_width,
                     caret,
                     field.font_size,
                     field.editor.get().cursor_affinity,
                 )
             })
             .flatten();
-        let x = field.x
-            + 12.0
+        let x = text_origin_x
             + multiline_position.map_or_else(
                 || {
                     self.single_line_caret_x(
                         &display,
                         field.font_size,
-                        (field.width - 24.0).max(1.0),
+                        content_width,
                         caret,
                         field.editor.get().cursor_affinity,
                     )
@@ -589,8 +612,8 @@ impl WidgetRenderer {
             } else {
                 field.editor.get().horizontal_scroll
             };
-        let line_height = field.font_size * 1.35;
-        let min_x = field.x + 12.0;
+        let line_height = multiline_position.map_or(field.font_size * 1.35, |position| position.2);
+        let min_x = text_origin_x;
         let max_x = (field.x + field.width - 12.0).max(min_x);
         let x = x.clamp(min_x, max_x);
         let y = field.y
@@ -604,6 +627,11 @@ impl WidgetRenderer {
         let min_y = field.y;
         let max_y = (field.y + field.height - line_height).max(min_y);
         let y = y.clamp(min_y, max_y);
-        Some((f64::from(x), f64::from(y)))
+        let point = if field.paint_transform != vello::kurbo::Affine::IDENTITY {
+            field.paint_transform * vello::kurbo::Point::new(f64::from(x), f64::from(y))
+        } else {
+            vello::kurbo::Point::new(f64::from(x), f64::from(y))
+        };
+        Some((point.x, point.y, 1.0, f64::from(line_height)))
     }
 }

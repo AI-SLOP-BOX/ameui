@@ -233,6 +233,7 @@ impl WidgetRenderer {
             editor.last_insert = None;
             editor.last_insert_cursor = None;
         });
+        self.invalidate_paint_cache();
         true
     }
 
@@ -247,6 +248,9 @@ impl WidgetRenderer {
             editor.preedit.clear();
             editor.preedit_cursor = None;
         });
+        if changed {
+            self.invalidate_paint_cache();
+        }
         changed
     }
 }
