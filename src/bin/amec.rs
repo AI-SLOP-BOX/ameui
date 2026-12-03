@@ -832,7 +832,7 @@ mod main_thread_tests {
                 (flag.len() > 2
                     && flag
                         .chars()
-                        .all(|ch| ch.is_ascii_lowercase() || ch == '-'))
+                        .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-'))
                 .then_some(flag)
             })
             .collect();
