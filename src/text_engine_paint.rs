@@ -17,15 +17,18 @@
 //! script class, is never split, and is cloned unchanged — so palette,
 //! control-center and measurement pins keep their byte-for-byte raster.
 
+#[cfg(test)]
 use crate::text_engine::{self, EngineFeature, MixedLayout, ScriptClass, TextEngine, TextFeatures};
 use crate::view::TextSpan;
 
 /// The per-span paint path uses font_feature / letter-spacing / per-span metric
 /// overrides, a capability `text_engine` records as Cosmic-only.
+#[cfg(test)]
 const PAINT_PREFERRED_ENGINE: TextEngine = TextEngine::Cosmic;
 
 /// RTL scripts and directional controls (the engine's `ScriptClass::Other`
 /// bucket is refined here to set capability flags; it stays pure).
+#[cfg(test)]
 fn is_bidi_codepoint(cp: u32) -> bool {
     matches!(cp,
         0x0590..=0x05FF | 0x0600..=0x06FF | 0x0750..=0x077F |
@@ -38,6 +41,7 @@ fn is_bidi_codepoint(cp: u32) -> bool {
 /// Complex shaping scripts that need Parley's `complex-scripts`. RTL scripts
 /// are complex too: their joining/cursive shaping is exactly what Parley's
 /// `complex-scripts` build covers.
+#[cfg(test)]
 fn is_complex_codepoint(cp: u32) -> bool {
     matches!(cp,
         0x0590..=0x05FF | 0x0600..=0x06FF | 0x0750..=0x077F |
@@ -54,6 +58,7 @@ fn is_complex_codepoint(cp: u32) -> bool {
 /// Translate the engine's script runs into the capability set the selection
 /// policy consumes. Derived entirely from `MixedLayout` — no second, ad-hoc
 /// script classifier.
+#[cfg(test)]
 pub(crate) fn features_for_layout(layout: &MixedLayout) -> TextFeatures {
     let mut features = TextFeatures::none();
     for run in &layout.runs {
@@ -79,6 +84,7 @@ pub(crate) fn features_for_layout(layout: &MixedLayout) -> TextFeatures {
 /// Run the engine for `text`: classify with `mixed_layout`, derive features,
 /// then resolve exactly one backend with `select`. Returns both so callers can
 /// assert the selection against `text_engine::select`.
+#[cfg(test)]
 pub(crate) fn select_engine_for_text(text: &str) -> (TextEngine, TextFeatures) {
     let layout = text_engine::mixed_layout(text);
     let features = features_for_layout(&layout);
@@ -89,6 +95,7 @@ pub(crate) fn select_engine_for_text(text: &str) -> (TextEngine, TextFeatures) {
 /// True only when two distinct *ink* scripts (a Latin run and a CJK/RTL run)
 /// are present. Whitespace alone never triggers a split, which keeps plain
 /// "Hello World" on the unchanged neutral path.
+#[cfg(test)]
 #[allow(dead_code)]
 fn is_mixed(layout: &MixedLayout) -> bool {
     let has_non_latin = layout
@@ -105,6 +112,7 @@ fn is_mixed(layout: &MixedLayout) -> bool {
 /// Clone `span` once per engine run, using the run's exact UTF-8 byte range.
 /// Styling metadata is preserved verbatim, so `markdown_cache_signature` (and
 /// therefore the raster cache key) is unchanged for plain text.
+#[cfg(test)]
 #[allow(dead_code)]
 fn split_span(span: &TextSpan, layout: &MixedLayout) -> Vec<TextSpan> {
     let mut out = Vec::with_capacity(layout.runs.len());
