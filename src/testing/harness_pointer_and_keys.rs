@@ -19,6 +19,15 @@ impl<A: App> UiTestHarness<A> {
             repeat: false,
             modifiers,
         };
+        // Open searchable select menus handle Backspace, mirroring the window runtime.
+        if self.renderer.searchable_select_open()
+            && key == "Named(Backspace)"
+            && self.renderer.select_search_backspace()
+        {
+            self.renderer.invalidate_paint_cache();
+            self.draw_current()?;
+            return Ok(true);
+        }
         // Open select menus commit with Enter, mirroring the window runtime.
         if self.renderer.select_menu_open()
             && key == "Named(Enter)"

@@ -70,9 +70,15 @@ impl WidgetRenderer {
         if !self.select_search_preedit.is_empty() {
             return self.select_search_clear_preedit();
         }
-        if self.select_search_query.pop().is_none() {
+        let Some((last_idx, _)) = unicode_segmentation::UnicodeSegmentation::grapheme_indices(
+            self.select_search_query.as_str(),
+            true,
+        )
+        .next_back()
+        else {
             return false;
-        }
+        };
+        self.select_search_query.truncate(last_idx);
         self.select_menu_cursor = 0;
         self.select_menu_scroll = 0;
         self.invalidate_paint_cache();

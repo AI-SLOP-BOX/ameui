@@ -278,12 +278,21 @@ pub(super) fn lower_inputs(
                 },
                 None => false,
             };
-            View::Checkbox(
-                CheckboxView::new(render_template(label, states)?, *value)
+            let rendered_label = render_template(label, states)?;
+            let fallback = rendered_label
+                .trim()
+                .is_empty()
+                .then(|| binding.replace(['_', '.'], " "));
+            let mut view = View::Checkbox(
+                CheckboxView::new(rendered_label, *value)
                     .indeterminate(indeterminate)
                     .action_id(resolve_action_id(states, action))
                     .disabled(disabled),
-            )
+            );
+            if let Some(fallback) = fallback {
+                view = view.with_fallback_accessibility_name(fallback);
+            }
+            view
         }
         Widget::Switch {
             label,
@@ -296,8 +305,19 @@ pub(super) fn lower_inputs(
             let Value::Bool(value) = value else {
                 return Err(format!("Switch binding `{binding}` must be Bool"));
             };
-            View::Switch(SwitchView::new(render_template(label, states)?, *value)
-                    .action_id(resolve_action_id(states, action)))
+            let rendered_label = render_template(label, states)?;
+            let fallback = rendered_label
+                .trim()
+                .is_empty()
+                .then(|| binding.replace(['_', '.'], " "));
+            let mut view = View::Switch(
+                SwitchView::new(rendered_label, *value)
+                    .action_id(resolve_action_id(states, action)),
+            );
+            if let Some(fallback) = fallback {
+                view = view.with_fallback_accessibility_name(fallback);
+            }
+            view
         }
         Widget::RadioGroup {
             binding,

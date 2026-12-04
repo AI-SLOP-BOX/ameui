@@ -193,11 +193,14 @@ impl<A: App> UiTestHarness<A> {
         self.app
             .on_event(&crate::event::AmeEvent::ImeCommit(text.to_owned()));
         if text.is_empty() {
-            let changed = self.renderer.cancel_preedit();
-            if changed
-                || self.renderer.palette_clear_preedit()
-                || self.renderer.select_search_clear_preedit()
-            {
+            let changed = if self.renderer.searchable_select_open() {
+                self.renderer.select_search_clear_preedit()
+            } else if self.renderer.palette_focused() {
+                self.renderer.palette_clear_preedit()
+            } else {
+                self.renderer.cancel_preedit()
+            };
+            if changed {
                 self.draw_current()?;
             }
             return Ok(changed);
