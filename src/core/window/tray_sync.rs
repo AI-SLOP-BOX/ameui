@@ -1,0 +1,124 @@
+use crate::app::SystemTrayConfig;
+use crate::dynamic_tray::{TrayItem, TraySpec};
+use std::hash::{Hash, Hasher};
+
+use super::AmeApplication;
+
+pub(crate) fn system_tray_to_spec(config: &SystemTrayConfig) -> TraySpec {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    config.icon_width.hash(&mut hasher);
+    config.icon_height.hash(&mut hasher);
+    config.icon_rgba.hash(&mut hasher);
+    let icon_id = format!(
+        "rgba:{}x{}:{:016x}",
+        config.icon_width,
+        config.icon_height,
+        hasher.finish()
+    );
+    let items = config
+        .items
+        .iter()
+        .map(|item| TrayItem::new(&item.id, &item.label).with_enabled(item.enabled))
+        .collect::<Vec<_>>();
+    TraySpec::new(icon_id, &config.tooltip).with_items(items)
+}
+
+impl<A: crate::app::App> AmeApplication<A> {
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    pub(crate) fn sync_system_tray(&mut self) {
+        use tray_icon::{
+            Icon,
+            menu::{IsMenuItem, Menu, MenuItem},
+        };
+
+        let Some(config) = self.app.system_tray() else {
+            if self.tray_icon.is_some() {
+                self.tray_icon = None;
+                self.last_tray_spec = None;
+            }
+            return;
+        };
+        if super::validate_system_tray_config(&config).is_err() {
+            return;
+        }
+        let desired = system_tray_to_spec(&config);
+        let Some(current) = self.last_tray_spec.as_mut() else {
+            if self.tray_icon.is_none() {
+                let _ = self.install_system_tray();
+            }
+            self.last_tray_spec = Some(desired);
+            return;
+        };
+        let diff = TraySpec::sync(current, &desired);
+        if diff.is_empty() {
+            return;
+        }
+        let Some(tray) = self.tray_icon.as_ref() else {
+            let _ = self.install_system_tray();
+            return;
+        };
+        if diff.tooltip_changed {
+            let _ = tray.set_tooltip(Some(&config.tooltip));
+        }
+        if diff.icon_changed
+            && let Ok(icon) =
+                Icon::from_rgba(config.icon_rgba.clone(), config.icon_width, config.icon_height)
+        {
+            let _ = tray.set_icon(Some(icon));
+        }
+        if !diff.added.is_empty() || !diff.removed.is_empty() || !diff.changed.is_empty() {
+            let mut items = Vec::with_capacity(config.items.len());
+            for item in &config.items {
+                items.push(MenuItem::with_id(
+                    format!("__ame_tray__{}", item.id),
+                    &item.label,
+                    item.enabled,
+                    None,
+                ));
+            }
+            let menu = Menu::new();
+            let item_refs: Vec<&dyn IsMenuItem> =
+                items.iter().map(|item| item as &dyn IsMenuItem).collect();
+            if menu.append_items(&item_refs).is_ok() {
+                tray.set_menu(Some(Box::new(menu)));
+            }
+        }
+        if diff.visibility_changed {
+            let _ = tray.set_visible(desired.visible);
+        }
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    pub(crate) fn sync_system_tray(&mut self) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::TrayMenuItem;
+
+    #[test]
+    fn system_tray_spec_sync_detects_tooltip_icon_and_item_changes() {
+        let base_cfg = SystemTrayConfig::new(
+            "Idle",
+            vec![0, 0, 0, 255],
+            1,
+            1,
+            vec![TrayMenuItem::new("open", "Open")],
+        );
+        let mut current = system_tray_to_spec(&base_cfg);
+        assert!(TraySpec::sync(&mut current, &system_tray_to_spec(&base_cfg)).is_empty());
+
+        let updated_cfg = SystemTrayConfig::new(
+            "Running",
+            vec![255, 0, 0, 255],
+            1,
+            1,
+            vec![TrayMenuItem::new("open", "Open Window").enabled(false)],
+        );
+        let diff = TraySpec::sync(&mut current, &system_tray_to_spec(&updated_cfg));
+        assert!(diff.tooltip_changed);
+        assert!(diff.icon_changed);
+        assert_eq!(diff.changed, vec!["open".to_owned()]);
+    }
+}

@@ -182,12 +182,82 @@ pub(crate) fn apply_native_csd(
     Ok(())
 }
 
-/// Non-macOS stub: CSD is opt-in and currently only implemented on macOS.
-#[cfg(not(target_os = "macos"))]
+/// Windows CSD bridge: disables native frame decorations, applies Windows 11
+/// rounded corners (`DWMWA_WINDOW_CORNER_PREFERENCE`), and enables DWM drop
+/// shadow when requested (`DwmExtendFrameIntoClientArea`).
+#[cfg(target_os = "windows")]
 pub(crate) fn apply_native_csd(
-    _window: &winit::window::Window,
+    window: &winit::window::Window,
+    spec: CsdSpec,
+) -> Result<(), String> {
+    use core::ffi::{c_char, c_int, c_void};
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    window.set_decorations(false);
+
+    let handle = window
+        .window_handle()
+        .map_err(|error| format!("failed to get native window handle: {error}"))?;
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return Err("winit did not provide a Win32 window handle".to_owned());
+    };
+    let hwnd = handle.hwnd.get() as *mut c_void;
+
+    #[repr(C)]
+    struct Margins {
+        cx_left_width: c_int,
+        cx_right_width: c_int,
+        cy_top_height: c_int,
+        cy_bottom_height: c_int,
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn LoadLibraryA(lp_lib_file_name: *const c_char) -> *mut c_void;
+        fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const c_char) -> *const c_void;
+    }
+
+    // SAFETY: `dwmapi.dll` is a standard Windows system DLL; we look up
+    // documented DWM functions dynamically and guard null pointers.
+    unsafe {
+        let dwm = LoadLibraryA(c"dwmapi.dll".as_ptr());
+        if !dwm.is_null() {
+            let set_attr_ptr = GetProcAddress(dwm, c"DwmSetWindowAttribute".as_ptr());
+            if !set_attr_ptr.is_null() {
+                type DwmSetWindowAttributeFn =
+                    unsafe extern "system" fn(*mut c_void, u32, *const c_void, u32) -> i32;
+                let set_attr: DwmSetWindowAttributeFn = core::mem::transmute(set_attr_ptr);
+                // DWMWA_WINDOW_CORNER_PREFERENCE = 33; DWMWCP_ROUND = 2, DWMWCP_DONOTROUND = 1.
+                let pref: u32 = if spec.corner_radius > 0.0 { 2 } else { 1 };
+                let _ = set_attr(hwnd, 33, (&pref as *const u32).cast(), 4);
+            }
+            if spec.shadow.is_some() {
+                let extend_ptr = GetProcAddress(dwm, c"DwmExtendFrameIntoClientArea".as_ptr());
+                if !extend_ptr.is_null() {
+                    type DwmExtendFn = unsafe extern "system" fn(*mut c_void, *const Margins) -> i32;
+                    let extend: DwmExtendFn = core::mem::transmute(extend_ptr);
+                    let margins = Margins {
+                        cx_left_width: 1,
+                        cx_right_width: 1,
+                        cy_top_height: 1,
+                        cy_bottom_height: 1,
+                    };
+                    let _ = extend(hwnd, &margins);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Linux / Wayland / X11 / other targets: ensure native window decorations are
+/// disabled so borderless CSD + `window.drag_window()` work consistently.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub(crate) fn apply_native_csd(
+    window: &winit::window::Window,
     _spec: CsdSpec,
 ) -> Result<(), String> {
+    window.set_decorations(false);
     Ok(())
 }
 
