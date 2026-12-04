@@ -77,6 +77,17 @@ impl WidgetRenderer {
     }
 
     /// Number of unchanged subtrees skipped via `dirty_region` culling in the last paint.
+    /// Drops retained offscreen textures and cached scenes when entering standby.
+    pub(crate) fn clear_standby_resources(&mut self) {
+        self.backdrop_blur_images.clear();
+        self.cached_scene = Scene::new();
+        self.scene_cache_valid = false;
+        self.node_scene_cache.clear();
+        self.node_scene_recency.clear();
+        self.canvas_scene_cache.clear();
+        self.last_painted_tree = None;
+    }
+
     pub fn dirty_region_skipped_nodes(&self) -> usize {
         self.dirty_region_skipped_nodes
     }
