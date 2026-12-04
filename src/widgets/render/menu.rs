@@ -108,12 +108,14 @@ impl WidgetRenderer {
                 format!("{}{}", self.select_search_query, self.select_search_preedit)
             };
             let (_, search_text_height) = self.measure_text(&search_text, font_size);
+            let search_top = top + 11.0 + (search_height - 22.0 - search_text_height) / 2.0;
+            let search_width = (select.width - 28.0).max(1.0);
             self.draw_text(
                 scene,
                 &search_text,
                 select.x + 14.0,
-                top + 11.0 + (search_height - 22.0 - search_text_height) / 2.0,
-                select.width - 28.0,
+                search_top,
+                search_width,
                 search_text_height + 2.0,
                 font_size,
                 if empty_query {
@@ -123,6 +125,46 @@ impl WidgetRenderer {
                 },
                 Wrap::None,
             );
+            if !self.select_search_preedit.is_empty() {
+                let committed_query = self.select_search_query.clone();
+                let start_x = if committed_query.is_empty() {
+                    0.0
+                } else {
+                    self.single_line_caret_x(
+                        &search_text,
+                        font_size,
+                        search_width,
+                        committed_query.len(),
+                        Affinity::Before,
+                    )
+                    .unwrap_or_else(|| self.measure_text(&committed_query, font_size).0)
+                };
+                let end_x = self
+                    .single_line_caret_x(
+                        &search_text,
+                        font_size,
+                        search_width,
+                        search_text.len(),
+                        Affinity::Before,
+                    )
+                    .unwrap_or_else(|| self.measure_text(&search_text, font_size).0);
+                let underline_left = select.x + 14.0 + start_x.min(end_x).min(search_width);
+                let underline_right = (select.x + 14.0 + start_x.max(end_x).min(search_width))
+                    .max(underline_left + 1.0);
+                let underline_top = search_top + search_text_height - 0.5;
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    theme.accent,
+                    None,
+                    &Rect::new(
+                        f64::from(underline_left),
+                        f64::from(underline_top),
+                        f64::from(underline_right),
+                        f64::from(underline_top + 2.0),
+                    ),
+                );
+            }
         }
         if filtered.is_empty() {
             let (_, text_height) = self.measure_text("No results", font_size);

@@ -171,8 +171,9 @@ impl<A: App> UiTestHarness<A> {
         // REQ-394: mirror the native window runtime — palette / searchable
         // select route to their own preedit, the ordinary input path falls
         // back to the text field's inline composition.
-        if self.renderer.searchable_select_open() {
-            // The preview is inline-only; no renderer preedit needed.
+        if self.renderer.searchable_select_open()
+            && self.renderer.select_search_update_preedit(&text)
+        {
             self.draw_current()?;
             return Ok(true);
         }
@@ -193,8 +194,10 @@ impl<A: App> UiTestHarness<A> {
             .on_event(&crate::event::AmeEvent::ImeCommit(text.to_owned()));
         if text.is_empty() {
             let changed = self.renderer.cancel_preedit();
-            if changed {
-                self.renderer.palette_clear_preedit();
+            if changed
+                || self.renderer.palette_clear_preedit()
+                || self.renderer.select_search_clear_preedit()
+            {
                 self.draw_current()?;
             }
             return Ok(changed);
