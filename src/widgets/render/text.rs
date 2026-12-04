@@ -430,7 +430,7 @@ impl WidgetRenderer {
             self.text_image_recency
                 .insert(image_key.clone(), self.text_image_clock);
             scene.draw_image(
-                &ImageBrush::new(image),
+                &ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
                 Affine::translate((f64::from(x), f64::from(y)))
                     * Affine::scale(1.0 / f64::from(scale_factor)),
             );
@@ -744,7 +744,7 @@ impl WidgetRenderer {
             self.text_images.insert(image_key, image.clone());
         }
         scene.draw_image(
-            &ImageBrush::new(image),
+            &ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
             Affine::translate((f64::from(x), f64::from(y)))
                 * Affine::scale(1.0 / f64::from(scale_factor)),
         );
