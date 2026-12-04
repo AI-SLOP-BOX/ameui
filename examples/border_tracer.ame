@@ -12,7 +12,7 @@ app BorderTracerExample {
         }
         .padding(20)
       }
-      .frame(width: 240, height: 110)
+      .frame(width: 280, height: 120)
       .border_tracer()
     }
     .padding(24)

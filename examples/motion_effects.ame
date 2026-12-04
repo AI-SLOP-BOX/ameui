@@ -13,7 +13,7 @@ app MotionEffects {
           .padding(20)
         }
         .haze()
-        .frame(width: 130, height: 80)
+        .frame(width: 130, height: 96)
 
         Card {
           VStack(spacing: 8) {
@@ -22,7 +22,7 @@ app MotionEffects {
           .padding(20)
         }
         .glow()
-        .frame(width: 130, height: 80)
+        .frame(width: 130, height: 96)
 
         Card {
           VStack(spacing: 8) {
@@ -31,14 +31,14 @@ app MotionEffects {
           .padding(20)
         }
         .float()
-        .frame(width: 130, height: 80)
+        .frame(width: 130, height: 96)
       }
 
       Card {
         Text("Orbit").padding(20)
       }
       .orbit()
-      .frame(width: 160, height: 80)
+      .frame(width: 160, height: 96)
 
       HStack(spacing: 16) {
         Card { Text("Reveal").padding(20) }.reveal()
