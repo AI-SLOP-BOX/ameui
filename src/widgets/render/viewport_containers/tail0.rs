@@ -152,6 +152,25 @@ impl WidgetRenderer {
                     let backdrop = vello::peniko::Color::from_rgba8(255, 255, 255, 116);
                     scene.fill(Fill::NonZero, Affine::IDENTITY, backdrop, None, &rect);
                 }
+                if !self.high_contrast
+                    && let Some((pointer_x, pointer_y)) = self.pointer_position
+                {
+                    let px = pointer_x as f32;
+                    let py = pointer_y as f32;
+                    if px >= x
+                        && py >= y
+                        && px <= x + bounds.size.width
+                        && py <= y + bounds.size.height
+                    {
+                        let spec_r = (bounds.size.width.max(bounds.size.height) * 0.45).clamp(64.0, 220.0);
+                        let spec = vello::peniko::Gradient::new_radial((px, py), spec_r).with_stops([
+                            (0.0, vello::peniko::Color::from_rgba8(255, 255, 255, 42)),
+                            (0.55, vello::peniko::Color::from_rgba8(255, 255, 255, 14)),
+                            (1.0, vello::peniko::Color::from_rgba8(255, 255, 255, 0)),
+                        ]);
+                        scene.fill(Fill::NonZero, Affine::IDENTITY, &spec, None, &rect);
+                    }
+                }
                 scene.stroke(
                     &vello::kurbo::Stroke::new(1.0),
                     Affine::IDENTITY,

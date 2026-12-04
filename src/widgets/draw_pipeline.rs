@@ -255,6 +255,7 @@ impl WidgetRenderer {
         self.canvas_scene_cache
             .retain(|canvas_id, _| previous_canvas_ids.contains(canvas_id));
         self.canvas_scenes_reused = 0;
+        self.dirty_region_skipped_nodes = 0;
         self.canvas_bounds.clear();
         self.canvas_by_id.clear();
         self.canvas_hit_index.invalidate();
@@ -474,6 +475,10 @@ impl WidgetRenderer {
         let shell_box = layout.layout(shell)?;
         let top_offset = if self.full_bleed { 0.0 } else { 28.0 };
         self.update_layout_motion(&layout, tree, shell_box, top_offset)?;
+        if !reuse_layout {
+            self.prune_stale_layout_nodes(&mut layout)?;
+        }
+        self.update_dirty_region_from_layout(&layout, &tree.root, shell_box.location.x, shell_box.location.y + top_offset);
         let mut widget_scene = Scene::new();
         self.paint_node(
             &mut widget_scene,
@@ -516,18 +521,6 @@ impl WidgetRenderer {
         }
         let profile_paint = Instant::now();
         if !reuse_layout {
-            let generation = self.layout_walk_generation;
-            let removed_paths: Vec<_> = self
-                .retained_layout_nodes
-                .iter()
-                .filter(|(_, (_, stamp))| *stamp != generation)
-                .map(|(path, _)| path.clone())
-                .collect();
-            for path in removed_paths {
-                if let Some((node, _)) = self.retained_layout_nodes.remove(&path) {
-                    layout.remove(node)?;
-                }
-            }
             let removed_virtual_lists: Vec<_> = self
                 .virtual_content_nodes
                 .keys()
@@ -548,7 +541,6 @@ impl WidgetRenderer {
         }
         self.layout_tree = layout;
         self.layout_tree_valid = true;
-        self.update_dirty_region_from_inspector();
         let painted_cards = self
             .card_bounds
             .iter()
