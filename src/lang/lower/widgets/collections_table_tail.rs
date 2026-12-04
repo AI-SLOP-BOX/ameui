@@ -42,17 +42,23 @@ pub(super) fn assemble_table_view(
     } else {
         View::grid(columns_len as u32, 8, header_cell_views)
     };
-    let header = View::Frame {
-        width: horizontal_scroll.map(|width| {
-            if frozen_columns > 0 {
-                width
-            } else {
-                table_content_width
-            }
-        }),
-        height: Some(row_height),
-        animation: None,
-        child: Box::new(header_cells),
+    let header = if let (Some(width), true) = (horizontal_scroll, frozen_columns > 0) {
+        View::MaxWidth {
+            width,
+            child: Box::new(View::Frame {
+                width: None,
+                height: Some(row_height),
+                animation: None,
+                child: Box::new(header_cells),
+            }),
+        }
+    } else {
+        View::Frame {
+            width: horizontal_scroll.map(|_| table_content_width),
+            height: Some(row_height),
+            animation: None,
+            child: Box::new(header_cells),
+        }
     };
     let list = View::virtual_list_windowed(
         height.saturating_sub(row_height).max(1),
