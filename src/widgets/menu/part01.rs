@@ -371,6 +371,9 @@ impl WidgetRenderer {
 
     /// Continues a curve point drag, returning the updated JSON string.
     pub fn update_curve_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, String)> {
+        if !x.is_finite() || !y.is_finite() {
+            return None;
+        }
         let (identity, point_index) = self.active_curve_drag.as_ref()?;
         let bounds = self
             .curve_editor_bounds
@@ -399,8 +402,10 @@ impl WidgetRenderer {
         // their neighbors so the curve stays monotone in x.
         if is_first || is_last {
             next_x = current_x;
-        } else {
+        } else if min_x <= max_x {
             next_x = next_x.clamp(min_x, max_x);
+        } else {
+            next_x = current_x;
         }
         let point = points.get_mut(*point_index)?;
         point.x = next_x;
@@ -585,5 +590,38 @@ impl WidgetRenderer {
         self.invalidate_paint_cache();
         let css = crate::view::format_gradient_css(target.angle, &stops);
         Some((target.id, css))
+    }
+}
+
+#[cfg(test)]
+mod curve_drag_tests {
+    use crate::view::{CurvePoint, NodePath, ViewId};
+    use crate::widgets::WidgetRenderer;
+    use super::CurveEditorBounds;
+
+    #[test]
+    fn update_curve_drag_does_not_panic_when_neighbors_are_closer_than_margin() {
+        let mut renderer = WidgetRenderer::new();
+        let identity = NodePath::default();
+        renderer.curve_editor_bounds.push(CurveEditorBounds {
+            id: ViewId(1),
+            identity: identity.clone(),
+            points: vec![
+                CurvePoint::new(0.0, 0.0),
+                CurvePoint::new(0.500, 0.3),
+                CurvePoint::new(0.502, 0.5),
+                CurvePoint::new(0.504, 0.7),
+                CurvePoint::new(1.0, 1.0),
+            ],
+            x: 0.0,
+            y: 0.0,
+            width: 200.0,
+            height: 200.0,
+            clips: Vec::new(),
+        });
+        renderer.active_curve_drag = Some((identity, 2));
+        let updated = renderer.update_curve_drag(120.0, 80.0);
+        assert!(updated.is_some());
+        assert!(renderer.update_curve_drag(f64::NAN, 80.0).is_none());
     }
 }

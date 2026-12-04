@@ -280,6 +280,10 @@ pub(super) fn paint_local_point(transform: vello::kurbo::Affine, x: f64, y: f64)
     if transform == vello::kurbo::Affine::IDENTITY {
         return (x, y);
     }
+    let det = transform.determinant();
+    if !det.is_finite() || det.abs() <= 1e-12 {
+        return (f64::NAN, f64::NAN);
+    }
     let point = transform.inverse() * vello::kurbo::Point::new(x, y);
     (point.x, point.y)
 }
@@ -393,5 +397,17 @@ mod reorder_drop_position_tests {
             drop_position_from_y(0.0, f32::NAN, 10.0),
             DropPosition::Inside
         );
+    }
+}
+
+#[cfg(test)]
+mod paint_local_point_tests {
+    use super::paint_local_point;
+    use vello::kurbo::Affine;
+
+    #[test]
+    fn singular_transform_returns_nan_instead_of_panicking_or_inf() {
+        let (lx, ly) = paint_local_point(Affine::scale(0.0), 10.0, 20.0);
+        assert!(lx.is_nan() && ly.is_nan());
     }
 }

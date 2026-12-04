@@ -159,7 +159,7 @@ impl WidgetRenderer {
                     let first = (offset / item_width).floor() as usize;
                     let end = ((offset + *width as f32) / item_width).ceil() as usize;
                     let global_start = first.saturating_sub(*overscan as usize).min(*total_count);
-                    let global_end = end.saturating_add(*overscan as usize).min(*total_count);
+                    let global_end = end.saturating_add(*overscan as usize).min(*total_count).max(global_start);
                     (global_start, global_end)
                 };
                 if let Some(source_id) = source_id {
@@ -327,7 +327,7 @@ impl WidgetRenderer {
                 let first = (offset / row_height).floor() as usize;
                 let end = ((offset + *height as f32) / row_height).ceil() as usize;
                 let global_start = first.saturating_sub(*overscan as usize).min(*total_count);
-                let global_end = end.saturating_add(*overscan as usize).min(*total_count);
+                let global_end = end.saturating_add(*overscan as usize).min(*total_count).max(global_start);
                 if let Some(source_id) = source_id {
                     requested.insert(source_id.clone(), global_start..global_end);
                 }

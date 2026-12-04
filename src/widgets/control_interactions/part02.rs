@@ -230,12 +230,7 @@ impl WidgetRenderer {
             .slider_bounds
             .get_mut(index)
             .filter(|bounds| !bounds.disabled)?;
-        let (local_x, _) = if bounds.paint_transform == vello::kurbo::Affine::IDENTITY {
-            (x, 0.0)
-        } else {
-            let point = bounds.paint_transform.inverse() * vello::kurbo::Point::new(x, 0.0);
-            (point.x, point.y)
-        };
+        let (local_x, _) = super::hit_test::paint_local_point(bounds.paint_transform, x, y);
         // REQ-542: compact boxes scrub relative to pointer-down: every 8px is
         // one step (Shift selects fine_step). All decisions live in the pure
         // helpers so a headless pin cannot drift from the native gesture.
@@ -503,7 +498,7 @@ impl WidgetRenderer {
         self.split_pane_flick_samples.push((time, ratio));
     }
 
-    /// Takes the flick velocity computed at the most recent SplitPane release.    /// Takes the flick velocity computed at the most recent SplitPane release.
+    /// Takes the flick velocity computed at the most recent SplitPane release.
     /// `WidgetRenderer::sample_split_pane_ratio` consumes this automatically;
     /// hosts that want the raw value for their own spring can read it once.
     pub fn take_split_pane_flick_velocity(&mut self) -> Option<f32> {
