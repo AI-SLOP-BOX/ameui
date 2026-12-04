@@ -49,65 +49,9 @@ pub enum MeasureInteraction {
     },
 }
 
-pub(super) fn parse_key_press(
-    specification: &str,
-) -> Result<(String, ame_ui::event::KeyModifiers), String> {
-    let mut parts = specification.split('+').peekable();
-    let mut modifiers = ame_ui::event::KeyModifiers::default();
-    while parts.peek().is_some_and(|part| {
-        matches!(
-            part.to_ascii_lowercase().as_str(),
-            "primary" | "ctrl" | "control" | "super" | "cmd" | "shift" | "alt" | "option"
-        )
-    }) {
-        let Some(modifier) = parts.next() else {
-            break;
-        };
-        let modifier = modifier.to_ascii_lowercase();
-        match modifier.as_str() {
-            "primary" => match ame_ui::platform::DesktopPlatform::current() {
-                ame_ui::platform::DesktopPlatform::MacOs => modifiers.super_key = true,
-                _ => modifiers.control = true,
-            },
-            "ctrl" | "control" => modifiers.control = true,
-            "super" | "cmd" => modifiers.super_key = true,
-            "shift" => modifiers.shift = true,
-            "alt" | "option" => modifiers.alt = true,
-            _ => unreachable!(),
-        }
-    }
-    let key = parts.next().ok_or("key press must end with a key name")?;
-    if parts.next().is_some() || key.is_empty() {
-        return Err("key press may contain modifiers followed by one key".into());
-    }
-    let normalized = match key.to_ascii_lowercase().as_str() {
-        "backspace" => "Named(Backspace)".to_owned(),
-        "delete" => "Named(Delete)".to_owned(),
-        "enter" | "return" => "Named(Enter)".to_owned(),
-        "space" => "Named(Space)".to_owned(),
-        "arrowleft" | "left" => "Named(ArrowLeft)".to_owned(),
-        "arrowright" | "right" => "Named(ArrowRight)".to_owned(),
-        "arrowup" | "up" => "Named(ArrowUp)".to_owned(),
-        "arrowdown" | "down" => "Named(ArrowDown)".to_owned(),
-        "home" => "Named(Home)".to_owned(),
-        "end" => "Named(End)".to_owned(),
-        _ if key.chars().count() == 1
-            && matches!(key.to_ascii_lowercase().as_str(), "a" | "z" | "y")
-            && modifiers.is_primary() =>
-        {
-            key.to_lowercase()
-        }
-        _ => {
-            return Err(format!(
-                "unsupported key `{key}`; use a named editing key or one character"
-            ));
-        }
-    };
-    if modifiers.control && modifiers.super_key {
-        return Err("Ctrl and Super cannot be combined in a key press".into());
-    }
-    Ok((normalized, modifiers))
-}
+#[path = "measure/key_parse.rs"]
+mod key_parse;
+pub(super) use key_parse::parse_key_press;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum CenteringAxis {

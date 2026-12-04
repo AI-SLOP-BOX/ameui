@@ -45,315 +45,9 @@ pub fn emit_static_view_rust(runtime: &AmeRuntime) -> Result<String, Diagnostic>
     ))
 }
 
-#[derive(Default)]
-struct StaticViewEmitter {
-    output: String,
-}
-
-impl StaticViewEmitter {
-    fn emit_node(&mut self, node: &crate::view::ViewNode) -> Result<(), Diagnostic> {
-        match &node.kind {
-            crate::view::ViewKind::Text(text) => self.emit_leaf("Text", text),
-            crate::view::ViewKind::Title(text) => self.emit_leaf("Title", text),
-            crate::view::ViewKind::Caption(text) => self.emit_leaf("Caption", text),
-            crate::view::ViewKind::Card => {
-                self.output.push_str("ame_ui::view::View::Card(vec![");
-                self.emit_children(node)?;
-                self.output.push_str(
-                    "])
-",
-                );
-            }
-            crate::view::ViewKind::Stack { axis, spacing }
-                if *axis == crate::view::StackAxis::Vertical =>
-            {
-                self.write_stack(axis, "VStack", *spacing, node)?;
-            }
-            crate::view::ViewKind::Stack { axis, spacing }
-                if *axis == crate::view::StackAxis::Horizontal =>
-            {
-                self.write_stack(axis, "HStack", *spacing, node)?;
-            }
-            crate::view::ViewKind::Wrap {
-                item_spacing,
-                line_spacing,
-            } => {
-                self.output.push_str(&format!(
-                    "ame_ui::view::View::Wrap {{ item_spacing: {item_spacing}, line_spacing: {line_spacing}, children: vec!["
-                ));
-                self.emit_children(node)?;
-                self.output.push_str("] }");
-            }
-            crate::view::ViewKind::AlignedStack {
-                axis,
-                spacing,
-                align_items,
-            } => {
-                self.output.push_str(&format!(
-                    "ame_ui::view::View::AlignedStack {{ axis: ame_ui::view::StackAxis::{axis:?}, spacing: {spacing}, align_items: ame_ui::view::CrossAlignment::{align_items:?}, children: vec!["
-                ));
-                self.emit_children(node)?;
-                self.output.push_str("] }");
-            }
-            crate::view::ViewKind::Badge { text, tone } => {
-                self.output.push_str(&format!(
-                    "ame_ui::view::View::Badge {{ text: {text:?}, tone: ame_ui::view::BadgeTone::{tone:?} }}"
-                ));
-            }
-            // REQ-424: basic input controls now emit via their public builder
-            // APIs so a Button/TextField/Checkbox/Select .ame app can be
-            // static-view emitted instead of failing `unsupported widget kind`.
-            crate::view::ViewKind::Button {
-                label, action_id, ..
-            } => {
-                let mut expr = format!("ame_ui::view::ButtonView::new({label:?})");
-                if let Some(id) = action_id {
-                    expr.push_str(&format!(".action_id({id:?})"));
-                }
-                self.output
-                    .push_str(&format!("ame_ui::view::View::Button({expr})"));
-            }
-            crate::view::ViewKind::TextField {
-                value,
-                placeholder,
-                change_action_id,
-                disabled,
-                read_only,
-                ..
-            } => {
-                let mut expr =
-                    format!("ame_ui::view::TextFieldView::new({value:?}, {placeholder:?})");
-                if *disabled {
-                    expr.push_str(".disabled(true)");
-                }
-                if *read_only {
-                    expr.push_str(".read_only(true)");
-                }
-                if let Some(id) = change_action_id {
-                    expr.push_str(&format!(".change_action_id({id:?})"));
-                }
-                self.output
-                    .push_str(&format!("ame_ui::view::View::TextField({expr})"));
-            }
-            crate::view::ViewKind::TextArea {
-                value,
-                placeholder,
-                change_action_id,
-                read_only,
-                ..
-            } => {
-                let mut expr =
-                    format!("ame_ui::view::TextAreaView::new({value:?}, {placeholder:?})");
-                if *read_only {
-                    expr.push_str(".read_only(true)");
-                }
-                if let Some(id) = change_action_id {
-                    expr.push_str(&format!(".change_action_id({id:?})"));
-                }
-                self.output
-                    .push_str(&format!("ame_ui::view::View::TextArea({expr})"));
-            }
-            crate::view::ViewKind::Checkbox {
-                label,
-                checked,
-                action_id,
-                ..
-            } => {
-                let mut expr = format!("ame_ui::view::CheckboxView::new({label:?}, {checked})");
-                if let Some(id) = action_id {
-                    expr.push_str(&format!(".action_id({id:?})"));
-                }
-                self.output
-                    .push_str(&format!("ame_ui::view::View::Checkbox({expr})"));
-            }
-            crate::view::ViewKind::Select {
-                selected,
-                options,
-                action_id,
-                ..
-            } => {
-                let mut expr = format!(
-                    "ame_ui::view::SelectView::new({selected:?}, vec![{}])",
-                    options
-                        .iter()
-                        .map(|o| format!(
-                            "ame_ui::view::SelectOption::new({:?}, {:?})",
-                            o.id, o.label
-                        ))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
-                if let Some(id) = action_id {
-                    expr.push_str(&format!(".action_id({id:?})"));
-                }
-                self.output
-                    .push_str(&format!("ame_ui::view::View::Select({expr})"));
-            }
-            crate::view::ViewKind::ZStack => {
-                self.emit_spaced_container("ZStack", node)?;
-            }
-            crate::view::ViewKind::Center => {
-                self.emit_spaced_container("Center", node)?;
-            }
-            crate::view::ViewKind::Spacer => self.emit_leaf("Spacer", ""),
-            crate::view::ViewKind::ScrollView { height, .. } => {
-                self.output
-                    .push_str(&format!("ame_ui::view::ScrollView({height}, vec!["));
-                self.emit_children(node)?;
-                self.output.push_str("])");
-            }
-            crate::view::ViewKind::Padding { insets } => {
-                self.output.push_str(&format!(
-                    "ame_ui::view::View::Padding {{ insets: ame_ui::view::EdgeInsets {{ top: {}, right: {}, bottom: {}, left: {} }}, child: Box::new(",
-                    insets.top, insets.right, insets.bottom, insets.left
-                ));
-                self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
-            }
-            crate::view::ViewKind::Grow { weight } => {
-                self.output.push_str(&format!(
-                    "ame_ui::view::View::Grow {{ weight: {weight}, child: Box::new("
-                ));
-                self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
-            }
-            crate::view::ViewKind::MaxWidth { width } => {
-                self.output.push_str(&format!(
-                    "ame_ui::view::View::MaxWidth {{ width: {width}, child: Box::new("
-                ));
-                self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
-            }
-            crate::view::ViewKind::Frame { width, height, .. } => {
-                let width = opt_u32(*width);
-                let height = opt_u32(*height);
-                self.output.push_str(&format!(
-                    "ame_ui::view::View::Frame {{ width: {width}, height: {height}, animation: None, child: Box::new("
-                ));
-                self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
-            }
-            // REQ-490: a state-dependent `If` lowers to a `Conditional` node
-            // that records only the branch the snapshot took — the condition
-            // expression is folded into `branch` and the inactive view is
-            // dropped. Emit a `View::If` with that literal bool and the active
-            // child in its slot, using the lowering's zero-cost empty-text
-            // placeholder for the missing side.
-            crate::view::ViewKind::Conditional { branch } => {
-                let condition = matches!(branch, crate::view::ConditionalBranch::Then);
-                let active_child = node.children.first();
-                self.output.push_str(&format!(
-                    "ame_ui::view::View::If {{ condition: {condition}, then_view: Box::new("
-                ));
-                if condition {
-                    match active_child {
-                        Some(child) => self.emit_node(child)?,
-                        None => self
-                            .output
-                            .push_str("ame_ui::view::View::Text(String::new())"),
-                    }
-                } else {
-                    self.output
-                        .push_str("ame_ui::view::View::Text(String::new())");
-                }
-                self.output.push_str("), else_view: ");
-                if let (false, Some(child)) = (condition, active_child) {
-                    self.output.push_str("Some(Box::new(");
-                    self.emit_node(child)?;
-                    self.output.push_str("))");
-                } else {
-                    self.output.push_str("None");
-                }
-                self.output.push_str(" }");
-            }
-            other => {
-                return Err(Diagnostic {
-                    source: "<ame build --target rust>".to_owned(),
-                    line: 1,
-                    column: 1,
-                    message: format!(
-                        "unsupported widget kind `{other:?}` for static view emission (REQ-204 slice)"
-                    ),
-                    related: Vec::new(),
-                });
-            }
-        }
-        Ok(())
-    }
-
-    fn emit_leaf(&mut self, variant: &str, text: &str) {
-        if variant == "Spacer" {
-            self.output.push_str("ame_ui::view::View::Spacer");
-            return;
-        }
-        self.output
-            .push_str(&format!("ame_ui::view::{variant}({text:?})"));
-    }
-
-    fn emit_children(&mut self, node: &crate::view::ViewNode) -> Result<(), Diagnostic> {
-        let mut first = true;
-        for child in &node.children {
-            if !first {
-                self.output.push_str(", ");
-            }
-            first = false;
-            self.emit_node(child)?;
-        }
-        Ok(())
-    }
-
-    fn write_stack(
-        &mut self,
-        axis: &crate::view::StackAxis,
-        variant: &str,
-        spacing: u32,
-        node: &crate::view::ViewNode,
-    ) -> Result<(), Diagnostic> {
-        let _ = axis;
-        if spacing == 8 {
-            self.emit_spaced_container(variant, node)
-        } else {
-            self.output.push_str(&format!(
-                "ame_ui::view::View::Stack {{ axis: ame_ui::view::StackAxis::{axis:?}, spacing: {spacing}, children: vec!["
-            ));
-            self.emit_children(node)?;
-            self.output.push_str("] }");
-            Ok(())
-        }
-    }
-
-    fn emit_unique_child(&mut self, node: &crate::view::ViewNode) -> Result<(), Diagnostic> {
-        let Some(child) = node.children.first() else {
-            return Err(Diagnostic {
-                source: "<ame build --target rust>".to_owned(),
-                line: 1,
-                column: 1,
-                message: "widget requires exactly one child for static emission".to_owned(),
-                related: Vec::new(),
-            });
-        };
-        self.emit_node(child)
-    }
-
-    fn emit_spaced_container(
-        &mut self,
-        variant: &str,
-        node: &crate::view::ViewNode,
-    ) -> Result<(), Diagnostic> {
-        self.output
-            .push_str(&format!("ame_ui::view::{variant}(vec!["));
-        self.emit_children(node)?;
-        self.output.push_str("])");
-        Ok(())
-    }
-}
-
-fn opt_u32(value: Option<u32>) -> String {
-    match value {
-        Some(v) => format!("Some({v})"),
-        None => "None".to_owned(),
-    }
-}
+#[path = "aot_emit.rs"]
+mod aot_emit;
+use aot_emit::StaticViewEmitter;
 
 /// REQ-204 phase 3: emit a first-class Rust app skeleton for an `.ame` static
 /// sample — Cargo.toml + src/main.rs that hosts the static `static_view()` as
@@ -898,5 +592,50 @@ mod pack_tests {
         assert_eq!(decoded.entry_rel, "main.ame");
         assert_eq!(decoded.files.len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+pub(super) fn diag(message: &str) -> Diagnostic {
+    Diagnostic {
+        source: "<ame build --target rust>".to_owned(),
+        line: 1,
+        column: 1,
+        message: message.to_owned(),
+        related: Vec::new(),
+    }
+}
+
+pub(super) fn opt_u32(value: Option<u32>) -> String {
+    match value {
+        Some(v) => format!("Some({v})"),
+        None => "None".to_owned(),
+    }
+}
+
+pub(super) fn opt_f32(value: Option<f32>) -> String {
+    match value {
+        Some(v) => format!("Some({v:?})"),
+        None => "None".to_owned(),
+    }
+}
+
+pub(super) fn opt_bool(value: Option<bool>) -> String {
+    match value {
+        Some(v) => format!("Some({v})"),
+        None => "None".to_owned(),
+    }
+}
+
+pub(super) fn opt_string(value: Option<&str>) -> String {
+    match value {
+        Some(v) => format!("Some({v:?}.to_owned())"),
+        None => "None".to_owned(),
+    }
+}
+
+pub(super) fn opt_text_decoration(value: Option<&crate::view::TextDecoration>) -> String {
+    match value {
+        Some(dec) => format!("Some(ame_ui::view::TextDecoration::{dec:?})"),
+        None => "None".to_owned(),
     }
 }

@@ -144,11 +144,29 @@ pub(super) fn probe_ime_round_trip(
     harness: &mut UiTestHarness<ame_ui::lang::AmeRuntime>,
     report: &ame_ui::testing::HeadlessMeasurementReport,
 ) -> serde_json::Value {
-    let Some(field) = report.nodes.iter().find(|n| {
-        matches!(n.kind.as_str(), "text_field" | "text_area")
+    let fallback_password = report.nodes.iter().find(|n| {
+        n.kind == "text_field"
             && n.geometry.is_some()
-            && is_ime_editable_text_node(harness.tree(), n.id)
-    })
+            && matches!(
+                harness.tree().node(n.id).map(|vn| &vn.kind),
+                Some(ame_ui::view::ViewKind::TextField {
+                    read_only: false,
+                    disabled: false,
+                    scrub: None,
+                    password: true,
+                    ..
+                })
+            )
+    });
+    let Some(field) = report
+        .nodes
+        .iter()
+        .find(|n| {
+            matches!(n.kind.as_str(), "text_field" | "text_area")
+                && n.geometry.is_some()
+                && is_ime_editable_text_node(harness.tree(), n.id)
+        })
+        .or(fallback_password)
     else {
         return json!({
             "kind": "ime_probe",

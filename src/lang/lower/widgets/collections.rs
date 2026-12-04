@@ -662,17 +662,23 @@ pub(super) fn lower_collections(
                 } else {
                     View::grid(columns.len() as u32, 8, cell_views)
                 };
-                let row = View::Frame {
-                    width: horizontal_scroll.map(|width| {
-                        if *frozen_columns > 0 {
-                            width
-                        } else {
-                            table_content_width
-                        }
-                    }),
-                    height: Some(*row_height),
-                    animation: None,
-                    child: Box::new(cells),
+                let row = if let (Some(width), true) = (horizontal_scroll, *frozen_columns > 0) {
+                    View::MaxWidth {
+                        width: *width,
+                        child: Box::new(View::Frame {
+                            width: None,
+                            height: Some(*row_height),
+                            animation: None,
+                            child: Box::new(cells),
+                        }),
+                    }
+                } else {
+                    View::Frame {
+                        width: horizontal_scroll.map(|_| table_content_width),
+                        height: Some(*row_height),
+                        animation: None,
+                        child: Box::new(cells),
+                    }
                 };
                 let row = if let Some(action) = &select_action {
                     View::selection_item(row, source_id.clone(), key_text, action.clone(), selected)
