@@ -1,0 +1,128 @@
+pub(super) fn usage() -> String {
+    "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec check FILE.ame [--format json|text] [--dry-run --scenario FILE.json]  (REQ-494: structured diagnostics / scenario validation)\n  amec schema  (REQ-494: self-describing widgets, arguments, modifiers, theme/accessibility keys as JSON)\n  amec tree FILE.ame [--action NAME ...]
+  amec semantic-tree FILE.ame [--scale F]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec trace FILE.ame [--output PATH] [--frames N] [--width PX --height PX]  (Chrome Trace / Perfetto profile with layout + paint events)\n  amec visual BASELINE.png ACTUAL.png [--width PX] [--per-channel N] [--max-changed-pixels N] [--ignore-alpha] [--case NAME] [--theme THEME] [--format json|text] [--output PATH]  (pixel diff; nonzero exit on regression)\n  amec snapshot --scene SCENE.json [--baseline SCENE.json] [--format json|text] [--output PATH]  (digest + caller-supplied perf report; see `amec snapshot --help`)\n  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)\n  amec codegen FILE.ame --target typescript|python
+  amec build FILE.ame --target rust [-o OUT.rs] [--emit-app DIR] [--minimal] [--platform native|wasm32] [--manifest FILE.json]  (static view tree transpile; --minimal resolves an opt-level=z + LTO + strip + unused-asset-exclusion profile, with wasm-opt -Oz on wasm32, recorded in the manifest)
+  amec build FILE.ame --target bytecode -o OUT.amec [--minimal] [--manifest FILE.json]  (static view tree + window/theme blob; format version 1; see docs/req-204-aot.md)\n  amec bundle FILE.ame --out DIR  (minimal deterministic distribution bundle: app.ame + manifest.json + README.txt)\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion]\n  amec run FILE.ame\n  amec --help"
+        .to_owned()
+}
+
+pub(super) fn measure_usage() -> String {
+    "usage: amec measure FILE.ame [options]
+
+Renders the app offscreen through the headless harness and prints JSON diagnostics.
+
+Viewport and output:
+  --width PX --height PX     logical viewport size (default 1280x800)
+  --viewport WIDTHxHEIGHT    same as --width x --height
+  --sweep-width PX           render across a width sweep
+  --scale F                  scale factor (e.g. 2.0); repeat for multi-scale with {scale} in paths
+  --bindings NAME=VALUE      inject an initial binding value; repeat for multiple
+                             bindings. Scalars: true/false -> Bool, int -> Int, decimal ->
+                             Float, otherwise String. JSON `[...]`/`{...}` is parsed into
+                             List/Record values (quotes inside are JSON strings, e.g.
+                             rows=[{id: 1, title: \"Draft\"}])
+  --snapshot PATH            write a PNG capture (requires --width/--height or accepts full-page)
+  --full-page / --full-bleed extend the capture beyond the viewport
+  --baseline PATH            compare against a stored baseline
+  --approve-baseline PATH    bless the current capture as the baseline
+  --diff PATH                write a diff image against the baseline
+  --scroll-x X --scroll-y Y  scroll into view before capture
+  --output PATH              write the JSON report to a file
+  --output json|quiet        suppress the JSON (or select format)
+  --list-targets             REQ-494: list clickable/typable elements as JSON (label, role, bounds, value, binding)
+
+Interactions and assertions:
+  --click LABEL|at:X,Y       click a labeled widget or logical coordinates; repeatable
+  --action NAME              dispatch a named action
+  --type FIELD=TEXT          type into a field matched by placeholder
+  --key-press FIELD=KEY      press a key with modifiers (e.g. Notes=Primary+A)
+  --assert-text LABEL=TEXT / --assert-text-contains LABEL=SUBSTRING
+  --assert-bounds LABEL=RECT / --assert-width-range LABEL=MIN,MAX
+  --assert-focused LABEL     expect a labeled node to hold focus
+  --assert-state NAME=VALUE  expect a bound state value
+  --assert-centered[-x|-y]   centered within viewport
+  --assert-aligned-x|--assert-aligned-y / --assert-gap-x|--assert-gap-y
+  --assert-no-overflow / --assert-no-clip / --assert-no-overlap
+  --assert-stationary|--assert-motion|--assert-settled
+  --assert-window-title TEXT --assert-cursor LABEL --assert-ime-* ...
+
+Quality audits (results are also recorded in the JSON report):
+  --assert-no-missing-glyphs    fail on `.notdef` / tofu glyphs
+  --max-missing-glyphs N        allow up to N missing glyphs
+  --max-low-contrast-texts N    allow up to N texts below the contrast floor
+  --min-contrast-ratio R        WCAG contrast floor (default 4.5)
+  --dump-a11y                   include the accessibility audit in the report
+  --assert-a11y-complete        fail on unlabeled interactive controls
+  --sweep-scroll                scroll the first few scroll regions and re-audit
+  --assert-no-jitter            fail when a re-measure moves layout bounds
+  --assert-touch-targets        fail on interactive controls below 44dp
+  --gpu                         probe the headless wgpu + Vello render path
+  --probe-ime                   verify IME cursor bounds & Commit/Backspace/Delete round-trip
+  --probe-render-parity         compare CPU raster vs GPU vector glyph PNG output per text/emoji node
+  --probe-production            run full production gate (glyphs, jitter, a11y, render parity, IME & scroll)
+  --bench-frames N              measure N consecutive frames (p50/p95/max ms)
+  --max-p95-ms MS               fail if --bench-frames p95 exceeds MS
+
+Budgets:
+  --max-click-dispatch-ms MS --max-headless-frame-ms MS
+  --max-overflows N --max-clipped-text-pixels N --max-changed-ratio R
+  --sample-ms MS --system-theme dark|light --window-focused true|false
+  --change-scale F --pinch-zoom F --drop-file PATH --ink-center-tolerance PX
+  --center-tolerance PX --bounds-tolerance PX --alignment-tolerance PX
+  --gap-tolerance PX --overlap-tolerance PX --stationary-tolerance PX
+  --motion-tolerance PX --settled-tolerance PX --visual-center-tolerance PX"
+        .to_owned()
+}
+
+
+#[cfg(test)]
+mod main_thread_tests {
+    use super::super::runs_native_window;
+
+    #[test]
+    fn measure_help_documents_every_quality_audit_flag() {
+        let help = super::measure_usage();
+        let source = include_str!("measure/quality_audits.rs");
+        let mut flags: Vec<&str> = source
+            .match_indices("\"--")
+            .filter_map(|(index, _)| {
+                let rest = &source[index + 1..];
+                let end = rest.find('"')?;
+                let flag = &rest[..end];
+                (flag.len() > 2
+                    && flag
+                        .chars()
+                        .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-'))
+                .then_some(flag)
+            })
+            .collect();
+        flags.sort_unstable();
+        flags.dedup();
+        assert!(
+            flags.len() >= 10,
+            "expected at least the ten audit flags, parsed {}",
+            flags.len()
+        );
+        for flag in flags {
+            assert!(help.contains(flag), "amec measure --help is missing {flag}");
+        }
+    }
+
+    #[test]
+    fn native_window_commands_stay_on_the_main_thread() {
+        assert!(runs_native_window(Some("run")));
+        assert!(runs_native_window(Some("preview")));
+        for command in [
+            None,
+            Some("measure"),
+            Some("check"),
+            Some("record"),
+            Some("--help"),
+        ] {
+            assert!(
+                !runs_native_window(command),
+                "{command:?} must use the worker"
+            );
+        }
+    }
+}

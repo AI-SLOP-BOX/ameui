@@ -425,7 +425,19 @@ impl WidgetRenderer {
             scroll_vertical: scroll.vertical.to_bits(),
             scroll_horizontal: scroll.horizontal.to_bits(),
         };
-        if let Some(image) = self.text_images.get(&image_key).cloned() {
+        let allow_cpu_image_cache = !self.gpu_glyph_text
+            || paint.is_some_and(|paint| paint.is_active())
+            || spans.iter().any(|s| {
+                matches!(
+                    s.style,
+                    TextSpanStyle::Underline
+                        | TextSpanStyle::EmphasisUnderline
+                        | TextSpanStyle::Link
+                )
+            });
+        if allow_cpu_image_cache
+            && let Some(image) = self.text_images.get(&image_key).cloned()
+        {
             self.text_image_clock = self.text_image_clock.wrapping_add(1);
             self.text_image_recency
                 .insert(image_key.clone(), self.text_image_clock);
@@ -607,6 +619,7 @@ impl WidgetRenderer {
             && gpu_glyph::paint(
                 scene,
                 font_system,
+                swash_cache,
                 gpu_glyph_cache,
                 buffer,
                 x,

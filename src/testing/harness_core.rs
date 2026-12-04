@@ -74,6 +74,21 @@ impl<A: App> UiTestHarness<A> {
         &self.renderer
     }
 
+    /// Toggle vector-outline GPU glyph rendering (matching native window hosts)
+    /// and invalidate cached paint/snapshot state so the next capture uses it.
+    pub fn set_gpu_glyph_text(&mut self, enabled: bool) {
+        if self.renderer.gpu_glyph_text_enabled() != enabled {
+            self.renderer.set_gpu_glyph_text(enabled);
+            self.renderer.invalidate_paint_cache();
+            self.snapshot_cache = None;
+        }
+    }
+
+    /// Whether vector-outline GPU glyph rendering is enabled on this harness.
+    pub fn gpu_glyph_text_enabled(&self) -> bool {
+        self.renderer.gpu_glyph_text_enabled()
+    }
+
     /// Resolved `[left, top, right, bottom]` rect of the visible tooltip,
     /// after viewport edge flip/shift (REQ-446).
     pub fn painted_tooltip_rect(&self) -> Option<[f32; 4]> {

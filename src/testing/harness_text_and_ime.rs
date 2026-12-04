@@ -146,6 +146,7 @@ impl<A: App> UiTestHarness<A> {
             return Ok(false);
         };
         self.notify_text_change(id, value);
+        self.renderer.invalidate_paint_cache();
         self.rebuild()?;
         Ok(true)
     }
@@ -222,6 +223,7 @@ impl<A: App> UiTestHarness<A> {
             return Ok(false);
         };
         self.notify_text_change(id, value);
+        self.renderer.invalidate_paint_cache();
         self.rebuild()?;
         Ok(true)
     }

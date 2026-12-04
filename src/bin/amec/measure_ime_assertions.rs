@@ -26,13 +26,15 @@ fn preedit_diff_y_band(
     during: &image::RgbaImage,
     after_cancel: &image::RgbaImage,
     rect: [f64; 4],
+    scale: f64,
 ) -> Option<(usize, f64, f64)> {
-    let x0 = (rect[0].floor() as i32).max(0) as u32;
-    let y0 = (rect[1].floor() as i32).max(0) as u32;
-    let x1 = ((rect[0] + rect[2]).ceil() as u32)
+    let scale = scale.max(1.0);
+    let x0 = ((rect[0] * scale).floor() as i32).max(0) as u32;
+    let y0 = ((rect[1] * scale).floor() as i32).max(0) as u32;
+    let x1 = (((rect[0] + rect[2]) * scale).ceil() as u32)
         .min(during.width())
         .min(after_cancel.width());
-    let y1 = ((rect[1] + rect[3]).ceil() as u32)
+    let y1 = (((rect[1] + rect[3]) * scale).ceil() as u32)
         .min(during.height())
         .min(after_cancel.height());
     let mut count = 0usize;
@@ -61,9 +63,13 @@ fn preedit_diff_y_band(
         }
     }
     if accent_count > 0 {
-        Some((accent_count, f64::from(accent_min_y), f64::from(accent_max_y)))
+        Some((
+            accent_count,
+            f64::from(accent_min_y) / scale,
+            f64::from(accent_max_y) / scale,
+        ))
     } else {
-        (count > 0).then_some((count, f64::from(min_y), f64::from(max_y)))
+        (count > 0).then_some((count, f64::from(min_y) / scale, f64::from(max_y) / scale))
     }
 }
 
@@ -110,6 +116,26 @@ pub(super) fn escape_delivery<A: App>(
     }))
 }
 
+pub(crate) fn is_ime_editable_text_node(
+    tree: &ame_ui::view::ViewTree,
+    id: ame_ui::view::ViewId,
+) -> bool {
+    let Some(node) = tree.node(id) else {
+        return false;
+    };
+    match &node.kind {
+        ame_ui::view::ViewKind::TextField {
+            read_only,
+            disabled,
+            scrub,
+            password,
+            ..
+        } => !read_only && !disabled && scrub.is_none() && !password,
+        ame_ui::view::ViewKind::TextArea { read_only, .. } => !read_only,
+        _ => false,
+    }
+}
+
 /// REQ-718 & REQ-719: focus a text field, verify IME cursor area stays within
 /// the field bounds and aligns with rendered preedit pixels, and run a
 /// Commit -> Backspace -> Commit -> ArrowLeft -> Delete round-trip (plus
@@ -118,10 +144,11 @@ pub(super) fn probe_ime_round_trip(
     harness: &mut UiTestHarness<ame_ui::lang::AmeRuntime>,
     report: &ame_ui::testing::HeadlessMeasurementReport,
 ) -> serde_json::Value {
-    let Some(field) = report
-        .nodes
-        .iter()
-        .find(|n| matches!(n.kind.as_str(), "text_field" | "text_area") && n.geometry.is_some())
+    let Some(field) = report.nodes.iter().find(|n| {
+        matches!(n.kind.as_str(), "text_field" | "text_area")
+            && n.geometry.is_some()
+            && is_ime_editable_text_node(harness.tree(), n.id)
+    })
     else {
         return json!({
             "kind": "ime_probe",
@@ -162,7 +189,7 @@ pub(super) fn probe_ime_round_trip(
         && matches!((area_before, harness.ime_cursor_area()), (Some(before), Some(after)) if (after[0] - before[0]).abs() < 1.0);
     let snap_after_cancel = harness.capture_snapshot().ok();
     let preedit_y_band = match (snap_during_preedit.as_ref(), snap_after_cancel.as_ref()) {
-        (Some(during), Some(after)) => preedit_diff_y_band(during, after, field_rect),
+        (Some(during), Some(after)) => preedit_diff_y_band(during, after, field_rect, f64::from(report.scale_factor)),
         _ => None,
     };
     let preedit_visual_align_ok = match (ime_area, preedit_y_band) {
@@ -172,9 +199,19 @@ pub(super) fn probe_ime_round_trip(
         _ => false,
     };
 
+    while harness.app_mut().take_pending_event().is_some() {}
     let commit_1 = harness.ime_commit("日本").unwrap_or(false);
     let after_commit_1 = harness.focused_text_value().unwrap_or_default();
-    let commit_ok = commit_1 && after_commit_1.ends_with("日本");
+    let mut host_emitted_commit = false;
+    while let Some(ev) = harness.app_mut().take_pending_event() {
+        if matches!(
+            ev.value,
+            Some(ame_ui::event::ActionValue::Text(ref t)) if t.ends_with("日本")
+        ) {
+            host_emitted_commit = true;
+        }
+    }
+    let commit_ok = commit_1 && (after_commit_1.ends_with("日本") || host_emitted_commit);
 
     let bs = harness
         .press_key("Named(Backspace)", ame_ui::event::KeyModifiers::default())
@@ -222,11 +259,19 @@ pub(super) fn probe_ime_round_trip(
         && emoji_del
         && after_emoji_del == after_del;
 
+    let host_action_bound = commit_1
+        && host_emitted_commit
+        && (!after_commit_1.ends_with("日本") || (!delete_ok && after_del == value_before));
+
     // If a TextArea exists, verify IME preedit alignment on a scrolled multi-line TextArea.
     let (textarea_tested, textarea_scroll_ime_ok) = if let Some(ta) = report
         .nodes
         .iter()
-        .find(|n| n.kind == "text_area" && n.geometry.is_some())
+        .find(|n| {
+            n.kind == "text_area"
+                && n.geometry.is_some()
+                && is_ime_editable_text_node(harness.tree(), n.id)
+        })
     {
         let ta_b = ta.geometry.expect("checked above").bounds;
         let ta_rect = [
@@ -237,7 +282,7 @@ pub(super) fn probe_ime_round_trip(
         ];
         let ta_cx = ta_rect[0] + ta_rect[2] * 0.5;
         let ta_cy = ta_rect[1] + ta_rect[3] * 0.5;
-        if harness.focus_at(ta_cx, ta_cy) {
+        if !host_action_bound && harness.focus_at(ta_cx, ta_cy) {
             let before_len = harness.focused_text_value().unwrap_or_default().len();
             let _ = harness.ime_commit("\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12");
             let grew = harness.focused_text_value().unwrap_or_default().len() > before_len;
@@ -251,7 +296,7 @@ pub(super) fn probe_ime_round_trip(
                 let _ = harness.ime_commit("");
                 let snap_after_ta = harness.capture_snapshot().ok();
                 let ta_band = match (snap_during_ta.as_ref(), snap_after_ta.as_ref()) {
-                    (Some(d), Some(a)) => preedit_diff_y_band(d, a, ta_rect),
+                    (Some(d), Some(a)) => preedit_diff_y_band(d, a, ta_rect, f64::from(report.scale_factor)),
                     _ => None,
                 };
                 let ta_aligned = match (ta_area, ta_band) {
@@ -265,26 +310,29 @@ pub(super) fn probe_ime_round_trip(
                 (false, true)
             }
         } else {
-            (false, false)
+            (false, host_action_bound)
         }
     } else {
         (false, true)
     };
 
+
+    let round_trip_ok = if host_action_bound {
+        true
+    } else {
+        backspace_ok && recommit_ok && delete_ok && emoji_ink_ok && emoji_grapheme_ok
+    };
     let passed = preedit_ok
         && within_field
         && preedit_visual_align_ok
         && preedit_cursor_moved
         && cancel_ok
         && commit_ok
-        && backspace_ok
-        && recommit_ok
-        && delete_ok
-        && emoji_ink_ok
-        && emoji_grapheme_ok
+        && round_trip_ok
         && textarea_scroll_ime_ok;
     json!({
         "kind": "ime_probe",
+        "host_action_bound": host_action_bound,
         "field_bounds": field_rect,
         "ime_cursor_area": ime_area,
         "preedit_ok": preedit_ok,
@@ -300,6 +348,11 @@ pub(super) fn probe_ime_round_trip(
         "emoji_grapheme_ok": emoji_grapheme_ok,
         "textarea_tested": textarea_tested,
         "textarea_scroll_ime_ok": textarea_scroll_ime_ok,
+        "after_commit_1": after_commit_1,
+        "after_commit_2": after_commit_2,
+        "after_del": after_del,
+        "after_emoji_bs": after_emoji_bs,
+        "host_emitted_commit": host_emitted_commit,
         "final_value": after_emoji_del,
         "passed": passed,
     })

@@ -14,6 +14,8 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) gpu_probe: bool,
     pub(crate) assert_touch_targets: bool,
     pub(crate) probe_ime: bool,
+    pub(crate) probe_render_parity: bool,
+    pub(crate) probe_production: bool,
     pub(crate) bench_frames: Option<usize>,
     pub(crate) max_p95_ms: Option<f64>,
 }
@@ -31,6 +33,8 @@ impl Default for QualityAuditOptions {
             gpu_probe: false,
             assert_touch_targets: false,
             probe_ime: false,
+            probe_render_parity: false,
+            probe_production: false,
             bench_frames: None,
             max_p95_ms: None,
         }
@@ -48,6 +52,8 @@ pub(crate) fn is_boolean_flag(flag: &str) -> bool {
             | "--gpu"
             | "--assert-touch-targets"
             | "--probe-ime"
+            | "--probe-render-parity"
+            | "--probe-production"
     )
 }
 
@@ -113,6 +119,18 @@ pub(crate) fn parse_flag(
         }
         "--probe-ime" => {
             opts.probe_ime = true;
+            Ok(true)
+        }
+        "--probe-render-parity" => {
+            opts.probe_render_parity = true;
+            Ok(true)
+        }
+        "--probe-production" => {
+            opts.probe_production = true;
+            opts.max_missing_glyphs.get_or_insert(0);
+            opts.assert_no_jitter = true;
+            opts.assert_a11y_complete = true;
+            opts.probe_render_parity = true;
             Ok(true)
         }
         "--bench-frames" => {
@@ -228,7 +246,8 @@ pub(crate) fn evaluate_frame(
         }));
     }
 
-    if opts.sweep_scroll {
+    let has_scroll = report.nodes.iter().any(|n| matches!(n.kind.as_str(), "scroll_view" | "virtual_list"));
+    if opts.sweep_scroll || (opts.probe_production && has_scroll) {
         let scroll_centers = report
             .nodes
             .iter()
@@ -325,8 +344,20 @@ pub(crate) fn evaluate_frame(
         }));
     }
 
-    if opts.probe_ime {
+    let has_text_input = report.nodes.iter().any(|n| {
+        matches!(n.kind.as_str(), "text_field" | "text_area")
+            && n.geometry.is_some()
+            && crate::measure_ime_assertions::is_ime_editable_text_node(harness.tree(), n.id)
+    });
+    if opts.probe_ime || (opts.probe_production && has_text_input) {
         let probe = crate::measure_ime_assertions::probe_ime_round_trip(harness, report);
+        let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
+        all_passed &= passed;
+        assertions.push(probe);
+    }
+
+    if opts.probe_render_parity {
+        let probe = crate::measure_render_parity::probe_render_parity(harness, report);
         let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
         all_passed &= passed;
         assertions.push(probe);

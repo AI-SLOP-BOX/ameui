@@ -9,22 +9,25 @@
 //!
 //! Two rules keep this a *safe* fast path rather than a behaviour fork:
 //!
-//! 1. **Outline-only faces.** Vello draws `glyf`/CFF outlines. Colour and
-//!    bitmap faces (`CBDT`, `sbix`, `SVG `, `COLR`) have no outlines to draw,
-//!    so a run using one silently disappears. When any glyph in the buffer
-//!    comes from such a face the whole node falls back to the CPU raster, which
-//!    keeps emoji painting (REQ-653) intact.
+//! 1. **Mixed outline + colour/bitmap faces.** Vello draws `glyf`/CFF outlines,
+//!    while colour and bitmap faces (`CBDT`, `sbix`, `SVG `, `COLR`) have no
+//!    outlines to draw. For mixed strings like `"🚀 送信ボタン"`, outline glyphs
+//!    still render as crisp Vello vector glyphs while colour/bitmap glyphs are
+//!    rasterized individually through `SwashCache` with `ImageQuality::Medium`,
+//!    keeping both emoji painting (REQ-653) and CJK outline sharpness intact.
 //! 2. **One font blob per face, cached across frames.** Loading a face used to
 //!    copy the whole font file per text node per frame (tens of megabytes for
 //!    a CJK face). [`GpuGlyphCache`] keeps one `FontData` per `fontdb` face id
 //!    on the renderer, so the copy happens once per process per face.
 
-use cosmic_text::{Buffer, FontSystem, fontdb};
+use cosmic_text::{Buffer, FontSystem, SwashCache, SwashContent, fontdb};
 use std::collections::HashMap;
 use std::sync::Arc;
 use vello::Scene;
 use vello::kurbo::{Affine, Rect};
-use vello::peniko::{Blob, Color, Fill, FontData};
+use vello::peniko::{
+    Blob, Color, Fill, FontData, ImageAlphaType, ImageBrush, ImageData, ImageFormat, ImageQuality,
+};
 
 /// One resolved face: the blob handed to Vello plus whether it can be drawn
 /// from outlines at all.
@@ -71,13 +74,25 @@ struct Batch {
     glyphs: Vec<vello::Glyph>,
 }
 
-/// Paints `buffer` with vector outlines and returns `true` when the GPU path
-/// handled the node. `false` means "caller must use the CPU raster path": the
-/// buffer is empty of outline glyphs, or one of its faces is colour/bitmap.
+struct BitmapGlyph {
+    image: ImageData,
+    x_px: f64,
+    y_px: f64,
+}
+
+enum DrawOp {
+    Outline(Batch),
+    Bitmap(BitmapGlyph),
+}
+
+/// Paints `buffer` with vector outlines for scalable faces and individual
+/// swash-rasterized images for colour/bitmap emoji faces, returning `true` when
+/// the GPU path handled the node.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn paint(
     scene: &mut Scene,
     font_system: &mut FontSystem,
+    swash_cache: &mut SwashCache,
     cache: &mut GpuGlyphCache,
     buffer: &mut Buffer,
     x: f32,
@@ -88,43 +103,84 @@ pub(crate) fn paint(
     scale_factor: f32,
 ) -> bool {
     buffer.shape_until_scroll(font_system, false);
-    if !runs_are_outline_only(font_system, cache, buffer) {
-        return false;
-    }
     let transform = Affine::translate((f64::from(x), f64::from(y)))
         * Affine::scale(1.0 / f64::from(scale_factor));
-    let mut batches: Vec<Batch> = Vec::new();
+    let mut ops: Vec<DrawOp> = Vec::new();
     for run in buffer.layout_runs() {
         for glyph in run.glyphs.iter() {
+            let Some(is_outline) = cache
+                .face(font_system, glyph.font_id)
+                .map(|face| face.outline)
+            else {
+                return false;
+            };
             let glyph_color = glyph.color_opt.map_or(color, |c| {
                 let [r, g, b, a] = c.as_rgba();
                 Color::from_rgba8(r, g, b, a)
             });
-            let position = vello::Glyph {
-                id: u32::from(glyph.glyph_id),
-                x: glyph.x,
-                // cosmic-text reports the baseline as `line_y` and the glyph
-                // offset as `y`; Vello wants the glyph origin.
-                y: run.line_y - glyph.y,
-            };
-            match batches.last_mut() {
-                Some(batch)
-                    if batch.font_id == glyph.font_id
-                        && batch.font_size == glyph.font_size
-                        && batch.color == glyph_color =>
-                {
-                    batch.glyphs.push(position);
+            if is_outline {
+                let position = vello::Glyph {
+                    id: u32::from(glyph.glyph_id),
+                    x: glyph.x,
+                    // cosmic-text reports the baseline as `line_y` and the glyph
+                    // offset as `y`; Vello wants the glyph origin.
+                    y: run.line_y - glyph.y,
+                };
+                match ops.last_mut() {
+                    Some(DrawOp::Outline(batch))
+                        if batch.font_id == glyph.font_id
+                            && batch.font_size == glyph.font_size
+                            && batch.color == glyph_color =>
+                    {
+                        batch.glyphs.push(position);
+                    }
+                    _ => ops.push(DrawOp::Outline(Batch {
+                        font_id: glyph.font_id,
+                        font_size: glyph.font_size,
+                        color: glyph_color,
+                        glyphs: vec![position],
+                    })),
                 }
-                _ => batches.push(Batch {
-                    font_id: glyph.font_id,
-                    font_size: glyph.font_size,
-                    color: glyph_color,
-                    glyphs: vec![position],
-                }),
+            } else {
+                let physical = glyph.physical((0.0, run.line_y), 1.0);
+                let Some(swash_image) =
+                    swash_cache.get_image_uncached(font_system, physical.cache_key)
+                else {
+                    continue;
+                };
+                let pw = swash_image.placement.width;
+                let ph = swash_image.placement.height;
+                if pw == 0 || ph == 0 {
+                    continue;
+                }
+                let rgba = match swash_image.content {
+                    SwashContent::Color => swash_image.data,
+                    SwashContent::Mask => {
+                        let c = glyph_color.to_rgba8();
+                        let mut out = Vec::with_capacity((pw * ph * 4) as usize);
+                        for &alpha in &swash_image.data {
+                            let a = ((u16::from(alpha) * u16::from(c.a)) / 255) as u8;
+                            out.extend_from_slice(&[c.r, c.g, c.b, a]);
+                        }
+                        out
+                    }
+                    SwashContent::SubpixelMask => return false,
+                };
+                ops.push(DrawOp::Bitmap(BitmapGlyph {
+                    image: ImageData {
+                        data: Blob::new(Arc::new(rgba.into_boxed_slice())),
+                        format: ImageFormat::Rgba8,
+                        alpha_type: ImageAlphaType::Alpha,
+                        width: pw,
+                        height: ph,
+                    },
+                    x_px: f64::from(physical.x + swash_image.placement.left),
+                    y_px: f64::from(physical.y - swash_image.placement.top),
+                }));
             }
         }
     }
-    if batches.is_empty() {
+    if ops.is_empty() {
         return true;
     }
     // Clamp to the laid-out box so overflowing shaped text cannot paint outside
@@ -137,35 +193,30 @@ pub(crate) fn paint(
         f64::from(y + height.max(1.0)),
     );
     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
-    for batch in batches {
-        let Some(face) = cache.face(font_system, batch.font_id) else {
-            continue;
-        };
-        scene
-            .draw_glyphs(&face.data)
-            .transform(transform)
-            .hint(true)
-            .font_size(batch.font_size)
-            .brush(batch.color)
-            .draw(Fill::NonZero, batch.glyphs.into_iter());
-    }
-    scene.pop_layer();
-    true
-}
-
-fn runs_are_outline_only(
-    font_system: &FontSystem,
-    cache: &mut GpuGlyphCache,
-    buffer: &Buffer,
-) -> bool {
-    for run in buffer.layout_runs() {
-        for glyph in run.glyphs.iter() {
-            match cache.face(font_system, glyph.font_id) {
-                Some(face) if face.outline => {}
-                _ => return false,
+    for op in ops {
+        match op {
+            DrawOp::Outline(batch) => {
+                let Some(face) = cache.face(font_system, batch.font_id) else {
+                    continue;
+                };
+                scene
+                    .draw_glyphs(&face.data)
+                    .transform(transform)
+                    .hint(true)
+                    .font_size(batch.font_size)
+                    .brush(batch.color)
+                    .draw(Fill::NonZero, batch.glyphs.into_iter());
+            }
+            DrawOp::Bitmap(bitmap) => {
+                let glyph_transform = transform * Affine::translate((bitmap.x_px, bitmap.y_px));
+                scene.draw_image(
+                    &ImageBrush::new(bitmap.image).with_quality(ImageQuality::Medium),
+                    glyph_transform,
+                );
             }
         }
     }
+    scene.pop_layer();
     true
 }
 
@@ -244,8 +295,7 @@ mod tests {
     #[test]
     fn colour_and_bitmap_faces_fall_back_to_the_cpu_raster() {
         // Noto Color Emoji (CBDT/CBLC), Apple Color Emoji (sbix), and COLR/SVG
-        // faces have no outlines Vello can fill, so they must stay on the CPU
-        // path that REQ-653 pins.
+        // faces have no outlines Vello can fill, so they must not use draw_glyphs.
         let cases: [&[&[u8; 4]]; 4] = [
             &[b"CBDT", b"CBLC", b"cmap"],
             &[b"sbix", b"glyf", b"cmap"],
@@ -298,5 +348,61 @@ mod tests {
         assert_eq!(cache.cached_faces(), 0);
         cache.clear();
         assert_eq!(cache.cached_faces(), 0);
+    }
+
+    #[test]
+    fn gpu_glyph_renders_mixed_cjk_and_emoji_button_with_ink() {
+        let source = r#"
+app EmojiGpuProbe {
+  window { title: "E" size: 320, 120 min_size: 200, 80 }
+  theme dark;
+  action send {}
+  view {
+    Padding(16) {
+      Button("🚀 送信ボタン", action: send, tone: primary)
+    }
+  }
+}
+"#;
+        let runtime = crate::lang::compile("emoji_gpu_probe.ame", source).expect("compiles");
+        let mut harness = crate::testing::UiTestHarness::new(
+            runtime,
+            crate::app::Viewport {
+                width: 320,
+                height: 120,
+            },
+        )
+        .expect("harness");
+        harness.set_gpu_glyph_text(false);
+        let Ok(cpu_img) = harness.capture_snapshot() else {
+            // No wgpu adapter in minimal CI environments.
+            return;
+        };
+        harness.set_gpu_glyph_text(true);
+        let gpu_img = harness.capture_snapshot().expect("gpu snapshot");
+        let report = harness.measurement_report().expect("report");
+        let button = report
+            .nodes
+            .iter()
+            .find(|n| n.kind == "button" && n.label.as_deref() == Some("🚀 送信ボタン"))
+            .expect("button node");
+        let b = button.geometry.expect("bounds").bounds;
+        let bg = cpu_img.get_pixel(b[0] as u32 + 2, b[1] as u32 + 2).0;
+        let count_ink = |img: &image::RgbaImage| {
+            let mut ink = 0usize;
+            for py in (b[1] as u32)..((b[1] + b[3]) as u32).min(img.height()) {
+                for px in (b[0] as u32)..((b[0] + b[2]) as u32).min(img.width()) {
+                    let p = img.get_pixel(px, py).0;
+                    if p[0].abs_diff(bg[0]).max(p[1].abs_diff(bg[1])).max(p[2].abs_diff(bg[2])) > 16 {
+                        ink += 1;
+                    }
+                }
+            }
+            ink
+        };
+        let cpu_ink = count_ink(&cpu_img);
+        let gpu_ink = count_ink(&gpu_img);
+        assert!(cpu_ink > 0, "CPU button should have visible ink");
+        assert!(gpu_ink > 0, "GPU button should have visible ink, got 0");
     }
 }
