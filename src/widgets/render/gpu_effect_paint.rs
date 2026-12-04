@@ -134,7 +134,7 @@ pub fn paint_gpu_effect(scene: &mut Scene, kind: &GpuEffectKind, bounds: Rect) {
         height,
     };
     scene.draw_image(
-        &ImageBrush::new(image),
+        &ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
         Affine::translate((bounds.x0, bounds.y0))
             * Affine::scale_non_uniform(
                 bounds.width() / f64::from(width),

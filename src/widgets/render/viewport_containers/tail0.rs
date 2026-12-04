@@ -142,7 +142,7 @@ impl WidgetRenderer {
                     let scale_x = f64::from(bounds.size.width) / f64::from(image.width);
                     let scale_y = f64::from(bounds.size.height) / f64::from(image.height);
                     scene.draw_image(
-                        &vello::peniko::ImageBrush::new(image),
+                        &vello::peniko::ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
                         Affine::translate((f64::from(x), f64::from(y)))
                             * Affine::scale_non_uniform(scale_x, scale_y),
                     );

@@ -416,7 +416,7 @@ fn draw_label(scene: &mut Scene, raster: LabelRaster, x: f64, y: f64) {
     if !x.is_finite() || !y.is_finite() {
         return;
     }
-    scene.draw_image(&ImageBrush::new(raster.image), Affine::translate((x, y)));
+    scene.draw_image(&ImageBrush::new(raster.image).with_quality(vello::peniko::ImageQuality::Medium), Affine::translate((x, y)));
 }
 
 /// Place a raster with its right edge at `right` (metadata columns).

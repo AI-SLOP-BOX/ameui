@@ -367,7 +367,7 @@ impl WidgetRenderer {
                             Some(crate::svg::SvgVectorOrRaster::Raster(image)) => {
                                 let transform = Affine::translate((ix, iy))
                                     * Affine::scale(1.0 / f64::from(self.scale_factor));
-                                scene.draw_image(&ImageBrush::new(image), transform);
+                                scene.draw_image(&ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium), transform);
                             }
                             None => {}
                         }

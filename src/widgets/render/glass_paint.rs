@@ -388,7 +388,7 @@ fn draw_raster(scene: &mut Scene, pixels: Vec<u8>, width: u32, height: u32, boun
         height,
     };
     scene.draw_image(
-        &ImageBrush::new(image),
+        &ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
         Affine::translate((bounds.x0, bounds.y0))
             * Affine::scale_non_uniform(
                 bounds.width() / f64::from(width),

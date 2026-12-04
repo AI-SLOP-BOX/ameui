@@ -54,7 +54,7 @@ impl WidgetRenderer {
                     crate::svg::SvgVectorOrRaster::Raster(image) => {
                         let transform = Affine::translate((f64::from(x), f64::from(y)))
                             * Affine::scale(1.0 / f64::from(scale));
-                        scene.draw_image(&ImageBrush::new(image), transform);
+                        scene.draw_image(&ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium), transform);
                     }
                 };
                 if clipped {
@@ -110,10 +110,10 @@ impl WidgetRenderer {
                         f64::from(y + bounds.size.height),
                     );
                     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
-                    scene.draw_image(&ImageBrush::new(image), transform);
+                    scene.draw_image(&ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium), transform);
                     scene.pop_layer();
                 } else {
-                    scene.draw_image(&ImageBrush::new(image), transform);
+                    scene.draw_image(&ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium), transform);
                 }
             }
             ViewKind::AssetImage {
@@ -180,10 +180,10 @@ impl WidgetRenderer {
                                             Affine::IDENTITY,
                                             &clip_rect,
                                         );
-                                        scene.draw_image(&ImageBrush::new(image), transform);
+                                        scene.draw_image(&ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium), transform);
                                         scene.pop_layer();
                                     } else {
-                                        scene.draw_image(&ImageBrush::new(image), transform);
+                                        scene.draw_image(&ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium), transform);
                                     }
                                     return Ok(());
                                 }
@@ -218,10 +218,10 @@ impl WidgetRenderer {
                                     f64::from(y + bounds.size.height),
                                 );
                                 scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
-                                scene.draw_image(&ImageBrush::new(image.clone()), transform);
+                                scene.draw_image(&ImageBrush::new(image.clone()).with_quality(vello::peniko::ImageQuality::Medium), transform);
                                 scene.pop_layer();
                             } else {
-                                scene.draw_image(&ImageBrush::new(image.clone()), transform);
+                                scene.draw_image(&ImageBrush::new(image.clone()).with_quality(vello::peniko::ImageQuality::Medium), transform);
                             }
                         } else {
                             if !self.asset_decode_in_flight.contains(&render_key)
