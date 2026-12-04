@@ -807,6 +807,9 @@ impl<A: App> AmeApplication<A> {
                         self.last_node_count = node_count;
                     }
                     self.last_layout_scale_bits = Some((scale_factor as f32).to_bits());
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                    }
                 }
             }
             event => self.dispatch_ame_event_pointer(event_loop, event),
