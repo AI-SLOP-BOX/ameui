@@ -109,7 +109,7 @@ pub(super) fn lower_pickers(
             if let Some(box_height) = height {
                 slider = slider.height(*box_height);
             }
-            View::Slider(slider)
+            View::Slider(slider).with_fallback_accessibility_name(binding.replace('_', " "))
         }
         Widget::ValueSlider {
             binding,
@@ -148,6 +148,7 @@ pub(super) fn lower_pickers(
                         SliderView::new(*value as f32, *min as f32, *max as f32)
                             .action_id(resolve_action_id(states, action)),
                     )
+                    .with_fallback_accessibility_name(binding.replace('_', " "))
                     .frame(Some(160), None),
                     View::AlignedStack {
                         axis: StackAxis::Vertical,

@@ -143,9 +143,15 @@ impl WidgetRenderer {
             self.invalidate_paint_cache();
             return true;
         }
-        if next.query.pop().is_none() {
+        let Some((last_idx, _)) = unicode_segmentation::UnicodeSegmentation::grapheme_indices(
+            next.query.as_str(),
+            true,
+        )
+        .next_back()
+        else {
             return false;
-        }
+        };
+        next.query.truncate(last_idx);
         next.selected = 0;
         state.set(next);
         self.invalidate_paint_cache();
