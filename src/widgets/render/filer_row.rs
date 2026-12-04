@@ -11,30 +11,19 @@
 //!   reads as a continuous-corner squircle rather than a circular rounded rect.
 //! * Focus is a *thin, low-alpha ring* around the pill, never a filled flood:
 //!   the selected fill and the focus affordance remain independent signals.
-//! * Labels are rasterized with Cosmic Text into an `ImageBrush`. A bundled
-//!   fallback font is loaded into the thread-local `FontSystem` so glyph ink is
-//!   guaranteed on every host, and the monospaced face gives the size/modified
-//!   columns tabular-ish spacing without a separate shaping pass.
+//! * Labels are rasterized with Cosmic Text into an `ImageBrush` via a
+//!   bounded thread-local LRU cache (`filer_row_text`) so scrolling lists do
+//!   not re-shape unchanged labels every frame.
 //! * Every input is finite-sanitized and every string is char-capped. A hostile
 //!   rectangle (NaN / inf / degenerate / enormous) is a true no-op.
-//!
-//! Residual
-//! --------
-//! The actual thumbnail *image* is drawn by the engine's `AssetImage` pass;
-//! this adapter only reserves and decorates the tile when
-//! [`FilerRow::has_thumbnail`] is set. Text is re-rasterized per paint call
-//! (thread-local font system, no image cache); an engine-owned cache can be
-//! layered on later without changing the public API.
 
-use std::{cell::RefCell, sync::Arc};
-
-use cosmic_text::{
-    Attrs, Buffer, Color as TextColor, Family, FontSystem, Metrics, Shaping, SwashCache, Wrap,
-};
+#[path = "filer_row_text.rs"]
+mod filer_row_text;
+use filer_row_text::{draw_label, draw_label_right, rasterize_label};
 use vello::{
     Scene,
     kurbo::{Affine, Rect, Stroke},
-    peniko::{Blob, Color, Fill, ImageAlphaType, ImageBrush, ImageData, ImageFormat},
+    peniko::{Color, Fill},
 };
 
 use crate::{
@@ -47,12 +36,8 @@ use crate::{
 const MAX_LABEL_CHARS: usize = 96;
 const MAX_CHIP_CHARS: usize = 24;
 const MIN_FONT_SIZE: f32 = 6.0;
-const MAX_FONT_SIZE: f32 = 48.0;
 /// Rectangles wider/taller than this are treated as hostile and ignored.
 const MAX_ROW_EXTENT: f64 = 16_384.0;
-/// Deterministic monospaced face for ink in the pin and tabular metadata.
-const LABEL_FONT: &str = "Fira Mono";
-const FALLBACK_FONT: &[u8] = include_bytes!("../../../tests/fixtures/fonts/FiraMono-Medium.ttf");
 
 // ---------------------------------------------------------------------------
 // Public data model
@@ -296,133 +281,6 @@ fn cap_text(text: &str, max_chars: usize) -> String {
 fn with_alpha(color: Color, alpha: u8) -> Color {
     let rgba = color.to_rgba8();
     Color::from_rgba8(rgba.r, rgba.g, rgba.b, alpha)
-}
-
-// ---------------------------------------------------------------------------
-// Text rasterization (thread-local Cosmic Text + bundled fallback font)
-// ---------------------------------------------------------------------------
-
-struct TextRasterizer {
-    font_system: FontSystem,
-    swash_cache: SwashCache,
-}
-
-impl TextRasterizer {
-    fn new() -> Self {
-        let mut font_system = FontSystem::new();
-        // Guarantees glyph coverage even on hosts with no usable font database.
-        font_system
-            .db_mut()
-            .load_font_data(FALLBACK_FONT.to_vec());
-        Self {
-            font_system,
-            swash_cache: SwashCache::new(),
-        }
-    }
-}
-
-thread_local! {
-    static TEXT_RASTERIZER: RefCell<TextRasterizer> = RefCell::new(TextRasterizer::new());
-}
-
-/// A rasterized single-line label, already wrapped as a Vello image.
-struct LabelRaster {
-    width: f32,
-    height: f32,
-    image: ImageData,
-}
-
-/// Rasterize `text` into a small RGBA image. Returns `None` for empty strings
-/// or when no glyph produced any coverage (both are safe no-ops).
-fn rasterize_label(text: &str, font_size: f32, color: Color, max_width: f32) -> Option<LabelRaster> {
-    let text = cap_text(text, MAX_LABEL_CHARS);
-    if text.is_empty() {
-        return None;
-    }
-    let size = if font_size.is_finite() {
-        font_size.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE)
-    } else {
-        15.0
-    };
-    let max_width = if max_width.is_finite() {
-        max_width.max(8.0).min(2048.0)
-    } else {
-        256.0
-    };
-    // The face is monospaced, so 0.64em/char is a safe upper bound on advance.
-    let estimate = text.chars().count() as f32 * size * 0.64 + 6.0;
-    let width = estimate.max(8.0).min(max_width).ceil() as u32;
-    let line_height = size * 1.45;
-    let height = (line_height + 4.0).ceil().max(8.0) as u32;
-    let rgba = color.to_rgba8();
-
-    TEXT_RASTERIZER.with(|cell| {
-        let mut rasterizer = cell.borrow_mut();
-        let TextRasterizer {
-            font_system,
-            swash_cache,
-        } = &mut *rasterizer;
-        let mut buffer = Buffer::new(font_system, Metrics::new(size, line_height));
-        buffer.set_size(Some(width as f32), Some(height as f32));
-        buffer.set_wrap(Wrap::None);
-        let face = Attrs::new().family(Family::Name(LABEL_FONT));
-        buffer.set_rich_text([(text.as_str(), face)], &Attrs::new(), Shaping::Advanced, None);
-
-        let mut pixels = vec![0u8; (width as usize) * (height as usize) * 4];
-        buffer.draw(
-            font_system,
-            swash_cache,
-            TextColor::rgba(rgba.r, rgba.g, rgba.b, rgba.a),
-            |pixel_x, pixel_y, glyph_width, glyph_height, pixel_color| {
-                let [r, g, b, a] = pixel_color.as_rgba();
-                for dy in 0..glyph_height {
-                    for dx in 0..glyph_width {
-                        let target_x = pixel_x + dx as i32;
-                        let target_y = pixel_y + dy as i32;
-                        if target_x < 0
-                            || target_y < 0
-                            || target_x >= width as i32
-                            || target_y >= height as i32
-                        {
-                            continue;
-                        }
-                        let offset = ((target_y as u32 * width + target_x as u32) * 4) as usize;
-                        if a >= pixels[offset + 3] {
-                            pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
-                        }
-                    }
-                }
-            },
-        );
-        if pixels.chunks_exact(4).all(|pixel| pixel[3] == 0) {
-            return None;
-        }
-        Some(LabelRaster {
-            width: width as f32,
-            height: height as f32,
-            image: ImageData {
-                data: Blob::new(Arc::new(pixels.into_boxed_slice())),
-                format: ImageFormat::Rgba8,
-                alpha_type: ImageAlphaType::Alpha,
-                width,
-                height,
-            },
-        })
-    })
-}
-
-/// Place a raster with its top-left corner at `(x, y)`.
-fn draw_label(scene: &mut Scene, raster: LabelRaster, x: f64, y: f64) {
-    if !x.is_finite() || !y.is_finite() {
-        return;
-    }
-    scene.draw_image(&ImageBrush::new(raster.image).with_quality(vello::peniko::ImageQuality::Medium), Affine::translate((x, y)));
-}
-
-/// Place a raster with its right edge at `right` (metadata columns).
-fn draw_label_right(scene: &mut Scene, raster: LabelRaster, right: f64, y: f64) {
-    let x = right - f64::from(raster.width);
-    draw_label(scene, raster, x, y);
 }
 
 // ---------------------------------------------------------------------------

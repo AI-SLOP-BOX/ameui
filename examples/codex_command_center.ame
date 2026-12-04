@@ -168,7 +168,7 @@ app AmeCodexApp {
           Card {
             VStack(spacing: 12) {
               // Row 1: Multiline Prompt Input (Seamless, transparent inside dock)
-              TextField(work_prompt, "Work モードで作成", action: submit_work)
+              TextField(work_prompt, "Work モードで作成", submit_action: submit_work)
 
               // Row 2: Controls (+, ⓘ フルアクセス, Model selector, Mic, Waveform circle button)
               HStack(spacing: 12) {
