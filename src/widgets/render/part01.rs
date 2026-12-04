@@ -154,6 +154,9 @@ impl WidgetRenderer {
         // Nodes with zero layout size paint nothing and register no hit/focus
         // targets (hidden KeepAlive / Responsive branches stay mounted but hidden).
         if let Some(layout_node) = self.layout_nodes.get(&node.id).copied() {
+            if layout.is_display_none(layout_node) {
+                return Ok(());
+            }
             match layout.layout(layout_node) {
                 Ok(box_bounds) if box_bounds.size.width <= 0.0 || box_bounds.size.height <= 0.0 => {
                     return Ok(());

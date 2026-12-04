@@ -261,6 +261,13 @@ impl LayoutTree {
         self.tree.set_style(node, style).map_err(Into::into)
     }
 
+    /// Returns whether the layout node is currently hidden via `Display::None`.
+    pub fn is_display_none(&self, node: NodeId) -> bool {
+        self.tree
+            .style(node)
+            .is_ok_and(|style| style.display == taffy::style::Display::None)
+    }
+
     /// Shows or hides a retained branch without rebuilding its node identity.
     pub fn set_display(
         &mut self,

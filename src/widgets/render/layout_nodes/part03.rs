@@ -113,21 +113,26 @@ impl WidgetRenderer {
             children.push(trailing);
         }
 
+        let container_width = if parent_is_horizontal {
+            length(width as f32)
+        } else {
+            taffy::style::Dimension::percent(1.0)
+        };
         let style = FlexStyle {
             flex_direction: taffy::FlexDirection::Row,
             size: LayoutSize {
-                width: length(width as f32),
+                width: container_width,
                 height: length(height as f32),
             },
             min_size: LayoutSize {
-                width: length(width as f32),
+                width: length(0.0),
                 height: length(height as f32),
             },
             max_size: LayoutSize {
                 width: length(width as f32),
                 height: length(height as f32),
             },
-            flex_shrink: 0.0,
+            flex_shrink: 1.0,
             align_items: taffy::AlignItems::STRETCH,
             ..Default::default()
         };
@@ -323,4 +328,3 @@ impl WidgetRenderer {
         self.upsert_layout_node(layout, node, style, &[content], parent_is_horizontal)
     }
 }
-

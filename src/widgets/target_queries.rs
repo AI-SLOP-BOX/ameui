@@ -422,11 +422,11 @@ impl WidgetRenderer {
                 bounds.height,
                 &bounds.clips,
             )
-        } else {
-            let bounds = self
-                .button_bounds
-                .iter()
-                .find(|bounds| bounds.id == id && !bounds.disabled)?;
+        } else if let Some(bounds) = self
+            .button_bounds
+            .iter()
+            .find(|bounds| bounds.id == id && !bounds.disabled)
+        {
             visible_interaction_center(
                 bounds.x,
                 bounds.y,
@@ -434,6 +434,12 @@ impl WidgetRenderer {
                 bounds.height,
                 &bounds.clips,
             )
+        } else {
+            let bounds = self.text_field_bounds(id)?;
+            Some((
+                f64::from(bounds[0] + bounds[2] * 0.5),
+                f64::from(bounds[1] + bounds[3] * 0.5),
+            ))
         }?;
 
         let topmost_selection = self

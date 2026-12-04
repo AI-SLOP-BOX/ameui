@@ -66,8 +66,14 @@ impl<A: App> UiTestHarness<A> {
     pub fn find_interactive(&self, label: &str) -> Option<ViewId> {
         fn find(node: &crate::view::ViewNode, label: &str) -> Option<ViewId> {
             match &node.kind {
-                crate::view::ViewKind::Button { label: value, .. } => {
+                crate::view::ViewKind::Button { label: value, .. }
+                | crate::view::ViewKind::Checkbox { label: value, .. }
+                | crate::view::ViewKind::Switch { label: value, .. } => {
                     (value == label).then_some(node.id)
+                }
+                crate::view::ViewKind::TextField { placeholder, .. }
+                | crate::view::ViewKind::TextArea { placeholder, .. } => {
+                    (placeholder == label).then_some(node.id)
                 }
                 crate::view::ViewKind::CommandPalette { placeholder, .. } => {
                     crate::widgets::palette_label_matches(placeholder.as_deref(), label)
@@ -158,14 +164,22 @@ impl<A: App> UiTestHarness<A> {
         key: &str,
         modifiers: crate::event::KeyModifiers,
     ) -> Result<bool, UiTestError> {
-        let Some(id) = self.find_text_field(placeholder) else {
-            return Ok(false);
-        };
-        let Some([x, y, width, height]) = self.renderer.text_field_bounds(id) else {
-            return Ok(false);
-        };
-        self.click(f64::from(x + width * 0.5), f64::from(y + height * 0.5))?;
-        self.press_key(key, modifiers)
+        if placeholder == "*" || placeholder == "focused" {
+            return self.press_key(key, modifiers);
+        }
+        if let Some(id) = self.find_text_field(placeholder)
+            && let Some([x, y, width, height]) = self.renderer.text_field_bounds(id)
+        {
+            self.click(f64::from(x + width * 0.5), f64::from(y + height * 0.5))?;
+            return self.press_key(key, modifiers);
+        }
+        if let Some(id) = self.find_interactive(placeholder)
+            && let Some((cx, cy)) = self.renderer.accessibility_node_center(id)
+        {
+            self.click(cx, cy)?;
+            return self.press_key(key, modifiers);
+        }
+        Ok(false)
     }
 
     /// Tab through the focus order and rebuild the view afterward.
