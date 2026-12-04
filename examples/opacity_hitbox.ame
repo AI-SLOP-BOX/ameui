@@ -20,6 +20,7 @@ app OpacityHitboxExample {
           Button("Invisible", action: fire_hitbox, tone: secondary).opacity(nav_hitbox_opacity)
         }
       }
+      .grow(1)
     }
   }
 }

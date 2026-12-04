@@ -7,23 +7,23 @@ app ShimmerExample {
       HStack(spacing: 16) {
         Card {
           VStack(spacing: 12) {
-            Text("").frame(width: 160, height: 14)
-            Text("").frame(width: 96, height: 10)
+            Text("").frame(width: 160, height: 20)
+            Text("").frame(width: 96, height: 20)
           }
           .padding(16)
         }
         .shimmer()
-        .frame(width: 180, height: 90)
+        .frame(width: 232, height: 116)
 
         Card {
           VStack(spacing: 12) {
-            Text("").frame(width: 140, height: 14)
-            Text("").frame(width: 120, height: 10)
+            Text("").frame(width: 140, height: 20)
+            Text("").frame(width: 120, height: 20)
           }
           .padding(16)
         }
         .shimmer(duration_ms: 2400)
-        .frame(width: 180, height: 90)
+        .frame(width: 232, height: 116)
       }
 
       Text("Placeholder content with shimmer bands.")

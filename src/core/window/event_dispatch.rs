@@ -506,70 +506,20 @@ impl<A: App> AmeApplication<A> {
                     ) = {
                         let device_handle = &self.context.devices[surface.dev_id];
                         if crate::widgets::tree_contains_backdrop_blur(tree) {
-                            // Force a full capture paint: the cache fast path would replay the composite.
-                            self.widgets.invalidate_paint_cache();
-                            let mut scratch = vello::Scene::new();
-                            self.widgets.set_backdrop_skip_pass(true);
-                            let mut capture_record_ms = 0.0;
-                            let capture_result = {
-                                let mut canvas_context = CanvasContext::new(
-                                    &device_handle.device,
-                                    &device_handle.queue,
-                                    engine,
-                                    &theme,
-                                    &self.app.font_data(),
-                                );
-                                let mut dispatch = RuntimeCanvasDispatch {
-                                    app: &mut self.app,
-                                    context: &mut canvas_context,
-                                    viewport,
-                                    tree,
-                                    record_ms: &mut capture_record_ms,
-                                };
-                                self.widgets.draw_with_assets_and_canvas(
-                                    &mut scratch,
-                                    tree,
-                                    viewport,
-                                    &mut self.view_state,
-                                    &theme,
-                                    scale_factor as f32,
-                                    false,
-                                    &assets,
-                                    &self.state_context,
-                                    &mut dispatch,
-                                )
-                            };
-                            self.widgets.set_backdrop_skip_pass(false);
-                            let blur_bounds = self.widgets.take_backdrop_blur_bounds();
-                            if capture_result.is_ok() && !blur_bounds.is_empty() {
-                                let scale = scale_factor.max(1.0);
-                                let mut physical = vello::Scene::new();
-                                physical.append(&scratch, Some(vello::kurbo::Affine::scale(scale)));
-                                // A patch-free capture collapses Vello's atlas and blanks text.
-                                crate::widgets::backdrop_blur::preserve_image_atlas(&mut physical);
-                                let physical_w = (viewport.width as f64 * scale).ceil().max(1.0) as u32;
-                                let physical_h = (viewport.height as f64 * scale).ceil().max(1.0) as u32;
-                                if let Ok(image) = crate::widgets::render_scene_offscreen(
-                                    &device_handle.device,
-                                    &device_handle.queue,
-                                    engine,
-                                    &physical,
-                                    physical_w,
-                                    physical_h,
-                                    theme.background,
-                                ) {
-                                    let images = crate::widgets::backdrop_blur::blur_panel_regions(
-                                        image.as_raw(),
-                                        physical_w,
-                                        physical_h,
-                                        &blur_bounds,
-                                        scale as f32,
-                                    );
-                                    self.widgets.set_backdrop_blur_images(images);
-                                }
-                            }
-                            // The scratch capture is cached; force the composite to repaint the panels.
-                            self.widgets.invalidate_paint_cache();
+                            Self::capture_backdrop_blur(
+                                &mut self.widgets,
+                                &mut self.app,
+                                &mut self.view_state,
+                                &self.state_context,
+                                &device_handle.device,
+                                &device_handle.queue,
+                                engine,
+                                tree,
+                                viewport,
+                                &theme,
+                                scale_factor,
+                                &assets,
+                            );
                         }
                         let mut canvas_context = CanvasContext::new(
                             &device_handle.device,

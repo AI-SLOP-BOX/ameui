@@ -2,6 +2,8 @@ use super::*;
 
 #[path = "knob_args.rs"]
 mod knob_args;
+#[path = "pickers_tabs.rs"]
+mod pickers_tabs;
 
 pub(super) fn lower_pickers(
     widget: &Widget,
@@ -745,76 +747,15 @@ pub(super) fn lower_pickers(
             action,
             keep_alive,
             tabs,
-        } => {
-            let Some(Value::String(selected)) = states.get(binding) else {
-                return Err(format!("Tabs selection `{binding}` must be String"));
-            };
-            // REQ-495: a stale/invalid selection (persisted id from an older
-            // build, or a conditionally hidden tab) must never fail the whole
-            // layout. Fall back to the first tab, matching SplitPane/Slider
-            // (REQ-474/REQ-492).
-            if tabs.is_empty() {
-                return Err("Tabs requires at least one tab".to_owned());
-            }
-            let selected_index = tabs.iter().position(|tab| &tab.id == selected).unwrap_or(0);
-            let active = &tabs[selected_index];
-            let effective = &active.id;
-            let buttons = tabs
-                .iter()
-                .map(|tab| {
-                    let button = ButtonView::new(render_template(&tab.label, states)?)
-                        .small()
-                        .action_id(resolve_action_id(states, action))
-                        .action_value(&tab.id);
-                    Ok(View::Button(if &tab.id == effective {
-                        button.primary()
-                    } else {
-                        button.secondary()
-                    }))
-                })
-                .collect::<Result<Vec<_>, String>>()?;
-            if *keep_alive {
-                // All pages stay mounted at their declaration slots; identity of
-                // each page is slot-stable, so the view-state store retains
-                // per-page state (text caret, scroll, counters, ...) across
-                // selection changes (REQ-234). `active` is the selected tab.
-                let children: Vec<View> = tabs
-                    .iter()
-                    .map(|tab| lower_widget(&tab.content, states, components, component_stack))
-                    .collect::<Result<Vec<_>, String>>()?;
-                View::Stack {
-                    axis: StackAxis::Vertical,
-                    spacing: 12,
-                    children: vec![
-                        View::Stack {
-                            axis: StackAxis::Horizontal,
-                            spacing: 6,
-                            children: buttons,
-                        },
-                        View::KeepAlive {
-                            selected: selected_index as u32,
-                            children,
-                        },
-                    ],
-                }
-            } else {
-                View::Stack {
-                    axis: StackAxis::Vertical,
-                    spacing: 12,
-                    children: vec![
-                        View::Stack {
-                            axis: StackAxis::Horizontal,
-                            spacing: 6,
-                            children: buttons,
-                        },
-                        View::ForEach(vec![(
-                            StableKey::String(effective.clone()),
-                            lower_widget(&active.content, states, components, component_stack)?,
-                        )]),
-                    ],
-                }
-            }
-        }
+        } => pickers_tabs::lower_tabs(
+            binding,
+            action,
+            *keep_alive,
+            tabs,
+            states,
+            components,
+            component_stack,
+        )?,
 
         _ => return Ok(None),
     };
