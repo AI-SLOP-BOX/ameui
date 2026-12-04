@@ -674,6 +674,20 @@ impl<A: App> AmeApplication<A> {
                     });
                     self.last_presented_frame = Some(presented_at);
                     self.frame_index = self.frame_index.saturating_add(1);
+                    let mut gpu_profile = crate::gpu_profile::GpuProfile::new(self.frame_index)
+                        .with_source(crate::gpu_profile::GPU_TIMING_SOURCE_HOST);
+                    let ms_to_ns = |ms: f64| (ms.max(0.0) * 1_000_000.0).round() as u64;
+                    gpu_profile.push(crate::gpu_profile::GpuPass::from_duration("tree_build", ms_to_ns(tree_build_ms)));
+                    gpu_profile.push(crate::gpu_profile::GpuPass::from_duration("ui_record", ms_to_ns(ui_record_ms)));
+                    gpu_profile.push(crate::gpu_profile::GpuPass::from_duration("canvas_record", ms_to_ns(canvas_record_ms)));
+                    for pass in engine.take_last_render_passes() {
+                        gpu_profile.push(pass);
+                    }
+                    let budget_report = crate::gpu_profile::GpuBudgetGuard::new(
+                        crate::gpu_profile::GpuBudget::new(Some(16.67), Some(12.0)),
+                    )
+                    .check(&gpu_profile);
+                    self.last_gpu_profile = Some(gpu_profile);
                     let cache = self.widgets.cache_metrics();
                     self.pending_input_releases.note_presented();
                     let metrics = FrameMetrics {
@@ -705,7 +719,8 @@ impl<A: App> AmeApplication<A> {
                         surface_retry_count: None,
                         node_count,
                         cache,
-                        slow_frame: frame_interval_ms > 16.67
+                        slow_frame: !budget_report.passed()
+                            || frame_interval_ms > 16.67
                             || tree_build_ms + ui_record_ms + canvas_record_ms + gpu_submit_ms
                                 > 16.67,
                     };

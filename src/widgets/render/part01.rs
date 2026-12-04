@@ -597,6 +597,9 @@ impl WidgetRenderer {
                     && entry.scale_bits == self.scale_factor.to_bits()
             });
         if entry_matches {
+            if self.node_outside_dirty_region(parent_x, parent_y, &bounds) {
+                self.dirty_region_skipped_nodes += 1;
+            }
             #[cfg(test)]
             {
                 self.retained_scene_hits += 1;
