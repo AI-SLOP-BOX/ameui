@@ -86,6 +86,7 @@ impl ViewTree {
                 for (field, value) in [
                     ("name", accessibility.name.as_deref()),
                     ("description", accessibility.description.as_deref()),
+                    ("fallback_name", accessibility.fallback_name.as_deref()),
                 ] {
                     if value
                         .is_some_and(|text| text.trim().is_empty() || text.chars().count() > 4096)
@@ -98,6 +99,7 @@ impl ViewTree {
                 if accessibility.role.is_none()
                     && accessibility.name.is_none()
                     && accessibility.description.is_none()
+                    && accessibility.fallback_name.is_none()
                 {
                     return Err(
                         "accessibility metadata must define at least one property".to_owned()

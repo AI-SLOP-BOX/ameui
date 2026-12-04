@@ -31,6 +31,9 @@ pub struct AccessibilityProperties {
     /// Reading-order slot; lower sorts first, unset keeps document order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading_order: Option<u32>,
+    /// Lowest-priority fallback label used when neither explicit name, widget text, nor ancestor label is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback_name: Option<String>,
 }
 
 /// Live-region announcement level: `Polite` waits, `Assertive` interrupts.
