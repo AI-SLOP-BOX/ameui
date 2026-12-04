@@ -165,6 +165,31 @@ impl WidgetRenderer {
                     ),
                 );
             }
+            let caret_local_x = if empty_query {
+                0.0
+            } else {
+                self.single_line_caret_x(
+                    &search_text,
+                    font_size,
+                    search_width,
+                    search_text.len(),
+                    Affinity::Before,
+                )
+                .unwrap_or_else(|| self.measure_text(&search_text, font_size).0)
+            };
+            let search_cursor_rect = Some((
+                (select.x + 14.0 + caret_local_x).min(select.x + 14.0 + search_width),
+                search_top,
+                1.0,
+                search_text_height.max(font_size * 1.35),
+            ));
+            if let Some(bounds) = self
+                .select_bounds
+                .iter_mut()
+                .find(|bounds| bounds.identity == select.identity)
+            {
+                bounds.search_ime_cursor_rect = search_cursor_rect;
+            }
         }
         if filtered.is_empty() {
             let (_, text_height) = self.measure_text("No results", font_size);

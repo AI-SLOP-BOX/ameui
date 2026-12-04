@@ -422,6 +422,7 @@ pub(crate) struct SelectBounds {
     /// Option indices in current menu order (search-filtered when the
     /// control is searchable and the query is non-empty).
     pub(crate) menu_filtered: Vec<usize>,
+    pub(crate) search_ime_cursor_rect: Option<(f32, f32, f32, f32)>,
 }
 
 /// Ranks select options against a search query: case-insensitive substring
@@ -486,6 +487,7 @@ pub(crate) struct CommandPaletteBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) ime_cursor_rect: Option<(f32, f32, f32, f32)>,
 }
 
 #[derive(Clone)]

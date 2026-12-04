@@ -301,7 +301,8 @@ impl<A: App> UiTestHarness<A> {
     pub fn ime_allowed(&mut self) -> bool {
         let text = self.renderer.focused_text_editable();
         let palette = self.renderer.palette_focused();
-        crate::widgets::ime_allowed_for_focus(text, false, palette, false)
+        let select = self.renderer.searchable_select_open();
+        crate::widgets::ime_allowed_for_focus(text, false, palette, select)
     }
 
     /// IME purpose expected by the focused field, when one is focused.
@@ -320,7 +321,7 @@ impl<A: App> UiTestHarness<A> {
     /// IME anchor rectangle in the current scale's physical pixels,
     /// matching the native `set_ime_cursor_area` contract.
     pub fn ime_cursor_area_physical(&mut self) -> Option<[f64; 4]> {
-        let (x, y, w, h) = self.renderer.ime_cursor_geometry()?;
+        let [x, y, w, h] = self.ime_cursor_area()?;
         let scale = f64::from(self.scale_factor);
         Some([
             x * scale,

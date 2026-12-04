@@ -197,11 +197,10 @@ impl<A: App> AmeApplication<A> {
     pub(crate) fn sync_ime_cursor_area(&mut self, window: &Window) {
         let text_focused = self.widgets.focused_text_editable();
         let canvas_focused = !text_focused && self.canvas_ime_active();
-        let palette_focused = !text_focused && !canvas_focused && self.widgets.palette_focused();
-        let select_focused = !text_focused
-            && !canvas_focused
-            && !palette_focused
-            && self.widgets.searchable_select_open();
+        let select_focused =
+            !text_focused && !canvas_focused && self.widgets.searchable_select_open();
+        let palette_focused =
+            !text_focused && !canvas_focused && !select_focused && self.widgets.palette_focused();
         let focused = text_focused || canvas_focused || palette_focused || select_focused;
         if self.last_ime_allowed != Some(focused) {
             let source = if text_focused {

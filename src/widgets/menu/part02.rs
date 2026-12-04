@@ -104,7 +104,7 @@ impl WidgetRenderer {
         true
     }
 
-    /// Geometry of the searchable select's query-input row in window
+    /// Caret geometry of the searchable select's query-input row in window
     /// coordinates, used as the IME candidate-window anchor.
     pub fn select_ime_cursor_geometry(&self) -> Option<(f32, f32, f32, f32)> {
         if !self.searchable_select_open() {
@@ -115,10 +115,13 @@ impl WidgetRenderer {
             .select_bounds
             .iter()
             .find(|bounds| &bounds.identity == identity)?;
+        if let Some(rect) = bounds.search_ime_cursor_rect {
+            return Some(rect);
+        }
         Some((
             bounds.x + 14.0,
             bounds.menu_y + 5.0,
-            (bounds.width - 28.0).max(1.0),
+            1.0,
             26.0,
         ))
     }

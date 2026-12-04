@@ -554,8 +554,17 @@ impl WidgetRenderer {
     /// offsets, `paint_transform`, and actual line height (REQ-718).
     pub fn ime_cursor_geometry(&mut self) -> Option<(f64, f64, f64, f64)> {
         let field = self.focused_field()?.clone();
-        let (display, caret) = compose_preedit(&field.value, &field.editor.get());
-        let caret = clamp_boundary(&display, caret);
+        let editor_value = field.editor.get();
+        let (raw_display, raw_caret) = compose_preedit(&field.value, &editor_value);
+        let masked = field.password && !editor_value.password_revealed;
+        let (display, caret) = if masked {
+            let prefix = &raw_display[..clamp_boundary(&raw_display, raw_caret)];
+            let masked_value = crate::widgets::mask_password_value(&raw_display);
+            (masked_value, "•".repeat(prefix.graphemes(true).count()).len())
+        } else {
+            let caret = clamp_boundary(&raw_display, raw_caret);
+            (raw_display, caret)
+        };
         let (line, line_start) = if field.multiline {
             line_at_byte(&display, caret)
         } else {
@@ -622,7 +631,7 @@ impl WidgetRenderer {
                     .map_or(line as f32 * line_height, |position| position.1)
                     - field.editor.get().vertical_scroll
             } else {
-                ((field.height - line_height) * 0.5).max(4.0)
+                (field.height - line_height) * 0.5
             };
         let min_y = field.y;
         let max_y = (field.y + field.height - line_height).max(min_y);
