@@ -27,7 +27,7 @@ mod motion_paint_tests {
                 | ViewKind::PageCurl { .. }
                 | ViewKind::Chain { .. }
                 | ViewKind::Collision { .. }
-                | ViewKind::Flocking { .. }
+                | ViewKind::Flocking {}
         )
     }
 
@@ -70,21 +70,14 @@ impl WidgetRenderer {
         match &node.kind {
             ViewKind::Tilt { amplitude_rad } => {
                 // Card leans toward the pointer — a print-emulated 3D tilt.
-                let tilt = match self.pointer_position {
-                    Some((pointer_x, pointer_y)) => {
-                        let cx = x + bounds.size.width * 0.5;
-                        let cy = y + bounds.size.height * 0.5;
-                        let dx = (pointer_x as f32 - cx)
-                            .clamp(-bounds.size.width * 0.5, bounds.size.width * 0.5);
-                        let dy = (pointer_y as f32 - cy)
-                            .clamp(-bounds.size.height * 0.5, bounds.size.height * 0.5);
-                        (
-                            dx / bounds.size.width * 0.5 * *amplitude_rad,
-                            dy / bounds.size.height * 0.5 * *amplitude_rad,
-                        )
-                    }
-                    None => (0.0_f32, 0.0_f32),
-                };
+                let tilt = compute_tilt_skew(
+                    self.pointer_position,
+                    x,
+                    y,
+                    bounds.size.width,
+                    bounds.size.height,
+                    *amplitude_rad,
+                );
                 let cx = f64::from(x + bounds.size.width * 0.5);
                 let cy = f64::from(y + bounds.size.height * 0.5);
                 let transform = vello::kurbo::Affine::translate((cx, cy))
@@ -502,5 +495,52 @@ impl WidgetRenderer {
                 canvas,
             ),
         }
+    }
+}
+
+fn compute_tilt_skew(
+    pointer_position: Option<(f64, f64)>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    amplitude_rad: f32,
+) -> (f32, f32) {
+    let Some((pointer_x, pointer_y)) = pointer_position else {
+        return (0.0, 0.0);
+    };
+    if !width.is_finite()
+        || !height.is_finite()
+        || !amplitude_rad.is_finite()
+        || !pointer_x.is_finite()
+        || !pointer_y.is_finite()
+        || width <= 0.0
+        || height <= 0.0
+    {
+        return (0.0, 0.0);
+    }
+    let cx = x + width * 0.5;
+    let cy = y + height * 0.5;
+    let dx = (pointer_x as f32 - cx).clamp(-width * 0.5, width * 0.5);
+    let dy = (pointer_y as f32 - cy).clamp(-height * 0.5, height * 0.5);
+    (
+        dx / width * 0.5 * amplitude_rad,
+        dy / height * 0.5 * amplitude_rad,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compute_tilt_skew;
+
+    #[test]
+    fn tilt_skew_zero_or_non_finite_bounds_returns_finite_zero() {
+        assert_eq!(compute_tilt_skew(Some((50.0, 50.0)), 0.0, 0.0, 0.0, 0.0, 0.1), (0.0, 0.0));
+        assert_eq!(compute_tilt_skew(Some((50.0, 50.0)), 0.0, 0.0, -10.0, 40.0, 0.1), (0.0, 0.0));
+        assert_eq!(compute_tilt_skew(Some((f64::NAN, 50.0)), 0.0, 0.0, 100.0, 100.0, 0.1), (0.0, 0.0));
+        let (sx, sy) = compute_tilt_skew(Some((100.0, 0.0)), 0.0, 0.0, 100.0, 100.0, 0.2);
+        assert!(sx.is_finite() && sy.is_finite());
+        assert!((sx - 0.05).abs() < 1e-6);
+        assert!((sy + 0.05).abs() < 1e-6);
     }
 }

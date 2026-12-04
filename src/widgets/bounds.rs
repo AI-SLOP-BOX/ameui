@@ -168,19 +168,21 @@ impl DisplayedMonth {
             "November",
             "December",
         ];
-        NAMES[(self.month as usize).min(11)]
+        let month = self.month.clamp(1, 12);
+        NAMES[(month - 1) as usize]
     }
 
     /// Weekday index (0=Monday … 6=Sunday) of this month's first day.
     pub fn first_weekday_index(&self) -> u32 {
         // Zeller-ish: Sakamoto's algorithm, Monday-based.
         let t = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+        let month = self.month.clamp(1, 12);
         let mut year = self.year;
-        if self.month < 3 {
+        if month < 3 {
             year -= 1;
         }
         let weekday_sunday_zero =
-            (year + year / 4 - year / 100 + year / 400 + t[(self.month - 1) as usize])
+            (year + year / 4 - year / 100 + year / 400 + t[(month - 1) as usize] + 1)
                 .rem_euclid(7);
         // Convert Sunday-first to Monday-first.
         ((weekday_sunday_zero + 6) % 7) as u32
@@ -682,4 +684,35 @@ pub(crate) struct InspectorPanelBounds {
     pub(crate) rows_y: f32,
     pub(crate) row_height: f32,
     pub(crate) visible_rows: usize,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DisplayedMonth;
+
+    #[test]
+    fn displayed_month_names_map_one_based_months_accurately() {
+        let expected = [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ];
+        for (index, name) in expected.iter().enumerate() {
+            let month = DisplayedMonth::new(2026, (index + 1) as u32);
+            assert_eq!(month.month_name(), *name);
+        }
+        assert_eq!(DisplayedMonth::default().month_name(), "January");
+        assert_eq!(DisplayedMonth::new(2026, 99).month_name(), "December");
+        assert!(DisplayedMonth::default().first_weekday_index() < 7);
+        assert_eq!(DisplayedMonth::new(2026, 12).first_weekday_index(), 1); // 2026-12-01 is Tuesday
+    }
 }

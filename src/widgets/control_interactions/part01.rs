@@ -449,12 +449,7 @@ impl WidgetRenderer {
                 .is_some_and(|bounds| contains_pagination(bounds, x, y))
         })?;
         let bounds = self.pagination_bounds.get(target_index)?;
-        let (local_x, _) = if bounds.paint_transform == vello::kurbo::Affine::IDENTITY {
-            (x, 0.0)
-        } else {
-            let point = bounds.paint_transform.inverse() * vello::kurbo::Point::new(x, 0.0);
-            (point.x, point.y)
-        };
+        let (local_x, _) = super::hit_test::paint_local_point(bounds.paint_transform, x, y);
         let button = 32.0f64;
         let direction: i64 = if local_x - f64::from(bounds.x) < button {
             -1
@@ -555,12 +550,7 @@ impl WidgetRenderer {
                 .is_some_and(|bounds| !bounds.disabled && contains_stepper(bounds, x, y))
         })?;
         let bounds = self.stepper_bounds.get_mut(target_index)?;
-        let (local_x, _) = if bounds.paint_transform == vello::kurbo::Affine::IDENTITY {
-            (x, 0.0)
-        } else {
-            let point = bounds.paint_transform.inverse() * vello::kurbo::Point::new(x, 0.0);
-            (point.x, point.y)
-        };
+        let (local_x, _) = super::hit_test::paint_local_point(bounds.paint_transform, x, y);
         let button_width = 28.0f64;
         let direction = if local_x - f64::from(bounds.x) < button_width {
             -1.0

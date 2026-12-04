@@ -344,8 +344,8 @@ app ScaleDatePickerProbe {
     // With scale(2.0) the calendar paints as 2x the laid-out span about its
     // own center; day cells on the right side paint past the raw box.
     let cell = (picker_raw[2] / 7.0) as f64;
-    // Day 6 (Nov 2026 starts on a Sunday, col 5, row 0), local x at its center.
-    let local_target_x = picker_raw[0] as f64 + cell * 5.0 + cell * 0.5;
+    // Day 1 (Nov 2026 starts on a Sunday, col 6 in 0=Mon..6=Sun, row 0), local x at its center.
+    let local_target_x = picker_raw[0] as f64 + cell * 6.0 + cell * 0.5;
     let painted_x = cx + (sc as f64) * (local_target_x - cx);
     let local_target_y = picker_raw[1] as f64 + 24.0 /* header */ + 22.0 /* dow */ + 15.0;
     let painted_y = cy + (sc as f64) * (local_target_y - cy);
