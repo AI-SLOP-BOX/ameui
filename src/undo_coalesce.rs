@@ -23,7 +23,6 @@
 //! slider/DragValue handlers open, update, and close such a session per gesture.
 //! The `coalesce` DSL flag and the `.ame` `undoable bind` runtime hook are still
 //! pending; wiring those needs shared lang/event files (see report residual).
-#![allow(dead_code)] // the pure keyed coordinator is currently consumed by pins
 
 use std::collections::HashMap;
 
@@ -75,11 +74,13 @@ impl<V> UndoCoalescer<V> {
     }
 
     /// Number of currently open drags (useful for assertions on independence).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn active_count(&self) -> usize {
         self.active.len()
     }
 
     /// Committed entries so far, in release order.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn entries(&self) -> &[CoalescedEntry<V>] {
         &self.committed
     }
@@ -133,6 +134,7 @@ impl<V: Clone> UndoCoalescer<V> {
 
     /// Drops the in-flight drag for `key` without committing anything. Returns
     /// `true` when a drag was actually discarded.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn cancel_drag(&mut self, key: &str) -> bool {
         self.active.remove(key).is_some()
     }
@@ -166,11 +168,13 @@ impl<V: Clone + PartialEq> DragUndoSession<V> {
     }
 
     /// Read-only view of the backing undo history.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn history(&self) -> &UndoHistory<V> {
         &self.history
     }
 
     /// Mutable view, so a host can undo/redo the coalesced gesture.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn history_mut(&mut self) -> &mut UndoHistory<V> {
         &mut self.history
     }

@@ -787,4 +787,5 @@ impl WidgetRenderer {
     ) -> Option<&vello::peniko::ImageData> {
         self.backdrop_blur_images.get(&id)
     }
+
 }

@@ -11,7 +11,6 @@
 //! loop yet, so no renderer actually lowers backdrop-blur resolution or
 //! shader sample counts from these values today. Only the unit tests below
 //! consume the API until that wiring lands.
-#![allow(dead_code)] // frame-loop wiring pending; only tests consume these today
 
 /// Rendering quality tier, ordered from most to least expensive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +21,18 @@ pub(crate) enum QualityTier {
 }
 
 impl QualityTier {
+    pub(crate) fn blur_radius_scale(self) -> f32 {
+        match self {
+            Self::High => 1.0,
+            Self::Medium => 0.5,
+            Self::Low => 0.25,
+        }
+    }
+
+    pub(crate) fn allows_specular(self) -> bool {
+        !matches!(self, Self::Low)
+    }
+
     /// One step toward `Low`; `None` at the floor.
     fn degrade(self) -> Option<Self> {
         match self {
@@ -125,6 +136,22 @@ impl AdaptiveQuality {
 impl Default for AdaptiveQuality {
     fn default() -> Self {
         Self::new(QualityTier::High)
+    }
+}
+
+impl super::WidgetRenderer {
+    /// Feeds one live frame's total CPU+GPU submission duration into [`AdaptiveQuality`]
+    /// and invalidates the scene cache when the tier transitions.
+    pub(crate) fn record_frame_time_ms(&mut self, frame_ms: f32) -> Option<QualityTier> {
+        let transition = self.adaptive_quality.sample(frame_ms, 16.67);
+        if transition.is_some() {
+            self.invalidate_paint_cache();
+        }
+        transition
+    }
+
+    pub(crate) fn quality_tier(&self) -> QualityTier {
+        self.adaptive_quality.tier()
     }
 }
 

@@ -119,7 +119,7 @@ impl WidgetRenderer {
                     // scratch blurred crop only holds what lies behind).
                     self.backdrop_blur_bounds.push(super::BackdropBlurBounds {
                         id: node.id,
-                        radius: *radius,
+                        radius: ((*radius as f32 * self.quality_tier().blur_radius_scale()).round() as u32).max(1),
                         x,
                         y,
                         width: bounds.size.width,
@@ -153,6 +153,7 @@ impl WidgetRenderer {
                     scene.fill(Fill::NonZero, Affine::IDENTITY, backdrop, None, &rect);
                 }
                 if !self.high_contrast
+                    && self.quality_tier().allows_specular()
                     && let Some((pointer_x, pointer_y)) = self.pointer_position
                 {
                     let px = pointer_x as f32;
