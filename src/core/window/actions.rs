@@ -446,6 +446,12 @@ impl<A: App> AmeApplication<A> {
     /// step) to the host's Rust callback. The binding update path is not
     /// re-fired: every intermediate value already updated the binding.
     pub(crate) fn notify_slider_release(&mut self, id: crate::view::ViewId, value: f32) {
+        let key = format!("slider:{}", id.0);
+        self.slider_undo_coalescer.update(&key, value);
+        if self.slider_undo_coalescer.is_dragging(&key) {
+            let _ = self.slider_undo_coalescer.end_drag(&key);
+            let _ = self.slider_undo_coalescer.take_entries();
+        }
         self.actions.invoke_slider_release(id, value);
     }
 
@@ -545,6 +551,11 @@ impl<A: App> AmeApplication<A> {
     }
 
     pub(crate) fn notify_slider_change(&mut self, id: crate::view::ViewId, value: f32) {
+        let key = format!("slider:{}", id.0);
+        if !self.slider_undo_coalescer.is_dragging(&key) {
+            self.slider_undo_coalescer.begin_drag(key.clone());
+        }
+        self.slider_undo_coalescer.update(&key, value);
         self.actions.invoke_slider_change(id, value);
         self.app
             .on_event(&AmeEvent::SliderChanged { target: id, value });

@@ -219,6 +219,7 @@ impl<A: App> AmeApplication<A> {
                     if let Some(window) = &self.window {
                         window.set_visible(false);
                     }
+                    self.widgets.clear_standby_resources();
                     return;
                 }
                 if self.app.on_close_requested() || self.app.exit_requested() {
@@ -675,7 +676,7 @@ impl<A: App> AmeApplication<A> {
                     self.last_presented_frame = Some(presented_at);
                     self.frame_index = self.frame_index.saturating_add(1);
                     let mut gpu_profile = crate::gpu_profile::GpuProfile::new(self.frame_index)
-                        .with_source(crate::gpu_profile::GPU_TIMING_SOURCE_HOST);
+                        .with_source(engine.last_timing_source());
                     let ms_to_ns = |ms: f64| (ms.max(0.0) * 1_000_000.0).round() as u64;
                     gpu_profile.push(crate::gpu_profile::GpuPass::from_duration("tree_build", ms_to_ns(tree_build_ms)));
                     gpu_profile.push(crate::gpu_profile::GpuPass::from_duration("ui_record", ms_to_ns(ui_record_ms)));
@@ -709,14 +710,14 @@ impl<A: App> AmeApplication<A> {
                         input_dispatch_ms: self.pending_input_releases.dispatch_ms,
                         input_pre_dispatch_ms: self.pending_input_releases.pre_dispatch_ms,
                         input_release_count: self.pending_input_releases.count,
-                        input_app_event_ms: None,
-                        input_widget_dispatch_ms: None,
+                        input_app_event_ms: self.pending_input_releases.app_event_ms,
+                        input_widget_dispatch_ms: self.pending_input_releases.widget_dispatch_ms,
                         input_to_present_ms: self.pending_input_releases.to_present_ms,
                         input_to_redraw_start_ms: self.pending_input_releases.to_redraw_start_ms,
                         redraw_to_present_return_ms: self
                             .pending_input_releases
                             .redraw_to_present_return_ms,
-                        surface_retry_count: None,
+                        surface_retry_count: Some(engine.take_surface_retry_count()),
                         node_count,
                         cache,
                         slow_frame: !budget_report.passed()
@@ -725,6 +726,7 @@ impl<A: App> AmeApplication<A> {
                                 > 16.67,
                     };
                     self.app.on_frame_metrics(metrics);
+                    let _ = self.widgets.record_frame_time_ms((tree_build_ms + ui_record_ms + canvas_record_ms + gpu_submit_ms) as f32);
                     self.last_frame_metrics = Some(metrics);
                     self.pending_input_releases.reset();
                     if metrics.frame_index == 1

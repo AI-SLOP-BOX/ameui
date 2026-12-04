@@ -137,7 +137,6 @@ pub(crate) enum RuntimeEvent {
     /// `native_hotkey::NativeHotkeyMonitor` on macOS (AppKit monitor) and
     /// Linux (X11 `XGrabKey`); other targets never construct it, but the
     /// variant stays available for the shared handler.
-    #[allow(dead_code)]
     GlobalHotkey { chord_id: u32 },
     WindowCommand(crate::app::WindowCommand),
 }
@@ -260,6 +259,7 @@ pub(crate) struct AmeApplication<A> {
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     pub(crate) tray_icon: Option<tray_icon::TrayIcon>,
     pub(crate) last_tray_spec: Option<crate::dynamic_tray::TraySpec>,
+    pub(crate) slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer<f32>,
     pub(crate) multi_window: multi_window_host::MultiWindowHost,
 }
 
@@ -290,6 +290,8 @@ pub(crate) struct PendingInputReleaseStats {
     pub(crate) count: Option<u32>,
     pub(crate) dispatch_ms: Option<f64>,
     pub(crate) pre_dispatch_ms: Option<f64>,
+    pub(crate) app_event_ms: Option<f64>,
+    pub(crate) widget_dispatch_ms: Option<f64>,
     pub(crate) to_present_ms: Option<f64>,
     pub(crate) to_redraw_start_ms: Option<f64>,
     pub(crate) redraw_started: Option<Instant>,
@@ -297,6 +299,10 @@ pub(crate) struct PendingInputReleaseStats {
 }
 
 impl PendingInputReleaseStats {
+    pub(crate) fn record_app_event(&mut self, app_event_ms: f64) {
+        self.app_event_ms = Some(self.app_event_ms.unwrap_or(0.0) + app_event_ms);
+    }
+
     pub(crate) fn record_release(
         &mut self,
         started: Instant,
@@ -307,6 +313,7 @@ impl PendingInputReleaseStats {
         self.started = Some(first);
         self.count = Some(self.count.unwrap_or(0) + 1);
         self.dispatch_ms = Some(self.dispatch_ms.unwrap_or(0.0) + dispatch_ms);
+        self.widget_dispatch_ms = Some(self.widget_dispatch_ms.unwrap_or(0.0) + dispatch_ms);
         self.pre_dispatch_ms = Some(self.pre_dispatch_ms.unwrap_or(0.0) + pre_dispatch_ms);
     }
 
@@ -448,45 +455,7 @@ pub(crate) fn next_resize_redraw(last_frame: Option<Instant>, now: Instant) -> I
 }
 
 #[cfg(any(test, target_os = "macos", target_os = "windows", target_os = "linux"))]
-pub(crate) fn validate_system_tray_config(
-    config: &crate::app::SystemTrayConfig,
-) -> Result<(), String> {
-    if config.tooltip.trim().is_empty() {
-        return Err("system-tray tooltip cannot be empty".to_owned());
-    }
-    let byte_count = config
-        .icon_width
-        .checked_mul(config.icon_height)
-        .and_then(|pixels| pixels.checked_mul(4))
-        .ok_or_else(|| "system-tray icon dimensions overflow".to_owned())?;
-    if config.icon_width == 0
-        || config.icon_height == 0
-        || config.icon_width > 512
-        || config.icon_height > 512
-        || config.icon_rgba.len() != byte_count as usize
-    {
-        return Err(
-            "system-tray icon must be 1..512 pixels with exactly width * height * 4 RGBA bytes"
-                .to_owned(),
-        );
-    }
-    if config.items.len() > 64 {
-        return Err("system-tray menus are limited to 64 items".to_owned());
-    }
-    let mut ids = std::collections::HashSet::new();
-    for item in &config.items {
-        if item.id.trim().is_empty() || item.label.trim().is_empty() {
-            return Err("system-tray item ids and labels cannot be empty".to_owned());
-        }
-        if item.id.starts_with("__ame_tray__") {
-            return Err("system-tray item ids may not use the reserved event prefix".to_owned());
-        }
-        if !ids.insert(item.id.as_str()) {
-            return Err(format!("duplicate system-tray action id `{}`", item.id));
-        }
-    }
-    Ok(())
-}
+pub(crate) use tray_sync::validate_system_tray_config;
 
 pub(crate) fn window_attributes(config: &WindowConfig) -> WindowAttributes {
     let saved = config
