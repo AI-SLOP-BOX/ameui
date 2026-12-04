@@ -105,6 +105,7 @@ impl WidgetRenderer {
                         menu_start: 0,
                         visible_count: options.len(),
                         menu_filtered: (0..options.len()).collect(),
+                        search_ime_cursor_rect: None,
                     });
                     if !disabled {
                         self.focus_order.push(FocusTarget {
@@ -228,6 +229,29 @@ impl WidgetRenderer {
                     },
                     Wrap::None,
                 );
+                let ime_cursor_rect = if focused {
+                    let full_query = format!("{query}{}", self.palette_preedit);
+                    let caret_local_x = if full_query.is_empty() {
+                        0.0
+                    } else {
+                        self.single_line_caret_x(
+                            &full_query,
+                            font_size,
+                            query_width,
+                            full_query.len(),
+                            Affinity::Before,
+                        )
+                        .unwrap_or_else(|| self.measure_text(&full_query, font_size).0)
+                    };
+                    Some((
+                        (x + 18.0 + caret_local_x).min(x + 18.0 + query_width),
+                        query_top,
+                        1.0,
+                        query_text_height.max(font_size * 1.35),
+                    ))
+                } else {
+                    None
+                };
                 if focused && !self.palette_preedit.is_empty() {
                     let full_query = format!("{query}{}", self.palette_preedit);
                     let start_x = if query.is_empty() {
@@ -409,6 +433,7 @@ impl WidgetRenderer {
                         width,
                         height,
                         clips: self.active_clips.clone(),
+                        ime_cursor_rect,
                     });
                 }
                 Ok(true)

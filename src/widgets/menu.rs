@@ -298,17 +298,20 @@ impl WidgetRenderer {
         ))
     }
 
-    /// Returns the query row rect for IME candidate-window anchoring.
+    /// Returns the query caret rect for IME candidate-window anchoring.
     pub fn palette_ime_cursor_geometry(&self) -> Option<(f32, f32, f32, f32)> {
         let identity = self.active_palette.as_ref()?;
         let bounds = self
             .palette_bounds
             .iter()
             .find(|bounds| &bounds.identity == identity)?;
+        if let Some(rect) = bounds.ime_cursor_rect {
+            return Some(rect);
+        }
         Some((
-            bounds.x + 8.0,
+            bounds.x + 18.0,
             bounds.y + 4.0,
-            (bounds.width - 16.0).max(1.0),
+            1.0,
             (PALETTE_QUERY_ROW_HEIGHT - 8.0).max(1.0),
         ))
     }
