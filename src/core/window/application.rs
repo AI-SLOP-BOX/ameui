@@ -237,6 +237,7 @@ impl<A: App> AmeApplication<A> {
             frame_index: 0,
             last_presented_frame: None,
             last_frame_metrics: None,
+            last_gpu_profile: None,
             task_manager: None,
             profile_pointer_dispatch: std::env::var_os("AME_UI_PROFILE_INPUT").is_some(),
             pointer_dispatch_profile: PointerDispatchProfile::default(),
@@ -245,6 +246,7 @@ impl<A: App> AmeApplication<A> {
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             tray_icon: None,
             last_tray_spec: None,
+            multi_window: multi_window_host::MultiWindowHost::new(),
         }
     }
 
@@ -478,6 +480,7 @@ impl<A: App> AmeApplication<A> {
             crate::app::window_manager::PRIMARY_WINDOW_KEY,
             Arc::clone(&window),
         );
+        self.multi_window.register_primary(window.id());
         // REQ-529 / CSD: validate the declared spec once at startup and, only
         // for an app that explicitly opted in, install the native transparent
         // window + rounded backing layer. Other apps keep their native chrome.

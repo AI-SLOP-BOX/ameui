@@ -145,6 +145,15 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 self.task_manager = Some(tasks.clone());
                 self.app.on_task_manager_ready(tasks);
             }
+            if self.multi_window.manager().is_none()
+                && let Some(proxy) = self.event_loop_proxy.clone()
+            {
+                let manager = crate::app::WindowManager::new(move |command| {
+                    proxy.send_event(RuntimeEvent::WindowCommand(command)).is_ok()
+                });
+                self.multi_window.set_manager(manager.clone());
+                self.app.on_window_manager_ready(manager);
+            }
             self.app.on_event(&AmeEvent::AppResumed);
         }
     }
@@ -171,6 +180,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         }
         // Drop the surface before the window so mobile platforms can release
         // drawable resources while the app is in the background.
+        self.multi_window.clear_all();
         self.surface = None;
         self.engine = None;
         self.window = None;
@@ -244,6 +254,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 if let Some(window) = &self.window {
                     window.request_redraw();
                 }
+                self.multi_window.request_redraw_all();
             }
             RuntimeEvent::AssetReady(key) => {
                 self.canvas_only_redraw = false;
@@ -266,29 +277,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 }
             }
             RuntimeEvent::Accessibility(event) => {
-                if self
-                    .window
-                    .as_ref()
-                    .is_none_or(|window| window.id() != event.window_id)
-                {
-                    return;
-                }
-                match event.window_event {
-                    AccessKitWindowEvent::InitialTreeRequested => {
-                        self.accessibility_active = true;
-                        self.widgets.set_accessibility_enabled(true);
-                        if let Some(window) = &self.window {
-                            window.request_redraw();
-                        }
-                    }
-                    AccessKitWindowEvent::AccessibilityDeactivated => {
-                        self.accessibility_active = false;
-                        self.widgets.set_accessibility_enabled(false);
-                    }
-                    AccessKitWindowEvent::ActionRequested(request) => {
-                        self.handle_accessibility_action(request);
-                    }
-                }
+                self.handle_accessibility_runtime_event(event);
             }
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             RuntimeEvent::NativeMenuAction(id) => {
@@ -322,6 +311,15 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     window.request_redraw();
                 }
             }
+            RuntimeEvent::WindowCommand(command) => {
+                self.multi_window.handle_command(
+                    command,
+                    event_loop,
+                    &mut self.context,
+                    self.window.as_ref(),
+                    &mut self.app,
+                );
+            }
         }
         self.sync_window_title();
     }
@@ -339,7 +337,21 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             .as_ref()
             .is_none_or(|window| window.id() != window_id)
         {
+            let _ = self.multi_window.handle_secondary_window_event(
+                window_id,
+                event,
+                &mut self.context,
+                self.engine.as_mut(),
+                self.window.as_ref(),
+                &mut self.app,
+                &self.state_context,
+                &mut self.view_state,
+            );
             return;
+        }
+        if let WindowEvent::Focused(focused) = &event {
+            self.multi_window
+                .handle_focus_changed(window_id, *focused, self.window.as_ref());
         }
         self.canvas_only_redraw = false;
         if let (Some(adapter), Some(window)) =
