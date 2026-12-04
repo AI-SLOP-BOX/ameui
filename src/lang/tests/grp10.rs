@@ -798,3 +798,56 @@ app SplitClamp {
         parent_height
     );
 }
+
+#[test]
+fn relative_width_on_leaf_does_not_inflate_height_and_settings_row_labels_controls() {
+    let source = r#"
+app SizingAndA11yProbe {
+  window { title: "Probe" size: 640, 400 min_size: 320, 200 }
+  bind query: String = "";
+  bind enabled: Bool = false;
+  bind volume: Float = 0.5;
+  action q_changed;
+  action e_changed;
+  action v_changed;
+  view {
+    Padding(16) {
+      VStack(spacing: 12) {
+        TextField(query, "Bounded", action: q_changed).relative_width(width: 0.4, min_width: 140, max_width: 320)
+        SettingsRow("Enable feature") {
+          Checkbox("", enabled, action: e_changed)
+        }
+        SettingsRow("Volume") {
+          Slider(volume, min: 0.0, max: 1.0, action: v_changed)
+        }
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("sizing_a11y_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 400,
+        },
+    )
+    .expect("harness");
+    let overflows = harness.layout_overflows();
+    assert!(
+        overflows.is_empty(),
+        "RelativeWidth TextField must not overflow VStack: {:?}",
+        overflows
+    );
+    let audit = harness.audit_accessibility();
+    let unlabeled: Vec<_> = audit
+        .nodes
+        .iter()
+        .filter(|n| n.interactive && !n.has_label)
+        .collect();
+    assert!(
+        unlabeled.is_empty(),
+        "SettingsRow controls must inherit accessible labels: {unlabeled:?}"
+    );
+}
