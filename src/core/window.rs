@@ -181,7 +181,6 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) event_loop_proxy: Option<EventLoopProxy<RuntimeEvent>>,
     #[cfg(target_os = "macos")]
     pub(crate) stylus_monitor: Option<native_stylus::NativeStylusMonitor>,
-    #[cfg(target_os = "macos")]
     pub(crate) hotkey_monitor: Option<native_hotkey::NativeHotkeyMonitor>,
     pub(crate) app_event_sender_ready: bool,
     pub(crate) accessibility_active: bool,
@@ -258,6 +257,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) native_menu: Option<muda::Menu>,
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     pub(crate) tray_icon: Option<tray_icon::TrayIcon>,
+    pub(crate) last_tray_spec: Option<crate::dynamic_tray::TraySpec>,
 }
 
 #[derive(Clone, Copy)]
@@ -738,43 +738,11 @@ pub(crate) fn run_on_event_loop<A: App + 'static>(
 ) -> Result<(), winit::error::EventLoopError> {
     let state_context = StateContext::default();
     let proxy = event_loop.create_proxy();
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-    tray_icon::menu::MenuEvent::set_event_handler(Some({
-        let menu_proxy = proxy.clone();
-        move |event: tray_icon::menu::MenuEvent| {
-            let _ = menu_proxy.send_event(RuntimeEvent::NativeMenuAction(event.id.0));
-        }
-    }));
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-    tray_icon::TrayIconEvent::set_event_handler(Some({
-        let tray_proxy = proxy.clone();
-        move |event| {
-            if matches!(
-                event,
-                tray_icon::TrayIconEvent::Click {
-                    button: tray_icon::MouseButton::Left,
-                    button_state: tray_icon::MouseButtonState::Up,
-                    ..
-                } | tray_icon::TrayIconEvent::DoubleClick {
-                    button: tray_icon::MouseButton::Left,
-                    ..
-                }
-            ) {
-                let _ = tray_proxy.send_event(RuntimeEvent::TrayIconActivated);
-            }
-        }
-    }));
+    install_tray_handlers(&proxy);
     state_context.bind(proxy.clone());
     let app = app_factory(&state_context);
     let view_state = state_context.view_state_store();
     let mut application = AmeApplication::new(app, state_context, view_state);
-    // REQ-576: Linux/X11 has no `resumed`-time install hook (that path is
-    // macOS-only), so grab Ctrl+Space here on a dedicated X connection. The
-    // monitor lives to the end of this scope; its Drop ungrabs the key.
-    #[cfg(target_os = "linux")]
-    let mut hotkey_monitor = None;
-    #[cfg(target_os = "linux")]
-    native_hotkey::ensure_default_monitor(&mut hotkey_monitor, proxy.clone());
     application.set_event_loop_proxy(proxy);
     event_loop.run_app(&mut application)
 }
@@ -803,6 +771,11 @@ mod pointer;
 mod pointer_hover;
 mod pointer_lock_device;
 mod touch;
+#[path = "window/tray_handlers.rs"]
+mod tray_handlers;
+#[path = "window/tray_sync.rs"]
+mod tray_sync;
+use tray_handlers::install_tray_handlers;
 
 pub(crate) use pointer_lock_device::ame_device_event_handler;
 
@@ -813,33 +786,6 @@ mod tests;
 #[path = "window/pointer_lock_tests.rs"]
 mod pointer_lock_tests;
 
-/// Headless tests for the platform-independent wait-until deadline conversion.
-/// Kept in this file (separate from the external `tests` module) so the pin
-/// travels with the refactored helper it guards.
 #[cfg(test)]
-mod wait_until_tests {
-    use super::*;
-
-    #[test]
-    fn wait_until_remaining_clamps_expired_deadline_and_preserves_future_duration() {
-        // An already-expired deadline must clamp to zero, never wrap around.
-        let expired = Instant::now() - Duration::from_secs(1);
-        assert_eq!(wait_until_remaining(expired), Duration::ZERO);
-
-        // A future deadline must yield (approximately) the full remaining
-        // duration. A generous tolerance keeps this stable on busy CI while
-        // still failing if the conversion collapses to zero.
-        let known = Duration::from_millis(250);
-        let tolerance = Duration::from_millis(100);
-        let future = Instant::now() + known;
-        let remaining = wait_until_remaining(future);
-        assert!(
-            remaining <= known,
-            "remaining {remaining:?} must not exceed the known duration {known:?}"
-        );
-        assert!(
-            known.saturating_sub(remaining) < tolerance,
-            "remaining {remaining:?} should be approximately {known:?}"
-        );
-    }
-}
+#[path = "window/wait_until_tests.rs"]
+mod wait_until_tests;

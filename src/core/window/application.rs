@@ -129,6 +129,7 @@ impl<A: App> AmeApplication<A> {
             self.accessibility_window_title.clone_from(&title);
             self.applied_window_title = Some(title);
         }
+        self.sync_system_tray();
     }
 
     pub(crate) fn new(app: A, state_context: StateContext, view_state: ViewStateStore) -> Self {
@@ -183,7 +184,6 @@ impl<A: App> AmeApplication<A> {
             event_loop_proxy: None,
             #[cfg(target_os = "macos")]
             stylus_monitor: None,
-            #[cfg(target_os = "macos")]
             hotkey_monitor: None,
             app_event_sender_ready: false,
             accessibility_active: false,
@@ -244,6 +244,7 @@ impl<A: App> AmeApplication<A> {
             native_menu: None,
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             tray_icon: None,
+            last_tray_spec: None,
         }
     }
 
@@ -295,6 +296,7 @@ impl<A: App> AmeApplication<A> {
             return Ok(());
         };
         validate_system_tray_config(&config)?;
+        let spec = super::tray_sync::system_tray_to_spec(&config);
         let mut items = Vec::with_capacity(config.items.len());
         for item in config.items {
             items.push(MenuItem::with_id(
@@ -320,6 +322,7 @@ impl<A: App> AmeApplication<A> {
                 .build()
                 .map_err(|error| format!("failed to create system-tray icon: {error}"))?,
         );
+        self.last_tray_spec = Some(spec);
         Ok(())
     }
 
