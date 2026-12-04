@@ -35,7 +35,7 @@ fn lower_settings_row_with_width(
         .collect::<Result<Vec<_>, _>>()?;
     Ok(View::HStack(vec![
         View::Text(label.to_owned()).frame(Some(label_width), None),
-        View::HStack(controls).grow(1),
+        View::HStack(controls).grow(1).with_accessibility_name(label),
     ]))
 }
 

@@ -349,13 +349,22 @@ impl WidgetRenderer {
                 }
                 // The fraction resolves against a definite parent width;
                 // min/max then clamp the computed logical-pixel width.
+                let fills_parent_height = node
+                    .children
+                    .first()
+                    .is_some_and(|child| matches!(child.kind, ViewKind::RelativeFrame { .. }));
                 let style = FlexStyle {
                     flex_direction: taffy::FlexDirection::Column,
                     size: LayoutSize {
                         width: taffy::style::Dimension::percent(*width),
-                        // Fill the parent height so a nested RelativeFrame's
-                        // percentage resolves against a definite height.
-                        height: taffy::style::Dimension::percent(1.0),
+                        // Only fill parent height when wrapping a nested
+                        // RelativeFrame so its percentage height resolves
+                        // against a definite height without inflating leaves.
+                        height: if fills_parent_height {
+                            taffy::style::Dimension::percent(1.0)
+                        } else {
+                            taffy::style::Dimension::auto()
+                        },
                     },
                     min_size: LayoutSize {
                         width: min_width

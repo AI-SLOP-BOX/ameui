@@ -385,9 +385,21 @@ pub(super) fn append_accessibility_nodes(
         | ViewKind::TextSized { text, .. }
         | ViewKind::TextWeighted { text, .. } => Some(text.clone()),
         ViewKind::Markdown { spans } => Some(markdown_plain_text(spans)),
-        ViewKind::Button { label, .. }
-        | ViewKind::Checkbox { label, .. }
-        | ViewKind::Switch { label, .. } => Some(label.clone()),
+        ViewKind::Button {
+            label,
+            tooltip,
+            icon_name,
+            ..
+        } => {
+            if !label.trim().is_empty() {
+                Some(label.clone())
+            } else {
+                collect_descendant_text(&view.children)
+                    .or_else(|| tooltip.clone().filter(|s| !s.trim().is_empty()))
+                    .or_else(|| icon_name.clone().filter(|s| !s.trim().is_empty()))
+            }
+        }
+        ViewKind::Checkbox { label, .. } | ViewKind::Switch { label, .. } => Some(label.clone()),
         ViewKind::TextField { placeholder, .. } | ViewKind::TextArea { placeholder, .. } => {
             Some(placeholder.clone())
         }
@@ -598,4 +610,82 @@ pub(super) fn canvas_item_accesskit_id(view_id: ViewId, item_index: usize) -> ac
             .saturating_add(0x8000_0000_0000_0000)
             .saturating_add(item_index as u64),
     )
+}
+
+fn collect_descendant_text(children: &[crate::view::ViewNode]) -> Option<String> {
+    use crate::view::ViewKind;
+    let mut parts = Vec::new();
+    fn walk(node: &crate::view::ViewNode, parts: &mut Vec<String>) {
+        if let Some(name) = node
+            .accessibility
+            .as_ref()
+            .and_then(|p| p.name.as_deref())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            parts.push(name.to_owned());
+            return;
+        }
+        match &node.kind {
+            ViewKind::Text(t)
+            | ViewKind::SelectableText(t)
+            | ViewKind::Title(t)
+            | ViewKind::Caption(t)
+            | ViewKind::TextSized { text: t, .. }
+            | ViewKind::TextWeighted { text: t, .. } => {
+                let t = t.trim();
+                if !t.is_empty() {
+                    parts.push(t.to_owned());
+                }
+            }
+            _ => {
+                for child in &node.children {
+                    walk(child, parts);
+                }
+            }
+        }
+    }
+    for child in children {
+        walk(child, &mut parts);
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(" "))
+    }
+}
+
+#[cfg(test)]
+mod a11y_label_fallback_tests {
+    use super::*;
+    use crate::view::View;
+
+    #[test]
+    fn custom_content_and_icon_buttons_derive_accessible_labels() {
+        let tree = View::VStack(vec![
+            View::Button(crate::view::ButtonView::new("").content(View::Text("Open file".to_owned()))),
+            View::Button(crate::view::ButtonView::new("").icon("trash").tooltip("Delete item")),
+            View::Button(crate::view::ButtonView::new("").icon("settings")),
+        ])
+        .build()
+        .expect("tree builds")
+        .tree;
+
+        let mut renderer = WidgetRenderer::new();
+        let update = renderer.accessibility_tree_update(&tree, "Test", &HashMap::new());
+        let labels: Vec<Option<String>> = update
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.role() == accesskit::Role::Button)
+            .map(|(_, n)| n.label().map(str::to_owned))
+            .collect();
+        assert_eq!(
+            labels,
+            vec![
+                Some("Open file".to_owned()),
+                Some("Delete item".to_owned()),
+                Some("settings".to_owned()),
+            ]
+        );
+    }
 }
