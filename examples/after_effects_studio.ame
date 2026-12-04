@@ -106,17 +106,15 @@ app AfterEffectsStudio {
             Button("▱", action: open_project, tone: secondary, size: small)
           } } } }
         } else {
-          MinWidth(108) {
-            Card { Padding(10) { VStack(spacing: 10) {
-              Text("KAGARI", size: 14)
-              Button("⌂ ホーム", action: go_home, tone: primary, size: small)
-              Button("＋ 新規作成", action: new_project, tone: secondary, size: small)
-              Button("▱ 開く…", action: open_project, tone: secondary, size: small)
-              Spacer
-              Caption("最近使った項目")
-              Caption("設定")
-            } } }
-          }
+          Card { Padding(10) { VStack(spacing: 10) {
+            Text("KAGARI", size: 14)
+            Button("⌂ ホーム", action: go_home, tone: primary, size: small)
+            Button("＋ 新規作成", action: new_project, tone: secondary, size: small)
+            Button("▱ 開く…", action: open_project, tone: secondary, size: small)
+            Spacer
+            Caption("最近使った項目")
+            Caption("設定")
+          } } }.frame(width: 144)
         }
       } }
       ScrollView(900) {
@@ -166,7 +164,7 @@ app AfterEffectsStudio {
             HomeFooter()
           }
         }
-      }
+      }.grow(1)
     }
   }
 
@@ -178,8 +176,7 @@ app AfterEffectsStudio {
             HStack(spacing: 6) { Text("レンダーキュー", size: 21) Spacer Button("コンポジション", action: back_to_editor, tone: secondary, size: small) }
             HStack(spacing: 5) { Button("AMEに送る", action: output_changed, tone: secondary, size: small) Button("停止", action: output_changed, tone: secondary, size: small) Button("一時停止", action: output_changed, tone: secondary, size: small) Button("レンダー", action: output_changed, tone: primary, size: small) }
             Card { VStack(spacing: 7) {
-              HStack(spacing: 6) { Caption("レンダー") Caption("状態") Caption("ソース") Spacer Caption("コメント") }
-              HStack(spacing: 6) { Caption("✓") Caption("待機中") Text("{project_name}") Spacer Caption("—") }
+              HStack(spacing: 6) { Caption("レンダー") Caption("状態") Spacer Text("{project_name}", size: 13) }
               HStack(spacing: 6) { Caption("レンダー設定") Spacer Button("最良設定", action: output_changed, tone: secondary, size: small) }
               HStack(spacing: 6) { Caption("出力モジュール") Spacer Button("H.264", action: output_changed, tone: secondary, size: small) }
               HStack(spacing: 6) { Caption("出力先") TextField(output_path, "未指定", action: output_changed) }

@@ -32,7 +32,7 @@ app MotionCatalog {
                 Text("card leans toward pointer")
               }
             }
-            .frame(width: 430, height: 46)
+            .frame(width: 430, height: 52)
             .tilt()
 
             Caption("02 motion_blur — ghost trail (coincident at t=0)")
@@ -43,7 +43,7 @@ app MotionCatalog {
                 Text("horizontal smear")
               }
             }
-            .frame(width: 430, height: 46)
+            .frame(width: 430, height: 52)
             .motion_blur()
 
             Caption("03 page_curl — corner fold")
@@ -54,7 +54,7 @@ app MotionCatalog {
                 Text("top-left peel")
               }
             }
-            .frame(width: 430, height: 46)
+            .frame(width: 430, height: 52)
             .page_curl()
 
             Caption("04 chain — phase-offset sway")
@@ -65,7 +65,7 @@ app MotionCatalog {
                 Text("linked swing")
               }
             }
-            .frame(width: 430, height: 46)
+            .frame(width: 430, height: 52)
             .chain()
 
             Caption("05 collide — floor bounce with squash")
@@ -76,7 +76,7 @@ app MotionCatalog {
                 Text("impact squash")
               }
             }
-            .frame(width: 430, height: 46)
+            .frame(width: 430, height: 52)
             .collide()
 
             Caption("06 flock — wandering particles")
@@ -87,7 +87,7 @@ app MotionCatalog {
                 Text("four-dot flock")
               }
             }
-            .frame(width: 430, height: 46)
+            .frame(width: 430, height: 52)
             .flock()
 
             Caption("07 height_reveal — clock clip (blank on frame 1)")
@@ -98,7 +98,7 @@ app MotionCatalog {
                 Text("top-to-bottom wipe")
               }
             }
-            .frame(width: 430, height: 46)
+            .frame(width: 430, height: 52)
             .height_reveal()
           }
 
@@ -111,7 +111,7 @@ app MotionCatalog {
                 Text("shrinks to bottom center")
               }
             }
-            .frame(width: 430, height: 46)
+            .frame(width: 430, height: 52)
             .minimize()
 
             Caption("09 rolling_number — odometer pill (default target 0)")
@@ -122,7 +122,7 @@ app MotionCatalog {
                 Text("count-up pill")
               }
             }
-            .frame(width: 430, height: 46)
+            .frame(width: 430, height: 52)
             .rolling_number()
 
             Caption("10 chart_line — clock clip (blank on frame 1)")
@@ -133,7 +133,7 @@ app MotionCatalog {
                 Text("self-drawing polyline")
               }
             }
-            .frame(width: 430, height: 46)
+            .frame(width: 430, height: 52)
             .chart_line()
 
             Caption("11 progress_morph — bar to check")
@@ -144,7 +144,7 @@ app MotionCatalog {
                 Text("fill then confirm")
               }
             }
-            .frame(width: 430, height: 46)
+            .frame(width: 430, height: 52)
             .progress_morph()
 
             Caption("12 pointer_lighting — pointer glow (no overlay headless)")
@@ -155,7 +155,7 @@ app MotionCatalog {
                 Text("radial highlight")
               }
             }
-            .frame(width: 430, height: 46)
+            .frame(width: 430, height: 52)
             .pointer_lighting()
 
             Caption("13 orbit — revolution")
@@ -166,7 +166,7 @@ app MotionCatalog {
                 Text("ferris wheel")
               }
             }
-            .frame(width: 430, height: 46)
+            .frame(width: 430, height: 52)
             .orbit()
           }
         }
