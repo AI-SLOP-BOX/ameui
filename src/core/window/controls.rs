@@ -1,3 +1,6 @@
+use super::super::engine::Engine;
+use crate::theme::Theme;
+use vello::wgpu;
 use super::*;
 
 impl<A: App> AmeApplication<A> {
@@ -300,5 +303,80 @@ impl<A: App> AmeApplication<A> {
             self.resize_redraw_due = Some(next_frame);
             set_wait_until(event_loop, next_frame);
         }
+    }
+}
+
+impl<A: App> AmeApplication<A> {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn capture_backdrop_blur(
+        widgets: &mut WidgetRenderer,
+        app: &mut A,
+        view_state: &mut ViewStateStore,
+        state_context: &crate::state::StateContext,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        engine: &mut Engine,
+        tree: &crate::view::ViewTree,
+        viewport: Viewport,
+        theme: &Theme,
+        scale_factor: f64,
+        assets: &crate::asset::AssetStore,
+    ) {
+        widgets.invalidate_paint_cache();
+        let mut scratch = vello::Scene::new();
+        widgets.set_backdrop_skip_pass(true);
+        let mut capture_record_ms = 0.0;
+        let capture_result = {
+            let mut canvas_context =
+                CanvasContext::new(device, queue, engine, theme, &app.font_data());
+            let mut dispatch = RuntimeCanvasDispatch {
+                app,
+                context: &mut canvas_context,
+                viewport,
+                tree,
+                record_ms: &mut capture_record_ms,
+            };
+            widgets.draw_with_assets_and_canvas(
+                &mut scratch,
+                tree,
+                viewport,
+                view_state,
+                theme,
+                scale_factor as f32,
+                false,
+                assets,
+                state_context,
+                &mut dispatch,
+            )
+        };
+        widgets.set_backdrop_skip_pass(false);
+        let blur_bounds = widgets.take_backdrop_blur_bounds();
+        if capture_result.is_ok() && !blur_bounds.is_empty() {
+            let scale = scale_factor.max(1.0);
+            let mut physical = vello::Scene::new();
+            physical.append(&scratch, Some(vello::kurbo::Affine::scale(scale)));
+            crate::widgets::backdrop_blur::preserve_image_atlas(&mut physical);
+            let physical_w = (viewport.width as f64 * scale).ceil().max(1.0) as u32;
+            let physical_h = (viewport.height as f64 * scale).ceil().max(1.0) as u32;
+            if let Ok(image) = crate::widgets::render_scene_offscreen(
+                device,
+                queue,
+                engine,
+                &physical,
+                physical_w,
+                physical_h,
+                theme.background,
+            ) {
+                let images = crate::widgets::backdrop_blur::blur_panel_regions(
+                    image.as_raw(),
+                    physical_w,
+                    physical_h,
+                    &blur_bounds,
+                    scale as f32,
+                );
+                widgets.set_backdrop_blur_images(images);
+            }
+        }
+        widgets.invalidate_paint_cache();
     }
 }

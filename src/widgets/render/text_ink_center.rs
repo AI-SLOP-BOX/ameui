@@ -26,7 +26,6 @@ pub(crate) fn ink_centered_origin(
     ]
 }
 
-
 #[cfg(test)]
 mod real_ink_center_tests {
     use super::*;
@@ -41,5 +40,19 @@ mod real_ink_center_tests {
         assert!(delta.iter().all(|value| value.is_finite()));
         let corrected = ink_centered_origin([12.0, 8.0], Some(delta), 1.0);
         assert!(corrected.iter().all(|value| value.is_finite()));
+    }
+
+    #[test]
+    fn mixed_emoji_and_cjk_horizontal_ink_delta_uses_bbox_midpoint_not_mass_centroid() {
+        let mut renderer = crate::widgets::WidgetRenderer::new();
+        let label = "🚀 送信ボタン";
+        let (tw, th) = renderer.measure_text(label, 14.0);
+        let delta = renderer
+            .text_ink_center_delta(label, 14.0, tw + 2.0, th + 2.0)
+            .expect("emoji + CJK ink");
+        assert!(
+            delta[0].abs() <= 4.0,
+            "horizontal ink center delta must not be skewed by dense leading emoji, got {delta:?}"
+        );
     }
 }

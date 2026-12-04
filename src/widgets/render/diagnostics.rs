@@ -43,7 +43,8 @@ impl WidgetRenderer {
         buffer.set_size(Some((width * scale).max(1.0)), Some(height * scale));
         buffer.set_wrap(Wrap::WordOrGlyph);
         buffer.set_text(text, &attrs, Shaping::Advanced, None);
-        let (mut weight, mut sx, mut sy) = (0f64, 0f64, 0f64);
+        let (mut weight, mut sy) = (0f64, 0f64);
+        let (mut min_x, mut max_x) = (f64::INFINITY, f64::NEG_INFINITY);
         buffer.draw(
             &mut self.font_system,
             &mut self.swash_cache,
@@ -53,13 +54,16 @@ impl WidgetRenderer {
                 let weight_i = f64::from(alpha);
                 if weight_i <= 0.0 { return; }
                 weight += weight_i;
-                sx += weight_i * (f64::from(sample_x) + f64::from(run_width) * 0.5);
+                let left = f64::from(sample_x);
+                let right = left + f64::from(run_width);
+                min_x = min_x.min(left);
+                max_x = max_x.max(right);
                 sy += weight_i * (f64::from(sample_y) + f64::from(run_height) * 0.5);
             },
         );
-        (weight > 0.0).then(|| {
+        (weight > 0.0 && min_x.is_finite() && max_x.is_finite()).then(|| {
             [
-                (sx / weight) as f32 - w as f32 * 0.5,
+                ((min_x + max_x) * 0.5) as f32 - w as f32 * 0.5,
                 (sy / weight) as f32 - h as f32 * 0.5,
             ]
         })
@@ -74,15 +78,85 @@ impl WidgetRenderer {
         node: &crate::view::ViewNode,
         bounds: [f32; 4],
     ) -> Option<TextRasterDiagnostics> {
-        let (text, font_size) = match &node.kind {
+        let (text, font_size, layout_width) = match &node.kind {
             crate::view::ViewKind::Text(text) | crate::view::ViewKind::SelectableText(text) => {
-                (text.clone(), self.theme.body_font_size)
+                (text.clone(), self.theme.body_font_size, bounds[2])
             }
-            crate::view::ViewKind::Title(text) => (text.clone(), self.theme.title_font_size),
-            crate::view::ViewKind::Caption(text) => (text.clone(), self.theme.caption_font_size),
+            crate::view::ViewKind::Title(text) => {
+                (text.clone(), self.theme.title_font_size, bounds[2])
+            }
+            crate::view::ViewKind::Caption(text) => {
+                (text.clone(), self.theme.caption_font_size, bounds[2])
+            }
             crate::view::ViewKind::TextSized { text, size, .. }
             | crate::view::ViewKind::TextWeighted { text, size, .. } => {
-                (text.clone(), *size as f32)
+                (text.clone(), *size as f32, bounds[2])
+            }
+            crate::view::ViewKind::Button { label, .. }
+            | crate::view::ViewKind::Checkbox { label, .. }
+            | crate::view::ViewKind::Switch { label, .. } => {
+                (label.clone(), self.theme.body_font_size, bounds[2])
+            }
+            crate::view::ViewKind::TextField {
+                value,
+                placeholder,
+                password,
+                leading_icon,
+                ..
+            } => {
+                let is_focused = self.focused_text_field_identity() == Some(&node.identity);
+                let live = if is_focused {
+                    self.focused_text_value().unwrap_or_else(|| value.clone())
+                } else {
+                    value.clone()
+                };
+                let preedit = if is_focused {
+                    self.focused_field()
+                        .map(|f| f.editor.get().preedit)
+                        .unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                let raw = if !live.is_empty() || !preedit.is_empty() {
+                    let combined = format!("{live}{preedit}");
+                    if *password
+                        && !is_focused
+                            .then(|| self.focused_field().map(|f| f.editor.get().password_revealed))
+                            .flatten()
+                            .unwrap_or(false)
+                    {
+                        crate::widgets::mask_password_value(&combined)
+                    } else {
+                        combined
+                    }
+                } else {
+                    placeholder.clone()
+                };
+                let cw = crate::view::text_field_content_width(bounds[2], leading_icon.as_deref());
+                (raw, self.theme.body_font_size, cw.max(1.0))
+            }
+            crate::view::ViewKind::TextArea {
+                value, placeholder, ..
+            } => {
+                let is_focused = self.focused_text_field_identity() == Some(&node.identity);
+                let live = if is_focused {
+                    self.focused_text_value().unwrap_or_else(|| value.clone())
+                } else {
+                    value.clone()
+                };
+                let preedit = if is_focused {
+                    self.focused_field()
+                        .map(|f| f.editor.get().preedit)
+                        .unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                let raw = if !live.is_empty() || !preedit.is_empty() {
+                    format!("{live}{preedit}")
+                } else {
+                    placeholder.clone()
+                };
+                (raw, self.theme.body_font_size, (bounds[2] - 24.0).max(1.0))
             }
             _ => return None,
         };
@@ -91,7 +165,7 @@ impl WidgetRenderer {
         }
         let scale = self.scale_factor;
         let font_size = (font_size * scale).round().max(1.0);
-        let width = (bounds[2] * scale).ceil().max(1.0) as u32;
+        let width = (layout_width * scale).ceil().max(1.0) as u32;
         let height = (bounds[3] * scale).ceil().max(font_size) as u32;
         const MAX_CENTROID_PIXELS: u64 = 16 * 1024 * 1024;
         if u64::from(width) * u64::from(height) > MAX_CENTROID_PIXELS {
@@ -112,11 +186,11 @@ impl WidgetRenderer {
             &mut self.font_system,
             Metrics::new(font_size, font_size * 1.35),
         );
-        buffer.set_size(Some((bounds[2] * scale).max(1.0)), Some(bounds[3] * scale));
+        buffer.set_size(Some((layout_width * scale).max(1.0)), Some(bounds[3] * scale));
         buffer.set_wrap(Wrap::WordOrGlyph);
         buffer.set_text(&text, &attrs, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.font_system, true);
-        let missing_glyphs = buffer
+        let mut missing_glyphs = buffer
             .layout_runs()
             .flat_map(|run| run.glyphs.iter())
             .filter(|glyph| glyph.glyph_id == 0)
@@ -175,6 +249,10 @@ impl WidgetRenderer {
                 center[1] - height as f32 * 0.5,
             ]
         });
+        if !text.trim().is_empty() && ink_pixels == 0 && missing_glyphs == 0 {
+            // Non-whitespace text that produces zero rasterized ink is blank to the user.
+            missing_glyphs = 1;
+        }
         Some(TextRasterDiagnostics {
             raster_size: [width, height],
             ink_pixels,
