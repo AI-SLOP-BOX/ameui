@@ -1,8 +1,23 @@
 //! Safe, bounded SVG rasterization for the retained Vello image pipeline.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
+use vello::Scene;
 use vello::peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
+
+#[path = "svg/vello_vector.rs"]
+mod vello_vector;
+
+/// Result of preparing an SVG for rendering: either a cached GPU vector
+/// `vello::Scene` in logical coordinates, or a CPU-rasterized fallback image.
+#[derive(Clone)]
+pub enum SvgVectorOrRaster {
+    Vector(Arc<Scene>),
+    Raster(ImageData),
+}
+
+const MAX_VECTOR_CACHE_ENTRIES: usize = 512;
 
 use crate::image::ImageCache;
 use crate::view::ImageFit;
@@ -70,6 +85,7 @@ fn replace_color_token(source: &str, token: &str, color: &str) -> String {
 /// references are disabled; embedded `data:` images are handled by usvg/resvg.
 pub struct SvgRasterizer {
     cache: ImageCache<(u64, u32, u32, ImageFit)>,
+    vector_cache: HashMap<(u64, u32, u32, ImageFit), Option<(Arc<str>, Arc<Scene>)>>,
     fontdb: Arc<resvg::usvg::fontdb::Database>,
 }
 
@@ -81,6 +97,7 @@ impl Default for SvgRasterizer {
         fontdb.set_sans_serif_family(preferred);
         Self {
             cache: ImageCache::default(),
+            vector_cache: HashMap::new(),
             fontdb: Arc::new(fontdb),
         }
     }
@@ -191,6 +208,75 @@ impl SvgRasterizer {
     ) -> Result<ImageData, String> {
         let bound = bind_svg_colors(source, primary, secondary);
         self.rasterize(&bound, width, height, fit)
+    }
+
+    /// REQ-710: prefers GPU vector drawing via `vello::Scene` for simple
+    /// solid-fill/stroke SVGs (cached by logical size + fit + source), and
+    /// falls back to `resvg` CPU rasterization when filters, masks, clips,
+    /// gradients, patterns, text, or embedded images are present.
+    pub fn render_vector_or_raster(
+        &mut self,
+        source: &str,
+        draw_w: f32,
+        draw_h: f32,
+        scale_factor: f32,
+        fit: ImageFit,
+        primary: Option<&str>,
+        secondary: Option<&str>,
+    ) -> Result<SvgVectorOrRaster, String> {
+        let bound = bind_svg_colors(source, primary, secondary);
+        crate::cap_policy::validate_svg_source_len(bound.len())?;
+        let pixel_width = ((draw_w * scale_factor).ceil() as u32).max(1);
+        let pixel_height = ((draw_h * scale_factor).ceil() as u32).max(1);
+        crate::cap_policy::validate_svg_dimensions(pixel_width, pixel_height)?;
+
+        let vkey = (
+            crate::image::source_fingerprint(&bound),
+            draw_w.to_bits(),
+            draw_h.to_bits(),
+            fit,
+        );
+        if let Some(cached) = self.vector_cache.get(&vkey) {
+            match cached {
+                Some((cached_src, scene)) if cached_src.as_ref() == bound => {
+                    return Ok(SvgVectorOrRaster::Vector(Arc::clone(scene)));
+                }
+                None => {
+                    let image = self.rasterize(&bound, pixel_width, pixel_height, fit)?;
+                    return Ok(SvgVectorOrRaster::Raster(image));
+                }
+                Some(_) => {}
+            }
+        }
+
+        let options = resvg::usvg::Options {
+            font_family: crate::widgets::DEFAULT_UI_FONT_FAMILY.to_owned(),
+            fontdb: self.fontdb.clone(),
+            image_href_resolver: resvg::usvg::ImageHrefResolver {
+                resolve_data: resvg::usvg::ImageHrefResolver::default_data_resolver(),
+                resolve_string: Box::new(|_, _| None),
+            },
+            ..Default::default()
+        };
+        let tree = resvg::usvg::Tree::from_str(&bound, &options)
+            .map_err(|error| format!("invalid SVG: {error:?}"))?;
+
+        if let Some(scene) = vello_vector::try_build_vector_scene(&tree, draw_w, draw_h, fit) {
+            if self.vector_cache.len() >= MAX_VECTOR_CACHE_ENTRIES {
+                self.vector_cache.clear();
+            }
+            let scene = Arc::new(scene);
+            self.vector_cache
+                .insert(vkey, Some((Arc::from(bound), Arc::clone(&scene))));
+            return Ok(SvgVectorOrRaster::Vector(scene));
+        }
+
+        if self.vector_cache.len() >= MAX_VECTOR_CACHE_ENTRIES {
+            self.vector_cache.clear();
+        }
+        self.vector_cache.insert(vkey, None);
+        let image = self.rasterize(&bound, pixel_width, pixel_height, fit)?;
+        Ok(SvgVectorOrRaster::Raster(image))
     }
 }
 
@@ -415,5 +501,33 @@ app DuotonePin {
         assert!(rasterizer.raster_cached(&c, SIDE, SIDE, ImageFit::Fill));
         assert!(rasterizer.raster_cached(&d, SIDE, SIDE, ImageFit::Fill));
         assert!(rasterizer.cache_stats().1 <= per_raster * 3 + 4);
+    }
+
+    #[test]
+    fn simple_svg_uses_vello_vector_fast_path_and_caches_by_size() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 12h16" stroke="currentColor" stroke-width="2" fill="none"/></svg>"##;
+        let mut rasterizer = SvgRasterizer::default();
+        let first = rasterizer
+            .render_vector_or_raster(svg, 24.0, 24.0, 2.0, ImageFit::Contain, Some("#ffffff"), None)
+            .expect("simple svg succeeds");
+        assert!(matches!(first, SvgVectorOrRaster::Vector(_)));
+        let second = rasterizer
+            .render_vector_or_raster(svg, 24.0, 24.0, 2.0, ImageFit::Contain, Some("#ffffff"), None)
+            .expect("cached simple svg succeeds");
+        if let (SvgVectorOrRaster::Vector(a), SvgVectorOrRaster::Vector(b)) = (first, second) {
+            assert!(Arc::ptr_eq(&a, &b), "vector scene must be reused from cache");
+        } else {
+            panic!("expected cached vector scene");
+        }
+    }
+
+    #[test]
+    fn complex_svg_with_gradient_falls_back_to_raster() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="g"><stop offset="0" stop-color="#f00"/><stop offset="1" stop-color="#00f"/></linearGradient></defs><rect width="24" height="24" fill="url(#g)"/></svg>"##;
+        let mut rasterizer = SvgRasterizer::default();
+        let rendered = rasterizer
+            .render_vector_or_raster(svg, 24.0, 24.0, 2.0, ImageFit::Contain, None, None)
+            .expect("gradient svg falls back cleanly");
+        assert!(matches!(rendered, SvgVectorOrRaster::Raster(_)));
     }
 }

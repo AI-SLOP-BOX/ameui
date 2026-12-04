@@ -32,20 +32,31 @@ impl WidgetRenderer {
                     bounds.size.width < *width as f32 || bounds.size.height < *height as f32;
                 let draw_w = (*width as f32).min(bounds.size.width).max(1.0);
                 let draw_h = (*height as f32).min(bounds.size.height).max(1.0);
-                let pixel_width = ((draw_w * scale).ceil() as u32).max(1);
-                let pixel_height = ((draw_h * scale).ceil() as u32).max(1);
-                // REQ-458: the duotone tokens are bound per raster request, so a
-                // changed primary color always repaints this node's fill.
-                let image = self.svg_rasterizer.rasterize_tinted(
+                // REQ-458 & REQ-710: bind duotone tokens, draw simple icons
+                // directly as Vello vector paths, and fall back to device-scale
+                // rasterization for filters/masks/gradients/text.
+                let rendered = self.svg_rasterizer.render_vector_or_raster(
                     source,
-                    pixel_width,
-                    pixel_height,
+                    draw_w,
+                    draw_h,
+                    scale,
                     *fit,
                     primary.as_deref(),
                     secondary.as_deref(),
                 )?;
-                let transform = Affine::translate((f64::from(x), f64::from(y)))
-                    * Affine::scale(1.0 / f64::from(scale));
+                let paint_svg = |scene: &mut Scene| match rendered {
+                    crate::svg::SvgVectorOrRaster::Vector(vscene) => {
+                        scene.append(
+                            &vscene,
+                            Some(Affine::translate((f64::from(x), f64::from(y)))),
+                        );
+                    }
+                    crate::svg::SvgVectorOrRaster::Raster(image) => {
+                        let transform = Affine::translate((f64::from(x), f64::from(y)))
+                            * Affine::scale(1.0 / f64::from(scale));
+                        scene.draw_image(&ImageBrush::new(image), transform);
+                    }
+                };
                 if clipped {
                     let clip_rect = vello::kurbo::Rect::new(
                         f64::from(x),
@@ -54,10 +65,10 @@ impl WidgetRenderer {
                         f64::from(y + bounds.size.height),
                     );
                     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
-                    scene.draw_image(&ImageBrush::new(image), transform);
+                    paint_svg(scene);
                     scene.pop_layer();
                 } else {
-                    scene.draw_image(&ImageBrush::new(image), transform);
+                    paint_svg(scene);
                 }
             }
             ViewKind::Image {
