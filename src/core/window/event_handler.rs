@@ -1,3 +1,5 @@
+#[path = "event_handler_scroll.rs"]
+mod event_handler_scroll;
 #[path = "event_handler_pressure.rs"]
 mod event_handler_pressure;
 pub(crate) use event_handler_pressure::normalize_touch_pressure;
@@ -32,7 +34,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             Some(
                 *self
                     .caret_blink_due
-                    .get_or_insert(now + Duration::from_millis(530)),
+                    .get_or_insert(now + Duration::from_millis(crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2)),
             )
         } else {
             self.caret_blink_due = None;
@@ -83,7 +85,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 }
                 if self.caret_blink_due.is_some_and(|caret| caret <= now) {
                     self.widgets.toggle_caret_visibility();
-                    self.caret_blink_due = Some(now + Duration::from_millis(530));
+                    self.caret_blink_due = Some(now + Duration::from_millis(crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2));
                 }
                 if self.canvas_redraw_due.is_some_and(|canvas| canvas <= now)
                     && let Some(interval) = canvas_interval
@@ -131,7 +133,6 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     Err(error) => eprintln!("Ame UI could not enable native stylus input: {error}"),
                 }
             }
-            #[cfg(target_os = "macos")]
             if let Some(proxy) = self.event_loop_proxy.clone() {
                 super::native_hotkey::ensure_default_monitor(&mut self.hotkey_monitor, proxy);
             }
@@ -156,8 +157,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         #[cfg(target_os = "macos")]
         {
             self.stylus_monitor = None;
-            self.hotkey_monitor = None;
         }
+        self.hotkey_monitor = None;
         self.accessibility_active = false;
         self.widgets.set_accessibility_enabled(false);
         self.pointer_position = None;
@@ -352,7 +353,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         ) && self.widgets.has_text_focus()
         {
             self.widgets.reset_caret_blink();
-            self.caret_blink_due = Some(Instant::now() + Duration::from_millis(530));
+            self.caret_blink_due = Some(Instant::now() + Duration::from_millis(crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2));
             if let Some(window) = &self.window {
                 window.request_redraw();
             }
@@ -742,40 +743,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 }
                 _ => {}
             }
-            let stop_scroll_only = match &ame_event {
-                AmeEvent::PointerDown {
-                    button: crate::event::PointerButton::Primary,
-                    x,
-                    y,
-                } if !self.pointer_gestures.suppress_scroll_stop_click => {
-                    let stopped = self.widgets.stop_scroll_animation_at(*x, *y);
-                    if stopped {
-                        self.pointer_gestures.suppress_scroll_stop_click = true;
-                        if let Some(window) = &self.window {
-                            window.request_redraw();
-                        }
-                    }
-                    stopped
-                }
-                AmeEvent::PointerUp {
-                    button: crate::event::PointerButton::Primary,
-                    ..
-                } if self.pointer_gestures.suppress_scroll_stop_click => {
-                    self.pointer_gestures.suppress_scroll_stop_click = false;
-                    true
-                }
-                AmeEvent::PointerDown {
-                    button: crate::event::PointerButton::Primary,
-                    ..
-                } if self.pointer_gestures.suppress_scroll_stop_click => {
-                    // A release can be lost when the pointer leaves the native
-                    // window. Do not let that stale suppression swallow the
-                    // release of a later, unrelated click.
-                    self.pointer_gestures.suppress_scroll_stop_click = false;
-                    false
-                }
-                _ => false,
-            };
+            let stop_scroll_only = self.consume_scroll_stop_event(&ame_event);
             if !stop_scroll_only {
                 self.app.on_event(&ame_event);
                 self.handle_ame_event(event_loop, &ame_event);

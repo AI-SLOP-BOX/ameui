@@ -229,11 +229,48 @@ pub(crate) fn ensure_default_monitor(
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+/// Windows: install Ctrl+Space via `RegisterHotKey` on a dedicated message thread.
+#[cfg(target_os = "windows")]
 pub(crate) fn ensure_default_monitor(
-    _slot: &mut Option<()>,
+    slot: &mut Option<NativeHotkeyMonitor>,
+    proxy: EventLoopProxy<RuntimeEvent>,
+) {
+    if slot.is_none() {
+        match NativeHotkeyMonitor::install(proxy, HotkeyChord::control_space()) {
+            Ok(monitor) => *slot = Some(monitor),
+            Err(error) => eprintln!("Ame UI could not enable global hotkeys: {error}"),
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+pub(crate) fn ensure_default_monitor(
+    _slot: &mut Option<NativeHotkeyMonitor>,
     _proxy: EventLoopProxy<RuntimeEvent>,
 ) {
+}
+
+/// Pure helper converting [`HotkeyChord`] into Win32 `RegisterHotKey`
+/// `(fsModifiers, vk)` flags (`MOD_ALT=1, MOD_CONTROL=2, MOD_SHIFT=4, MOD_WIN=8, MOD_NOREPEAT=0x4000`).
+pub fn win32_modifiers_and_vk(chord: &HotkeyChord) -> (u32, u32) {
+    let mut mods: u32 = 0x4000; // MOD_NOREPEAT
+    if chord.option {
+        mods |= 0x0001; // MOD_ALT
+    }
+    if chord.control {
+        mods |= 0x0002; // MOD_CONTROL
+    }
+    if chord.shift {
+        mods |= 0x0004; // MOD_SHIFT
+    }
+    if chord.command {
+        mods |= 0x0008; // MOD_WIN
+    }
+    let vk = match chord.key_code {
+        SPACE_KEY_CODE | X11_SPACE_KEYCODE_FALLBACK => 0x20, // VK_SPACE
+        other => u32::from(other),
+    };
+    (mods, vk)
 }
 
 #[cfg(target_os = "macos")]
@@ -454,18 +491,111 @@ impl Drop for NativeHotkeyMonitor {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(target_os = "windows")]
+pub(crate) struct NativeHotkeyMonitor {
+    thread_id: u32,
+    join: Option<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(target_os = "windows")]
+impl NativeHotkeyMonitor {
+    pub(crate) fn install(
+        proxy: EventLoopProxy<RuntimeEvent>,
+        chord: HotkeyChord,
+    ) -> Result<Self, String> {
+        use core::ffi::c_void;
+        use std::sync::mpsc;
+
+        const WM_HOTKEY: u32 = 0x0312;
+        const WM_QUIT: u32 = 0x0012;
+        const HOTKEY_ID: i32 = 1;
+
+        #[repr(C)]
+        struct Msg {
+            hwnd: *mut c_void,
+            message: u32,
+            wparam: usize,
+            lparam: isize,
+            time: u32,
+            pt_x: i32,
+            pt_y: i32,
+        }
+
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn RegisterHotKey(hwnd: *mut c_void, id: i32, fs_modifiers: u32, vk: u32) -> i32;
+            fn UnregisterHotKey(hwnd: *mut c_void, id: i32) -> i32;
+            fn GetMessageW(lp_msg: *mut Msg, hwnd: *mut c_void, min: u32, max: u32) -> i32;
+            fn PostThreadMessageW(id_thread: u32, msg: u32, wparam: usize, lparam: isize) -> i32;
+        }
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetCurrentThreadId() -> u32;
+        }
+
+        let (mods, vk) = win32_modifiers_and_vk(&chord);
+        let chord_id = chord.chord_id();
+        let (tx, rx) = mpsc::channel::<Result<u32, String>>();
+        let join = std::thread::Builder::new()
+            .name("ame-win32-hotkey".to_owned())
+            .spawn(move || unsafe {
+                let tid = GetCurrentThreadId();
+                if RegisterHotKey(core::ptr::null_mut(), HOTKEY_ID, mods, vk) == 0 {
+                    let _ = tx.send(Err("Win32 RegisterHotKey failed (already claimed)".to_owned()));
+                    return;
+                }
+                let _ = tx.send(Ok(tid));
+                let mut msg = core::mem::zeroed::<Msg>();
+                while GetMessageW(&mut msg, core::ptr::null_mut(), 0, 0) > 0 {
+                    if msg.message == WM_HOTKEY && msg.wparam == HOTKEY_ID as usize {
+                        let _ = proxy.send_event(RuntimeEvent::GlobalHotkey { chord_id });
+                    }
+                    if msg.message == WM_QUIT {
+                        break;
+                    }
+                }
+                let _ = UnregisterHotKey(core::ptr::null_mut(), HOTKEY_ID);
+            })
+            .map_err(|error| format!("could not spawn the Win32 hotkey thread: {error}"))?;
+
+        let thread_id = rx
+            .recv()
+            .map_err(|_| "Win32 hotkey thread terminated unexpectedly".to_owned())??;
+        Ok(Self {
+            thread_id,
+            join: Some(join),
+        })
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl Drop for NativeHotkeyMonitor {
+    fn drop(&mut self) {
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn PostThreadMessageW(id_thread: u32, msg: u32, wparam: usize, lparam: isize) -> i32;
+        }
+        unsafe {
+            let _ = PostThreadMessageW(self.thread_id, 0x0012 /* WM_QUIT */, 0, 0);
+        }
+        if let Some(handle) = self.join.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 pub(crate) struct NativeHotkeyMonitor {
     token: (),
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 impl NativeHotkeyMonitor {
     pub(crate) fn install(
         _proxy: EventLoopProxy<RuntimeEvent>,
         _chord: HotkeyChord,
     ) -> Result<Self, String> {
-        Err("global hotkeys are only wired on macOS and Linux/X11".to_owned())
+        Err("global hotkeys are only supported on desktop targets".to_owned())
     }
 }
 
@@ -534,5 +664,13 @@ mod tests {
             MOD_CONTROL | MOD_OPTION | MOD_COMMAND
         );
         assert_ne!(chord.chord_id(), HotkeyChord::option_space().chord_id());
+    }
+
+    #[test]
+    fn windows_chord_maps_modifiers_and_space_vk() {
+        let ctrl = HotkeyChord::control_space();
+        assert_eq!(super::win32_modifiers_and_vk(&ctrl), (0x4000 | 0x0002, 0x20));
+        let opt = HotkeyChord::option_space();
+        assert_eq!(super::win32_modifiers_and_vk(&opt), (0x4000 | 0x0001, 0x20));
     }
 }
