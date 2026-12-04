@@ -139,6 +139,7 @@ pub(crate) enum RuntimeEvent {
     /// variant stays available for the shared handler.
     #[allow(dead_code)]
     GlobalHotkey { chord_id: u32 },
+    WindowCommand(crate::app::WindowCommand),
 }
 
 impl From<AccessKitEvent> for RuntimeEvent {
@@ -250,6 +251,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) frame_index: u64,
     pub(crate) last_presented_frame: Option<Instant>,
     pub(crate) last_frame_metrics: Option<FrameMetrics>,
+    pub(crate) last_gpu_profile: Option<crate::gpu_profile::GpuProfile>,
     pub(crate) task_manager: Option<crate::task::TaskManager>,
     pub(crate) profile_pointer_dispatch: bool,
     pub(crate) pointer_dispatch_profile: PointerDispatchProfile,
@@ -258,7 +260,11 @@ pub(crate) struct AmeApplication<A> {
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     pub(crate) tray_icon: Option<tray_icon::TrayIcon>,
     pub(crate) last_tray_spec: Option<crate::dynamic_tray::TraySpec>,
+    pub(crate) multi_window: multi_window_host::MultiWindowHost,
 }
+
+#[path = "window/multi_window_host.rs"]
+pub(crate) mod multi_window_host;
 
 #[derive(Clone, Copy)]
 pub(crate) struct ActiveTouch {
