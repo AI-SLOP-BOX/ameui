@@ -19,6 +19,54 @@ fn find_canvas(
     node.children.iter().find_map(|child| find_canvas(child, wanted))
 }
 
+/// Compare `during_preedit` vs `after_cancel` inside `rect` (logical pixels)
+/// and return `(changed_pixel_count, min_y, max_y)` for the preedit underline
+/// (accent-colored diff pixels if present, otherwise all changed pixels).
+fn preedit_diff_y_band(
+    during: &image::RgbaImage,
+    after_cancel: &image::RgbaImage,
+    rect: [f64; 4],
+) -> Option<(usize, f64, f64)> {
+    let x0 = (rect[0].floor() as i32).max(0) as u32;
+    let y0 = (rect[1].floor() as i32).max(0) as u32;
+    let x1 = ((rect[0] + rect[2]).ceil() as u32)
+        .min(during.width())
+        .min(after_cancel.width());
+    let y1 = ((rect[1] + rect[3]).ceil() as u32)
+        .min(during.height())
+        .min(after_cancel.height());
+    let mut count = 0usize;
+    let mut min_y = u32::MAX;
+    let mut max_y = 0u32;
+    let mut accent_count = 0usize;
+    let mut accent_min_y = u32::MAX;
+    let mut accent_max_y = 0u32;
+    for py in y0..y1 {
+        for px in x0..x1 {
+            let a = during.get_pixel(px, py).0;
+            let b = after_cancel.get_pixel(px, py).0;
+            let diff = (i32::from(a[0]) - i32::from(b[0])).abs()
+                + (i32::from(a[1]) - i32::from(b[1])).abs()
+                + (i32::from(a[2]) - i32::from(b[2])).abs();
+            if diff > 18 {
+                count += 1;
+                min_y = min_y.min(py);
+                max_y = max_y.max(py);
+                if i32::from(a[2]) > i32::from(a[0]) + 30 && i32::from(a[2]) > i32::from(a[1]) + 20 {
+                    accent_count += 1;
+                    accent_min_y = accent_min_y.min(py);
+                    accent_max_y = accent_max_y.max(py);
+                }
+            }
+        }
+    }
+    if accent_count > 0 {
+        Some((accent_count, f64::from(accent_min_y), f64::from(accent_max_y)))
+    } else {
+        (count > 0).then_some((count, f64::from(min_y), f64::from(max_y)))
+    }
+}
+
 /// Assert the focused caret stays inside the viewport and the named canvas.
 pub(super) fn ime_within_canvas<A: App>(
     harness: &mut UiTestHarness<A>,
@@ -63,8 +111,9 @@ pub(super) fn escape_delivery<A: App>(
 }
 
 /// REQ-718 & REQ-719: focus a text field, verify IME cursor area stays within
-/// the field bounds during preedit, and run a Commit -> Backspace -> Commit ->
-/// ArrowLeft -> Delete round-trip.
+/// the field bounds and aligns with rendered preedit pixels, and run a
+/// Commit -> Backspace -> Commit -> ArrowLeft -> Delete round-trip (plus
+/// scrolled TextArea preedit alignment when a TextArea is present).
 pub(super) fn probe_ime_round_trip(
     harness: &mut UiTestHarness<ame_ui::lang::AmeRuntime>,
     report: &ame_ui::testing::HeadlessMeasurementReport,
@@ -97,13 +146,31 @@ pub(super) fn probe_ime_round_trip(
             "passed": false,
         });
     }
+    let area_before = harness.ime_cursor_area();
+    let value_before = harness.focused_text_value().unwrap_or_default();
     let preedit_ok = harness
         .ime_preedit("にほん".to_owned(), Some((0, "にほん".len())))
         .unwrap_or(false);
     let ime_area = harness.ime_cursor_area();
+    let snap_during_preedit = harness.capture_snapshot().ok();
     let within_field = ime_area.is_some_and(|area| {
         area[2] >= 1.0 && area[3] >= 10.0 && harness.ime_cursor_area_within(field_rect)
     });
+    let preedit_cursor_moved = matches!((area_before, ime_area), (Some(before), Some(during)) if during[0] > before[0] + 1.0);
+    let cancel_ok = harness.ime_commit("").unwrap_or(false)
+        && harness.focused_text_value().unwrap_or_default() == value_before
+        && matches!((area_before, harness.ime_cursor_area()), (Some(before), Some(after)) if (after[0] - before[0]).abs() < 1.0);
+    let snap_after_cancel = harness.capture_snapshot().ok();
+    let preedit_y_band = match (snap_during_preedit.as_ref(), snap_after_cancel.as_ref()) {
+        (Some(during), Some(after)) => preedit_diff_y_band(during, after, field_rect),
+        _ => None,
+    };
+    let preedit_visual_align_ok = match (ime_area, preedit_y_band) {
+        (Some(area), Some((pixels, min_y, max_y))) => {
+            pixels > 0 && min_y >= area[1] - 4.0 && max_y <= area[1] + area[3] + 6.0
+        }
+        _ => false,
+    };
 
     let commit_1 = harness.ime_commit("日本").unwrap_or(false);
     let after_commit_1 = harness.focused_text_value().unwrap_or_default();
@@ -128,18 +195,112 @@ pub(super) fn probe_ime_round_trip(
     let after_del = harness.focused_text_value().unwrap_or_default();
     let delete_ok = left && del && after_del.ends_with("日本");
 
-    let passed = preedit_ok && within_field && commit_ok && backspace_ok && recommit_ok && delete_ok;
+    let emoji_bs_commit = harness.ime_commit("👍🏽").unwrap_or(false);
+    let emoji_ink_ok = harness.measurement_report().is_ok_and(|rep| {
+        rep.text_rasters
+            .iter()
+            .find(|r| r.node == field.id)
+            .is_some_and(|r| r.ink_pixels > 0 && r.missing_glyphs == 0)
+    });
+    let emoji_bs = harness
+        .press_key("Named(Backspace)", ame_ui::event::KeyModifiers::default())
+        .unwrap_or(false);
+    let after_emoji_bs = harness.focused_text_value().unwrap_or_default();
+    let emoji_del_commit = harness.ime_commit("👨\u{200d}👩\u{200d}👧\u{200d}👦").unwrap_or(false);
+    let emoji_left = harness
+        .press_key("Named(ArrowLeft)", ame_ui::event::KeyModifiers::default())
+        .unwrap_or(false);
+    let emoji_del = harness
+        .press_key("Named(Delete)", ame_ui::event::KeyModifiers::default())
+        .unwrap_or(false);
+    let after_emoji_del = harness.focused_text_value().unwrap_or_default();
+    let emoji_grapheme_ok = emoji_bs_commit
+        && emoji_bs
+        && after_emoji_bs == after_del
+        && emoji_del_commit
+        && emoji_left
+        && emoji_del
+        && after_emoji_del == after_del;
+
+    // If a TextArea exists, verify IME preedit alignment on a scrolled multi-line TextArea.
+    let (textarea_tested, textarea_scroll_ime_ok) = if let Some(ta) = report
+        .nodes
+        .iter()
+        .find(|n| n.kind == "text_area" && n.geometry.is_some())
+    {
+        let ta_b = ta.geometry.expect("checked above").bounds;
+        let ta_rect = [
+            f64::from(ta_b[0]),
+            f64::from(ta_b[1]),
+            f64::from(ta_b[2]),
+            f64::from(ta_b[3]),
+        ];
+        let ta_cx = ta_rect[0] + ta_rect[2] * 0.5;
+        let ta_cy = ta_rect[1] + ta_rect[3] * 0.5;
+        if harness.focus_at(ta_cx, ta_cy) {
+            let before_len = harness.focused_text_value().unwrap_or_default().len();
+            let _ = harness.ime_commit("\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12");
+            let grew = harness.focused_text_value().unwrap_or_default().len() > before_len;
+            if grew {
+                let ta_preedit = harness.ime_preedit("あ".to_owned(), Some((0, 3))).unwrap_or(false);
+                let ta_area = harness.ime_cursor_area();
+                let snap_during_ta = harness.capture_snapshot().ok();
+                let ta_within = ta_area.is_some_and(|a| {
+                    a[2] >= 1.0 && a[3] >= 10.0 && harness.ime_cursor_area_within(ta_rect)
+                });
+                let _ = harness.ime_commit("");
+                let snap_after_ta = harness.capture_snapshot().ok();
+                let ta_band = match (snap_during_ta.as_ref(), snap_after_ta.as_ref()) {
+                    (Some(d), Some(a)) => preedit_diff_y_band(d, a, ta_rect),
+                    _ => None,
+                };
+                let ta_aligned = match (ta_area, ta_band) {
+                    (Some(a), Some((px, min_y, max_y))) => {
+                        px > 0 && min_y >= a[1] - 4.0 && max_y <= a[1] + a[3] + 6.0
+                    }
+                    _ => false,
+                };
+                (true, ta_preedit && ta_within && ta_aligned)
+            } else {
+                (false, true)
+            }
+        } else {
+            (false, false)
+        }
+    } else {
+        (false, true)
+    };
+
+    let passed = preedit_ok
+        && within_field
+        && preedit_visual_align_ok
+        && preedit_cursor_moved
+        && cancel_ok
+        && commit_ok
+        && backspace_ok
+        && recommit_ok
+        && delete_ok
+        && emoji_ink_ok
+        && emoji_grapheme_ok
+        && textarea_scroll_ime_ok;
     json!({
         "kind": "ime_probe",
         "field_bounds": field_rect,
         "ime_cursor_area": ime_area,
         "preedit_ok": preedit_ok,
         "within_field": within_field,
+        "preedit_visual_align_ok": preedit_visual_align_ok,
+        "preedit_cursor_moved": preedit_cursor_moved,
+        "cancel_ok": cancel_ok,
         "commit_ok": commit_ok,
         "backspace_ok": backspace_ok,
         "recommit_ok": recommit_ok,
         "delete_ok": delete_ok,
-        "final_value": after_del,
+        "emoji_ink_ok": emoji_ink_ok,
+        "emoji_grapheme_ok": emoji_grapheme_ok,
+        "textarea_tested": textarea_tested,
+        "textarea_scroll_ime_ok": textarea_scroll_ime_ok,
+        "final_value": after_emoji_del,
         "passed": passed,
     })
 }

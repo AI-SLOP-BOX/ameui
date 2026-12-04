@@ -202,10 +202,12 @@ impl WidgetRenderer {
         buffer.set_wrap(Wrap::WordOrGlyph);
         buffer.set_scroll(Scroll::default());
         buffer.shape_until_scroll(font_system, false);
+        let (start, end) = (start.min(end), start.max(end));
         let start_cursor = text_cursor(text, start);
         let end_cursor = text_cursor(text, end);
         buffer
             .layout_runs()
+            .filter(|run| run.line_i >= start_cursor.line && run.line_i <= end_cursor.line)
             .flat_map(|run| {
                 run.highlight(start_cursor, end_cursor)
                     .map(move |(x, width)| {
