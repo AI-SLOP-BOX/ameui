@@ -43,8 +43,8 @@ app ResponsiveShell {
           .frame(height: 360)
         }
         .padding(24)
-        .grow(1)
       }
+      .grow(1)
     }
   }
 }
