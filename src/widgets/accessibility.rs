@@ -172,11 +172,45 @@ impl WidgetRenderer {
                     })
                     .map_or(accesskit::NodeId(0), |target| accesskit_id(target.id))
             });
+        for (ak_id, ak_node) in &nodes {
+            if ak_id.0 == 0 || (ak_id.0 & (1_u64 << 63)) != 0 {
+                continue;
+            }
+            let Some(live) = ak_node.live() else {
+                continue;
+            };
+            let view_id = ViewId(ak_id.0 - 1);
+            let policy = match live {
+                accesskit::Live::Off => crate::a11y_bridge::LivePolicy::Off,
+                accesskit::Live::Polite => crate::a11y_bridge::LivePolicy::Polite,
+                accesskit::Live::Assertive => crate::a11y_bridge::LivePolicy::Assertive,
+            };
+            let current = crate::a11y_bridge::A11yNode::new(
+                format!("{:?}", ak_node.role()),
+                ak_node.label().unwrap_or(""),
+                ak_node.value().unwrap_or(""),
+            );
+            let decision = crate::a11y_bridge::announce(
+                &current,
+                policy,
+                self.a11y_last_announced.get(&view_id),
+            );
+            if decision.is_delivered() {
+                self.a11y_last_announced
+                    .insert(view_id, decision.node().clone());
+                self.a11y_announcements.push((view_id, decision));
+            }
+        }
         accesskit::TreeUpdate {
             nodes,
             tree: Some(accesskit::Tree::new(accesskit::NodeId(0))),
             focus,
         }
+    }
+
+    /// Drains live-region announcements emitted since the previous call.
+    pub fn take_a11y_announcements(&mut self) -> Vec<(ViewId, crate::a11y_bridge::Announcement)> {
+        std::mem::take(&mut self.a11y_announcements)
     }
 }
 
@@ -543,7 +577,7 @@ pub(super) fn append_accessibility_nodes(
         } => {
             node.set_numeric_value(f64::from(*value));
             node.set_min_numeric_value(f64::from(*min));
-            node.set_max_numeric_value(f64::from(*max));
+            node.set_max_numeric_numeric_value(f64::from(*max));
             if *disabled {
                 node.set_disabled();
             }
@@ -696,5 +730,41 @@ mod a11y_label_fallback_tests {
                 Some("settings".to_owned()),
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod a11y_bridge_wiring_tests {
+    use super::*;
+    use crate::view::{AccessibilityLive, AccessibilityProperties, AccessibilityRole, View};
+
+    #[test]
+    fn live_region_tree_updates_dedupe_via_a11y_bridge() {
+        let mut renderer = WidgetRenderer::new();
+        let make_tree = |status: &str, live: AccessibilityLive| {
+            let mut tree = View::Text(status.to_owned()).build().expect("tree").tree;
+            tree.root.accessibility = Some(AccessibilityProperties {
+                role: Some(AccessibilityRole::Status),
+                live: Some(live),
+                ..Default::default()
+            });
+            tree
+        };
+        let tree1 = make_tree("Saved", AccessibilityLive::Polite);
+        let _ = renderer.accessibility_tree_update(&tree1, "App", &HashMap::new());
+        let first = renderer.take_a11y_announcements();
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].1.node().name, "Saved");
+
+        // Rebuilding with identical text suppresses duplicate announcements.
+        let _ = renderer.accessibility_tree_update(&tree1, "App", &HashMap::new());
+        assert!(renderer.take_a11y_announcements().is_empty());
+
+        // Changing the live status emits a new announcement.
+        let tree2 = make_tree("Synced", AccessibilityLive::Assertive);
+        let _ = renderer.accessibility_tree_update(&tree2, "App", &HashMap::new());
+        let third = renderer.take_a11y_announcements();
+        assert_eq!(third.len(), 1);
+        assert!(third[0].1.interrupts());
     }
 }

@@ -153,6 +153,10 @@ impl Default for WidgetRenderer {
             layout_motion_tweens: HashMap::new(),
             vanished_motion_tweens: HashMap::new(),
             previous_layout_bounds: HashMap::new(),
+            prev_dirty_frame_bounds: HashMap::new(),
+            last_dirty_region: crate::dirty_region::DirtyRegion::default(),
+            a11y_last_announced: HashMap::new(),
+            a11y_announcements: Vec::new(),
             layout_motion_enabled: false,
             drag_source_bounds: Vec::new(),
             drop_target_bounds: Vec::new(),
@@ -279,6 +283,7 @@ impl Default for WidgetRenderer {
             full_bleed: false,
             scroll_physics: crate::platform::ScrollPhysics::current().normalized(),
             selection_anchors: HashMap::new(),
+            scroll_anchors: HashMap::new(),
         }
     }
 }
