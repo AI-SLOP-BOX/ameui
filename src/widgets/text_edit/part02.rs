@@ -338,6 +338,19 @@ impl WidgetRenderer {
         self.invalidate_paint_cache();
     }
 
+    /// Synchronizes caret visibility deterministically against [`crate::caret_scroll::CaretBlink::DEFAULT`].
+    pub fn sync_caret_blink_at(&mut self, now_ms: u64) {
+        let visible = crate::caret_scroll::CaretBlink::DEFAULT.visible_at(now_ms);
+        if self.caret_visible != visible {
+            self.caret_visible = visible;
+            self.invalidate_paint_cache();
+        }
+    }
+
+    pub fn is_caret_visible(&self) -> bool {
+        self.caret_visible
+    }
+
     /// Returns the focused field ID through the lazily built identity index.
     /// The focused field's identity path, for focus-change transition checks.
     /// Focus a text field by structural identity (used by hosts and tests).
@@ -500,5 +513,21 @@ impl WidgetRenderer {
         });
         self.invalidate_paint_cache();
         Some((target, bounds.height, bounds.max_offset))
+    }
+}
+
+#[cfg(test)]
+mod caret_blink_wiring_tests {
+    use super::*;
+
+    #[test]
+    fn sync_caret_blink_at_follows_stateless_profile() {
+        let mut renderer = WidgetRenderer::new();
+        renderer.sync_caret_blink_at(0);
+        assert!(renderer.is_caret_visible());
+        renderer.sync_caret_blink_at(600);
+        assert!(!renderer.is_caret_visible());
+        renderer.sync_caret_blink_at(1060);
+        assert!(renderer.is_caret_visible());
     }
 }

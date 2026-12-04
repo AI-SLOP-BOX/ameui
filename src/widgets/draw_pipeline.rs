@@ -5,8 +5,6 @@ use super::*;
 pub mod effect_dispatch;
 #[path = "render/media_dispatch.rs"]
 pub mod media_dispatch;
-// Live draw path -> renderer-held animation paint override. Kept in a new file
-// so this module stays within its size budget.
 #[path = "render/anim_active_override.rs"]
 mod anim_active_override;
 
@@ -273,6 +271,7 @@ impl WidgetRenderer {
             scene.append(&self.cached_scene, None);
             self.draw_pointer_drag_ghost(scene, viewport);
             self.draw_row_reorder_indicator(scene);
+            self.last_dirty_region = crate::dirty_region::DirtyRegion::empty();
             return Ok(());
         }
         if !tree_unchanged {
@@ -549,6 +548,7 @@ impl WidgetRenderer {
         }
         self.layout_tree = layout;
         self.layout_tree_valid = true;
+        self.update_dirty_region_from_inspector();
         let painted_cards = self
             .card_bounds
             .iter()

@@ -86,19 +86,12 @@ impl WidgetRenderer {
             let thumb_left = x
                 + 5.0
                 + (track_width - thumb_width) * (current_offset / max_offset).clamp(0.0, 1.0);
-            let thumb = RoundedRect::new(
-                f64::from(thumb_left),
-                f64::from(y + bounds.size.height - 5.0),
-                f64::from(thumb_left + thumb_width),
-                f64::from(y + bounds.size.height - 2.0),
-                1.5,
-            );
-            scene.fill(
-                Fill::NonZero,
-                Affine::IDENTITY,
-                theme.surface_border,
-                None,
-                &thumb,
+            self.paint_horizontal_scrollbar(
+                scene,
+                theme,
+                thumb_left,
+                y + bounds.size.height - 2.0,
+                thumb_width,
             );
         }
         Ok(true)
@@ -231,19 +224,12 @@ impl WidgetRenderer {
                         + 5.0
                         + (track_width - thumb_width)
                             * (current_offset / max_offset).clamp(0.0, 1.0);
-                    let thumb = RoundedRect::new(
-                        f64::from(thumb_left),
-                        f64::from(y + bounds.size.height - 5.0),
-                        f64::from(thumb_left + thumb_width),
-                        f64::from(y + bounds.size.height - 2.0),
-                        1.5,
-                    );
-                    scene.fill(
-                        Fill::NonZero,
-                        Affine::IDENTITY,
-                        theme.surface_border,
-                        None,
-                        &thumb,
+                    self.paint_horizontal_scrollbar(
+                        scene,
+                        theme,
+                        thumb_left,
+                        y + bounds.size.height - 2.0,
+                        thumb_width,
                     );
                 }
                 Ok(true)
@@ -269,6 +255,7 @@ impl WidgetRenderer {
                 let was_at_bottom = current_motion.offset + 1.0 >= current_motion.last_max_offset;
                 let command_changed =
                     scroll_to.is_some_and(|command| current_motion.last_command != Some(command));
+                let anchor_rows = self.collect_scroll_anchor_rows(layout, node);
                 let requested_offset = if command_changed {
                     let command = scroll_to.unwrap_or_default();
                     if command == -1 {
@@ -279,9 +266,14 @@ impl WidgetRenderer {
                 } else if *follow_bottom && was_at_bottom {
                     max_offset
                 } else {
-                    current_motion.offset
+                    self.resolve_scroll_anchor_offset(
+                        &node.identity,
+                        &anchor_rows,
+                        current_motion.offset,
+                    )
                 };
                 let current_offset = finite_scroll_offset(requested_offset, max_offset);
+                self.capture_scroll_anchor(&node.identity, &anchor_rows, current_offset);
                 let reset_motion = command_changed || current_offset != current_motion.offset;
                 let next_motion = ScrollMotion {
                     offset: current_offset,
@@ -376,19 +368,12 @@ impl WidgetRenderer {
                     let thumb_travel = (track_height - thumb_height).max(0.0);
                     let thumb_top =
                         track_top + thumb_travel * (current_offset / max_offset).clamp(0.0, 1.0);
-                    let thumb = RoundedRect::new(
-                        f64::from(x + bounds.size.width + 7.0),
-                        f64::from(thumb_top),
-                        f64::from(x + bounds.size.width + 10.0),
-                        f64::from(thumb_top + thumb_height),
-                        2.0,
-                    );
-                    scene.fill(
-                        Fill::NonZero,
-                        Affine::IDENTITY,
-                        theme.surface_border,
-                        None,
-                        &thumb,
+                    self.paint_vertical_scrollbar(
+                        scene,
+                        theme,
+                        x + bounds.size.width + 10.0,
+                        thumb_top,
+                        thumb_height,
                     );
                 }
                 Ok(true)
@@ -471,24 +456,218 @@ impl WidgetRenderer {
                     let thumb_travel = (track_height - thumb_height).max(0.0);
                     let thumb_top =
                         track_top + thumb_travel * (current_offset / max_offset).clamp(0.0, 1.0);
-                    let thumb = RoundedRect::new(
-                        f64::from(x + bounds.size.width + 7.0),
-                        f64::from(thumb_top),
-                        f64::from(x + bounds.size.width + 10.0),
-                        f64::from(thumb_top + thumb_height),
-                        2.0,
-                    );
-                    scene.fill(
-                        Fill::NonZero,
-                        Affine::IDENTITY,
-                        theme.surface_border,
-                        None,
-                        &thumb,
+                    self.paint_vertical_scrollbar(
+                        scene,
+                        theme,
+                        x + bounds.size.width + 10.0,
+                        thumb_top,
+                        thumb_height,
                     );
                 }
                 Ok(true)
             }
             _ => Ok(false),
         }
+    }
+}
+
+pub(crate) fn scrollbar_paint_spec(idle_ms: Option<u64>, hovered: bool) -> (f32, f32, f32) {
+    let style = crate::oklch::ScrollbarStyle::default();
+    let effective_idle = if hovered {
+        0
+    } else {
+        idle_ms.unwrap_or(u64::MAX)
+    };
+    let opacity = crate::oklch::scrollbar_opacity_with(effective_idle, &style);
+    let thickness = if hovered {
+        style.thickness_when_hovered() * 0.5
+    } else {
+        (style.thickness * 0.3).max(3.0)
+    };
+    let radius = style.effective_radius().min(thickness * 0.5);
+    (opacity, thickness, radius)
+}
+
+impl WidgetRenderer {
+    fn scrollbar_idle_ms(&self) -> Option<u64> {
+        self.last_scroll_event
+            .map(|instant| instant.elapsed().as_millis() as u64)
+    }
+
+    fn paint_horizontal_scrollbar(
+        &self,
+        scene: &mut Scene,
+        theme: &Theme,
+        thumb_left: f32,
+        thumb_bottom: f32,
+        thumb_width: f32,
+    ) {
+        let hovered = self.pointer_position.is_some_and(|(px, py)| {
+            px >= f64::from(thumb_left - 4.0)
+                && px <= f64::from(thumb_left + thumb_width + 4.0)
+                && py >= f64::from(thumb_bottom - 14.0)
+                && py <= f64::from(thumb_bottom + 4.0)
+        });
+        let (opacity, thickness, radius) = scrollbar_paint_spec(self.scrollbar_idle_ms(), hovered);
+        if opacity <= 0.001 {
+            return;
+        }
+        let thumb = RoundedRect::new(
+            f64::from(thumb_left),
+            f64::from(thumb_bottom - thickness),
+            f64::from(thumb_left + thumb_width),
+            f64::from(thumb_bottom),
+            f64::from(radius),
+        );
+        scene.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            theme.surface_border.with_alpha(opacity),
+            None,
+            &thumb,
+        );
+    }
+
+    fn paint_vertical_scrollbar(
+        &self,
+        scene: &mut Scene,
+        theme: &Theme,
+        thumb_right: f32,
+        thumb_top: f32,
+        thumb_height: f32,
+    ) {
+        let hovered = self.pointer_position.is_some_and(|(px, py)| {
+            px >= f64::from(thumb_right - 14.0)
+                && px <= f64::from(thumb_right + 4.0)
+                && py >= f64::from(thumb_top - 4.0)
+                && py <= f64::from(thumb_top + thumb_height + 4.0)
+        });
+        let (opacity, thickness, radius) = scrollbar_paint_spec(self.scrollbar_idle_ms(), hovered);
+        if opacity <= 0.001 {
+            return;
+        }
+        let thumb = RoundedRect::new(
+            f64::from(thumb_right - thickness),
+            f64::from(thumb_top),
+            f64::from(thumb_right),
+            f64::from(thumb_top + thumb_height),
+            f64::from(radius),
+        );
+        scene.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            theme.surface_border.with_alpha(opacity),
+            None,
+            &thumb,
+        );
+    }
+
+    fn collect_scroll_anchor_rows(
+        &self,
+        layout: &crate::layout::LayoutTree,
+        node: &ViewNode,
+    ) -> Vec<crate::caret_scroll::AnchorRow> {
+        let items: &[ViewNode] = if node.children.len() == 1 && !node.children[0].children.is_empty()
+        {
+            &node.children[0].children
+        } else {
+            &node.children
+        };
+        let mut boxes = Vec::with_capacity(items.len());
+        for child in items {
+            if let Some(&layout_node) = self.layout_nodes.get(&child.id)
+                && let Ok(b) = layout.layout(layout_node)
+            {
+                boxes.push((format!("{:?}", child.identity), b.location.y, b.size.height));
+            }
+        }
+        let mut rows = Vec::with_capacity(boxes.len());
+        for i in 0..boxes.len() {
+            let (ref key, y_start, height) = boxes[i];
+            let span = if let Some((_, next_y, _)) = boxes.get(i + 1) {
+                (*next_y - y_start).max(height).max(0.0)
+            } else {
+                height.max(0.0)
+            };
+            rows.push(crate::caret_scroll::AnchorRow::new(key.clone(), f64::from(span)));
+        }
+        rows
+    }
+
+    fn resolve_scroll_anchor_offset(
+        &self,
+        scroll_id: &crate::view::NodePath,
+        rows: &[crate::caret_scroll::AnchorRow],
+        current_offset: f32,
+    ) -> f32 {
+        if current_offset <= 0.0 || rows.is_empty() {
+            return current_offset;
+        }
+        let Some((anchor, last_offset)) = self.scroll_anchors.get(scroll_id) else {
+            return current_offset;
+        };
+        if (current_offset - *last_offset).abs() > 0.5 {
+            return current_offset;
+        }
+        anchor
+            .resolve(rows)
+            .map(|resolved| resolved as f32)
+            .unwrap_or(current_offset)
+    }
+
+    fn capture_scroll_anchor(
+        &mut self,
+        scroll_id: &crate::view::NodePath,
+        rows: &[crate::caret_scroll::AnchorRow],
+        current_offset: f32,
+    ) {
+        if rows.is_empty() {
+            self.scroll_anchors.remove(scroll_id);
+            return;
+        }
+        if let Some(anchor) = crate::caret_scroll::ScrollAnchor::capture(rows, f64::from(current_offset))
+        {
+            self.scroll_anchors
+                .insert(scroll_id.clone(), (anchor, current_offset));
+        }
+    }
+}
+
+#[cfg(test)]
+mod scroll_wiring_tests {
+    use super::*;
+
+    #[test]
+    fn scrollbar_paint_spec_fades_on_idle_and_expands_on_hover() {
+        let (active_op, active_w, _) = scrollbar_paint_spec(Some(0), false);
+        let (mid_op, _, _) = scrollbar_paint_spec(Some(700), false);
+        let (idle_op, _, _) = scrollbar_paint_spec(Some(2000), false);
+        let (hover_op, hover_w, _) = scrollbar_paint_spec(Some(2000), true);
+
+        assert!(active_op > mid_op && mid_op > idle_op);
+        assert_eq!(idle_op, 0.0);
+        assert_eq!(hover_op, active_op);
+        assert!(hover_w > active_w);
+    }
+
+    #[test]
+    fn scroll_anchor_preserves_offset_across_top_insertion() {
+        let mut renderer = WidgetRenderer::new();
+        let scroll_id = crate::view::NodePath::default();
+        let before = vec![
+            crate::caret_scroll::AnchorRow::new("row-1", 40.0),
+            crate::caret_scroll::AnchorRow::new("row-2", 40.0),
+            crate::caret_scroll::AnchorRow::new("row-3", 40.0),
+        ];
+        renderer.capture_scroll_anchor(&scroll_id, &before, 50.0);
+
+        let after = vec![
+            crate::caret_scroll::AnchorRow::new("row-0", 30.0),
+            crate::caret_scroll::AnchorRow::new("row-1", 40.0),
+            crate::caret_scroll::AnchorRow::new("row-2", 40.0),
+            crate::caret_scroll::AnchorRow::new("row-3", 40.0),
+        ];
+        let resolved = renderer.resolve_scroll_anchor_offset(&scroll_id, &after, 50.0);
+        assert!((resolved - 80.0).abs() < 0.01, "resolved = {resolved}");
     }
 }
