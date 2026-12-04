@@ -32,3 +32,34 @@ impl<A: App> AmeApplication<A> {
         }
     }
 }
+
+impl<A: super::super::App> super::super::AmeApplication<A> {
+    pub(super) fn handle_accessibility_runtime_event(
+        &mut self,
+        event: super::super::AccessKitEvent,
+    ) {
+        if self
+            .window
+            .as_ref()
+            .is_none_or(|window| window.id() != event.window_id)
+        {
+            return;
+        }
+        match event.window_event {
+            super::super::AccessKitWindowEvent::InitialTreeRequested => {
+                self.accessibility_active = true;
+                self.widgets.set_accessibility_enabled(true);
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            super::super::AccessKitWindowEvent::AccessibilityDeactivated => {
+                self.accessibility_active = false;
+                self.widgets.set_accessibility_enabled(false);
+            }
+            super::super::AccessKitWindowEvent::ActionRequested(request) => {
+                self.handle_accessibility_action(request);
+            }
+        }
+    }
+}
