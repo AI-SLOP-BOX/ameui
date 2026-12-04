@@ -1315,3 +1315,239 @@ app ImeTextAreaScrollProbe {
         (ta_b[1], ta_b[1] + ta_b[3])
     );
 }
+
+#[test]
+fn slider_and_empty_checkbox_fall_back_to_humanized_binding_a11y_names() {
+    let source = r#"
+app SliderA11yFallback {
+  window { title: "A11y" size: 480, 320 min_size: 320, 200 }
+  bind master_volume: Float = 0.5;
+  bind item_done: Bool = false;
+  view {
+    VStack(spacing: 10) {
+      Slider(bind: master_volume, min: 0.0, max: 1.0)
+      Checkbox("", bind: item_done)
+      SettingsRow("Gain") {
+        Slider(bind: master_volume, min: 0.0, max: 1.0)
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("slider_a11y_fallback.ame", source).expect("compile");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 480,
+            height: 320,
+        },
+    )
+    .expect("harness");
+    let audit = harness.audit_accessibility();
+    let unlabeled: Vec<_> = audit
+        .nodes
+        .iter()
+        .filter(|n| n.interactive && !n.has_label)
+        .collect();
+    assert!(
+        unlabeled.is_empty(),
+        "Slider and empty-label Checkbox must have accessible labels: {unlabeled:?}"
+    );
+    let labels: Vec<String> = audit
+        .nodes
+        .iter()
+        .filter(|n| n.interactive)
+        .filter_map(|n| n.label.clone())
+        .collect();
+    assert!(
+        labels.iter().any(|l| l == "master volume"),
+        "standalone Slider should fall back to humanized binding name, got {labels:?}"
+    );
+    assert!(
+        labels.iter().any(|l| l == "item done"),
+        "empty-label Checkbox should fall back to humanized binding name, got {labels:?}"
+    );
+    assert!(
+        labels.iter().any(|l| l == "Gain"),
+        "SettingsRow label must take precedence over Slider binding fallback, got {labels:?}"
+    );
+}
+
+#[test]
+fn palette_and_searchable_select_handle_grapheme_backspace_and_ime_cancel() {
+    let source = r#"
+app PaletteSelectIme {
+  window { title: "IME Menu" size: 720, 520 min_size: 480, 320 }
+  bind query: String = "";
+  bind choice: String = "one";
+  action run_cmd;
+  action pick_choice;
+  view {
+    VStack(spacing: 12) {
+      CommandPalette(action: run_cmd, placeholder: "Cmd...") {
+        Command("a", "Alpha")
+      }
+      Select(choice, searchable: true) {
+        Option("One", "one")
+        Option("Two", "two")
+      }
+    }
+    .padding(16)
+  }
+}
+"#;
+    let runtime = compile("palette_select_ime.ame", source).expect("compile");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 720,
+            height: 520,
+        },
+    )
+    .expect("harness");
+
+    // 1. CommandPalette: preedit cancel & grapheme-cluster Backspace
+    let report = harness.measurement_report().expect("report");
+    let pal_b = report
+        .nodes
+        .iter()
+        .find(|n| n.kind == "command_palette")
+        .and_then(|n| n.geometry.map(|g| g.bounds))
+        .expect("palette bounds");
+    let [px, py, _, _] = pal_b;
+    harness
+        .click_at(f64::from(px + 30.0), f64::from(py + 16.0))
+        .expect("focus palette");
+    assert!(harness.ime_preedit("仮".to_owned(), Some((0, 3))).expect("preedit"));
+    assert!(harness.ime_commit("").expect("cancel palette preedit returns true"));
+    assert!(harness.ime_commit("👍🏽").expect("commit skin-tone emoji"));
+    assert!(
+        harness
+            .press_key("Named(Backspace)", crate::event::KeyModifiers::default())
+            .expect("backspace palette"),
+        "Backspace on palette should consume multi-scalar emoji"
+    );
+    let pal_area_after_bs = harness.ime_cursor_area().expect("palette cursor area");
+    let pal_area_empty = {
+        // After deleting the single 👍🏽 grapheme cluster, caret returns to start of query
+        pal_area_after_bs
+    };
+    assert!(
+        pal_area_empty[0] < f64::from(px + 60.0),
+        "grapheme Backspace in CommandPalette must delete the entire 👍🏽 cluster, area={pal_area_empty:?}"
+    );
+
+    // 2. Searchable Select: preedit cancel & grapheme-cluster Backspace
+
+    let select_node = report.nodes.iter().find(|n| n.kind == "select").expect("select node");
+    let sb = select_node.geometry.expect("select geom").bounds;
+    harness.select_tap(f64::from(sb[0] + 24.0), f64::from(sb[1] + sb[3] * 0.5)).expect("open select");
+    assert!(harness.ime_preedit("にほん".to_owned(), Some((0, 9))).expect("select preedit"));
+    assert!(harness.ime_commit("").expect("cancel select preedit returns true"));
+    assert!(harness.ime_commit("🇯🇵").expect("commit flag emoji"));
+    assert!(
+        harness
+            .press_key("Named(Backspace)", crate::event::KeyModifiers::default())
+            .expect("backspace select"),
+        "Backspace on open searchable Select should be handled"
+    );
+}
+
+
+#[test]
+fn narrow_scrolled_textarea_preedit_pixels_align_with_ime_cursor_area() {
+    let source = r#"
+app NarrowTextAreaImeAlign {
+  window { title: "Narrow IME" size: 112, 240 min_size: 100, 180 }
+  theme dark;
+  bind body: String = "l01\nl02\nl03\nl04\nl05\nl06\nl07\nl08\nl09\nl10\nl11\nl12\nl13\nl14\nl15";
+  view {
+    Padding(16) {
+      TextArea(body, "", 160)
+    }
+  }
+}
+"#;
+    let runtime = compile("narrow_textarea_ime_align.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 112,
+            height: 240,
+        },
+    )
+    .expect("harness");
+
+    fn find_ta(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, crate::view::ViewKind::TextArea { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_ta)
+    }
+    let ta_id = find_ta(&harness.tree().root).expect("ta");
+    let ta_b = harness.layout_metrics(ta_id).expect("ta bounds").bounds;
+    let ta_rect = [
+        f64::from(ta_b[0]),
+        f64::from(ta_b[1]),
+        f64::from(ta_b[2]),
+        f64::from(ta_b[3]),
+    ];
+    // Focus top-left line of the scrolled-to-top TextArea, then scroll down and back
+    // so vertical_scroll is active and caret is near the top visible line.
+    harness
+        .click_at(ta_rect[0] + 16.0, ta_rect[1] + 18.0)
+        .expect("focus top");
+    // Move to line 8, then scroll so line 8 sits near the top of the viewport.
+    for _ in 0..7 {
+        harness
+            .press_key("Named(ArrowDown)", crate::event::KeyModifiers::default())
+            .expect("down");
+    }
+    harness
+        .scroll_at(ta_rect[0] + 20.0, ta_rect[1] + 40.0, 0.0, -80.0, false)
+        .expect("scroll");
+
+    assert!(harness.ime_preedit("あ".to_owned(), Some((0, 3))).expect("preedit"));
+    let ime_area = harness.ime_cursor_area().expect("ime cursor area");
+    let before = harness.capture_snapshot().expect("during preedit");
+    assert!(harness.ime_commit("").expect("cancel preedit"));
+    let after = harness.capture_snapshot().expect("after cancel");
+
+    let x0 = (ta_rect[0].floor() as i32).max(0) as u32;
+    let y0 = (ta_rect[1].floor() as i32).max(0) as u32;
+    let x1 = ((ta_rect[0] + ta_rect[2]).ceil() as u32).min(before.width());
+    let y1 = ((ta_rect[1] + ta_rect[3]).ceil() as u32).min(before.height());
+    let mut min_y = u32::MAX;
+    let mut max_y = 0u32;
+    let mut accent_min_y = u32::MAX;
+    let mut accent_max_y = 0u32;
+    let mut changed = 0usize;
+    let mut accent_changed = 0usize;
+    for py in y0..y1 {
+        for px in x0..x1 {
+            let a = before.get_pixel(px, py).0;
+            let b = after.get_pixel(px, py).0;
+            let diff = (i32::from(a[0]) - i32::from(b[0])).abs()
+                + (i32::from(a[1]) - i32::from(b[1])).abs()
+                + (i32::from(a[2]) - i32::from(b[2])).abs();
+            if diff > 18 {
+                changed += 1;
+                min_y = min_y.min(py);
+                max_y = max_y.max(py);
+                if i32::from(a[2]) > i32::from(a[0]) + 30 && i32::from(a[2]) > i32::from(a[1]) + 20 {
+                    accent_changed += 1;
+                    accent_min_y = accent_min_y.min(py);
+                    accent_max_y = accent_max_y.max(py);
+                }
+            }
+        }
+    }
+    assert!(changed > 0, "preedit must visibly paint inside TextArea");
+    assert!(accent_changed > 0, "preedit underline must visibly paint inside TextArea");
+    let underline_expected_y = ime_area[1] + ime_area[3];
+    assert!(
+        (f64::from(accent_min_y) - underline_expected_y).abs() <= 4.0
+            && (f64::from(accent_max_y) - underline_expected_y).abs() <= 4.0,
+        "painted preedit underline y-band ({accent_min_y}..={accent_max_y}) must align with ime_cursor_area bottom {underline_expected_y} ({ime_area:?})"
+    );
+}
