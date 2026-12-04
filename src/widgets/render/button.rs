@@ -324,18 +324,21 @@ impl WidgetRenderer {
                             .min(bounds.size.height.max(0.0));
                         let icon_pixel_size =
                             ((logical_icon_size * self.scale_factor).ceil() as u32).max(1);
-                        let icon_image = crate::icons::svg_tinted(
+                        let icon_rendered = crate::icons::svg_tinted(
                             icon_name,
                             icon_pixel_size,
                             label_color.to_rgba8().to_u8_array(),
                         )
                         .and_then(|source| {
                             self.svg_rasterizer
-                                .rasterize(
+                                .render_vector_or_raster(
                                     &source,
-                                    icon_pixel_size,
-                                    icon_pixel_size,
+                                    logical_icon_size,
+                                    logical_icon_size,
+                                    self.scale_factor,
                                     crate::view::ImageFit::Contain,
+                                    None,
+                                    None,
                                 )
                                 .ok()
                         });
@@ -355,12 +358,18 @@ impl WidgetRenderer {
                         if needs_clip {
                             scene.push_clip_layer(Fill::NonZero, body_transform, &rect);
                         }
-                        if let Some(image) = icon_image {
-                            let transform = Affine::translate((
-                                f64::from(content_x),
-                                f64::from(y + (bounds.size.height - logical_icon_size) * 0.5),
-                            )) * Affine::scale(1.0 / f64::from(self.scale_factor));
-                            scene.draw_image(&ImageBrush::new(image), transform);
+                        let ix = f64::from(content_x);
+                        let iy = f64::from(y + (bounds.size.height - logical_icon_size) * 0.5);
+                        match icon_rendered {
+                            Some(crate::svg::SvgVectorOrRaster::Vector(vscene)) => {
+                                scene.append(&vscene, Some(Affine::translate((ix, iy))));
+                            }
+                            Some(crate::svg::SvgVectorOrRaster::Raster(image)) => {
+                                let transform = Affine::translate((ix, iy))
+                                    * Affine::scale(1.0 / f64::from(self.scale_factor));
+                                scene.draw_image(&ImageBrush::new(image), transform);
+                            }
+                            None => {}
                         }
                         if has_visible_label {
                             self.set_text_ink_centering(true);

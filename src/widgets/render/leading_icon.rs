@@ -34,7 +34,7 @@ pub(super) fn paint_leading_icon(
     // `scale_factor`, so a device-sized raster still occupies 16 logical px.
     let icon_size = 16u32;
     let icon_pixels = leading_icon_pixels(renderer.scale_factor);
-    let image = crate::icons::svg_tinted(
+    let rendered = crate::icons::svg_tinted(
         name,
         icon_pixels,
         theme.secondary_text.to_rgba8().to_u8_array(),
@@ -42,20 +42,29 @@ pub(super) fn paint_leading_icon(
     .and_then(|source| {
         renderer
             .svg_rasterizer
-            .rasterize(
+            .render_vector_or_raster(
                 &source,
-                icon_pixels,
-                icon_pixels,
+                icon_size as f32,
+                icon_size as f32,
+                renderer.scale_factor,
                 crate::view::ImageFit::Contain,
+                None,
+                None,
             )
             .ok()
     });
-    if let Some(image) = image {
-        let transform = Affine::translate((
-            f64::from(x + 12.0),
-            f64::from(y + (height - icon_size as f32) * 0.5),
-        )) * Affine::scale(1.0 / f64::from(renderer.scale_factor));
-        scene.draw_image(&ImageBrush::new(image), transform);
+    let ix = f64::from(x + 12.0);
+    let iy = f64::from(y + (height - icon_size as f32) * 0.5);
+    match rendered {
+        Some(crate::svg::SvgVectorOrRaster::Vector(vscene)) => {
+            scene.append(&vscene, Some(Affine::translate((ix, iy))));
+        }
+        Some(crate::svg::SvgVectorOrRaster::Raster(image)) => {
+            let transform = Affine::translate((ix, iy))
+                * Affine::scale(1.0 / f64::from(renderer.scale_factor));
+            scene.draw_image(&ImageBrush::new(image), transform);
+        }
+        None => {}
     }
     crate::view::LEADING_ICON_WIDTH
 }
