@@ -137,9 +137,7 @@ pub(crate) fn build_node(
                 properties: AccessibilityProperties {
                     role: Some(role),
                     name: Some(name),
-                    description: None,
-                    live: None,
-                    reading_order: None,
+                    ..Default::default()
                 },
             };
             let child = build_node(accessible_view, next_id, actions, &identity.child_slot(0))?;

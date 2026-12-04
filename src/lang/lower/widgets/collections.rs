@@ -465,15 +465,27 @@ pub(super) fn lower_collections(
                 });
             let start_index = first_visible.start.min(filtered_count);
             let end_index = first_visible.end.max(start_index).min(filtered_count);
-            let table_content_width = columns
+            const COLUMN_GAP: u32 = 10;
+            let pinned_count = (*frozen_columns).min(columns.len());
+            let scrolling_count = columns.len().saturating_sub(pinned_count);
+            let pinned_gap = (pinned_count.saturating_sub(1) as u32).saturating_mul(COLUMN_GAP);
+            let scrolling_gap = (scrolling_count.saturating_sub(1) as u32).saturating_mul(COLUMN_GAP);
+            let total_gap = (columns.len().saturating_sub(1) as u32).saturating_mul(COLUMN_GAP);
+            let pinned_columns_width = columns
                 .iter()
+                .take(pinned_count)
                 .filter_map(|column| column.width)
                 .fold(0_u32, u32::saturating_add);
-            let pinned_width = columns
+            let scrolling_columns_width = columns
                 .iter()
-                .take(*frozen_columns)
+                .skip(pinned_count)
                 .filter_map(|column| column.width)
                 .fold(0_u32, u32::saturating_add);
+            let pinned_width = pinned_columns_width.saturating_add(pinned_gap);
+            let scrolling_content_width = scrolling_columns_width.saturating_add(scrolling_gap);
+            let table_content_width = pinned_columns_width
+                .saturating_add(scrolling_columns_width)
+                .saturating_add(total_gap);
             if let Some(viewport_width) = horizontal_scroll
                 && *frozen_columns > 0
                 && pinned_width >= *viewport_width
@@ -633,12 +645,12 @@ pub(super) fn lower_collections(
                         View::HStack(vec![
                             View::HStack(pinned),
                             View::horizontal_scroll_view_synced(
-                                viewport_width.saturating_sub(pinned_width).max(1),
+                                viewport_width
+                                    .saturating_sub(pinned_width)
+                                    .saturating_sub(COLUMN_GAP)
+                                    .max(1),
                                 scroll_id,
-                                vec![View::HStack(scrolling).frame(
-                                    Some(table_content_width.saturating_sub(pinned_width)),
-                                    None,
-                                )],
+                                vec![View::HStack(scrolling).frame(Some(scrolling_content_width), None)],
                             ),
                         ])
                     } else {
@@ -720,12 +732,12 @@ pub(super) fn lower_collections(
                     View::HStack(vec![
                         View::HStack(pinned),
                         View::horizontal_scroll_view_synced(
-                            viewport_width.saturating_sub(pinned_width).max(1),
+                            viewport_width
+                                .saturating_sub(pinned_width)
+                                .saturating_sub(COLUMN_GAP)
+                                .max(1),
                             header_scroll_id,
-                            vec![View::HStack(scrolling).frame(
-                                Some(table_content_width.saturating_sub(pinned_width)),
-                                None,
-                            )],
+                            vec![View::HStack(scrolling).frame(Some(scrolling_content_width), None)],
                         ),
                     ])
                 } else {

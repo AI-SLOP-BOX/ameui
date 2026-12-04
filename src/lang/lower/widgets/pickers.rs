@@ -35,6 +35,7 @@ pub(super) fn lower_pickers(
                 StepperView::new(*value as f32, *step as f32, *min as f32, *max as f32)
                     .action_id(resolve_action_id(states, &action)),
             )
+            .with_fallback_accessibility_name(binding.replace('_', " "))
         }
         Widget::ColorPicker { binding, action } => {
             let Some(Value::String(color)) = states.get(binding) else {
@@ -187,7 +188,7 @@ pub(super) fn lower_pickers(
             }
             // REQ-542: compact-only options are evaluated and checked in a
             // dedicated helper so this dispatcher stays under 800 lines.
-            super::drag_value_args::apply_compact_args(
+            View::from(super::drag_value_args::apply_compact_args(
                 view,
                 super::drag_value_args::CompactArgs {
                     compact,
@@ -196,8 +197,8 @@ pub(super) fn lower_pickers(
                     precision,
                 },
                 states,
-            )?
-            .into()
+            )?)
+            .with_fallback_accessibility_name(binding.replace('_', " "))
         }
         Widget::Knob { .. } => knob_args::lower_knob(widget, states)?,
         Widget::NodeGraph {

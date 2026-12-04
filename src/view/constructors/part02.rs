@@ -101,9 +101,7 @@ impl View {
             properties: AccessibilityProperties {
                 role: Some(role),
                 name: Some(name.into()),
-                description: None,
-                live: None,
-                reading_order: None,
+                ..Default::default()
             },
         }
     }
@@ -136,11 +134,8 @@ impl View {
             Self::Accessible {
                 child: Box::new(self),
                 properties: AccessibilityProperties {
-                    role: None,
-                    name: None,
-                    description: None,
                     live: Some(live),
-                    reading_order: None,
+                    ..Default::default()
                 },
             }
         }
@@ -155,11 +150,8 @@ impl View {
             Self::Accessible {
                 child: Box::new(self),
                 properties: AccessibilityProperties {
-                    role: None,
-                    name: None,
                     description: Some(description.into()),
-                    live: None,
-                    reading_order: None,
+                    ..Default::default()
                 },
             }
         }
@@ -174,11 +166,24 @@ impl View {
             Self::Accessible {
                 child: Box::new(self),
                 properties: AccessibilityProperties {
-                    role: None,
                     name: Some(name.into()),
-                    description: None,
-                    live: None,
-                    reading_order: None,
+                    ..Default::default()
+                },
+            }
+        }
+    }
+
+    /// Attaches a fallback accessible name used only when no explicit or inherited label exists.
+    pub fn with_fallback_accessibility_name(mut self, name: impl Into<String>) -> Self {
+        if let Self::Accessible { properties, .. } = &mut self {
+            properties.fallback_name = Some(name.into());
+            self
+        } else {
+            Self::Accessible {
+                child: Box::new(self),
+                properties: AccessibilityProperties {
+                    fallback_name: Some(name.into()),
+                    ..Default::default()
                 },
             }
         }

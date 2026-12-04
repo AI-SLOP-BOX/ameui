@@ -377,6 +377,11 @@ pub(super) fn append_accessibility_nodes(
         .as_ref()
         .and_then(|properties| properties.name.clone())
         .filter(|s| !s.trim().is_empty());
+    let fallback_name = view
+        .accessibility
+        .as_ref()
+        .and_then(|properties| properties.fallback_name.clone())
+        .filter(|s| !s.trim().is_empty());
     let label = match &view.kind {
         ViewKind::Text(text)
         | ViewKind::SelectableText(text)
@@ -414,9 +419,13 @@ pub(super) fn append_accessibility_nodes(
     }
     .filter(|s| !s.trim().is_empty());
     let child_inherited = explicit_name.as_deref().or(inherited_name);
-    if let Some(label) = explicit_name.clone().or(label).or_else(|| {
-        child_inherited.map(str::to_owned)
-    }) {
+    let child_fallback = child_inherited.or(fallback_name.as_deref());
+    if let Some(label) = explicit_name
+        .clone()
+        .or(label)
+        .or_else(|| child_inherited.map(str::to_owned))
+        .or_else(|| fallback_name.clone())
+    {
         node.set_label(label);
     }
     if let Some(description) = view
@@ -595,7 +604,7 @@ pub(super) fn append_accessibility_nodes(
             bounds,
             canvas_items,
             canvas_slots,
-            child_inherited,
+            child_fallback,
             canvas_item_targets,
             output,
         );

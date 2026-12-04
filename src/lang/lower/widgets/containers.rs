@@ -33,11 +33,8 @@ pub(super) fn lower_containers(
                         View::Accessible {
                             child: Box::new(lowered),
                             properties: AccessibilityProperties {
-                                role: None,
                                 name: Some(exposed.a11y_name.clone()),
-                                description: None,
-                                live: None,
-                                reading_order: None,
+                                ..Default::default()
                             },
                         }
                     }

@@ -851,3 +851,99 @@ app SizingAndA11yProbe {
         "SettingsRow controls must inherit accessible labels: {unlabeled:?}"
     );
 }
+
+#[test]
+fn table_horizontal_scroll_and_virtual_list_report_zero_layout_overflows() {
+    for (name, source) in [
+        (
+            "table_horizontal_scroll.ame",
+            include_str!("../../../examples/table_horizontal_scroll.ame"),
+        ),
+        (
+            "table_pagination.ame",
+            include_str!("../../../examples/table_pagination.ame"),
+        ),
+    ] {
+        let runtime = compile(name, source).expect("example compiles");
+        let harness = crate::testing::UiTestHarness::new(
+            runtime,
+            crate::app::Viewport {
+                width: 1080,
+                height: 640,
+            },
+        )
+        .expect("harness");
+        let overflows = harness.layout_overflows();
+        assert!(
+            overflows.is_empty(),
+            "{name} must not report layout overflows: {overflows:?}"
+        );
+    }
+}
+
+#[test]
+fn drag_value_and_stepper_use_binding_fallback_labels_without_clobbering_settings_row() {
+    let source = r#"
+app FallbackA11yProbe {
+  window { title: "Probe" size: 640, 400 min_size: 320, 200 }
+  bind pos_x: Float = 10.0;
+  bind step_val: Float = 2.0;
+  bind custom_val: Float = 5.0;
+  action pos_changed;
+  action step_changed;
+  action custom_changed;
+  view {
+    Padding(16) {
+      VStack(spacing: 12) {
+        DragValue(pos_x, min: -100.0, max: 100.0, action: pos_changed, compact: true)
+        Stepper(step_val, step: 1.0, min: 0.0, max: 10.0, action: step_changed)
+        SettingsRow("Custom Label") {
+          DragValue(custom_val, min: 0.0, max: 10.0, action: custom_changed, compact: true)
+        }
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("fallback_a11y_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 400,
+        },
+    )
+    .expect("harness");
+    let audit = harness.audit_accessibility();
+    let unlabeled: Vec<_> = audit
+        .nodes
+        .iter()
+        .filter(|n| n.interactive && !n.has_label)
+        .collect();
+    assert!(
+        unlabeled.is_empty(),
+        "DragValue and Stepper must have accessible labels: {unlabeled:?}"
+    );
+    let labels: Vec<String> = audit
+        .nodes
+        .iter()
+        .filter(|n| n.interactive)
+        .filter_map(|n| n.label.clone())
+        .collect();
+    assert!(
+        labels.iter().any(|l| l == "pos x"),
+        "standalone DragValue should fall back to humanized binding name, got {labels:?}"
+    );
+    assert!(
+        labels.iter().any(|l| l == "step val"),
+        "standalone Stepper should fall back to humanized binding name, got {labels:?}"
+    );
+    assert!(
+        labels.iter().any(|l| l == "Custom Label"),
+        "SettingsRow label must take precedence over binding fallback, got {labels:?}"
+    );
+    assert!(
+        !labels.iter().any(|l| l == "custom val"),
+        "binding fallback must not clobber SettingsRow label, got {labels:?}"
+    );
+}
