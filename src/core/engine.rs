@@ -20,6 +20,7 @@ pub struct Engine {
     pending_hdr_layers: Vec<crate::core::hdr_overlay::HdrOverlayLayer>,
     hdr_overlay: Option<crate::core::hdr_overlay::HdrOverlay>,
     alpha_mask: Option<crate::core::alpha_mask_gpu::AlphaMaskGpu>,
+    last_render_passes: Vec<crate::gpu_profile::GpuPass>,
 }
 
 impl Engine {
@@ -42,6 +43,7 @@ impl Engine {
             pending_hdr_layers: Vec::new(),
             hdr_overlay: None,
             alpha_mask: None,
+            last_render_passes: Vec::new(),
         })
     }
 
@@ -63,7 +65,9 @@ impl Engine {
         let device = &context.devices[surface.dev_id];
         let width = surface.config.width;
         let height = surface.config.height;
+        self.last_render_passes.clear();
 
+        let vello_started = crate::wasm_time::Instant::now();
         self.render_to_texture(
             &device.device,
             &device.queue,
@@ -73,7 +77,12 @@ impl Engine {
             height,
             background,
         )?;
+        self.last_render_passes.push(crate::gpu_profile::GpuPass::from_duration(
+            "vello_render",
+            vello_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+        ));
 
+        let present_started = crate::wasm_time::Instant::now();
         let frame = match surface.surface.get_current_texture() {
             vello::wgpu::CurrentSurfaceTexture::Success(frame) => frame,
             vello::wgpu::CurrentSurfaceTexture::Outdated
@@ -105,7 +114,16 @@ impl Engine {
         );
         device.queue.submit([encoder.finish()]);
         device.queue.present(frame);
+        self.last_render_passes.push(crate::gpu_profile::GpuPass::from_duration(
+            "surface_blit_present",
+            present_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+        ));
         Ok(true)
+    }
+
+    /// Drains the pass timings recorded during the most recent `render` call.
+    pub fn take_last_render_passes(&mut self) -> Vec<crate::gpu_profile::GpuPass> {
+        std::mem::take(&mut self.last_render_passes)
     }
 
     /// Reconfigures a surface after wgpu reports it was lost. A lost surface
