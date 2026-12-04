@@ -246,11 +246,13 @@ impl<A: App> AmeApplication<A> {
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             tray_icon: None,
             last_tray_spec: None,
+            slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer::new(),
             multi_window: multi_window_host::MultiWindowHost::new(),
         }
     }
 
     pub(crate) fn set_event_loop_proxy(&mut self, proxy: EventLoopProxy<RuntimeEvent>) {
+        self.multi_window.set_event_loop_proxy(proxy.clone());
         self.event_loop_proxy = Some(proxy);
     }
 
@@ -553,7 +555,7 @@ impl<A: App> AmeApplication<A> {
             window.clone(),
             size.width.max(1),
             size.height.max(1),
-            vello::wgpu::PresentMode::AutoVsync,
+            config.present_mode.to_wgpu(),
         ))
         .map_err(|error| format!("failed to create wgpu surface: {error}"))?;
 

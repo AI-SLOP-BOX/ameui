@@ -181,6 +181,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         // Drop the surface before the window so mobile platforms can release
         // drawable resources while the app is in the background.
         self.multi_window.clear_all();
+        self.slider_undo_coalescer.cancel_all();
+        self.widgets.clear_standby_resources();
+        self.last_view_tree = None;
         self.surface = None;
         self.engine = None;
         self.window = None;
@@ -259,9 +262,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             RuntimeEvent::AssetReady(key) => {
                 self.canvas_only_redraw = false;
                 self.widgets.invalidate_asset(&key);
-                if let Some(window) = &self.window {
-                    window.request_redraw();
-                }
+                if let Some(window) = &self.window { window.request_redraw(); }
             }
             RuntimeEvent::TaskUpdated(task_id) => {
                 // Let the app read the final status/progress snapshot before
@@ -277,7 +278,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 }
             }
             RuntimeEvent::Accessibility(event) => {
-                self.handle_accessibility_runtime_event(event);
+                if self.window.as_ref().is_some_and(|w| w.id() == event.window_id) { self.handle_accessibility_runtime_event(event); } else { let _ = self.multi_window.handle_accessibility_event(event, &mut self.app); }
             }
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             RuntimeEvent::NativeMenuAction(id) => {
@@ -757,7 +758,18 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             }
             let stop_scroll_only = self.consume_scroll_stop_event(&ame_event);
             if !stop_scroll_only {
+                let app_started = Instant::now();
                 self.app.on_event(&ame_event);
+                if matches!(
+                    ame_event,
+                    AmeEvent::PointerUp {
+                        button: crate::event::PointerButton::Primary,
+                        ..
+                    }
+                ) {
+                    self.pending_input_releases
+                        .record_app_event(app_started.elapsed().as_secs_f64() * 1000.0);
+                }
                 self.handle_ame_event(event_loop, &ame_event);
                 // A host with no focused widget handles keys itself; force a
                 // repaint so its view change is visible immediately.

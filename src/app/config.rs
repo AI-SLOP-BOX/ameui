@@ -184,6 +184,29 @@ impl WindowIcon {
 }
 
 /// Initial native window settings for an Ame application.
+/// Preferred swapchain presentation mode for a native window surface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PresentModePreference {
+    #[default]
+    AutoVsync,
+    AutoNoVsync,
+    Fifo,
+    Mailbox,
+    Immediate,
+}
+
+impl PresentModePreference {
+    pub fn to_wgpu(self) -> vello::wgpu::PresentMode {
+        match self {
+            Self::AutoVsync => vello::wgpu::PresentMode::AutoVsync,
+            Self::AutoNoVsync => vello::wgpu::PresentMode::AutoNoVsync,
+            Self::Fifo => vello::wgpu::PresentMode::Fifo,
+            Self::Mailbox => vello::wgpu::PresentMode::Mailbox,
+            Self::Immediate => vello::wgpu::PresentMode::Immediate,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct WindowConfig {
     pub title: String,
@@ -254,6 +277,8 @@ pub struct WindowConfig {
     pub icon: Option<WindowIcon>,
     /// Layout / reading direction for this window (`Ltr` or `Rtl`, REQ-687).
     pub text_direction: crate::rtl_layout::TextDirection,
+    /// Preferred swapchain presentation mode (`AutoVsync` by default).
+    pub present_mode: PresentModePreference,
     /// Optional path to persist and restore native window geometry (`REQ-655`).
     pub restore_geometry: Option<std::path::PathBuf>,
 }
@@ -387,6 +412,12 @@ impl WindowConfig {
     /// Set the window's layout direction (`Ltr` or `Rtl`).
     pub fn text_direction(mut self, direction: crate::rtl_layout::TextDirection) -> Self {
         self.text_direction = direction;
+        self
+    }
+
+    /// Set the preferred swapchain presentation mode (`AutoVsync`, `Mailbox`, etc.).
+    pub fn present_mode(mut self, mode: PresentModePreference) -> Self {
+        self.present_mode = mode;
         self
     }
 }
@@ -609,6 +640,7 @@ impl Default for WindowConfig {
             pause_when_occluded: true,
             icon: None,
             text_direction: crate::rtl_layout::TextDirection::Ltr,
+            present_mode: PresentModePreference::AutoVsync,
             restore_geometry: None,
         }
     }

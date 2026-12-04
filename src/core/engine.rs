@@ -21,17 +21,53 @@ pub struct Engine {
     hdr_overlay: Option<crate::core::hdr_overlay::HdrOverlay>,
     alpha_mask: Option<crate::core::alpha_mask_gpu::AlphaMaskGpu>,
     last_render_passes: Vec<crate::gpu_profile::GpuPass>,
+    gpu_timer: Option<crate::core::gpu_timer::GpuTimestampPool>,
+    pipeline_cache: Option<vello::wgpu::PipelineCache>,
+    pipeline_cache_path: Option<std::path::PathBuf>,
+    surface_retry_count: u32,
+}
+
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.flush_pipeline_cache();
+    }
+}
+
+fn create_pipeline_cache(
+    device: &vello::wgpu::Device,
+) -> (Option<vello::wgpu::PipelineCache>, Option<std::path::PathBuf>) {
+    if !device
+        .features()
+        .contains(vello::wgpu::Features::PIPELINE_CACHE)
+    {
+        return (None, None);
+    }
+    let path = std::env::var_os("AME_PIPELINE_CACHE_PATH")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("ame-ui-wgpu-pipeline.cache"));
+    let data = std::fs::read(&path).ok();
+    // SAFETY: fallback=true lets wgpu ignore stale or incompatible cache blobs safely.
+    let cache = unsafe {
+        device.create_pipeline_cache(&vello::wgpu::PipelineCacheDescriptor {
+            label: Some("ame-ui pipeline cache"),
+            data: data.as_deref(),
+            fallback: true,
+        })
+    };
+    (Some(cache), Some(path))
 }
 
 impl Engine {
     pub fn new(device: &vello::wgpu::Device) -> Result<Self, vello::Error> {
+        let (pipeline_cache, pipeline_cache_path) = create_pipeline_cache(device);
         let renderer = Renderer::new(
             device,
             RendererOptions {
                 use_cpu: false,
                 antialiasing_support: [AaConfig::Area].into_iter().collect(),
                 num_init_threads: NonZeroUsize::new(1),
-                pipeline_cache: None,
+                pipeline_cache: pipeline_cache.clone(),
             },
         )?;
 
@@ -44,6 +80,10 @@ impl Engine {
             hdr_overlay: None,
             alpha_mask: None,
             last_render_passes: Vec::new(),
+            gpu_timer: crate::core::gpu_timer::GpuTimestampPool::new_if_supported(device),
+            pipeline_cache,
+            pipeline_cache_path,
+            surface_retry_count: 0,
         })
     }
 
@@ -87,23 +127,33 @@ impl Engine {
             vello::wgpu::CurrentSurfaceTexture::Success(frame) => frame,
             vello::wgpu::CurrentSurfaceTexture::Outdated
             | vello::wgpu::CurrentSurfaceTexture::Suboptimal(_) => {
+                self.surface_retry_count = self.surface_retry_count.saturating_add(1);
                 context.configure_surface(surface);
                 return Ok(false);
             }
             vello::wgpu::CurrentSurfaceTexture::Occluded
-            | vello::wgpu::CurrentSurfaceTexture::Timeout => return Ok(false),
+            | vello::wgpu::CurrentSurfaceTexture::Timeout => {
+                self.surface_retry_count = self.surface_retry_count.saturating_add(1);
+                return Ok(false);
+            }
             vello::wgpu::CurrentSurfaceTexture::Lost => return Err(RenderError::SurfaceLost),
             vello::wgpu::CurrentSurfaceTexture::Validation => {
                 return Err(RenderError::SurfaceValidation);
             }
         };
 
+        if let Some(timer) = self.gpu_timer.as_mut()
+            && let Some(gpu_pass) = timer.poll_completed(&device.device, &device.queue)
+        {
+            self.last_render_passes.push(gpu_pass);
+        }
         let mut encoder =
             device
                 .device
                 .create_command_encoder(&vello::wgpu::CommandEncoderDescriptor {
                     label: Some("ame-ui surface blit"),
                 });
+        let timer_slot = self.gpu_timer.as_mut().and_then(|t| t.begin_encode(&mut encoder));
         surface.blitter.copy(
             &device.device,
             &mut encoder,
@@ -112,7 +162,13 @@ impl Engine {
                 .texture
                 .create_view(&vello::wgpu::TextureViewDescriptor::default()),
         );
+        if let (Some(timer), Some(slot)) = (self.gpu_timer.as_mut(), timer_slot) {
+            timer.end_encode(&mut encoder, slot);
+        }
         device.queue.submit([encoder.finish()]);
+        if let (Some(timer), Some(slot)) = (self.gpu_timer.as_mut(), timer_slot) {
+            timer.submit_readback(slot);
+        }
         device.queue.present(frame);
         self.last_render_passes.push(crate::gpu_profile::GpuPass::from_duration(
             "surface_blit_present",
@@ -126,14 +182,40 @@ impl Engine {
         std::mem::take(&mut self.last_render_passes)
     }
 
+    /// Reports whether the latest GPU profile used hardware timestamp queries or host fallback.
+    pub fn last_timing_source(&self) -> &'static str {
+        self.gpu_timer
+            .as_ref()
+            .map_or(crate::gpu_profile::GPU_TIMING_SOURCE_HOST, |t| t.timing_source())
+    }
+
     /// Reconfigures a surface after wgpu reports it was lost. A lost surface
     /// is recoverable while the device remains valid; device loss itself
     /// requires recreating the render context and renderer.
+    pub fn take_surface_retry_count(&mut self) -> u32 {
+        std::mem::take(&mut self.surface_retry_count)
+    }
+
+    pub fn flush_pipeline_cache(&self) {
+        if let (Some(cache), Some(path)) = (&self.pipeline_cache, &self.pipeline_cache_path)
+            && let Some(bytes) = cache.get_data()
+            && !bytes.is_empty()
+        {
+            if let Some(parent) = path.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::write(path, bytes);
+        }
+    }
+
     pub fn recover_surface(
-        &self,
+        &mut self,
         context: &vello::util::RenderContext,
         surface: &mut RenderSurface<'static>,
     ) {
+        self.surface_retry_count = self.surface_retry_count.saturating_add(1);
         context.configure_surface(surface);
     }
 

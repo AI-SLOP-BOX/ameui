@@ -1,3 +1,44 @@
+#[cfg(any(test, target_os = "macos", target_os = "windows", target_os = "linux"))]
+pub(crate) fn validate_system_tray_config(
+    config: &crate::app::SystemTrayConfig,
+) -> Result<(), String> {
+    if config.tooltip.trim().is_empty() {
+        return Err("system-tray tooltip cannot be empty".to_owned());
+    }
+    let byte_count = config
+        .icon_width
+        .checked_mul(config.icon_height)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(|| "system-tray icon dimensions overflow".to_owned())?;
+    if config.icon_width == 0
+        || config.icon_height == 0
+        || config.icon_width > 512
+        || config.icon_height > 512
+        || config.icon_rgba.len() != byte_count as usize
+    {
+        return Err(
+            "system-tray icon must be 1..512 pixels with exactly width * height * 4 RGBA bytes"
+                .to_owned(),
+        );
+    }
+    if config.items.len() > 64 {
+        return Err("system-tray menus are limited to 64 items".to_owned());
+    }
+    let mut ids = std::collections::HashSet::new();
+    for item in &config.items {
+        if item.id.trim().is_empty() || item.label.trim().is_empty() {
+            return Err("system-tray item ids and labels cannot be empty".to_owned());
+        }
+        if item.id.starts_with("__ame_tray__") {
+            return Err("system-tray item ids may not use the reserved event prefix".to_owned());
+        }
+        if !ids.insert(item.id.as_str()) {
+            return Err(format!("duplicate system-tray action id `{}`", item.id));
+        }
+    }
+    Ok(())
+}
+
 use crate::app::SystemTrayConfig;
 use crate::dynamic_tray::{TrayItem, TraySpec};
 use std::hash::{Hash, Hasher};

@@ -4,6 +4,9 @@ use crate::multi_window::{WindowError, WindowGraph, WindowId as GraphWindowId, W
 use std::collections::HashMap;
 
 /// Live native state for a secondary window managed by [`MultiWindowHost`].
+#[path = "multi_window_events.rs"]
+mod events;
+
 pub(crate) struct SecondaryWindowState {
     pub(crate) window: Arc<Window>,
     pub(crate) surface: RenderSurface<'static>,
@@ -13,6 +16,15 @@ pub(crate) struct SecondaryWindowState {
     pub(crate) pending_surface_size: Option<PhysicalSize<u32>>,
     pub(crate) pointer_position: Option<(f64, f64)>,
     pub(crate) applied_title: Option<String>,
+    pub(crate) accesskit_adapter: Option<AccessKitAdapter>,
+    pub(crate) accessibility_active: bool,
+    pub(crate) modifiers: KeyModifiers,
+    pub(crate) ime_enabled: bool,
+    pub(crate) ime_composing: bool,
+    pub(crate) last_ime_allowed: Option<bool>,
+    pub(crate) last_ime_cursor_area: Option<(f64, f64, f64, f64)>,
+    pub(crate) selecting_text: bool,
+    pub(crate) last_layout_scale_bits: Option<u32>,
 }
 
 /// Bridges [`WindowGraph`] and [`WindowManager`] to live winit windows and
@@ -26,11 +38,16 @@ pub(crate) struct MultiWindowHost {
     winit_to_key: HashMap<WindowId, String>,
     secondary: HashMap<String, SecondaryWindowState>,
     manager: Option<WindowManager>,
+    event_loop_proxy: Option<EventLoopProxy<RuntimeEvent>>,
 }
 
 impl MultiWindowHost {
     pub(crate) fn new() -> Self {
         Self::default()
+    }
+
+    pub(crate) fn set_event_loop_proxy(&mut self, proxy: EventLoopProxy<RuntimeEvent>) {
+        self.event_loop_proxy = Some(proxy);
     }
 
     pub(crate) fn set_manager(&mut self, manager: WindowManager) {
@@ -276,7 +293,7 @@ impl MultiWindowHost {
             window.clone(),
             size.width.max(1),
             size.height.max(1),
-            vello::wgpu::PresentMode::AutoVsync,
+            config.present_mode.to_wgpu(),
         )) else {
             return;
         };
@@ -305,6 +322,9 @@ impl MultiWindowHost {
         }
         window.request_redraw();
 
+        let accesskit_adapter = self.event_loop_proxy.as_ref().map(|proxy| {
+            AccessKitAdapter::with_event_loop_proxy(event_loop, &window, proxy.clone())
+        });
         self.secondary.insert(
             key.clone(),
             SecondaryWindowState {
@@ -316,6 +336,15 @@ impl MultiWindowHost {
                 pending_surface_size: None,
                 pointer_position: None,
                 applied_title: Some(config.title),
+                accesskit_adapter,
+                accessibility_active: false,
+                modifiers: KeyModifiers::default(),
+                ime_enabled: false,
+                ime_composing: false,
+                last_ime_allowed: None,
+                last_ime_cursor_area: None,
+                selecting_text: false,
+                last_layout_scale_bits: None,
             },
         );
     }
@@ -351,163 +380,6 @@ impl MultiWindowHost {
         self.publish_snapshot();
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn handle_secondary_window_event<A: App>(
-        &mut self,
-        winit_id: WindowId,
-        event: WindowEvent,
-        context: &mut RenderContext,
-        engine: Option<&mut Engine>,
-        primary_window: Option<&Arc<Window>>,
-        app: &mut A,
-        state_context: &StateContext,
-        view_state: &mut ViewStateStore,
-    ) -> bool {
-        let Some(key) = self.winit_to_key.get(&winit_id).cloned() else {
-            return false;
-        };
-        if key == PRIMARY_WINDOW_KEY || !self.secondary.contains_key(&key) {
-            return false;
-        }
-        match &event {
-            WindowEvent::CloseRequested => {
-                if app.on_window_close_requested(&key) {
-                    self.close_by_key(&key, primary_window);
-                }
-                return true;
-            }
-            WindowEvent::Focused(focused) => {
-                self.handle_focus_changed(winit_id, *focused, primary_window);
-                return true;
-            }
-            WindowEvent::Resized(size) => {
-                if let Some(state) = self.secondary.get_mut(&key)
-                    && size.width > 0
-                    && size.height > 0
-                {
-                    state.pending_surface_size = Some(*size);
-                    state.window.request_redraw();
-                }
-                return true;
-            }
-            WindowEvent::CursorMoved { position, .. } => {
-                if let Some(state) = self.secondary.get_mut(&key) {
-                    state.pointer_position = Some((position.x, position.y));
-                    let scale = valid_scale_factor(state.window.scale_factor());
-                    if state.widgets.update_hover(position.x / scale, position.y / scale) {
-                        state.window.request_redraw();
-                    }
-                }
-                return true;
-            }
-            WindowEvent::MouseInput {
-                state: button_state,
-                button,
-                ..
-            } => {
-                let button = match button {
-                    winit::event::MouseButton::Left => crate::event::PointerButton::Primary,
-                    winit::event::MouseButton::Right => crate::event::PointerButton::Secondary,
-                    winit::event::MouseButton::Middle => crate::event::PointerButton::Middle,
-                    _ => return true,
-                };
-                if let Some(sec) = self.secondary.get_mut(&key)
-                    && let Some((px, py)) = sec.pointer_position
-                {
-                    let scale = valid_scale_factor(sec.window.scale_factor());
-                    let (lx, ly) = (px / scale, py / scale);
-                    match button_state {
-                        winit::event::ElementState::Pressed => {
-                            if button == crate::event::PointerButton::Primary {
-                                let _ = sec.widgets.begin_button_press(lx, ly);
-                            }
-                        }
-                        winit::event::ElementState::Released => {
-                            if button == crate::event::PointerButton::Primary
-                                && let Some(id) = sec.widgets.end_button_press(lx, ly)
-                            {
-                                sec.actions.invoke(id, crate::view::PressEvent { x: lx, y: ly });
-                                app.on_event(&AmeEvent::ButtonClicked(id));
-                            }
-                        }
-                    }
-                    sec.window.request_redraw();
-                }
-                return true;
-            }
-            WindowEvent::RedrawRequested => {
-                if let Some(engine) = engine {
-                    self.render_secondary(&key, context, engine, app, state_context, view_state);
-                }
-                return true;
-            }
-            _ => {}
-        }
-        true
-    }
-
-    fn render_secondary<A: App>(
-        &mut self,
-        key: &str,
-        context: &mut RenderContext,
-        engine: &mut Engine,
-        app: &mut A,
-        state_context: &StateContext,
-        view_state: &mut ViewStateStore,
-    ) {
-        let Some(state) = self.secondary.get_mut(key) else {
-            return;
-        };
-        if let Some(size) = state.pending_surface_size.take()
-            && size.width > 0
-            && size.height > 0
-            && (state.surface.config.width != size.width
-                || state.surface.config.height != size.height)
-        {
-            context.resize_surface(&mut state.surface, size.width, size.height);
-        }
-        let scale_factor = valid_scale_factor(state.window.scale_factor());
-        let (width, height) = logical_size(
-            state.surface.config.width,
-            state.surface.config.height,
-            scale_factor,
-        );
-        let viewport = Viewport { width, height };
-        let theme = app.theme();
-        let config = app.window_config_for(key);
-        if state.applied_title.as_deref() != Some(config.title.as_str()) {
-            state.window.set_title(&config.title);
-            state.applied_title = Some(config.title);
-        }
-        let Ok(built) = app.window_view_with_state(key, view_state).build() else {
-            return;
-        };
-        let same_tree = state.last_view_tree.as_deref() == Some(&built.tree);
-        state.actions = built.actions;
-        let mut logical_scene = Scene::new();
-        let assets = app.asset_store();
-        if state
-            .widgets
-            .draw_with_assets(
-                &mut logical_scene,
-                &built.tree,
-                viewport,
-                view_state,
-                &theme,
-                scale_factor as f32,
-                same_tree,
-                &assets,
-                state_context,
-            )
-            .is_err()
-        {
-            return;
-        }
-        state.last_view_tree = Some(Arc::new(built.tree));
-        let mut physical_scene = Scene::new();
-        physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
-        let _ = engine.render(context, &mut state.surface, &physical_scene, theme.background);
-    }
 }
 
 fn command_target_key(command: &WindowCommand) -> Option<&str> {
