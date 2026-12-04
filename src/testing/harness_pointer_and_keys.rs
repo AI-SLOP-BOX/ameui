@@ -239,6 +239,32 @@ impl<A: App> UiTestHarness<A> {
                 }
             }
         }
+        if key == "Named(Tab)" {
+            return self.tab_and_rebuild(modifiers.shift);
+        }
+        if key == "Named(Escape)" {
+            if self.renderer.close_select_menu() || self.renderer.close_context_menu() {
+                self.renderer.invalidate_paint_cache();
+                self.draw_current()?;
+                return Ok(true);
+            }
+            if let Some(id) = self.renderer.active_overlay_dismiss_target() {
+                if let Some(crate::view::ViewKind::Overlay {
+                    dismiss_action_id: Some(action_id),
+                }) = self.tree.node(id).map(|n| &n.kind)
+                {
+                    let action_id = action_id.clone();
+                    self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                        target: id,
+                        action_id,
+                        value: None,
+                    });
+                    self.renderer.invalidate_paint_cache();
+                    self.rebuild()?;
+                    return Ok(true);
+                }
+            }
+        }
         if !self.renderer.focused_text_editable()
             && self.app.has_global_shortcuts()
             && self.app.on_shortcut(key, modifiers)
@@ -513,7 +539,7 @@ impl<A: App> UiTestHarness<A> {
         let Some((x, y)) = self.renderer.interactive_center(id) else {
             return Ok(false);
         };
-        Ok(self.click(x, y)? == Some(id))
+        Ok(self.click(x, y)? == Some(id) || self.renderer.focused_text_field_id() == Some(id))
     }
 
     /// Send a synthetic scroll gesture at a logical pointer position.

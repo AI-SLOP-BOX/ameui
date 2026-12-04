@@ -16,6 +16,9 @@ impl WidgetRenderer {
     #[doc(hidden)]
     pub fn layout_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
         let layout_node = *self.layout_nodes.get(&id)?;
+        if self.layout_tree.is_display_none(layout_node) {
+            return None;
+        }
         let bounds = self.layout_tree.layout(layout_node).ok()?;
         Some([
             bounds.location.x,
@@ -577,7 +580,7 @@ pub(super) fn append_accessibility_nodes(
         } => {
             node.set_numeric_value(f64::from(*value));
             node.set_min_numeric_value(f64::from(*min));
-            node.set_max_numeric_numeric_value(f64::from(*max));
+            node.set_max_numeric_value(f64::from(*max));
             if *disabled {
                 node.set_disabled();
             }

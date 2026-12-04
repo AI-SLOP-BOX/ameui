@@ -44,7 +44,17 @@ pub fn contrast_ratio(a: [u8; 3], b: [u8; 3]) -> f64 {
 fn is_text_kind(kind: &str) -> bool {
     matches!(
         kind,
-        "text" | "selectable_text" | "title" | "caption" | "text_sized" | "text_weighted"
+        "text"
+            | "selectable_text"
+            | "title"
+            | "caption"
+            | "text_sized"
+            | "text_weighted"
+            | "button"
+            | "checkbox"
+            | "switch"
+            | "radio"
+            | "badge"
     )
 }
 
@@ -70,7 +80,7 @@ pub fn audit_text_contrast(
         let Some(geom) = node.geometry else {
             continue;
         };
-        if !(geom.bounds[2] > 0.0 && geom.bounds[3] > 0.0) {
+        if !(geom.bounds[2] >= 2.0 && geom.bounds[3] >= 2.0) {
             continue;
         }
         let x0 = ((f64::from(geom.bounds[0]) * scale).floor().max(0.0) as u32).min(img_w);
