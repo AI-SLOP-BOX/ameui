@@ -554,6 +554,7 @@ pub struct WidgetRenderer {
     previous_layout_bounds: HashMap<crate::view::NodePath, [f32; 4]>,
     prev_dirty_frame_bounds: HashMap<crate::view::NodePath, [f32; 4]>,
     last_dirty_region: crate::dirty_region::DirtyRegion,
+    dirty_region_skipped_nodes: usize,
     a11y_last_announced: HashMap<ViewId, crate::a11y_bridge::A11yNode>,
     a11y_announcements: Vec<(ViewId, crate::a11y_bridge::Announcement)>,
     layout_motion_enabled: bool,
