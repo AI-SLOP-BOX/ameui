@@ -132,6 +132,7 @@ impl<A: App> UiTestHarness<A> {
     }
 
     pub(crate) fn draw_current(&mut self) -> Result<(), UiTestError> {
+        self.snapshot_cache = None;
         // Honour the host's declared accessibility adaptations in headless
         // measurement too, so `amec measure` and screenshot probes observe
         // the same reduced-motion behavior the native window runtime does.

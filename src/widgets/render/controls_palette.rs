@@ -211,13 +211,13 @@ impl WidgetRenderer {
                     crate::view::TextOverflow::Ellipsis,
                 );
                 let (_, query_text_height) = self.measure_text(&query_text, font_size);
+                let query_top = y + 4.0
+                    + (crate::widgets::PALETTE_QUERY_ROW_HEIGHT - 8.0 - query_text_height) / 2.0;
                 self.draw_text(
                     scene,
                     &query_text,
                     x + 18.0,
-                    y + 4.0
-                        + (crate::widgets::PALETTE_QUERY_ROW_HEIGHT - 8.0 - query_text_height)
-                            / 2.0,
+                    query_top,
                     query_width,
                     query_text_height + 2.0,
                     font_size,
@@ -228,6 +228,46 @@ impl WidgetRenderer {
                     },
                     Wrap::None,
                 );
+                if focused && !self.palette_preedit.is_empty() {
+                    let full_query = format!("{query}{}", self.palette_preedit);
+                    let start_x = if query.is_empty() {
+                        0.0
+                    } else {
+                        self.single_line_caret_x(
+                            &full_query,
+                            font_size,
+                            query_width,
+                            query.len(),
+                            Affinity::Before,
+                        )
+                        .unwrap_or_else(|| self.measure_text(&query, font_size).0)
+                    };
+                    let end_x = self
+                        .single_line_caret_x(
+                            &full_query,
+                            font_size,
+                            query_width,
+                            full_query.len(),
+                            Affinity::Before,
+                        )
+                        .unwrap_or_else(|| self.measure_text(&full_query, font_size).0);
+                    let underline_left = x + 18.0 + start_x.min(end_x).min(query_width);
+                    let underline_right = (x + 18.0 + start_x.max(end_x).min(query_width))
+                        .max(underline_left + 1.0);
+                    let underline_top = query_top + query_text_height - 0.5;
+                    scene.fill(
+                        Fill::NonZero,
+                        Affine::IDENTITY,
+                        theme.accent,
+                        None,
+                        &Rect::new(
+                            f64::from(underline_left),
+                            f64::from(underline_top),
+                            f64::from(underline_right),
+                            f64::from(underline_top + 2.0),
+                        ),
+                    );
+                }
 
                 if filtered.is_empty() && !empty_query {
                     let empty_width = (width - 24.0).max(1.0);

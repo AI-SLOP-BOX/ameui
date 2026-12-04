@@ -646,56 +646,89 @@ impl WidgetRenderer {
                     );
                 }
                 if focused && !editor_value.preedit.is_empty() {
-                    let (composition_start, _) = selection_range(&editor_value, value);
-                    let (composition_line, line_start) = line_at_byte(value, composition_start);
-                    let preedit_layout = multiline
-                        .then(|| {
-                            self.text_area_cursor_position(
-                                value,
+                    let (raw_comp_start, _) = selection_range(&editor_value, value);
+                    let raw_comp_end = raw_comp_start + editor_value.preedit.len();
+                    let (comp_start, comp_end) = if masked {
+                        let start = "•"
+                            .repeat(
+                                value[..clamp_boundary(value, raw_comp_start)]
+                                    .graphemes(true)
+                                    .count(),
+                            )
+                            .len();
+                        let end = start
+                            + "•"
+                                .repeat(editor_value.preedit.graphemes(true).count())
+                                .len();
+                        (start, end)
+                    } else {
+                        (
+                            clamp_boundary(&display_value, raw_comp_start),
+                            clamp_boundary(&display_value, raw_comp_end),
+                        )
+                    };
+                    if multiline {
+                        for (span_x, line_top, span_width, span_line_height) in self
+                            .text_area_selection_spans(
+                                &display_value,
                                 content_width,
-                                composition_start,
+                                comp_start,
+                                comp_end,
                                 editor_font_size,
+                            )
+                        {
+                            let underline_top = y + 12.0 + line_top + span_line_height - vertical_scroll - 0.5;
+                            let underline = Rect::new(
+                                f64::from(text_x + span_x),
+                                f64::from(underline_top),
+                                f64::from(text_x + span_x + span_width.max(1.0)),
+                                f64::from(underline_top + 2.0),
+                            );
+                            scene.fill(
+                                Fill::NonZero,
+                                Affine::IDENTITY,
+                                theme.accent,
+                                None,
+                                &underline,
+                            );
+                        }
+                    } else {
+                        let measure_offset = |this: &mut Self, byte_index: usize| -> f32 {
+                            this.single_line_caret_x(
+                                &display_value,
+                                editor_font_size,
+                                content_width,
+                                byte_index,
                                 editor_value.cursor_affinity,
                             )
-                        })
-                        .flatten();
-                    let start_x = text_x
-                        + preedit_layout.map_or_else(
-                            || {
-                                self.measure_text(
-                                    &value[line_start..composition_start],
-                                    editor_font_size,
-                                )
-                                .0
-                            },
-                            |position| position.0,
-                        )
-                        - horizontal_scroll;
-                    let end_x =
-                        start_x + self.measure_text(&editor_value.preedit, editor_font_size).0;
-                    // `single_line_top` already includes `y`; only the
-                    // multiline case below is relative and needs `+ y`.
-                    let line_y = if multiline {
-                        y + 12.0
-                            + preedit_layout
-                                .map_or(composition_line as f32 * editor_line_height, |p| p.1)
-                            - vertical_scroll
-                    } else {
-                        single_line_top
-                    };
-                    let underline = Rect::new(
-                        f64::from(start_x),
-                        f64::from(line_y + editor_line_height - 1.0),
-                        f64::from(end_x.max(start_x + 1.0)),
-                        f64::from(line_y + editor_line_height),
-                    );
-                    scene.fill(
-                        Fill::NonZero,
-                        Affine::IDENTITY,
-                        theme.accent,
-                        None,
-                        &underline,
-                    );
+                            .unwrap_or_else(|| {
+                                if byte_index == 0 {
+                                    0.0
+                                } else {
+                                    this.measure_text(&display_value[..byte_index], editor_font_size)
+                                        .0
+                                }
+                            })
+                        };
+                        let start_local_x = measure_offset(self, comp_start);
+                        let end_local_x = measure_offset(self, comp_end);
+                        let start_x = text_x + start_local_x.min(end_local_x) - horizontal_scroll;
+                        let end_x = text_x + start_local_x.max(end_local_x) - horizontal_scroll;
+                        let underline_top = single_line_top + editor_line_height - 0.5;
+                        let underline = Rect::new(
+                            f64::from(start_x),
+                            f64::from(underline_top),
+                            f64::from(end_x.max(start_x + 1.0)),
+                            f64::from(underline_top + 2.0),
+                        );
+                        scene.fill(
+                            Fill::NonZero,
+                            Affine::IDENTITY,
+                            theme.accent,
+                            None,
+                            &underline,
+                        );
+                    }
                 }
                 if focused && self.caret_visible {
                     let caret_x = painted_caret_x;
