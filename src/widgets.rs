@@ -30,7 +30,9 @@ use vello::peniko::{Blob, ImageAlphaType, ImageFormat};
 
 #[cfg(target_os = "macos")]
 pub const DEFAULT_UI_FONT_FAMILY: &str = "Hiragino Sans";
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+pub const DEFAULT_UI_FONT_FAMILY: &str = "Yu Gothic UI";
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub const DEFAULT_UI_FONT_FAMILY: &str = "Noto Sans CJK JP";
 
 pub const UI_FONT_FAMILY: &str = DEFAULT_UI_FONT_FAMILY;
@@ -42,7 +44,9 @@ pub(crate) fn resolve_ui_font_family_in_usvg(
 ) -> &'static str {
     #[cfg(target_os = "macos")]
     let candidates: &[&str] = &["Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans"];
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    let candidates: &[&str] = &["Yu Gothic UI", "Meiryo", "Segoe UI", "Noto Sans CJK JP", "Noto Sans JP", "Noto Sans"];
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let candidates: &[&str] = &["Noto Sans CJK JP", "Noto Sans JP", "Noto Sans", "Yu Gothic UI"];
 
     for candidate in candidates {
@@ -62,7 +66,9 @@ pub(crate) fn resolve_ui_font_family_in_cosmic(
 ) -> &'static str {
     #[cfg(target_os = "macos")]
     let candidates: &[&str] = &["Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans"];
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    let candidates: &[&str] = &["Yu Gothic UI", "Meiryo", "Segoe UI", "Noto Sans CJK JP", "Noto Sans JP", "Noto Sans"];
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let candidates: &[&str] = &["Noto Sans CJK JP", "Noto Sans JP", "Noto Sans", "Yu Gothic UI"];
 
     for candidate in candidates {

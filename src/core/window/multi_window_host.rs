@@ -306,6 +306,33 @@ impl MultiWindowHost {
         }
         WindowManager::register_native_window(key.clone(), Arc::clone(&window));
 
+        let csd_spec = super::application::csd_native::validated_spec_or_default(&config);
+        if config.csd
+            && config.titlebar_hidden
+            && let Err(error) = super::application::csd_native::apply_native_csd(&window, csd_spec)
+        {
+            eprintln!("Ame UI could not install native CSD on secondary window: {error}");
+        }
+        if physical_pos.is_none()
+            && config.placement == crate::WindowPlacement::Center
+            && let Some(monitor) = window
+                .current_monitor()
+                .or_else(|| event_loop.primary_monitor())
+        {
+            let origin = monitor.position();
+            let area = monitor.size();
+            let outer = window.outer_size();
+            let (cx, cy) = super::application::centered_outer_position(
+                origin.x,
+                origin.y,
+                area.width,
+                area.height,
+                outer.width,
+                outer.height,
+            );
+            window.set_outer_position(PhysicalPosition::new(cx, cy));
+        }
+
         let mut widgets = WidgetRenderer::new();
         widgets.set_gpu_glyph_text(true);
         widgets.set_scroll_physics(app.scroll_physics());

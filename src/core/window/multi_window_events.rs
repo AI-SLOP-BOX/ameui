@@ -140,11 +140,13 @@ impl MultiWindowHost {
                         if let Some(accesskit::ActionData::Value(val)) = request.data
                             && state.widgets.focus_accessibility_node(target_id)
                         {
+                            let is_macos = crate::platform::DesktopPlatform::current()
+                                == crate::platform::DesktopPlatform::MacOs;
                             let _ = state.widgets.edit_key(
                                 "a",
                                 KeyModifiers {
-                                    control: true,
-                                    super_key: cfg!(target_os = "macos"),
+                                    control: !is_macos,
+                                    super_key: is_macos,
                                     ..KeyModifiers::default()
                                 },
                             );
