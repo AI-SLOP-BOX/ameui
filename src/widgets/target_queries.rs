@@ -73,7 +73,11 @@ impl WidgetRenderer {
             }
         };
         let step = if coarse { major } else { minor };
-        let next = (playhead + direction.signum() * step).clamp(0.0, duration);
+        if !playhead.is_finite() || !duration.is_finite() || !step.is_finite() || !direction.is_finite() {
+            return None;
+        }
+        let max_dur = duration.max(0.0);
+        let next = (playhead + direction.signum() * step).clamp(0.0, max_dur);
         if next == playhead {
             return None;
         }
@@ -117,7 +121,7 @@ impl WidgetRenderer {
         )?;
         let bounds = self.pagination_bounds.get_mut(index)?;
         let total = bounds.total_pages.max(1);
-        let next = (bounds.page + direction).clamp(1, total);
+        let next = bounds.page.saturating_add(direction).clamp(1, total);
         if next == bounds.page {
             return None;
         }
@@ -141,8 +145,12 @@ impl WidgetRenderer {
             .slider_bounds
             .get_mut(index)
             .filter(|bounds| !bounds.disabled)?;
-        let step = (bounds.max - bounds.min) * if coarse { 0.1 } else { 0.01 };
-        let value = (bounds.value + step * direction.signum()).clamp(bounds.min, bounds.max);
+        if !bounds.value.is_finite() || !bounds.min.is_finite() || !bounds.max.is_finite() || !direction.is_finite() {
+            return None;
+        }
+        let (lo, hi) = (bounds.min.min(bounds.max), bounds.min.max(bounds.max));
+        let step = (hi - lo) * if coarse { 0.1 } else { 0.01 };
+        let value = (bounds.value + step * direction.signum()).clamp(lo, hi);
         if value == bounds.value {
             return None;
         }

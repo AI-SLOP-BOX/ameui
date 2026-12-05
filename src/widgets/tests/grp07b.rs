@@ -344,3 +344,44 @@ fn text_field_selection_spans_handles_reversed_range() {
     let reversed = renderer.text_field_selection_spans("hello", 4, 1, 14.0, 200.0);
     assert_eq!(forward, reversed);
 }
+
+#[test]
+fn pagination_and_slider_queries_handle_extreme_and_inverted_bounds() {
+    let mut renderer = WidgetRenderer::new();
+    let pag_id = ViewId(101);
+    let pag_path = crate::view::NodePath::default();
+    renderer.pagination_bounds.push(PaginationBounds {
+        id: pag_id,
+        identity: pag_path.clone(),
+        x: 0.0,
+        y: 0.0,
+        width: 120.0,
+        height: 32.0,
+        page: i64::MAX,
+        total_pages: i64::MAX,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    });
+    renderer.focused_pagination = Some(pag_path);
+    assert_eq!(renderer.adjust_focused_pagination(1), None);
+
+    let slider_path = crate::view::NodePath::default();
+    renderer.slider_bounds.push(SliderBounds {
+        id: ViewId(102),
+        identity: slider_path.clone(),
+        x: 0.0,
+        y: 40.0,
+        width: 120.0,
+        height: 24.0,
+        value: 5.0,
+        min: 10.0,
+        max: 0.0,
+        disabled: false,
+        scrub: None,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    });
+    renderer.focused_slider = Some(slider_path);
+    let adjusted = renderer.adjust_focused_slider(1.0, false);
+    assert!(adjusted.is_some());
+}
