@@ -102,6 +102,11 @@ pub(crate) fn paint(
     color: Color,
     scale_factor: f32,
 ) -> bool {
+    let scale_factor = if scale_factor.is_finite() && scale_factor > 0.0 {
+        scale_factor
+    } else {
+        1.0
+    };
     buffer.shape_until_scroll(font_system, false);
     let transform = Affine::translate((f64::from(x), f64::from(y)))
         * Affine::scale(1.0 / f64::from(scale_factor));

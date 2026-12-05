@@ -28,7 +28,7 @@ fn preedit_diff_y_band(
     rect: [f64; 4],
     scale: f64,
 ) -> Option<(usize, f64, f64)> {
-    let scale = scale.max(1.0);
+    let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
     let x0 = ((rect[0] * scale).floor() as i32).max(0) as u32;
     let y0 = ((rect[1] * scale).floor() as i32).max(0) as u32;
     let x1 = (((rect[0] + rect[2]) * scale).ceil() as u32)
