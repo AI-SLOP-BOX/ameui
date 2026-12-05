@@ -355,7 +355,7 @@ pub(super) fn append_accessibility_nodes(
         && let Some(items) = canvas_items.get(canvas_id)
         && let Some((_, slot)) = canvas_slots.iter().find(|(id, _)| id == canvas_id)
     {
-        let slot_scale = f64::from(slot.scale_factor.max(1.0));
+        let slot_scale = if slot.scale_factor.is_finite() && slot.scale_factor > 0.0 { f64::from(slot.scale_factor) } else { 1.0 };
         for (item_index, item) in items.iter().enumerate() {
             let mut item_node = Node::new(match item.role {
                 crate::app::CanvasItemRole::Button => Role::Button,

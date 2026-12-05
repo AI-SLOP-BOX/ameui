@@ -66,7 +66,7 @@ impl<A: App> UiTestHarness<A> {
         let mut scene = vello::Scene::new();
         let mut record_ms = 0.0f64;
         {
-            let scale = self.scale_factor.max(1.0);
+            let scale = if self.scale_factor.is_finite() && self.scale_factor > 0.0 { self.scale_factor } else { 1.0 };
             // Backdrop-blur capture pass (REQ-273): like the native path,
             // paint behind the frosted panels first, render the scratch
             // scene offscreen, and register blurred panel images for the

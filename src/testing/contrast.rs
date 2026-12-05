@@ -65,7 +65,7 @@ pub fn audit_text_contrast(
 ) -> ContrastAuditReport {
     let img_w = image.width();
     let img_h = image.height();
-    let scale = f64::from(report.scale_factor.max(1.0));
+    let scale = if report.scale_factor.is_finite() && report.scale_factor > 0.0 { f64::from(report.scale_factor) } else { 1.0 };
     let mut checked_texts = 0usize;
     let mut min_observed: Option<f64> = None;
     let mut issues = Vec::new();
