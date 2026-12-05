@@ -733,7 +733,6 @@ mod controls;
 mod event_dispatch;
 mod event_handler;
 mod event_keys;
-mod event_pointer;
 #[path = "window/interaction_state.rs"]
 mod interaction_state;
 /// REQ-576: public pure chord encoding/matcher plus the OS-global monitor.

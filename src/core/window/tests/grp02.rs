@@ -400,7 +400,7 @@ fn internal_drag_released_outside_calls_detach_hook_once_with_physical_coords() 
 
     // Simulate a 2x DPI surface: the hook must report physical pixels, not the
     // logical coordinates the pointer events carry.
-    crate::core::window::event_pointer::detach_scale_override::SCALE
+    crate::core::window::event_dispatch::detach_scale_override::SCALE
         .with(|cell| cell.set(Some(2.0)));
 
     // Press, move past the 5px activation threshold, then release outside all
@@ -426,7 +426,7 @@ fn internal_drag_released_outside_calls_detach_hook_once_with_physical_coords() 
         y: release_y,
     });
 
-    crate::core::window::event_pointer::detach_scale_override::SCALE.with(|cell| cell.set(None));
+    crate::core::window::event_dispatch::detach_scale_override::SCALE.with(|cell| cell.set(None));
 
     assert_eq!(
         app.app.calls,

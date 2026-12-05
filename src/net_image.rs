@@ -50,7 +50,7 @@ pub enum NetImageError {
 }
 
 impl std::fmt::Display for NetImageError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::UnsupportedUrl(url) => write!(formatter, "unsupported image URL: {url}"),
             Self::InvalidUrl(url) => write!(formatter, "invalid image URL: {url}"),
@@ -84,7 +84,7 @@ impl RequestId {
 }
 
 impl std::fmt::Display for RequestId {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(formatter, "req-{}", self.0)
     }
 }
