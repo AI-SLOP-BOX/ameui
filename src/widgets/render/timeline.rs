@@ -482,7 +482,14 @@ impl WidgetRenderer {
                 &focus,
             );
         }
-        let head_x = time_to_x(*playhead).clamp(x + indent_f, x + width);
+        let head_min = x + indent_f;
+        let head_max = (x + width).max(head_min);
+        let raw_head_x = time_to_x(*playhead);
+        let head_x = if raw_head_x.is_finite() {
+            raw_head_x.clamp(head_min, head_max)
+        } else {
+            head_min
+        };
         scene.stroke(
             &vello::kurbo::Stroke::new(1.5),
             Affine::IDENTITY,

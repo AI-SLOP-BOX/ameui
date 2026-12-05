@@ -691,15 +691,17 @@ impl From<DragValueView> for View {
         let callback = Rc::new(RefCell::new(field.on_change.take()));
         let text_callback = Rc::clone(&callback);
         let slider_callback = Rc::clone(&callback);
-        let min = field.min;
-        let max = field.max;
+        let (min, max) = (field.min.min(field.max), field.min.max(field.max));
         let step = field.step.filter(|value| value.is_finite() && *value > 0.0);
         let quantize: Rc<dyn Fn(f32) -> f32> = Rc::new(move |value| {
+            if !value.is_finite() || !min.is_finite() || !max.is_finite() {
+                return if min.is_finite() { min } else { 0.0 };
+            }
             let clamped = value.clamp(min, max);
             match step {
                 Some(step) => {
                     let snapped = min + ((clamped - min) / step).round() * step;
-                    snapped.clamp(min, max)
+                    if snapped.is_finite() { snapped.clamp(min, max) } else { clamped }
                 }
                 None => clamped,
             }
