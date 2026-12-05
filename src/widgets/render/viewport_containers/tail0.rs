@@ -23,7 +23,11 @@ impl WidgetRenderer {
                     .children
                     .first()
                     .ok_or_else(|| "split pane is missing its first pane".to_owned())?;
-                let first_bounds = layout.layout(self.layout_nodes[&first.id])?;
+                let first_node = *self
+                    .layout_nodes
+                    .get(&first.id)
+                    .ok_or_else(|| format!("missing layout node for split pane child {:?}", first.id))?;
+                let first_bounds = layout.layout(first_node)?;
                 if !self.preserve_interaction_metadata
                     && let ViewKind::SplitPane { ratio, .. } = &node.kind
                 {
@@ -52,7 +56,11 @@ impl WidgetRenderer {
                     });
                 }
                 for child in &node.children {
-                    let child_bounds = layout.layout(self.layout_nodes[&child.id])?;
+                    let child_node = *self
+                        .layout_nodes
+                        .get(&child.id)
+                        .ok_or_else(|| format!("missing layout node for split pane child {:?}", child.id))?;
+                    let child_bounds = layout.layout(child_node)?;
                     let clip = ClipBounds {
                         x: x + child_bounds.location.x,
                         y: y + child_bounds.location.y,
@@ -134,7 +142,11 @@ impl WidgetRenderer {
                     f64::from(y + bounds.size.height),
                     corner,
                 );
-                if let Some(image) = self.backdrop_blur_image(node.id).cloned() {
+                if let Some(image) = self
+                    .backdrop_blur_image(node.id)
+                    .filter(|img| img.width > 0 && img.height > 0)
+                    .cloned()
+                {
                     // The panel blurs everything painted behind it on the
                     // capture pass; here it composites that blur clipped to
                     // its rounded bounds before painting its children.
@@ -306,10 +318,16 @@ impl WidgetRenderer {
                     .animation_now()
                     .saturating_duration_since(*epoch)
                     .as_secs_f64();
-                let envelope = (-elapsed / *damping_seconds as f64).exp();
-                let theta = *amplitude_rad as f64
-                    * envelope
-                    * (2.0 * std::f64::consts::PI * *frequency_hz as f64 * elapsed).cos();
+                let damping = f64::from(*damping_seconds);
+                let envelope = if damping.is_finite() && damping > 0.0 {
+                    (-elapsed / damping).exp()
+                } else {
+                    0.0
+                };
+                let amplitude = finite_or_zero(f64::from(*amplitude_rad));
+                let frequency = finite_or_zero(f64::from(*frequency_hz));
+                let theta =
+                    amplitude * envelope * (2.0 * std::f64::consts::PI * frequency * elapsed).cos();
                 let anchor_x = f64::from(x + bounds.size.width * 0.5);
                 let anchor_y = f64::from(y);
                 let transform = vello::kurbo::Affine::translate((anchor_x, anchor_y))
@@ -343,7 +361,8 @@ impl WidgetRenderer {
                     .saturating_duration_since(*epoch)
                     .as_secs_f64();
                 let cycle = std::f64::consts::TAU;
-                let phase = (*speed as f64 * cycle * elapsed).rem_euclid(cycle) / cycle;
+                let speed = finite_or_zero(f64::from(*speed));
+                let phase = (speed * cycle * elapsed).rem_euclid(cycle) / cycle;
                 let bright = Color::from_rgba8(190, 235, 255, 220);
                 let soft = Color::from_rgba8(130, 205, 255, 0);
                 let dim = Color::from_rgba8(70, 130, 220, 80);
@@ -405,7 +424,7 @@ impl WidgetRenderer {
                     .saturating_duration_since(*epoch)
                     .as_secs_f32()
                     * 1000.0;
-                let progress = (elapsed / *duration_ms as f32).clamp(0.0, 1.0);
+                let progress = animation_progress(elapsed, *duration_ms);
                 let reveal_width = bounds.size.width * progress;
                 if progress < 1.0 {
                     let clip_rect = vello::kurbo::Rect::new(
@@ -471,8 +490,10 @@ impl WidgetRenderer {
                     .animation_now()
                     .saturating_duration_since(*epoch)
                     .as_secs_f64();
-                let theta = *amplitude_rad as f64
-                    * (2.0 * std::f64::consts::PI * *frequency_hz as f64 * elapsed).sin();
+                let amplitude = finite_or_zero(f64::from(*amplitude_rad));
+                let frequency = finite_or_zero(f64::from(*frequency_hz));
+                let theta =
+                    amplitude * (2.0 * std::f64::consts::PI * frequency * elapsed).sin();
                 let cx = f64::from(x + bounds.size.width * 0.5);
                 let cy = f64::from(y + bounds.size.height * 0.5);
                 let transform = vello::kurbo::Affine::translate((cx, cy))
