@@ -16,8 +16,13 @@ impl WidgetRenderer {
         let path = field.identity.clone();
         let mut next_value = field.value.clone();
         if let Some(ranges) = field.editor.get().block_selection {
-            let text = text.replace("\r\n", "\n").replace('\r', "\n");
-            let ranges = ranges
+            let text: String = text
+                .replace("\r\n", "\n")
+                .replace('\r', "\n")
+                .chars()
+                .filter(|character| !character.is_control() || matches!(character, '\n' | '\t'))
+                .collect();
+            let mut ranges = ranges
                 .into_iter()
                 .filter(|range| {
                     range.start <= range.end
@@ -26,6 +31,18 @@ impl WidgetRenderer {
                         && next_value.is_char_boundary(range.end)
                 })
                 .collect::<Vec<_>>();
+            ranges.sort_by_key(|range| (range.start, range.end));
+            ranges.dedup();
+            // Ensure strictly non-overlapping ranges so reverse replace_range never panics.
+            let mut prev_end = 0usize;
+            ranges.retain(|range| {
+                if range.start >= prev_end {
+                    prev_end = range.end;
+                    true
+                } else {
+                    false
+                }
+            });
             if !ranges.is_empty() {
                 let cursor = ranges[0].start + text.len();
                 field.editor.update(|editor| {
@@ -116,6 +133,9 @@ impl WidgetRenderer {
     /// Reads selected text from the focused editor without rescanning fields.
     pub fn selected_text(&mut self) -> Option<String> {
         let field = self.focused_field()?;
+        if field.password {
+            return None;
+        }
         if let Some(ranges) = field.editor.get().block_selection {
             let rows = ranges
                 .iter()
@@ -145,7 +165,7 @@ impl WidgetRenderer {
         field.editor.update(|editor| {
             if let Some(ranges) = editor.block_selection.take() {
                 editor.block_selection_anchor = None;
-                let ranges = ranges
+                let mut ranges = ranges
                     .into_iter()
                     .filter(|range| {
                         range.start < range.end
@@ -154,6 +174,16 @@ impl WidgetRenderer {
                             && next_value.is_char_boundary(range.end)
                     })
                     .collect::<Vec<_>>();
+                ranges.sort_by_key(|range| (range.start, range.end));
+                let mut prev_end = 0usize;
+                ranges.retain(|range| {
+                    if range.start >= prev_end {
+                        prev_end = range.end;
+                        true
+                    } else {
+                        false
+                    }
+                });
                 if ranges.is_empty() {
                     return;
                 }

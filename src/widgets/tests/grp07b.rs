@@ -272,3 +272,75 @@ fn virtual_list_stale_range_and_singular_transforms_do_not_panic_or_poison_nan()
     assert!(renderer.select_search_query.is_empty());
     assert!(renderer.select_search_preedit.is_empty());
 }
+
+#[test]
+fn password_field_selected_text_returns_none() {
+    let context = crate::state::StateContext::default();
+    let built = View::TextField(TextFieldView::new("s3cr3t", "Password").password(true))
+        .build()
+        .expect("password field builds");
+    let mut renderer = WidgetRenderer::new();
+    let mut states = context.view_state_store();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &built.tree,
+            Viewport {
+                width: 240,
+                height: 80,
+            },
+            &mut states,
+            &Theme::dark(),
+            1.0,
+        )
+        .expect("draws");
+    assert!(renderer.move_focus(false));
+    let field = renderer.focused_field().expect("focused").clone();
+    field.editor.update(|ed| {
+        ed.anchor = 0;
+        ed.cursor = field.value.len();
+    });
+    assert_eq!(renderer.selected_text(), None);
+}
+
+#[test]
+fn block_selection_insert_dedups_overlapping_ranges_and_strips_control_chars() {
+    let context = crate::state::StateContext::default();
+    let built = View::TextArea(TextAreaView::new("abcd\nefgh", "Editor"))
+        .build()
+        .expect("text area builds");
+    let mut renderer = WidgetRenderer::new();
+    let mut states = context.view_state_store();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &built.tree,
+            Viewport {
+                width: 240,
+                height: 120,
+            },
+            &mut states,
+            &Theme::dark(),
+            1.0,
+        )
+        .expect("draws");
+    assert!(renderer.move_focus(false));
+    let field = renderer.focused_field().expect("focused").clone();
+    field.editor.update(|ed| {
+        // Overlapping and unsorted ranges must not panic on replace_range.
+        ed.block_selection = Some(vec![5..7, 0..3, 1..4]);
+    });
+    let (_, updated) = renderer
+        .insert_text("X\x00Y")
+        .expect("block insert succeeds");
+    assert!(!updated.contains('\x00'));
+    assert_eq!(updated, "XYd\nXYgh");
+}
+
+#[test]
+fn text_field_selection_spans_handles_reversed_range() {
+    let mut renderer = WidgetRenderer::new();
+    let forward = renderer.text_field_selection_spans("hello", 1, 4, 14.0, 200.0);
+    let reversed = renderer.text_field_selection_spans("hello", 4, 1, 14.0, 200.0);
+    assert_eq!(forward, reversed);
+}
