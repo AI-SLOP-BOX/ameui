@@ -364,7 +364,7 @@ impl WidgetRenderer {
                         paint_transform: self.paint_transform,
                     });
                 }
-                if !self.preserve_interaction_metadata {
+                if !*disabled && !self.preserve_interaction_metadata {
                     self.focus_order.push(FocusTarget {
                         id: node.id,
                         identity: node.identity.clone(),

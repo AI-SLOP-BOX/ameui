@@ -25,6 +25,7 @@ pub(crate) struct SecondaryWindowState {
     pub(crate) last_ime_cursor_area: Option<(f64, f64, f64, f64)>,
     pub(crate) selecting_text: bool,
     pub(crate) last_layout_scale_bits: Option<u32>,
+    pub(crate) clipboard: Option<Box<dyn super::ClipboardAccess>>,
 }
 
 /// Bridges [`WindowGraph`] and [`WindowManager`] to live winit windows and
@@ -345,6 +346,7 @@ impl MultiWindowHost {
                 last_ime_cursor_area: None,
                 selecting_text: false,
                 last_layout_scale_bits: None,
+                clipboard: None,
             },
         );
     }

@@ -62,7 +62,7 @@ fn secondary_cursor_icon(state: &mut SecondaryWindowState, lx: f64, ly: f64) -> 
     }
 }
 
-fn notify_secondary_text_change<A: App>(
+fn notify_secondary_text_change<A: App + ?Sized>(
     state: &mut SecondaryWindowState,
     app: &mut A,
     id: crate::view::ViewId,
@@ -457,13 +457,38 @@ impl MultiWindowHost {
                                 repeat,
                                 modifiers,
                             } if !state.ime_composing => {
-                                if key_name == "Named(Tab)" {
+                                if handle_secondary_clipboard_shortcut(
+                                    state,
+                                    app,
+                                    key_name,
+                                    *modifiers,
+                                ) {
+                                    state.window.request_redraw();
+                                } else if !state.widgets.focused_text_editable()
+                                    && app.has_global_shortcuts()
+                                    && app.on_shortcut(key_name, *modifiers)
+                                {
+                                    state.window.request_redraw();
+                                } else if key_name == "Named(Tab)" {
                                     let dir = if modifiers.shift { -1 } else { 1 };
                                     state.widgets.move_focus_direction_with_scopes(dir, 0, &[]);
                                 } else if key_name == "Named(Escape)" {
-                                    state.widgets.close_select_menu();
-                                    state.widgets.close_context_menu();
-                                    state.widgets.cancel_pointer_drag();
+                                    let mut cancelled = false;
+                                    cancelled |= state.widgets.close_select_menu();
+                                    cancelled |= state.widgets.close_context_menu();
+                                    cancelled |= state.widgets.cancel_pointer_drag();
+                                    if !cancelled
+                                        && let Some(id) = state.widgets.active_overlay_dismiss_target()
+                                        && let Some(tree) = state.last_view_tree.as_ref()
+                                        && let Some(action) = event::action_invoked(
+                                            tree,
+                                            id,
+                                            event::ActionKind::OverlayDismiss,
+                                            None,
+                                        )
+                                    {
+                                        app.on_event(&action);
+                                    }
                                 } else if key_name == "Named(Space)" && state.widgets.has_text_focus()
                                 {
                                     if let Some((id, value)) = state.widgets.insert_text(" ") {
@@ -626,4 +651,89 @@ impl MultiWindowHost {
         physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
         let _ = engine.render(context, &mut state.surface, &physical_scene, theme.background);
     }
+}
+
+pub(crate) fn handle_secondary_clipboard_shortcut(
+    state: &mut SecondaryWindowState,
+    app: &mut dyn App,
+    key: &str,
+    modifiers: KeyModifiers,
+) -> bool {
+    let Some(command) = super::clipboard::clipboard_command(
+        key,
+        modifiers,
+        crate::platform::DesktopPlatform::current(),
+    ) else {
+        return false;
+    };
+    if !state.widgets.has_text_focus() {
+        return false;
+    }
+    if matches!(
+        command,
+        super::clipboard::ClipboardCommand::Copy | super::clipboard::ClipboardCommand::Cut
+    ) && state.widgets.focused_field_is_password()
+    {
+        return true;
+    }
+    if state.clipboard.is_none() {
+        match super::clipboard::SystemClipboard::new() {
+            Ok(cb) => state.clipboard = Some(Box::new(cb)),
+            Err(message) => {
+                let operation = match command {
+                    super::clipboard::ClipboardCommand::Copy => event::ClipboardOperation::Copy,
+                    super::clipboard::ClipboardCommand::Cut => event::ClipboardOperation::Cut,
+                    super::clipboard::ClipboardCommand::Paste => event::ClipboardOperation::Paste,
+                };
+                app.on_event(&AmeEvent::ClipboardFailed { operation, message });
+                return true;
+            }
+        }
+    }
+    let Some(clipboard) = state.clipboard.as_mut() else {
+        return true;
+    };
+    match command {
+        super::clipboard::ClipboardCommand::Copy | super::clipboard::ClipboardCommand::Cut => {
+            let Some(text) = state.widgets.selected_text() else {
+                return true;
+            };
+            if let Err(message) = clipboard.set_text(text) {
+                app.on_event(&AmeEvent::ClipboardFailed {
+                    operation: if command == super::clipboard::ClipboardCommand::Copy {
+                        event::ClipboardOperation::Copy
+                    } else {
+                        event::ClipboardOperation::Cut
+                    },
+                    message,
+                });
+                return true;
+            }
+            if command == super::clipboard::ClipboardCommand::Cut
+                && let Some((id, value)) = state.widgets.delete_selection()
+            {
+                notify_secondary_text_change(state, app, id, value);
+            }
+        }
+        super::clipboard::ClipboardCommand::Paste => match clipboard.get_text() {
+            Ok(Some(text)) => {
+                let (kept, _) = crate::cap_policy::clamp_paste_text(&text);
+                if let Some(message) = crate::cap_policy::paste_clamp_diagnostic(&text, kept) {
+                    app.on_event(&AmeEvent::ClipboardFailed {
+                        operation: event::ClipboardOperation::Paste,
+                        message,
+                    });
+                }
+                if let Some((id, value)) = state.widgets.insert_text(kept) {
+                    notify_secondary_text_change(state, app, id, value);
+                }
+            }
+            Ok(None) => {}
+            Err(message) => app.on_event(&AmeEvent::ClipboardFailed {
+                operation: event::ClipboardOperation::Paste,
+                message,
+            }),
+        },
+    }
+    true
 }

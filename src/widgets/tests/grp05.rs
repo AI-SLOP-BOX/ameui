@@ -104,11 +104,6 @@ fn select_filtered_indices_prefers_prefix_then_substring_then_subsequence() {
         crate::widgets::select_filtered_indices(&options, "alp"),
         vec![0, 2]
     );
-    // Substring in the middle beats fuzzy subsequence fallback.
-    assert_eq!(
-        crate::widgets::select_filtered_indices(&options, "alp"),
-        vec![0, 2]
-    );
     // Fuzzy ordered-subsequence fallback: r-u-n maps to "Runaway".
     let fallback = [
         SelectOption::new("x", "Galaxy"),
@@ -702,4 +697,31 @@ fn reveal_modifier_installs_a_reveal_node_in_the_tree() {
         node.children.iter().find_map(find_reveal)
     }
     assert!(find_reveal(&tree.root).is_some());
+}
+
+#[test]
+fn disabled_stepper_is_excluded_from_tab_focus_order() {
+    use crate::view::{ButtonView, StepperView, View};
+
+    let tree = View::VStack(vec![
+        View::Stepper(StepperView::new(2.0, 1.0, 0.0, 10.0).disabled(true)),
+        View::Button(ButtonView::new("OK")),
+    ])
+    .build()
+    .expect("tree builds")
+    .tree;
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport { width: 320, height: 200 },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("renders");
+    assert_eq!(renderer.focus_order.len(), 1);
 }

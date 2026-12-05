@@ -415,3 +415,55 @@ app NarrowTextAreaImeAlign {
         "painted preedit underline y-band ({accent_min_y}..={accent_max_y}) must align with ime_cursor_area bottom {underline_expected_y} ({ime_area:?})"
     );
 }
+
+#[test]
+fn aot_emits_curve_editor_and_stepper() {
+    let source = r#"
+app PickersAot {
+  window { title: "pickers" size: 480, 320 min_size: 240, 160 }
+  state curve: String = "[[0,0],[0.5,0.2],[1,1]]"
+  state step_val: Float = 2.0
+  action curve_set { curve = "[[0,0],[0.5,0.2],[1,1]]" }
+  action step_more { step_val = step_val + 1.0 }
+  view {
+    VStack(spacing: 8) {
+      CurveEditor(curve, action: curve_set)
+      Stepper(step_val, step: 1.0, min: 0.0, max: 10.0, action: step_more)
+    }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("pickers_aot.ame", source).expect("compiles");
+    let rust = crate::lang::aot::emit_static_view_rust(&runtime).expect("AOT rust emits");
+    assert!(rust.contains("CurveEditorView::new"), "must emit CurveEditorView");
+    assert!(rust.contains("StepperView::new"), "must emit StepperView");
+}
+
+#[test]
+fn aot_emits_all_previously_missing_interactive_widgets() {
+    let source = r##"
+app AllWidgetsAot {
+  window { title: "all" size: 640, 480 min_size: 320, 240 }
+  bind color: String = "#336699"
+  bind date: String = "2026-12-05"
+  bind page: Int = 2
+  bind total_pages: Int = 5
+  view {
+    VStack(spacing: 8) {
+      ColorPicker(color)
+      DatePicker(date)
+      Accordion("Details") {
+        Text("Inner")
+      }
+      Pagination(page, total_pages)
+    }
+  }
+}
+"##;
+    let runtime = crate::lang::compile("all_widgets_aot.ame", source).expect("compiles");
+    let rust = crate::lang::aot::emit_static_view_rust(&runtime).expect("AOT rust emits");
+    assert!(rust.contains("ColorPickerView::new"));
+    assert!(rust.contains("DatePickerView::new"));
+    assert!(rust.contains("AccordionView::new"));
+    assert!(rust.contains("PaginationView::new"));
+}
