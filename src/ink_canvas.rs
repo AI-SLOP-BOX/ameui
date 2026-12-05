@@ -600,10 +600,9 @@ impl InkCanvas {
 
     /// Committed strokes on `page` in draw order.
     pub fn strokes(&self, page: PageId) -> &[Stroke] {
-        let index = self
-            .page_index(page)
-            .expect("known page requested from strokes()");
-        &self.pages[index].strokes
+        self.page_index(page)
+            .map(|index| self.pages[index].strokes.as_slice())
+            .unwrap_or(&[])
     }
 
     pub fn stroke_ids(&self, page: PageId) -> Vec<StrokeId> {

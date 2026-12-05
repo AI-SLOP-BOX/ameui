@@ -307,11 +307,20 @@ pub(crate) fn clamp_picker_cursor_position(
     area_height: f32,
     radius: f32,
 ) -> (f32, f32) {
-    let half_w = radius.min(area_width * 0.5);
-    let half_h = radius.min(area_height * 0.5);
+    let safe_w = if area_width.is_finite() { area_width.max(0.0) } else { 0.0 };
+    let safe_h = if area_height.is_finite() { area_height.max(0.0) } else { 0.0 };
+    let safe_r = if radius.is_finite() { radius.max(0.0) } else { 0.0 };
+    let ax = if area_x.is_finite() { area_x } else { 0.0 };
+    let ay = if area_y.is_finite() { area_y } else { 0.0 };
+    let half_w = safe_r.min(safe_w * 0.5);
+    let half_h = safe_r.min(safe_h * 0.5);
+    let min_x = ax + half_w;
+    let max_x = (ax + safe_w - half_w).max(min_x);
+    let min_y = ay + half_h;
+    let max_y = (ay + safe_h - half_h).max(min_y);
     (
-        raw_x.clamp(area_x + half_w, area_x + area_width - half_w),
-        raw_y.clamp(area_y + half_h, area_y + area_height - half_h),
+        if raw_x.is_finite() { raw_x.clamp(min_x, max_x) } else { min_x },
+        if raw_y.is_finite() { raw_y.clamp(min_y, max_y) } else { min_y },
     )
 }
 
