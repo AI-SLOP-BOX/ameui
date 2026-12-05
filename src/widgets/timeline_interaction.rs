@@ -31,10 +31,11 @@ impl WidgetRenderer {
         } else {
             crate::view::DEFAULT_TIMELINE_ZOOM
         };
-        let visible = f64::from(width) / f64::from(zoom);
-        let max_offset = (duration - visible).max(0.0);
+        let safe_duration = if duration.is_finite() { duration.max(0.0) } else { 0.0 };
+        let visible = if width.is_finite() { (f64::from(width) / f64::from(zoom)).max(0.0) } else { 0.0 };
+        let max_offset = (safe_duration - visible).max(0.0);
         let offset = if let Some(decl) = declared_offset {
-            decl.clamp(0.0, max_offset)
+            if decl.is_finite() { decl.clamp(0.0, max_offset) } else { 0.0 }
         } else if current.offset.is_finite() {
             current.offset.clamp(0.0, max_offset)
         } else {
@@ -328,6 +329,9 @@ impl WidgetRenderer {
         x: f64,
         _y: f64,
     ) -> Option<TimelineDragUpdate> {
+        if !x.is_finite() {
+            return None;
+        }
         let (identity, mode) = match self.active_timeline.as_ref() {
             Some((identity, mode)) => (identity.clone(), mode.clone()),
             None => return None,
@@ -361,11 +365,11 @@ impl WidgetRenderer {
                     target.zoom,
                     target.offset,
                 );
-                let visible =
-                    f64::from(target.width - target.header_indent) / f64::from(navigation.zoom);
-                let max_offset = (target.duration - visible).max(0.0);
-                let next = (start_offset - (x - start_x) / f64::from(navigation.zoom))
-                    .clamp(0.0, max_offset);
+                let safe_duration = if target.duration.is_finite() { target.duration.max(0.0) } else { 0.0 };
+                let visible = (f64::from(target.width - target.header_indent) / f64::from(navigation.zoom)).max(0.0);
+                let max_offset = if visible.is_finite() { (safe_duration - visible).max(0.0) } else { 0.0 };
+                let raw_next = start_offset - (x - start_x) / f64::from(navigation.zoom);
+                let next = if raw_next.is_finite() { raw_next.clamp(0.0, max_offset) } else { navigation.offset };
                 let changed = (next - navigation.offset).abs() > 1e-9;
                 if changed {
                     if let Ok(motion) = states
@@ -439,9 +443,12 @@ impl WidgetRenderer {
                 offset_to_start,
             } => {
                 let time = self.timeline_time_at(states, &target, x);
-                let start =
-                    (time - offset_to_start).clamp(0.0, (target.duration - loop_length).max(0.0));
-                Some(self.timeline_region_drag(&target, true, (start, start + loop_length)))
+                let safe_dur = if target.duration.is_finite() { target.duration.max(0.0) } else { 0.0 };
+                let safe_len = if loop_length.is_finite() { loop_length.max(0.0) } else { 0.0 };
+                let max_start = (safe_dur - safe_len).max(0.0);
+                let raw = time - offset_to_start;
+                let start = if raw.is_finite() { raw.clamp(0.0, max_start) } else { 0.0 };
+                Some(self.timeline_region_drag(&target, true, (start, start + safe_len)))
             }
             TimelineDragMode::ResizeSelectionStart { current_end } => {
                 let time = self.timeline_time_at(states, &target, x);
@@ -464,9 +471,12 @@ impl WidgetRenderer {
                 offset_to_start,
             } => {
                 let time = self.timeline_time_at(states, &target, x);
-                let start = (time - offset_to_start)
-                    .clamp(0.0, (target.duration - selection_length).max(0.0));
-                Some(self.timeline_region_drag(&target, false, (start, start + selection_length)))
+                let safe_dur = if target.duration.is_finite() { target.duration.max(0.0) } else { 0.0 };
+                let safe_len = if selection_length.is_finite() { selection_length.max(0.0) } else { 0.0 };
+                let max_start = (safe_dur - safe_len).max(0.0);
+                let raw = time - offset_to_start;
+                let start = if raw.is_finite() { raw.clamp(0.0, max_start) } else { 0.0 };
+                Some(self.timeline_region_drag(&target, false, (start, start + safe_len)))
             }
             TimelineDragMode::CreateLoop { anchor_time } => {
                 let time = self.timeline_time_at(states, &target, x);
@@ -617,9 +627,11 @@ impl WidgetRenderer {
             bounds_zoom,
             bounds_offset,
         );
-        let visible = f64::from(timeline_w) / f64::from(navigation.zoom);
-        let desired = if to_start { 0.0 } else { duration - visible };
-        let clamped_offset = desired.clamp(0.0, (duration - visible).max(0.0));
+        let safe_duration = if duration.is_finite() { duration.max(0.0) } else { 0.0 };
+        let visible = if timeline_w.is_finite() { (f64::from(timeline_w) / f64::from(navigation.zoom)).max(0.0) } else { 0.0 };
+        let max_offset = (safe_duration - visible).max(0.0);
+        let desired = if to_start { 0.0 } else { safe_duration - visible };
+        let clamped_offset = if desired.is_finite() { desired.clamp(0.0, max_offset) } else { 0.0 };
         if let Ok(motion) = states
             .state_for(&identity, crate::view::TimelineNavigation::default())
             .map_err(|error| error.to_string())
@@ -697,18 +709,24 @@ impl WidgetRenderer {
             target.zoom,
             target.offset,
         );
-        let visible = f64::from(timeline_w) / f64::from(navigation.zoom);
-        let max_offset = (target.duration - visible).max(0.0);
+        if !delta_x.is_finite() || !delta_y.is_finite() {
+            return (false, None);
+        }
+        let safe_duration = if target.duration.is_finite() { target.duration.max(0.0) } else { 0.0 };
+        let visible = if timeline_w.is_finite() { (f64::from(timeline_w) / f64::from(navigation.zoom)).max(0.0) } else { 0.0 };
+        let max_offset = (safe_duration - visible).max(0.0);
         let next = if zoom_modifier {
             let anchor_local = (x - f64::from(target.x + target.header_indent)).max(0.0);
             let anchor_time = navigation.offset + anchor_local / f64::from(navigation.zoom);
-            let zoom = (navigation.zoom * ((1.0 - delta_y / 400.0) as f32)).clamp(0.1, 20_000.0);
-            let offset = (anchor_time - anchor_local / f64::from(zoom)).clamp(0.0, max_offset);
+            let factor = (1.0 - delta_y / 400.0) as f32;
+            let zoom = if factor.is_finite() { (navigation.zoom * factor).clamp(0.1, 20_000.0) } else { navigation.zoom };
+            let raw_offset = anchor_time - anchor_local / f64::from(zoom);
+            let offset = if raw_offset.is_finite() { raw_offset.clamp(0.0, max_offset) } else { navigation.offset };
             crate::view::TimelineNavigation { zoom, offset }
         } else {
             let delta = if delta_x != 0.0 { delta_x } else { delta_y };
-            let offset =
-                (navigation.offset - delta / f64::from(navigation.zoom)).clamp(0.0, max_offset);
+            let raw_offset = navigation.offset - delta / f64::from(navigation.zoom);
+            let offset = if raw_offset.is_finite() { raw_offset.clamp(0.0, max_offset) } else { navigation.offset };
             crate::view::TimelineNavigation {
                 zoom: navigation.zoom,
                 offset,

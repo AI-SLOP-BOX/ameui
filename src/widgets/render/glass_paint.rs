@@ -188,8 +188,10 @@ fn sample_backdrop(pixels: &[u8], width: u32, height: u32, uv: Vec2) -> [f32; 4]
     if width == 0 || height == 0 || pixels.len() < needed {
         return [0.0; 4];
     }
-    let x = uv.x.clamp(0.0, 1.0) * (width - 1) as f32;
-    let y = uv.y.clamp(0.0, 1.0) * (height - 1) as f32;
+    let u = if uv.x.is_finite() { uv.x.clamp(0.0, 1.0) } else { 0.0 };
+    let v = if uv.y.is_finite() { uv.y.clamp(0.0, 1.0) } else { 0.0 };
+    let x = u * (width - 1) as f32;
+    let y = v * (height - 1) as f32;
     let x0 = (x.floor() as u32).min(width - 1);
     let y0 = (y.floor() as u32).min(height - 1);
     let x1 = (x0 + 1).min(width - 1);

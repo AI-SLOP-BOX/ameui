@@ -404,8 +404,14 @@ impl WidgetRenderer {
                     .map_or(1.0, |point| point.x - 0.005),
             )
         };
+        if !plot_w.is_finite() || !plot_h.is_finite() || plot_w <= 0.0 || plot_h <= 0.0 {
+            return None;
+        }
         let mut next_x = (((x - plot_x) / plot_w).clamp(0.0, 1.0)) as f32;
         let next_y = (1.0 - (((y - plot_y) / plot_h).clamp(0.0, 1.0))) as f32;
+        if !next_x.is_finite() || !next_y.is_finite() {
+            return None;
+        }
         // Endpoints pin to the domain edges; inner points stay between
         // their neighbors so the curve stays monotone in x.
         if is_first || is_last {
@@ -448,7 +454,13 @@ impl WidgetRenderer {
         if hit {
             return None;
         }
+        if !plot_w.is_finite() || !plot_h.is_finite() || plot_w <= 0.0 || plot_h <= 0.0 {
+            return None;
+        }
         let x_fraction = (((x - plot_x) / plot_w).clamp(0.0, 1.0)) as f32;
+        if !x_fraction.is_finite() {
+            return None;
+        }
         // Endpoints pin the domain; only insert strictly inside.
         if x_fraction <= 0.005 || x_fraction >= 0.995 {
             return None;
