@@ -725,3 +725,48 @@ fn disabled_stepper_is_excluded_from_tab_focus_order() {
         .expect("renders");
     assert_eq!(renderer.focus_order.len(), 1);
 }
+
+#[test]
+fn super_key_edits_line_start_backspace_and_document_up_down() {
+    use crate::event::KeyModifiers;
+    use crate::view::{TextAreaView, View};
+
+    let tree = View::TextArea(TextAreaView::new("hello world\nsecond line", ""))
+        .frame(Some(320), Some(140))
+        .build()
+        .expect("tree builds")
+        .tree;
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport { width: 320, height: 140 },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("renders");
+    let bounds = renderer.text_field_bounds[0].clone();
+    renderer.set_focus_at(
+        f64::from(bounds.x + bounds.width - 10.0),
+        f64::from(bounds.y + bounds.height - 10.0),
+    );
+    let super_mod = KeyModifiers { super_key: true, ..Default::default() };
+    let (_, after_bs) = renderer
+        .edit_key("Named(Backspace)", super_mod)
+        .expect("super+backspace deletes to line start");
+    assert_eq!(after_bs, "hello world\n");
+
+    renderer.edit_key("Named(ArrowUp)", super_mod);
+    let (_, after_up_bs) = renderer
+        .edit_key("Named(Backspace)", KeyModifiers::default())
+        .unwrap_or((bounds.id, after_bs.clone()));
+    assert_eq!(after_up_bs, "hello world\n");
+
+    renderer.edit_key("Named(ArrowDown)", super_mod);
+    let (_, appended) = renderer.insert_text("tail").expect("inserts at end");
+    assert_eq!(appended, "hello world\ntail");
+}

@@ -127,7 +127,9 @@ impl WidgetRenderer {
                     changed = true;
                 }
                 "Named(Backspace)" if start > 0 => {
-                    let previous = if word_modifier {
+                    let previous = if modifiers.super_key {
+                        line_at_byte(&next_value, start).1
+                    } else if word_modifier {
                         previous_word_boundary(&next_value, start)
                     } else {
                         previous_boundary(&next_value, start)
@@ -162,7 +164,7 @@ impl WidgetRenderer {
                             &next_value,
                             field.font_size,
                             if field.multiline {
-                                (field.width - 24.0).max(1.0)
+                                field.width - 24.0
                             } else {
                                 field.width
                             },
@@ -183,7 +185,7 @@ impl WidgetRenderer {
                             &next_value,
                             field.font_size,
                             if field.multiline {
-                                (field.width - 24.0).max(1.0)
+                                field.width - 24.0
                             } else {
                                 field.width
                             },
@@ -220,7 +222,7 @@ impl WidgetRenderer {
                             &next_value,
                             field.font_size,
                             if field.multiline {
-                                (field.width - 24.0).max(1.0)
+                                field.width - 24.0
                             } else {
                                 field.width
                             },
@@ -241,7 +243,7 @@ impl WidgetRenderer {
                             &next_value,
                             field.font_size,
                             if field.multiline {
-                                (field.width - 24.0).max(1.0)
+                                field.width - 24.0
                             } else {
                                 field.width
                             },
@@ -261,6 +263,22 @@ impl WidgetRenderer {
                     editor.cursor = cursor;
                     if !modifiers.shift {
                         editor.anchor = cursor;
+                        editor.anchor_affinity = editor.cursor_affinity;
+                    }
+                }
+                "Named(ArrowUp)" if modifiers.super_key => {
+                    editor.cursor = 0;
+                    editor.preferred_x = None;
+                    if !modifiers.shift {
+                        editor.anchor = 0;
+                        editor.anchor_affinity = editor.cursor_affinity;
+                    }
+                }
+                "Named(ArrowDown)" if modifiers.super_key => {
+                    editor.cursor = next_value.len();
+                    editor.preferred_x = None;
+                    if !modifiers.shift {
+                        editor.anchor = next_value.len();
                         editor.anchor_affinity = editor.cursor_affinity;
                     }
                 }
