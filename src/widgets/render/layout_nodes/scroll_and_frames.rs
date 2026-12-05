@@ -146,11 +146,16 @@ impl WidgetRenderer {
                 for child in &children {
                     layout.set_flex_shrink(*child, 0.0)?;
                 }
+                let fill_available = *width == 0;
                 let style = FlexStyle {
                     flex_direction: taffy::FlexDirection::Row,
                     align_items: taffy::AlignItems::STRETCH,
                     size: LayoutSize {
-                        width: length((*width).max(1) as f32),
+                        width: if fill_available {
+                            taffy::style::Dimension::percent(1.0)
+                        } else {
+                            length((*width).max(1) as f32)
+                        },
                         height: taffy::style::Dimension::auto(),
                     },
                     min_size: LayoutSize {
@@ -170,7 +175,7 @@ impl WidgetRenderer {
                         width: taffy::style::LengthPercentageAuto::percent(1.0),
                         height: taffy::style::LengthPercentageAuto::auto(),
                     },
-                    flex_shrink: 0.0,
+                    flex_shrink: if fill_available { 1.0 } else { 0.0 },
                     ..Default::default()
                 };
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)

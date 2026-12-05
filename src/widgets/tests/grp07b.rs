@@ -121,3 +121,154 @@ fn drag_release_stretch_is_bounded_proportional_and_recorded_at_release() {
     assert_eq!(renderer.recorded_drag_release_stretch(), None);
     assert!(!renderer.has_pending_drag_release_stretch());
 }
+
+#[test]
+fn command_palette_scroll_window_follows_selection_and_pointer_activation() {
+    use crate::view::{CommandEntry, CommandPaletteView, View};
+
+    let commands: Vec<CommandEntry> = (1..=12)
+        .map(|i| CommandEntry::new(format!("c{i:02}"), format!("Command {i:02}")))
+        .collect();
+    let tree = View::CommandPalette(CommandPaletteView::new(commands).action_id("exec"))
+        .build()
+        .expect("builds palette")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 520,
+                height: 420,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("initial render");
+    let bounds = renderer.palette_bounds[0].clone();
+    assert!(matches!(
+        renderer.palette_pointer_down(
+            &mut states,
+            f64::from(bounds.x + 40.0),
+            f64::from(bounds.y + 12.0),
+        ),
+        crate::widgets::PalettePointerOutcome::Focused(_)
+    ));
+
+    for _ in 0..9 {
+        assert!(renderer.palette_move_selection(&mut states, 1));
+    }
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 520,
+                height: 420,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("scrolled render");
+
+    let bottom_row_y = f64::from(
+        bounds.y
+            + crate::widgets::PALETTE_QUERY_ROW_HEIGHT
+            + crate::widgets::PALETTE_ROW_HEIGHT * 7.0
+            + 4.0,
+    );
+    let outcome = renderer.palette_pointer_down(&mut states, f64::from(bounds.x + 40.0), bottom_row_y);
+    assert_eq!(
+        outcome,
+        crate::widgets::PalettePointerOutcome::Activated(bounds.id, "c10".to_owned())
+    );
+}
+
+#[test]
+fn virtual_list_stale_range_and_singular_transforms_do_not_panic_or_poison_nan() {
+    use crate::view::{SliderView, View};
+
+    let tree = View::VirtualList {
+        height: 120,
+        row_height: 30,
+        total_count: 2,
+        start_index: 0,
+        overscan: 1,
+        grid: None,
+        variable_height: false,
+        source_id: None,
+        children: vec![
+            (crate::view::StableKey::from("r0"), View::Text("Row 0".to_owned())),
+            (crate::view::StableKey::from("r1"), View::Text("Row 1".to_owned())),
+        ],
+    }
+    .build()
+    .expect("builds virtual list")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let motion = states
+        .state_for(&tree.root.identity, ScrollMotion::default())
+        .expect("scroll motion");
+    motion.set(ScrollMotion {
+        offset: f32::NAN,
+        overscroll: f32::NAN,
+        ..Default::default()
+    });
+    renderer
+        .virtual_ranges
+        .insert(tree.root.identity.clone(), 0..50);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 320,
+                height: 240,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("stale virtual range clamped cleanly");
+
+    assert_eq!(renderer.update_table_column_drag(f64::NAN), None);
+    assert_eq!(renderer.update_gradient_drag(f64::NAN), None);
+
+    let slider_tree = View::Slider(SliderView::new(0.5, 0.0, 1.0))
+        .build()
+        .expect("builds slider")
+        .tree;
+    renderer.slider_bounds.push(SliderBounds {
+        id: slider_tree.root.id,
+        identity: slider_tree.root.identity.clone(),
+        x: 0.0,
+        y: 0.0,
+        width: 100.0,
+        height: 24.0,
+        value: 0.5,
+        min: 0.0,
+        max: 1.0,
+        disabled: false,
+        scrub: None,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::new([0.0; 6]),
+    });
+    renderer.active_slider = Some(slider_tree.root.identity.clone());
+    assert_eq!(renderer.update_slider_drag(50.0, 12.0), None);
+    assert!(renderer.slider_bounds[0].value.is_finite());
+
+    renderer.open_select = Some(slider_tree.root.identity);
+    renderer.select_search_query = "abc".to_owned();
+    renderer.select_search_preedit = "あ".to_owned();
+    assert!(renderer.close_select_menu());
+    assert!(renderer.select_search_query.is_empty());
+    assert!(renderer.select_search_preedit.is_empty());
+}

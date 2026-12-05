@@ -238,7 +238,13 @@ impl LayoutTree {
         let mut stack = vec![node];
         while let Some(current) = stack.pop() {
             let mut style = self.tree.style(current).map_err(LayoutError::from)?.clone();
-            style.max_size.width = taffy::style::LengthPercentageAuto::length(width);
+            let raw = style.max_size.width.into_raw();
+            let effective = if raw.tag() == taffy::CompactLength::LENGTH_TAG {
+                raw.value().min(width)
+            } else {
+                width
+            };
+            style.max_size.width = taffy::style::LengthPercentageAuto::length(effective);
             self.tree
                 .set_style(current, style)
                 .map_err(LayoutError::from)?;
@@ -415,14 +421,22 @@ impl LayoutTree {
         let mut candidates = Vec::new();
         while let Some(node) = stack.pop() {
             let style = self.tree.style(node).map_err(LayoutError::from)?;
-            let is_horizontal_grow = style.flex_grow > 0.0
+            let children = self.tree.children(node).map_err(LayoutError::from)?;
+            let wraps_children = style.flex_wrap == taffy::FlexWrap::Wrap
+                || children.iter().any(|child| {
+                    self.tree
+                        .style(*child)
+                        .is_ok_and(|child_style| child_style.flex_wrap == taffy::FlexWrap::Wrap)
+                });
+            let is_horizontal_grow = !wraps_children
+                && style.flex_grow > 0.0
                 && style.flex_direction == taffy::FlexDirection::Row
                 && style.flex_basis == length(0.0)
                 && style.min_size.width == taffy::style::LengthPercentageAuto::length(0.0);
             if is_horizontal_grow {
                 candidates.push(node);
             }
-            stack.extend(self.tree.children(node).map_err(LayoutError::from)?);
+            stack.extend(children);
         }
         for node in candidates {
             let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();

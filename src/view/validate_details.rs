@@ -362,8 +362,8 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         {
             return Err("scroll view height or command is outside the supported range".to_owned());
         }
-        ViewKind::HorizontalScrollView { width, .. } if *width == 0 || *width > 32768 => {
-            return Err("horizontal scroll view width must be between 1 and 32768".to_owned());
+        ViewKind::HorizontalScrollView { width, .. } if *width > 32768 => {
+            return Err("horizontal scroll view width must be between 1 and 32768 (or 0 for fill)".to_owned());
         }
         ViewKind::MaxWidth { width } if *width == 0 => {
             return Err("maximum width must be greater than zero".to_owned());
