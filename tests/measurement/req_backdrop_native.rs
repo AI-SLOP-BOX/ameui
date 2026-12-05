@@ -328,23 +328,17 @@ fn repeated_render_keeps_text_after_patch_free_capture() {
     let device = &context.devices[dev].device;
     let queue = &context.devices[dev].queue;
     let text = text_scene();
-    // A: untouched engine — reproduce the root cause.
-    let mut a = Engine::new(device).expect("engine A");
-    assert!(ink_pixels(&render_offscreen(device, queue, &mut a, &text)) > 0);
-    let _ = render_offscreen(device, queue, &mut a, &vello::Scene::new());
-    assert_eq!(
-        ink_pixels(&render_offscreen(device, queue, &mut a, &text)),
-        0,
-        "patch-free capture must collapse the atlas (bug reproduced)"
-    );
-    // B: native fix mechanism — keepalive patch preserves the atlas and text.
-    let mut b = Engine::new(device).expect("engine B");
-    assert!(ink_pixels(&render_offscreen(device, queue, &mut b, &text)) > 0);
+    // A: untouched Engine now preserves the atlas automatically across patch-free frames.
+    let mut engine = Engine::new(device).expect("engine");
+    assert!(ink_pixels(&render_offscreen(device, queue, &mut engine, &text)) > 0);
+    let _ = render_offscreen(device, queue, &mut engine, &vello::Scene::new());
+    for _ in 0..2 {
+        let frame = render_offscreen(device, queue, &mut engine, &text);
+        assert!(ink_pixels(&frame) > 0, "text must survive patch-free frames in Engine");
+    }
+    // B: keepalive helper remains safe when also supplied explicitly.
     let mut capture = vello::Scene::new();
     atlas_keepalive(&mut capture);
-    let _ = render_offscreen(device, queue, &mut b, &capture);
-    for _ in 0..2 {
-        let frame = render_offscreen(device, queue, &mut b, &text);
-        assert!(ink_pixels(&frame) > 0, "text must survive repeated redraws");
-    }
+    let _ = render_offscreen(device, queue, &mut engine, &capture);
+    assert!(ink_pixels(&render_offscreen(device, queue, &mut engine, &text)) > 0);
 }

@@ -481,3 +481,14 @@ fn req640_643_ime_enabled_does_not_suppress_text_input_and_single_line_caret_sta
         field.y + field.height
     );
 }
+
+#[test]
+fn valid_scale_factor_rejects_non_finite_and_non_positive_scales() {
+    assert_eq!(super::super::valid_scale_factor(f64::NAN), 1.0);
+    assert_eq!(super::super::valid_scale_factor(f64::INFINITY), 1.0);
+    assert_eq!(super::super::valid_scale_factor(f64::NEG_INFINITY), 1.0);
+    assert_eq!(super::super::valid_scale_factor(0.0), 1.0);
+    assert_eq!(super::super::valid_scale_factor(-1.5), 1.0);
+    assert_eq!(super::super::valid_scale_factor(0.75), 0.75);
+    assert_eq!(super::super::valid_scale_factor(2.0), 2.0);
+}

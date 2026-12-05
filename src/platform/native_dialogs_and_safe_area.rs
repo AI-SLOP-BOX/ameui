@@ -539,6 +539,7 @@ pub fn detect_os_high_contrast_uncached() -> bool {
         // HKCU\Control Panel\Accessibility\HighContrast\Flags — bit 0x1 set
         // means high-contrast active. Shell out to `reg query` rather than
         // adding a registry dependency. Gated behind `cfg(windows)`.
+        use std::os::windows::process::CommandExt;
         if let Ok(output) = std::process::Command::new("reg")
             .args([
                 "query",
@@ -546,6 +547,7 @@ pub fn detect_os_high_contrast_uncached() -> bool {
                 "/v",
                 "Flags",
             ])
+            .creation_flags(0x0800_0000)
             .output()
         {
             let stdout = String::from_utf8_lossy(&output.stdout);

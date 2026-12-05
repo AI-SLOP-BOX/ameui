@@ -25,7 +25,7 @@ impl<A: App> AmeApplication<A> {
         }
         self.window
             .as_ref()
-            .map_or(1.0, |window| window.scale_factor())
+            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()))
     }
 
     pub(crate) fn dispatch_ame_event_pointer(
