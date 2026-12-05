@@ -141,7 +141,7 @@ png = "0.18"
 # than only the REQ-427 structural heuristic. Pinned to the version already
 # locked via wgpu/vello (offline cache has it); `wgsl-in` is enabled transitively
 # by wgpu-core but declared explicitly so the pin survives dependency changes.
-naga = { version = "=30.0.1", features = ["wgsl-in"] }
+naga = { version = "=30.0.2", features = ["wgsl-in"] }
 
 
 [[example]]
