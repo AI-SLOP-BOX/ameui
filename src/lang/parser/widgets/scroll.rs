@@ -56,9 +56,28 @@ impl Parser {
                 })
             }
             "HorizontalScrollView" => {
-                self.expect_symbol('(')?;
-                let width = self.take_u32("horizontal scroll view width")?;
-                self.expect_symbol(')')?;
+                let width = if self.at_symbol('(') {
+                    self.advance();
+                    let width = if matches!(
+                        &self.tokens[self.cursor].kind,
+                        TokenKind::Ident(name) if name == "fill"
+                    ) {
+                        self.advance();
+                        0
+                    } else {
+                        let w = self.take_u32("horizontal scroll view width")?;
+                        if w == 0 {
+                            return Err(self.error_here(
+                                "HorizontalScrollView width must be between 1 and 32768 (or use `fill`)",
+                            ));
+                        }
+                        w
+                    };
+                    self.expect_symbol(')')?;
+                    width
+                } else {
+                    0
+                };
                 let children = self.parse_widget_block_children()?;
                 Ok(Widget::HorizontalScrollView { width, children })
             }

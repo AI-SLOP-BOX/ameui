@@ -70,8 +70,8 @@ pub(super) fn validate_containers_effects(
             }
         }
         Widget::HorizontalScrollView { width, children } => {
-            if *width == 0 || *width > 32768 {
-                return Err("HorizontalScrollView width must be between 1 and 32768".to_owned());
+            if *width > 32768 {
+                return Err("HorizontalScrollView width must be between 1 and 32768 (or 0/fill)".to_owned());
             }
             for child in children {
                 validate_widget(
