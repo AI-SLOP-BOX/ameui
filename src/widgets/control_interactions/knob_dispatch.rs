@@ -63,8 +63,12 @@ impl WidgetRenderer {
             let bounds = &self.slider_bounds[index];
             let (local_x, local_y) =
                 super::hit_test::paint_local_point(bounds.paint_transform, x, y);
-            let next = interaction.drag_move(local_x, local_y) as f32;
-            if (next - bounds.value).abs() > f32::EPSILON {
+            let next = if local_x.is_finite() && local_y.is_finite() {
+                interaction.drag_move(local_x, local_y) as f32
+            } else {
+                f32::NAN
+            };
+            if next.is_finite() && (next - bounds.value).abs() > f32::EPSILON {
                 let id = bounds.id;
                 self.slider_bounds
                     .get_mut(index)

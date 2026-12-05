@@ -473,12 +473,8 @@ impl WidgetRenderer {
             .iter()
             .rev()
             .find(|bounds| {
-                let (rect_x, rect_y) = if bounds.paint_transform == vello::kurbo::Affine::IDENTITY {
-                    (x, y)
-                } else {
-                    let point = bounds.paint_transform.inverse() * vello::kurbo::Point::new(x, y);
-                    (point.x, point.y)
-                };
+                let (rect_x, rect_y) =
+                    super::hit_test::paint_local_point(bounds.paint_transform, x, y);
                 rect_x >= f64::from(bounds.x)
                     && rect_y >= f64::from(bounds.y)
                     && rect_x < f64::from(bounds.x + bounds.width)

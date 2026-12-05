@@ -153,6 +153,7 @@ impl WidgetRenderer {
         self.select_menu_scroll = 0;
         self.select_menu_cursor = 0;
         self.select_search_query.clear();
+        self.select_search_preedit.clear();
         self.invalidate_paint_cache();
         Some((bounds.id, option.id.clone()))
             .filter(|(_, selected)| *selected != bounds.selected)

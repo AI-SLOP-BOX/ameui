@@ -177,6 +177,9 @@ impl WidgetRenderer {
         let mut rgb = crate::view::hex_to_rgb(&bounds.color)?;
         let (hue, saturation, value) = render::rgb_to_hsv(rgb);
         let (local_x, local_y) = super::hit_test::paint_local_point(bounds.paint_transform, x, y);
+        if !local_x.is_finite() || !local_y.is_finite() {
+            return None;
+        }
         match region {
             ColorPickerRegion::SaturationValue => {
                 let saturation =
@@ -231,6 +234,9 @@ impl WidgetRenderer {
             .get_mut(index)
             .filter(|bounds| !bounds.disabled)?;
         let (local_x, _) = super::hit_test::paint_local_point(bounds.paint_transform, x, y);
+        if !local_x.is_finite() {
+            return None;
+        }
         // REQ-542: compact boxes scrub relative to pointer-down: every 8px is
         // one step (Shift selects fine_step). All decisions live in the pure
         // helpers so a headless pin cannot drift from the native gesture.
@@ -453,6 +459,9 @@ impl WidgetRenderer {
             return None;
         }
         let (local_x, local_y) = super::hit_test::paint_local_point(bounds.paint_transform, x, y);
+        if !local_x.is_finite() || !local_y.is_finite() {
+            return None;
+        }
         let coordinate = if bounds.axis == crate::view::StackAxis::Horizontal {
             local_x as f32 - bounds.x
         } else {
@@ -498,7 +507,7 @@ impl WidgetRenderer {
         self.split_pane_flick_samples.push((time, ratio));
     }
 
-    /// Takes the flick velocity computed at the most recent SplitPane release.
+    /// Takes the flick velocity computed at the most recent SplitPane release.    /// Takes the flick velocity computed at the most recent SplitPane release.
     /// `WidgetRenderer::sample_split_pane_ratio` consumes this automatically;
     /// hosts that want the raw value for their own spring can read it once.
     pub fn take_split_pane_flick_velocity(&mut self) -> Option<f32> {
@@ -540,6 +549,9 @@ impl WidgetRenderer {
     /// to a practical range but not rounded: hosts persist the raw value and
     /// may re-declare it on the next build.
     pub fn update_table_column_drag(&mut self, x: f64) -> Option<(ViewId, u32, f32)> {
+        if !x.is_finite() {
+            return None;
+        }
         let (id, column, start_x, start_width) = *self.active_table_column_drag.as_ref()?;
         let width = (f64::from(start_width) + x - start_x).clamp(40.0, 2400.0) as f32;
         if (width - start_width).abs() < 0.5 {
