@@ -355,8 +355,11 @@ impl WidgetRenderer {
                 } else {
                     0.0
                 };
-                let mut vertical_scroll =
-                    editor_value.vertical_scroll.clamp(0.0, max_vertical_scroll);
+                let mut vertical_scroll = if editor_value.vertical_scroll.is_finite() {
+                    editor_value.vertical_scroll.clamp(0.0, max_vertical_scroll)
+                } else {
+                    0.0
+                };
                 if multiline && focused {
                     let caret_top =
                         caret_layout.map_or(caret_line as f32 * editor_line_height, |p| p.1);
