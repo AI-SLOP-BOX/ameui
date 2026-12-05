@@ -542,6 +542,12 @@ fn resolve_sandboxed_import(
     base: &std::path::Path,
     specifier: &str,
 ) -> Result<PathBuf, String> {
+    if std::path::Path::new(specifier).is_absolute() {
+        return Err(format!(
+            "import \"{specifier}\" must be relative inside the sandbox root {}",
+            root.display()
+        ));
+    }
     let candidate = base.join(specifier);
     let escaped = || {
         format!(
@@ -572,7 +578,10 @@ fn lexical_normalize(path: &std::path::Path) -> Option<PathBuf> {
             Component::RootDir => normalized.push(std::path::MAIN_SEPARATOR.to_string()),
             Component::CurDir => {}
             Component::ParentDir => {
-                if !normalized.pop() {
+                let has_normal = normalized
+                    .components()
+                    .any(|c| matches!(c, Component::Normal(_)));
+                if !has_normal || !normalized.pop() {
                     return None;
                 }
             }

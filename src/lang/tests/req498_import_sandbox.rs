@@ -124,3 +124,26 @@ fn out_of_root_import_is_allowed_without_sandbox_mode() {
 
     std::fs::remove_dir_all(base).unwrap();
 }
+
+#[test]
+fn sandbox_mode_rejects_absolute_import_even_inside_project_root() {
+    let root = temp_project("absolute_import");
+    let helper = root.join("helper.ame");
+    std::fs::write(&helper, "component Chip(label: String) { Text(label) }\n").unwrap();
+    let app = root.join("main.ame");
+    let source = format!(
+        "import \"{}\";\napp Test {{ window {{ title: \"T\" size: 320, 240 min_size: 200, 160 }} view {{ Text(\"x\") }} }}\n",
+        helper.display()
+    );
+    std::fs::write(&app, source).unwrap();
+
+    let options = CompileOptions {
+        sandbox_root: Some(root.clone()),
+    };
+    let error = compile_file_with_options(&app, &options).expect_err("absolute import rejected");
+    assert!(
+        error.message.contains("must be relative") || error.message.contains("escapes"),
+        "unexpected error: {error}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

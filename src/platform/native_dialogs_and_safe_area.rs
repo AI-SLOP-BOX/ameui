@@ -262,7 +262,10 @@ pub(crate) mod android {
         let density = app
             .config()
             .density()
-            .map(|dpi| (dpi as f32 / 160.0).max(1.0))
+            .map(|dpi| {
+                let d = dpi as f32 / 160.0;
+                if d.is_finite() && d > 0.0 { d } else { 1.0 }
+            })
             .unwrap_or(1.0);
         let to_logical = |px: i32| -> u32 {
             if px <= 0 {
