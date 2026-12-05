@@ -212,9 +212,10 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
             }
             "--scale" => scales.push(value.parse().map_err(|_| "invalid scale")?),
             "--change-scale" => {
-                let scale_factor = value
-                    .parse::<f32>()
-                    .map_err(|_| "invalid scale change factor")?;
+                let scale_factor = value.parse::<f32>().map_err(|_| "invalid scale change factor")?;
+                if !scale_factor.is_finite() || scale_factor <= 0.0 {
+                    return Err("scale change factor must be finite and positive".into());
+                }
                 interactions.push(MeasureInteraction::ScaleChange { scale_factor });
             }
             "--system-theme" => {
@@ -615,46 +616,14 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                     return Err("bounds tolerance must be a finite non-negative number".into());
                 }
             }
-            "--alignment-tolerance" => {
-                alignment_tolerance = value
-                    .parse()
-                    .map_err(|_| "alignment tolerance must be a finite non-negative number")?
-            }
-            "--overlap-tolerance" => {
-                overlap_tolerance = value
-                    .parse()
-                    .map_err(|_| "overlap tolerance must be a finite non-negative number")?
-            }
-            "--gap-tolerance" => {
-                gap_tolerance = value
-                    .parse()
-                    .map_err(|_| "gap tolerance must be a finite non-negative number")?
-            }
-            "--ink-center-tolerance" => {
-                ink_center_tolerance = value
-                    .parse()
-                    .map_err(|_| "ink center tolerance must be a finite non-negative number")?
-            }
-            "--visual-center-tolerance" => {
-                visual_center_tolerance = value
-                    .parse()
-                    .map_err(|_| "visual center tolerance must be a finite non-negative number")?
-            }
-            "--stationary-tolerance" => {
-                stationary_tolerance = value
-                    .parse()
-                    .map_err(|_| "stationary tolerance must be a finite non-negative number")?
-            }
-            "--motion-tolerance" => {
-                motion_tolerance = value
-                    .parse()
-                    .map_err(|_| "motion tolerance must be a finite non-negative number")?
-            }
-            "--settled-tolerance" => {
-                settled_tolerance = value
-                    .parse()
-                    .map_err(|_| "settled tolerance must be a finite non-negative number")?
-            }
+            "--alignment-tolerance" => alignment_tolerance = parse_tol(value, "alignment")?,
+            "--overlap-tolerance" => overlap_tolerance = parse_tol(value, "overlap")?,
+            "--gap-tolerance" => gap_tolerance = parse_tol(value, "gap")?,
+            "--ink-center-tolerance" => ink_center_tolerance = parse_tol(value, "ink center")?,
+            "--visual-center-tolerance" => visual_center_tolerance = parse_tol(value, "visual center")?,
+            "--stationary-tolerance" => stationary_tolerance = parse_tol(value, "stationary")?,
+            "--motion-tolerance" => motion_tolerance = parse_tol(value, "motion")?,
+            "--settled-tolerance" => settled_tolerance = parse_tol(value, "settled")?,
             "--action" => {
                 interactions.push(MeasureInteraction::Action(value.clone()));
             }
@@ -801,4 +770,14 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
         explicit_width,
         explicit_width_or_height,
     })
+}
+
+fn parse_tol(value: &str, name: &str) -> Result<f32, String> {
+    let v: f32 = value
+        .parse()
+        .map_err(|_| format!("{name} tolerance must be a finite non-negative number"))?;
+    if !v.is_finite() || v < 0.0 {
+        return Err(format!("{name} tolerance must be a finite non-negative number"));
+    }
+    Ok(v)
 }
