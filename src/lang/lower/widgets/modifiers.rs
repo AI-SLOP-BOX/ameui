@@ -171,17 +171,20 @@ pub(super) fn lower_modifiers(
             menus
                 .iter()
                 .map(|(label, items)| {
-                    crate::view::MenuBarMenu::new(
-                        label.clone(),
+                    Ok(crate::view::MenuBarMenu::new(
+                        render_template(label, states)?,
                         items
                             .iter()
                             .map(|(item_label, action)| {
-                                crate::view::MenuBarItem::new(item_label.clone(), action.clone())
+                                Ok(crate::view::MenuBarItem::new(
+                                    render_template(item_label, states)?,
+                                    action.clone(),
+                                ))
                             })
-                            .collect::<Vec<_>>(),
-                    )
+                            .collect::<Result<Vec<_>, String>>()?,
+                    ))
                 })
-                .collect::<Vec<_>>(),
+                .collect::<Result<Vec<_>, String>>()?,
         ),
         Widget::ContextMenu { items, child } => View::context_menu(
             lower_widget(child, states, components, component_stack)?,

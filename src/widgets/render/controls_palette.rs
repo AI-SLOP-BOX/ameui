@@ -349,14 +349,26 @@ impl WidgetRenderer {
                     );
                 }
 
-                for (row, &command_index) in filtered.iter().take(visible_rows).enumerate() {
+                let selected_clamped = selected.min(filtered.len().saturating_sub(1));
+                let scroll_offset = if visible_rows == 0 || selected_clamped < visible_rows {
+                    0
+                } else {
+                    selected_clamped + 1 - visible_rows
+                };
+                for (visible_row, (filtered_index, &command_index)) in filtered
+                    .iter()
+                    .enumerate()
+                    .skip(scroll_offset)
+                    .take(visible_rows)
+                    .enumerate()
+                {
                     let Some(command) = commands.get(command_index) else {
                         continue;
                     };
                     let row_y = y
                         + crate::widgets::PALETTE_QUERY_ROW_HEIGHT
-                        + crate::widgets::PALETTE_ROW_HEIGHT * row as f32;
-                    if row == selected.min(filtered.len().saturating_sub(1)) {
+                        + crate::widgets::PALETTE_ROW_HEIGHT * visible_row as f32;
+                    if filtered_index == selected_clamped {
                         let highlight = RoundedRect::new(
                             f64::from(x + 3.0),
                             f64::from(row_y),
