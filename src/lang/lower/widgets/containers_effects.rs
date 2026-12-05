@@ -415,7 +415,7 @@ pub(crate) fn lower_containers_effects(
         } => {
             let input = lower_widget(child, states, components, component_stack)?.grow(1);
             let button = View::Button(
-                ButtonView::new(label)
+                ButtonView::new(render_template(label, states)?)
                     .action_id(resolve_action_id(states, action))
                     .secondary(),
             );

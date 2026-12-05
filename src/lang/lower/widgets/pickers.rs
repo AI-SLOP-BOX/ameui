@@ -727,18 +727,18 @@ pub(super) fn lower_pickers(
                     .map(|command| {
                         let mut entry = crate::view::CommandEntry::new(
                             command.id.clone(),
-                            command.label.clone(),
+                            render_template(&command.label, states)?,
                         );
                         if let Some(hint) = &command.hint {
-                            entry = entry.with_hint(hint.clone());
+                            entry = entry.with_hint(render_template(hint, states)?);
                         }
-                        entry
+                        Ok(entry)
                     })
-                    .collect::<Vec<_>>(),
+                    .collect::<Result<Vec<_>, String>>()?,
             )
             .action_id(resolve_action_id(states, action));
             if let Some(placeholder) = placeholder {
-                palette = palette.placeholder(placeholder.clone());
+                palette = palette.placeholder(render_template(placeholder, states)?);
             }
             View::CommandPalette(palette)
         }

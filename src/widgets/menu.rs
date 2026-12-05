@@ -73,10 +73,24 @@ impl WidgetRenderer {
         };
         let current = state.get();
         let filtered = palette_filter(&target.commands, &current.query, &current.recent);
+        let preview_height = if palette_preview_text(&target.commands, &filtered, current.selected).is_some() {
+            PALETTE_PREVIEW_ROW_HEIGHT
+        } else {
+            0.0
+        };
+        let rows_area = target.height - PALETTE_QUERY_ROW_HEIGHT - 12.0 - preview_height;
+        let visible_rows = ((rows_area / PALETTE_ROW_HEIGHT).floor() as usize).min(PALETTE_MAX_ROWS);
+        let selected_clamped = current.selected.min(filtered.len().saturating_sub(1));
+        let scroll_offset = if visible_rows == 0 || selected_clamped < visible_rows {
+            0
+        } else {
+            selected_clamped + 1 - visible_rows
+        };
         let row = ((y - f64::from(target.y + PALETTE_QUERY_ROW_HEIGHT))
             / f64::from(PALETTE_ROW_HEIGHT)) as usize;
         if y >= f64::from(target.y + PALETTE_QUERY_ROW_HEIGHT)
-            && let Some(&command_index) = filtered.get(row)
+            && row < visible_rows
+            && let Some(&command_index) = filtered.get(scroll_offset + row)
             && let Some(command) = target.commands.get(command_index)
         {
             self.active_palette = Some(target.identity.clone());
