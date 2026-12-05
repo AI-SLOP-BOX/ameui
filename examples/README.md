@@ -181,13 +181,13 @@ fragments meant only for `import` (for example `layout.ame`, `motion.ame`,
 
 ## Offscreen renderers
 
-- `render_after_effects_studio.rs` — Offscreen, non-intrusive preview of the Ame VFX workspace.
+- `render_motion_studio.rs` — Offscreen, non-intrusive preview of the Ame VFX workspace.
 - `render_ame.rs`
 - `render_asset_preview.rs` — Render revisioned host-owned SVG assets through the async Vello path offscreen.
 - `render_control_center.rs` — Render control-center previews offscreen without creating or resizing a window.
 - `render_image_fits.rs` — Render contain, cover, and fill examples through Vello without opening a window.
 - `render_notes.rs` — Render compact, desktop, and dark Notes previews offscreen.
-- `render_photoshop_studio.rs` — Offscreen, non-intrusive preview of the Photoshop-inspired Ame UI.
+- `render_raster_studio.rs` — Offscreen, non-intrusive preview of the raster studio Ame UI.
 - `render_svg.rs`
 - `render_workspace_catalog.rs` — Offscreen previews of the integrated `.ame` screen at desktop sizes.
 - `headless_frame.rs` — Render a `.ame` screen to PNG through `UiTestHarness::render_frame_png` (composed UI + host canvas, no window).
@@ -196,10 +196,10 @@ fragments meant only for `import` (for example `layout.ame`, `motion.ame`,
 ## Shortcuts
 
 - `ame_row_scope_functions.ame` — RowScopeFunctions
-- `codex_command_center.ame` — Material wrappers were removed because the native renderer did not apply them.
+- `agent_command_center.ame` — Material wrappers were removed because the native renderer did not apply them.
 - `global_shortcuts.ame` — Global shortcuts: Primary+Z / Primary+Shift+Z trigger the runtime's
 - `shortcut_editor.ame` — ShortcutEditorExample
-- `codex_command_center.rs` — Ame Codex Command Center - Exact OpenAI Codex Desktop Home Interface.
+- `agent_command_center.rs` — Agent Command Center - Desktop Workspace Home Interface.
 
 ## Regression repros
 
@@ -220,19 +220,19 @@ fragments meant only for `import` (for example `layout.ame`, `motion.ame`,
 
 ## Studios & workspaces
 
-- `ae_composition_settings.ame` — MotionCompositionSettings
-- `ae_home_authentic.ame` — MotionHome
-- `ae_preferences.ame` — MotionPreferences
-- `after_effects_studio.ame` — AfterEffectsStudio
+- `motion_composition_settings.ame` — MotionCompositionSettings
+- `motion_home.ame` — MotionHome
+- `motion_preferences.ame` — MotionPreferences
+- `motion_studio.ame` — MotionStudio
 - `dock_workspace.ame` — A dock-style workspace built from SplitPane and Tabs; see req545_repro.ame for the declarative DockWorkspace DSL:
 - `photo_home.ame` — PhotoStudioHome
 - `photo_home_authentic.ame` — Hosts can lift the default 1240 px content cap through
-- `photoshop_studio.ame` — PhotoshopStudio
+- `raster_studio.ame` — RasterStudio
 - `workspace_catalog.ame` — WorkspaceCatalog
-- `after_effects_studio.rs` — A particle-focused VFX editing workspace composed entirely with `.ame`.
+- `motion_studio.rs` — A particle-focused VFX editing workspace composed entirely with `.ame`.
 - `control_center.rs` — A small, functional settings dashboard built only from public Ame UI APIs.
 - `docking_workspace.rs` — A docking workspace demo: tabs, drag-to-dock with edge zones, resizable
-- `photoshop_studio.rs` — A compact Photoshop-inspired UI exercise built in `.ame`.
+- `raster_studio.rs` — A compact raster-editor UI exercise built in `.ame`.
 - `workspace_catalog.rs` — Integrated desktop proof: `.ame` owns the screen; Rust owns catalog rules.
 
 ## Text & clipboard
