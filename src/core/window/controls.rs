@@ -258,8 +258,8 @@ impl<A: App> AmeApplication<A> {
                     (
                         f64::from(x) * scale,
                         f64::from(y) * scale,
-                        f64::from(w) * scale,
-                        f64::from(h) * scale,
+                        (f64::from(w) * scale).max(1.0),
+                        (f64::from(h) * scale).max(1.0),
                     )
                 })
         } else {
@@ -269,8 +269,8 @@ impl<A: App> AmeApplication<A> {
                     (
                         f64::from(x) * scale,
                         f64::from(y) * scale,
-                        f64::from(w) * scale,
-                        f64::from(h) * scale,
+                        (f64::from(w) * scale).max(1.0),
+                        (f64::from(h) * scale).max(1.0),
                     )
                 })
         };
@@ -352,7 +352,7 @@ impl<A: App> AmeApplication<A> {
         widgets.set_backdrop_skip_pass(false);
         let blur_bounds = widgets.take_backdrop_blur_bounds();
         if capture_result.is_ok() && !blur_bounds.is_empty() {
-            let scale = scale_factor.max(1.0);
+            let scale = valid_scale_factor(scale_factor);
             let mut physical = vello::Scene::new();
             physical.append(&scratch, Some(vello::kurbo::Affine::scale(scale)));
             crate::widgets::backdrop_blur::preserve_image_atlas(&mut physical);

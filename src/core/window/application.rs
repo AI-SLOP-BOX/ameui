@@ -511,7 +511,12 @@ impl<A: App> AmeApplication<A> {
         // (set through `window_attributes`), so `outer_size` is reliable here.
         // Physical pixels are used throughout, so no scale-factor conversion is
         // needed for `set_outer_position`.
-        if config.placement == WindowPlacement::Center {
+        let restored = config
+            .restore_geometry
+            .as_deref()
+            .and_then(crate::app::WindowGeometry::load_from_path);
+        let has_restored_pos = restored.as_ref().is_some_and(|g| g.x.is_some() && g.y.is_some());
+        if config.placement == WindowPlacement::Center && !has_restored_pos {
             let monitor = window
                 .current_monitor()
                 .or_else(|| event_loop.primary_monitor());
@@ -537,8 +542,15 @@ impl<A: App> AmeApplication<A> {
         // global-hotkey apps and any app that relies on global keys at startup.
         window.focus_window();
         window.set_fullscreen(None);
-        window.set_maximized(false);
-        let _ = window.request_inner_size(LogicalSize::new(config.width, config.height));
+        let restored_maximized = restored.as_ref().is_some_and(|g| g.maximized);
+        window.set_maximized(restored_maximized);
+        if !restored_maximized {
+            let (target_w, target_h) = restored.as_ref().map_or(
+                (config.width, config.height),
+                |g| (g.width.max(config.min_width), g.height.max(config.min_height)),
+            );
+            let _ = window.request_inner_size(LogicalSize::new(target_w, target_h));
+        }
         let size = window.inner_size();
         let scale_factor = valid_scale_factor(window.scale_factor());
         self.app.on_event(&AmeEvent::Resized {

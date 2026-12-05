@@ -1,6 +1,34 @@
 use super::*;
 
 impl<A: App> AmeApplication<A> {
+    pub(crate) fn current_logical_window_size(&self) -> (f32, f32) {
+        self.window.as_ref().map_or_else(
+            || {
+                self.window_config
+                    .as_ref()
+                    .map_or((0.0, 0.0), |c| (c.width as f32, c.height as f32))
+            },
+            |w| {
+                let (lw, lh) = logical_size(
+                    w.inner_size().width,
+                    w.inner_size().height,
+                    valid_scale_factor(w.scale_factor()),
+                );
+                (lw as f32, lh as f32)
+            },
+        )
+    }
+
+    pub(crate) fn logical_pointer_position(&self) -> Option<(f64, f64)> {
+        let scale = self
+            .window
+            .as_ref()
+            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()));
+        self.pointer_position
+            .map(|(x, y)| (x / scale, y / scale))
+            .or(self.pointer_gestures.last_touch_position)
+    }
+
     pub(crate) fn update_canvas_hover(
         &mut self,
         next: Option<(
@@ -17,13 +45,15 @@ impl<A: App> AmeApplication<A> {
             return;
         }
         if let Some(prev_id) = self.hovered_canvas.take() {
-            let (local_x, local_y) =
-                match (self.pointer_position, self.widgets.canvas_bounds(&prev_id)) {
-                    (Some((px, py)), Some(bounds)) => {
-                        (px - f64::from(bounds.x), py - f64::from(bounds.y))
-                    }
-                    _ => (0.0, 0.0),
-                };
+            let (local_x, local_y) = match (
+                self.logical_pointer_position(),
+                self.widgets.canvas_bounds(&prev_id),
+            ) {
+                (Some((lx, ly)), Some(bounds)) => {
+                    (lx - f64::from(bounds.x), ly - f64::from(bounds.y))
+                }
+                _ => (0.0, 0.0),
+            };
             self.emit_canvas_hover_phase(
                 &prev_id,
                 crate::app::CanvasPointerPhase::Leave,
