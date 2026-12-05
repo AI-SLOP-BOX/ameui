@@ -86,13 +86,13 @@ tray-icon = { version = "0.26.1", default-features = false }
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control", "image-data"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
-objc2 = "0.5.2"
+objc2 = "0.6.5"
 objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSGeometry", "NSString", "NSThread"] }
 objc2-ui-kit = { version = "0.2.2", features = ["UIApplication", "UIPasteboard", "UIScreen", "UIView", "UIWindow"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.5.1"
-objc2 = "0.5.2"
+objc2 = "0.6.5"
 objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSGeometry", "NSString", "NSThread"] }
 objc2-app-kit = { version = "0.2.2", features = ["NSEvent", "NSResponder", "NSView", "NSWindow", "NSWorkspace", "NSImage", "NSBitmapImageRep", "NSImageRep", "block2"] }
 
