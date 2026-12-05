@@ -97,8 +97,10 @@ impl NativeMessageDialog {
                 buttons,
                 icon
             );
+            use std::os::windows::process::CommandExt;
             let output = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Command", &script])
+                .args(["-NoProfile", "-Sta", "-Command", &script])
+                .creation_flags(0x0800_0000)
                 .output()
                 .ok();
             if let Some(output) = output {
@@ -137,7 +139,29 @@ impl NativeMessageDialog {
                     cmd.arg("--ok-label=Yes").arg("--cancel-label=No");
                 }
             }
-            let output = cmd.output().ok();
+            let output = match cmd.output() {
+                Ok(out) => Some(out),
+                Err(_) => {
+                    let mut kcmd = std::process::Command::new("kdialog");
+                    match self.buttons {
+                        MessageDialogButtons::Ok => {
+                            kcmd.arg(match self.level {
+                                MessageDialogLevel::Error => "--error",
+                                MessageDialogLevel::Warning => "--sorry",
+                                MessageDialogLevel::Info => "--msgbox",
+                            });
+                        }
+                        MessageDialogButtons::OkCancel | MessageDialogButtons::YesNo => {
+                            kcmd.arg("--yesno");
+                        }
+                    }
+                    kcmd.arg(&self.message);
+                    if let Some(title) = &self.title {
+                        kcmd.arg("--title").arg(title);
+                    }
+                    kcmd.output().ok()
+                }
+            };
             if let Some(output) = output {
                 return output.status.success();
             }
@@ -560,6 +584,20 @@ pub fn parse_gtk_settings_bool(contents: &str, key: &str) -> Option<bool> {
 #[cfg(test)]
 mod safe_area_tests {
     use super::*;
+
+    #[test]
+    fn desktop_platforms_maintain_consistent_primary_modifier_and_font_defaults() {
+        let mac = KeyModifiers { super_key: true, ..Default::default() };
+        let win_lin = KeyModifiers { control: true, ..Default::default() };
+        assert!(DesktopPlatform::MacOs.is_primary_modifier(mac));
+        assert!(!DesktopPlatform::MacOs.is_primary_modifier(win_lin));
+        for p in [DesktopPlatform::Windows, DesktopPlatform::Linux] {
+            assert!(p.is_primary_modifier(win_lin));
+            assert!(!p.is_primary_modifier(mac));
+            assert!(p.is_word_modifier(win_lin));
+        }
+        assert!(!crate::widgets::DEFAULT_UI_FONT_FAMILY.is_empty());
+    }
 
     #[test]
     fn req681_safe_area_insets_override_and_host_combination() {
