@@ -272,3 +272,63 @@ app DecoratedText {
     assert!(red > 8, "gradient start ink must be red, got {red}");
     assert!(blue > 8, "gradient end ink must be blue, got {blue}");
 }
+
+#[test]
+fn click_interactive_focuses_text_field_without_button_bounds() {
+    let runtime = crate::lang::compile(
+        "field_click.ame",
+        r##"
+app FieldClick {
+  window { title: "field" size: 420, 200 min_size: 200, 120 }
+  bind email: String = "a@b.c"
+  view {
+    VStack(spacing: 8) {
+      TextField(email, "Email address")
+      Button("Submit") {}
+    }
+  }
+}
+"##,
+    )
+    .expect("app compiles");
+    let mut harness = UiTestHarness::new(
+        runtime,
+        crate::app::Viewport { width: 420, height: 200 },
+    )
+    .expect("harness builds");
+    let id = harness.find_interactive("Email address").expect("textfield target");
+    assert!(harness.renderer.interactive_center(id).is_some(), "textfield must expose interactive_center");
+    assert!(harness.click_interactive(id).expect("click succeeds"), "click_interactive must focus textfield");
+    assert!(harness.renderer.focused_text_field_id() == Some(id));
+}
+
+#[test]
+fn find_interactive_covers_accordion_select_and_a11y_controls() {
+    let runtime = crate::lang::compile(
+        "targets_cov.ame",
+        r#"
+app TargetsCov {
+  window { title: "cov" size: 420, 320 min_size: 200, 120 }
+  bind vol: Float = 0.5
+  view {
+    VStack(spacing: 8) {
+      Accordion("More info") {
+        Text("Body")
+      }
+      Slider(bind: vol, min: 0.0, max: 1.0)
+    }
+  }
+}
+"#,
+    )
+    .expect("app compiles");
+    let mut harness = UiTestHarness::new(
+        runtime,
+        crate::app::Viewport { width: 420, height: 320 },
+    )
+    .expect("harness builds");
+    let acc_id = harness.find_interactive("More info").expect("accordion target");
+    assert!(harness.renderer.interactive_center(acc_id).is_some());
+    let slider_id = harness.find_interactive("vol").expect("slider fallback a11y target");
+    assert!(harness.renderer.interactive_center(slider_id).is_some());
+}
