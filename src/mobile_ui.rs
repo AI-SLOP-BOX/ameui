@@ -144,7 +144,7 @@ impl DrawerState {
     pub fn new(anchor: DrawerAnchor, width_dp: f32) -> Self {
         Self {
             anchor,
-            width_dp: width_dp.clamp(160.0, 420.0),
+            width_dp: if width_dp.is_finite() { width_dp.clamp(160.0, 420.0) } else { 280.0 },
             open: false,
             drag_offset_dp: None,
         }
@@ -165,12 +165,14 @@ impl DrawerState {
 
     /// Update swipe progress (`delta_x_dp` positive = rightward).
     pub fn update_swipe(&mut self, delta_x_dp: f32) {
-        let base = if self.open { self.width_dp } else { 0.0 };
+        let max_w = if self.width_dp.is_finite() { self.width_dp.max(0.0) } else { 280.0 };
+        let base = if self.open { max_w } else { 0.0 };
+        let delta = if delta_x_dp.is_finite() { delta_x_dp } else { 0.0 };
         let signed = match self.anchor {
-            DrawerAnchor::Start => delta_x_dp,
-            DrawerAnchor::End => -delta_x_dp,
+            DrawerAnchor::Start => delta,
+            DrawerAnchor::End => -delta,
         };
-        self.drag_offset_dp = Some((base + signed).clamp(0.0, self.width_dp));
+        self.drag_offset_dp = Some((base + signed).clamp(0.0, max_w));
     }
 
     /// Commit swipe using a 40% threshold.
@@ -182,9 +184,9 @@ impl DrawerState {
     }
 
     pub fn visible_width_dp(&self) -> f32 {
-        self.drag_offset_dp
-            .unwrap_or(if self.open { self.width_dp } else { 0.0 })
-            .clamp(0.0, self.width_dp)
+        let max_w = if self.width_dp.is_finite() { self.width_dp.max(0.0) } else { 280.0 };
+        let raw = self.drag_offset_dp.unwrap_or(if self.open { max_w } else { 0.0 });
+        if raw.is_finite() { raw.clamp(0.0, max_w) } else { 0.0 }
     }
 }
 
@@ -391,8 +393,10 @@ impl Default for SwipeActionsState {
 
 impl SwipeActionsState {
     pub fn update_swipe(&mut self, delta_x_dp: f32) {
-        let base = if self.revealed { -self.max_reveal_dp } else { 0.0 };
-        self.offset_dp = (base + delta_x_dp).clamp(-self.max_reveal_dp, 0.0);
+        let max_r = if self.max_reveal_dp.is_finite() { self.max_reveal_dp.max(0.0) } else { 96.0 };
+        let base = if self.revealed { -max_r } else { 0.0 };
+        let delta = if delta_x_dp.is_finite() { delta_x_dp } else { 0.0 };
+        self.offset_dp = (base + delta).clamp(-max_r, 0.0);
     }
 
     pub fn end_swipe(&mut self) -> bool {
@@ -564,5 +568,20 @@ mod tests {
         let del_id = harness.find_button("Delete").expect("delete button exists");
         harness.click_button(del_id).expect("click swipe delete");
         assert!(*deleted.borrow());
+    }
+
+    #[test]
+    fn drawer_and_swipe_sanitize_non_finite_and_inverted_inputs() {
+        let mut drawer = DrawerState::new(DrawerAnchor::Start, f32::NAN);
+        assert!(drawer.width_dp.is_finite());
+        drawer.update_swipe(f32::NAN);
+        assert!(drawer.visible_width_dp().is_finite());
+
+        let mut swipe = SwipeActionsState {
+            max_reveal_dp: -10.0,
+            ..Default::default()
+        };
+        swipe.update_swipe(f32::NAN);
+        assert!(swipe.offset_dp.is_finite());
     }
 }

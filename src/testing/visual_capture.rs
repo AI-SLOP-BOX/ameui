@@ -321,8 +321,12 @@ impl<A: App> UiTestHarness<A> {
                 } else {
                     -1.0
                 };
-                let step = ((max - min) / 100.0).max(f32::EPSILON);
-                let next = (value + direction * step).clamp(min, max);
+                if !value.is_finite() || !min.is_finite() || !max.is_finite() {
+                    return Ok(false);
+                }
+                let (lo, hi) = (min.min(max), min.max(max));
+                let step = ((hi - lo) / 100.0).max(f32::EPSILON);
+                let next = (value + direction * step).clamp(lo, hi);
                 self.notify_slider_change(id, next);
                 self.actions.invoke_slider_release(id, next);
                 self.rebuild()?;
