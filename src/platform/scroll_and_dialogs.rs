@@ -270,6 +270,12 @@ impl NativeFileDialog {
             if let Some(title) = &self.title {
                 script.push_str(&format!(" with prompt \"{}\"", super::escape_applescript_string(title)));
             }
+            if let Some(dir) = &self.directory {
+                script.push_str(&format!(
+                    " default location POSIX file \"{}\"",
+                    super::escape_applescript_string(&dir.display().to_string())
+                ));
+            }
             if !self.filters.is_empty() {
                 let mut exts = Vec::new();
                 for filter in &self.filters {
@@ -333,8 +339,10 @@ impl NativeFileDialog {
                 ));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
+            use std::os::windows::process::CommandExt;
             let output = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Command", &script])
+                .args(["-NoProfile", "-Sta", "-Command", &script])
+                .creation_flags(0x0800_0000)
                 .output()
                 .ok()?;
             if output.status.success() {
@@ -365,7 +373,34 @@ impl NativeFileDialog {
                     .join(" ");
                 cmd.arg(format!("--file-filter={} | {}", filter.name, pattern));
             }
-            let output = cmd.output().ok()?;
+            let output = match cmd.output() {
+                Ok(out) => out,
+                Err(_) => {
+                    let mut kcmd = std::process::Command::new("kdialog");
+                    kcmd.arg("--getopenfilename");
+                    kcmd.arg(
+                        self.directory
+                            .as_ref()
+                            .map(|d| d.display().to_string())
+                            .unwrap_or_else(|| ".".to_owned()),
+                    );
+                    if !self.filters.is_empty() {
+                        let pats: Vec<String> = self
+                            .filters
+                            .iter()
+                            .flat_map(|f| f.extensions.iter())
+                            .map(|e| format!("*.{}", e.trim_start_matches('.')))
+                            .collect();
+                        if !pats.is_empty() {
+                            kcmd.arg(pats.join(" "));
+                        }
+                    }
+                    if let Some(title) = &self.title {
+                        kcmd.arg("--title").arg(title);
+                    }
+                    kcmd.output().ok()?
+                }
+            };
             if output.status.success() {
                 let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
                 if !path_str.is_empty() {
@@ -429,8 +464,10 @@ impl NativeFileDialog {
                 ));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.SelectedPath }");
+            use std::os::windows::process::CommandExt;
             let output = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Command", &script])
+                .args(["-NoProfile", "-Sta", "-Command", &script])
+                .creation_flags(0x0800_0000)
                 .output()
                 .ok()?;
             if output.status.success() {
@@ -451,7 +488,23 @@ impl NativeFileDialog {
             if let Some(dir) = &self.directory {
                 cmd.arg(format!("--filename={}/", dir.display()));
             }
-            let output = cmd.output().ok()?;
+            let output = match cmd.output() {
+                Ok(out) => out,
+                Err(_) => {
+                    let mut kcmd = std::process::Command::new("kdialog");
+                    kcmd.arg("--getexistingdirectory");
+                    kcmd.arg(
+                        self.directory
+                            .as_ref()
+                            .map(|d| d.display().to_string())
+                            .unwrap_or_else(|| ".".to_owned()),
+                    );
+                    if let Some(title) = &self.title {
+                        kcmd.arg("--title").arg(title);
+                    }
+                    kcmd.output().ok()?
+                }
+            };
             if output.status.success() {
                 let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
                 if !path_str.is_empty() {
@@ -476,6 +529,12 @@ impl NativeFileDialog {
             let mut script = String::from("choose file name");
             if let Some(title) = &self.title {
                 script.push_str(&format!(" with prompt \"{}\"", super::escape_applescript_string(title)));
+            }
+            if let Some(dir) = &self.directory {
+                script.push_str(&format!(
+                    " default location POSIX file \"{}\"",
+                    super::escape_applescript_string(&dir.display().to_string())
+                ));
             }
             if let Some(file_name) = &self.file_name {
                 script.push_str(&format!(
@@ -514,9 +573,33 @@ impl NativeFileDialog {
                     dir.display().to_string().replace('\'', "''")
                 ));
             }
+            if !self.filters.is_empty() {
+                let filter_str = self
+                    .filters
+                    .iter()
+                    .map(|f| {
+                        format!(
+                            "{}|{}",
+                            f.name,
+                            f.extensions
+                                .iter()
+                                .map(|e| format!("*.{}", e.trim_start_matches('.')))
+                                .collect::<Vec<_>>()
+                                .join(";")
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("|");
+                script.push_str(&format!(
+                    " $f.Filter = '{}';",
+                    filter_str.replace('\'', "''")
+                ));
+            }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
+            use std::os::windows::process::CommandExt;
             let output = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Command", &script])
+                .args(["-NoProfile", "-Sta", "-Command", &script])
+                .creation_flags(0x0800_0000)
                 .output()
                 .ok()?;
             if output.status.success() {
@@ -536,10 +619,45 @@ impl NativeFileDialog {
             if let Some(title) = &self.title {
                 cmd.arg(format!("--title={title}"));
             }
-            if let Some(file_name) = &self.file_name {
-                cmd.arg(format!("--filename={file_name}"));
+            match (&self.directory, &self.file_name) {
+                (Some(dir), Some(file_name)) => {
+                    cmd.arg(format!("--filename={}", dir.join(file_name).display()));
+                }
+                (Some(dir), None) => {
+                    cmd.arg(format!("--filename={}/", dir.display()));
+                }
+                (None, Some(file_name)) => {
+                    cmd.arg(format!("--filename={file_name}"));
+                }
+                (None, None) => {}
             }
-            let output = cmd.output().ok()?;
+            for filter in &self.filters {
+                let pattern = filter
+                    .extensions
+                    .iter()
+                    .map(|e| format!("*.{}", e.trim_start_matches('.')))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                cmd.arg(format!("--file-filter={} | {}", filter.name, pattern));
+            }
+            let output = match cmd.output() {
+                Ok(out) => out,
+                Err(_) => {
+                    let mut kcmd = std::process::Command::new("kdialog");
+                    kcmd.arg("--getsavefilename");
+                    let start = match (&self.directory, &self.file_name) {
+                        (Some(d), Some(n)) => d.join(n).display().to_string(),
+                        (Some(d), None) => d.display().to_string(),
+                        (None, Some(n)) => n.clone(),
+                        (None, None) => ".".to_owned(),
+                    };
+                    kcmd.arg(start);
+                    if let Some(title) = &self.title {
+                        kcmd.arg("--title").arg(title);
+                    }
+                    kcmd.output().ok()?
+                }
+            };
             if output.status.success() {
                 let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
                 if !path_str.is_empty() {
