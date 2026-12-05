@@ -555,7 +555,11 @@ impl WidgetRenderer {
         } else {
             return None;
         };
-        let next = (bounds.value + direction * bounds.step).clamp(bounds.min, bounds.max);
+        if !bounds.value.is_finite() || !bounds.step.is_finite() || !bounds.min.is_finite() || !bounds.max.is_finite() {
+            return None;
+        }
+        let (lo, hi) = (bounds.min.min(bounds.max), bounds.min.max(bounds.max));
+        let next = (bounds.value + direction * bounds.step).clamp(lo, hi);
         if next == bounds.value {
             return None;
         }
