@@ -167,6 +167,7 @@ impl WidgetRenderer {
                 self.select_menu_scroll = 0;
                 self.select_menu_cursor = 0;
                 self.select_search_query.clear();
+                self.select_search_preedit.clear();
                 self.focused_text_field = None;
                 self.focused_slider = None;
                 self.focused_button = Some(bounds.identity.clone());
@@ -200,16 +201,22 @@ impl WidgetRenderer {
                 self.select_menu_scroll = 0;
                 self.select_menu_cursor = 0;
                 self.select_search_query.clear();
+                self.select_search_preedit.clear();
                 None
             } else {
                 self.select_menu_scroll = selected_index;
                 self.select_menu_cursor = selected_index;
                 self.select_search_query.clear();
+                self.select_search_preedit.clear();
                 Some(identity)
             };
             return (true, None);
         }
         if self.open_select.take().is_some() {
+            self.select_menu_scroll = 0;
+            self.select_menu_cursor = 0;
+            self.select_search_query.clear();
+            self.select_search_preedit.clear();
             (true, None)
         } else {
             (false, None)
@@ -293,6 +300,7 @@ impl WidgetRenderer {
             self.select_menu_scroll = 0;
             self.select_menu_cursor = 0;
             self.select_search_query.clear();
+            self.select_search_preedit.clear();
         }
         closed
     }
@@ -508,6 +516,9 @@ impl WidgetRenderer {
 
     /// Continues a gradient stop drag, returning the updated CSS string.
     pub fn update_gradient_drag(&mut self, x: f64) -> Option<(ViewId, String)> {
+        if !x.is_finite() {
+            return None;
+        }
         let (identity, stop_index) = self.active_gradient_drag.as_ref()?;
         let bounds = self
             .gradient_picker_bounds
