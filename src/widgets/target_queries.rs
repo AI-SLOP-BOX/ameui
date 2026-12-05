@@ -414,6 +414,7 @@ impl WidgetRenderer {
     }
 
     pub fn interactive_center(&mut self, id: ViewId) -> Option<(f64, f64)> {
+        let mut is_text_target = false;
         let center = if let Some(bounds) = self.selection_bounds.iter().find(|b| b.id == id) {
             visible_interaction_center(
                 bounds.x,
@@ -434,9 +435,16 @@ impl WidgetRenderer {
                 bounds.height,
                 &bounds.clips,
             )
+        } else if let Some(bounds) = self.text_field_bounds(id) {
+            is_text_target = true;
+            (bounds[2] > 0.0 && bounds[3] > 0.0).then_some((
+                f64::from(bounds[0] + bounds[2] * 0.5),
+                f64::from(bounds[1] + bounds[3] * 0.5),
+            ))
         } else {
-            let bounds = self.text_field_bounds(id)?;
-            Some((
+            let bounds = self.layout_bounds(id)?;
+            is_text_target = true;
+            (bounds[2] > 0.0 && bounds[3] > 0.0).then_some((
                 f64::from(bounds[0] + bounds[2] * 0.5),
                 f64::from(bounds[1] + bounds[3] * 0.5),
             ))
@@ -451,8 +459,14 @@ impl WidgetRenderer {
         if topmost_selection == Some(id) {
             return Some(center);
         }
-        if topmost_selection.is_none() && self.button_at(center.0, center.1) == Some(id) {
-            return Some(center);
+        if topmost_selection.is_none() {
+            if is_text_target {
+                if self.button_at(center.0, center.1).is_none() {
+                    return Some(center);
+                }
+            } else if self.button_at(center.0, center.1) == Some(id) {
+                return Some(center);
+            }
         }
         None
     }
