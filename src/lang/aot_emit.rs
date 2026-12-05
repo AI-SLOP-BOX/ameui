@@ -1,3 +1,6 @@
+#[path = "aot_emit_more.rs"]
+mod more;
+
 use super::{Diagnostic, diag, opt_bool, opt_f32, opt_string, opt_text_decoration, opt_u32};
 
 #[derive(Default)]
@@ -126,15 +129,11 @@ impl StaticViewEmitter {
             crate::view::ViewKind::ForEach => {
                 self.emit_spaced_container("VStack", node)?;
             }
-            crate::view::ViewKind::Stack { axis, spacing }
-                if *axis == crate::view::StackAxis::Vertical =>
-            {
-                self.write_stack(axis, "VStack", *spacing, node)?;
+            crate::view::ViewKind::Stack { axis: crate::view::StackAxis::Vertical, spacing } => {
+                self.write_stack(&crate::view::StackAxis::Vertical, "VStack", *spacing, node)?;
             }
-            crate::view::ViewKind::Stack { axis, spacing }
-                if *axis == crate::view::StackAxis::Horizontal =>
-            {
-                self.write_stack(axis, "HStack", *spacing, node)?;
+            crate::view::ViewKind::Stack { axis: crate::view::StackAxis::Horizontal, spacing } => {
+                self.write_stack(&crate::view::StackAxis::Horizontal, "HStack", *spacing, node)?;
             }
             crate::view::ViewKind::Wrap {
                 item_spacing,
@@ -358,28 +357,28 @@ impl StaticViewEmitter {
                     insets.top, insets.right, insets.bottom, insets.left
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::Grow { weight } => {
                 self.output.push_str(&format!(
                     "ame_ui::view::View::Grow {{ weight: {weight}, child: Box::new("
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::MaxWidth { width } => {
                 self.output.push_str(&format!(
                     "ame_ui::view::View::MaxWidth {{ width: {width}, child: Box::new("
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::Aligned { alignment } => {
                 self.output.push_str(&format!(
                     "ame_ui::view::View::Aligned {{ alignment: ame_ui::view::CrossAlignment::{alignment:?}, child: Box::new("
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::RelativeWidth {
                 width,
@@ -392,7 +391,7 @@ impl StaticViewEmitter {
                     "ame_ui::view::View::RelativeWidth {{ width: {width:?}, min_width: {min_w}, max_width: {max_w}, child: Box::new("
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::RelativeFrame {
                 height,
@@ -405,21 +404,21 @@ impl StaticViewEmitter {
                     "ame_ui::view::View::RelativeFrame {{ height: {height:?}, min_height: {min_h}, max_height: {max_h}, child: Box::new("
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::Opacity { opacity, .. } => {
                 self.output.push_str(&format!(
                     "ame_ui::view::View::Opacity {{ opacity: {opacity:?}, animation: None, child: Box::new("
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::Offset { x, y } => {
                 self.output.push_str(&format!(
                     "ame_ui::view::View::Offset {{ x: {x}, y: {y}, child: Box::new("
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::Positioned {
                 top,
@@ -435,26 +434,26 @@ impl StaticViewEmitter {
                     opt_u32(*left),
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::Cursor { name } => {
                 self.output.push_str(&format!(
                     "ame_ui::view::View::Cursor {{ name: {name:?}.to_owned(), child: Box::new("
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::AnimatedVisibility => {
                 self.output
                     .push_str("ame_ui::view::View::AnimatedVisibility { child: Box::new(");
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::Static => {
                 self.output
                     .push_str("ame_ui::view::View::Static { child: Box::new(");
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::Tooltip {
                 text,
@@ -467,14 +466,14 @@ impl StaticViewEmitter {
                     "ame_ui::view::View::Tooltip {{ text: {text:?}.to_owned(), shortcut: {sc}, delay_ms: {dl}, child: Box::new("
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::BackdropBlur { radius } => {
                 self.output.push_str(&format!(
                     "ame_ui::view::View::BackdropBlur {{ radius: {radius}, child: Box::new("
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::Frame { width, height, .. } => {
                 let width = opt_u32(*width);
@@ -483,7 +482,7 @@ impl StaticViewEmitter {
                     "ame_ui::view::View::Frame {{ width: {width}, height: {height}, animation: None, child: Box::new("
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::Conditional { branch } => {
                 let condition = matches!(branch, crate::view::ConditionalBranch::Then);
@@ -560,7 +559,7 @@ impl StaticViewEmitter {
                     "ame_ui::view::View::SyncScroll {{ views: vec![{views_lit}], proportional: {proportional}, child: Box::new("
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::Canvas { canvas_id } => {
                 self.output.push_str(&format!("ame_ui::view::View::Canvas({canvas_id:?}.to_owned())"));
@@ -575,7 +574,7 @@ impl StaticViewEmitter {
                     "ame_ui::view::View::SelectionItem {{ group: {group:?}.to_owned(), key: {key:?}.to_owned(), action_id: {action_id:?}.to_owned(), selected: {selected}, child: Box::new("
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::ContextMenu { .. }
             | crate::view::ViewKind::DropTarget { .. }
@@ -657,7 +656,7 @@ impl StaticViewEmitter {
                     opt_u32(*row),
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::TableColumnTrack {
                 index,
@@ -669,7 +668,7 @@ impl StaticViewEmitter {
                     opt_u32(*width),
                 ));
                 self.emit_unique_child(node)?;
-                self.output.push_str(") }}");
+                self.output.push_str(") }");
             }
             crate::view::ViewKind::Knob {
                 value,
@@ -682,7 +681,7 @@ impl StaticViewEmitter {
                 action_id,
             } => {
                 let mut expr = format!(
-                    "ame_ui::view::KnobView::new({name:?}, {value:?}, {min:?}, {max:?}).step({step:?}).default_value({default:?})"
+                    "ame_ui::view::KnobView::new({value:?}, {min:?}, {max:?}).name({name:?}).step({step:?}).default_value({default:?})"
                 );
                 if *disabled {
                     expr.push_str(".disabled(true)");
@@ -707,13 +706,31 @@ impl StaticViewEmitter {
             crate::view::ViewKind::Diff { .. } => {
                 self.output.push_str("ame_ui::view::View::Diff(ame_ui::view::DiffView::new(vec![]))");
             }
-            crate::view::ViewKind::GradientPicker { .. } => {
-                self.output.push_str("ame_ui::view::View::GradientPicker(ame_ui::view::GradientPickerView::new(90.0, vec![]))");
+            crate::view::ViewKind::GradientPicker { angle, stops, action_id } => {
+                let st = stops.iter().map(|g| format!("ame_ui::view::GradientStop {{ position: {:?}, color: {:?}.to_owned() }}", g.position, g.color)).collect::<Vec<_>>().join(", ");
+                let mut expr = format!("ame_ui::view::GradientPickerView::new(vec![{st}]).angle({angle:?})");
+                if let Some(id) = action_id { expr.push_str(&format!(".action_id({id:?})")); }
+                self.output.push_str(&format!("ame_ui::view::View::GradientPicker({expr})"));
             }
-            other => {
-                return Err(diag(&format!(
-                    "unsupported widget kind `{other:?}` for static view emission (REQ-204 slice)"
-                )));
+            crate::view::ViewKind::CurveEditor { points, action_id } => {
+                let pts = points.iter().map(|p| format!("ame_ui::view::CurvePoint {{ x: {:?}, y: {:?} }}", p.x, p.y)).collect::<Vec<_>>().join(", ");
+                let mut expr = format!("ame_ui::view::CurveEditorView::new(vec![{pts}])");
+                if let Some(id) = action_id { expr.push_str(&format!(".action_id({id:?})")); }
+                self.output.push_str(&format!("ame_ui::view::View::CurveEditor({expr})"));
+            }
+            crate::view::ViewKind::Stepper { value, step, min, max, disabled, action_id } => {
+                let mut expr = format!("ame_ui::view::StepperView::new({value:?}, {step:?}, {min:?}, {max:?}).disabled({disabled:?})");
+                if let Some(id) = action_id { expr.push_str(&format!(".action_id({id:?})")); }
+                self.output.push_str(&format!("ame_ui::view::View::Stepper({expr})"));
+            }
+            crate::view::ViewKind::LayoutLimits { .. }
+            | crate::view::ViewKind::ColorPicker { .. }
+            | crate::view::ViewKind::DatePicker { .. }
+            | crate::view::ViewKind::Accordion { .. }
+            | crate::view::ViewKind::Pagination { .. }
+            | crate::view::ViewKind::Timeline { .. }
+            | crate::view::ViewKind::CommandPalette { .. } => {
+                self.emit_tail_node(node)?;
             }
         }
         Ok(())

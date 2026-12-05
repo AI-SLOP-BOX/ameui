@@ -65,22 +65,35 @@ impl<A: App> UiTestHarness<A> {
     /// Interactive targets include buttons and badges with a label.
     pub fn find_interactive(&self, label: &str) -> Option<ViewId> {
         fn find(node: &crate::view::ViewNode, label: &str) -> Option<ViewId> {
-            match &node.kind {
+            let matched = match &node.kind {
                 crate::view::ViewKind::Button { label: value, .. }
                 | crate::view::ViewKind::Checkbox { label: value, .. }
-                | crate::view::ViewKind::Switch { label: value, .. } => {
-                    (value == label).then_some(node.id)
-                }
+                | crate::view::ViewKind::Switch { label: value, .. }
+                | crate::view::ViewKind::Accordion { header: value, .. }
+                | crate::view::ViewKind::Badge { text: value, .. }
+                | crate::view::ViewKind::SelectionItem { key: value, .. } => value == label,
                 crate::view::ViewKind::TextField { placeholder, .. }
-                | crate::view::ViewKind::TextArea { placeholder, .. } => {
-                    (placeholder == label).then_some(node.id)
-                }
+                | crate::view::ViewKind::TextArea { placeholder, .. } => placeholder == label,
+                crate::view::ViewKind::Select {
+                    selected, options, ..
+                } => options
+                    .iter()
+                    .find(|option| &option.id == selected)
+                    .is_some_and(|option| option.label == label),
                 crate::view::ViewKind::CommandPalette { placeholder, .. } => {
                     crate::widgets::palette_label_matches(placeholder.as_deref(), label)
-                        .then_some(node.id)
                 }
-                _ => node.children.iter().find_map(|child| find(child, label)),
+                _ => false,
+            };
+            if matched
+                || node.accessibility.as_ref().is_some_and(|props| {
+                    props.name.as_deref() == Some(label)
+                        || (props.name.is_none() && props.fallback_name.as_deref() == Some(label))
+                })
+            {
+                return Some(node.id);
             }
+            node.children.iter().find_map(|child| find(child, label))
         }
         find(&self.tree.root, label)
     }

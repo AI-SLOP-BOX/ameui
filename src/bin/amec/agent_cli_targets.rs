@@ -268,8 +268,24 @@ fn binding_for_label(source: &str, label: &str) -> Option<String> {
     None
 }
 
-fn walk_targets(node: &ViewNode, scale: f32, inherited: Rect, source: &str, out: &mut Vec<Value>) {
+fn walk_targets(
+    node: &ViewNode,
+    scale: f32,
+    inherited: Rect,
+    source: &str,
+    bounds_lookup: &mut dyn FnMut(ame_ui::view::ViewId) -> Option<[f32; 4]>,
+    out: &mut Vec<Value>,
+) {
     let rect = intrinsic_size(node, layout_geometry(node, inherited));
+    let resolved = bounds_lookup(node.id)
+        .filter(|b| b[2] > 0.0 || b[3] > 0.0)
+        .map(|b| Rect {
+            x: b[0],
+            y: b[1],
+            width: b[2],
+            height: b[3],
+        })
+        .unwrap_or(rect);
     if let Some((role, label)) = role_label(node) {
         let clickable = matches!(
             role,
@@ -290,6 +306,8 @@ fn walk_targets(node: &ViewNode, scale: f32, inherited: Rect, source: &str, out:
                 | "curveeditor"
                 | "timeline"
                 | "gesture"
+                | "textfield"
+                | "textarea"
         );
         let typable = matches!(role, "textfield" | "textarea");
         let physical = |value: f32| -> f64 {
@@ -300,10 +318,10 @@ fn walk_targets(node: &ViewNode, scale: f32, inherited: Rect, source: &str, out:
             "label": label,
             "role": role,
             "bounds": [
-                physical(rect.x),
-                physical(rect.y),
-                physical(rect.width),
-                physical(rect.height),
+                physical(resolved.x),
+                physical(resolved.y),
+                physical(resolved.width),
+                physical(resolved.height),
             ],
             "current_value": current_value(&node.kind),
             "binding": binding_for_label(source, &label),
@@ -313,18 +331,27 @@ fn walk_targets(node: &ViewNode, scale: f32, inherited: Rect, source: &str, out:
         }));
     }
     for child in &node.children {
-        walk_targets(child, scale, rect, source, out);
+        walk_targets(child, scale, rect, source, bounds_lookup, out);
     }
 }
 
 pub(crate) fn collect_targets(tree: &ViewTree, scale: f32, source: &str) -> Vec<Value> {
+    collect_targets_with_bounds(tree, scale, source, |_| None)
+}
+
+pub(crate) fn collect_targets_with_bounds(
+    tree: &ViewTree,
+    scale: f32,
+    source: &str,
+    mut bounds_lookup: impl FnMut(ame_ui::view::ViewId) -> Option<[f32; 4]>,
+) -> Vec<Value> {
     let scale = if scale.is_finite() && scale > 0.0 {
         scale
     } else {
         1.0
     };
     let mut targets = Vec::new();
-    walk_targets(&tree.root, scale, Rect::ZERO, source, &mut targets);
+    walk_targets(&tree.root, scale, Rect::ZERO, source, &mut bounds_lookup, &mut targets);
     targets
 }
 
@@ -367,18 +394,27 @@ pub(crate) fn list_targets_command(rest: &[String]) -> Result<(), String> {
         .find(|item| item.ends_with(".ame"))
         .ok_or_else(|| "measure --list-targets requires a .ame file".to_owned())?;
     let source = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+    let scale = scale_from_args(rest);
     let runtime = crate::compile_headless(path)?;
-    let tree = runtime.view_tree().map_err(|error| error.to_string())?;
-    let targets = collect_targets(&tree, scale_from_args(rest), &source);
+    let window_title = runtime.window.title.clone();
+    let viewport = ame_ui::app::Viewport {
+        width: (runtime.window.width as u32).max(1),
+        height: (runtime.window.height as u32).max(1),
+    };
     let bindings: serde_json::Map<String, Value> = runtime
         .states()
         .iter()
         .map(|(name, value)| (name.clone(), lang_value_to_json(value)))
         .collect();
+    let harness = ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, scale)
+        .map_err(|error| error.to_string())?;
+    let targets = collect_targets_with_bounds(harness.tree(), scale, &source, |id| {
+        harness.layout_bounds(id)
+    });
     print_json(&json!({
         "status": "ok",
         "source": path,
-        "window_title": runtime.window.title,
+        "window_title": window_title,
         "targets": targets,
         "bindings": bindings,
     }));
