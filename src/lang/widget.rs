@@ -55,10 +55,7 @@ pub(crate) enum Widget {
         child: Box<Widget>,
     },
     Liquid { child: Box<Widget> },
-    BackdropBlur {
-        radius: u32,
-        child: Box<Widget>,
-    },
+    BackdropBlur { radius: u32, child: Box<Widget> },
     /// Unified frosted-glass surface (blur / alpha / radius / border / highlight).
     Frosted {
         spec: crate::frosted_panel::FrostedSpec,
@@ -92,20 +89,8 @@ pub(crate) enum Widget {
         child: Box<Widget>,
     },
     ChartLine { duration_ms: u32, child: Box<Widget> },
-    ProgressMorph {
-        duration_ms: u32,
-        child: Box<Widget>,
-    },
-    Shimmer {
-        duration_ms: u32,
-        child: Box<Widget>,
-    },
-    Magnify {
-        max_scale: Expr,
-        radius: Expr,
-        child: Box<Widget>,
-    },
-    /// REQ-463: zoom-band LOD container: detailed slot + mounted placeholder.
+    ProgressMorph { duration_ms: u32, child: Box<Widget> },
+    Shimmer { duration_ms: u32, child: Box<Widget> },
     ZoomLod {
         min_scale: f64,
         max_scale: f64,
@@ -735,10 +720,7 @@ pub(crate) enum Widget {
         snap_grid: Option<u32>,
         child: Box<Widget>,
     },
-    Badge {
-        template: String,
-        tone: crate::view::BadgeTone,
-    },
+    Badge { template: String, tone: crate::view::BadgeTone },
     Ledger {
         kind: crate::view::LedgerKind,
         title: String,

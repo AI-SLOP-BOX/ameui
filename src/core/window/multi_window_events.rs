@@ -15,9 +15,12 @@ pub(crate) fn sync_secondary_ime_cursor_area(state: &mut SecondaryWindowState) {
         state.last_ime_cursor_area = None;
         return;
     }
-    state
-        .window
-        .set_ime_purpose(winit::window::ImePurpose::Normal);
+    let purpose = if state.widgets.focused_field_is_password() {
+        winit::window::ImePurpose::Password
+    } else {
+        winit::window::ImePurpose::Normal
+    };
+    state.window.set_ime_purpose(purpose);
     let scale = valid_scale_factor(state.window.scale_factor());
     let area = if state.widgets.focused_text_editable() {
         state
@@ -141,7 +144,11 @@ impl MultiWindowHost {
                                     ..KeyModifiers::default()
                                 },
                             );
-                            if let Some((id, next)) = state.widgets.insert_text(&val) {
+                            if val.is_empty() {
+                                if let Some((id, next)) = state.widgets.delete_selection() {
+                                    notify_secondary_text_change(state, app, id, next);
+                                }
+                            } else if let Some((id, next)) = state.widgets.insert_text(&val) {
                                 notify_secondary_text_change(state, app, id, next);
                             }
                         }
@@ -651,9 +658,7 @@ impl MultiWindowHost {
                 view_state,
                 &theme,
                 scale_factor as f32,
-                same_tree,
-                &assets,
-                state_context,
+                assets.as_ref(),
             )
             .is_err()
         {
