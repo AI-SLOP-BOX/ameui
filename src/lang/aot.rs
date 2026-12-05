@@ -328,7 +328,7 @@ pub fn decode_bytecode_amec(blob: &[u8]) -> Result<AmecDocument, Diagnostic> {
     }
     let header_len = u32::from_le_bytes(blob[8..12].try_into().expect("4 bytes")) as usize;
     let body_start = 4 + 4 + 4;
-    if blob.len() < body_start + header_len {
+    if header_len > blob.len().saturating_sub(body_start) {
         return Err(Diagnostic {
             source: "<amec artifact>".to_owned(),
             line: 1,
@@ -466,6 +466,23 @@ pub fn emit_packed_amec(entry_path: &std::path::Path) -> Result<Vec<u8>, String>
     Ok(out)
 }
 
+fn validate_packed_rel_path(rel: &str) -> Result<(), String> {
+    if rel.is_empty() || rel.contains('\0') || rel.contains('\\') {
+        return Err(format!("unsafe AMEP relative path: {rel:?}"));
+    }
+    let mut has_component = false;
+    for comp in std::path::Path::new(rel).components() {
+        if !matches!(comp, std::path::Component::Normal(_)) {
+            return Err(format!("unsafe AMEP relative path: {rel:?}"));
+        }
+        has_component = true;
+    }
+    if !has_component {
+        return Err(format!("unsafe AMEP relative path: {rel:?}"));
+    }
+    Ok(())
+}
+
 /// Decode a dynamic `AMEP` `.amec` blob.
 pub fn decode_packed_amec(blob: &[u8]) -> Result<PackedAmecBundle, String> {
     if blob.len() < 12 || &blob[..4] != AMEP_MAGIC {
@@ -477,30 +494,42 @@ pub fn decode_packed_amec(blob: &[u8]) -> Result<PackedAmecBundle, String> {
     }
     let mut pos = 8usize;
     let take_u32 = |pos: &mut usize| -> Result<u32, String> {
-        if *pos + 4 > blob.len() {
+        let end = pos
+            .checked_add(4)
+            .ok_or_else(|| "truncated AMEP blob".to_owned())?;
+        if end > blob.len() {
             return Err("truncated AMEP blob".to_owned());
         }
-        let v = u32::from_le_bytes(blob[*pos..*pos + 4].try_into().map_err(|_| "bad u32")?);
-        *pos += 4;
+        let v = u32::from_le_bytes(blob[*pos..end].try_into().map_err(|_| "bad u32")?);
+        *pos = end;
         Ok(v)
     };
     let take_bytes = |pos: &mut usize, len: usize| -> Result<Vec<u8>, String> {
-        if *pos + len > blob.len() {
+        let end = pos
+            .checked_add(len)
+            .ok_or_else(|| "truncated AMEP entry".to_owned())?;
+        if end > blob.len() {
             return Err("truncated AMEP entry".to_owned());
         }
-        let slice = blob[*pos..*pos + len].to_vec();
-        *pos += len;
+        let slice = blob[*pos..end].to_vec();
+        *pos = end;
         Ok(slice)
     };
     let entry_len = take_u32(&mut pos)? as usize;
     let entry_rel = String::from_utf8(take_bytes(&mut pos, entry_len)?)
         .map_err(|e| format!("invalid UTF-8 entry path: {e}"))?;
+    validate_packed_rel_path(&entry_rel)?;
     let count = take_u32(&mut pos)? as usize;
-    let mut files = Vec::with_capacity(count);
+    let max_possible = blob.len().saturating_sub(pos) / 8;
+    if count > max_possible {
+        return Err("truncated AMEP entry list".to_owned());
+    }
+    let mut files = Vec::with_capacity(count.min(4096));
     for _ in 0..count {
         let p_len = take_u32(&mut pos)? as usize;
         let path = String::from_utf8(take_bytes(&mut pos, p_len)?)
             .map_err(|e| format!("invalid UTF-8 file path: {e}"))?;
+        validate_packed_rel_path(&path)?;
         let d_len = take_u32(&mut pos)? as usize;
         let data = take_bytes(&mut pos, d_len)?;
         files.push((path, data));
@@ -508,26 +537,33 @@ pub fn decode_packed_amec(blob: &[u8]) -> Result<PackedAmecBundle, String> {
     Ok(PackedAmecBundle { entry_rel, files })
 }
 
+static AMEP_RT_NONCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// Run either a dynamic `AMEP` `.amec` bundle or a static `AMEC` `.amec` blob.
 pub fn run_amec_blob(blob: &[u8]) -> Result<(), String> {
     if blob.starts_with(AMEP_MAGIC) {
         let bundle = decode_packed_amec(blob)?;
-        let temp_root = std::env::temp_dir().join(format!("ame_rt_{}", std::process::id()));
+        let nonce = AMEP_RT_NONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let temp_root =
+            std::env::temp_dir().join(format!("ame_rt_{}_{nonce}", std::process::id()));
         let _ = std::fs::remove_dir_all(&temp_root);
         std::fs::create_dir_all(&temp_root)
             .map_err(|e| format!("{}: {e}", temp_root.display()))?;
-        for (rel, data) in &bundle.files {
-            let dest = temp_root.join(rel);
-            if let Some(parent) = dest.parent() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| format!("{}: {e}", parent.display()))?;
+        let result = (|| -> Result<(), String> {
+            for (rel, data) in &bundle.files {
+                validate_packed_rel_path(rel)?;
+                let dest = temp_root.join(rel);
+                if let Some(parent) = dest.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|e| format!("{}: {e}", parent.display()))?;
+                }
+                std::fs::write(&dest, data)
+                    .map_err(|e| format!("{}: {e}", dest.display()))?;
             }
-            std::fs::write(&dest, data)
-                .map_err(|e| format!("{}: {e}", dest.display()))?;
-        }
-        let entry = temp_root.join(&bundle.entry_rel);
-        let runtime = super::compile_file(&entry).map_err(|e| e.to_string())?;
-        let result = runtime.run().map_err(|e| format!("failed to run .amec: {e}"));
+            let entry = temp_root.join(&bundle.entry_rel);
+            let runtime = super::compile_file(&entry).map_err(|e| e.to_string())?;
+            runtime.run().map_err(|e| format!("failed to run .amec: {e}"))
+        })();
         let _ = std::fs::remove_dir_all(&temp_root);
         return result;
     }

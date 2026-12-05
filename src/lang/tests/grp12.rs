@@ -437,3 +437,26 @@ app BackdropBoundsProbe {
 "#;
     assert!(compile("backdrop_bounds.ame", source_tight).is_err());
 }
+
+#[test]
+fn decode_packed_amec_rejects_path_traversal_and_forged_count() {
+    let mut traversal = Vec::new();
+    traversal.extend_from_slice(super::AMEP_MAGIC);
+    traversal.extend_from_slice(&super::AMEP_VERSION.to_le_bytes());
+    let entry = b"../evil.ame";
+    traversal.extend_from_slice(&(entry.len() as u32).to_le_bytes());
+    traversal.extend_from_slice(entry);
+    traversal.extend_from_slice(&0u32.to_le_bytes());
+    let err = super::decode_packed_amec(&traversal).expect_err("traversal must be rejected");
+    assert!(err.contains("unsafe AMEP relative path"), "{err}");
+
+    let mut forged = Vec::new();
+    forged.extend_from_slice(super::AMEP_MAGIC);
+    forged.extend_from_slice(&super::AMEP_VERSION.to_le_bytes());
+    let ok_entry = b"main.ame";
+    forged.extend_from_slice(&(ok_entry.len() as u32).to_le_bytes());
+    forged.extend_from_slice(ok_entry);
+    forged.extend_from_slice(&u32::MAX.to_le_bytes());
+    let err = super::decode_packed_amec(&forged).expect_err("forged count must not OOM");
+    assert!(err.contains("truncated AMEP"), "{err}");
+}

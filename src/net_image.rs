@@ -50,7 +50,7 @@ pub enum NetImageError {
 }
 
 impl std::fmt::Display for NetImageError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnsupportedUrl(url) => write!(formatter, "unsupported image URL: {url}"),
             Self::InvalidUrl(url) => write!(formatter, "invalid image URL: {url}"),
@@ -84,7 +84,7 @@ impl RequestId {
 }
 
 impl std::fmt::Display for RequestId {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "req-{}", self.0)
     }
 }
@@ -296,11 +296,7 @@ impl NetImageCache {
 
     fn memory_insert(&mut self, url: &str, bytes: Vec<u8>) {
         let stamp = self.touch();
-        if let Some(existing) = self.memory.get_mut(url) {
-            existing.bytes = bytes;
-            existing.last_used = stamp;
-            return;
-        }
+        self.memory.remove(url);
         if bytes.len() > self.caps.max_memory_bytes {
             return;
         }
@@ -322,11 +318,7 @@ impl NetImageCache {
 
     fn disk_insert(&mut self, url: &str, bytes: Vec<u8>) {
         let stamp = self.touch();
-        if let Some(existing) = self.disk.get_mut(url) {
-            existing.bytes = bytes;
-            existing.last_used = stamp;
-            return;
-        }
+        self.disk.remove(url);
         if bytes.len() > self.caps.max_disk_bytes {
             return;
         }
@@ -402,8 +394,7 @@ impl<F: NetFetcher> NetImageLoader<F> {
         id
     }
 
-    /// Starts (or short-circuits) a load. A memory/disk hit becomes ready
-    /// immediately; otherwise the slot enters `Pending` and shows a placeholder.
+    /// Starts loading `url`, or promotes an existing memory/disk cache hit.
     pub fn load(&mut self, url: impl Into<String>) -> Result<LoadOutcome, NetImageError> {
         let url = url.into();
         validate_net_url(&url)?;
@@ -730,5 +721,26 @@ mod tests {
         assert_eq!(loader.display(A), NetImageDisplay::Placeholder);
         assert_eq!(loader.cache().memory_len(), 0);
         assert_eq!(loader.cache().disk_len(), 0);
+    }
+
+    #[test]
+    fn overwriting_url_enforces_byte_caps_and_evicts() {
+        let caps = NetImageCaps {
+            max_memory_entries: 4,
+            max_memory_bytes: 10,
+            max_disk_entries: 4,
+            max_disk_bytes: 10,
+        };
+        let mut cache = NetImageCache::new(caps);
+        cache.insert("https://a.example/1.png", vec![1; 4]);
+        cache.insert("https://a.example/2.png", vec![2; 4]);
+        cache.insert("https://a.example/1.png", vec![3; 8]);
+        assert!(cache.memory_bytes() <= 10);
+        assert!(cache.disk_bytes() <= 10);
+        assert!(!cache.memory_contains("https://a.example/2.png"));
+
+        cache.insert("https://a.example/1.png", vec![4; 11]);
+        assert!(!cache.memory_contains("https://a.example/1.png"));
+        assert!(cache.memory_bytes() <= 10);
     }
 }
