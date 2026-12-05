@@ -92,10 +92,11 @@ pub fn emit_rust_app_skeleton(
         .locale
         .as_deref()
         .map(|value| value.replace('\\', "\\\\").replace('"', "\\\""));
-    let width = runtime.window.width;
-    let height = runtime.window.height;
-    let min_width = runtime.window.min_width;
-    let min_height = runtime.window.min_height;
+    let finite_dim = |v: f64, fallback: f64| if v.is_finite() && v > 0.0 { v } else { fallback };
+    let width = finite_dim(runtime.window.width, 280.0);
+    let height = finite_dim(runtime.window.height, 220.0);
+    let min_width = finite_dim(runtime.window.min_width, 200.0);
+    let min_height = finite_dim(runtime.window.min_height, 160.0);
     let crate_name = crate_name_from_title(&runtime.window.title);
 
     let mut main_rs = String::with_capacity(body.len() + 1024);
@@ -409,7 +410,13 @@ fn collect_ame_imports(
         .map_err(|e| format!("{}: {e}", canonical.display()))?;
     let rel = canonical
         .strip_prefix(root_dir)
-        .unwrap_or(canonical.file_name().map(std::path::Path::new).unwrap_or(&canonical))
+        .map_err(|_| {
+            format!(
+                "import {} escapes bundle root {}",
+                canonical.display(),
+                root_dir.display()
+            )
+        })?
         .to_string_lossy()
         .replace('\\', "/");
     let text = String::from_utf8_lossy(&bytes);

@@ -242,6 +242,7 @@ impl WidgetRenderer {
             Some((width * scale).max(1.0)),
             Wrap::None,
             |buffer, _| {
+                let (start, end) = (start.min(end), start.max(end));
                 let start_cursor = text_cursor(text, start);
                 let end_cursor = text_cursor(text, end);
                 buffer
