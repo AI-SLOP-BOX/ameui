@@ -27,7 +27,7 @@ mod motion_paint_tests {
                 | ViewKind::PageCurl { .. }
                 | ViewKind::Chain { .. }
                 | ViewKind::Collision { .. }
-                | ViewKind::Flocking {}
+                | ViewKind::Flocking { .. }
         )
     }
 
@@ -113,7 +113,8 @@ impl WidgetRenderer {
                     .animation_now()
                     .saturating_duration_since(*epoch)
                     .as_secs_f64();
-                let angle = 2.0 * std::f64::consts::PI * *revolutions_per_second as f64 * elapsed;
+                let rps = finite_or_zero(f64::from(*revolutions_per_second));
+                let angle = 2.0 * std::f64::consts::PI * rps * elapsed;
                 let transform = vello::kurbo::Affine::translate((cx, cy))
                     * vello::kurbo::Affine::rotate(angle)
                     * vello::kurbo::Affine::translate((-cx, -cy));
@@ -144,7 +145,7 @@ impl WidgetRenderer {
                     .saturating_duration_since(*epoch)
                     .as_secs_f32()
                     * 1000.0;
-                let progress: f32 = (elapsed / (*duration_ms as f32)).clamp(0.0, 1.0);
+                let progress: f32 = animation_progress(elapsed, *duration_ms);
                 let eased = 1.0 - (1.0 - progress).powi(3);
                 let cx = x + bounds.size.width * 0.5;
                 let cy = y + bounds.size.height * 0.5;
@@ -152,7 +153,7 @@ impl WidgetRenderer {
                     let layout_node = *self
                         .layout_nodes
                         .get(&child.id)
-                        .expect("layout node for radiated child");
+                        .ok_or_else(|| format!("missing layout node for radiated child {:?}", child.id))?;
                     let child_bounds = layout.layout(layout_node)?;
                     let child_center_x = f64::from(x)
                         + child_bounds.location.x as f64
@@ -189,7 +190,8 @@ impl WidgetRenderer {
                     .saturating_duration_since(*epoch)
                     .as_secs_f64();
                 let width = bounds.size.width.max(1.0);
-                let chars_done = (elapsed * *chars_per_second as f64).floor() as i32;
+                let cps = finite_or_zero(f64::from(*chars_per_second)).max(0.0);
+                let chars_done = (elapsed * cps).floor() as i32;
                 let pixels_per_char = 10.0_f32;
                 let reveal_width = (chars_done.max(0) as f32) * pixels_per_char;
                 let progress = (reveal_width / width).clamp(0.0, 1.0);
@@ -252,7 +254,8 @@ impl WidgetRenderer {
                     .saturating_duration_since(*epoch)
                     .as_secs_f64();
                 let phase = (elapsed * 2.1).fract();
-                let offset = ((phase - 0.5) * 2.0) as f32 * *spread;
+                let spread = if spread.is_finite() { *spread } else { 0.0 };
+                let offset = ((phase - 0.5) * 2.0) as f32 * spread;
                 let mut ghost_scene = Scene::new();
                 for child in &node.children {
                     self.paint_node(
@@ -287,7 +290,8 @@ impl WidgetRenderer {
                     .as_secs_f64();
                 let oscillation = (elapsed * 0.9).sin() * 0.5 + 0.5;
                 // Deeper peel (larger peel_deg) reaches further into the card.
-                let reach = 0.35 + (f64::from(*peel_deg) / 80.0).clamp(0.05, 1.0) * 0.65;
+                let peel_deg = finite_or_zero(f64::from(*peel_deg));
+                let reach = 0.35 + (peel_deg / 80.0).clamp(0.05, 1.0) * 0.65;
                 let size = (bounds.size.width.max(bounds.size.height)
                     * 0.28
                     * (0.55 + (0.45 * oscillation * reach) as f32))
@@ -355,7 +359,8 @@ impl WidgetRenderer {
                     .animation_now()
                     .saturating_duration_since(*epoch)
                     .as_secs_f64();
-                let omega = 2.0 * std::f64::consts::PI * f64::from(*frequency_hz);
+                let freq = finite_or_zero(f64::from(*frequency_hz));
+                let omega = 2.0 * std::f64::consts::PI * freq;
                 for (index, child) in node.children.iter().enumerate() {
                     let phase = index as f64 * 0.55;
                     let theta = 0.16 * (omega * elapsed - phase).sin();
@@ -408,7 +413,8 @@ impl WidgetRenderer {
                     .animation_now()
                     .saturating_duration_since(*epoch)
                     .as_secs_f64();
-                let omega = 2.0 * std::f64::consts::PI * f64::from(*frequency_hz);
+                let freq = finite_or_zero(f64::from(*frequency_hz));
+                let omega = 2.0 * std::f64::consts::PI * freq;
                 let bounce = (omega * elapsed).sin().abs();
                 let fall = (1.0 - bounce) * f64::from(bounds.size.height) * 0.25;
                 let squash = 1.0 - bounce * 0.12;
@@ -532,6 +538,17 @@ fn compute_tilt_skew(
 #[cfg(test)]
 mod tests {
     use super::compute_tilt_skew;
+
+    #[test]
+    fn animation_progress_zero_duration_and_non_finite_are_safe() {
+        assert_eq!(super::super::animation_progress(0.0, 0), 1.0);
+        assert_eq!(super::super::animation_progress(150.0, 0), 1.0);
+        assert_eq!(super::super::animation_progress(f32::NAN, 300), 1.0);
+        assert_eq!(super::super::animation_progress(150.0, 300), 0.5);
+        assert_eq!(super::super::finite_or_zero(f64::NAN), 0.0);
+        assert_eq!(super::super::finite_or_zero(f64::INFINITY), 0.0);
+        assert_eq!(super::super::finite_or_zero(2.5), 2.5);
+    }
 
     #[test]
     fn tilt_skew_zero_or_non_finite_bounds_returns_finite_zero() {

@@ -7,6 +7,22 @@ mod tail;
 #[path = "viewport_containers/tail0.rs"]
 mod tail0;
 
+pub(super) fn animation_progress(elapsed_ms: f32, duration_ms: u32) -> f32 {
+    if duration_ms == 0 {
+        return 1.0;
+    }
+    let ratio = elapsed_ms / (duration_ms as f32);
+    if ratio.is_finite() {
+        ratio.clamp(0.0, 1.0)
+    } else {
+        1.0
+    }
+}
+
+pub(super) fn finite_or_zero(value: f64) -> f64 {
+    if value.is_finite() { value } else { 0.0 }
+}
+
 impl WidgetRenderer {
     pub(super) fn paint_viewport_container(
         &mut self,
