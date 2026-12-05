@@ -294,8 +294,16 @@ impl WidgetRenderer {
         };
         let max_x = (viewport.width as f32 - width - 8.0).max(8.0);
         let max_y = (viewport.height as f32 - height - 8.0).max(8.0);
-        let x = (current_x as f32 + 14.0).clamp(8.0, max_x);
-        let y = (current_y as f32 + 14.0).clamp(8.0, max_y);
+        let x = if current_x.is_finite() {
+            (current_x as f32 + 14.0).clamp(8.0, max_x)
+        } else {
+            8.0
+        };
+        let y = if current_y.is_finite() {
+            (current_y as f32 + 14.0).clamp(8.0, max_y)
+        } else {
+            8.0
+        };
         let shadow = RoundedRect::new(
             f64::from(x + 2.0),
             f64::from(y + 4.0),
