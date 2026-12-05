@@ -244,14 +244,14 @@ fn real_studio_app_stays_inside_the_frame_budget() {
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
 
-    // The Photoshop-style studio is the densest shipped example: a full
+    // The raster studio is the densest shipped example: a full
     // creative-tool chrome that real users interact with at 60fps.
-    let path = std::path::Path::new("examples/photoshop_studio.ame");
+    let path = std::path::Path::new("examples/raster_studio.ame");
     let Ok(source) = std::fs::read_to_string(path) else {
         return;
     };
     let app = BenchApp {
-        ui: compile("photoshop_studio.ame", &source).unwrap(),
+        ui: compile("raster_studio.ame", &source).unwrap(),
     };
     let mut harness = UiTestHarness::new(
         app,

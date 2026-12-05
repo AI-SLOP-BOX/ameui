@@ -1,0 +1,319 @@
+app RasterStudio {
+  window {
+    title: "Ame Studio"
+    size: 980, 680
+    min_size: 640, 480
+  }
+  theme dark;
+
+  bind compact: Bool = false;
+  bind compact_short: Bool = false;
+  bind compact_medium: Bool = true;
+  bind show_status: Bool = false;
+  bind editor_page: Bool = true;
+  bind export_page: Bool = false;
+  bind settings_page: Bool = false;
+  bind selected_tool: String = "Move";
+  bind tool_move_active: Bool = true;
+  bind tool_select_active: Bool = false;
+  bind tool_brush_active: Bool = false;
+  bind tool_type_active: Bool = false;
+  bind tool_shape_active: Bool = false;
+  bind tool_hand_active: Bool = false;
+  bind layer_name: String = "Aurora — hero artwork";
+  bind search: String = "";
+  bind zoom: String = "22.0%";
+  bind position_x: String = "960";
+  bind position_y: String = "540";
+  bind artwork_width: String = "1920";
+  bind artwork_height: String = "1080";
+  bind hex_color: String = "#E88A78";
+  bind show_properties: Bool = true;
+  action go_editor;
+  action go_export;
+  action go_settings;
+  action choose_tool;
+  action tool_move;
+  action tool_select;
+  action tool_brush;
+  action tool_type;
+  action tool_shape;
+  action tool_hand;
+  action layer_changed;
+  action search_changed;
+  action toggle_properties;
+  action zoom_changed;
+  action color_changed;
+  action create_document;
+  action export_document;
+
+  component TopBar() {
+    Card {
+      Padding(3) {
+        VStack(spacing: 1) {
+          If(compact) {
+            HStack(spacing: 5) {
+              Text("A", size: 14)
+              Button("Chasing-the-last-light.psd  ×", action: go_editor, tone: secondary, size: small)
+              Spacer
+              If(editor_page) { Button("Workspace", action: go_editor, tone: primary, size: small) } else { Button("Workspace", action: go_editor, tone: secondary, size: small) }
+              If(export_page) { Button("Export", action: go_export, tone: primary, size: small) } else { Button("Export", action: go_export, tone: secondary, size: small) }
+              If(settings_page) { Button("Preferences", action: go_settings, tone: primary, size: small) } else { Button("Preferences", action: go_settings, tone: secondary, size: small) }
+            }
+          } else {
+            HStack(spacing: 12) {
+              Text("Ame Studio", size: 14)
+              Caption("File   Edit   Image   Layer   Type   Select   Filter   View   Window   Help")
+              Spacer
+              If(editor_page) { Button("Workspace", action: go_editor, tone: primary, size: small) } else { Button("Workspace", action: go_editor, tone: secondary, size: small) }
+              If(export_page) { Button("Export", action: go_export, tone: primary, size: small) } else { Button("Export", action: go_export, tone: secondary, size: small) }
+              If(settings_page) { Button("Preferences", action: go_settings, tone: primary, size: small) } else { Button("Preferences", action: go_settings, tone: secondary, size: small) }
+            }
+        }
+          If(compact) {} else {
+            HStack(spacing: 8) {
+              Button("Chasing-the-last-light.psd  ×", action: go_editor, tone: secondary, size: small)
+              Spacer
+              Caption("RGB/8  ·  Saved")
+            }
+          }
+      }
+    }
+  }
+  }
+
+  component Toolbar() {
+    Card {
+      VStack(spacing: 8) {
+        Caption("TOOLS")
+        If(tool_move_active) { Button("⌖", action: tool_move, tone: primary, size: small) } else { Button("⌖", action: tool_move, tone: secondary, size: small) }
+        If(tool_select_active) { Button("▧", action: tool_select, tone: primary, size: small) } else { Button("▧", action: tool_select, tone: secondary, size: small) }
+        If(tool_brush_active) { Button("✳", action: tool_brush, tone: primary, size: small) } else { Button("✳", action: tool_brush, tone: secondary, size: small) }
+        If(tool_type_active) { Button("T", action: tool_type, tone: primary, size: small) } else { Button("T", action: tool_type, tone: secondary, size: small) }
+        If(tool_shape_active) { Button("◇", action: tool_shape, tone: primary, size: small) } else { Button("◇", action: tool_shape, tone: secondary, size: small) }
+        If(tool_hand_active) { Button("✋", action: tool_hand, tone: primary, size: small) } else { Button("✋", action: tool_hand, tone: secondary, size: small) }
+        Caption("FG / BG")
+      }
+    }
+  }
+
+  component PreviewCanvas() {
+    Padding(8) {
+        VStack(spacing: 6) {
+          HStack(spacing: 8) {
+            If(compact) {
+              Caption("1920 × 1080 px")
+            } else {
+              Caption("CANVAS  ·  1920 × 1080 px")
+            }
+            Spacer
+            TextField(zoom, "Zoom", action: zoom_changed)
+          }
+            If(compact) {
+              Image("data:image/jpeg;base64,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", 422, 238)
+            } else {
+              Image("data:image/jpeg;base64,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", 420, 236)
+            }
+          If(compact) {} else {
+            HStack(spacing: 8) {
+              Caption("RGB  ·  8 bit")
+              Spacer
+              Caption("1920 × 1080")
+            }
+          }
+        }
+    }
+  }
+
+  component OptionsBar() {
+    Card {
+      If(compact) {
+        Padding(2) {
+          HStack(spacing: 8) {
+            Caption("{selected_tool} TOOL")
+            Spacer
+            Caption("Auto-Select  ☑")
+          }
+        }
+      } else {
+        Padding(6) {
+          HStack(spacing: 8) {
+            Caption("{selected_tool} TOOL")
+            Caption("☑ Auto-Select: Layer     ☐ Show Transform Controls")
+            Spacer
+            Caption("Align  ·  Distribute  ·  More")
+          }
+        }
+      }
+    }
+  }
+
+  component Inspector() {
+    VStack(spacing: 6) {
+      Card {
+        Padding(4) {
+          VStack(spacing: 6) {
+            HStack(spacing: 8) {
+              Text("COLOR", size: 12)
+              Spacer
+              Caption("SWATCHES")
+            }
+            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='240' height='48' viewBox='0 0 240 48'><defs><linearGradient id='s' x2='1'><stop stop-color='#f5f5f5'/><stop offset='.28' stop-color='#e65b66'/><stop offset='.58' stop-color='#7866d9'/><stop offset='.82' stop-color='#38a8be'/><stop offset='1' stop-color='#22252b'/></linearGradient></defs><rect x='1' y='1' width='238' height='46' rx='2' fill='url(#s)' stroke='#4d5058'/><path d='M0 36H240' stroke='#fff' stroke-opacity='.5'/></svg>", 240, 48)
+            HStack(spacing: 8) {
+              TextField(hex_color, "Hex color", action: color_changed)
+              Caption("100%")
+            }
+          }
+        }
+      }
+      Card {
+        Padding(4) {
+          VStack(spacing: 4) {
+            HStack(spacing: 8) {
+              Text("PROPERTIES", size: 12)
+              Spacer
+              Caption("ADJUSTMENTS")
+            }
+            Caption("TRANSFORM  ·  SELECTED LAYER")
+            HStack(spacing: 6) {
+              TextField(position_x, "X", action: zoom_changed)
+              TextField(position_y, "Y", action: zoom_changed)
+            }
+            HStack(spacing: 6) {
+              TextField(artwork_width, "W", action: zoom_changed)
+              TextField(artwork_height, "H", action: zoom_changed)
+            }
+            Caption("BLEND MODE  Normal  ▾      OPACITY  100%")
+          }
+        }
+      }
+      Card {
+        Padding(4) {
+          VStack(spacing: 4) {
+            HStack(spacing: 8) {
+              Text("LAYERS", size: 12)
+              Caption("CHANNELS   PATHS")
+              Spacer
+              Button("＋", action: tool_select, tone: secondary, size: small)
+            }
+            Caption("Normal  ▾     Opacity  100%     Fill  100%")
+            TextField(search, "Filter layers", action: search_changed)
+            HStack(spacing: 6) {
+              Caption("◉")
+              Button("▧  {layer_name}", action: tool_move, tone: primary, size: small)
+            }
+            HStack(spacing: 6) {
+              Caption("◉")
+              Button("▧  Mountains", action: tool_select, tone: secondary, size: small)
+            }
+            HStack(spacing: 6) {
+              Caption("◉")
+              Button("◉  Color grade", action: tool_brush, tone: secondary, size: small)
+            }
+            HStack(spacing: 6) {
+              Caption("◉")
+              Button("▧  Background", action: tool_hand, tone: secondary, size: small)
+            }
+          }
+        }
+      }
+      Button("Properties  ·  Hide", action: toggle_properties, tone: secondary, size: small)
+    }
+  }
+
+  component EditorPage() {
+    VStack(spacing: 8) {
+      OptionsBar()
+      If(compact) {
+        If(compact_short) {
+          ScrollView(360) { CompactEditorBody() }
+        } else {
+          If(compact_medium) {
+            ScrollView(350) { CompactEditorBody() }
+          } else {
+            ScrollView(480) { CompactEditorBody() }
+          }
+        }
+      } else {
+        HStack(spacing: 10) {
+          Align(start) { Toolbar() }
+          Align(start) { PreviewCanvas() }
+          Spacer
+          If(show_properties) { Align(start) { ScrollView(450) { Inspector() } } }
+        }
+      }
+    }
+  }
+
+  component CompactEditorBody() {
+    VStack(spacing: 8) {
+      HStack(spacing: 8) {
+        Align(start) { Toolbar() }
+        Align(start) { PreviewCanvas() }
+      }
+      If(show_properties) { Inspector() }
+    }
+  }
+
+  component ExportPage() {
+    Card {
+      Padding(18) {
+        VStack(spacing: 12) {
+          Title("Export your work")
+          Caption("Choose a format and output size. This is a UI prototype; no file is written.")
+          Text("FORMAT", size: 12)
+          HStack(spacing: 8) {
+            Button("PNG", action: export_document, tone: primary, size: small)
+            Button("JPEG", action: export_document, tone: secondary, size: small)
+            Button("SVG", action: export_document, tone: secondary, size: small)
+          }
+          Text("OUTPUT SIZE", size: 12)
+          HStack(spacing: 8) {
+            TextField(artwork_width, "Width", action: zoom_changed)
+            TextField(artwork_height, "Height", action: zoom_changed)
+          }
+          Checkbox("Include color profile", show_properties, action: toggle_properties)
+          Button("Export artwork", action: export_document, tone: primary)
+        }
+      }
+    }
+  }
+
+  component SettingsPage() {
+    Card {
+      Padding(18) {
+        VStack(spacing: 12) {
+          Title("Studio preferences")
+          Caption("A compact set of controls to exercise navigation and editable fields.")
+          Text("INTERFACE", size: 12)
+          Checkbox("Show inspector while editing", show_properties, action: toggle_properties)
+          Text("WORKSPACE NAME", size: 12)
+          TextField(layer_name, "Workspace name", action: layer_changed)
+          Text("QUICK FIND", size: 12)
+          TextField(search, "Search tools and commands…", action: search_changed)
+          Button("Create a new document", action: create_document, tone: primary)
+        }
+      }
+    }
+  }
+
+  view {
+    Padding(8) {
+      VStack(spacing: 6) {
+        TopBar()
+        If(editor_page) { EditorPage() }
+        If(export_page) { ExportPage() }
+        If(settings_page) { SettingsPage() }
+        If(show_status) {
+          Card {
+            HStack(spacing: 8) {
+              Caption("{selected_tool} tool")
+              Spacer
+              Caption("Autosaved  ·  Ame UI prototype")
+            }
+          }
+        }
+      }
+    }
+  }
+}

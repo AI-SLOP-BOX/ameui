@@ -19,7 +19,7 @@ cargo run --bin amec -- check examples/localized_settings.ame
 cargo run --bin amec -- check examples/file_drop_zone.ame
 cargo run --bin amec -- check examples/overlay_dialog.ame
 cargo run --bin amec -- check examples/ame_expressions.ame
-cargo run --bin amec -- check examples/photoshop_studio.ame
+cargo run --bin amec -- check examples/raster_studio.ame
 ```
 
 The same compiler/runtime is available as a Rust API (`ame_ui::lang::compile`)
@@ -134,20 +134,20 @@ and a host-controlled light/dark theme. Run it on your desktop to inspect the
 native interface; its event and filtering behavior is covered headlessly by
 `cargo test --example workspace_catalog`.
 
-The Photoshop-inspired visual exercise is `cargo run --example photoshop_studio`.
+The raster-editor studio example is `cargo run --example raster_studio`.
 It is intentionally a UI prototype: editor, export, and settings navigation,
 editable text fields, a responsive compact layout, tool selection, and a custom
 charcoal/blue theme are present; image editing and file export are not. Generate
 small offscreen review images without opening a window with
-`cargo run --example render_photoshop_studio -- target/ame-ui-photoshop-preview`.
+`cargo run --example render_raster_studio -- target/ame-ui-raster-preview`.
 
-The After Effects-inspired studio is `cargo run --example after_effects_studio`.
+The motion/VFX studio example is `cargo run --example motion_studio`.
 It has Home, Editor and Export screens, with a project browser, composition and
 timeline workspace, and a render-queue layout. Compact windows switch the home
 projects to a thumbnail list and stack export controls vertically. Generate
 offscreen previews of all three screens and compact sizes without opening a
 window with
-`cargo run --example render_after_effects_studio -- target/ame-ui-after-effects-preview`.
+`cargo run --example render_motion_studio -- target/ame-ui-motion-preview`.
 
 The native menu example is `cargo run --example native_menu`. It demonstrates
 Rust `App::native_menus()` declarations and stable menu-action callbacks on
