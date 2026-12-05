@@ -326,15 +326,9 @@ impl<A: App> AmeApplication<A> {
         let AmeEvent::Scroll { delta_x, delta_y } = event else {
             return false;
         };
-        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.pointer_gestures.last_touch_position)
-        else {
+        let Some((x, y)) = self.logical_pointer_position() else {
             return false;
         };
-        let scale = self
-            .window
-            .as_ref()
-            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()));
-        let (x, y) = (pointer_x / scale, pointer_y / scale);
         let zoom_modifier =
             self.modifiers.control || self.modifiers.super_key || self.modifiers.alt;
         let (consumed, nav) = self.widgets.scroll_timeline_at(
@@ -364,15 +358,9 @@ impl<A: App> AmeApplication<A> {
         let AmeEvent::Scroll { delta_x, delta_y } = event else {
             return false;
         };
-        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.pointer_gestures.last_touch_position)
-        else {
+        let Some((x, y)) = self.logical_pointer_position() else {
             return false;
         };
-        let scale = self
-            .window
-            .as_ref()
-            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()));
-        let (x, y) = (pointer_x / scale, pointer_y / scale);
         let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) else {
             return false;
         };
@@ -418,15 +406,9 @@ impl<A: App> AmeApplication<A> {
             },
             _ => return false,
         };
-        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.pointer_gestures.last_touch_position)
-        else {
+        let Some((x, y)) = self.logical_pointer_position() else {
             return false;
         };
-        let scale = self
-            .window
-            .as_ref()
-            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()));
-        let (x, y) = (pointer_x / scale, pointer_y / scale);
         let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) else {
             return false;
         };
