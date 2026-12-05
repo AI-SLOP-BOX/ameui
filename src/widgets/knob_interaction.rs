@@ -97,10 +97,14 @@ pub fn knob_value_from_delta(
     min: f64,
     max: f64,
 ) -> f64 {
-    if !current.is_finite() {
-        return min;
+    if !min.is_finite() || !max.is_finite() {
+        return if min.is_finite() { min } else { 0.0 };
     }
-    let clamped = current.clamp(min, max);
+    let (lo, hi) = (min.min(max), min.max(max));
+    if !current.is_finite() {
+        return lo;
+    }
+    let clamped = current.clamp(lo, hi);
     let quantum = knob_step(step, fine_step, fine_modifier);
     if quantum <= 0.0 {
         return clamped;
@@ -113,7 +117,7 @@ pub fn knob_value_from_delta(
         candidate
     };
     if snapped.is_finite() {
-        snapped.clamp(min, max)
+        snapped.clamp(lo, hi)
     } else {
         clamped
     }
