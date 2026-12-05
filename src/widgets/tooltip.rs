@@ -79,16 +79,22 @@ pub(crate) fn resolve_tooltip_rect(
     viewport_width: f32,
     viewport_height: f32,
 ) -> [f32; 4] {
-    let usable_width = (viewport_width - 2.0 * TOOLTIP_VIEWPORT_MARGIN).max(1.0);
-    let usable_height = (viewport_height - 2.0 * TOOLTIP_VIEWPORT_MARGIN).max(1.0);
-    let width = bubble_width.clamp(1.0, usable_width);
-    let height = bubble_height.clamp(1.0, usable_height);
-    let max_left = (viewport_width - width - TOOLTIP_VIEWPORT_MARGIN).max(TOOLTIP_VIEWPORT_MARGIN);
-    let max_top = (viewport_height - height - TOOLTIP_VIEWPORT_MARGIN).max(TOOLTIP_VIEWPORT_MARGIN);
+    let vw = if viewport_width.is_finite() { viewport_width } else { 800.0 };
+    let vh = if viewport_height.is_finite() { viewport_height } else { 600.0 };
+    let usable_width = (vw - 2.0 * TOOLTIP_VIEWPORT_MARGIN).max(1.0);
+    let usable_height = (vh - 2.0 * TOOLTIP_VIEWPORT_MARGIN).max(1.0);
+    let width = if bubble_width.is_finite() { bubble_width.clamp(1.0, usable_width) } else { 1.0 };
+    let height = if bubble_height.is_finite() { bubble_height.clamp(1.0, usable_height) } else { 1.0 };
+    let max_left = (vw - width - TOOLTIP_VIEWPORT_MARGIN).max(TOOLTIP_VIEWPORT_MARGIN);
+    let max_top = (vh - height - TOOLTIP_VIEWPORT_MARGIN).max(TOOLTIP_VIEWPORT_MARGIN);
 
     // Prefer horizontal centering over the control, then shift it back in.
     let preferred_left = control[0] + (control[2] - width) * 0.5;
-    let left = preferred_left.clamp(TOOLTIP_VIEWPORT_MARGIN, max_left);
+    let left = if preferred_left.is_finite() {
+        preferred_left.clamp(TOOLTIP_VIEWPORT_MARGIN, max_left)
+    } else {
+        TOOLTIP_VIEWPORT_MARGIN
+    };
 
     // Flip to the side that has room; clamp as a last resort for tiny
     // viewports where neither side fits whole.
@@ -96,12 +102,16 @@ pub(crate) fn resolve_tooltip_rect(
     let below = control[1] + control[3] + TOOLTIP_CONTROL_GAP;
     let preferred_top = if above >= TOOLTIP_VIEWPORT_MARGIN {
         above
-    } else if below + height <= viewport_height - TOOLTIP_VIEWPORT_MARGIN {
+    } else if below + height <= vh - TOOLTIP_VIEWPORT_MARGIN {
         below
     } else {
         above
     };
-    let top = preferred_top.clamp(TOOLTIP_VIEWPORT_MARGIN, max_top);
+    let top = if preferred_top.is_finite() {
+        preferred_top.clamp(TOOLTIP_VIEWPORT_MARGIN, max_top)
+    } else {
+        TOOLTIP_VIEWPORT_MARGIN
+    };
 
     [left, top, left + width, top + height]
 }

@@ -385,3 +385,60 @@ fn pagination_and_slider_queries_handle_extreme_and_inverted_bounds() {
     let adjusted = renderer.adjust_focused_slider(1.0, false);
     assert!(adjusted.is_some());
 }
+
+#[test]
+fn timeline_knob_picker_tooltip_and_ink_handle_non_finite_or_degenerate_inputs() {
+    use crate::widgets::interaction_helpers::clamp_picker_cursor_position;
+    use crate::widgets::knob_interaction::knob_value_from_delta;
+    use crate::widgets::tooltip::resolve_tooltip_rect;
+
+    // Inverted bounds & NaN on knob_value_from_delta must not panic.
+    let v = knob_value_from_delta(5.0, 1.0, 0.1, 1, false, 10.0, 0.0);
+    assert!((0.0..=10.0).contains(&v));
+    assert_eq!(knob_value_from_delta(1.0, 1.0, 0.1, 1, false, f64::NAN, 10.0), 0.0);
+
+    // Negative / NaN area on color picker cursor clamp must not panic.
+    let (px, py) = clamp_picker_cursor_position(f32::NAN, 5.0, 10.0, 20.0, -4.0, -8.0, 6.0);
+    assert!(px.is_finite() && py.is_finite());
+
+    // NaN in tooltip placement must remain finite.
+    let rect = resolve_tooltip_rect([f32::NAN, f32::NAN, 40.0, 20.0], f32::NAN, 24.0, 400.0, 300.0);
+    assert!(rect.iter().all(|c| c.is_finite()));
+
+    // Unknown PageId in InkCanvas::strokes must return empty slice instead of panicking.
+    let ink = crate::ink_canvas::InkCanvas::new(1);
+    let other_ink = crate::ink_canvas::InkCanvas::new(3);
+    assert!(ink.strokes(other_ink.page_at(2).expect("page 2")).is_empty());
+
+    // Timeline navigation/drag/scroll with NaN inputs must not panic or poison.
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let id = ViewId(202);
+    let path = crate::view::NodePath::default();
+    renderer.timeline_bounds.push(TimelineBounds {
+        id,
+        identity: path.clone(),
+        playhead: 1.0,
+        duration: f64::NAN,
+        zoom: None,
+        offset: None,
+        header_indent: 0.0,
+        axis: crate::view::TimelineTimeAxis::Seconds,
+        markers: Vec::new(),
+        loop_region: None,
+        loop_gesture_band: false,
+        selection: None,
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 48.0,
+        ruler_height: 24.0,
+        disabled: false,
+        clips: Vec::new(),
+    });
+    assert_eq!(renderer.scroll_timeline_at(&mut states, 50.0, 30.0, 0.0, f64::NAN, true), (false, None));
+    assert_eq!(renderer.seek_focused_timeline(&mut states, false).is_some(), false);
+    renderer.active_timeline = Some((path, TimelineDragMode::Pan { start_x: 10.0, start_offset: 0.0 }));
+    assert!(renderer.update_timeline_drag(&mut states, f64::NAN, 30.0).is_none());
+}
