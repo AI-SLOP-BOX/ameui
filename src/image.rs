@@ -331,6 +331,17 @@ mod tests {
         assert!(cache.entries.contains_key("second"));
         assert_eq!(cache.bytes, item_bytes);
     }
+
+    #[test]
+    fn fit_image_handles_zero_dimensions_without_panicking() {
+        let zero_src = image::DynamicImage::ImageRgba8(image::RgbaImage::new(0, 0));
+        let out = fit_image(zero_src, 32, 32, ImageFit::Cover);
+        assert_eq!((out.width(), out.height()), (32, 32));
+
+        let valid_src = image::DynamicImage::ImageRgba8(image::RgbaImage::new(16, 16));
+        let out_zero_target = fit_image(valid_src, 0, 16, ImageFit::Contain);
+        assert_eq!((out_zero_target.width(), out_zero_target.height()), (0, 16));
+    }
 }
 
 mod part01;

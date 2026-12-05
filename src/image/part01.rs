@@ -267,6 +267,9 @@ impl ImageDecoder {
             }
             let (numerator, denominator) = frame.delay().numer_denom_ms();
             let buffer = frame.into_buffer();
+            if buffer.width() == 0 || buffer.height() == 0 {
+                return Err("animated frame has zero width or height".to_owned());
+            }
             if buffer.width() > MAX_DIMENSION
                 || buffer.height() > MAX_DIMENSION
                 || u64::from(buffer.width()) * u64::from(buffer.height()) > MAX_PIXELS
@@ -338,6 +341,9 @@ impl ImageDecoder {
         }
         let decoded = image::load_from_memory_with_format(&encoded, format)
             .map_err(|error| format!("invalid image data: {error}"))?;
+        if decoded.width() == 0 || decoded.height() == 0 {
+            return Err("source image has zero width or height".to_owned());
+        }
         if decoded.width() > MAX_DIMENSION
             || decoded.height() > MAX_DIMENSION
             || u64::from(decoded.width()) * u64::from(decoded.height()) > MAX_PIXELS
@@ -432,6 +438,9 @@ pub fn fit_image(
 ) -> image::RgbaImage {
     let source_width = decoded.width();
     let source_height = decoded.height();
+    if source_width == 0 || source_height == 0 || width == 0 || height == 0 {
+        return image::RgbaImage::new(width.min(MAX_DIMENSION), height.min(MAX_DIMENSION));
+    }
     let source_ratio = source_width as f64 / source_height as f64;
     let target_ratio = width as f64 / height as f64;
     match fit {
