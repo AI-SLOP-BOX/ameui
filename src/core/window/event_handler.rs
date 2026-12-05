@@ -213,7 +213,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 let Some(window) = self.window.as_ref() else {
                     return;
                 };
-                let scale = window.scale_factor();
+                let scale = valid_scale_factor(window.scale_factor());
                 let height = window.inner_size().height as f64 / scale;
                 self.handle_ame_event(
                     event_loop,
@@ -374,7 +374,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         let scale_factor = self
             .window
             .as_ref()
-            .map_or(1.0, |window| window.scale_factor());
+            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()));
         let precise_scroll = matches!(
             &event,
             WindowEvent::MouseWheel {
@@ -385,11 +385,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
 
         if let WindowEvent::CursorMoved { position, .. } = &event {
             self.pointer_position = Some((position.x, position.y));
-            let scale = self
-                .window
-                .as_ref()
-                .map_or(1.0, |window| window.scale_factor())
-                .max(0.001);
+            let scale = scale_factor;
             let (x, y) = (position.x / scale, position.y / scale);
             let cursor = self.cursor_for_pointer(x, y);
             if let Some(window) = &self.window {

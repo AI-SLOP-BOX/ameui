@@ -344,15 +344,14 @@ impl MultiWindowHost {
         widgets.set_font_profile(app.font_profile());
         widgets.set_full_bleed(app.full_bleed_layout());
 
+        let accesskit_adapter = self.event_loop_proxy.as_ref().map(|proxy| {
+            AccessKitAdapter::with_event_loop_proxy(event_loop, &window, proxy.clone())
+        });
         window.set_visible(true);
         if kind != WindowKind::Popup {
             window.focus_window();
         }
         window.request_redraw();
-
-        let accesskit_adapter = self.event_loop_proxy.as_ref().map(|proxy| {
-            AccessKitAdapter::with_event_loop_proxy(event_loop, &window, proxy.clone())
-        });
         self.secondary.insert(
             key.clone(),
             SecondaryWindowState {

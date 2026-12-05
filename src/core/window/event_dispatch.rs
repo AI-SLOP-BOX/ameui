@@ -316,7 +316,7 @@ impl<A: App> AmeApplication<A> {
                             .resize_surface(surface, size.width, size.height);
                     }
                     let mut scene = Scene::new();
-                    let scale_factor = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
+                    let scale_factor = self.window.as_ref().map_or(1.0, |window| valid_scale_factor(window.scale_factor()));
                     let (width, height) =
                         logical_size(surface.config.width, surface.config.height, scale_factor);
                     let viewport = Viewport { width, height };

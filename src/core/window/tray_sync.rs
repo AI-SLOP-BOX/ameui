@@ -83,10 +83,13 @@ impl<A: crate::app::App> AmeApplication<A> {
             return;
         }
         let desired = system_tray_to_spec(&config);
-        let Some(current) = self.last_tray_spec.as_mut() else {
-            if self.tray_icon.is_none() {
-                let _ = self.install_system_tray();
+        if self.tray_icon.is_none() {
+            if self.install_system_tray().is_ok() {
+                self.last_tray_spec = Some(desired);
             }
+            return;
+        }
+        let Some(current) = self.last_tray_spec.as_mut() else {
             self.last_tray_spec = Some(desired);
             return;
         };
@@ -95,7 +98,6 @@ impl<A: crate::app::App> AmeApplication<A> {
             return;
         }
         let Some(tray) = self.tray_icon.as_ref() else {
-            let _ = self.install_system_tray();
             return;
         };
         if diff.tooltip_changed {

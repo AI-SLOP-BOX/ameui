@@ -26,8 +26,6 @@ pub struct Engine {
     pipeline_cache_path: Option<std::path::PathBuf>,
     surface_retry_count: u32,
 }
-
-
 impl Drop for Engine {
     fn drop(&mut self) {
         self.flush_pipeline_cache();
@@ -232,10 +230,27 @@ impl Engine {
         height: u32,
         background: Color,
     ) -> Result<(), RenderError> {
+        static KEEPALIVE: std::sync::OnceLock<vello::peniko::ImageData> = std::sync::OnceLock::new();
+        let mut keepalive_scene;
+        let active_scene = if scene.encoding().resources.patches.is_empty() {
+            let img = KEEPALIVE.get_or_init(|| vello::peniko::ImageData {
+                data: vello::peniko::Blob::new(Arc::new([0u8; 4])),
+                format: vello::peniko::ImageFormat::Rgba8,
+                alpha_type: vello::peniko::ImageAlphaType::Alpha,
+                width: 1,
+                height: 1,
+            });
+            keepalive_scene = Scene::new();
+            keepalive_scene.append(scene, None);
+            keepalive_scene.draw_image(img, vello::kurbo::Affine::translate((-16.0, -16.0)));
+            &keepalive_scene
+        } else {
+            scene
+        };
         self.renderer.render_to_texture(
             device,
             queue,
-            scene,
+            active_scene,
             target,
             &vello::RenderParams {
                 base_color: background,
@@ -764,26 +779,12 @@ mod hdr_overlay_gpu_tests {
         };
         let device = &context.devices[device_id].device;
         let queue = &context.devices[device_id].queue;
-        let hdr = device.create_texture(&TextureDescriptor {
-            label: Some("hdr overlay test source"),
-            size: Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: TextureDimension::D2,
-            format: TextureFormat::Rgba16Float,
-            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_SRC,
-            view_formats: &[],
+        let tex = |label, format, usage| device.create_texture(&TextureDescriptor {
+            label: Some(label), size: Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
+            mip_level_count: 1, sample_count: 1, dimension: TextureDimension::D2, format, usage, view_formats: &[],
         });
-        let target = device.create_texture(&TextureDescriptor {
-            label: Some("hdr overlay test target"),
-            size: Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: TextureDimension::D2,
-            format: TextureFormat::Rgba8Unorm,
-            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC | TextureUsages::STORAGE_BINDING,
-            view_formats: &[],
-        });
+        let hdr = tex("hdr overlay test source", TextureFormat::Rgba16Float, TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_SRC);
+        let target = tex("hdr overlay test target", TextureFormat::Rgba8Unorm, TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC | TextureUsages::STORAGE_BINDING);
         let view = target.create_view(&TextureViewDescriptor::default());
         let mut engine = Engine::new(device).expect("engine");
         engine.queue_hdr_layer(crate::core::hdr_overlay::HdrOverlayLayer {
