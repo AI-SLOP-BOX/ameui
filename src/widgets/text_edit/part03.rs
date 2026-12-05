@@ -406,7 +406,13 @@ impl WidgetRenderer {
             return false;
         }
         let mut magnify_changed = self.advance_magnify(Duration::from_secs_f32(elapsed));
-        let decay = (-elapsed / self.scroll_physics.decay_seconds).exp();
+        let decay = if self.scroll_physics.decay_seconds.is_finite()
+            && self.scroll_physics.decay_seconds > 0.0
+        {
+            (-elapsed / self.scroll_physics.decay_seconds).exp()
+        } else {
+            0.0
+        };
         let mut changed = false;
         let mut scrolled_sources: Vec<(crate::view::NodePath, f32, f32)> = Vec::new();
         for bounds in &self.scroll_bounds {
@@ -624,7 +630,11 @@ impl WidgetRenderer {
         let line_height = multiline_position.map_or(field.font_size * 1.35, |position| position.2);
         let min_x = text_origin_x;
         let max_x = (field.x + field.width - 12.0).max(min_x);
-        let x = x.clamp(min_x, max_x);
+        let x = if x.is_finite() && min_x.is_finite() && max_x.is_finite() {
+            x.clamp(min_x, max_x)
+        } else {
+            min_x
+        };
         let y = field.y
             + if field.multiline {
                 12.0 + multiline_position
@@ -635,7 +645,11 @@ impl WidgetRenderer {
             };
         let min_y = field.y;
         let max_y = (field.y + field.height - line_height).max(min_y);
-        let y = y.clamp(min_y, max_y);
+        let y = if y.is_finite() && min_y.is_finite() && max_y.is_finite() {
+            y.clamp(min_y, max_y)
+        } else {
+            min_y
+        };
         let point = if field.paint_transform != vello::kurbo::Affine::IDENTITY {
             field.paint_transform * vello::kurbo::Point::new(f64::from(x), f64::from(y))
         } else {
