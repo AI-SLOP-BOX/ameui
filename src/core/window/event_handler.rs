@@ -215,7 +215,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 };
                 let scale = valid_scale_factor(window.scale_factor());
                 let height = window.inner_size().height as f64 / scale;
-                self.handle_ame_event(
+                self.dispatch_ame_event_pointer(
                     event_loop,
                     &AmeEvent::StylusPointer {
                         phase,
@@ -766,7 +766,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     self.pending_input_releases
                         .record_app_event(app_started.elapsed().as_secs_f64() * 1000.0);
                 }
-                self.handle_ame_event(event_loop, &ame_event);
+                self.dispatch_ame_event_pointer(event_loop, &ame_event);
                 // A host with no focused widget handles keys itself; force a
                 // repaint so its view change is visible immediately.
                 if matches!(
