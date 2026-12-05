@@ -12,12 +12,7 @@ pub(super) fn contains(bounds: &ButtonBounds, x: f64, y: f64) -> bool {
     // Inverse-map the pointer into the button's local (pre-paint-transform)
     // space before doing rect math when a parent paint transform is active.
     // Clip groups are recorded absolute and are always tested globally.
-    let (rect_x, rect_y) = if bounds.paint_transform == vello::kurbo::Affine::IDENTITY {
-        (x, y)
-    } else {
-        let point = bounds.paint_transform.inverse() * vello::kurbo::Point::new(x, y);
-        (point.x, point.y)
-    };
+    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
     rect_x >= f64::from(bounds.x)
         && rect_y >= f64::from(bounds.y)
         && rect_x < f64::from(bounds.x + bounds.width)

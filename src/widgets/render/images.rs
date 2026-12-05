@@ -27,7 +27,7 @@ impl WidgetRenderer {
                 if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
                     return Ok(());
                 }
-                let scale = self.scale_factor;
+                let scale = if self.scale_factor.is_finite() && self.scale_factor > 0.0 { self.scale_factor } else { 1.0 };
                 let clipped =
                     bounds.size.width < *width as f32 || bounds.size.height < *height as f32;
                 let draw_w = (*width as f32).min(bounds.size.width).max(1.0);
@@ -80,7 +80,7 @@ impl WidgetRenderer {
                 if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
                     return Ok(());
                 }
-                let scale = self.scale_factor;
+                let scale = if self.scale_factor.is_finite() && self.scale_factor > 0.0 { self.scale_factor } else { 1.0 };
                 let clipped =
                     bounds.size.width < *width as f32 || bounds.size.height < *height as f32;
                 let draw_w = (*width as f32).min(bounds.size.width).max(1.0);
@@ -134,12 +134,13 @@ impl WidgetRenderer {
                     id: asset_id.clone(),
                     revision: *revision,
                 };
+                let scale = if self.scale_factor.is_finite() && self.scale_factor > 0.0 { self.scale_factor } else { 1.0 };
                 match assets.get(&key) {
                     Some(Ok(asset)) => {
                         let pixel_width =
-                            ((draw_w * self.scale_factor).ceil() as u32).max(1);
+                            ((draw_w * scale).ceil() as u32).max(1);
                         let pixel_height =
-                            ((draw_h * self.scale_factor).ceil() as u32).max(1);
+                            ((draw_h * scale).ceil() as u32).max(1);
                         let render_key = AssetRenderKey {
                             asset: key,
                             width: pixel_width,
@@ -167,7 +168,7 @@ impl WidgetRenderer {
                                 Ok(Some(image)) => {
                                     self.active_animated_images = true;
                                     let transform = Affine::translate((f64::from(x), f64::from(y)))
-                                        * Affine::scale(1.0 / f64::from(self.scale_factor));
+                                        * Affine::scale(1.0 / f64::from(scale));
                                     if clipped {
                                         let clip_rect = vello::kurbo::Rect::new(
                                             f64::from(x),
@@ -192,14 +193,7 @@ impl WidgetRenderer {
                                     // static decode path below.
                                 }
                                 Err(_) => {
-                                    paint_asset_error(
-                                        scene,
-                                        x,
-                                        y,
-                                        *width as f32,
-                                        *height as f32,
-                                        theme,
-                                    );
+                                    paint_asset_error(scene, x, y, draw_w, draw_h, theme);
                                     return Ok(());
                                 }
                             }
@@ -209,7 +203,7 @@ impl WidgetRenderer {
                                 .retain(|existing| existing != &render_key);
                             self.asset_image_order.push_back(render_key.clone());
                             let transform = Affine::translate((f64::from(x), f64::from(y)))
-                                * Affine::scale(1.0 / f64::from(self.scale_factor));
+                                * Affine::scale(1.0 / f64::from(scale));
                             if clipped {
                                 let clip_rect = vello::kurbo::Rect::new(
                                     f64::from(x),
@@ -266,34 +260,20 @@ impl WidgetRenderer {
                                 }
                             }
                             if self.asset_decode_failures.contains(&render_key) {
-                                paint_asset_error(
-                                    scene,
-                                    x,
-                                    y,
-                                    *width as f32,
-                                    *height as f32,
-                                    theme,
-                                );
+                                paint_asset_error(scene, x, y, draw_w, draw_h, theme);
                             } else {
-                                paint_asset_placeholder(
-                                    scene,
-                                    x,
-                                    y,
-                                    *width as f32,
-                                    *height as f32,
-                                    theme,
-                                );
+                                paint_asset_placeholder(scene, x, y, draw_w, draw_h, theme);
                             }
                         }
                     }
                     Some(Err(_)) => {
-                        paint_asset_error(scene, x, y, *width as f32, *height as f32, theme)
+                        paint_asset_error(scene, x, y, draw_w, draw_h, theme)
                     }
                     None => {
                         if self.requested_assets.insert(key.clone()) {
                             self.pending_asset_requests.push(key);
                         }
-                        paint_asset_placeholder(scene, x, y, *width as f32, *height as f32, theme);
+                        paint_asset_placeholder(scene, x, y, draw_w, draw_h, theme);
                     }
                 }
             }
