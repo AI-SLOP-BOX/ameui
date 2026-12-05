@@ -4,7 +4,7 @@
 #[cfg(target_os = "android")]
 #[derive(Default)]
 pub(crate) struct AndroidTouchGestures {
-    pub(crate) points: HashMap<u64, (f64, f64)>,
+    pub(crate) points: std::collections::BTreeMap<u64, (f64, f64)>,
     pub(crate) previous: Option<TouchGestureSample>,
 }
 

@@ -492,3 +492,31 @@ fn valid_scale_factor_rejects_non_finite_and_non_positive_scales() {
     assert_eq!(super::super::valid_scale_factor(0.75), 0.75);
     assert_eq!(super::super::valid_scale_factor(2.0), 2.0);
 }
+
+#[test]
+fn logical_pointer_position_distinguishes_physical_pointer_and_logical_touch() {
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    assert_eq!(app.logical_pointer_position(), None);
+    app.pointer_gestures.last_touch_position = Some((120.0, 80.0));
+    assert_eq!(app.logical_pointer_position(), Some((120.0, 80.0)));
+    app.pointer_position = Some((200.0, 100.0));
+    assert_eq!(app.logical_pointer_position(), Some((200.0, 100.0)));
+}
+
+#[test]
+fn csd_should_start_drag_honors_resized_window_dimensions() {
+    let spec = super::super::application::csd_native::spec_from_config(&WindowConfig::default());
+    // Initial config might be 800x600, but after resizing to 1400x900, dragging
+    // at (1200, 40) must be allowed.
+    assert!(super::super::application::csd_native::should_start_drag(
+        true, spec, 1400.0, 900.0, 1200.0, 40.0, false, true,
+    ));
+    assert!(!super::super::application::csd_native::should_start_drag(
+        true, spec, 800.0, 600.0, 1200.0, 40.0, false, true,
+    ));
+}
