@@ -26,7 +26,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let state_context = StateContext::default();
     let mut states = state_context.view_state_store();
     let mut context = RenderContext::new();
-    let device_id = pollster::block_on(context.device(None)).ok_or("no wgpu adapter found")?;\n    let handle = &context.devices[device_id];
+    let device_id = pollster::block_on(context.device(None)).ok_or("no wgpu adapter found")?;
+    let handle = &context.devices[device_id];
     let device = &handle.device;
     let queue = &handle.queue;
     let mut engine = Engine::new(device)?;
@@ -124,7 +125,7 @@ fn read_texture(
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Ame Studio preview readback"),
         size: u64::from(padded) * u64::from(height),
-        usage: wgpu::TextureUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
