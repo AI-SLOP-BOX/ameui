@@ -19,15 +19,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     let output_dir = std::env::args_os()
         .nth(1)
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("target/ame-ui-after-effects-preview"));
+        .unwrap_or_else(|| PathBuf::from("target/ame-ui-motion-studio-preview"));
     std::fs::create_dir_all(&output_dir)?;
 
     let mut app = motion_studio::MotionStudio::new()?;
     let state_context = StateContext::default();
     let mut states = state_context.view_state_store();
     let mut context = RenderContext::new();
-    let device_id = pollster::block_on(context.device(None)).ok_or("no wgpu adapter found")?;
-    let handle = &context.devices[device_id];
+    let device_id = pollster::block_on(context.device(None)).ok_or("no wgpu adapter found")?;\n    let handle = &context.devices[device_id];
     let device = &handle.device;
     let queue = &handle.queue;
     let mut engine = Engine::new(device)?;
@@ -103,7 +102,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             theme.background,
         )?;
         let pixels = read_texture(device, queue, &texture, width, height)?;
-        let path = output_dir.join(format!("after-effects-studio-{name}.png"));
+        let path = output_dir.join(format!("motion-studio-{name}.png"));
         image::RgbaImage::from_raw(width, height, pixels)
             .ok_or("GPU readback returned the wrong number of pixels")?
             .save(&path)?;
@@ -125,7 +124,7 @@ fn read_texture(
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Ame Studio preview readback"),
         size: u64::from(padded) * u64::from(height),
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        usage: wgpu::TextureUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
