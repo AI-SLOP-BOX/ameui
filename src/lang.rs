@@ -274,8 +274,10 @@ mod tests;
 
 pub use ame_runtime::{AmeRuntime, SubmitOutcome};
 pub use compile::{
-    CompileOptions, compile, compile_file, compile_file_with_options, compile_with_edition,
+    CompileOptions, ExternalTranslationSources, compile, compile_file, compile_file_with_options,
+    compile_file_with_translations, compile_with_edition,
 };
+pub use runtime_app::LocaleParityIssue;
 pub use diagnostic::Diagnostic;
 pub use value::Value;
 pub(crate) use value::collect_record_paths_for;

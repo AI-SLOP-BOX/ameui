@@ -126,6 +126,16 @@ impl AmeRuntime {
                             ),
                         ));
                     }
+                    ListBindingValidationError::FieldMismatch(detail) => {
+                        let expected_name = item_record
+                            .map(|item| format!("List<{item}>"))
+                            .unwrap_or_else(|| expected.name().to_owned());
+                        return Err(self.diagnostic(
+                            line,
+                            column,
+                            format!("binding `{name}` expects {expected_name} ({name}{detail})"),
+                        ));
+                    }
                     ListBindingValidationError::Key(message) => {
                         return Err(self.diagnostic(
                             line,
@@ -343,6 +353,11 @@ impl AmeRuntime {
                 line,
                 column,
                 format!("binding `{binding}` patch produced a record that does not match the declared schema"),
+            ),
+            crate::lang::ListBindingValidationError::FieldMismatch(detail) => self.diagnostic(
+                line,
+                column,
+                format!("binding `{binding}` patch rejected ({binding}{detail})"),
             ),
             crate::lang::ListBindingValidationError::Key(message) => {
                 self.diagnostic(line, column, format!("binding `{binding}` patch rejected: {message}"))

@@ -48,18 +48,46 @@ pub fn validate_list_record_binding(
         .map(|_| HashSet::with_capacity(items.len().min(4096)))
         .collect();
     let mut first_key_error = None;
-    for item in items {
+    for (item_index, item) in items.iter().enumerate() {
         let Value::Record(values) = item else {
-            return Err(ListBindingValidationError::TypeMismatch);
+            return Err(ListBindingValidationError::FieldMismatch(format!(
+                "[{item_index}]: expected Record, got {}",
+                item.type_name()
+            )));
         };
-        if values.len() != record_fields.len()
-            || record_fields.iter().any(|(name, ty)| {
-                values.get(name).is_none_or(|value| {
-                    !value_matches_type(ty, None, value, records, enum_variants)
-                })
-            })
-        {
-            return Err(ListBindingValidationError::TypeMismatch);
+        let mut expected_names: Vec<&str> = record_fields.keys().map(String::as_str).collect();
+        expected_names.sort_unstable();
+        for field_name in &expected_names {
+            if !values.contains_key(*field_name) {
+                return Err(ListBindingValidationError::FieldMismatch(format!(
+                    "[{item_index}]: missing field `{field_name}`"
+                )));
+            }
+        }
+        if values.len() > record_fields.len() {
+            let mut extra_names: Vec<&str> = values
+                .keys()
+                .map(String::as_str)
+                .filter(|field_name| !record_fields.contains_key(*field_name))
+                .collect();
+            extra_names.sort_unstable();
+            if let Some(extra) = extra_names.first() {
+                return Err(ListBindingValidationError::FieldMismatch(format!(
+                    "[{item_index}]: unexpected field `{extra}`"
+                )));
+            }
+        }
+        for field_name in expected_names {
+            let ty = &record_fields[field_name];
+            if let Some(field_value) = values.get(field_name)
+                && !value_matches_type(ty, None, field_value, records, enum_variants)
+            {
+                return Err(ListBindingValidationError::FieldMismatch(format!(
+                    "[{item_index}].{field_name}: expected {}, got {}",
+                    ty.name(),
+                    field_value.type_name()
+                )));
+            }
         }
         for (index, key_field) in key_fields.iter().enumerate() {
             let Some(value) = values.get(key_field) else {

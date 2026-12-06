@@ -165,6 +165,7 @@ pub(crate) struct RuntimeLookup<'a> {
     pub(crate) states: &'a HashMap<String, Value>,
     pub(crate) translations: &'a HashMap<String, HashMap<String, super::TranslationEntry>>,
     pub(crate) translation_locale_binding: Option<&'a str>,
+    pub(crate) translation_literal_locale: Option<&'a str>,
     pub(crate) translation_fallback_locale: Option<&'a str>,
     pub(crate) materials: &'a HashMap<String, MaterialSpec>,
     pub(crate) virtual_list_ranges: &'a HashMap<String, Range<usize>>,

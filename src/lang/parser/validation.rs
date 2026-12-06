@@ -120,7 +120,7 @@ pub(super) fn diagnostics_into_primary(mut diagnostics: Vec<Diagnostic>) -> Opti
         return None;
     }
     let mut primary = diagnostics.remove(0);
-    primary.related.extend(diagnostics);
+    primary.related = diagnostics;
     Some(primary)
 }
 
@@ -262,7 +262,7 @@ pub(super) fn count_slots(widget: &Widget) -> usize {
             .sum::<usize>()
 }
 
-pub(super) fn valid_locale_tag(tag: &str) -> bool {
+pub(crate) fn valid_locale_tag(tag: &str) -> bool {
     !tag.is_empty()
         && tag.len() <= 64
         && tag
@@ -635,7 +635,9 @@ impl Parser {
     pub(super) fn validate_translations_and_menus(
         &self,
         translation_locale_binding: Option<&str>,
+        translation_literal_locale: Option<&str>,
         translation_fallback_locale: Option<&str>,
+        window_title: &str,
         translations: &HashMap<String, HashMap<String, super::TranslationEntry>>,
         state_types: &HashMap<String, AmeType>,
         view: &Widget,
@@ -651,6 +653,9 @@ impl Parser {
                 "translations locale `{locale_binding}` must name a String state or binding"
             )));
         }
+
+        validate_template(window_title, state_types)
+            .map_err(|error| self.validation_error(error.to_string()))?;
 
         for template in translations
             .values()
@@ -668,6 +673,7 @@ impl Parser {
                     .values()
                     .flat_map(super::TranslationEntry::templates)
             })
+            .chain(std::iter::once(window_title))
             .chain(
                 std::iter::once(view)
                     .chain(components.values().map(|component| &component.body))
@@ -675,7 +681,7 @@ impl Parser {
             );
         for template in templates {
             for key in localization_references(template) {
-                if translation_locale_binding.is_none() {
+                if translation_locale_binding.is_none() && translation_literal_locale.is_none() {
                     return Err(self.error_here(format!(
                         "localized template `{key}` requires a `translations` block"
                     )));

@@ -15,6 +15,7 @@ pub(super) struct AppConfigContext<'a> {
     pub(super) native_menus: &'a mut Vec<NativeMenu>,
     pub(super) translations: &'a mut HashMap<String, HashMap<String, super::TranslationEntry>>,
     pub(super) translation_locale_binding: &'a mut Option<String>,
+    pub(super) translation_literal_locale: &'a mut Option<String>,
     pub(super) translation_fallback_locale: &'a mut Option<String>,
 }
 
@@ -37,6 +38,7 @@ impl Parser {
         let native_menus = &mut *ctx.native_menus;
         let translations = &mut *ctx.translations;
         let translation_locale_binding = &mut *ctx.translation_locale_binding;
+        let translation_literal_locale = &mut *ctx.translation_literal_locale;
         let undo = &mut *ctx.undo;
         let translation_fallback_locale = &mut *ctx.translation_fallback_locale;
 
@@ -442,13 +444,48 @@ impl Parser {
                 native_menus.push(menu);
             }
             "translations" => {
-                if translation_locale_binding.is_some() {
+                if translation_locale_binding.is_some() || translation_literal_locale.is_some() {
                     return Err(self.error_at(line, column, "duplicate `translations` block"));
                 }
+                let (locale_binding, literal_locale, fallback_locale, parsed_translations) =
+                    self.parse_translations_block()?;
+                *translation_locale_binding = locale_binding;
+                *translation_literal_locale = literal_locale;
+                *translation_fallback_locale = Some(fallback_locale);
+                *translations = parsed_translations;
+            }
+
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    pub(super) fn parse_translations_block(
+        &mut self,
+    ) -> Result<
+        (
+            Option<String>,
+            Option<String>,
+            String,
+            HashMap<String, HashMap<String, super::TranslationEntry>>,
+        ),
+        Diagnostic,
+    > {
+                let mut translations = HashMap::new();
                 self.expect_symbol('(')?;
                 self.expect_keyword("locale")?;
                 self.expect_symbol(':')?;
-                let locale_binding = self.take_ident("locale String binding")?;
+                let (locale_binding, literal_locale) = if matches!(self.current().kind, TokenKind::String(_)) {
+                    let literal = self.take_string("locale tag")?;
+                    if !valid_locale_tag(&literal) {
+                        return Err(self.error_here(
+                            "locale tags must be 1–64 ASCII letters, digits, or hyphens",
+                        ));
+                    }
+                    (None, Some(literal))
+                } else {
+                    (Some(self.take_ident("locale String binding or string literal")?), None)
+                };
                 self.expect_symbol(',')?;
                 self.expect_keyword("fallback")?;
                 self.expect_symbol(':')?;
@@ -557,12 +594,6 @@ impl Parser {
                         "fallback locale `{fallback_locale}` is not declared in translations"
                     )));
                 }
-                *translation_locale_binding = Some(locale_binding);
-                *translation_fallback_locale = Some(fallback_locale);
-            }
-
-            _ => return Ok(false),
-        }
-        Ok(true)
+                Ok((locale_binding, literal_locale, fallback_locale, translations))
     }
 }
