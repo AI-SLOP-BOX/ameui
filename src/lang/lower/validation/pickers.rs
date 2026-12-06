@@ -15,11 +15,16 @@ mod knob_args;
 /// the value it wrote. Non-finite values fall back to the range midpoint,
 /// computed in `f64` so wide `f32` bounds cannot overflow.
 pub(crate) fn clamp_slider_value(value: f64, min: f64, max: f64) -> f32 {
+    let (lo, hi) = (min.min(max) as f32, min.max(max) as f32);
+    if !lo.is_finite() || !hi.is_finite() {
+        return if lo.is_finite() { lo } else { 0.0 };
+    }
     let value = value as f32;
     if !value.is_finite() {
-        return ((min + max) * 0.5) as f32;
+        let mid = ((f64::from(lo) + f64::from(hi)) * 0.5) as f32;
+        return if mid.is_finite() { mid.clamp(lo, hi) } else { lo };
     }
-    value.clamp(min as f32, max as f32)
+    value.clamp(lo, hi)
 }
 
 pub(super) fn validate_pickers(

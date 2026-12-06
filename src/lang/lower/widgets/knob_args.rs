@@ -27,10 +27,13 @@ pub(super) fn lower_knob(widget: &Widget, states: &dyn StateLookup) -> Result<Vi
     let Some(Value::Float(value)) = states.get(binding) else {
         return Err(format!("Knob binding `{binding}` must be Float"));
     };
-    let value = if value.is_finite() {
-        value.clamp(*min, *max)
+    let (lo, hi) = (min.min(*max), min.max(*max));
+    let value = if !lo.is_finite() || !hi.is_finite() {
+        if lo.is_finite() { lo } else { 0.0 }
+    } else if value.is_finite() {
+        value.clamp(lo, hi)
     } else {
-        *min
+        lo
     };
     let mut knob = crate::view::KnobView::new(value, *min, *max)
         .step(step.unwrap_or(0.0))

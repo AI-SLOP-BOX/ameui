@@ -277,12 +277,18 @@ impl WidgetRenderer {
             .min(12)
             .min((((viewport_height - 20.0).max(32.0) / 32.0).floor()) as usize);
         let height = visible_rows as f32 * 32.0 + 12.0;
-        let x = open
-            .anchor_x
-            .clamp(4.0, (viewport_width - width - 4.0).max(4.0));
-        let y = open
-            .anchor_y
-            .clamp(4.0, (viewport_height - height - 4.0).max(4.0));
+        let max_x = (viewport_width - width - 4.0).max(4.0);
+        let max_y = (viewport_height - height - 4.0).max(4.0);
+        let x = if open.anchor_x.is_finite() {
+            open.anchor_x.clamp(4.0, max_x)
+        } else {
+            4.0
+        };
+        let y = if open.anchor_y.is_finite() {
+            open.anchor_y.clamp(4.0, max_y)
+        } else {
+            4.0
+        };
         if let Some(open) = &mut self.open_context_menu {
             open.x = x;
             open.y = y;
