@@ -67,7 +67,7 @@ pub(super) fn lower_collections(
                     .ok_or_else(|| format!("Tree row is missing key field `{key_field}`"))?;
                 let key = stable_key(key_value)?;
                 let depth = match fields.get(depth_field) {
-                    Some(Value::Int(depth)) => *depth as usize,
+                    Some(Value::Int(depth)) => (*depth).max(0) as u32,
                     _ => return Err(format!("Tree depth field `{depth_field}` must be Int")),
                 };
                 let label = match fields.get(label_field) {
@@ -134,7 +134,7 @@ pub(super) fn lower_collections(
                         animation: None,
                         child: Box::new(View::Padding {
                             insets: EdgeInsets {
-                                left: depth as u32 * 16,
+                                left: depth.saturating_mul(16),
                                 ..EdgeInsets::default()
                             },
                             child: Box::new(row),

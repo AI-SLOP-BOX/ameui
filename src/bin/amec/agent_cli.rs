@@ -505,16 +505,19 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
         ame_files: translation_files.iter().map(std::path::PathBuf::from).collect(),
         locales_dirs: locales_dirs.iter().map(std::path::PathBuf::from).collect(),
     };
-    let translation_arg_indices: std::collections::HashSet<usize> = rest
-        .iter()
-        .enumerate()
-        .filter(|(_, item)| *item == "--translations")
-        .map(|(idx, _)| idx + 1)
-        .collect();
+    let mut value_arg_indices = std::collections::HashSet::new();
+    for (idx, item) in rest.iter().enumerate() {
+        if matches!(item.as_str(), "--format" | "--scenario" | "--translations" | "--locales") {
+            if idx + 1 >= rest.len() {
+                return Err(format!("{item} requires a value"));
+            }
+            value_arg_indices.insert(idx + 1);
+        }
+    }
     let path = match rest
         .iter()
         .enumerate()
-        .find(|(idx, item)| !translation_arg_indices.contains(idx) && item.ends_with(".ame"))
+        .find(|(idx, item)| !value_arg_indices.contains(idx) && item.ends_with(".ame"))
         .map(|(_, item)| item)
     {
         Some(path) => path,
@@ -584,11 +587,7 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
                     "line": 1,
                     "column": 1,
                     "code": "locale_parity",
-                    "message": format!(
-                        "locale `{}` is missing translation key(s): {}",
-                        issue.locale,
-                        issue.missing_keys.join(", ")
-                    ),
+                    "message": issue.summary(),
                 })
             })
             .collect();
@@ -602,9 +601,9 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
         }
         let summary = parity_issues
             .iter()
-            .map(|issue| format!("locale `{}` missing: {}", issue.locale, issue.missing_keys.join(", ")))
+            .map(|issue| issue.summary())
             .collect::<Vec<_>>()
-            .join("; ");
+            .join(" | ");
         return Err(format!("locale parity check failed: {summary}"));
     }
 
@@ -617,6 +616,9 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
             json!({
                 "locale": issue.locale,
                 "missing_keys": issue.missing_keys,
+                "extra_keys": issue.extra_keys,
+                "kind_mismatches": issue.kind_mismatches,
+                "placeholder_mismatches": issue.placeholder_mismatches,
             })
         })
         .collect();
