@@ -467,3 +467,175 @@ app AllWidgetsAot {
     assert!(rust.contains("AccordionView::new"));
     assert!(rust.contains("PaginationView::new"));
 }
+
+
+#[test]
+fn issue_24_translations_accepts_literal_locale() {
+    let source = r#"
+app LiteralLocaleApp {
+    window { title: "{t.hello}" size: 320, 200 min_size: 200, 120 }
+    translations(locale: "ja", fallback: "en") {
+        locale "en" { hello: "Hello" }
+        locale "ja" { hello: "こんにちは" }
+    }
+    view { Text("{t.hello}") }
+}
+"#;
+    let mut runtime = crate::lang::compile("literal_locale.ame", source).unwrap();
+    assert_eq!(runtime.rendered_window_title(), "こんにちは");
+    let tree = runtime.view_tree().unwrap();
+    let debug = format!("{tree:?}");
+    assert!(debug.contains("こんにちは"), "got {debug}");
+    runtime.set_locale_preference("en");
+    assert_eq!(runtime.rendered_window_title(), "Hello");
+}
+
+#[test]
+fn issue_23_window_title_renders_templates_and_validates_keys() {
+    let source = r#"
+app TitleTemplateApp {
+    bind doc: String = "Notes"
+    bind ui_locale: String = "en"
+    window { title: "{t.prefix}: {doc}" size: 320, 200 min_size: 200, 120 }
+    translations(locale: ui_locale, fallback: "en") {
+        locale "en" { prefix: "Editor" }
+        locale "ja" { prefix: "エディタ" }
+    }
+    view { Text("ok") }
+}
+"#;
+    let mut runtime = crate::lang::compile("window_title_tpl.ame", source).unwrap();
+    assert_eq!(
+        crate::app::App::window_title(&runtime).as_deref(),
+        Some("Editor: Notes")
+    );
+    assert_eq!(
+        crate::app::App::window_config(&runtime).title,
+        "Editor: Notes"
+    );
+    runtime
+        .set_binding("ui_locale", crate::lang::Value::String("ja".to_owned()))
+        .unwrap();
+    runtime
+        .set_binding("doc", crate::lang::Value::String("Draft".to_owned()))
+        .unwrap();
+    assert_eq!(
+        crate::app::App::window_title(&runtime).as_deref(),
+        Some("エディタ: Draft")
+    );
+
+    let bad_source = r#"
+app BadTitleApp {
+    window { title: "{t.missing_title}" size: 320, 200 min_size: 200, 120 }
+    translations(locale: "en", fallback: "en") {
+        locale "en" { other: "Other" }
+    }
+    view { Text("ok") }
+}
+"#;
+    let err = crate::lang::compile("bad_title.ame", bad_source).unwrap_err();
+    assert!(
+        err.message.contains("missing_title"),
+        "expected missing_title error, got: {err}"
+    );
+}
+
+#[test]
+fn issue_21_record_list_binding_reports_field_level_diff() {
+    let source = r#"
+app ListDiagApp {
+    record Item {
+        id: String
+        kind: String
+    }
+    bind items: List<Item> = []
+    window { title: "ListDiag" size: 320, 200 min_size: 200, 120 }
+    view { Text("ok") }
+}
+"#;
+    let mut runtime = crate::lang::compile("list_diag.ame", source).unwrap();
+
+    // Missing field
+    let missing = crate::lang::Value::List(vec![crate::lang::Value::Record(
+        std::collections::BTreeMap::from([("id".to_owned(), crate::lang::Value::String("1".into()))]),
+    )]);
+    let err = runtime.set_binding("items", missing).unwrap_err();
+    assert!(
+        err.message.contains("[0]: missing field `kind`"),
+        "unexpected error: {err}"
+    );
+
+    // Extra field
+    let extra = crate::lang::Value::List(vec![crate::lang::Value::Record(
+        std::collections::BTreeMap::from([
+            ("id".to_owned(), crate::lang::Value::String("1".into())),
+            ("kind".to_owned(), crate::lang::Value::String("a".into())),
+            ("extra".to_owned(), crate::lang::Value::Int(42)),
+        ]),
+    )]);
+    let err = runtime.set_binding("items", extra).unwrap_err();
+    assert!(
+        err.message.contains("[0]: unexpected field `extra`"),
+        "unexpected error: {err}"
+    );
+
+    // Wrong type on element 1
+    let wrong_type = crate::lang::Value::List(vec![
+        crate::lang::Value::Record(std::collections::BTreeMap::from([
+            ("id".to_owned(), crate::lang::Value::String("1".into())),
+            ("kind".to_owned(), crate::lang::Value::String("a".into())),
+        ])),
+        crate::lang::Value::Record(std::collections::BTreeMap::from([
+            ("id".to_owned(), crate::lang::Value::String("2".into())),
+            ("kind".to_owned(), crate::lang::Value::Int(99)),
+        ])),
+    ]);
+    let err = runtime.set_binding("items", wrong_type).unwrap_err();
+    assert!(
+        err.message.contains("[1].kind: expected String, got Int"),
+        "unexpected error: {err}"
+    );
+}
+
+#[test]
+fn issue_22_external_translations_and_locale_parity() {
+    let dir = std::env::temp_dir().join(format!("ame_i22_{}", std::process::id()));
+    let locales_dir = dir.join("locales");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&locales_dir).unwrap();
+
+    let app_path = dir.join("app.ame");
+    std::fs::write(
+        &app_path,
+        r#"
+app ExtI18nApp {
+    window { title: "{t.title}" size: 320, 200 min_size: 200, 120 }
+    view { Text("{t.greeting}") }
+}
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        locales_dir.join("en.json"),
+        r#"{"title": "App", "greeting": "Hello", "only_en": "English"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        locales_dir.join("ja.json"),
+        r#"{"title": "アプリ"}"#,
+    )
+    .unwrap();
+
+    let sources = crate::lang::ExternalTranslationSources {
+        ame_files: Vec::new(),
+        locales_dirs: vec![locales_dir.clone()],
+    };
+    let runtime = crate::lang::compile_file_with_translations(&app_path, &sources).unwrap();
+    assert_eq!(runtime.rendered_window_title(), "App");
+    let parity = runtime.check_locale_parity();
+    assert_eq!(parity.len(), 1);
+    assert_eq!(parity[0].locale, "ja");
+    assert_eq!(parity[0].missing_keys, vec!["greeting", "only_en"]);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

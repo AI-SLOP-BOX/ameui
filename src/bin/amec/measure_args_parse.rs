@@ -29,6 +29,7 @@ pub(super) struct ParsedArgs {
     pub(super) inspect_hud: bool,
     pub(super) injection_bindings: Vec<(String, String)>,
     pub(super) expected_window_title: Option<String>,
+    pub(super) translation_sources: ame_ui::lang::ExternalTranslationSources,
     pub(super) centering_requests: Vec<CenteringRequest>,
     pub(super) bounds_requests: Vec<BoundsRequest>,
     pub(super) text_requests: Vec<TextRequest>,
@@ -110,6 +111,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
     let mut inspect_hud = false;
     let mut injection_bindings: Vec<(String, String)> = Vec::new();
     let mut expected_window_title: Option<String> = None;
+    let mut translation_sources = ame_ui::lang::ExternalTranslationSources::default();
     let mut centering_requests = Vec::new();
     let mut bounds_requests = Vec::new();
     let mut text_requests = Vec::new();
@@ -154,7 +156,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
     while index < remaining.len() {
         if matches!(
             remaining[index].as_str(),
-            "--full-page" | "--full-bleed" | "--inspect" | "--inspect-hud"
+            "--full-page" | "--full-bleed" | "--inspect" | "--inspect-hud" | "--strict-locales"
         ) || super::super::quality_audits::is_boolean_flag(remaining[index].as_str())
         {
             normalized.push(remaining[index].clone());
@@ -177,6 +179,9 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
         if super::super::quality_audits::parse_flag(flag, value, &mut quality_options)? { continue; }
         match flag.as_str() {
             "--assert-window-title" => expected_window_title = Some(value.clone()),
+            "--translations" => translation_sources.ame_files.push(PathBuf::from(value)),
+            "--locales" => translation_sources.locales_dirs.push(PathBuf::from(value)),
+            "--strict-locales" => {}
             "--pinch-zoom" => {
                 let scale = value
                     .parse::<f64>()
@@ -726,6 +731,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
         inspect_hud,
         injection_bindings,
         expected_window_title,
+        translation_sources,
         centering_requests,
         bounds_requests,
         text_requests,

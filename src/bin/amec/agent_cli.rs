@@ -15,7 +15,7 @@
 //! are returned as an empty `Err` so `main` keeps the non-zero exit status but
 //! does not add a second, unstructured line to stderr.
 
-use ame_ui::lang::{Diagnostic, compile_file};
+use ame_ui::lang::{Diagnostic, ExternalTranslationSources, compile_file_with_translations};
 use ame_ui::view::{AccessibilityRole, ViewKind, ViewNode, ViewTree};
 use serde_json::{Value, json};
 
@@ -490,15 +490,33 @@ fn diagnostic_json(diagnostic: &Diagnostic, source: &str) -> Value {
     entry
 }
 
-/// `amec check FILE.ame [--format json|text] [--dry-run] [--scenario F.json]`
+/// `amec check FILE.ame [--format json|text] [--dry-run] [--scenario F.json] [--translations F.ame] [--locales DIR] [--strict-locales]`
 pub fn check_command(rest: &[String]) -> Result<(), String> {
     let format = parse_option(rest, "--format").unwrap_or_else(|| "text".to_owned());
     if format != "json" && format != "text" {
         return Err("--format must be json or text".to_owned());
     }
     let dry_run = rest.iter().any(|item| item == "--dry-run");
+    let strict_locales = rest.iter().any(|item| item == "--strict-locales");
     let scenario = parse_option(rest, "--scenario");
-    let path = match rest.iter().find(|item| item.ends_with(".ame")) {
+    let translation_files = parse_all_options(rest, "--translations");
+    let locales_dirs = parse_all_options(rest, "--locales");
+    let sources = ExternalTranslationSources {
+        ame_files: translation_files.iter().map(std::path::PathBuf::from).collect(),
+        locales_dirs: locales_dirs.iter().map(std::path::PathBuf::from).collect(),
+    };
+    let translation_arg_indices: std::collections::HashSet<usize> = rest
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| *item == "--translations")
+        .map(|(idx, _)| idx + 1)
+        .collect();
+    let path = match rest
+        .iter()
+        .enumerate()
+        .find(|(idx, item)| !translation_arg_indices.contains(idx) && item.ends_with(".ame"))
+        .map(|(_, item)| item)
+    {
         Some(path) => path,
         None => {
             let message = "check requires a .ame file".to_owned();
@@ -541,7 +559,7 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
             return Err(message);
         }
     };
-    let runtime = match compile_file(path) {
+    let runtime = match compile_file_with_translations(path, &sources) {
         Ok(runtime) => runtime,
         Err(diagnostic) => {
             if format == "json" {
@@ -556,24 +574,75 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
         }
     };
 
+    let parity_issues = runtime.check_locale_parity();
+    if strict_locales && !parity_issues.is_empty() {
+        let diagnostics: Vec<serde_json::Value> = parity_issues
+            .iter()
+            .map(|issue| {
+                json!({
+                    "source": path,
+                    "line": 1,
+                    "column": 1,
+                    "code": "locale_parity",
+                    "message": format!(
+                        "locale `{}` is missing translation key(s): {}",
+                        issue.locale,
+                        issue.missing_keys.join(", ")
+                    ),
+                })
+            })
+            .collect();
+        if format == "json" {
+            print_json(&json!({
+                "status": "error",
+                "format": "json",
+                "diagnostics": diagnostics,
+            }));
+            return Err(String::new());
+        }
+        let summary = parity_issues
+            .iter()
+            .map(|issue| format!("locale `{}` missing: {}", issue.locale, issue.missing_keys.join(", ")))
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(format!("locale parity check failed: {summary}"));
+    }
+
     if dry_run {
         return dry_run_command(&source, &runtime, scenario.as_deref());
     }
+    let locale_warnings: Vec<serde_json::Value> = parity_issues
+        .iter()
+        .map(|issue| {
+            json!({
+                "locale": issue.locale,
+                "missing_keys": issue.missing_keys,
+            })
+        })
+        .collect();
     if format == "json" {
         print_json(&json!({
             "status": "ok",
             "format": "json",
             "app_name": runtime.app_name,
-            "window_title": runtime.window.title,
+            "window_title": runtime.rendered_window_title(),
             "edition": runtime.language_edition().label(),
             "diagnostics": [],
+            "locale_warnings": locale_warnings,
         }));
         return Ok(());
+    }
+    for issue in &parity_issues {
+        eprintln!(
+            "warning: locale `{}` is missing translation key(s): {}",
+            issue.locale,
+            issue.missing_keys.join(", ")
+        );
     }
     println!(
         "{}: ok ({}, Ame edition {})",
         runtime.app_name,
-        runtime.window.title,
+        runtime.rendered_window_title(),
         runtime.language_edition().label(),
     );
     Ok(())
@@ -584,6 +653,13 @@ pub(super) fn parse_option(args: &[String], flag: &str) -> Option<String> {
         .position(|item| item == flag)
         .and_then(|index| args.get(index + 1))
         .cloned()
+}
+
+pub(super) fn parse_all_options(args: &[String], flag: &str) -> Vec<String> {
+    args.windows(2)
+        .filter(|pair| pair[0] == flag)
+        .map(|pair| pair[1].clone())
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -621,7 +697,7 @@ fn schema_json() -> Value {
         "theme": THEME_KEYS,
         "accessibility": ACCESSIBILITY_KEYS,
         "commands": [
-            {"name": "check", "flags": ["--format json|text", "--dry-run", "--scenario FILE"]},
+            {"name": "check", "flags": ["--format json|text", "--dry-run", "--scenario FILE", "--translations FILE.ame", "--locales DIR", "--strict-locales"]},
             {"name": "schema", "flags": []},
             {"name": "measure", "flags": ["--list-targets", "--bindings NAME=VALUE"]},
         ],

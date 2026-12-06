@@ -97,7 +97,7 @@ pub fn emit_rust_app_skeleton(
     let height = finite_dim(runtime.window.height, 220.0);
     let min_width = finite_dim(runtime.window.min_width, 200.0);
     let min_height = finite_dim(runtime.window.min_height, 160.0);
-    let crate_name = crate_name_from_title(&runtime.window.title);
+    let crate_name = crate_name_from_title(&runtime.rendered_window_title());
 
     let mut main_rs = String::with_capacity(body.len() + 1024);
     main_rs.push_str(
@@ -253,7 +253,7 @@ pub fn emit_bytecode_amec(runtime: &AmeRuntime) -> Result<Vec<u8>, Diagnostic> {
     };
     let header = AmecHeader {
         app: runtime.app_name.clone(),
-        title: runtime.window.title.clone(),
+        title: runtime.rendered_window_title(),
         width: runtime.window.width,
         height: runtime.window.height,
         min_width: runtime.window.min_width,

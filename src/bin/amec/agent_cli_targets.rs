@@ -396,7 +396,7 @@ pub(crate) fn list_targets_command(rest: &[String]) -> Result<(), String> {
     let source = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
     let scale = scale_from_args(rest);
     let runtime = crate::compile_headless(path)?;
-    let window_title = runtime.window.title.clone();
+    let window_title = runtime.rendered_window_title();
     let viewport = ame_ui::app::Viewport {
         width: (runtime.window.width as u32).max(1),
         height: (runtime.window.height as u32).max(1),

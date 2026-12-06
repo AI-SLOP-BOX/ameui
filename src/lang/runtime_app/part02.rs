@@ -1,6 +1,47 @@
 pub use super::*;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocaleParityIssue {
+    pub locale: String,
+    pub missing_keys: Vec<String>,
+}
+
 impl AmeRuntime {
+    /// Returns keys present in the fallback locale that are missing in any
+    /// non-fallback locale catalog, sorted deterministically by locale and key.
+    pub fn check_locale_parity(&self) -> Vec<LocaleParityIssue> {
+        let Some(fallback_locale) = self.translation_fallback_locale.as_deref() else {
+            return Vec::new();
+        };
+        let Some(fallback_entries) = self.translations.get(fallback_locale) else {
+            return Vec::new();
+        };
+        let mut fallback_keys: Vec<&str> = fallback_entries.keys().map(String::as_str).collect();
+        fallback_keys.sort_unstable();
+        let mut locales: Vec<&str> = self
+            .translations
+            .keys()
+            .map(String::as_str)
+            .filter(|locale| *locale != fallback_locale)
+            .collect();
+        locales.sort_unstable();
+        let mut issues = Vec::new();
+        for locale in locales {
+            let entries = &self.translations[locale];
+            let missing_keys: Vec<String> = fallback_keys
+                .iter()
+                .filter(|key| !entries.contains_key(**key))
+                .map(|key| (*key).to_owned())
+                .collect();
+            if !missing_keys.is_empty() {
+                issues.push(LocaleParityIssue {
+                    locale: locale.to_owned(),
+                    missing_keys,
+                });
+            }
+        }
+        issues
+    }
     /// Catalog locales this runtime can serve, paired with their exact
     /// declaration keys. The key is kept because `.ame` translation lookups
     /// index the catalog map by the original string, not by a parsed tag.
@@ -52,19 +93,25 @@ impl AmeRuntime {
     /// String binding that `{t.key}` lowering reads. Returns the written key.
     pub fn apply_host_locale(&mut self) -> Option<String> {
         let resolved = self.resolved_locale()?;
-        let binding = self.translation_locale_binding.clone()?;
         let key = self
             .translation_catalog_keys()
             .into_iter()
             .find(|(locale, _)| *locale == resolved)
             .map(|(_, key)| key)
             .unwrap_or_else(|| resolved.to_tag());
-        match self.set_binding(&binding, Value::String(key.clone())) {
-            Ok(()) => Some(key),
-            Err(error) => {
-                eprintln!("ame: could not apply host locale preference: {error}");
-                None
+        if let Some(binding) = self.translation_locale_binding.clone() {
+            match self.set_binding(&binding, Value::String(key.clone())) {
+                Ok(()) => Some(key),
+                Err(error) => {
+                    eprintln!("ame: could not apply host locale preference: {error}");
+                    None
+                }
             }
+        } else if self.translation_literal_locale.is_some() {
+            self.translation_literal_locale = Some(key.clone());
+            Some(key)
+        } else {
+            None
         }
     }
 

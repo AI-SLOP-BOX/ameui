@@ -111,7 +111,7 @@ pub(super) fn run(
         mut file_drop_timings,
         mut ime_input_assertions,
         mut window_title_assertions,
-        mut scroll_timings,
+        mut scroll_timings, translation_sources,
     } = parse_measure_args(arguments, runtime, compile_ms)?;
 
     let mut reports = Vec::with_capacity(viewports.len() * scales.len());
@@ -149,7 +149,7 @@ pub(super) fn run(
                 // must expand `import` declarations just like the initial
                 // `amec measure` compile does; `compile(&path, &source)` sees
                 // only the root file and fails on `import "..."`.
-                let runtime = crate::compile_headless(&path)?;
+                let runtime = crate::compile_headless_with_translations(&path, &translation_sources)?;
                 compile_ms_total += started.elapsed().as_secs_f64() * 1000.0;
                 runtime
             };
