@@ -2,6 +2,10 @@ use super::*;
 
 impl WidgetRenderer {
     pub fn open_context_menu_at(&mut self, x: f64, y: f64) -> bool {
+        if !x.is_finite() || !y.is_finite() {
+            self.close_context_menu();
+            return false;
+        }
         let target = self
             .context_menu_bounds
             .iter()
