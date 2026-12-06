@@ -15,7 +15,7 @@ impl crate::app::App for AmeRuntime {
     }
 
     fn window_title(&self) -> Option<String> {
-        Some(self.window.title.clone())
+        Some(self.rendered_window_title())
     }
 
     fn window_modified(&self) -> bool {
@@ -106,7 +106,9 @@ impl crate::app::App for AmeRuntime {
     }
 
     fn window_config(&self) -> WindowConfig {
-        self.window.clone()
+        let mut config = self.window.clone();
+        config.title = self.rendered_window_title();
+        config
     }
 
     fn native_menus(&self) -> Vec<NativeMenu> {

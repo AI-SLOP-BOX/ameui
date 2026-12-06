@@ -8,3 +8,4 @@ mod part02;
 mod reload_tests;
 #[cfg(test)]
 mod viewport_tests;
+pub use part02::LocaleParityIssue;

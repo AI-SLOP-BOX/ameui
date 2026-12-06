@@ -4,7 +4,7 @@
 //! one-line run instruction. Real installers / code signing / platform
 //! packaging are deliberately out of scope for this slice.
 
-use ame_ui::lang::compile_file;
+use ame_ui::lang::{ExternalTranslationSources, compile_file};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
@@ -31,7 +31,7 @@ pub fn run(source_path: &str, out_dir: &str) -> Result<(), String> {
     // 2. Deterministic manifest: sorted, de-duplicated import file names.
     let manifest = serde_json::json!({
         "app_name": runtime.app_name,
-        "window_title": runtime.window.title,
+        "window_title": runtime.rendered_window_title(),
         "target_platform": TARGET_PLATFORM,
         "imports": imported_module_names(&source),
     });
@@ -75,4 +75,27 @@ fn imported_module_names(source: &str) -> Vec<String> {
         names.insert(file_name.to_owned());
     }
     names.into_iter().collect()
+}
+pub(crate) fn extract_measure_translation_sources(args: &[String]) -> (ExternalTranslationSources, bool) {
+    let mut sources = ExternalTranslationSources::default();
+    let mut strict_locales = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--translations" if i + 1 < args.len() => {
+                sources.ame_files.push(std::path::PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--locales" if i + 1 < args.len() => {
+                sources.locales_dirs.push(std::path::PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--strict-locales" => {
+                strict_locales = true;
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+    (sources, strict_locales)
 }

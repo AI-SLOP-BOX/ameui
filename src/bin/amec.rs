@@ -38,15 +38,28 @@ mod snapshot;
 #[path = "amec/visual_tests.rs"]
 mod visual_tests;
 
-use ame_ui::{event::HOST_PROTOCOL_VERSION, lang::AmeRuntime, lang::compile_file, view::ViewTree};
+use ame_ui::{
+    event::HOST_PROTOCOL_VERSION,
+    lang::{AmeRuntime, ExternalTranslationSources, compile_file_with_translations},
+    view::ViewTree,
+};
 
 /// Compile an `.ame` source for headless tooling. Lazy virtual lists need a
 /// host-supplied window; seed an empty one so CLI commands can build a tree.
 pub(crate) fn compile_headless(path: &str) -> Result<AmeRuntime, String> {
-    let mut runtime = compile_file(path).map_err(|error| error.to_string())?;
+    compile_headless_with_translations(path, &ExternalTranslationSources::default())
+}
+
+pub(crate) fn compile_headless_with_translations(
+    path: &str,
+    sources: &ExternalTranslationSources,
+) -> Result<AmeRuntime, String> {
+    let mut runtime =
+        compile_file_with_translations(path, sources).map_err(|error| error.to_string())?;
     runtime.initialize_lazy_windows_for_headless();
     Ok(runtime)
 }
+
 
 fn main() -> ExitCode {
     // Run the language pipeline on a generously sized stack: Kagari-scale
@@ -446,7 +459,32 @@ fn run() -> Result<(), String> {
         return ame_ui::lang::run_amec_blob(&blob);
     }
     let source = fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?;
-    let mut runtime = compile_headless(&path)?;
+    let peeked_args: Vec<String> = if command == "measure" {
+        args.by_ref().collect()
+    } else {
+        Vec::new()
+    };
+    let (translation_sources, strict_locales) = bundle::extract_measure_translation_sources(&peeked_args);
+    let mut runtime = compile_headless_with_translations(&path, &translation_sources)?;
+    if command == "measure" {
+        let parity_issues = runtime.check_locale_parity();
+        if strict_locales && !parity_issues.is_empty() {
+            let summary = parity_issues
+                .iter()
+                .map(|issue| format!("locale `{}` missing: {}", issue.locale, issue.missing_keys.join(", ")))
+                .collect::<Vec<_>>()
+                .join("; ");
+            return Err(format!("locale parity check failed: {summary}"));
+        }
+        for issue in &parity_issues {
+            eprintln!(
+                "warning: locale `{}` is missing translation key(s): {}",
+                issue.locale,
+                issue.missing_keys.join(", ")
+            );
+        }
+        return measure::run(path, source, runtime, 0.0, peeked_args);
+    }
     match command.as_str() {
         "tree" => {
             let remaining: Vec<_> = args.collect();
