@@ -486,9 +486,7 @@ impl WidgetRenderer {
         }
     }
 
-    /// Maps a pointer x to the timeline's time domain (seconds, or beats in
-    /// the beats-domain axis), clamped to `0..=duration`, without moving the
-    /// playhead.
+    /// Maps a pointer x to the timeline's time domain, clamped to `0..=duration`.
     fn timeline_time_at(
         &mut self,
         states: &mut ViewStateStore,
@@ -503,8 +501,9 @@ impl WidgetRenderer {
             target.zoom,
             target.offset,
         );
-        let local = (x - f64::from(target.x + target.header_indent)).max(0.0);
-        (navigation.offset + local / f64::from(navigation.zoom)).min(target.duration)
+        let safe_dur = if target.duration.is_finite() { target.duration.max(0.0) } else { 0.0 };
+        if !x.is_finite() || navigation.zoom <= 0.0 { return navigation.offset.clamp(0.0, safe_dur); }
+        ((navigation.offset + (x - f64::from(target.x + target.header_indent)).max(0.0) / f64::from(navigation.zoom))).min(safe_dur)
     }
 
     /// Applies a loop/selection region drag edit to the live bounds for

@@ -450,8 +450,9 @@ pub(super) fn lower_collections(
                     (
                         id,
                         range.unwrap_or_else(|| {
-                            0..((*height as usize - *row_height as usize)
-                                .div_ceil(*row_height as usize)
+                            0..((*height as usize)
+                                .saturating_sub(*row_height as usize)
+                                .div_ceil((*row_height as usize).max(1))
                                 + *overscan as usize)
                                 .min(filtered_count)
                         }),
@@ -460,8 +461,9 @@ pub(super) fn lower_collections(
                 .unwrap_or_else(|| {
                     (
                         source_id.clone(),
-                        0..((*height as usize - *row_height as usize)
-                            .div_ceil(*row_height as usize)
+                        0..((*height as usize)
+                            .saturating_sub(*row_height as usize)
+                            .div_ceil((*row_height as usize).max(1))
                             + *overscan as usize)
                             .min(filtered_count),
                     )
@@ -639,7 +641,8 @@ pub(super) fn lower_collections(
                     .collect::<Result<Vec<_>, String>>()?;
                 let cells = if let Some(viewport_width) = horizontal_scroll {
                     if *frozen_columns > 0 {
-                        let scrolling = cell_views.split_off(*frozen_columns);
+                        let split_at = (*frozen_columns).min(cell_views.len());
+                        let scrolling = cell_views.split_off(split_at);
                         let pinned = cell_views;
                         let scroll_id = format!("{source_id}.row.{}", start_index + visible_offset);
                         // Give each materialized row its own clipped viewport;

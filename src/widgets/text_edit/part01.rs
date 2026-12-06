@@ -212,6 +212,9 @@ impl WidgetRenderer {
     }
 
     pub fn begin_block_selection(&mut self, x: f64, y: f64) -> bool {
+        if !x.is_finite() || !y.is_finite() {
+            return false;
+        }
         let Some(field) = self.focused_field().cloned() else {
             return false;
         };
@@ -231,6 +234,9 @@ impl WidgetRenderer {
     }
 
     pub fn update_block_selection(&mut self, x: f64, y: f64) -> bool {
+        if !x.is_finite() || !y.is_finite() {
+            return false;
+        }
         let Some(field) = self.focused_field().cloned() else {
             return false;
         };
