@@ -64,11 +64,11 @@ impl ScrollPhysics {
 }
 
 pub fn finite_clamp(value: f32, min: f32, max: f32, fallback: f32) -> f32 {
-    if value.is_finite() {
-        value.clamp(min, max)
-    } else {
-        fallback
+    if !value.is_finite() || !min.is_finite() || !max.is_finite() {
+        return fallback;
     }
+    let (lo, hi) = (min.min(max), min.max(max));
+    value.clamp(lo, hi)
 }
 
 impl DesktopPlatform {

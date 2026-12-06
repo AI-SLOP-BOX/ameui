@@ -80,7 +80,7 @@ fn downsample_rgba(src: &[u8], width: u32, height: u32, factor: u32) -> (Vec<u8>
 /// One horizontal box-blur pass of `src` (RGBA8, `width * height` pixels),
 /// window `2 * radius + 1`.
 fn horizontal_blur(src: &[u8], width: u32, height: u32, radius: usize) -> Vec<u8> {
-    if radius == 0 {
+    if radius == 0 || width == 0 || height == 0 {
         return src.to_vec();
     }
     let stride = width as usize * 4;
@@ -109,7 +109,7 @@ fn horizontal_blur(src: &[u8], width: u32, height: u32, radius: usize) -> Vec<u8
 /// One vertical box-blur pass of `src` (RGBA8, `width * height` pixels),
 /// window `2 * radius + 1`.
 fn vertical_blur(src: &[u8], width: u32, height: u32, radius: usize) -> Vec<u8> {
-    if radius == 0 {
+    if radius == 0 || width == 0 || height == 0 {
         return src.to_vec();
     }
     let stride = width as usize * 4;
@@ -157,8 +157,18 @@ pub(crate) fn blur_panel_regions(
     panels: &[crate::widgets::BackdropBlurBounds],
     scale: f32,
 ) -> Vec<(crate::view::ViewId, ImageData)> {
+    if !scale.is_finite() || scale <= 0.0 || width == 0 || height == 0 {
+        return Vec::new();
+    }
     let mut images = Vec::with_capacity(panels.len());
     for panel in panels {
+        if !panel.x.is_finite()
+            || !panel.y.is_finite()
+            || !panel.width.is_finite()
+            || !panel.height.is_finite()
+        {
+            continue;
+        }
         let left = (panel.x * scale).floor().max(0.0) as u32;
         let top = (panel.y * scale).floor().max(0.0) as u32;
         let right = ((panel.x + panel.width) * scale).ceil().min(width as f32) as u32;
@@ -219,4 +229,16 @@ pub(crate) fn preserve_image_atlas(scene: &mut vello::Scene) {
         &ImageBrush::new(image.clone()),
         vello::kurbo::Affine::translate((-1024.0, -1024.0)),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn box_blur_and_panel_regions_handle_zero_and_non_finite_inputs() {
+        assert!(box_blur_rgba(&[], 0, 0, 4).is_empty());
+        assert!(blur_panel_regions(&[], 0, 0, &[], 1.0).is_empty());
+        assert!(blur_panel_regions(&[0u8; 4], 1, 1, &[], f32::NAN).is_empty());
+    }
 }

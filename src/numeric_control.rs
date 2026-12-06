@@ -394,8 +394,9 @@ fn parse_display(text: &str, unit: &UnitSpec) -> Result<f64, ParseError> {
     // it, so garbage like "abc" stays a plain InvalidNumber.
     let without_ws = cleaned.trim_end();
     let tail_start = without_ws
-        .rfind(|c: char| !c.is_ascii_alphabetic())
-        .map(|i| i + 1)
+        .char_indices()
+        .rfind(|(_, c)| !c.is_ascii_alphabetic())
+        .map(|(i, c)| i + c.len_utf8())
         .unwrap_or(0);
     if tail_start > 0 && &without_ws[tail_start..] != unit.symbol {
         return Err(ParseError::SymbolMismatch);
@@ -430,7 +431,8 @@ fn clamp01(value: f64) -> f64 {
 }
 
 fn clamp_finite(value: f64, min: f64, max: f64) -> Option<f64> {
-    finite(value).map(|v| v.clamp(min, max))
+    let (lo, hi) = ordered(min, max);
+    finite(value).map(|v| v.clamp(lo, hi))
 }
 
 /// Rounds `value` to the nearest multiple of `step` to cancel float drift
@@ -663,5 +665,19 @@ mod tests {
         let shown = value.to_display(&grouped);
         assert_eq!(shown, "12,345.67 Hz");
         assert_eq!(value.from_display(&shown, &grouped).unwrap(), 12_345.67);
+    }
+
+    #[test]
+    fn parse_display_handles_multibyte_utf8_before_ascii_unit_suffix() {
+        let unit = UnitSpec::fixed("Hz", 2);
+        let mut value = <NumericValue as Default>::default();
+        assert_eq!(
+            value.from_display("100°C", &unit),
+            Err(ParseError::SymbolMismatch)
+        );
+        assert_eq!(
+            value.from_display("50あa", &unit),
+            Err(ParseError::SymbolMismatch)
+        );
     }
 }

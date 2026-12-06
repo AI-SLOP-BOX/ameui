@@ -67,12 +67,20 @@ pub fn reset_value(default_value: Option<f32>, min: f32) -> f32 {
 /// The grid is anchored at zero (not at `min`) so negative and positive
 /// inspector axes share the same tick marks.
 pub fn quantize_scrub(value: f32, min: f32, max: f32, step: f32) -> f32 {
+    if !min.is_finite() || !max.is_finite() {
+        return if min.is_finite() { min } else { 0.0 };
+    }
+    let (lo, hi) = (min.min(max), min.max(max));
     if !value.is_finite() {
-        return min;
+        return lo;
     }
     let step = positive_or(step, 1.0);
     let snapped = (value / step).round() * step;
-    snapped.clamp(min, max)
+    if snapped.is_finite() {
+        snapped.clamp(lo, hi)
+    } else {
+        value.clamp(lo, hi)
+    }
 }
 
 /// Signed value change for a horizontal drag of `dx_px` pixels. Modifiers are
@@ -371,5 +379,12 @@ mod tests {
             } if matches!(&**child, View::Slider(_))
         ));
         assert!(matches!(&children[2], View::Text(text) if text == "dB"));
+    }
+
+    #[test]
+    fn quantize_scrub_handles_inverted_and_non_finite_bounds() {
+        assert_eq!(quantize_scrub(5.3, 10.0, 0.0, 0.5), 5.5);
+        assert_eq!(quantize_scrub(f32::NAN, 10.0, 0.0, 0.5), 0.0);
+        assert_eq!(quantize_scrub(5.0, f32::NAN, 10.0, 0.5), 0.0);
     }
 }
