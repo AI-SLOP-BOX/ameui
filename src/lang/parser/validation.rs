@@ -120,7 +120,7 @@ pub(super) fn diagnostics_into_primary(mut diagnostics: Vec<Diagnostic>) -> Opti
         return None;
     }
     let mut primary = diagnostics.remove(0);
-    primary.related = diagnostics;
+    primary.related.extend(diagnostics);
     Some(primary)
 }
 
@@ -272,20 +272,24 @@ pub(crate) fn valid_locale_tag(tag: &str) -> bool {
         && !tag.ends_with('-')
 }
 
-pub(super) fn localization_references(template: &str) -> Vec<&str> {
+pub(crate) fn localization_references(template: &str) -> Vec<&str> {
     let mut references = Vec::new();
     let mut remainder = template;
     while let Some(start) = remainder.find('{') {
-        remainder = &remainder[start + 1..];
-        let Some(end) = remainder.find('}') else {
+        let after_open = &remainder[start + 1..];
+        if after_open.starts_with('{') {
+            remainder = &after_open[1..];
+            continue;
+        }
+        let Some(end) = after_open.find('}') else {
             break;
         };
-        if let Some(body) = remainder[..end].trim().strip_prefix("t.") {
+        if let Some(body) = after_open[..end].trim().strip_prefix("t.") {
             let (name, _) = body.split_once(':').unwrap_or((body, ""));
             let (key, _) = name.split_once('[').unwrap_or((name, ""));
             references.push(key.trim());
         }
-        remainder = &remainder[end + 1..];
+        remainder = &after_open[end + 1..];
     }
     references
 }
@@ -743,19 +747,26 @@ impl Parser {
                 )));
             };
             if let Some(value) = states.get(collection)
-                && !value_matches_type(
-                    &AmeType::ListRecord,
-                    Some(record_name),
+                && let Err(error) = crate::lang::list_binding::validate_list_record_binding(
                     value,
+                    fields,
+                    &[],
                     records,
                     enum_variants,
                 )
             {
-                return Err(self.error_here(format!(
-                    "initial value for `{collection}` does not match List<{record_name}>"
-                )));
+                let message = match error {
+                    crate::lang::list_binding::ListBindingValidationError::TypeMismatch => format!(
+                        "initial value for `{collection}` does not match List<{record_name}> (got {})",
+                        value.type_name()
+                    ),
+                    crate::lang::list_binding::ListBindingValidationError::FieldMismatch(detail) => format!(
+                        "initial value for `{collection}` does not match List<{record_name}> ({collection}{detail})"
+                    ),
+                    crate::lang::list_binding::ListBindingValidationError::Key(msg) => msg,
+                };
+                return Err(self.error_here(message));
             }
-            let _ = fields;
         }
         for (name, ty) in state_types {
             if let AmeType::Record(record_id) = ty

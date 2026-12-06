@@ -12,22 +12,36 @@ pub fn validate_patch_record(
     enum_variants: &HashMap<u32, HashSet<String>>,
 ) -> Result<(), String> {
     let Value::Record(values) = record else {
-        return Err("patch record is not a record".to_owned());
+        return Err(format!("patch record expected Record, got {}", record.type_name()));
     };
-    if values.len() != record_fields.len() {
-        return Err(format!(
-            "patch record has {} fields, expected {}",
-            values.len(),
-            record_fields.len()
-        ));
+    let mut expected_names: Vec<&str> = record_fields.keys().map(String::as_str).collect();
+    expected_names.sort_unstable();
+    for name in &expected_names {
+        if !values.contains_key(*name) {
+            return Err(format!("patch record missing field `{name}`"));
+        }
     }
-    for (name, ty) in record_fields {
-        match values.get(name) {
-            Some(value) if value_matches_type(ty, None, value, records, enum_variants) => {}
-            Some(_) => {
-                return Err(format!("patch record field `{name}` has a mismatched type"));
-            }
-            None => return Err(format!("patch record field `{name}` is missing")),
+    if values.len() > record_fields.len() {
+        let mut extra_names: Vec<&str> = values
+            .keys()
+            .map(String::as_str)
+            .filter(|name| !record_fields.contains_key(*name))
+            .collect();
+        extra_names.sort_unstable();
+        if let Some(extra) = extra_names.first() {
+            return Err(format!("patch record unexpected field `{extra}`"));
+        }
+    }
+    for name in expected_names {
+        let ty = &record_fields[name];
+        if let Some(value) = values.get(name)
+            && !value_matches_type(ty, None, value, records, enum_variants)
+        {
+            return Err(format!(
+                "patch record field `{name}`: expected {}, got {}",
+                ty.name(),
+                value.type_name()
+            ));
         }
     }
     Ok(())
@@ -240,6 +254,40 @@ pub fn collect_select_option_ids(widget: &Widget, output: &mut HashMap<String, V
     for child in parser::validation_children(widget) {
         collect_select_option_ids(child, output);
     }
+}
+
+pub fn has_windowed_descendant(
+    widget: &Widget,
+    components: &HashMap<String, Component>,
+    visiting: &mut HashSet<String>,
+) -> bool {
+    let mut stack = vec![widget];
+    while let Some(node) = stack.pop() {
+        if matches!(
+            node,
+            Widget::Tree { .. }
+                | Widget::Table { .. }
+                | Widget::ForEach { height: Some(_), .. }
+                | Widget::VirtualList { .. }
+                | Widget::HorizontalVirtualList { .. }
+        ) {
+            return true;
+        }
+        if let Widget::ComponentCall { name, .. } = node
+            && visiting.insert(name.clone())
+        {
+            if let Some(def) = components.get(name)
+                && has_windowed_descendant(&def.body, components, visiting)
+            {
+                return true;
+            }
+            visiting.remove(name);
+        }
+        for child in parser::validation_children(node) {
+            stack.push(child);
+        }
+    }
+    false
 }
 
 pub fn collect_virtual_tree_sources(widget: &Widget, output: &mut Vec<String>) {

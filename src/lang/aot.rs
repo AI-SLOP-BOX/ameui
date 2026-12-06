@@ -82,9 +82,8 @@ pub fn emit_rust_app_skeleton(
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")));
     let ame_ui_path = ame_ui_root.display().to_string().replace('\\', "/");
-    let title = runtime
-        .window
-        .title
+    let rendered_title = runtime.rendered_window_title();
+    let title = rendered_title
         .replace('\\', "\\\\")
         .replace('"', "\\\"");
     let locale = runtime
@@ -97,7 +96,7 @@ pub fn emit_rust_app_skeleton(
     let height = finite_dim(runtime.window.height, 220.0);
     let min_width = finite_dim(runtime.window.min_width, 200.0);
     let min_height = finite_dim(runtime.window.min_height, 160.0);
-    let crate_name = crate_name_from_title(&runtime.rendered_window_title());
+    let crate_name = crate_name_from_title(&rendered_title);
 
     let mut main_rs = String::with_capacity(body.len() + 1024);
     main_rs.push_str(

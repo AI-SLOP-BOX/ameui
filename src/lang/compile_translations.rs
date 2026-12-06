@@ -165,6 +165,33 @@ pub(super) fn load_external_translations(
                 let entry = if let Some(text) = value.as_str() {
                     super::TranslationEntry::Plain(text.to_owned())
                 } else if let Some(plural_obj) = value.as_object() {
+                    for (branch_key, branch_val) in plural_obj {
+                        if !matches!(
+                            branch_key.as_str(),
+                            "zero" | "one" | "two" | "few" | "many" | "other"
+                        ) {
+                            return Err(Diagnostic {
+                                source: path_str.clone(),
+                                line: 1,
+                                column: 1,
+                                message: format!(
+                                    "unknown plural branch `{branch_key}` for translation `{key}` in `{path_str}`"
+                                ),
+                                related: Vec::new(),
+                            });
+                        }
+                        if !branch_val.is_string() {
+                            return Err(Diagnostic {
+                                source: path_str.clone(),
+                                line: 1,
+                                column: 1,
+                                message: format!(
+                                    "plural branch `{branch_key}` for translation `{key}` in `{path_str}` must be a string"
+                                ),
+                                related: Vec::new(),
+                            });
+                        }
+                    }
                     let str_field = |name: &str| {
                         plural_obj
                             .get(name)
