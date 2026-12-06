@@ -136,8 +136,10 @@ pub fn clamp_rect(rect: Rect, viewport: Viewport) -> Rect {
 
     let width = finite_or(rect.width, 0.0).clamp(0.0, vw);
     let height = finite_or(rect.height, 0.0).clamp(0.0, vh);
-    let x = finite_or(rect.x, vx).clamp(vx, vx + vw - width);
-    let y = finite_or(rect.y, vy).clamp(vy, vy + vh - height);
+    let max_x = (vx + vw - width).max(vx);
+    let max_y = (vy + vh - height).max(vy);
+    let x = finite_or(rect.x, vx).clamp(vx, max_x);
+    let y = finite_or(rect.y, vy).clamp(vy, max_y);
 
     Rect {
         x,

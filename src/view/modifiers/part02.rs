@@ -43,6 +43,9 @@ impl View {
             .take(frozen_columns)
             .filter_map(|column| column.width)
             .fold(0_u32, u32::saturating_add);
+        if frozen_columns > columns.len() {
+            return Err("frozen columns cannot exceed table column count".to_owned());
+        }
         if frozen_columns > 0 && frozen_width >= viewport_width {
             return Err("frozen columns must leave visible width for scrolling columns".to_owned());
         }
@@ -76,7 +79,11 @@ impl View {
             .collect::<Vec<_>>();
         let mut sync_ids = Vec::new();
         let header = if frozen_columns > 0 {
-            let scrolling = header_cells.split_off(frozen_columns);
+            let scrolling = if header_cells.len() >= frozen_columns {
+                header_cells.split_off(frozen_columns)
+            } else {
+                Vec::new()
+            };
             let header_scroll_id = format!("{id}.header");
             sync_ids.push(header_scroll_id.clone());
             View::HStack(vec![
@@ -376,7 +383,7 @@ impl View {
         let (text, size, role, decoration) = match self {
             Self::Text(text) => (text, 16, TextRole::Body, None),
             Self::Title(text) => (text, 28, TextRole::Title, None),
-            Self::Caption(text) => (text, 13, TextRole::Caption, None),
+            Self::Caption(text) => (text, 13, TextWeight::Regular, None),
             Self::TextSized {
                 text, size, role, decoration, ..
             }
