@@ -270,7 +270,8 @@ impl WidgetRenderer {
         // at the track's left edge, so this is the pointer's absolute offset.
         let position = local_x - f64::from(bounds.x) - 8.0;
         let fraction = self.slider_scrub.update(position, 0.0) as f32;
-        let target = bounds.min + (bounds.max - bounds.min) * fraction;
+        let target = (f64::from(bounds.min)
+            + (f64::from(bounds.max) - f64::from(bounds.min)) * f64::from(fraction)) as f32;
         // REQ-400: Shift scales pointer scrub sensitivity to 0.1x, moving
         // one tenth of the way from the current value toward the target.
         let value = if self.slider_fine_scrub {
@@ -278,6 +279,9 @@ impl WidgetRenderer {
         } else {
             target
         };
+        if !value.is_finite() {
+            return None;
+        }
         if (value - bounds.value).abs() <= f32::EPSILON * bounds.max.abs().max(1.0) {
             return None;
         }
@@ -301,7 +305,13 @@ impl WidgetRenderer {
             |index| self.split_pane_bounds[index].identity.clone(),
             identity,
         )?;
+        if !direction.is_finite() {
+            return None;
+        }
         let bounds = self.split_pane_bounds.get_mut(index)?;
+        if !bounds.ratio.is_finite() {
+            return None;
+        }
         let step = if coarse { 0.1 } else { 0.01 };
         let ratio = (bounds.ratio + step * direction.signum()).clamp(0.05, 0.95);
         if ratio == bounds.ratio {

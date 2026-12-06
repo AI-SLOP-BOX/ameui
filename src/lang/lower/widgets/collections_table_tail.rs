@@ -21,7 +21,8 @@ pub(super) fn assemble_table_view(
 ) -> View {
     let header_cells = if let Some(viewport_width) = horizontal_scroll {
         if frozen_columns > 0 {
-            let scrolling = header_cell_views.split_off(frozen_columns);
+            let split_at = frozen_columns.min(header_cell_views.len());
+            let scrolling = header_cell_views.split_off(split_at);
             let pinned = header_cell_views;
             let header_scroll_id = format!("{source_id}.header.scroll");
             row_scroll_ids.insert(0, header_scroll_id.clone());
@@ -106,3 +107,5 @@ pub(super) fn assemble_table_view(
         "Table".to_owned(),
     )
 }
+
+
