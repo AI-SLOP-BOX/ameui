@@ -175,16 +175,12 @@ impl AmeRuntime {
         }
     }
 
-    pub(crate) fn build_view_tree(&self) -> Result<ViewTree, Diagnostic> {
-        let profile = std::env::var_os("AME_UI_PROFILE").is_some();
-        let started = Instant::now();
-        // Notes accumulate across tree builds; draining here means callers
-        // see only what the *current* build produced.
-        self.lowering_notes.borrow_mut().clear();
-        let lookup = RuntimeLookup {
+    pub(crate) fn runtime_lookup(&self) -> RuntimeLookup<'_> {
+        RuntimeLookup {
             states: &self.states,
             translations: &self.translations,
             translation_locale_binding: self.translation_locale_binding.as_deref(),
+            translation_literal_locale: self.translation_literal_locale.as_deref(),
             translation_fallback_locale: self.translation_fallback_locale.as_deref(),
             materials: &self.materials,
             virtual_list_ranges: &self.virtual_list_ranges,
@@ -205,7 +201,22 @@ impl AmeRuntime {
             component_memo_hits: &self.component_memo_hits,
             component_memo_misses: &self.component_memo_misses,
             components: &self.components,
-        };
+        }
+    }
+
+    pub fn rendered_window_title(&self) -> String {
+        let lookup = self.runtime_lookup();
+        super::eval::render_template(&self.window.title, &lookup)
+            .unwrap_or_else(|_| self.window.title.clone())
+    }
+
+    pub(crate) fn build_view_tree(&self) -> Result<ViewTree, Diagnostic> {
+        let profile = std::env::var_os("AME_UI_PROFILE").is_some();
+        let started = Instant::now();
+        // Notes accumulate across tree builds; draining here means callers
+        // see only what the *current* build produced.
+        self.lowering_notes.borrow_mut().clear();
+        let lookup = self.runtime_lookup();
         let view = lower::lower_widget(&self.view, &lookup, &self.components, &mut Vec::new())
             .map_err(|message| self.diagnostic(1, 1, message))?;
         let dependencies = lookup.reads.borrow().clone();

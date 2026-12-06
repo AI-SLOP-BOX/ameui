@@ -270,13 +270,55 @@ pub(super) fn parse(source_name: String, source: &str) -> Result<AmeRuntime, Dia
     parse_with_edition(source_name, source, super::AmeEdition::Legacy)
 }
 
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ExternalTranslations {
+    pub(crate) locale_binding: Option<String>,
+    pub(crate) literal_locale: Option<String>,
+    pub(crate) fallback_locale: Option<String>,
+    pub(crate) catalogs: HashMap<String, HashMap<String, TranslationEntry>>,
+}
+
 pub(super) fn parse_with_edition(
     source_name: String,
     source: &str,
     edition: super::AmeEdition,
 ) -> Result<AmeRuntime, Diagnostic> {
+    parse_with_edition_and_translations(source_name, source, edition, None)
+}
+
+pub(crate) fn parse_with_edition_and_translations(
+    source_name: String,
+    source: &str,
+    edition: super::AmeEdition,
+    external_translations: Option<&ExternalTranslations>,
+) -> Result<AmeRuntime, Diagnostic> {
     let tokens = Lexer::new(&source_name, source).lex()?;
-    Parser::new(source_name, tokens).parse(edition)
+    Parser::new(source_name, tokens).parse_with_translations(edition, external_translations)
+}
+
+pub(crate) fn parse_external_translations_ame(
+    source_name: String,
+    source: &str,
+) -> Result<ExternalTranslations, Diagnostic> {
+    let tokens = Lexer::new(&source_name, source).lex()?;
+    let mut parser = Parser::new(source_name, tokens);
+    if parser.at_keyword("app") {
+        while parser.current().kind != TokenKind::Eof && !parser.at_keyword("translations") {
+            parser.advance();
+        }
+        if !parser.at_keyword("translations") {
+            return Err(parser.error_here("expected a `translations` block"));
+        }
+    }
+    parser.expect_keyword("translations")?;
+    let (locale_binding, literal_locale, fallback_locale, catalogs) =
+        parser.parse_translations_block()?;
+    Ok(ExternalTranslations {
+        locale_binding,
+        literal_locale,
+        fallback_locale: Some(fallback_locale),
+        catalogs,
+    })
 }
 
 #[cfg(test)]

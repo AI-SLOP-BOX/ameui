@@ -233,6 +233,14 @@ pub struct CompileOptions {
     pub sandbox_root: Option<PathBuf>,
 }
 
+/// External translation catalogs loaded alongside an `.ame` file (for example
+/// via `amec check --translations gen.ame` or `--locales locales/`).
+#[derive(Clone, Debug, Default)]
+pub struct ExternalTranslationSources {
+    pub ame_files: Vec<PathBuf>,
+    pub locales_dirs: Vec<PathBuf>,
+}
+
 /// Compile an `.ame` file with declaration fragments from relative imports.
 /// Imported files contain reusable `const`, `enum`, `component`, `record`,
 /// `action`, `theme`, `translations`, or `fonts` declarations; the root file owns the single `app` declaration.
@@ -245,11 +253,31 @@ pub fn compile_file(path: impl AsRef<std::path::Path>) -> Result<AmeRuntime, Dia
 /// Passing [`CompileOptions::sandbox_root`] enables sandbox mode, in which a
 /// relative import resolving outside the project root is refused with a
 /// diagnostic carrying the source file and line of the offending `import`.
+pub fn compile_file_with_translations(
+    path: impl AsRef<std::path::Path>,
+    sources: &ExternalTranslationSources,
+) -> Result<AmeRuntime, Diagnostic> {
+    compile_file_inner(path.as_ref(), &CompileOptions::default(), Some(sources))
+}
+
 pub fn compile_file_with_options(
     path: impl AsRef<std::path::Path>,
     options: &CompileOptions,
 ) -> Result<AmeRuntime, Diagnostic> {
-    let path = path.as_ref();
+    compile_file_inner(path.as_ref(), options, None)
+}
+
+fn compile_file_inner(
+    path: &std::path::Path,
+    options: &CompileOptions,
+    external_sources: Option<&ExternalTranslationSources>,
+) -> Result<AmeRuntime, Diagnostic> {
+    let external = match external_sources {
+        Some(sources) if !sources.ame_files.is_empty() || !sources.locales_dirs.is_empty() => {
+            Some(load_external_translations(sources)?)
+        }
+        _ => None,
+    };
     let edition = manifest::edition_for_source(path)?;
     // Pure module-path pass: every declared import is canonicalised with
     // `dsl_modules::resolve_import` and registered in its `ImportGraph`, so a
@@ -276,317 +304,21 @@ pub fn compile_file_with_options(
         &mut total_bytes,
         sandbox_root.as_deref(),
     )?;
-    compile_with_edition(path.display().to_string(), &expanded.text, edition).map_err(
-        |mut diagnostic| {
-            let flattened_line = diagnostic.line;
-            remap_expanded_diagnostic(&mut diagnostic, &expanded.locations);
-            add_previous_declaration_location(&mut diagnostic, &expanded, flattened_line);
-            diagnostic
-        },
+    compile_with_edition_and_translations(
+        path.display().to_string(),
+        &expanded.text,
+        edition,
+        external.as_ref(),
     )
+    .map_err(|mut diagnostic| {
+        let flattened_line = diagnostic.line;
+        remap_expanded_diagnostic(&mut diagnostic, &expanded.locations);
+        add_previous_declaration_location(&mut diagnostic, &expanded, flattened_line);
+        diagnostic
+    })
 }
 
-#[derive(Default)]
-pub(crate) struct ExpandedAmeFile {
-    pub(crate) text: String,
-    pub(crate) locations: Vec<SourceLocation>,
-}
 
-#[derive(Clone)]
-pub(crate) struct SourceLocation {
-    pub(crate) source: String,
-    pub(crate) line: usize,
-}
-
-pub(crate) fn remap_expanded_diagnostic(diagnostic: &mut Diagnostic, locations: &[SourceLocation]) {
-    if let Some(index) = diagnostic.line.checked_sub(1) {
-        if index >= locations.len() {
-            // An empty or fully-consumed source can produce a diagnostic with
-            // no mappable line. Never panic here: CLI/headless callers must get
-            // a normal diagnostic (and valid JSON in --format json mode).
-            diagnostic.source = "<expanded .ame source>".to_owned();
-            diagnostic.line = 1;
-            diagnostic.column = 1;
-            diagnostic.message = format!(
-                "source mapping failed for generated diagnostic: {}",
-                diagnostic.message
-            );
-            return;
-        }
-        let location = &locations[index];
-        diagnostic.source.clone_from(&location.source);
-        diagnostic.line = location.line;
-    }
-    for related in &mut diagnostic.related {
-        remap_expanded_diagnostic(related, locations);
-    }
-}
-
-pub(crate) fn add_previous_declaration_location(
-    diagnostic: &mut Diagnostic,
-    expanded: &ExpandedAmeFile,
-    flattened_line: usize,
-) {
-    if !diagnostic.message.contains("duplicate") {
-        return;
-    }
-    let Some(name) = diagnostic.message.split('`').nth(1) else {
-        return;
-    };
-    let current_line = flattened_line.saturating_sub(1);
-    let prior = expanded
-        .text
-        .lines()
-        .take(current_line)
-        .enumerate()
-        .filter_map(|(index, line)| {
-            let line = line.trim_start();
-            let declaration = line
-                .strip_prefix("component ")
-                .or_else(|| line.strip_prefix("fn "))?;
-            let declared_name = declaration
-                .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
-                .next()?;
-            (declared_name == name)
-                .then(|| expanded.locations.get(index))
-                .flatten()
-        })
-        .last();
-    if let Some(location) = prior {
-        diagnostic.related.push(Diagnostic {
-            source: location.source.clone(),
-            line: location.line,
-            column: 1,
-            message: format!("previous declaration of `{name}` is here"),
-            related: Vec::new(),
-        });
-    }
-}
-
-pub(crate) fn expand_ame_file(
-    path: &std::path::Path,
-    is_root: bool,
-    visited: &mut HashSet<PathBuf>,
-    active: &mut HashSet<PathBuf>,
-    total_bytes: &mut usize,
-    sandbox_root: Option<&std::path::Path>,
-) -> Result<ExpandedAmeFile, Diagnostic> {
-    const MAX_IMPORT_BYTES: usize = 8 * 1024 * 1024;
-    const MAX_IMPORT_DEPTH: usize = 32;
-    const MAX_IMPORT_FILES: usize = 256;
-    if active.len() >= MAX_IMPORT_DEPTH {
-        return Err(import_diagnostic(
-            path,
-            1,
-            "import nesting exceeds 32 files",
-        ));
-    }
-    let canonical = std::fs::canonicalize(path)
-        .map_err(|error| import_diagnostic(path, 1, &format!("cannot resolve import: {error}")))?;
-    if active.contains(&canonical) {
-        return Err(import_diagnostic(path, 1, "cyclic `.ame` import detected"));
-    }
-    if !visited.contains(&canonical) && visited.len() >= MAX_IMPORT_FILES {
-        return Err(import_diagnostic(
-            path,
-            1,
-            "import graph exceeds the 256-file limit",
-        ));
-    }
-    if !visited.insert(canonical.clone()) {
-        return Ok(ExpandedAmeFile::default());
-    }
-    active.insert(canonical.clone());
-    let remaining_bytes = MAX_IMPORT_BYTES.saturating_sub(*total_bytes);
-    let mut bytes = Vec::with_capacity(remaining_bytes.min(8 * 1024));
-    std::fs::File::open(&canonical)
-        .map_err(|error| import_diagnostic(&canonical, 1, &format!("cannot read file: {error}")))?
-        .take((remaining_bytes as u64).saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(|error| import_diagnostic(&canonical, 1, &format!("cannot read file: {error}")))?;
-    if bytes.len() > remaining_bytes {
-        active.remove(&canonical);
-        return Err(import_diagnostic(
-            &canonical,
-            1,
-            "combined imported source exceeds 8 MiB",
-        ));
-    }
-    *total_bytes += bytes.len();
-    let source = String::from_utf8(bytes).map_err(|error| {
-        import_diagnostic(
-            &canonical,
-            1,
-            &format!("source file is not valid UTF-8: {error}"),
-        )
-    })?;
-
-    let mut own_lines = Vec::new();
-    let mut imported_lines = Vec::new();
-    for (index, line) in source.lines().enumerate() {
-        let trimmed = line.trim();
-        if let Some(specifier) = parse_import_line(trimmed) {
-            let parent = canonical
-                .parent()
-                .unwrap_or_else(|| std::path::Path::new("."));
-            let child = match sandbox_root {
-                Some(root) => resolve_sandboxed_import(root, parent, specifier)
-                    .map_err(|message| import_diagnostic(&canonical, index + 1, &message))?,
-                None => parent.join(specifier),
-            };
-            let contents =
-                expand_ame_file(&child, false, visited, active, total_bytes, sandbox_root)?;
-            for (line, location) in contents.text.lines().zip(contents.locations) {
-                imported_lines.push((line.to_owned(), location));
-            }
-        } else {
-            if !is_root && trimmed.starts_with("app ") {
-                active.remove(&canonical);
-                return Err(import_diagnostic(
-                    &canonical,
-                    index + 1,
-                    "imported files must contain declarations, not an `app` block",
-                ));
-            }
-            own_lines.push((
-                line.to_owned(),
-                SourceLocation {
-                    source: canonical.display().to_string(),
-                    line: index + 1,
-                },
-            ));
-        }
-    }
-    active.remove(&canonical);
-    if is_root && !imported_lines.is_empty() {
-        let app_open = own_lines
-            .iter()
-            .position(|(line, _)| line.trim_start().starts_with("app ") && line.contains('{'))
-            .ok_or_else(|| {
-                import_diagnostic(&canonical, 1, "root source must declare `app Name {`")
-            })?;
-        let (app_line, app_location) = own_lines.remove(app_open);
-        let Some(brace) = app_line.find('{').map(|index| index + 1) else {
-            return Err(import_diagnostic(
-                &canonical,
-                app_location.line,
-                "root source must declare `app Name {`",
-            ));
-        };
-        let before = app_line[..brace].to_owned();
-        let after = app_line[brace..].to_owned();
-        let mut insertion = Vec::with_capacity(imported_lines.len() + 2);
-        insertion.push((before, app_location.clone()));
-        insertion.append(&mut imported_lines);
-        insertion.push((after, app_location));
-        own_lines.splice(app_open..app_open, insertion);
-    } else if !is_root {
-        imported_lines.append(&mut own_lines);
-        own_lines = imported_lines;
-    }
-    let text = own_lines
-        .iter()
-        .map(|(line, _)| line.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
-    let locations = own_lines
-        .into_iter()
-        .map(|(_, location)| location)
-        .collect();
-    Ok(ExpandedAmeFile { text, locations })
-}
-
-pub(crate) fn parse_import_line(line: &str) -> Option<&str> {
-    let mut quoted = false;
-    let mut escaped = false;
-    let comment_start = line.char_indices().find_map(|(index, character)| {
-        if escaped {
-            escaped = false;
-            return None;
-        }
-        if character == '\\' && quoted {
-            escaped = true;
-            return None;
-        }
-        if character == '"' {
-            quoted = !quoted;
-            return None;
-        }
-        (character == '/' && !quoted && line[index..].starts_with("//")).then_some(index)
-    });
-    let line = comment_start.map_or(line, |index| &line[..index]).trim();
-    let body = line.strip_prefix("import ")?.strip_suffix(';')?.trim();
-    let path = body.strip_prefix('"')?.strip_suffix('"')?;
-    (!path.is_empty() && !path.contains(['\\', '"'])).then_some(path)
-}
-
-pub(crate) fn import_diagnostic(path: &std::path::Path, line: usize, message: &str) -> Diagnostic {
-    Diagnostic {
-        source: path.display().to_string(),
-        line,
-        column: 1,
-        message: message.to_owned(),
-        related: Vec::new(),
-    }
-}
-
-/// Resolve a relative import against the importing file's directory, refusing
-/// any target that resolves outside `root`. `root` must already be canonical;
-/// `base` is the canonical directory of the importing file.
-///
-/// Two checks are combined: a lexical containment check (which catches `..`
-/// traversal even when the target does not exist yet) and a canonical check
-/// (which catches symlinks inside the root that point outside it). REQ-498.
-fn resolve_sandboxed_import(
-    root: &std::path::Path,
-    base: &std::path::Path,
-    specifier: &str,
-) -> Result<PathBuf, String> {
-    if std::path::Path::new(specifier).is_absolute() {
-        return Err(format!(
-            "import \"{specifier}\" must be relative inside the sandbox root {}",
-            root.display()
-        ));
-    }
-    let candidate = base.join(specifier);
-    let escaped = || {
-        format!(
-            "import \"{specifier}\" escapes the sandbox root {}",
-            root.display()
-        )
-    };
-    let lexical = lexical_normalize(&candidate).ok_or_else(escaped)?;
-    if !lexical.starts_with(root) {
-        return Err(escaped());
-    }
-    if let Ok(canonical) = std::fs::canonicalize(&candidate)
-        && !canonical.starts_with(root)
-    {
-        return Err(escaped());
-    }
-    Ok(candidate)
-}
-
-/// Collapse `.` and `..` components without touching the filesystem.
-/// `None` means the path walked above the filesystem root.
-fn lexical_normalize(path: &std::path::Path) -> Option<PathBuf> {
-    use std::path::Component;
-    let mut normalized = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::Prefix(prefix) => normalized.push(prefix.as_os_str()),
-            Component::RootDir => normalized.push(std::path::MAIN_SEPARATOR.to_string()),
-            Component::CurDir => {}
-            Component::ParentDir => {
-                let has_normal = normalized
-                    .components()
-                    .any(|c| matches!(c, Component::Normal(_)));
-                if !has_normal || !normalized.pop() {
-                    return None;
-                }
-            }
-            Component::Normal(part) => normalized.push(part),
-        }
-    }
-    Some(normalized)
-}
+#[path = "compile_translations.rs"]
+mod compile_translations;
+pub(crate) use compile_translations::*;

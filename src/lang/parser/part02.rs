@@ -1,7 +1,16 @@
 use super::*;
 
 impl Parser {
-    pub(crate) fn parse(mut self, edition: super::AmeEdition) -> Result<AmeRuntime, Diagnostic> {
+    #[allow(dead_code)]
+    pub(crate) fn parse(self, edition: super::AmeEdition) -> Result<AmeRuntime, Diagnostic> {
+        self.parse_with_translations(edition, None)
+    }
+
+    pub(crate) fn parse_with_translations(
+        mut self,
+        edition: super::AmeEdition,
+        external_translations: Option<&super::ExternalTranslations>,
+    ) -> Result<AmeRuntime, Diagnostic> {
         self.edition = edition;
         self.expect_keyword("app")?;
         let symbol_token = self.current().clone();
@@ -51,6 +60,7 @@ impl Parser {
         let mut translations: HashMap<String, HashMap<String, super::TranslationEntry>> =
             HashMap::new();
         let mut translation_locale_binding = None;
+        let mut translation_literal_locale = None;
         let mut translation_fallback_locale = None;
 
         while !self.at_symbol('}') {
@@ -396,6 +406,7 @@ impl Parser {
                         native_menus: &mut native_menus,
                         translations: &mut translations,
                         translation_locale_binding: &mut translation_locale_binding,
+                        translation_literal_locale: &mut translation_literal_locale,
                         translation_fallback_locale: &mut translation_fallback_locale,
                     };
                     if !self.parse_app_config_declaration(
@@ -440,9 +451,27 @@ impl Parser {
         }
         let view = view.ok_or_else(|| self.error_here("missing `view` block"))?;
 
+        if let Some(ext) = external_translations {
+            for (locale, entries) in &ext.catalogs {
+                translations
+                    .entry(locale.clone())
+                    .or_default()
+                    .extend(entries.clone());
+            }
+            if translation_locale_binding.is_none() && translation_literal_locale.is_none() {
+                translation_locale_binding = ext.locale_binding.clone();
+                translation_literal_locale = ext.literal_locale.clone();
+            }
+            if translation_fallback_locale.is_none() {
+                translation_fallback_locale = ext.fallback_locale.clone();
+            }
+        }
+
         self.validate_translations_and_menus(
             translation_locale_binding.as_deref(),
+            translation_literal_locale.as_deref(),
             translation_fallback_locale.as_deref(),
+            &window.title,
             &translations,
             &state_types,
             &view,
@@ -497,7 +526,7 @@ impl Parser {
         // (`ame_virtual_list_N` / `ame_hvirtual_list_N`), allocated in AST
         // declaration order. Collecting them here — both branches of every
         // If included — makes the sorted source table, and therefore the
-        // `ame-vl-{index}-0` IDs, stable across rebuilds regardless of
+        // `ame-vl-{index}-{ordinal}` IDs, stable across rebuilds regardless of
         // which branches lower (REQ-374/REQ-379).
         let mut virtual_tree_sources = Vec::new();
         super::collect_virtual_tree_sources(&view, &mut virtual_tree_sources);
@@ -620,6 +649,7 @@ impl Parser {
             native_menus,
             translations,
             translation_locale_binding,
+            translation_literal_locale,
             translation_fallback_locale,
             host_actions,
             host_action_types,

@@ -62,20 +62,27 @@ impl<'a> RuntimeLookup<'a> {
     }
 
     pub fn locale_tag(&self) -> Option<String> {
-        let locale_binding = self.translation_locale_binding?;
-        self.reads.borrow_mut().insert(locale_binding.to_owned());
-        match self.states.get(locale_binding)? {
-            Value::String(locale) => Some(locale.clone()),
-            _ => None,
+        if let Some(locale_binding) = self.translation_locale_binding {
+            self.reads.borrow_mut().insert(locale_binding.to_owned());
+            return match self.states.get(locale_binding)? {
+                Value::String(locale) => Some(locale.clone()),
+                _ => None,
+            };
         }
+        self.translation_literal_locale.map(str::to_owned)
     }
 
     pub fn translation_entry(&self, key: &str) -> Option<&super::TranslationEntry> {
-        let locale_binding = self.translation_locale_binding?;
-        self.reads.borrow_mut().insert(locale_binding.to_owned());
-        let locale = match self.states.get(locale_binding)? {
-            Value::String(locale) => locale,
-            _ => return None,
+        let locale: &str = if let Some(locale_binding) = self.translation_locale_binding {
+            self.reads.borrow_mut().insert(locale_binding.to_owned());
+            match self.states.get(locale_binding)? {
+                Value::String(locale) => locale.as_str(),
+                _ => return None,
+            }
+        } else if let Some(literal) = self.translation_literal_locale {
+            literal
+        } else {
+            return None;
         };
         self.translations
             .get(locale)
@@ -687,5 +694,6 @@ pub fn virtual_list_source_id(source_index: usize, ordinal: usize) -> String {
 
 pub enum ListBindingValidationError {
     TypeMismatch,
+    FieldMismatch(String),
     Key(String),
 }
