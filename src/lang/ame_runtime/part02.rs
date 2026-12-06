@@ -1,6 +1,32 @@
 use super::*;
 
 impl AmeRuntime {
+    pub(crate) fn bump_binding_generation(&mut self, name: &str) -> u64 {
+        let generation = {
+            let entry = self.binding_generations.entry(name.to_owned()).or_default();
+            *entry = entry.saturating_add(1);
+            *entry
+        };
+        if let Some(key_fields) = self.virtual_list_key_fields.get(name) {
+            for key_field in key_fields {
+                self.validated_virtual_list_generations
+                    .insert((name.to_owned(), key_field.clone()), generation);
+            }
+        }
+        if let Some((root, _)) = name.split_once('.') {
+            let entry = self.binding_generations.entry(root.to_owned()).or_default();
+            *entry = entry.saturating_add(1);
+        } else {
+            let prefix = format!("{name}.");
+            for (key, entry) in &mut self.binding_generations {
+                if key.starts_with(&prefix) {
+                    *entry = entry.saturating_add(1);
+                }
+            }
+        }
+        generation
+    }
+
     /// Update a host-owned value bound to the UI. The value must keep the type
     /// declared by the `.ame` source.
     pub fn set_binding(&mut self, name: &str, value: Value) -> Result<(), Diagnostic> {
@@ -164,15 +190,7 @@ impl AmeRuntime {
                 ),
             ));
         }
-        let generation = self.binding_generations.entry(name.to_owned()).or_default();
-        *generation = generation.saturating_add(1);
-        let generation = *generation;
-        if let Some(key_fields) = self.virtual_list_key_fields.get(name) {
-            for key_field in key_fields {
-                self.validated_virtual_list_generations
-                    .insert((name.to_owned(), key_field.clone()), generation);
-            }
-        }
+        self.bump_binding_generation(name);
         if let Some(path) = nested_path {
             let Some(mut root) = self.states.get(root_name).cloned() else {
                 return Err(self.diagnostic(
@@ -270,14 +288,30 @@ impl AmeRuntime {
                             ),
                         ));
                     }
+                    if contains_non_finite_float(record) {
+                        return Err(self.diagnostic(
+                            line,
+                            column,
+                            format!("binding `{binding}` cannot contain a non-finite Float"),
+                        ));
+                    }
+                    let normalized = match normalize_binding_numbers(
+                        AmeType::ListRecord,
+                        Some(&record_name),
+                        Value::List(vec![record.clone()]),
+                        &self.records,
+                    ) {
+                        Value::List(mut one) if one.len() == 1 => one.remove(0),
+                        _ => record.clone(),
+                    };
                     validate_patch_record(
-                        record,
+                        &normalized,
                         &record_fields,
                         &self.records,
                         &self.enum_variants,
                     )
                     .map_err(|error| self.diagnostic(line, column, error))?;
-                    patched[*index] = record.clone();
+                    patched[*index] = normalized;
                 }
                 ListEdit::Insert { index, record } => {
                     if *index > patched.len() {
@@ -290,14 +324,30 @@ impl AmeRuntime {
                             ),
                         ));
                     }
+                    if contains_non_finite_float(record) {
+                        return Err(self.diagnostic(
+                            line,
+                            column,
+                            format!("binding `{binding}` cannot contain a non-finite Float"),
+                        ));
+                    }
+                    let normalized = match normalize_binding_numbers(
+                        AmeType::ListRecord,
+                        Some(&record_name),
+                        Value::List(vec![record.clone()]),
+                        &self.records,
+                    ) {
+                        Value::List(mut one) if one.len() == 1 => one.remove(0),
+                        _ => record.clone(),
+                    };
                     validate_patch_record(
-                        record,
+                        &normalized,
                         &record_fields,
                         &self.records,
                         &self.enum_variants,
                     )
                     .map_err(|error| self.diagnostic(line, column, error))?;
-                    patched.insert(*index, record.clone());
+                    patched.insert(*index, normalized);
                 }
                 ListEdit::Delete { index } => {
                     if *index >= patched.len() {

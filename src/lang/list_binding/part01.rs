@@ -36,7 +36,9 @@ impl<'a> RuntimeLookup<'a> {
         fn body_uses(widget: &super::Widget) -> bool {
             crate::lang::parser::validation::widget_templates(widget)
                 .iter()
-                .any(|template| template.contains("{t."))
+                .any(|template| {
+                    !crate::lang::parser::validation::localization_references(template).is_empty()
+                })
         }
         let Some(component_def) = self.components.get(name) else {
             return false;

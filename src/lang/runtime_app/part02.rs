@@ -4,11 +4,75 @@ pub use super::*;
 pub struct LocaleParityIssue {
     pub locale: String,
     pub missing_keys: Vec<String>,
+    pub extra_keys: Vec<String>,
+    pub kind_mismatches: Vec<String>,
+    pub placeholder_mismatches: Vec<String>,
+}
+
+impl LocaleParityIssue {
+    pub fn is_empty(&self) -> bool {
+        self.missing_keys.is_empty()
+            && self.extra_keys.is_empty()
+            && self.kind_mismatches.is_empty()
+            && self.placeholder_mismatches.is_empty()
+    }
+
+    pub fn summary(&self) -> String {
+        let mut parts = Vec::new();
+        if !self.missing_keys.is_empty() {
+            parts.push(format!("missing: {}", self.missing_keys.join(", ")));
+        }
+        if !self.extra_keys.is_empty() {
+            parts.push(format!("extra: {}", self.extra_keys.join(", ")));
+        }
+        if !self.kind_mismatches.is_empty() {
+            parts.push(format!(
+                "kind mismatch (plain vs plural): {}",
+                self.kind_mismatches.join(", ")
+            ));
+        }
+        if !self.placeholder_mismatches.is_empty() {
+            parts.push(format!(
+                "placeholder mismatch: {}",
+                self.placeholder_mismatches.join(", ")
+            ));
+        }
+        format!("locale `{}` {}", self.locale, parts.join("; "))
+    }
+}
+
+fn collect_template_placeholders(template: &str, out: &mut std::collections::BTreeSet<String>) {
+    let mut remainder = template;
+    while let Some(start) = remainder.find('{') {
+        let after_open = &remainder[start + 1..];
+        if after_open.starts_with('{') {
+            remainder = &after_open[1..];
+            continue;
+        }
+        let Some(end) = after_open.find('}') else {
+            break;
+        };
+        let placeholder = after_open[..end].trim();
+        let (name, _) = placeholder.split_once(':').unwrap_or((placeholder, ""));
+        let name = name.trim();
+        if !name.is_empty() {
+            out.insert(name.to_owned());
+        }
+        remainder = &after_open[end + 1..];
+    }
+}
+
+fn entry_placeholders(entry: &crate::lang::TranslationEntry) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for template in entry.templates() {
+        collect_template_placeholders(template, &mut out);
+    }
+    out
 }
 
 impl AmeRuntime {
-    /// Returns keys present in the fallback locale that are missing in any
-    /// non-fallback locale catalog, sorted deterministically by locale and key.
+    /// Checks bidirectional key, kind (plain vs plural), and placeholder parity
+    /// between the fallback locale and every other declared locale catalog.
     pub fn check_locale_parity(&self) -> Vec<LocaleParityIssue> {
         let Some(fallback_locale) = self.translation_fallback_locale.as_deref() else {
             return Vec::new();
@@ -33,11 +97,47 @@ impl AmeRuntime {
                 .filter(|key| !entries.contains_key(**key))
                 .map(|key| (*key).to_owned())
                 .collect();
-            if !missing_keys.is_empty() {
-                issues.push(LocaleParityIssue {
-                    locale: locale.to_owned(),
-                    missing_keys,
-                });
+            let mut extra_keys: Vec<String> = entries
+                .keys()
+                .filter(|key| !fallback_entries.contains_key(key.as_str()))
+                .cloned()
+                .collect();
+            extra_keys.sort_unstable();
+
+            let mut kind_mismatches = Vec::new();
+            let mut placeholder_mismatches = Vec::new();
+            for key in &fallback_keys {
+                let Some(loc_entry) = entries.get(*key) else {
+                    continue;
+                };
+                let fb_entry = &fallback_entries[*key];
+                let same_kind = matches!(
+                    (fb_entry, loc_entry),
+                    (
+                        crate::lang::TranslationEntry::Plain(_),
+                        crate::lang::TranslationEntry::Plain(_)
+                    ) | (
+                        crate::lang::TranslationEntry::Plural(_),
+                        crate::lang::TranslationEntry::Plural(_)
+                    )
+                );
+                if !same_kind {
+                    kind_mismatches.push((*key).to_owned());
+                    continue;
+                }
+                if entry_placeholders(fb_entry) != entry_placeholders(loc_entry) {
+                    placeholder_mismatches.push((*key).to_owned());
+                }
+            }
+            let issue = LocaleParityIssue {
+                locale: locale.to_owned(),
+                missing_keys,
+                extra_keys,
+                kind_mismatches,
+                placeholder_mismatches,
+            };
+            if !issue.is_empty() {
+                issues.push(issue);
             }
         }
         issues
@@ -107,8 +207,12 @@ impl AmeRuntime {
                     None
                 }
             }
-        } else if self.translation_literal_locale.is_some() {
-            self.translation_literal_locale = Some(key.clone());
+        } else if let Some(prev) = self.translation_literal_locale.as_deref() {
+            if prev != key {
+                self.translation_literal_locale = Some(key.clone());
+                self.component_memo.borrow_mut().clear();
+                self.invalidate_view_tree();
+            }
             Some(key)
         } else {
             None
