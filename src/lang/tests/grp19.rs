@@ -473,21 +473,36 @@ app AllWidgetsAot {
 fn issue_24_translations_accepts_literal_locale() {
     let source = r#"
 app LiteralLocaleApp {
+    component Greeting() { Text("{t.hello}") }
     window { title: "{t.hello}" size: 320, 200 min_size: 200, 120 }
     translations(locale: "ja", fallback: "en") {
         locale "en" { hello: "Hello" }
         locale "ja" { hello: "こんにちは" }
     }
-    view { Text("{t.hello}") }
+    view {
+        VStack(spacing: 4) {
+            Text("{t.hello}")
+            Greeting()
+        }
+    }
 }
 "#;
     let mut runtime = crate::lang::compile("literal_locale.ame", source).unwrap();
     assert_eq!(runtime.rendered_window_title(), "こんにちは");
-    let tree = runtime.view_tree().unwrap();
-    let debug = format!("{tree:?}");
-    assert!(debug.contains("こんにちは"), "got {debug}");
+    let debug_ja = format!("{:?}", runtime.view_tree().unwrap());
+    assert!(debug_ja.contains("こんにちは"), "got {debug_ja}");
+
+    // Switch ja -> en and verify both view_tree (including memoized component) and title update.
     runtime.set_locale_preference("en");
     assert_eq!(runtime.rendered_window_title(), "Hello");
+    let debug_en = format!("{:?}", runtime.view_tree().unwrap());
+    assert!(debug_en.contains("Hello") && !debug_en.contains("こんにちは"), "got {debug_en}");
+
+    // Switch back en -> ja to verify reverse direction.
+    runtime.set_locale_preference("ja");
+    assert_eq!(runtime.rendered_window_title(), "こんにちは");
+    let debug_ja2 = format!("{:?}", runtime.view_tree().unwrap());
+    assert!(debug_ja2.contains("こんにちは") && !debug_ja2.contains("Hello"), "got {debug_ja2}");
 }
 
 #[test]
@@ -638,4 +653,142 @@ app ExtI18nApp {
     assert_eq!(parity[0].missing_keys, vec!["greeting", "only_en"]);
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn issue_22_bidirectional_parity_and_json_plural_validation() {
+    let dir = std::env::temp_dir().join(format!("ame_i22_bidir_{}", std::process::id()));
+    let locales_dir = dir.join("locales");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&locales_dir).unwrap();
+
+    let app_path = dir.join("app.ame");
+    std::fs::write(
+        &app_path,
+        r#"
+app BidirI18nApp {
+    bind count: Int = 2
+    bind user: String = "Ame"
+    window { title: "{{t.escaped}} {t.title}" size: 320, 200 min_size: 200, 120 }
+    view { Text("{t.greet} {t.items[count]}") }
+}
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        locales_dir.join("en.json"),
+        r#"{
+            "title": "App",
+            "greet": "Hello {user}",
+            "items": {"one": "1 item", "other": "{count} items"},
+            "only_en": "English"
+        }"#,
+    )
+    .unwrap();
+    std::fs::write(
+        locales_dir.join("ja.json"),
+        r#"{
+            "title": "アプリ",
+            "greet": "こんにちは",
+            "items": "アイテム",
+            "only_ja": "余分"
+        }"#,
+    )
+    .unwrap();
+
+    let sources = crate::lang::ExternalTranslationSources {
+        ame_files: Vec::new(),
+        locales_dirs: vec![locales_dir.clone()],
+    };
+    let runtime = crate::lang::compile_file_with_translations(&app_path, &sources).unwrap();
+    assert_eq!(runtime.rendered_window_title(), "{t.escaped} App");
+    let parity = runtime.check_locale_parity();
+    assert_eq!(parity.len(), 1);
+    assert_eq!(parity[0].locale, "ja");
+    assert_eq!(parity[0].missing_keys, vec!["only_en"]);
+    assert_eq!(parity[0].extra_keys, vec!["only_ja"]);
+    assert_eq!(parity[0].kind_mismatches, vec!["items"]);
+    assert_eq!(parity[0].placeholder_mismatches, vec!["greet"]);
+
+    // Invalid plural branch type in JSON must fail instead of being silently ignored.
+    std::fs::write(
+        locales_dir.join("ja.json"),
+        r#"{"items": {"one": 123, "other": "{count}件"}}"#,
+    )
+    .unwrap();
+    let err = crate::lang::compile_file_with_translations(&app_path, &sources).unwrap_err();
+    assert!(err.message.contains("must be a string"), "got: {err}");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn issue_23_aot_emits_rendered_window_title_and_compile_time_list_diff() {
+    let source = r#"
+app AotTitleApp {
+    bind doc: String = "Spec"
+    window { title: "{t.prefix}: {doc}" size: 320, 200 min_size: 200, 120 }
+    translations(locale: "en", fallback: "en") {
+        locale "en" { prefix: "Editor" }
+    }
+    view { Text("ok") }
+}
+"#;
+    let runtime = crate::lang::compile("aot_title.ame", source).unwrap();
+    let out_dir = std::env::temp_dir().join(format!("ame_aot_title_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out_dir);
+    crate::lang::aot::emit_rust_app_skeleton(&runtime, &out_dir).unwrap();
+    let main_rs = std::fs::read_to_string(out_dir.join("src/main.rs")).unwrap();
+    assert!(
+        main_rs.contains("title: \"Editor: Spec\".to_owned()"),
+        "got:\n{main_rs}"
+    );
+    let _ = std::fs::remove_dir_all(&out_dir);
+
+    let bad_list_init = r#"
+app BadListInit {
+    record Item {
+        id: String
+        kind: String
+    }
+    state items: List<Item> = [{ id: "1", kind: 42 }]
+    window { title: "Bad" size: 320, 200 min_size: 200, 120 }
+    view { Text("ok") }
+}
+"#;
+    let err = crate::lang::compile("bad_list_init.ame", bad_list_init).unwrap_err();
+    assert!(
+        err.message.contains("[0].kind: expected String, got Int"),
+        "got: {err}"
+    );
+}
+
+#[test]
+fn apply_list_patch_and_nested_binding_generations_stay_consistent() {
+    let source = r#"
+app PatchGenApp {
+    record Row { id: String; weight: Float }
+    record User { name: String; age: Int }
+    bind rows: List<Row> = []
+    bind user: User = { name: "A", age: 10 }
+    component UserAge() { Text("{user.age}") }
+    window { title: "PatchGen" size: 320, 200 min_size: 200, 120 }
+    view { VStack(spacing: 4) { Text("{user.name}") UserAge() } }
+}
+"#;
+    let mut runtime = crate::lang::compile("patch_gen.ame", source).unwrap();
+    let rec = |id: &str, w: crate::lang::Value| {
+        crate::lang::Value::Record(std::collections::BTreeMap::from([
+            ("id".to_owned(), crate::lang::Value::String(id.into())),
+            ("weight".to_owned(), w),
+        ]))
+    };
+    let nan_err = runtime.apply_list_patch("rows", &[crate::lang::ListEdit::Insert { index: 0, record: rec("1", crate::lang::Value::Float(f64::NAN)) }]).unwrap_err();
+    assert!(nan_err.message.contains("non-finite Float"), "got: {nan_err}");
+    assert_eq!(runtime.apply_list_patch("rows", &[crate::lang::ListEdit::Insert { index: 0, record: rec("1", crate::lang::Value::Int(3)) }]).unwrap(), 1);
+    let _ = runtime.view_tree().unwrap();
+    let g_before = *runtime.binding_generations().get("user").unwrap_or(&0);
+    runtime.set_binding("user.age", crate::lang::Value::Int(42)).unwrap();
+    assert!(*runtime.binding_generations().get("user").unwrap_or(&0) > g_before);
+    assert!(format!("{:?}", runtime.view_tree().unwrap()).contains("42"));
 }

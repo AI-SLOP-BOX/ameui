@@ -471,17 +471,13 @@ fn run() -> Result<(), String> {
         if strict_locales && !parity_issues.is_empty() {
             let summary = parity_issues
                 .iter()
-                .map(|issue| format!("locale `{}` missing: {}", issue.locale, issue.missing_keys.join(", ")))
+                .map(|issue| issue.summary())
                 .collect::<Vec<_>>()
-                .join("; ");
+                .join(" | ");
             return Err(format!("locale parity check failed: {summary}"));
         }
         for issue in &parity_issues {
-            eprintln!(
-                "warning: locale `{}` is missing translation key(s): {}",
-                issue.locale,
-                issue.missing_keys.join(", ")
-            );
+            eprintln!("warning: {}", issue.summary());
         }
         return measure::run(path, source, runtime, 0.0, peeked_args);
     }

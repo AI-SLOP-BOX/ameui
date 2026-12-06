@@ -119,6 +119,8 @@ mod grp17;
 mod grp18;
 #[path = "tests/grp19.rs"]
 mod grp19;
+#[path = "tests/grp20.rs"]
+mod grp20;
 #[path = "tests/req495_tabs_fallback.rs"]
 mod req495_tabs_fallback;
 #[path = "tests/req498_import_sandbox.rs"]

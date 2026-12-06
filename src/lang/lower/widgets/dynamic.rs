@@ -144,12 +144,12 @@ pub(super) fn lower_dynamic(
             // memo for those bodies (the ordinal/root id decision is
             // unaffected). See `collect_virtual_tree_sources` for the set of
             // windowed widgets.
-            let mut windowed_sources = Vec::new();
-            crate::lang::list_binding::collect_virtual_tree_sources(
+            let mut visiting = std::collections::HashSet::from([name.clone()]);
+            let has_windowed = crate::lang::list_binding::has_windowed_descendant(
                 &component.body,
-                &mut windowed_sources,
+                components,
+                &mut visiting,
             );
-            let has_windowed = !windowed_sources.is_empty();
 
             // Memoize pure presentational component calls keyed on the
             // arguments and every binding the body may read. Hit path is a

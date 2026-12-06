@@ -250,14 +250,7 @@ impl AmeRuntime {
             }
         }
         for binding in &changed_bindings {
-            let generation = self.binding_generations.entry(binding.clone()).or_default();
-            *generation = generation.saturating_add(1);
-            if let Some(key_fields) = self.virtual_list_key_fields.get(binding) {
-                for key_field in key_fields {
-                    self.validated_virtual_list_generations
-                        .insert((binding.clone(), key_field.clone()), *generation);
-                }
-            }
+            self.bump_binding_generation(binding);
         }
         if has_changes {
             self.invalidate_view_tree_for_bindings(&changed_bindings);
