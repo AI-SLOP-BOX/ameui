@@ -157,11 +157,12 @@ impl<A: App> AmeApplication<A> {
         };
         match request.action {
             Action::Focus => {
-                if self.widgets.focus_accessibility_node(id)
-                    && let Some(window) = self.window.clone()
-                {
-                    self.sync_ime_cursor_area(&window);
-                    window.request_redraw();
+                if self.widgets.focus_accessibility_node(id) {
+                    self.notify_text_focus_transitions();
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
                 }
             }
             Action::Click => {
@@ -198,6 +199,7 @@ impl<A: App> AmeApplication<A> {
             Action::SetValue => {
                 if let Some(ActionData::Value(text)) = request.data {
                     self.widgets.focus_accessibility_node(id);
+                    self.notify_text_focus_transitions();
                     self.notify_text_change(id, text.into_string());
                     self.ime_composing = false;
                     self.widgets.cancel_preedit();
@@ -501,6 +503,10 @@ impl<A: App> AmeApplication<A> {
     ) {
         self.actions
             .invoke_timeline_marker_range_change(id, index, start, end);
+        self.dispatch_timeline_action(
+            id,
+            event::TimelineInput::MarkerRangeChange { index, start, end },
+        );
     }
 
     /// Delivers a ruler double-click add request to the host's `on_marker_add`.

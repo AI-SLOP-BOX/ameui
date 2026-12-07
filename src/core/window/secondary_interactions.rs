@@ -15,6 +15,19 @@ fn emit_action<A: App + ?Sized>(
     }
 }
 
+fn emit_timeline_action<A: App + ?Sized>(
+    state: &SecondaryWindowState,
+    app: &mut A,
+    id: crate::view::ViewId,
+    input: event::TimelineInput,
+) {
+    if let Some(tree) = state.last_view_tree.as_ref()
+        && let Some(action) = event::timeline_action_invoked(tree, id, input)
+    {
+        app.on_event(&action);
+    }
+}
+
 fn track_secondary_text_click(state: &mut SecondaryWindowState, x: f64, y: f64) -> u8 {
     let Some(field_id) = state.widgets.focused_text_field_id() else {
         state.last_text_click = None;
@@ -182,22 +195,18 @@ pub(crate) fn handle_secondary_press<A: App>(
         Some(crate::widgets::TimelinePressOutcome::Drag { id, scrub_time }) => {
             if let Some(time) = scrub_time {
                 state.actions.invoke_timeline_scrub(id, time);
-                emit_action(
-                    state,
-                    app,
-                    id,
-                    event::ActionKind::TimelineScrub,
-                    Some(event::ActionValue::Number(time)),
-                );
+                emit_timeline_action(state, app, id, event::TimelineInput::Scrub(time));
             }
             true
         }
         Some(crate::widgets::TimelinePressOutcome::MarkerAdd { id, time }) => {
             state.actions.invoke_timeline_marker_add(id, time);
+            emit_timeline_action(state, app, id, event::TimelineInput::MarkerAdd(time));
             true
         }
         Some(crate::widgets::TimelinePressOutcome::MarkerDelete { id, index }) => {
             state.actions.invoke_timeline_marker_delete(id, index);
+            emit_timeline_action(state, app, id, event::TimelineInput::MarkerDelete(index));
             true
         }
         None => false,
@@ -337,26 +346,65 @@ pub(crate) fn handle_secondary_move<A: App>(
     }
     if let Some(update) = state.widgets.update_timeline_drag(view_state, lx, ly) {
         if let Some(time) = update.scrub_time {
-            emit_action(
+            state.actions.invoke_timeline_scrub(update.id, time);
+            emit_timeline_action(state, app, update.id, event::TimelineInput::Scrub(time));
+        }
+        if let Some((zoom, offset)) = update.navigation {
+            state.actions.invoke_timeline_zoom(update.id, zoom);
+            state.actions.invoke_timeline_pan(update.id, offset);
+            state
+                .actions
+                .invoke_timeline_navigation(update.id, zoom, offset);
+            emit_timeline_action(
                 state,
                 app,
                 update.id,
-                event::ActionKind::TimelineScrub,
-                Some(event::ActionValue::Number(time)),
+                event::TimelineInput::Navigate { zoom, offset },
             );
         }
         if let Some((index, time)) = update.marker_move {
-            if let Some(tree) = state.last_view_tree.as_ref()
-                && let Some(action) = event::action_invoked(
-                    tree,
-                    update.id,
-                    event::ActionKind::TimelineMarkerMove,
-                    Some(event::ActionValue::Number(time)),
-                )
-            {
-                let _ = index;
-                app.on_event(&action);
-            }
+            state
+                .actions
+                .invoke_timeline_marker_move(update.id, index, time);
+            emit_timeline_action(
+                state,
+                app,
+                update.id,
+                event::TimelineInput::MarkerMove { index, time },
+            );
+        }
+        if let Some((index, start, end)) = update.marker_range_change {
+            state
+                .actions
+                .invoke_timeline_marker_range_change(update.id, index, start, end);
+            emit_timeline_action(
+                state,
+                app,
+                update.id,
+                event::TimelineInput::MarkerRangeChange { index, start, end },
+            );
+        }
+        if let Some((start, end)) = update.loop_change {
+            state
+                .actions
+                .invoke_timeline_loop_change(update.id, start, end);
+            emit_timeline_action(
+                state,
+                app,
+                update.id,
+                event::TimelineInput::LoopChange { start, end },
+            );
+        }
+        if let Some((start, end)) = update.selection_change {
+            state
+                .actions
+                .invoke_timeline_selection_change(update.id, start, end);
+            emit_timeline_action(
+                state,
+                app,
+                update.id,
+                event::TimelineInput::SelectionChange { start, end },
+            );
         }
         dirty = true;
     }
