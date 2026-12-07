@@ -52,6 +52,7 @@ impl WidgetRenderer {
                 max_offset,
                 horizontal: true,
                 clips: self.active_clips.clone(),
+                paint_transform: self.paint_transform,
             });
         }
         let clip_rect = Rect::new(
@@ -149,7 +150,7 @@ impl WidgetRenderer {
                     canvas,
                 )
             }
-            ViewKind::HorizontalScrollView { .. } => {
+            ViewKind::HorizontalScrollView { scrollbar, .. } => {
                 let motion = states
                     .state_for(&node.identity, ScrollMotion::default())
                     .map_err(|error| error.to_string())?;
@@ -162,7 +163,22 @@ impl WidgetRenderer {
                     .fold(x, f32::max)
                     - x;
                 let max_offset = (content_width - bounds.size.width).max(0.0);
-                let current_motion = motion.get();
+                let mut current_motion = motion.get();
+                if let Some((src_off, src_ext, proportional)) =
+                    self.pending_sync_offsets.remove(&node.identity)
+                {
+                    let synced = crate::widgets::scroll_sync::sync_offset(
+                        f64::from(src_off),
+                        f64::from(src_ext),
+                        f64::from(max_offset),
+                        proportional,
+                    ) as f32;
+                    if (synced - current_motion.offset).abs() > 0.01 {
+                        current_motion.offset = synced;
+                        current_motion.velocity = 0.0;
+                        motion.set(current_motion);
+                    }
+                }
                 let current_offset = finite_scroll_offset(current_motion.offset, max_offset);
                 let overscroll = if current_motion.overscroll.is_finite() { current_motion.overscroll } else { 0.0 };
                 let paint_offset = current_offset + overscroll;
@@ -190,6 +206,7 @@ impl WidgetRenderer {
                         max_offset,
                         horizontal: true,
                         clips: self.active_clips.clone(),
+                        paint_transform: self.paint_transform,
                     });
                 }
                 let clip_rect = Rect::new(
@@ -226,12 +243,13 @@ impl WidgetRenderer {
                         + 5.0
                         + (track_width - thumb_width)
                             * (current_offset / max_offset).clamp(0.0, 1.0);
-                    self.paint_horizontal_scrollbar(
+                    self.paint_horizontal_scrollbar_with(
                         scene,
                         theme,
                         thumb_left,
                         y + bounds.size.height - 2.0,
                         thumb_width,
+                        *scrollbar,
                     );
                 }
                 Ok(true)
@@ -239,6 +257,7 @@ impl WidgetRenderer {
             ViewKind::ScrollView {
                 follow_bottom,
                 scroll_to,
+                scrollbar,
                 ..
             } => {
                 let motion = states
@@ -334,6 +353,7 @@ impl WidgetRenderer {
                         max_offset,
                         horizontal: false,
                         clips: self.active_clips.clone(),
+                        paint_transform: self.paint_transform,
                     });
                 }
                 let clip_rect = Rect::new(
@@ -370,12 +390,13 @@ impl WidgetRenderer {
                     let thumb_travel = (track_height - thumb_height).max(0.0);
                     let thumb_top =
                         track_top + thumb_travel * (current_offset / max_offset).clamp(0.0, 1.0);
-                    self.paint_vertical_scrollbar(
+                    self.paint_vertical_scrollbar_with(
                         scene,
                         theme,
-                        x + bounds.size.width + 10.0,
+                        x + bounds.size.width - 2.0,
                         thumb_top,
                         thumb_height,
+                        *scrollbar,
                     );
                 }
                 Ok(true)
@@ -383,12 +404,43 @@ impl WidgetRenderer {
             ViewKind::VirtualList {
                 row_height,
                 total_count,
+                grid,
+                variable_height,
                 ..
             } => {
                 let motion = states
                     .state_for(&node.identity, ScrollMotion::default())
                     .map_err(|error| error.to_string())?;
-                let content_height = *total_count as f32 * *row_height as f32;
+                let row_h = *row_height as f32;
+                let content_height = if let Some(spec) = grid {
+                    let cols = crate::layout::AdaptiveGridMetrics::resolve(
+                        bounds.size.width.max(1.0),
+                        spec.min_item_width,
+                        spec.max_item_width,
+                        spec.max_columns,
+                        spec.spacing,
+                        (*total_count).max(1),
+                    )
+                    .map_or(1, |m| m.columns)
+                    .max(1);
+                    let rows = (*total_count).div_ceil(cols);
+                    if rows == 0 {
+                        0.0
+                    } else {
+                        rows as f32 * row_h + (rows - 1) as f32 * spec.spacing as f32
+                    }
+                } else if *variable_height {
+                    (0..*total_count)
+                        .map(|idx| {
+                            self.virtual_row_heights
+                                .get(&(node.identity.clone(), idx))
+                                .copied()
+                                .unwrap_or(row_h)
+                        })
+                        .sum()
+                } else {
+                    *total_count as f32 * row_h
+                };
                 let max_offset = (content_height - bounds.size.height).max(0.0);
                 let current_motion = motion.get();
                 let current_offset = finite_scroll_offset(current_motion.offset, max_offset);
@@ -418,6 +470,7 @@ impl WidgetRenderer {
                         max_offset,
                         horizontal: false,
                         clips: self.active_clips.clone(),
+                        paint_transform: self.paint_transform,
                     });
                 }
                 let clip_rect = Rect::new(
@@ -464,7 +517,7 @@ impl WidgetRenderer {
                     self.paint_vertical_scrollbar(
                         scene,
                         theme,
-                        x + bounds.size.width + 10.0,
+                        x + bounds.size.width - 2.0,
                         thumb_top,
                         thumb_height,
                     );
@@ -477,13 +530,34 @@ impl WidgetRenderer {
 }
 
 pub(crate) fn scrollbar_paint_spec(idle_ms: Option<u64>, hovered: bool) -> (f32, f32, f32) {
+    scrollbar_paint_spec_with(idle_ms, hovered, crate::view::ScrollbarVisibility::Auto)
+}
+
+pub(crate) fn scrollbar_paint_spec_with(
+    idle_ms: Option<u64>,
+    hovered: bool,
+    visibility: crate::view::ScrollbarVisibility,
+) -> (f32, f32, f32) {
+    if visibility == crate::view::ScrollbarVisibility::Never {
+        return (0.0, 0.0, 0.0);
+    }
     let style = crate::oklch::ScrollbarStyle::default();
-    let effective_idle = if hovered {
-        0
-    } else {
-        idle_ms.unwrap_or(u64::MAX)
+    let opacity = match visibility {
+        crate::view::ScrollbarVisibility::Never => 0.0,
+        crate::view::ScrollbarVisibility::Always => {
+            if hovered { 0.9 } else { 0.55 }
+        }
+        crate::view::ScrollbarVisibility::Auto => {
+            if hovered {
+                crate::oklch::scrollbar_opacity_with(0, &style)
+            } else if let Some(ms) = idle_ms {
+                crate::oklch::scrollbar_opacity_with(ms, &style)
+            } else {
+                // Resting affordance for never-scrolled overflowing views (#113).
+                0.28
+            }
+        }
     };
-    let opacity = crate::oklch::scrollbar_opacity_with(effective_idle, &style);
     let thickness = if hovered {
         style.thickness_when_hovered() * 0.5
     } else {
@@ -507,13 +581,34 @@ impl WidgetRenderer {
         thumb_bottom: f32,
         thumb_width: f32,
     ) {
-        let hovered = self.pointer_position.is_some_and(|(px, py)| {
+        self.paint_horizontal_scrollbar_with(
+            scene,
+            theme,
+            thumb_left,
+            thumb_bottom,
+            thumb_width,
+            crate::view::ScrollbarVisibility::Auto,
+        );
+    }
+
+    fn paint_horizontal_scrollbar_with(
+        &self,
+        scene: &mut Scene,
+        theme: &Theme,
+        thumb_left: f32,
+        thumb_bottom: f32,
+        thumb_width: f32,
+        visibility: crate::view::ScrollbarVisibility,
+    ) {
+        let hovered = self.active_scrollbar.as_ref().is_some_and(|active| active.horizontal)
+            || self.pointer_position.is_some_and(|(px, py)| {
             px >= f64::from(thumb_left - 4.0)
                 && px <= f64::from(thumb_left + thumb_width + 4.0)
                 && py >= f64::from(thumb_bottom - 14.0)
                 && py <= f64::from(thumb_bottom + 4.0)
         });
-        let (opacity, thickness, radius) = scrollbar_paint_spec(self.scrollbar_idle_ms(), hovered);
+        let (opacity, thickness, radius) =
+            scrollbar_paint_spec_with(self.scrollbar_idle_ms(), hovered, visibility);
         if opacity <= 0.001 {
             return;
         }
@@ -527,7 +622,7 @@ impl WidgetRenderer {
         scene.fill(
             Fill::NonZero,
             Affine::IDENTITY,
-            theme.surface_border.with_alpha(opacity),
+            theme.secondary_text.with_alpha((opacity * 0.55).min(1.0)),
             None,
             &thumb,
         );
@@ -541,13 +636,34 @@ impl WidgetRenderer {
         thumb_top: f32,
         thumb_height: f32,
     ) {
-        let hovered = self.pointer_position.is_some_and(|(px, py)| {
+        self.paint_vertical_scrollbar_with(
+            scene,
+            theme,
+            thumb_right,
+            thumb_top,
+            thumb_height,
+            crate::view::ScrollbarVisibility::Auto,
+        );
+    }
+
+    fn paint_vertical_scrollbar_with(
+        &self,
+        scene: &mut Scene,
+        theme: &Theme,
+        thumb_right: f32,
+        thumb_top: f32,
+        thumb_height: f32,
+        visibility: crate::view::ScrollbarVisibility,
+    ) {
+        let hovered = self.active_scrollbar.as_ref().is_some_and(|active| !active.horizontal)
+            || self.pointer_position.is_some_and(|(px, py)| {
             px >= f64::from(thumb_right - 14.0)
                 && px <= f64::from(thumb_right + 4.0)
                 && py >= f64::from(thumb_top - 4.0)
                 && py <= f64::from(thumb_top + thumb_height + 4.0)
         });
-        let (opacity, thickness, radius) = scrollbar_paint_spec(self.scrollbar_idle_ms(), hovered);
+        let (opacity, thickness, radius) =
+            scrollbar_paint_spec_with(self.scrollbar_idle_ms(), hovered, visibility);
         if opacity <= 0.001 {
             return;
         }
@@ -561,7 +677,7 @@ impl WidgetRenderer {
         scene.fill(
             Fill::NonZero,
             Affine::IDENTITY,
-            theme.surface_border.with_alpha(opacity),
+            theme.secondary_text.with_alpha((opacity * 0.55).min(1.0)),
             None,
             &thumb,
         );

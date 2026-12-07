@@ -1,13 +1,14 @@
 use super::*;
 use vello::Scene;
 use vello::kurbo::{Affine, RoundedRect};
-use vello::peniko::{Color, Fill};
+use vello::peniko::Fill;
 
 impl WidgetRenderer {
     pub(crate) fn draw_open_select_menu(
         &mut self,
         scene: &mut Scene,
         theme: &Theme,
+        viewport_width: f32,
         viewport_height: f32,
     ) {
         let Some(identity) = self.open_select.as_ref() else {
@@ -19,23 +20,38 @@ impl WidgetRenderer {
             .find(|select| &select.identity == identity)
             .cloned()
         else {
-            self.open_select = None;
+            self.close_select_menu();
             return;
         };
         if select.disabled {
-            self.open_select = None;
+            self.close_select_menu();
             return;
         }
-        let row_height = 32.0_f32;
-        let search_height = if select.searchable { 36.0 } else { 0.0 };
+        let p0 = select.paint_transform
+            * vello::kurbo::Point::new(f64::from(select.x), f64::from(select.y));
+        let p1 = select.paint_transform
+            * vello::kurbo::Point::new(
+                f64::from(select.x + select.width),
+                f64::from(select.y + select.height),
+            );
+        let trig_x = p0.x.min(p1.x) as f32;
+        let trig_y = p0.y.min(p1.y) as f32;
+        let trig_w = (p0.x - p1.x).abs().max(1.0) as f32;
+        let trig_h = (p0.y - p1.y).abs().max(1.0) as f32;
+        let menu_scale = (trig_h / select.height.max(1.0)).max(0.25);
+        let menu_width = trig_w.min((viewport_width - 16.0).max(1.0));
+        let menu_x = trig_x.clamp(8.0, (viewport_width - menu_width - 8.0).max(8.0));
+        let row_height = 32.0_f32 * menu_scale;
+        let search_height = if select.searchable { 36.0 * menu_scale } else { 0.0 };
+        let gap = 4.0 * menu_scale;
         let filtered =
             crate::widgets::select_filtered_indices(&select.options, &self.select_search_query);
         if self.select_menu_cursor >= filtered.len() {
             self.select_menu_cursor = filtered.len().saturating_sub(1);
         }
-        let below_y = select.y + select.height + 4.0 + search_height;
+        let below_y = trig_y + trig_h + gap + search_height;
         let available_below = (viewport_height - 8.0 - below_y).max(0.0);
-        let available_above = (select.y - 32.0 - search_height).max(0.0);
+        let available_above = (trig_y - row_height - search_height).max(0.0);
         let rows_below = (available_below / row_height).floor() as usize;
         let rows_above = (available_above / row_height).floor() as usize;
         let show_above = rows_above > rows_below;
@@ -54,7 +70,7 @@ impl WidgetRenderer {
         let start = self.select_menu_scroll;
         let end = (start + visible_count).min(filtered.len());
         let top = if show_above {
-            select.y - 4.0 - search_height - row_height * visible_count.max(1) as f32
+            trig_y - gap - search_height - row_height * visible_count.max(1) as f32
         } else {
             below_y - search_height
         };
@@ -63,19 +79,24 @@ impl WidgetRenderer {
             .iter_mut()
             .find(|bounds| bounds.identity == select.identity)
         {
+            bounds.menu_x = menu_x;
             bounds.menu_y = top;
+            bounds.menu_width = menu_width;
+            bounds.menu_scale = menu_scale;
             bounds.menu_start = start;
             bounds.visible_count = end.saturating_sub(start);
             bounds.menu_filtered = filtered.clone();
         }
         let bottom = top + search_height + row_height * visible_count.max(1) as f32;
         let menu = RoundedRect::new(
-            f64::from(select.x),
+            f64::from(menu_x),
             f64::from(top),
-            f64::from(select.x + select.width),
+            f64::from(menu_x + menu_width),
             f64::from(bottom),
             8.0,
         );
+        let menu_shadow = crate::view::SoftShadowSpec::new([0.0, 4.0], 12.0, 36, 24.0, 18);
+        shadow_paint::paint_soft_shadow(scene, &menu_shadow, menu_x, top, menu_width, bottom - top, 8.0);
         scene.fill(Fill::NonZero, Affine::IDENTITY, theme.surface, None, &menu);
         scene.stroke(
             &vello::kurbo::Stroke::new(1.0),
@@ -84,12 +105,12 @@ impl WidgetRenderer {
             None,
             &menu,
         );
-        let font_size = theme.body_font_size;
+        let font_size = theme.body_font_size * menu_scale;
         if select.searchable {
             let search_box = RoundedRect::new(
-                f64::from(select.x + 6.0),
+                f64::from(menu_x + 6.0),
                 f64::from(top + 5.0),
-                f64::from(select.x + select.width - 6.0),
+                f64::from(menu_x + menu_width - 6.0),
                 f64::from(top + search_height - 5.0),
                 5.0,
             );
@@ -109,11 +130,11 @@ impl WidgetRenderer {
             };
             let (_, search_text_height) = self.measure_text(&search_text, font_size);
             let search_top = top + 11.0 + (search_height - 22.0 - search_text_height) / 2.0;
-            let search_width = (select.width - 28.0).max(1.0);
+            let search_width = (menu_width - 28.0).max(1.0);
             self.draw_text(
                 scene,
                 &search_text,
-                select.x + 14.0,
+                menu_x + 14.0,
                 search_top,
                 search_width,
                 search_text_height + 2.0,
@@ -148,8 +169,8 @@ impl WidgetRenderer {
                         Affinity::Before,
                     )
                     .unwrap_or_else(|| self.measure_text(&search_text, font_size).0);
-                let underline_left = select.x + 14.0 + start_x.min(end_x).min(search_width);
-                let underline_right = (select.x + 14.0 + start_x.max(end_x).min(search_width))
+                let underline_left = menu_x + 14.0 + start_x.min(end_x).min(search_width);
+                let underline_right = (menu_x + 14.0 + start_x.max(end_x).min(search_width))
                     .max(underline_left + 1.0);
                 let underline_top = search_top + search_text_height - 0.5;
                 scene.fill(
@@ -178,7 +199,7 @@ impl WidgetRenderer {
                 .unwrap_or_else(|| self.measure_text(&search_text, font_size).0)
             };
             let search_cursor_rect = Some((
-                (select.x + 14.0 + caret_local_x).min(select.x + 14.0 + search_width),
+                (menu_x + 14.0 + caret_local_x).min(menu_x + 14.0 + search_width),
                 search_top,
                 1.0,
                 search_text_height.max(font_size * 1.35),
@@ -196,9 +217,9 @@ impl WidgetRenderer {
             self.draw_text(
                 scene,
                 "No results",
-                select.x + 12.0,
+                menu_x + 12.0,
                 top + search_height + (row_height - text_height) / 2.0,
-                select.width - 24.0,
+                menu_width - 24.0,
                 text_height + 2.0,
                 font_size,
                 theme.secondary_text,
@@ -212,9 +233,9 @@ impl WidgetRenderer {
             let highlighted = row == self.select_menu_cursor;
             if highlighted || option.id == select.selected {
                 let highlight = RoundedRect::new(
-                    f64::from(select.x + 3.0),
+                    f64::from(menu_x + 3.0),
                     f64::from(y + 2.0),
-                    f64::from(select.x + select.width - 3.0),
+                    f64::from(menu_x + menu_width - 3.0),
                     f64::from(y + row_height - 2.0),
                     5.0,
                 );
@@ -229,19 +250,43 @@ impl WidgetRenderer {
                     None,
                     &highlight,
                 );
+                if highlighted {
+                    let pill = RoundedRect::new(
+                        f64::from(menu_x + 4.0),
+                        f64::from(y + 6.0),
+                        f64::from(menu_x + 6.5),
+                        f64::from(y + row_height - 6.0),
+                        1.25,
+                    );
+                    scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &pill);
+                }
             }
             let (_, text_height) = self.measure_text(&option.label, font_size);
             self.draw_text(
                 scene,
                 &option.label,
-                select.x + 12.0,
+                menu_x + 14.0,
                 y + (row_height - text_height) / 2.0,
-                select.width - 24.0,
+                (menu_width - 36.0).max(1.0),
                 text_height + 2.0,
                 font_size,
                 theme.text,
                 Wrap::None,
             );
+            if option.id == select.selected {
+                let (cw, ch) = self.measure_text("✓", font_size);
+                self.draw_text(
+                    scene,
+                    "✓",
+                    (menu_x + menu_width - cw - 10.0).max(menu_x + 4.0),
+                    y + (row_height - ch) / 2.0,
+                    cw + 2.0,
+                    ch + 2.0,
+                    font_size,
+                    theme.accent,
+                    Wrap::None,
+                );
+            }
         }
     }
 
@@ -255,23 +300,14 @@ impl WidgetRenderer {
         let Some(open) = self.open_context_menu.clone() else {
             return;
         };
-        let Some(bounds) = self
-            .context_menu_bounds
-            .iter()
-            .find(|bounds| bounds.identity == open.identity)
-            .cloned()
-        else {
-            self.open_context_menu = None;
-            return;
-        };
-        let width = bounds
+        let width = open
             .items
             .iter()
-            .map(|item| self.measure_text(&item.label, theme.body_font_size).0 + 48.0)
+            .map(|item| self.measure_text(&item.label, theme.body_font_size).0 + 56.0)
             .fold(184.0_f32, f32::max)
             .min(360.0)
             .min(viewport_width.max(1.0));
-        let visible_rows = bounds
+        let visible_rows = open
             .items
             .len()
             .min(12)
@@ -299,23 +335,11 @@ impl WidgetRenderer {
                 .max(open.selected.saturating_add(1).saturating_sub(visible_rows));
             open.start_index = open
                 .start_index
-                .min(bounds.items.len().saturating_sub(visible_rows));
+                .min(open.items.len().saturating_sub(visible_rows));
         }
 
-        let shadow = RoundedRect::new(
-            f64::from(x + 2.0),
-            f64::from(y + 3.0),
-            f64::from(x + width + 2.0),
-            f64::from(y + height + 3.0),
-            9.0,
-        );
-        scene.fill(
-            Fill::NonZero,
-            Affine::IDENTITY,
-            Color::from_rgba8(0, 0, 0, 64),
-            None,
-            &shadow,
-        );
+        let ctx_shadow = crate::view::SoftShadowSpec::new([0.0, 4.0], 14.0, 42, 26.0, 20);
+        shadow_paint::paint_soft_shadow(scene, &ctx_shadow, x, y, width, height, 8.0);
         let panel = RoundedRect::new(
             f64::from(x),
             f64::from(y),
@@ -331,7 +355,7 @@ impl WidgetRenderer {
             None,
             &panel,
         );
-        for (index, item) in bounds
+        for (index, item) in open
             .items
             .iter()
             .enumerate()
@@ -339,6 +363,17 @@ impl WidgetRenderer {
             .take(visible_rows)
         {
             let row_y = y + 6.0 + (index - open.start_index) as f32 * 32.0;
+            if item.separator {
+                let sep = RoundedRect::new(
+                    f64::from(x + 10.0),
+                    f64::from(row_y + 15.5),
+                    f64::from(x + width - 10.0),
+                    f64::from(row_y + 16.5),
+                    0.5,
+                );
+                scene.fill(Fill::NonZero, Affine::IDENTITY, theme.surface_border, None, &sep);
+                continue;
+            }
             if index == open.selected && !item.disabled {
                 let highlight = RoundedRect::new(
                     f64::from(x + 5.0),
@@ -354,10 +389,25 @@ impl WidgetRenderer {
                     None,
                     &highlight,
                 );
+                let pill = RoundedRect::new(
+                    f64::from(x + 6.0),
+                    f64::from(row_y + 5.0),
+                    f64::from(x + 8.5),
+                    f64::from(row_y + 25.0),
+                    1.25,
+                );
+                scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &pill);
             }
+            let label_text = if item.checked {
+                format!("✓ {}", item.label)
+            } else if !item.submenu.is_empty() {
+                format!("{}  ›", item.label)
+            } else {
+                item.label.clone()
+            };
             self.draw_text(
                 scene,
-                &item.label,
+                &label_text,
                 x + 14.0,
                 row_y + 4.0,
                 width - 28.0,

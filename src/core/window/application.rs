@@ -226,6 +226,9 @@ impl<A: App> AmeApplication<A> {
             last_ime_cursor_area: None,
             caret_blink_due: None,
             canvas_redraw_due: None,
+            app_tick_due: None,
+            window_mapped: false,
+            surface_stall_count: 0,
             canvas_only_redraw: false,
             window_occluded: false,
             debounce_due: None,
@@ -246,6 +249,7 @@ impl<A: App> AmeApplication<A> {
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             tray_icon: None,
             last_tray_spec: None,
+            last_native_menus: Vec::new(),
             slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer::new(),
             multi_window: multi_window_host::MultiWindowHost::new(),
         }
@@ -261,7 +265,16 @@ impl<A: App> AmeApplication<A> {
     /// and are decoded before delivery; every other message reaches the app
     /// unchanged as `AmeEvent::AppMessage`.
     pub(crate) fn dispatch_app_message(&mut self, message: &str) {
-        if let Some(url) = crate::deep_link::decode_deep_link_message(message) {
+        if let Some((id, outcome)) = crate::platform::dialog_channel::decode_dialog_result_message(message) {
+            self.app.on_event(&AmeEvent::DialogResult {
+                id: id.clone(),
+                outcome: outcome.clone(),
+            });
+            self.app.on_dialog_result(&id, &outcome);
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+        } else if let Some(url) = crate::deep_link::decode_deep_link_message(message) {
             if let Err(error) = self.dispatch_deep_link(url) {
                 eprintln!("Ame UI ignored an invalid deep link: {error}");
             }
@@ -341,25 +354,32 @@ impl<A: App> AmeApplication<A> {
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub(crate) fn install_native_menu(&mut self, _window: &Window) -> Result<(), String> {
-        use muda::{IsMenuItem, Menu, MenuItem, Submenu};
+        use muda::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
         use std::collections::HashSet;
 
-        let groups = self.app.native_menus();
-        if groups.is_empty() {
-            return Ok(());
-        }
-        let mut ids = HashSet::new();
-        let menu = Menu::new();
-        let mut has_items = false;
-        for group in groups {
-            if group.title.trim().is_empty() {
-                return Err("native menu titles cannot be empty".to_owned());
-            }
-            if group.items.is_empty() {
-                continue;
-            }
-            let mut items = Vec::with_capacity(group.items.len());
-            for item in group.items {
+        fn append_items(
+            submenu: &Submenu,
+            items: &[NativeMenuItem],
+            ids: &mut HashSet<String>,
+        ) -> Result<(), String> {
+            for item in items {
+                if item.separator {
+                    submenu
+                        .append(&PredefinedMenuItem::separator())
+                        .map_err(|error| format!("failed to append separator: {error}"))?;
+                    continue;
+                }
+                if !item.submenu.is_empty() {
+                    if item.label.trim().is_empty() {
+                        return Err("native submenu labels cannot be empty".to_owned());
+                    }
+                    let nested = Submenu::new(&item.label, item.enabled);
+                    append_items(&nested, &item.submenu, ids)?;
+                    submenu
+                        .append(&nested)
+                        .map_err(|error| format!("failed to append submenu: {error}"))?;
+                    continue;
+                }
                 if item.id.trim().is_empty() || item.label.trim().is_empty() {
                     return Err("native menu item ids and labels cannot be empty".to_owned());
                 }
@@ -372,17 +392,57 @@ impl<A: App> AmeApplication<A> {
                 if !ids.insert(item.id.clone()) {
                     return Err(format!("duplicate native menu action id `{}`", item.id));
                 }
-                items.push(MenuItem::with_id(item.id, item.label, item.enabled, None));
+                let accel = item
+                    .shortcut
+                    .as_ref()
+                    .and_then(|s| crate::app::config::native_menu_accelerator(s).ok());
+                if let Some(checked) = item.checked {
+                    let check = CheckMenuItem::with_id(
+                        &item.id,
+                        &item.label,
+                        item.enabled,
+                        checked,
+                        accel,
+                    );
+                    submenu
+                        .append(&check)
+                        .map_err(|error| format!("failed to append check menu item: {error}"))?;
+                } else {
+                    let entry = MenuItem::with_id(&item.id, &item.label, item.enabled, accel);
+                    submenu
+                        .append(&entry)
+                        .map_err(|error| format!("failed to append menu item: {error}"))?;
+                }
             }
-            let item_refs: Vec<&dyn IsMenuItem> =
-                items.iter().map(|item| item as &dyn IsMenuItem).collect();
-            let submenu = Submenu::with_items(group.title, true, &item_refs)
-                .map_err(|error| format!("failed to create native menu: {error}"))?;
+            Ok(())
+        }
+
+        let groups = self.app.native_menus();
+        if groups == self.last_native_menus && self.native_menu.is_some() {
+            return Ok(());
+        }
+        if groups.is_empty() {
+            self.last_native_menus.clear();
+            return Ok(());
+        }
+        let mut ids = HashSet::new();
+        let menu = Menu::new();
+        let mut has_items = false;
+        for group in &groups {
+            if group.title.trim().is_empty() {
+                return Err("native menu titles cannot be empty".to_owned());
+            }
+            if group.items.is_empty() {
+                continue;
+            }
+            let submenu = Submenu::new(&group.title, true);
+            append_items(&submenu, &group.items, &mut ids)?;
             menu.append(&submenu)
                 .map_err(|error| format!("failed to attach native menu: {error}"))?;
             has_items = true;
         }
         if !has_items {
+            self.last_native_menus.clear();
             return Ok(());
         }
 
@@ -403,8 +463,17 @@ impl<A: App> AmeApplication<A> {
             unsafe { menu.init_for_hwnd(handle.hwnd.get() as isize) }
                 .map_err(|error| format!("failed to attach native menu: {error}"))?;
         }
+        self.last_native_menus = groups;
         self.native_menu = Some(menu);
         Ok(())
+    }
+
+    pub(crate) fn refresh_native_menus(&mut self) {
+        if let Some(window) = self.window.clone()
+            && let Err(error) = self.install_native_menu(&window)
+        {
+            eprintln!("Ame UI could not refresh native menu bar: {error}");
+        }
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
@@ -511,12 +580,37 @@ impl<A: App> AmeApplication<A> {
         // (set through `window_attributes`), so `outer_size` is reliable here.
         // Physical pixels are used throughout, so no scale-factor conversion is
         // needed for `set_outer_position`.
-        let restored = config
+        let monitors: Vec<(i32, i32, u32, u32, f64)> = event_loop
+            .available_monitors()
+            .map(|m| {
+                let p = m.position();
+                let s = m.size();
+                (p.x, p.y, s.width, s.height, valid_scale_factor(m.scale_factor()))
+            })
+            .collect();
+        let raw_restored = config
             .restore_geometry
             .as_deref()
             .and_then(crate::app::WindowGeometry::load_from_path);
+        let restored = raw_restored.map(|g| {
+            if let Some(clamped) = g.clone().clamp_to_available_monitors(
+                &monitors,
+                config.min_width,
+                config.min_height,
+            ) {
+                if let (Some(cx), Some(cy)) = (clamped.x, clamped.y) {
+                    window.set_outer_position(PhysicalPosition::new(cx, cy));
+                }
+                clamped
+            } else {
+                let mut cleared = g;
+                cleared.x = None;
+                cleared.y = None;
+                cleared
+            }
+        });
         let has_restored_pos = restored.as_ref().is_some_and(|g| g.x.is_some() && g.y.is_some());
-        if config.placement == WindowPlacement::Center && !has_restored_pos {
+        if (config.placement == WindowPlacement::Center || raw_restored.is_some()) && !has_restored_pos {
             let monitor = window
                 .current_monitor()
                 .or_else(|| event_loop.primary_monitor());

@@ -297,7 +297,7 @@ impl StaticViewEmitter {
                 self.emit_children(node)?;
                 self.output.push_str("])");
             }
-            crate::view::ViewKind::HorizontalScrollView { width, id } => {
+            crate::view::ViewKind::HorizontalScrollView { width, id, .. } => {
                 if let Some(id) = id {
                     self.output.push_str(&format!(
                         "ame_ui::view::View::HorizontalScrollViewSynced {{ width: {width}, id: {id:?}.to_owned(), children: vec!["

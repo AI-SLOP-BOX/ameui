@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 /// Live native state for a secondary window managed by [`MultiWindowHost`].
 #[path = "multi_window_events.rs"]
-mod events;
+pub(crate) mod events;
 
 pub(crate) struct SecondaryWindowState {
     pub(crate) window: Arc<Window>,
@@ -26,6 +26,11 @@ pub(crate) struct SecondaryWindowState {
     pub(crate) selecting_text: bool,
     pub(crate) last_layout_scale_bits: Option<u32>,
     pub(crate) clipboard: Option<Box<dyn super::ClipboardAccess>>,
+    pub(crate) canvas_pointer_capture: Option<CanvasPointerCapture>,
+    pub(crate) canvas_pointer_focus: Option<String>,
+    pub(crate) hovered_canvas: Option<String>,
+    pub(crate) last_canvas_click: Option<CanvasClickState>,
+    pub(crate) last_text_click: Option<TextClickState>,
 }
 
 /// Bridges [`WindowGraph`] and [`WindowManager`] to live winit windows and
@@ -190,7 +195,7 @@ impl MultiWindowHost {
         context: &mut RenderContext,
         primary_window: Option<&Arc<Window>>,
         app: &mut A,
-    ) {
+    ) -> bool {
         match command {
             WindowCommand::Open(key) => {
                 self.open_secondary(
@@ -226,11 +231,16 @@ impl MultiWindowHost {
                 );
             }
             WindowCommand::Close(key) => {
-                self.close_by_key(&key, primary_window);
+                if key == crate::app::PRIMARY_WINDOW_KEY {
+                    return true;
+                }
+                if self.secondary.contains_key(&key) && app.on_window_close_requested(&key) {
+                    self.close_by_key(&key, primary_window);
+                }
             }
             WindowCommand::SendMessage { key, message } => {
                 if !self.key_to_graph.contains_key(&key) {
-                    return;
+                    return false;
                 }
                 app.on_window_message(&key, &message);
                 if let Some(window) = self.window_for_key(&key, primary_window) {
@@ -248,6 +258,7 @@ impl MultiWindowHost {
                 }
             }
         }
+        false
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -338,7 +349,9 @@ impl MultiWindowHost {
         widgets.set_scroll_physics(app.scroll_physics());
         widgets.set_max_content_width(app.content_max_width());
         for font in app.font_data() {
-            let _ = widgets.load_font_data(font);
+            if let Err(error) = widgets.load_font_data(font) {
+                eprintln!("Ame UI ignored an app font that could not be registered: {error}");
+            }
         }
         widgets.set_font_family(app.font_family());
         widgets.set_font_profile(app.font_profile());
@@ -373,6 +386,11 @@ impl MultiWindowHost {
                 selecting_text: false,
                 last_layout_scale_bits: None,
                 clipboard: None,
+                canvas_pointer_capture: None,
+                canvas_pointer_focus: None,
+                hovered_canvas: None,
+                last_canvas_click: None,
+                last_text_click: None,
             },
         );
     }
@@ -481,4 +499,158 @@ mod tests {
         assert_eq!(manager.open_window_keys(), vec![PRIMARY_WINDOW_KEY.to_owned()]);
         assert_eq!(manager.focused_window_key().as_deref(), Some(PRIMARY_WINDOW_KEY));
     }
+}
+
+pub(crate) fn dispatch_secondary_control_release<A: App>(
+    state: &mut SecondaryWindowState,
+    app: &mut A,
+    id: crate::view::ViewId,
+    lx: f64,
+    ly: f64,
+) {
+    let kind = state
+        .last_view_tree
+        .as_ref()
+        .and_then(|tree| tree.node(id))
+        .map(|node| node.kind.clone());
+    match kind {
+        Some(crate::view::ViewKind::Switch { disabled: true, .. })
+        | Some(crate::view::ViewKind::Checkbox { disabled: true, .. })
+        | Some(crate::view::ViewKind::Button { disabled: true, .. }) => {}
+        Some(crate::view::ViewKind::Switch { checked, .. }) => {
+            let next = !checked;
+            state.actions.invoke_checkbox_change(id, next);
+            app.on_event(&AmeEvent::CheckboxChanged {
+                target: id,
+                checked: next,
+            });
+            if let Some(action) = state.last_view_tree.as_ref().and_then(|tree| {
+                crate::event::action_invoked(
+                    tree,
+                    id,
+                    crate::event::ActionKind::CheckboxChange,
+                    Some(crate::event::ActionValue::Checked(next)),
+                )
+            }) {
+                app.on_event(&action);
+            }
+        }
+        Some(crate::view::ViewKind::Checkbox {
+            checked,
+            indeterminate,
+            ..
+        }) => {
+            let next = if indeterminate { true } else { !checked };
+            state.actions.invoke_checkbox_change(id, next);
+            app.on_event(&AmeEvent::CheckboxChanged {
+                target: id,
+                checked: next,
+            });
+            if let Some(action) = state.last_view_tree.as_ref().and_then(|tree| {
+                crate::event::action_invoked(
+                    tree,
+                    id,
+                    crate::event::ActionKind::CheckboxChange,
+                    Some(crate::event::ActionValue::Checked(next)),
+                )
+            }) {
+                app.on_event(&action);
+            }
+        }
+        _ => {
+            state.actions.invoke(id, PressEvent { x: lx, y: ly });
+            app.on_event(&AmeEvent::ButtonClicked(id));
+        }
+    }
+}
+
+pub(crate) fn route_secondary_ime_event(
+    state: &mut SecondaryWindowState,
+    app: &mut dyn App,
+    view_state: &mut ViewStateStore,
+    ime: &winit::event::Ime,
+) {
+    match ime {
+        winit::event::Ime::Enabled => state.ime_enabled = true,
+        winit::event::Ime::Disabled => {
+            state.ime_enabled = false;
+            if !state.widgets.select_search_clear_preedit()
+                && !state.widgets.palette_clear_preedit()
+            {
+                state.widgets.cancel_preedit();
+            }
+        }
+        winit::event::Ime::Preedit(text, cursor) => {
+            if state.widgets.searchable_select_open() {
+                if text.is_empty() {
+                    state.widgets.select_search_clear_preedit();
+                } else {
+                    state.widgets.select_search_update_preedit(text);
+                }
+            } else if state.widgets.palette_focused() {
+                state.widgets.palette_update_preedit(text);
+            } else {
+                state.widgets.update_preedit(text.clone(), *cursor);
+            }
+        }
+        winit::event::Ime::Commit(text) => {
+            if text.is_empty() {
+                if !state.widgets.select_search_clear_preedit()
+                    && !state.widgets.palette_clear_preedit()
+                {
+                    state.widgets.cancel_preedit();
+                }
+            } else if state.widgets.select_search_append(text) {
+            } else if state.widgets.palette_focused() {
+                if state.widgets.palette_append_text(view_state, text)
+                    && let Some((id, query)) = state.widgets.focused_palette_query(view_state)
+                {
+                    state.actions.invoke_palette_query(id, query);
+                }
+            } else if let Some((id, value)) = state.widgets.insert_text(text) {
+                events::notify_secondary_text_change(state, app, id, value);
+            }
+        }
+    }
+}
+
+pub(crate) fn handle_secondary_select_activate<A: App>(
+    state: &mut SecondaryWindowState,
+    app: &mut A,
+) -> bool {
+    let Some(id) = state.widgets.focused_button_id() else {
+        return false;
+    };
+    let is_select = state
+        .last_view_tree
+        .as_ref()
+        .and_then(|tree| tree.node(id))
+        .is_some_and(|node| matches!(node.kind, crate::view::ViewKind::Select { .. }));
+    if !is_select {
+        return false;
+    }
+    if state.widgets.focused_select_menu_open() {
+        if let Some((target_id, value)) = state.widgets.commit_open_select() {
+            state.actions.invoke_select_change(target_id, value.clone());
+            if let Some(tree) = state.last_view_tree.as_ref()
+                && let Some(action) = event::action_invoked(
+                    tree,
+                    target_id,
+                    event::ActionKind::SelectChange,
+                    Some(event::ActionValue::Text(value)),
+                )
+            {
+                app.on_event(&action);
+            }
+        }
+        state.widgets.invalidate_paint_cache();
+        state.window.request_redraw();
+        return true;
+    }
+    if state.widgets.toggle_focused_select() {
+        state.widgets.invalidate_paint_cache();
+        state.window.request_redraw();
+        return true;
+    }
+    false
 }

@@ -3,6 +3,30 @@ use cosmic_text::{Buffer, Metrics, Shaping, Wrap};
 use unicode_segmentation::UnicodeSegmentation;
 
 impl WidgetRenderer {
+    /// Measures the actual single-line painted width produced by `cosmic_text`
+    /// with the same metrics and tracking as `draw_text`.
+    pub(crate) fn measure_painted_line_width(&mut self, text: &str, font_size: f32) -> f32 {
+        if text.is_empty() {
+            return 0.0;
+        }
+        let font_family = self.font_family.clone();
+        let tracking = f32::from(crate::view::tracking_for_font_size(font_size)) / 1000.0;
+        let attrs = ui_font_attrs_with(font_family.as_deref())
+            .letter_spacing(super::text::tracking_px_to_em(tracking, font_size));
+        let mut buffer = Buffer::new(
+            &mut self.font_system,
+            Metrics::new(font_size, font_size * 1.35),
+        );
+        buffer.set_size(None, None);
+        buffer.set_wrap(Wrap::None);
+        buffer.set_text(text, &attrs, Shaping::Advanced, None);
+        let mut borrowed = buffer.borrow_with(&mut self.font_system);
+        borrowed
+            .layout_runs()
+            .map(|run| run.line_w)
+            .fold(0.0_f32, f32::max)
+    }
+
     pub(crate) fn measure_text(&mut self, text: &str, font_size: f32) -> (f32, f32) {
         if self.font_profile.is_some() {
             return self.measure_text_spaced(text, font_size, 0.0, None, None);
@@ -173,8 +197,13 @@ impl WidgetRenderer {
         if family_override.is_none()
             && let Some(profile) = self.font_profile.as_ref()
         {
+            let bound = if max_width.is_some() {
+                super::kinsoku::kinsoku_bind(text)
+            } else {
+                std::borrow::Cow::Borrowed(text)
+            };
             let source = [TextSpan {
-                text: text.to_owned(),
+                text: bound.into_owned(),
                 style: TextSpanStyle::Plain,
                 role: None,
                 target: None,
@@ -276,7 +305,22 @@ impl WidgetRenderer {
         font_size: f32,
         weight: TextWeight,
     ) -> (f32, f32) {
-        let key = (text.to_owned(), font_size.round() as u32, weight as u32);
+        self.measure_text_weighted_with_line_height(text, font_size, weight, None)
+    }
+
+    pub(crate) fn measure_text_weighted_with_line_height(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        weight: TextWeight,
+        line_height: Option<f32>,
+    ) -> (f32, f32) {
+        let lh_key = line_height.map_or(0u32, |lh| lh.round().max(1.0) as u32);
+        let key = (
+            text.to_owned(),
+            font_size.round() as u32,
+            (lh_key << 4) | (weight as u32 & 0xF),
+        );
         if let Some(size) = self.text_measurements.get(&key) {
             return *size;
         }
@@ -303,13 +347,19 @@ impl WidgetRenderer {
         // Without this, 13px CJK headlines measured ~0.4px/glyph narrower than
         // they paint, so they were self-ellipsized ("エフ…") inside an HStack
         // that actually had room. Parley's LetterSpacing is in px.
+        if let Some(lh) = line_height {
+            builder.push_default(parley::style::StyleProperty::LineHeight(
+                parley::style::LineHeight::Absolute(lh),
+            ));
+        }
         builder.push_default(parley::style::StyleProperty::LetterSpacing(
             f32::from(crate::view::tracking_for_font_size(font_size)) / 1000.0,
         ));
         let mut layout = builder.build(text);
         layout.break_all_lines(None);
         let width = layout.width();
-        let height = (font_size * 1.35).max(layout.height());
+        let effective_lh = line_height.unwrap_or(font_size * 1.35);
+        let height = effective_lh.max(layout.height());
         let intrinsic_width = if font_family.is_some() {
             width.max(1.0)
         } else if width > 1.0 {
@@ -366,22 +416,55 @@ impl WidgetRenderer {
         max_width: f32,
         weight: TextWeight,
     ) -> (f32, f32) {
+        self.measure_text_wrapped_weighted_with_line_height(
+            text,
+            font_size,
+            max_width,
+            weight,
+            None,
+        )
+    }
+
+    pub(crate) fn measure_text_wrapped_weighted_with_line_height(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        max_width: f32,
+        weight: TextWeight,
+        line_height: Option<f32>,
+    ) -> (f32, f32) {
+        if self.font_profile.is_some() && line_height.is_none() {
+            let tracking = f32::from(crate::view::tracking_for_font_size(font_size)) / 1000.0;
+            let (iw, ih) = self.measure_text_spaced(text, font_size, tracking, None, None);
+            let width = iw.min(max_width.max(1.0));
+            if iw <= width {
+                return (width, ih);
+            }
+            let (_, wh) = self.measure_text_spaced(text, font_size, tracking, None, Some(width));
+            return (width, wh);
+        }
         let (intrinsic_width, intrinsic_height) =
-            self.measure_text_weighted(text, font_size, weight);
+            self.measure_text_weighted_with_line_height(text, font_size, weight, line_height);
         let width = intrinsic_width.min(max_width.max(1.0));
         if intrinsic_width <= width {
             return (width, intrinsic_height);
         }
+        let lh_key = line_height.map_or(0u32, |lh| lh.round().max(1.0) as u32);
         let width_key = (f64::from(width).ceil().clamp(1.0, f64::from(u32::MAX))) as u32;
-        let width_key = width_key.saturating_mul(4).saturating_add(weight as u32);
+        let width_key = width_key
+            .saturating_mul(4)
+            .saturating_add(weight as u32)
+            ^ (lh_key.rotate_left(16));
         let key = (text.to_owned(), font_size.round() as u32, width_key);
         if let Some(size) = self.text_measurements.get(&key) {
             return *size;
         }
+        let bound = super::kinsoku::kinsoku_bind(text);
+        let shaped_text = bound.as_ref();
         let font_family = self.font_family.clone();
         let mut builder =
             self.parley_layout_cx
-                .ranged_builder(&mut self.parley_font_cx, text, 1.0, true);
+                .ranged_builder(&mut self.parley_font_cx, shaped_text, 1.0, true);
         if let Some(family_name) = font_family.as_deref() {
             builder.push_default(parley::style::FontFamily::named(family_name));
         } else {
@@ -398,12 +481,18 @@ impl WidgetRenderer {
         }));
         // REQ-540: same optical tracking as the paint path so wrapped lines
         // reserve the width the glyphs actually occupy.
+        if let Some(lh) = line_height {
+            builder.push_default(parley::style::StyleProperty::LineHeight(
+                parley::style::LineHeight::Absolute(lh),
+            ));
+        }
         builder.push_default(parley::style::StyleProperty::LetterSpacing(
             f32::from(crate::view::tracking_for_font_size(font_size)) / 1000.0,
         ));
-        let mut layout = builder.build(text);
+        let mut layout = builder.build(shaped_text);
         layout.break_all_lines(Some(width));
-        let height = (font_size * 1.35).max(layout.height());
+        let effective_lh = line_height.unwrap_or(font_size * 1.35);
+        let height = effective_lh.max(layout.height());
         let measured = (width, height);
         self.cache_text_measurement(key, measured);
         measured

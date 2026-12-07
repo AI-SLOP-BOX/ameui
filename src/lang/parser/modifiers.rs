@@ -53,40 +53,7 @@ impl Parser {
                 self.expect_symbol('(')?;
                 self.expect_symbol(')')?;
                 self.expect_symbol('{')?;
-                let mut items: Vec<(String, String)> = Vec::new();
-                while !self.at_symbol('}') {
-                    let (item_line, item_column) = self.location();
-                    self.expect_keyword("Item")?;
-                    self.expect_symbol('(')?;
-                    let label = self.take_string("context menu item label")?;
-                    self.expect_symbol(',')?;
-                    self.expect_keyword("action")?;
-                    self.expect_symbol(':')?;
-                    let action = self.take_ident("context menu action")?;
-                    self.expect_symbol(')')?;
-                    if label.trim().is_empty() || label.chars().count() > 256 {
-                        return Err(self.error_at(
-                            item_line,
-                            item_column,
-                            "context menu labels must contain 1–256 characters",
-                        ));
-                    }
-                    if items.iter().any(|(_, existing)| existing == &action) {
-                        return Err(self.error_at(
-                            item_line,
-                            item_column,
-                            format!("duplicate context menu action `{action}`"),
-                        ));
-                    }
-                    items.push((label, action));
-                    if items.len() > 64 {
-                        return Err(self.error_at(
-                            item_line,
-                            item_column,
-                            "context menus support at most 64 items",
-                        ));
-                    }
-                }
+                let items = self.parse_context_menu_items()?;
                 self.expect_symbol('}')?;
                 if items.is_empty() {
                     return Err(self.error_here("context_menu requires at least one Item"));

@@ -150,6 +150,12 @@ impl<A: App> AmeApplication<A> {
         _event_loop: &ActiveEventLoop,
         event: &AmeEvent,
     ) {
+        if self.dispatch_canvas_key(event)
+            || self.handle_clipboard_event(event)
+            || self.feed_key_sequences(event)
+        {
+            return;
+        }
         match event {
             AmeEvent::Key {
                 key,
@@ -233,6 +239,7 @@ impl<A: App> AmeApplication<A> {
                 ..
             } if !self.ime_composing
                 && !repeat
+                && !self.widgets.context_menu_open()
                 && !self.widgets.has_text_focus()
                 && matches!(key.as_str(), "Named(Home)" | "Named(End)") =>
             {
@@ -258,6 +265,7 @@ impl<A: App> AmeApplication<A> {
                 modifiers,
                 ..
             } if !self.ime_composing
+                && !self.widgets.context_menu_open()
                 && !self.widgets.has_text_focus()
                 && matches!(key.as_str(), "Named(PageUp)" | "Named(PageDown)") =>
             {
@@ -268,6 +276,10 @@ impl<A: App> AmeApplication<A> {
                     crate::platform::DesktopPlatform::current(),
                 ) {
                     self.notify_selection_action(target, value);
+                } else if self.widgets.scroll_page(&mut self.view_state, key == "Named(PageUp)")
+                    && let Some(window) = &self.window
+                {
+                    window.request_redraw();
                 }
             }
             AmeEvent::Key {
@@ -296,6 +308,7 @@ impl<A: App> AmeApplication<A> {
                 modifiers,
                 ..
             } if !self.ime_composing
+                && !self.widgets.context_menu_open()
                 && !self.widgets.has_text_focus()
                 && matches!(
                     key.as_str(),
@@ -371,7 +384,9 @@ impl<A: App> AmeApplication<A> {
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }
-                } else if let Some((id, value)) = self.widgets.move_focused_select(direction as i32)
+                } else if let Some((id, value)) = self.widgets.move_focused_select(
+                    if matches!(key.as_str(), "Named(ArrowLeft)" | "Named(ArrowUp)") { -1 } else { 1 },
+                )
                 {
                     self.notify_select_change(id, value);
                 } else if let Some((id, value)) = self
@@ -396,6 +411,50 @@ impl<A: App> AmeApplication<A> {
                     .adjust_focused_split_pane(direction, modifiers.shift)
                 {
                     self.notify_split_pane_change(id, ratio);
+                } else if let Some((id, value)) = self.widgets.adjust_focused_stepper(direction as i32) {
+                    self.notify_stepper_change(id, value);
+                    if let Some(window) = &self.window { window.request_redraw(); }
+                } else if matches!(key.as_str(), "Named(ArrowUp)" | "Named(ArrowDown)")
+                    && let Some((id, family)) = self.widgets.adjust_focused_font_picker(direction as i32)
+                {
+                    self.notify_font_change(id, family);
+                    if let Some(window) = &self.window { window.request_redraw(); }
+                } else if matches!(key.as_str(), "Named(ArrowLeft)" | "Named(ArrowRight)")
+                    && let Some((id, css)) = self.widgets.adjust_focused_gradient_picker(direction as i32, modifiers.shift)
+                {
+                    self.notify_gradient_change(id, css);
+                    if let Some(window) = &self.window { window.request_redraw(); }
+                } else if let Some((id, json)) = {
+                    let (dx, dy) = match key.as_str() {
+                        "Named(ArrowLeft)" => (-1, 0),
+                        "Named(ArrowRight)" => (1, 0),
+                        "Named(ArrowUp)" => (0, -1),
+                        "Named(ArrowDown)" => (0, 1),
+                        _ => (0, 0),
+                    };
+                    self.widgets.adjust_focused_curve_editor(dx, dy, modifiers.shift)
+                } {
+                    self.notify_curve_change(id, json);
+                    if let Some(window) = &self.window { window.request_redraw(); }
+                } else if let Some((id, color)) = {
+                    let (dx, dy) = match key.as_str() {
+                        "Named(ArrowLeft)" => (-1, 0),
+                        "Named(ArrowRight)" => (1, 0),
+                        "Named(ArrowUp)" => (0, -1),
+                        "Named(ArrowDown)" => (0, 1),
+                        _ => (0, 0),
+                    };
+                    if dx != 0 || dy != 0 {
+                        self.widgets
+                            .adjust_focused_color_picker(dx, dy, modifiers.shift)
+                    } else {
+                        None
+                    }
+                } {
+                    self.notify_color_change(id, color);
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
                 } else {
                     let (dx, dy) = match key.as_str() {
                         "Named(ArrowLeft)" => (-1, 0),
@@ -472,20 +531,7 @@ impl<A: App> AmeApplication<A> {
                             can_merge: matches!(key.as_str(), "Named(Backspace)" | "Named(Delete)"),
                         });
                     }
-                    self.actions.invoke_text_change(id, value.clone());
-                    self.app.on_event(&AmeEvent::TextFieldChanged(id, value));
-                    if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
-                        event::action_invoked(
-                            tree,
-                            id,
-                            event::ActionKind::TextChange,
-                            self.widgets
-                                .focused_text_value()
-                                .map(event::ActionValue::Text),
-                        )
-                    }) {
-                        self.app.on_event(&action);
-                    }
+                    self.notify_text_change(id, value);
                 }
                 for (view_id, undo_action) in self.widgets.take_text_undo_requests() {
                     if self.app.on_text_edit_undo_request(view_id, undo_action)
@@ -506,6 +552,8 @@ impl<A: App> AmeApplication<A> {
                             | "Named(ArrowDown)"
                             | "Named(Home)"
                             | "Named(End)"
+                            | "Named(PageUp)"
+                            | "Named(PageDown)"
                     )
                     && let Some(window) = self.window.clone()
                 {

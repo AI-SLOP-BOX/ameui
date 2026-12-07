@@ -41,13 +41,8 @@ impl WidgetRenderer {
                         f64::from(y + bounds.size.height + 3.0),
                         theme.control_radius,
                     );
-                    scene.fill(
-                        Fill::NonZero,
-                        Affine::IDENTITY,
-                        theme.focus_ring,
-                        None,
-                        &ring,
-                    );
+                    let fc = theme.focus_ring.to_rgba8();
+                    scene.stroke(&vello::kurbo::Stroke::new(3.0), Affine::IDENTITY, Color::from_rgba8(fc.r, fc.g, fc.b, 72), None, &ring);
                 }
                 let box_y = y + (bounds.size.height - 20.0) / 2.0;
                 let box_rect = RoundedRect::new(
@@ -74,7 +69,7 @@ impl WidgetRenderer {
                 } else if hovered.get() {
                     theme.secondary_button_hover
                 } else {
-                    theme.surface
+                    theme.input_background
                 };
                 scene.fill(Fill::NonZero, Affine::IDENTITY, fill, None, &box_rect);
                 if !checked && !indeterminate {
@@ -84,18 +79,39 @@ impl WidgetRenderer {
                         if *disabled {
                             theme.disabled_text
                         } else {
-                            theme.surface_border
+                            theme.input_border
                         },
                         None,
                         &box_rect,
                     );
-                } else if *indeterminate {
+                } else {
+                    let bg_rgba = theme.background.to_rgba8();
+                    let bg_luma = 0.299 * f64::from(bg_rgba.r)
+                        + 0.587 * f64::from(bg_rgba.g)
+                        + 0.114 * f64::from(bg_rgba.b);
+                    let checked_border = if *disabled {
+                        theme.surface_border
+                    } else if bg_luma > 128.0 {
+                        theme.input_border
+                    } else {
+                        Color::from_rgba8(255, 255, 255, 92)
+                    };
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.0),
+                        Affine::IDENTITY,
+                        checked_border,
+                        None,
+                        &box_rect,
+                    );
+                    if *indeterminate {
                     let mixed = vello::kurbo::BezPath::from_vec(vec![
                         vello::kurbo::PathEl::MoveTo((x + 4.5, box_y + 10.0).into()),
                         vello::kurbo::PathEl::LineTo((x + 15.5, box_y + 10.0).into()),
                     ]);
                     scene.stroke(
-                        &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 }),
+                        &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 })
+                            .with_caps(vello::kurbo::Cap::Round)
+                            .with_join(vello::kurbo::Join::Round),
                         Affine::IDENTITY,
                         if *disabled {
                             theme.disabled_text
@@ -112,7 +128,9 @@ impl WidgetRenderer {
                         vello::kurbo::PathEl::LineTo((x + 16.0, box_y + 6.0).into()),
                     ]);
                     scene.stroke(
-                        &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 }),
+                        &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 })
+                            .with_caps(vello::kurbo::Cap::Round)
+                            .with_join(vello::kurbo::Join::Round),
                         Affine::IDENTITY,
                         if *disabled {
                             theme.disabled_text
@@ -122,6 +140,7 @@ impl WidgetRenderer {
                         None,
                         &check,
                     );
+                    }
                 }
                 if !self.preserve_interaction_metadata {
                     self.button_bounds.push(ButtonBounds {
@@ -167,6 +186,13 @@ impl WidgetRenderer {
                     crate::view::TextOverflow::Ellipsis,
                 );
                 let (text_width, text_height) = self.measure_text(&fitted, font_size);
+                let label_color = if *disabled {
+                    theme.disabled_text
+                } else if *checked {
+                    theme.secondary_text
+                } else {
+                    theme.text
+                };
                 self.draw_text(
                     scene,
                     &fitted,
@@ -175,13 +201,25 @@ impl WidgetRenderer {
                     text_width + 2.0,
                     text_height + 2.0,
                     font_size,
-                    if *disabled {
-                        theme.disabled_text
-                    } else {
-                        theme.text
-                    },
+                    label_color,
                     Wrap::None,
                 );
+                if *checked && !*disabled && text_width > 0.0 {
+                    let painted_width = self.measure_painted_line_width(&fitted, font_size).min(text_width);
+                    let strike_y = f64::from(y + bounds.size.height * 0.5);
+                    let strike = vello::kurbo::Line::new(
+                        (f64::from(x + 30.0), strike_y),
+                        (f64::from(x + 30.0 + painted_width), strike_y),
+                    );
+                    let sc = theme.secondary_text.to_rgba8();
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.1),
+                        Affine::IDENTITY,
+                        Color::from_rgba8(sc.r, sc.g, sc.b, 180),
+                        None,
+                        &strike,
+                    );
+                }
                 Ok(true)
             }
             ViewKind::Switch {
@@ -265,6 +303,8 @@ impl WidgetRenderer {
                     Affine::IDENTITY,
                     if invalid {
                         theme.destructive_text
+                    } else if focused {
+                        theme.focus_ring
                     } else if disabled {
                         theme.disabled_button
                     } else {
@@ -397,7 +437,7 @@ impl WidgetRenderer {
                 // bar eases from the previously drawn x to that new x.
                 let painted_caret_x = {
                     let now = self.animation_now();
-                    let duration_ms = if self.reduced_motion {
+                    let duration_ms = if self.reduced_motion || !editor_value.preedit.is_empty() {
                         0
                     } else {
                         CARET_MOTION_DURATION_MS
@@ -670,68 +710,25 @@ impl WidgetRenderer {
                             clamp_boundary(&display_value, raw_comp_end),
                         )
                     };
-                    if multiline {
-                        for (span_x, line_top, span_width, span_line_height) in self
-                            .text_area_selection_spans(
-                                &display_value,
-                                content_width,
-                                comp_start,
-                                comp_end,
-                                editor_font_size,
-                            )
-                        {
-                            let underline_top = y + 12.0 + line_top + span_line_height - vertical_scroll - 0.5;
-                            let underline = Rect::new(
-                                f64::from(text_x + span_x),
-                                f64::from(underline_top),
-                                f64::from(text_x + span_x + span_width.max(1.0)),
-                                f64::from(underline_top + 2.0),
-                            );
-                            scene.fill(
-                                Fill::NonZero,
-                                Affine::IDENTITY,
-                                theme.accent,
-                                None,
-                                &underline,
-                            );
-                        }
-                    } else {
-                        let measure_offset = |this: &mut Self, byte_index: usize| -> f32 {
-                            this.single_line_caret_x(
-                                &display_value,
-                                editor_font_size,
-                                content_width,
-                                byte_index,
-                                editor_value.cursor_affinity,
-                            )
-                            .unwrap_or_else(|| {
-                                if byte_index == 0 {
-                                    0.0
-                                } else {
-                                    this.measure_text(&display_value[..byte_index], editor_font_size)
-                                        .0
-                                }
-                            })
-                        };
-                        let start_local_x = measure_offset(self, comp_start);
-                        let end_local_x = measure_offset(self, comp_end);
-                        let start_x = text_x + start_local_x.min(end_local_x) - horizontal_scroll;
-                        let end_x = text_x + start_local_x.max(end_local_x) - horizontal_scroll;
-                        let underline_top = single_line_top + editor_line_height - 0.5;
-                        let underline = Rect::new(
-                            f64::from(start_x),
-                            f64::from(underline_top),
-                            f64::from(end_x.max(start_x + 1.0)),
-                            f64::from(underline_top + 2.0),
-                        );
-                        scene.fill(
-                            Fill::NonZero,
-                            Affine::IDENTITY,
-                            theme.accent,
-                            None,
-                            &underline,
-                        );
-                    }
+                    super::input_controls_preedit::draw_ime_preedit_segments(
+                        self,
+                        scene,
+                        theme,
+                        &editor_value,
+                        &display_value,
+                        comp_start,
+                        comp_end,
+                        masked,
+                        multiline,
+                        text_x,
+                        y,
+                        single_line_top,
+                        content_width,
+                        editor_font_size,
+                        editor_line_height,
+                        horizontal_scroll,
+                        vertical_scroll,
+                    );
                 }
                 if focused && self.caret_visible {
                     let caret_x = painted_caret_x;

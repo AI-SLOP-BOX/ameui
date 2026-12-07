@@ -248,6 +248,18 @@ impl Parser {
     /// Semantic validation runs after parsing, so the cursor is at EOF. Recover
     /// the location of a named token from the diagnostic instead of pointing
     /// users at the end of the file.
+    pub(super) fn translation_error(&self, key: &str, message: String) -> Diagnostic {
+        let needle = format!("{{t.{key}");
+        if let Some(token) = self
+            .tokens
+            .iter()
+            .find(|token| matches!(&token.kind, TokenKind::String(s) if s.contains(&needle)))
+        {
+            return self.error_at(token.line, token.column, message);
+        }
+        self.error_here(message)
+    }
+
     pub(super) fn validation_error(&self, message: String) -> Diagnostic {
         let identifier = message.split('`').nth(1).filter(|name| !name.is_empty());
         if let Some(identifier) = identifier.and_then(|identifier| identifier.rsplit('.').next())
@@ -275,4 +287,74 @@ impl Parser {
             related: Vec::new(),
         }
     }
+}
+
+pub(crate) fn widget_templates(widget: &Widget) -> Vec<&str> {
+    let mut templates = Vec::new();
+    match widget {
+        Widget::Text(value)
+        | Widget::Markdown(value)
+        | Widget::SelectableText(value)
+        | Widget::TextSecondary(value)
+        | Widget::TextAccent(value)
+        | Widget::Title(value)
+        | Widget::Caption(value) => templates.push(value.as_str()),
+        Widget::TextSecondarySized(value, _)
+        | Widget::TextAccentSized(value, _)
+        | Widget::TextSized {
+            template: value, ..
+        }
+        | Widget::Badge {
+            template: value, ..
+        } => templates.push(value.as_str()),
+        Widget::Button { label, .. }
+        | Widget::Checkbox { label, .. }
+        | Widget::Switch { label, .. }
+        | Widget::AttachedButton { label, .. }
+        | Widget::Accordion { header: label, .. } => {
+            templates.push(label.as_str());
+        }
+        Widget::Misc(misc) => match misc.as_ref() {
+            crate::lang::WidgetMisc::Chip { label, .. }
+            | crate::lang::WidgetMisc::Avatar { label, .. } => {
+                templates.push(label.as_str());
+            }
+            _ => {}
+        },
+        Widget::TextField { placeholder, .. } | Widget::TextArea { placeholder, .. } => {
+            templates.push(placeholder.as_str());
+        }
+        Widget::Select { options, .. } => {
+            templates.extend(options.iter().map(|option| option.label.as_str()));
+        }
+        Widget::RadioGroup { options, .. } => {
+            templates.extend(options.iter().map(|(_, label)| label.as_str()));
+        }
+        Widget::CommandPalette {
+            commands,
+            placeholder,
+            ..
+        } => {
+            if let Some(p) = placeholder.as_deref() {
+                templates.push(p);
+            }
+            for cmd in commands {
+                cmd.collect_templates(&mut templates);
+            }
+        }
+        Widget::Tabs { tabs, .. } => {
+            templates.extend(tabs.iter().map(|tab| tab.label.as_str()));
+        }
+        Widget::Table { columns, .. } => {
+            templates.extend(columns.iter().map(|column| column.label.as_str()));
+        }
+        Widget::ContextMenu { items, .. } => {
+            for item in items { item.collect_templates(&mut templates); }
+        }
+        _ => {}
+    }
+    for child in super::validation::validation_children(widget) {
+        templates.extend(widget_templates(child));
+    }
+    templates
 }

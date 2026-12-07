@@ -1,6 +1,9 @@
 use super::*;
 
 impl AmeRuntime {
+    pub fn declared_action_names(&self) -> Vec<String> {
+        self.actions.keys().cloned().collect()
+    }
     /// REQ-509: mapping of binding/state names to their `persist("...")` keys.
     /// Hosts use this, together with the pure `crate::persist` helpers, to save
     /// values on change and restore them at startup.

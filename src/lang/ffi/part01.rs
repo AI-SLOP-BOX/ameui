@@ -24,7 +24,8 @@ pub extern "C" fn ame_ui_abi_version() -> u32 {
 /// Return the Ame semantic theme selection (0 = light, 1 = dark; -1 on null).
 ///
 /// # Safety
-/// `runtime` must be null or point to a live Ame runtime handle.
+/// `runtime` must be null or point to a live Ame runtime handle; freeing the
+/// handle must not race with calls.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_theme(runtime: *const FfiRuntime) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
@@ -154,7 +155,8 @@ pub unsafe extern "C" fn ame_runtime_new_with_edition(
 /// # Safety
 /// `runtime` must be null or a live handle; freeing the handle must not race with calls;
 /// `action` must be null or a readable NUL-terminated UTF-8 string. `error_out`
-/// must be null or point to writable storage for one `char*`.
+/// must be null or point to writable storage for one `char*` initialized to
+/// null or an Ame-owned string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_invoke(
     runtime: *mut FfiRuntime,
@@ -253,7 +255,8 @@ pub unsafe extern "C" fn ame_runtime_emit_string_action(
 /// # Safety
 /// `runtime` must be null or a live handle; freeing the handle must not race with calls;
 /// `action` must be null or a readable NUL-terminated UTF-8 string. `error_out`
-/// must be null or point to writable storage for one `char*`.
+/// must be null or point to writable storage for one `char*` initialized to
+/// null or an Ame-owned string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_emit_checkbox_change(
     runtime: *mut FfiRuntime,
@@ -398,7 +401,8 @@ pub unsafe extern "C" fn ame_runtime_next_event_json(runtime: *mut FfiRuntime) -
 /// # Safety
 /// `runtime` must be null or a live handle; freeing the handle must not race with calls.
 /// `name` must be null or a readable NUL-terminated UTF-8 string. `error_out`
-/// must be null or point to writable storage for one `char*`.
+/// must be null or point to writable storage for one `char*` initialized to
+/// null or an Ame-owned string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_set_int(
     runtime: *mut FfiRuntime,
@@ -415,7 +419,8 @@ pub unsafe extern "C" fn ame_runtime_set_int(
 /// # Safety
 /// `runtime` must be null or a live handle; freeing the handle must not race with calls.
 /// `name` must be null or a readable NUL-terminated UTF-8 string; `error_out`
-/// must be null or point to writable storage for one `char*`.
+/// must be null or point to writable storage for one `char*` initialized to
+/// null or an Ame-owned string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_set_float(
     runtime: *mut FfiRuntime,
@@ -435,7 +440,8 @@ pub unsafe extern "C" fn ame_runtime_set_float(
 /// # Safety
 /// `runtime` must be null or a live handle; freeing the handle must not race with calls.
 /// `name` must be null or a readable NUL-terminated UTF-8 string. `error_out`
-/// must be null or point to writable storage for one `char*`.
+/// must be null or point to writable storage for one `char*` initialized to
+/// null or an Ame-owned string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_set_bool(
     runtime: *mut FfiRuntime,

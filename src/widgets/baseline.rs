@@ -123,12 +123,19 @@ pub(crate) const TEXT_LINE_HEIGHT_FACTOR: f32 = 1.35;
 /// inherit a theme size and are deliberately excluded so the baseline pin has
 /// an unambiguous, size-derived model.
 pub(crate) fn text_layout_metrics(kind: &crate::view::ViewKind) -> Option<(f32, f32)> {
-    let font_size = match kind {
-        crate::view::ViewKind::TextSized { size, .. }
-        | crate::view::ViewKind::TextWeighted { size, .. } => *size as f32,
+    let (font_size, explicit_line_height) = match kind {
+        crate::view::ViewKind::TextSized {
+            size, line_height, ..
+        }
+        | crate::view::ViewKind::TextWeighted {
+            size, line_height, ..
+        } => (*size as f32, line_height.map(|h| h as f32)),
         _ => return None,
     };
-    Some((font_size, font_size * TEXT_LINE_HEIGHT_FACTOR))
+    Some((
+        font_size,
+        explicit_line_height.unwrap_or(font_size * TEXT_LINE_HEIGHT_FACTOR),
+    ))
 }
 
 /// Typographic baseline Y for a text node painted at `top`, when its kind

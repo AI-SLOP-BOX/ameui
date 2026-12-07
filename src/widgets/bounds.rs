@@ -240,6 +240,7 @@ pub struct TimelineDragUpdate {
     pub scrub_time: Option<f64>,
     pub navigation: Option<(f32, f64)>,
     pub marker_move: Option<(usize, f64)>,
+    pub marker_range_change: Option<(usize, f64, f64)>,
     pub loop_change: Option<(f64, f64)>,
     pub selection_change: Option<(f64, f64)>,
 }
@@ -270,6 +271,10 @@ pub(crate) enum TimelineDragMode {
     },
     MoveMarker {
         marker_index: usize,
+    },
+    ResizeMarkerEnd {
+        marker_index: usize,
+        start_time: f64,
     },
     ResizeLoopStart {
         current_end: f64,
@@ -416,7 +421,10 @@ pub(crate) struct SelectBounds {
     /// Accumulated paint transform active at recording time. Inverse-mapped
     /// for hit decisions; the menu cell math is raw.
     pub(crate) paint_transform: vello::kurbo::Affine,
+    pub(crate) menu_x: f32,
     pub(crate) menu_y: f32,
+    pub(crate) menu_width: f32,
+    pub(crate) menu_scale: f32,
     pub(crate) menu_start: usize,
     pub(crate) visible_count: usize,
     /// Option indices in current menu order (search-filtered when the
@@ -468,6 +476,7 @@ pub(crate) fn select_filtered_indices(
 #[derive(Clone)]
 pub(crate) struct FontPickerBounds {
     pub(crate) id: ViewId,
+    pub(crate) identity: crate::view::NodePath,
     pub(crate) selected: String,
     pub(crate) families: Vec<String>,
     pub(crate) x: f32,
@@ -475,6 +484,7 @@ pub(crate) struct FontPickerBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 #[derive(Clone)]
@@ -527,6 +537,8 @@ pub(crate) struct TableCellBounds {
 #[derive(Clone)]
 pub(crate) struct OpenContextMenu {
     pub(crate) identity: crate::view::NodePath,
+    pub(crate) target_id: ViewId,
+    pub(crate) items: Vec<crate::view::ContextMenuItem>,
     pub(crate) anchor_x: f32,
     pub(crate) anchor_y: f32,
     pub(crate) x: f32,

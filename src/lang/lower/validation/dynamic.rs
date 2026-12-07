@@ -8,7 +8,7 @@ pub(super) fn validate_dynamic(
     state_types: &HashMap<String, AmeType>,
     actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
+    host_action_types: &mut HashMap<String, Vec<AmeType>>,
     bindings: &HashSet<String>,
     components: &HashMap<String, Component>,
     component_stack: &mut Vec<String>,

@@ -75,6 +75,13 @@ impl<'a> RuntimeLookup<'a> {
     }
 
     pub fn translation_entry(&self, key: &str) -> Option<&super::TranslationEntry> {
+        self.translation_entry_with_locale(key).map(|(entry, _)| entry)
+    }
+
+    pub fn translation_entry_with_locale(
+        &self,
+        key: &str,
+    ) -> Option<(&super::TranslationEntry, &str)> {
         let locale: &str = if let Some(locale_binding) = self.translation_locale_binding {
             self.reads.borrow_mut().insert(locale_binding.to_owned());
             match self.states.get(locale_binding)? {
@@ -89,10 +96,14 @@ impl<'a> RuntimeLookup<'a> {
         self.translations
             .get(locale)
             .and_then(|entries| entries.get(key))
+            .map(|entry| (entry, locale))
             .or_else(|| {
-                self.translation_fallback_locale
-                    .and_then(|fallback| self.translations.get(fallback))
-                    .and_then(|entries| entries.get(key))
+                self.translation_fallback_locale.and_then(|fallback| {
+                    self.translations
+                        .get(fallback)
+                        .and_then(|entries| entries.get(key))
+                        .map(|entry| (entry, fallback))
+                })
             })
     }
 }
@@ -184,9 +195,9 @@ impl StateLookup for RuntimeLookup<'_> {
     }
 
     fn localized_plural(&self, key: &str, count: f64) -> Option<String> {
-        let locale = self.locale_tag()?;
-        self.translation_entry(key)
-            .map(|entry| entry.for_count(&locale, count).to_owned())
+        let _active = self.locale_tag()?;
+        self.translation_entry_with_locale(key)
+            .map(|(entry, source_locale)| entry.for_count(source_locale, count).to_owned())
     }
     fn virtual_list_range_with_id(&self, source: &str) -> Option<(String, Option<Range<usize>>)> {
         let index = *self.virtual_list_source_indices.get(source)?;

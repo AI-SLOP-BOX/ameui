@@ -177,6 +177,7 @@ pub(crate) struct CurveEditorBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 /// Interaction geometry for one of the easing preset buttons painted at the
 /// bottom of a curve editor slot.
@@ -190,6 +191,7 @@ pub(crate) struct CurvePresetBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 /// Interaction geometry for a gradient picker slot.
 #[derive(Clone)]
@@ -203,6 +205,7 @@ pub(crate) struct GradientPickerBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 /// Layout constants for the font picker rows.

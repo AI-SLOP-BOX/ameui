@@ -70,6 +70,7 @@ impl WidgetRenderer {
                     let index = self.canvas_bounds.len();
                     self.canvas_by_id.insert(canvas_id.clone(), index);
                     self.canvas_bounds.push((canvas_id.clone(), canvas_bounds));
+                    self.canvas_paint_transforms.push(self.paint_transform);
                     let clip_rect = Rect::new(
                         f64::from(clip_x),
                         f64::from(clip_y),
@@ -77,7 +78,11 @@ impl WidgetRenderer {
                         f64::from(clip_y + clip_height),
                     );
                     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
-                    let dirty = canvas.scene_dirty(canvas_id);
+                    let rev = canvas.scene_revision(canvas_id);
+                    let dirty = match rev {
+                        Some(r) => self.canvas_revision_cache.get(canvas_id) != Some(&r),
+                        None => canvas.scene_dirty(canvas_id),
+                    };
                     let cache_hit = !dirty
                         && self
                             .canvas_scene_cache
@@ -100,6 +105,11 @@ impl WidgetRenderer {
                         }
                         self.canvas_scene_cache
                             .insert(canvas_id.clone(), (canvas_bounds, slot_scene.clone()));
+                        if let Some(r) = rev {
+                            self.canvas_revision_cache.insert(canvas_id.clone(), r);
+                        } else {
+                            self.canvas_revision_cache.remove(canvas_id);
+                        }
                         scene.append(&slot_scene, None);
                     }
                     scene.pop_layer();
@@ -311,19 +321,7 @@ impl WidgetRenderer {
                 // A modal layer replaces the base layer's hit targets and tab
                 // order, so clicks and keyboard navigation cannot pass behind it.
                 if !self.preserve_interaction_metadata {
-                    self.canvas_bounds.clear();
-                    self.canvas_by_id.clear();
-                    self.canvas_hit_index.invalidate();
-                    self.button_bounds.clear();
-                    self.slider_bounds.clear();
-                    self.select_bounds.clear();
-                    self.open_select = None;
-                    self.context_menu_bounds.clear();
-                    self.open_context_menu = None;
-                    self.text_field_bounds.clear();
-                    self.focus_order.clear();
-                    self.scroll_bounds.clear();
-                    self.overlay_dismiss_bounds.clear();
+                    self.clear_hit_bounds_for_modal();
                     if dismiss_action_id.is_some() {
                         // The centered foreground wraps the dialog in an auto
                         // scroll region so long content stays scrollable; the

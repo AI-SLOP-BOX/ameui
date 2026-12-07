@@ -156,6 +156,20 @@ impl WidgetRenderer {
             members,
             proportional,
         };
+        if let Some((src_off, src_ext)) = group.members.iter().find_map(|m| {
+            self.scroll_bounds
+                .iter()
+                .find(|b| &b.identity == m)
+                .map(|b| (b.motion.get().offset, b.max_offset))
+        }) {
+            for member in &group.members {
+                if !self.scroll_bounds.iter().any(|b| &b.identity == member) {
+                    self.pending_sync_offsets
+                        .entry(member.clone())
+                        .or_insert((src_off, src_ext, group.proportional));
+                }
+            }
+        }
         if !self.sync_groups.contains(&group) {
             self.sync_groups.push(group);
         }
@@ -193,6 +207,20 @@ impl WidgetRenderer {
                 source_extent,
                 &peers,
             ));
+        }
+        for group in &self.sync_groups {
+            if group.members.iter().any(|m| m == source) {
+                for member in &group.members {
+                    if member != source
+                        && !self.scroll_bounds.iter().any(|b| &b.identity == member)
+                    {
+                        self.pending_sync_offsets.insert(
+                            member.clone(),
+                            (source_offset, source_extent, group.proportional),
+                        );
+                    }
+                }
+            }
         }
         if updates.is_empty() {
             return;
@@ -322,6 +350,7 @@ mod tests {
                 max_offset: 400.0,
                 horizontal: true,
                 clips: Vec::new(),
+                paint_transform: vello::kurbo::Affine::IDENTITY,
             },
             ScrollBounds {
                 identity: row.clone(),
@@ -333,6 +362,7 @@ mod tests {
                 max_offset: 90.0,
                 horizontal: true,
                 clips: Vec::new(),
+                paint_transform: vello::kurbo::Affine::IDENTITY,
             },
         ];
         renderer.sync_groups = vec![SyncGroup {

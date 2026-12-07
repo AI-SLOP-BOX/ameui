@@ -252,9 +252,11 @@ impl Regex {
 
     fn is_match(&self, text: &str) -> bool {
         let chars: Vec<char> = text.chars().collect();
-        self.branches
-            .iter()
-            .any(|branch| match_pieces(branch, &chars, 0, 0))
+        (0..=chars.len()).any(|start| {
+            self.branches
+                .iter()
+                .any(|branch| match_pieces(branch, &chars, 0, start))
+        })
     }
 }
 
@@ -565,5 +567,20 @@ mod tests {
             first_error("anything", &rules).as_deref(),
             Some("bad pattern")
         );
+    }
+}
+
+#[cfg(test)]
+mod unanchored_tests {
+    use super::Regex;
+
+    #[test]
+    fn unanchored_regex_matches_substrings() {
+        let digits = Regex::new(r"\d+").unwrap();
+        assert!(digits.is_match("abc123def"));
+        assert!(!digits.is_match("abcdef"));
+        let suffix = Regex::new("bar$").unwrap();
+        assert!(suffix.is_match("foobar"));
+        assert!(!suffix.is_match("barfoo"));
     }
 }

@@ -78,7 +78,7 @@ impl crate::app::App for AmeRuntime {
         if self.system_dark == Some(true)
             && matches!(self.theme_mode, crate::lang::ThemeMode::Light)
         {
-            return crate::theme::Theme::dark();
+            return self.theme.adapt_light_to_dark();
         }
         self.theme
     }
@@ -509,12 +509,9 @@ pub fn action_value_to_binding(
             _ => None,
         },
         ActionValue::Number(value) if value.is_finite() => match expected_type {
-            Some(AmeType::Int)
-                if value.fract() == 0.0
-                    && *value >= i64::MIN as f64
-                    && *value <= i64::MAX as f64 =>
-            {
-                Some(Value::Int(*value as i64))
+            Some(AmeType::Int) => {
+                let rounded = value.round().clamp(i64::MIN as f64, i64::MAX as f64);
+                Some(Value::Int(rounded as i64))
             }
             Some(AmeType::Float) | None => Some(Value::Float(*value)),
             _ => None,

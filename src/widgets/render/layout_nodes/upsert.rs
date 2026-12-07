@@ -10,8 +10,36 @@ impl WidgetRenderer {
         parent_is_horizontal: bool,
     ) -> Result<taffy::NodeId, String> {
         let mut style = style;
-        if parent_is_horizontal {
-            style.flex_shrink = 1.0;
+        let fixed_horizontal_leaf = matches!(
+            node.kind,
+            ViewKind::Frame { width: Some(_), .. }
+                | ViewKind::Svg { .. }
+                | ViewKind::Image { .. }
+                | ViewKind::Skeleton { .. }
+                | ViewKind::Timeline { .. }
+                | ViewKind::CurveEditor { .. }
+                | ViewKind::GradientPicker { .. }
+                | ViewKind::FontPicker { .. }
+                | ViewKind::Diff { .. }
+                | ViewKind::Badge { .. }
+                | ViewKind::Slider { .. }
+                | ViewKind::Select { .. }
+                | ViewKind::Knob { .. }
+                | ViewKind::Button {
+                    swatch_color: Some(_),
+                    ..
+                }
+        );
+        let icon_only_button = matches!(
+            &node.kind,
+            ViewKind::Button {
+                icon_name: Some(_),
+                label,
+                ..
+            } if label.is_empty()
+        );
+        if parent_is_horizontal && !fixed_horizontal_leaf {
+            style.flex_shrink = if icon_only_button { 0.1 } else { 1.0 };
             if !matches!(
                 node.kind,
                 ViewKind::LayoutLimits {

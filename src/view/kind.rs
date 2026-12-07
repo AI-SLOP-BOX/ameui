@@ -395,6 +395,8 @@ pub enum ViewKind {
         follow_bottom: bool,
         #[serde(default)]
         scroll_to: Option<i64>,
+        #[serde(default, skip_serializing_if = "is_default_scrollbar")]
+        scrollbar: ScrollbarVisibility,
     },
     SyncScroll {
         views: Vec<String>,
@@ -404,6 +406,8 @@ pub enum ViewKind {
         width: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<String>,
+        #[serde(default, skip_serializing_if = "is_default_scrollbar")]
+        scrollbar: ScrollbarVisibility,
     },
     Frame {
         width: Option<u32>,
@@ -777,3 +781,17 @@ pub use lottie_view::*;
 #[path = "level_meter_view.rs"]
 mod level_meter_view;
 pub use level_meter_view::*;
+
+/// Controls when a `ScrollView` or `HorizontalScrollView` paints its scrollbar (#113).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScrollbarVisibility {
+    #[default]
+    Auto,
+    Always,
+    Never,
+}
+
+fn is_default_scrollbar(v: &ScrollbarVisibility) -> bool {
+    *v == ScrollbarVisibility::Auto
+}

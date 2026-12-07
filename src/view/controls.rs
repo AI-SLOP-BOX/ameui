@@ -501,6 +501,12 @@ pub struct ContextMenuItem {
     pub label: String,
     #[serde(default)]
     pub disabled: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub checked: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub separator: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub submenu: Vec<ContextMenuItem>,
 }
 
 impl ContextMenuItem {
@@ -509,11 +515,41 @@ impl ContextMenuItem {
             action_id: action_id.into(),
             label: label.into(),
             disabled: false,
+            checked: false,
+            separator: false,
+            submenu: Vec::new(),
+        }
+    }
+
+    pub fn separator() -> Self {
+        Self {
+            action_id: String::new(),
+            label: String::new(),
+            disabled: true,
+            checked: false,
+            separator: true,
+            submenu: Vec::new(),
+        }
+    }
+
+    pub fn submenu(label: impl Into<String>, items: Vec<ContextMenuItem>) -> Self {
+        Self {
+            action_id: String::new(),
+            label: label.into(),
+            disabled: false,
+            checked: false,
+            separator: false,
+            submenu: items,
         }
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
         self
     }
 }
@@ -743,4 +779,8 @@ impl From<SliderView> for View {
     fn from(slider: SliderView) -> Self {
         Self::Slider(slider)
     }
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }

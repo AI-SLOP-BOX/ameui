@@ -9,7 +9,7 @@ pub(super) fn validate_modifiers(
     state_types: &HashMap<String, AmeType>,
     actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
+    host_action_types: &mut HashMap<String, Vec<AmeType>>,
     bindings: &HashSet<String>,
     components: &HashMap<String, Component>,
     component_stack: &mut Vec<String>,
@@ -57,9 +57,8 @@ pub(super) fn validate_modifiers(
                 .into_iter()
                 .flatten()
             {
-                validate_control_value_path(
+                validate_numeric_control_value_path(
                     binding,
-                    AmeType::Float,
                     "GestureSurface",
                     state_types,
                     bindings,
@@ -205,14 +204,14 @@ pub(super) fn validate_modifiers(
             }
         }
         Widget::ContextMenu { items, child } => {
-            for (label, action) in items {
-                validate_template(label, state_types)?;
-                if !known_action(action, actions, host_actions, state_types) {
-                    return Err(format!(
-                        "ContextMenu requires declared host action `{action}`"
-                    ));
-                }
-            }
+            super::menu_validation::validate_context_menu_nodes(
+                items,
+                state_types,
+                actions,
+                host_actions,
+                records,
+                collection_types,
+            )?;
             validate_widget(
                 child,
                 state_types,

@@ -70,6 +70,11 @@ impl<A: App> UiTestHarness<A> {
 
     /// Read-only access to the renderer, for tests inspecting cached text rasters.
     #[doc(hidden)]
+    pub fn invalidate_for_benchmark_frame(&mut self) {
+        self.snapshot_cache = None;
+        self.renderer.invalidate_paint_cache();
+    }
+
     pub fn renderer(&self) -> &crate::widgets::WidgetRenderer {
         &self.renderer
     }

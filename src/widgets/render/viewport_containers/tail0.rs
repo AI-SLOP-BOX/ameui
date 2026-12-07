@@ -90,33 +90,32 @@ impl WidgetRenderer {
                     self.active_clips.pop();
                     scene.pop_layer();
                 }
-                let divider = if *axis == StackAxis::Horizontal {
-                    Rect::new(
-                        f64::from(x + first_bounds.location.x + first_bounds.size.width - 3.0),
-                        f64::from(y),
-                        f64::from(x + first_bounds.location.x + first_bounds.size.width + 3.0),
-                        f64::from(y + bounds.size.height),
+                let focused = self.focused_split_pane.as_ref() == Some(&node.identity);
+                let (divider, handle) = if *axis == StackAxis::Horizontal {
+                    let cx = f64::from(x + first_bounds.location.x + first_bounds.size.width);
+                    let cy = f64::from(y + bounds.size.height * 0.5);
+                    let half_h = (f64::from(bounds.size.height) * 0.12).clamp(8.0, 16.0);
+                    (
+                        Rect::new(cx - 0.5, f64::from(y), cx + 0.5, f64::from(y + bounds.size.height)),
+                        RoundedRect::new(cx - 1.5, cy - half_h, cx + 1.5, cy + half_h, 1.5),
                     )
                 } else {
-                    Rect::new(
-                        f64::from(x),
-                        f64::from(y + first_bounds.location.y + first_bounds.size.height - 3.0),
-                        f64::from(x + bounds.size.width),
-                        f64::from(y + first_bounds.location.y + first_bounds.size.height + 3.0),
+                    let cx = f64::from(x + bounds.size.width * 0.5);
+                    let cy = f64::from(y + first_bounds.location.y + first_bounds.size.height);
+                    let half_w = (f64::from(bounds.size.width) * 0.12).clamp(8.0, 16.0);
+                    (
+                        Rect::new(f64::from(x), cy - 0.5, f64::from(x + bounds.size.width), cy + 0.5),
+                        RoundedRect::new(cx - half_w, cy - 1.5, cx + half_w, cy + 1.5, 1.5),
                     )
                 };
-                let divider_color = if self.focused_split_pane.as_ref() == Some(&node.identity) {
+                let divider_color = if focused { theme.accent } else { theme.surface_border };
+                let handle_color = if focused {
                     theme.accent
                 } else {
-                    theme.surface_border
+                    theme.secondary_text.with_alpha(0.45)
                 };
-                scene.fill(
-                    Fill::NonZero,
-                    Affine::IDENTITY,
-                    divider_color,
-                    None,
-                    &divider,
-                );
+                scene.fill(Fill::NonZero, Affine::IDENTITY, divider_color, None, &divider);
+                scene.fill(Fill::NonZero, Affine::IDENTITY, handle_color, None, &handle);
                 Ok(true)
             }
             ViewKind::BackdropBlur { radius } => {
@@ -158,6 +157,17 @@ impl WidgetRenderer {
                         Affine::translate((f64::from(x), f64::from(y)))
                             * Affine::scale_non_uniform(scale_x, scale_y),
                     );
+                    // Frosted glass veil so the blurred backdrop reads as milky/tinted glass
+                    // even over low-contrast or dark backgrounds.
+                    let bg_luma = theme.background.components[0] * 0.2126
+                        + theme.background.components[1] * 0.7152
+                        + theme.background.components[2] * 0.0722;
+                    let glass_veil = if bg_luma < 0.5 {
+                        vello::peniko::Color::from_rgba8(245, 248, 255, 22)
+                    } else {
+                        vello::peniko::Color::from_rgba8(255, 255, 255, 118)
+                    };
+                    scene.fill(Fill::NonZero, Affine::IDENTITY, glass_veil, None, &rect);
                     scene.pop_layer();
                 } else {
                     // Frosted fallback when no capture pass registered an image.
@@ -184,10 +194,19 @@ impl WidgetRenderer {
                         scene.fill(Fill::NonZero, Affine::IDENTITY, &spec, None, &rect);
                     }
                 }
+                let rim = vello::peniko::Gradient::new_linear(
+                    (x, y),
+                    (x, y + bounds.size.height),
+                )
+                .with_stops([
+                    (0.0, vello::peniko::Color::from_rgba8(255, 255, 255, 72)),
+                    (0.35, theme.surface_border),
+                    (1.0, vello::peniko::Color::from_rgba8(255, 255, 255, 24)),
+                ]);
                 scene.stroke(
                     &vello::kurbo::Stroke::new(1.0),
                     Affine::IDENTITY,
-                    theme.surface_border,
+                    &rim,
                     None,
                     &rect,
                 );

@@ -9,14 +9,16 @@ impl WidgetRenderer {
             .iter()
             .rev()
             .find(|bounds| {
-                x >= f64::from(bounds.x)
-                    && y >= f64::from(bounds.y)
-                    && x < f64::from(bounds.x + bounds.width)
-                    && y < f64::from(bounds.y + bounds.height)
+                let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+                lx >= f64::from(bounds.x)
+                    && ly >= f64::from(bounds.y)
+                    && lx < f64::from(bounds.x + bounds.width)
+                    && ly < f64::from(bounds.y + bounds.height)
                     && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
             })
             .cloned()?;
-        let row = ((y - f64::from(target.y)) / f64::from(crate::widgets::FONT_PICKER_ROW_HEIGHT))
+        let (_, ly) = crate::widgets::hit_test::paint_local_point(target.paint_transform, x, y);
+        let row = ((ly - f64::from(target.y)) / f64::from(crate::widgets::FONT_PICKER_ROW_HEIGHT))
             as usize;
         let family = target.families.get(row)?.clone();
         if family == target.selected {
@@ -125,7 +127,7 @@ impl WidgetRenderer {
             return Some(rect);
         }
         Some((
-            bounds.x + 14.0,
+            bounds.menu_x + 14.0,
             bounds.menu_y + 5.0,
             1.0,
             26.0,
@@ -171,11 +173,13 @@ impl WidgetRenderer {
         else {
             return false;
         };
+        let scale = f64::from(bounds.menu_scale).max(0.25);
+        let search_height = if bounds.searchable { 36.0_f64 * scale } else { 0.0 };
         let top = f64::from(bounds.menu_y);
-        x >= f64::from(bounds.x)
-            && x < f64::from(bounds.x + bounds.width)
+        x >= f64::from(bounds.menu_x)
+            && x < f64::from(bounds.menu_x + bounds.menu_width)
             && y >= top
-            && y < top + 32.0 * bounds.visible_count as f64
+            && y < top + search_height + (32.0 * scale) * bounds.visible_count as f64
     }
 
     pub fn scroll_select_menu_at(&mut self, x: f64, y: f64, delta_y: f64) -> bool {
@@ -192,7 +196,12 @@ impl WidgetRenderer {
         else {
             return false;
         };
-        let max_start = bounds.options.len().saturating_sub(bounds.visible_count);
+        let option_count = if bounds.searchable {
+            crate::widgets::select_filtered_indices(&bounds.options, &self.select_search_query).len()
+        } else {
+            bounds.options.len()
+        };
+        let max_start = option_count.saturating_sub(bounds.visible_count);
         let previous = self.select_menu_scroll;
         self.select_menu_scroll = if delta_y > 0.0 {
             previous.saturating_sub(3)
@@ -200,5 +209,61 @@ impl WidgetRenderer {
             previous.saturating_add(3).min(max_start)
         };
         previous != self.select_menu_scroll
+    }
+}
+
+#[cfg(test)]
+mod menu_regression_tests {
+    use super::*;
+    use crate::view::{NodePath, SelectOption, ViewId};
+
+    #[test]
+    fn searchable_select_menu_contains_and_scroll_clamp_honor_search_header_and_filter() {
+        let mut renderer = WidgetRenderer::new();
+        let identity = NodePath::default();
+        renderer.select_bounds.push(SelectBounds {
+            id: ViewId(1),
+            identity: identity.clone(),
+            x: 10.0,
+            y: 10.0,
+            width: 200.0,
+            height: 32.0,
+            menu_x: 60.0,
+            menu_y: 64.0,
+            menu_width: 200.0,
+            menu_scale: 1.0,
+            visible_count: 3,
+            selected: "a".to_owned(),
+            options: vec![
+                SelectOption::new("a", "Alpha"),
+                SelectOption::new("b", "Beta"),
+                SelectOption::new("c", "Gamma"),
+                SelectOption::new("d", "Delta"),
+            ],
+            searchable: true,
+            disabled: false,
+            menu_filtered: Vec::new(),
+            menu_start: 0,
+            search_ime_cursor_rect: None,
+            paint_transform: vello::kurbo::Affine::translate((50.0, 20.0)),
+            clips: Vec::new(),
+        });
+        renderer.open_select = Some(identity.clone());
+        // Translated: menu top is 44+20=64, search=36, 3 rows=96 -> bottom=196
+        assert!(renderer.select_menu_contains(70.0, 180.0));
+        assert!(!renderer.select_menu_contains(70.0, 200.0));
+        // Search query "al" matches only "Alpha" (1 option < visible_count 3) -> max_start = 0
+        renderer.select_search_query = "al".to_owned();
+        assert!(!renderer.scroll_select_menu_at(70.0, 100.0, -10.0));
+        assert_eq!(renderer.select_menu_scroll, 0);
+
+        renderer.focused_button = Some(identity);
+        renderer.select_search_preedit = "pre".to_owned();
+        renderer.select_menu_cursor = 2;
+        assert!(renderer.toggle_focused_select());
+        assert!(renderer.open_select.is_none());
+        assert!(renderer.select_search_query.is_empty());
+        assert!(renderer.select_search_preedit.is_empty());
+        assert_eq!(renderer.select_menu_cursor, 0);
     }
 }

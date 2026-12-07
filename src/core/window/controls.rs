@@ -4,6 +4,40 @@ use vello::wgpu;
 use super::*;
 
 impl<A: App> AmeApplication<A> {
+    pub(crate) fn handle_context_menu_key(&mut self, key: &str) -> bool {
+        match key {
+            "Named(ArrowDown)" => self.widgets.move_context_menu_selection(1),
+            "Named(ArrowUp)" => self.widgets.move_context_menu_selection(-1),
+            "Named(PageDown)" => {
+                let mut moved = false;
+                for _ in 0..8 {
+                    moved |= self.widgets.move_context_menu_selection(1);
+                }
+                moved
+            }
+            "Named(PageUp)" => {
+                let mut moved = false;
+                for _ in 0..8 {
+                    moved |= self.widgets.move_context_menu_selection(-1);
+                }
+                moved
+            }
+            "Named(Home)" => self.widgets.move_context_menu_edge(true),
+            "Named(End)" => self.widgets.move_context_menu_edge(false),
+            "Named(Enter)" | "Named(Space)" => {
+                if let Some((target, action_id)) = self.widgets.activate_context_menu_selection() {
+                    self.app.on_event(&AmeEvent::ActionInvoked {
+                        target,
+                        action_id,
+                        value: None,
+                    });
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
     pub(crate) fn activate_control(&mut self, id: crate::view::ViewId, x: f64, y: f64) {
         let kind = self
             .last_view_tree
@@ -58,6 +92,25 @@ impl<A: App> AmeApplication<A> {
                 self.app.on_event(&AmeEvent::ButtonClicked(id));
                 if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
                     event::action_invoked(tree, id, event::ActionKind::ButtonPress, action_value)
+                }) {
+                    self.app.on_event(&action);
+                }
+            }
+            Some(crate::view::ViewKind::Switch { disabled: true, .. }) => {}
+            Some(crate::view::ViewKind::Switch { checked, .. }) => {
+                let next = !checked;
+                self.actions.invoke_checkbox_change(id, next);
+                self.app.on_event(&AmeEvent::CheckboxChanged {
+                    target: id,
+                    checked: next,
+                });
+                if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+                    event::action_invoked(
+                        tree,
+                        id,
+                        event::ActionKind::CheckboxChange,
+                        Some(event::ActionValue::Checked(next)),
+                    )
                 }) {
                     self.app.on_event(&action);
                 }
@@ -158,11 +211,22 @@ impl<A: App> AmeApplication<A> {
             kind,
             crate::view::ViewKind::Button { .. }
                 | crate::view::ViewKind::Checkbox { .. }
+                | crate::view::ViewKind::Switch { .. }
                 | crate::view::ViewKind::AccessibleHitArea { .. }
         );
         if matches!(kind, crate::view::ViewKind::Select { .. })
             && matches!(key, "Named(Enter)" | "Named(Space)")
         {
+            if self.widgets.focused_select_menu_open() {
+                if let Some((target_id, value)) = self.widgets.commit_open_select() {
+                    self.notify_select_change(target_id, value);
+                }
+                self.widgets.invalidate_paint_cache();
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+                return true;
+            }
             let toggled = self.widgets.toggle_focused_select();
             if toggled {
                 self.widgets.invalidate_paint_cache();
@@ -230,7 +294,10 @@ impl<A: App> AmeApplication<A> {
             self.last_ime_cursor_area = None;
             return;
         }
-        window.set_ime_purpose(winit::window::ImePurpose::Normal);
+        window.set_ime_purpose(ime_purpose_for_focus(
+            text_focused,
+            self.widgets.focused_field_is_password(),
+        ));
         let scale = valid_scale_factor(window.scale_factor());
         let area: Option<(f64, f64, f64, f64)> = if text_focused {
             self.widgets
@@ -378,5 +445,67 @@ impl<A: App> AmeApplication<A> {
             }
         }
         widgets.invalidate_paint_cache();
+    }
+
+    pub(crate) fn handle_accessibility_step(
+        &mut self,
+        id: crate::view::ViewId,
+        kind: crate::view::ViewKind,
+        increment: bool,
+    ) {
+        let dir = if increment { 1.0_f32 } else { -1.0_f32 };
+        let step_i = if increment { 1 } else { -1 };
+        match kind {
+            crate::view::ViewKind::Slider { value, min, max, disabled, .. } if !disabled => {
+                if value.is_finite() && min.is_finite() && max.is_finite() {
+                    let (lo, hi) = (min.min(max), min.max(max));
+                    let step = ((hi - lo) / 100.0).max(f32::EPSILON);
+                    let next = (value + dir * step).clamp(lo, hi);
+                    self.notify_slider_change(id, next);
+                    self.notify_slider_release(id, next);
+                }
+            }
+            crate::view::ViewKind::Stepper { value, step, min, max, disabled, .. } if !disabled => {
+                if value.is_finite() && step.is_finite() && min.is_finite() && max.is_finite() {
+                    let (lo, hi) = (min.min(max), min.max(max));
+                    let next = (value + dir * step).clamp(lo, hi);
+                    self.notify_stepper_change(id, next);
+                }
+            }
+            crate::view::ViewKind::Pagination { page, total_pages, .. } => {
+                let next = (page as i64 + step_i as i64).clamp(1, i64::from(total_pages.max(1)));
+                if next != page as i64 {
+                    self.notify_pagination_change(id, next);
+                }
+            }
+            crate::view::ViewKind::FontPicker { selected, .. } => {
+                let families = self.widgets.font_picker_families_list();
+                if !families.is_empty() {
+                    let cur = families.iter().position(|f| f == &selected).unwrap_or(0);
+                    let next = (cur as i32 + step_i).clamp(0, families.len() as i32 - 1) as usize;
+                    self.notify_font_change(id, families[next].clone());
+                }
+            }
+            crate::view::ViewKind::GradientPicker { angle, mut stops, .. } if !stops.is_empty() => {
+                stops[0].position = (stops[0].position + dir * 5.0).clamp(0.0, 100.0);
+                self.notify_gradient_change(id, crate::view::format_gradient_css(angle, &stops));
+            }
+            crate::view::ViewKind::CurveEditor { mut points, .. } if !points.is_empty() => {
+                points[0].x = (points[0].x + dir * 0.05).clamp(0.0, 1.0);
+                self.notify_curve_change(id, crate::view::format_curve_json(&points));
+            }
+            _ => {}
+        }
+    }
+}
+
+pub(crate) fn ime_purpose_for_focus(
+    text_focused: bool,
+    is_password: bool,
+) -> winit::window::ImePurpose {
+    if text_focused && is_password {
+        winit::window::ImePurpose::Password
+    } else {
+        winit::window::ImePurpose::Normal
     }
 }

@@ -14,6 +14,7 @@ impl WidgetRenderer {
         let key = (text.to_owned(), scaled_font_size as u32);
         self.touch_text_buffer(&key);
         let font_family = self.font_family.clone();
+        let font_profile = self.font_profile.clone();
         let Self {
             font_system,
             text_buffers,
@@ -24,12 +25,40 @@ impl WidgetRenderer {
                 font_system,
                 Metrics::new(scaled_font_size, scaled_font_size * 1.35),
             );
-            buffer.set_text(
-                text,
-                &ui_font_attrs_with(font_family.as_deref()),
-                Shaping::Advanced,
-                None,
-            );
+            let default_attrs = ui_font_attrs_with(font_family.as_deref());
+            if let Some(profile) = font_profile.as_ref() {
+                let source = [crate::view::TextSpan {
+                    text: text.to_owned(),
+                    style: crate::view::TextSpanStyle::Plain,
+                    role: None,
+                    target: None,
+                    letter_spacing: None,
+                    letter_spacing_milli: None,
+                    font_family: None,
+                    font_scale_per_mille: None,
+                    font_feature: None,
+                    color: None,
+                }];
+                let spans = crate::widgets::font_profile_spans(&source, profile);
+                let runs: Vec<(&str, cosmic_text::Attrs<'_>)> = spans
+                    .iter()
+                    .map(|span| {
+                        let mut attrs = ui_font_attrs_with(
+                            span.font_family.as_deref().or(font_family.as_deref()),
+                        );
+                        if let Some(height) = span.font_scale_per_mille {
+                            attrs = attrs.metrics(Metrics::new(
+                                scaled_font_size * f32::from(height) / 1000.0,
+                                scaled_font_size * 1.35,
+                            ));
+                        }
+                        (span.text.as_str(), attrs)
+                    })
+                    .collect();
+                buffer.set_rich_text(runs, &default_attrs, Shaping::Advanced, None);
+            } else {
+                buffer.set_text(text, &default_attrs, Shaping::Advanced, None);
+            }
             buffer
         });
         buffer.set_size(Some((width * scale).max(1.0)), Some(1_000_000.0));

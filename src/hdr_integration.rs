@@ -290,9 +290,9 @@ mod tests {
         // The HDR path keeps headroom-scaled linear light in the Color's f32
         // components: at least one channel must exceed SDR white.
         assert!(
-            resolved.accent.components[2] > 1.0,
-            "HDR accent must be wide-range, got {:?}",
-            resolved.accent
+            resolved.accent_text.components[2] > 1.0,
+            "HDR accent_text must be wide-range, got {:?}",
+            resolved.accent_text
         );
         assert!(
             theme_colors(&resolved)
@@ -304,7 +304,8 @@ mod tests {
         // More reported headroom must produce a wider palette (monotonic).
         let hotter = resolve_palette(CompositeProfile::hdr_dark(16.0));
         assert!(
-            hotter.accent.components[2] > resolved.accent.components[2] + EPS,
+            hotter.accent.components[2] > resolved.accent.components[2] + EPS
+                && hotter.accent_text.components[2] > resolved.accent_text.components[2] + EPS,
             "higher HDR peak must widen colors further"
         );
 
@@ -424,7 +425,7 @@ mod tests {
         // linear light; feeding that light back through the SDR composite path
         // must still yield a valid, finite SDR color.
         let palette = resolve_palette(CompositeProfile::hdr_dark(8.0));
-        let wide_light = color_to_linear(palette.accent);
+        let wide_light = color_to_linear(palette.accent_text);
         assert!(wide_light.r > 1.0 || wide_light.g > 1.0 || wide_light.b > 1.0);
 
         let fallback = composite_frame(

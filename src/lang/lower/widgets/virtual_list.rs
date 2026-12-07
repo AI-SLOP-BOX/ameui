@@ -69,8 +69,12 @@ pub(super) fn lower_virtual_list(
             // REQ-409: an explicit `id:` overrides the auto-allocated id in
             // the lowered ViewKind so tests/hosts can find the list by name.
             let requested_id = id.clone().unwrap_or(requested_id);
-            let local_start = requested.start.min(window_len);
-            let local_end = requested.end.max(local_start).min(window_len);
+            let local_start = requested.start.min(window_len).min(selected_indices.len());
+            let local_end = requested
+                .end
+                .max(local_start)
+                .min(window_len)
+                .min(selected_indices.len());
             let abs_start_limit = window_start.saturating_add(window_len);
             let start_index = if lazy {
                 requested.start.saturating_add(window_start)
@@ -251,7 +255,7 @@ pub(super) fn lower_virtual_list(
                 .virtual_list_range_with_id(source_id)
                 .map(|(id, range)| (id, range.unwrap_or(0..initial_count)))
                 .unwrap_or_else(|| (source_id.clone(), 0..initial_count));
-            let local_start = requested.start.min(window_len);
+            let local_start = requested.start.min(window_len).min(selected_indices.len());
             // `selected_indices` can be shorter than the pushed window on a
             // filtered list; clamp to it so the slice below never panics.
             let local_end = requested

@@ -147,7 +147,8 @@ pub unsafe extern "C" fn ame_runtime_view_json_with_error(
 /// Return the app name as a newly allocated UTF-8 string.
 ///
 /// # Safety
-/// `runtime` must be null or point to a live Ame runtime handle.
+/// `runtime` must be null or point to a live Ame runtime handle; freeing the
+/// handle must not race with calls.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_app_name(runtime: *const FfiRuntime) -> *mut c_char {
     catch_unwind(AssertUnwindSafe(|| {
@@ -169,7 +170,9 @@ pub unsafe extern "C" fn ame_runtime_app_name(runtime: *const FfiRuntime) -> *mu
 /// an unknown state or mismatched type, and -1 for invalid pointers/UTF-8.
 ///
 /// # Safety
-/// `runtime` must be null or point to a live handle. `name` must be null or a
+/// `runtime` must be null or point to a live handle; freeing the handle
+/// must not race with calls; freeing the handle
+/// must not race with calls. `name` must be null or a
 /// readable NUL-terminated UTF-8 string. `output` must be null or writable for
 /// one `i64`.
 #[unsafe(no_mangle)]
@@ -203,7 +206,9 @@ pub unsafe extern "C" fn ame_runtime_get_int(
 /// an unknown state or mismatched type, and -1 for invalid pointers/UTF-8.
 ///
 /// # Safety
-/// `runtime` must be null or point to a live handle. `name` must be null or a
+/// `runtime` must be null or point to a live handle; freeing the handle
+/// must not race with calls; freeing the handle
+/// must not race with calls. `name` must be null or a
 /// readable NUL-terminated UTF-8 string. `output` must be null or writable for
 /// one `i32`.
 #[unsafe(no_mangle)]
@@ -237,7 +242,8 @@ pub unsafe extern "C" fn ame_runtime_get_bool(
 /// `ame_string_free`. Returns null for an unknown state or mismatched type.
 ///
 /// # Safety
-/// `runtime` must be null or point to a live handle; `name` must be null or a
+/// `runtime` must be null or point to a live handle; freeing the handle
+/// must not race with calls; `name` must be null or a
 /// readable NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_get_string(
@@ -275,7 +281,8 @@ pub unsafe extern "C" fn ame_runtime_get_string(
 /// Return the immutable window configuration as an owned JSON string.
 ///
 /// # Safety
-/// `runtime` must be null or point to a live Ame runtime handle.
+/// `runtime` must be null or point to a live Ame runtime handle; freeing the
+/// handle must not race with calls.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_runtime_window_json(runtime: *const FfiRuntime) -> *mut c_char {
     catch_unwind(AssertUnwindSafe(|| {

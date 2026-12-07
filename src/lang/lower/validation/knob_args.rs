@@ -11,7 +11,7 @@ pub(crate) fn validate_knob(
     state_types: &HashMap<String, AmeType>,
     actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
+    host_action_types: &mut HashMap<String, Vec<AmeType>>,
     bindings: &HashSet<String>,
     component_stack: &mut Vec<String>,
 ) -> Result<(), String> {
@@ -27,7 +27,7 @@ pub(crate) fn validate_knob(
     else {
         return Ok(());
     };
-    validate_control_value_path(binding, AmeType::Float, "Knob", state_types, bindings)?;
+    validate_numeric_control_value_path(binding, "Knob", state_types, bindings)?;
     if !min.is_finite()
         || !max.is_finite()
         || min >= max
@@ -116,7 +116,7 @@ mod tests {
 
     #[test]
     fn knob_validation_rejects_missing_action_and_wrong_binding_type() {
-        let mut state_types = HashMap::from([("gain".to_owned(), AmeType::Int)]);
+        let mut state_types = HashMap::from([("gain".to_owned(), AmeType::String)]);
         let mut action_types = HashMap::new();
         let error = validate_knob(
             &widget(None, None),
@@ -128,7 +128,7 @@ mod tests {
             &mut Vec::new(),
         )
         .unwrap_err();
-        assert!(error.contains("Float"), "{error}");
+        assert!(error.contains("Float or Int"), "{error}");
 
         state_types.insert("gain".to_owned(), AmeType::Float);
         let error = validate_knob(

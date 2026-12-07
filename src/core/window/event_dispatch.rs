@@ -11,6 +11,7 @@ pub(crate) mod detach_scale_override {
 
     thread_local! {
         pub(crate) static SCALE: Cell<Option<f64>> = Cell::new(None);
+        pub(crate) static ORIGIN: Cell<Option<(i32, i32)>> = Cell::new(None);
     }
 }
 
@@ -18,16 +19,6 @@ impl<A: App> AmeApplication<A> {
     /// Scale reported by the surface the pointer events came from. In tests a
     /// synthetic scale can be injected; in production this is the window's
     /// DPI scale factor (or 1.0 when there is no window yet).
-    fn detach_hook_scale_factor(&self) -> f64 {
-        #[cfg(test)]
-        if let Some(scale) = detach_scale_override::SCALE.with(|cell| cell.get()) {
-            return scale;
-        }
-        self.window
-            .as_ref()
-            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()))
-    }
-
     pub(crate) fn dispatch_ame_event_pointer(
         &mut self,
         event_loop: &ActiveEventLoop,
@@ -79,35 +70,37 @@ impl<A: App> AmeApplication<A> {
                     self.text_selection.selecting_text = false;
                     self.app
                         .on_event(&AmeEvent::NotificationCancel { action_id });
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
+                    if let Some(window) = &self.window { window.request_redraw(); }
                 } else if let Some(action_id) = notification_retry {
                     self.text_selection.selecting_text = false;
                     self.app
                         .on_event(&AmeEvent::NotificationRetry { action_id });
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
+                    if let Some(window) = &self.window { window.request_redraw(); }
                 } else if notification_center_consumed {
                     self.text_selection.selecting_text = false;
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
+                    if let Some(window) = &self.window { window.request_redraw(); }
                 } else if self.widgets.toggle_password_reveal_at(*x, *y)
                     || (self.app.show_layout_inspector_overlay()
                         && self.widgets.select_inspector_at(*x as f32, *y as f32))
                 {
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
+                    if let Some(window) = &self.window { window.request_redraw(); }
                 } else if self.widgets.context_menu_open() {
                     self.widgets.cancel_pointer_drag();
                     self.widgets.cancel_button_press();
+                } else if self.widgets.open_menubar_context_menu_at(*x, *y) {
+                    self.text_selection.selecting_text = false;
+                    self.widgets.cancel_pointer_drag();
+                    self.widgets.cancel_button_press();
+                    if let Some(window) = &self.window { window.request_redraw(); }
                 } else if self.widgets.select_menu_contains(*x, *y) {
                     self.text_selection.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
                     self.widgets.cancel_button_press();
+                } else if self.widgets.begin_scrollbar_drag(&mut self.view_state, *x, *y) {
+                    self.text_selection.selecting_text = false;
+                    self.widgets.cancel_pointer_drag();
+                    self.widgets.cancel_button_press();
+                    if let Some(window) = &self.window { window.request_redraw(); }
                 } else if self.widgets.begin_curve_drag(*x, *y)
                     || self
                         .widgets
@@ -135,17 +128,13 @@ impl<A: App> AmeApplication<A> {
                     self.text_selection.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
                     self.widgets.cancel_button_press();
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
+                    if let Some(window) = &self.window { window.request_redraw(); }
                 } else if let Some((id, family)) = self.widgets.click_font_picker(*x, *y) {
                     self.text_selection.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
                     self.widgets.cancel_button_press();
                     self.notify_font_change(id, family);
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
+                    if let Some(window) = &self.window { window.request_redraw(); }
                 } else if !matches!(palette_outcome, crate::widgets::PalettePointerOutcome::None) {
                     self.text_selection.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
@@ -155,9 +144,13 @@ impl<A: App> AmeApplication<A> {
                     {
                         self.notify_palette_selection(id, command_id);
                     }
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
+                    if let Some(window) = &self.window { window.request_redraw(); }
+                } else if self.widgets.pointer_blocked_by_overlay(*x, *y) {
+                    self.widgets.begin_overlay_dismiss(*x, *y);
+                    self.text_selection.selecting_text = false;
+                    self.widgets.cancel_pointer_drag();
+                    self.widgets.cancel_button_press();
+                    if let Some(window) = &self.window { window.request_redraw(); }
                 } else {
                     self.widgets.begin_overlay_dismiss(*x, *y);
                     self.widgets.release_focused_button();
@@ -174,19 +167,15 @@ impl<A: App> AmeApplication<A> {
                         }
                         Some(crate::widgets::TimelinePressOutcome::MarkerAdd { id, time }) => {
                             self.notify_timeline_marker_add(id, time);
-                            if let Some(window) = &self.window {
-                                window.request_redraw();
-                            }
+                            if let Some(window) = &self.window { window.request_redraw(); }
                         }
                         Some(crate::widgets::TimelinePressOutcome::MarkerDelete { id, index }) => {
                             self.notify_timeline_marker_delete(id, index);
-                            if let Some(window) = &self.window {
-                                window.request_redraw();
-                            }
+                            if let Some(window) = &self.window { window.request_redraw(); }
                         }
                         None => {}
                     }
-                    self.widgets.set_slider_fine_scrub(self.modifiers.shift);
+                    self.widgets.set_drag_value_modifiers(self.modifiers.shift, self.modifiers.alt);
                     let slider_drag_started =
                         if let Some((id, value)) = self.widgets.begin_slider_drag(*x, *y) {
                             // REQ-400: a double-click on a DragValue slider
@@ -299,14 +288,15 @@ impl<A: App> AmeApplication<A> {
                         self.widgets.set_focus_at(*x, *y);
                         self.text_selection.selecting_text = false;
                     } else {
-                        let focus_changed = self.widgets.set_focus_at(*x, *y);
+                        let focus_changed = self.widgets.set_focus_at_with_modifiers(*x, *y, self.modifiers.shift);
                         self.text_selection.selecting_text = self.widgets.has_text_focus();
-                        if self.widgets.focused_text_editable() {
+                        if self.widgets.has_text_focus() {
                             self.text_selection.text_drag_origin = Some((*x, *y));
                             self.text_selection.block_text_selection = self.modifiers.alt
                                 && self.widgets.focused_text_area()
                                 && self.widgets.begin_block_selection(*x, *y);
                             let click_count = self.track_text_click(*x, *y);
+                            self.text_selection.selection_granularity = click_count.clamp(1, 3) as u8;
                             let selected = if self.text_selection.block_text_selection {
                                 false
                             } else {
@@ -360,6 +350,15 @@ impl<A: App> AmeApplication<A> {
                     }
                 }
             }
+            AmeEvent::PointerDown {
+                button: crate::event::PointerButton::Secondary,
+                x,
+                y,
+            } => {
+                if !self.widgets.pointer_blocked_by_overlay(*x, *y) {
+                    self.handle_secondary_pointer_down(*x, *y);
+                }
+            }
             AmeEvent::PointerUp {
                 button: crate::event::PointerButton::Primary,
                 x,
@@ -371,24 +370,30 @@ impl<A: App> AmeApplication<A> {
                     .as_secs_f64()
                     * 1000.0;
                 self.release_pointer_after_drag();
+                self.widgets.end_scrollbar_drag();
                 self.widgets.end_rating_drag();
                 let _ = self.widgets.end_block_selection(*x, *y);
                 self.text_selection.text_drag_origin = None;
                 self.text_selection.block_text_selection = false;
+                self.text_selection.selection_granularity = 1;
                 let (context_menu_consumed, context_action) =
                     self.widgets.activate_context_menu_at(*x, *y);
                 if context_menu_consumed {
                     if let Some((target, action_id)) = context_action {
                         self.app.on_event(&AmeEvent::ActionInvoked {
                             target,
-                            action_id,
+                            action_id: action_id.clone(),
                             value: None,
+                        });
+                        self.app.on_event(&AmeEvent::ContextMenuActivated {
+                            target,
+                            action_id,
+                            x: *x,
+                            y: *y,
                         });
                     }
                     self.widgets.cancel_button_press();
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
+                    if let Some(window) = &self.window { window.request_redraw(); }
                 } else {
                     self.text_selection.selecting_text = false;
                     if let Some((id, Some(time))) =
@@ -425,8 +430,9 @@ impl<A: App> AmeApplication<A> {
                             // target: apps may detach it into a floating
                             // window or discard it.
                             let scale = self.detach_hook_scale_factor();
-                            let physical_x = (*x * scale).round() as i32;
-                            let physical_y = (*y * scale).round() as i32;
+                            let (origin_x, origin_y) = self.detach_hook_desktop_origin();
+                            let physical_x = origin_x + (*x * scale).round() as i32;
+                            let physical_y = origin_y + (*y * scale).round() as i32;
                             self.app.on_internal_drop_released_outside(
                                 &payload, physical_x, physical_y,
                             );
@@ -475,9 +481,7 @@ impl<A: App> AmeApplication<A> {
                                 action_id,
                                 value: Some(value),
                             });
-                            if let Some(window) = &self.window {
-                                window.request_redraw();
-                            }
+                            if let Some(window) = &self.window { window.request_redraw(); }
                             self.widgets.cancel_button_press();
                         } else if let Some(id) = self.widgets.end_button_press(*x, *y) {
                             self.activate_control(id, *x, *y);
@@ -493,16 +497,18 @@ impl<A: App> AmeApplication<A> {
                 );
             }
             AmeEvent::TextInput(text) => {
-                if self.widgets.select_search_append(text) {
-                    if let Some(window) = &self.window {
+                if self.widgets.context_menu_open() {
+                    if self.widgets.jump_context_menu_by_prefix(text)
+                        && let Some(window) = &self.window
+                    {
                         window.request_redraw();
                     }
+                } else if self.widgets.select_search_append(text) {
+                    if let Some(window) = &self.window { window.request_redraw(); }
                 } else if self.widgets.palette_focused() {
                     if self.widgets.palette_append_text(&mut self.view_state, text) {
                         self.deliver_palette_query();
-                        if let Some(window) = &self.window {
-                            window.request_redraw();
-                        }
+                        if let Some(window) = &self.window {     window.request_redraw(); }
                     }
                 } else if let Some((id, value)) = self.widgets.insert_text(text) {
                     self.notify_text_change(id, value);
@@ -601,18 +607,24 @@ impl<A: App> AmeApplication<A> {
                     cancelled = true;
                 }
                 cancelled |= self.widgets.cancel_pointer_drag();
-                cancelled |= self.widgets.close_notification_center();
-                cancelled |= self.widgets.clear_palette_query(&mut self.view_state);
-                cancelled |= self.widgets.close_select_menu();
-                cancelled |= self.widgets.close_context_menu();
-                cancelled |= self.widgets.clear_inspector_selection();
+                if !cancelled {
+                    if self.widgets.close_context_menu() {
+                        cancelled = true;
+                    } else if self.widgets.close_select_menu() {
+                        cancelled = true;
+                    } else if self.widgets.clear_palette_query(&mut self.view_state) {
+                        cancelled = true;
+                    } else if self.widgets.close_notification_center() {
+                        cancelled = true;
+                    } else if self.widgets.clear_inspector_selection() {
+                        cancelled = true;
+                    }
+                }
                 if cancelled {
                     self.widgets.cancel_button_press();
                     self.release_pointer_after_drag();
                     self.widgets.invalidate_paint_cache();
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
+                    if let Some(window) = &self.window { window.request_redraw(); }
                 } else if let Some(id) = self.widgets.active_overlay_dismiss_target() {
                     self.activate_overlay_dismiss(id);
                 }
@@ -621,11 +633,13 @@ impl<A: App> AmeApplication<A> {
                 key,
                 pressed: true,
                 ..
-            } if self.widgets.palette_focused()
-                && !self.ime_composing
-                && (key == "Named(ArrowDown)" || key == "Named(ArrowUp)") =>
-            {
-                let direction = if key == "Named(ArrowDown)" { 1 } else { -1 };
+            } if self.widgets.palette_focused() && !self.ime_composing
+                && matches!(key.as_str(), "Named(ArrowDown)" | "Named(ArrowUp)" | "Named(PageDown)" | "Named(PageUp)" | "Named(Home)" | "Named(End)") => {
+                let direction = match key.as_str() {
+                    "Named(ArrowDown)" => 1, "Named(ArrowUp)" => -1,
+                    "Named(PageDown)" => 8, "Named(PageUp)" => -8,
+                    "Named(End)" => 10_000, _ => -10_000,
+                };
                 self.widgets
                     .palette_move_selection(&mut self.view_state, direction);
                 if let Some(window) = &self.window {
@@ -636,7 +650,7 @@ impl<A: App> AmeApplication<A> {
                 key,
                 pressed: true,
                 ..
-            } if key == "Named(Backspace)" && !self.ime_composing => {
+            } if key == "Named(Backspace)" && !self.ime_composing && (self.widgets.palette_focused() || self.widgets.searchable_select_open()) => {
                 if self.widgets.palette_focused() {
                     if self.widgets.palette_backspace(&mut self.view_state) {
                         self.deliver_palette_query();
@@ -656,12 +670,8 @@ impl<A: App> AmeApplication<A> {
                 key,
                 pressed: true,
                 ..
-            } if self.widgets.context_menu_open()
-                && (key == "Named(ArrowDown)" || key == "Named(ArrowUp)") =>
-            {
-                let direction = if key == "Named(ArrowDown)" { 1 } else { -1 };
-                self.widgets.move_context_menu_selection(direction);
-                if let Some(window) = &self.window {
+            } if self.widgets.context_menu_open() => {
+                if self.handle_context_menu_key(key) && let Some(window) = &self.window {
                     window.request_redraw();
                 }
             }
@@ -742,25 +752,7 @@ impl<A: App> AmeApplication<A> {
                 && self.widgets.notification_center_is_open()
                 && (key == "Named(Enter)" || key == "Named(Space)") =>
             {
-                match self.widgets.notification_panel_activate_focused() {
-                    Some(crate::widgets::toast_overlay::NotificationPanelAction::Retry(
-                        action_id,
-                    )) => {
-                        self.app
-                            .on_event(&crate::event::AmeEvent::NotificationRetry { action_id });
-                    }
-                    Some(crate::widgets::toast_overlay::NotificationPanelAction::Cancel(
-                        action_id,
-                    )) => {
-                        self.app
-                            .on_event(&crate::event::AmeEvent::NotificationCancel { action_id });
-                    }
-                    Some(_) => {}
-                    None => {}
-                }
-                if let Some(window) = &self.window {
-                    window.request_redraw();
-                }
+                self.activate_notification_panel_focused();
             }
             AmeEvent::Key {
                 key,
@@ -781,6 +773,13 @@ impl<A: App> AmeApplication<A> {
                     }
                 }
             }
+            AmeEvent::Resized { .. } => {
+                if let Some(event_loop) = event_loop {
+                    self.schedule_resize_redraw(event_loop);
+                }
+            }
+            AmeEvent::RedrawRequested => self.render_primary_window(event_loop),
+            AmeEvent::CloseRequested => self.handle_primary_close_requested(event_loop),
             event => {
                 if let Some(event_loop) = event_loop {
                     self.dispatch_ame_event_keys(event_loop, event);

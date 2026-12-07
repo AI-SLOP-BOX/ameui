@@ -2,6 +2,10 @@ use super::*;
 #[path = "lower/widgets/dock_decl.rs"]
 mod dock_decl;
 pub(crate) use dock_decl::*;
+#[path = "widget_menu_specs.rs"]
+mod widget_menu_specs;
+pub(crate) use widget_menu_specs::{CommandNodeSpec, ContextMenuNodeSpec};
+
 #[derive(Debug, Clone)]
 #[rustfmt::skip]
 pub(crate) enum Widget {
@@ -245,10 +249,12 @@ pub(crate) enum Widget {
         height: u32,
         follow_binding: Option<String>,
         scroll_binding: Option<String>,
+        scrollbar: crate::view::ScrollbarVisibility,
         children: Vec<Widget>,
     },
     HorizontalScrollView {
         width: u32,
+        scrollbar: crate::view::ScrollbarVisibility,
         children: Vec<Widget>,
     },
     NavigationItem {
@@ -425,7 +431,7 @@ pub(crate) enum Widget {
         disabled: Option<Expr>,
     },
     CommandPalette {
-        commands: Vec<CommandEntry>,
+        commands: Vec<CommandNodeSpec>,
         action: String,
         placeholder: Option<String>,
     },
@@ -641,7 +647,7 @@ pub(crate) enum Widget {
         menus: MenuBarSpec,
     },
     ContextMenu {
-        items: Vec<(String, String)>,
+        items: Vec<ContextMenuNodeSpec>,
         child: Box<Widget>,
     },
     Tooltip {
@@ -771,6 +777,11 @@ pub(crate) enum Widget {
         source_id: String,
         id: Option<String>,
         body: Box<Widget>,
+    },
+    Magnify {
+        max_scale: Expr,
+        radius: Expr,
+        child: Box<Widget>,
     },
     DockSpace {
         binding: String,

@@ -92,7 +92,7 @@ impl WidgetRenderer {
             && row < visible_rows
             && let Some(&command_index) = filtered.get(scroll_offset + row)
             && let Some(command) = target.commands.get(command_index)
-        {
+        && !command.disabled {
             self.active_palette = Some(target.identity.clone());
             self.palette_preedit.clear();
             self.record_palette_use(states, &target.identity, &command.id);
@@ -217,13 +217,21 @@ impl WidgetRenderer {
             return false;
         }
         let count = filtered.len();
-        let current = state.get().selected.min(count - 1);
+        let raw_selected = state.get().selected;
+        let current = raw_selected.min(count - 1);
         let next = if direction < 0 {
             current.checked_sub(1).unwrap_or(count - 1)
         } else {
             (current + 1) % count
         };
         if next == current {
+            if raw_selected != current {
+                let mut clamped = state.get();
+                clamped.selected = current;
+                state.set(clamped);
+                self.invalidate_paint_cache();
+                return true;
+            }
             return false;
         }
         let mut next_state = state.get();
@@ -245,9 +253,15 @@ impl WidgetRenderer {
         let state = self.palette_state(states, &identity)?;
         let current = state.get();
         let filtered = palette_filter(&bounds.commands, &current.query, &current.recent);
-        let selected = current.selected;
+        if filtered.is_empty() {
+            return None;
+        }
+        let selected = current.selected.min(filtered.len() - 1);
         let command_index = *filtered.get(selected)?;
         let command = bounds.commands.get(command_index)?;
+        if command.disabled {
+            return None;
+        }
         self.record_palette_use(states, &identity, &command.id);
         Some((bounds.id, command.id.clone()))
     }

@@ -17,24 +17,79 @@ impl WidgetRenderer {
             return false;
         };
         self.open_select = None;
+        let items = target.items;
+        let selected = items
+            .iter()
+            .position(|item| !item.disabled && !item.separator)
+            .unwrap_or(0);
         self.open_context_menu = Some(OpenContextMenu {
             identity: target.identity,
+            target_id: target.id,
+            height: items.len() as f32 * 32.0 + 12.0,
+            items,
             anchor_x: x as f32,
             anchor_y: y as f32,
             x: x as f32,
             y: y as f32,
             width: 220.0,
-            height: target.items.len() as f32 * 32.0 + 12.0,
-            selected: target
-                .items
-                .iter()
-                .position(|item| !item.disabled)
-                .unwrap_or(0),
+            selected,
             start_index: 0,
         });
         self.invalidate_paint_cache();
         true
     }
+
+    /// Opens a dynamic context menu at `(x, y)` with caller-provided items (#115).
+    pub fn open_dynamic_context_menu_at(
+        &mut self,
+        target_id: ViewId,
+        x: f64,
+        y: f64,
+        items: Vec<crate::view::ContextMenuItem>,
+    ) -> bool {
+        if !x.is_finite() || !y.is_finite() || items.is_empty() {
+            return false;
+        }
+        self.open_select = None;
+        let selected = items
+            .iter()
+            .position(|item| !item.disabled && !item.separator)
+            .unwrap_or(0);
+        self.open_context_menu = Some(OpenContextMenu {
+            identity: crate::view::NodePath { segments: Vec::new() },
+            target_id,
+            height: items.len() as f32 * 32.0 + 12.0,
+            items,
+            anchor_x: x as f32,
+            anchor_y: y as f32,
+            x: x as f32,
+            y: y as f32,
+            width: 220.0,
+            selected,
+            start_index: 0,
+        });
+        self.invalidate_paint_cache();
+        true
+    }
+
+    /// Opens a `MenuBar` dropdown when a `Button` with empty `action_id` inside a
+    /// `ContextMenu` wrapper is left-clicked (#114).
+    pub fn open_menubar_context_menu_at(&mut self, x: f64, y: f64) -> bool {
+        let on_empty_button = self.button_bounds.iter().rev().any(|b| {
+            b.action_id.as_deref().is_none_or(str::is_empty)
+                && !b.disabled
+                && x >= f64::from(b.x)
+                && x < f64::from(b.x + b.width)
+                && y >= f64::from(b.y)
+                && y < f64::from(b.y + b.height)
+        });
+        if on_empty_button {
+            self.open_context_menu_at(x, y)
+        } else {
+            false
+        }
+    }
+
 
     pub fn context_menu_open(&self) -> bool {
         self.open_context_menu.is_some()
@@ -44,14 +99,7 @@ impl WidgetRenderer {
         let Some(open) = &mut self.open_context_menu else {
             return false;
         };
-        let Some(bounds) = self
-            .context_menu_bounds
-            .iter()
-            .find(|bounds| bounds.identity == open.identity)
-        else {
-            return false;
-        };
-        let count = bounds.items.len();
+        let count = open.items.len();
         for _ in 0..count {
             open.selected = if direction < 0 {
                 open.selected
@@ -60,10 +108,10 @@ impl WidgetRenderer {
             } else {
                 (open.selected + 1) % count.max(1)
             };
-            if bounds
+            if open
                 .items
                 .get(open.selected)
-                .is_some_and(|item| !item.disabled)
+                .is_some_and(|item| !item.disabled && !item.separator)
             {
                 open.start_index = open.selected.saturating_sub(11).min(open.start_index);
                 if open.selected >= open.start_index + 12 {
@@ -76,22 +124,84 @@ impl WidgetRenderer {
         false
     }
 
-    pub fn activate_context_menu_selection(&mut self) -> Option<(ViewId, String)> {
-        let open = self.open_context_menu.take()?;
-        let action = self
+    pub fn move_context_menu_edge(&mut self, first: bool) -> bool {
+        let Some(open) = &mut self.open_context_menu else {
+            return false;
+        };
+        let target = if first {
+            open.items.iter().position(|item| !item.disabled && !item.separator)
+        } else {
+            open.items.iter().rposition(|item| !item.disabled && !item.separator)
+        };
+        let Some(idx) = target else {
+            return false;
+        };
+        open.selected = idx;
+        open.start_index = open.selected.saturating_sub(11).min(open.start_index);
+        if open.selected >= open.start_index + 12 {
+            open.start_index = open.selected + 1 - 12;
+        }
+        self.invalidate_paint_cache();
+        true
+    }
+
+    pub fn jump_context_menu_by_prefix(&mut self, prefix: &str) -> bool {
+        let needle = prefix.trim().to_lowercase();
+        if needle.is_empty() {
+            return false;
+        }
+        let Some(open) = &mut self.open_context_menu else {
+            return false;
+        };
+        let Some(bounds) = self
             .context_menu_bounds
             .iter()
             .find(|bounds| bounds.identity == open.identity)
-            .and_then(|bounds| {
-                bounds
+        else {
+            return false;
+        };
+        let count = bounds.items.len();
+        for offset in 1..=count {
+            let idx = (open.selected + offset) % count.max(1);
+            if let Some(item) = bounds.items.get(idx)
+                && !item.disabled
+                && item.label.to_lowercase().starts_with(&needle)
+            {
+                open.selected = idx;
+                open.start_index = open.selected.saturating_sub(11).min(open.start_index);
+                if open.selected >= open.start_index + 12 {
+                    open.start_index = open.selected + 1 - 12;
+                }
+                self.invalidate_paint_cache();
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn activate_context_menu_selection(&mut self) -> Option<(ViewId, String)> {
+        let mut open = self.open_context_menu.take()?;
+        if let Some(item) = open.items.get(open.selected).cloned()
+            && !item.disabled
+            && !item.separator
+        {
+            if !item.submenu.is_empty() {
+                open.items = item.submenu;
+                open.selected = open
                     .items
-                    .get(open.selected)
-                    .map(|item| (bounds.id, item))
-            })
-            .filter(|(_, item)| !item.disabled)
-            .map(|(id, item)| (id, item.action_id.clone()));
+                    .iter()
+                    .position(|i| !i.disabled && !i.separator)
+                    .unwrap_or(0);
+                open.start_index = 0;
+                self.open_context_menu = Some(open);
+                self.invalidate_paint_cache();
+                return None;
+            }
+            self.invalidate_paint_cache();
+            return Some((open.target_id, item.action_id));
+        }
         self.invalidate_paint_cache();
-        action
+        None
     }
 
     pub fn close_context_menu(&mut self) -> bool {
@@ -120,16 +230,25 @@ impl WidgetRenderer {
             return (true, None);
         }
         let index = open.start_index + ((y as f32 - open.y - 6.0) / 32.0).floor() as usize;
-        let action = self
-            .context_menu_bounds
-            .iter()
-            .find(|bounds| bounds.identity == open.identity)
-            .and_then(|bounds| bounds.items.get(index).map(|item| (bounds.id, item)))
-            .filter(|(_, item)| !item.disabled)
-            .map(|(id, item)| (id, item.action_id.clone()));
-        if let Some(action) = action {
+        if let Some(item) = open.items.get(index).cloned()
+            && !item.disabled
+            && !item.separator
+        {
+            if !item.submenu.is_empty() {
+                if let Some(open_mut) = &mut self.open_context_menu {
+                    open_mut.items = item.submenu;
+                    open_mut.selected = open_mut
+                        .items
+                        .iter()
+                        .position(|i| !i.disabled && !i.separator)
+                        .unwrap_or(0);
+                    open_mut.start_index = 0;
+                    self.invalidate_paint_cache();
+                }
+                return (true, None);
+            }
             self.close_context_menu();
-            (true, Some(action))
+            (true, Some((open.target_id, item.action_id)))
         } else {
             (true, None)
         }
@@ -145,33 +264,30 @@ impl WidgetRenderer {
                 .cloned()
         {
             let top = f64::from(bounds.menu_y);
-            let row_height = 32.0_f64;
+            let scale = f64::from(bounds.menu_scale).max(0.25);
+            let row_height = 32.0_f64 * scale;
             // The search box sits above the rows; clicking it keeps the menu
             // open so typing can continue.
-            let search_height = if bounds.searchable { 36.0_f64 } else { 0.0 };
-            let (local_x, local_y) =
-                super::hit_test::paint_local_point(bounds.paint_transform, x, y);
+            let search_height = if bounds.searchable { 36.0_f64 * scale } else { 0.0 };
+            let menu_left = f64::from(bounds.menu_x);
+            let menu_right = f64::from(bounds.menu_x + bounds.menu_width);
             let in_search = bounds.searchable
-                && local_x >= f64::from(bounds.x)
-                && local_x < f64::from(bounds.x + bounds.width)
-                && local_y >= top
-                && local_y < top + search_height;
-            let in_menu = local_x >= f64::from(bounds.x)
-                && local_x < f64::from(bounds.x + bounds.width)
-                && local_y >= top + search_height
-                && local_y < top + search_height + row_height * bounds.visible_count as f64;
+                && x >= menu_left
+                && x < menu_right
+                && y >= top
+                && y < top + search_height;
+            let in_menu = x >= menu_left
+                && x < menu_right
+                && y >= top + search_height
+                && y < top + search_height + row_height * bounds.visible_count as f64;
             if in_search {
                 return (true, None);
             }
             if in_menu {
                 let row =
-                    bounds.menu_start + ((local_y - top - search_height) / row_height) as usize;
+                    bounds.menu_start + ((y - top - search_height) / row_height) as usize;
                 let option_index = bounds.menu_filtered.get(row).copied();
-                self.open_select = None;
-                self.select_menu_scroll = 0;
-                self.select_menu_cursor = 0;
-                self.select_search_query.clear();
-                self.select_search_preedit.clear();
+                self.close_select_menu();
                 self.focused_text_field = None;
                 self.focused_slider = None;
                 self.focused_button = Some(bounds.identity.clone());
@@ -201,30 +317,31 @@ impl WidgetRenderer {
                 .iter()
                 .position(|option| option.id == target.selected)
                 .unwrap_or(0);
-            self.open_select = if self.open_select.as_ref() == Some(&identity) {
-                self.select_menu_scroll = 0;
-                self.select_menu_cursor = 0;
-                self.select_search_query.clear();
-                self.select_search_preedit.clear();
-                None
+            if self.open_select.as_ref() == Some(&identity) {
+                self.close_select_menu();
             } else {
-                self.select_menu_scroll = selected_index;
-                self.select_menu_cursor = selected_index;
-                self.select_search_query.clear();
-                self.select_search_preedit.clear();
-                Some(identity)
-            };
+                self.open_select_menu(identity, selected_index);
+            }
             return (true, None);
         }
-        if self.open_select.take().is_some() {
-            self.select_menu_scroll = 0;
-            self.select_menu_cursor = 0;
-            self.select_search_query.clear();
-            self.select_search_preedit.clear();
+        if self.close_select_menu() {
             (true, None)
         } else {
             (false, None)
         }
+    }
+
+    fn open_select_menu(&mut self, identity: crate::view::NodePath, selected_index: usize) {
+        self.select_menu_scroll = selected_index;
+        self.select_menu_cursor = selected_index;
+        self.select_search_query.clear();
+        self.select_search_preedit.clear();
+        self.open_select = Some(identity);
+        self.invalidate_paint_cache();
+    }
+
+    pub fn focused_select_menu_open(&self) -> bool {
+        self.focused_button.is_some() && self.open_select == self.focused_button
     }
 
     pub fn toggle_focused_select(&mut self) -> bool {
@@ -244,13 +361,11 @@ impl WidgetRenderer {
             .iter()
             .position(|option| option.id == bounds.selected)
             .unwrap_or(0);
-        self.open_select = if self.open_select.as_ref() == Some(&identity) {
-            self.select_menu_scroll = 0;
-            None
+        if self.open_select.as_ref() == Some(&identity) {
+            self.close_select_menu();
         } else {
-            self.select_menu_scroll = selected_index;
-            Some(identity)
-        };
+            self.open_select_menu(identity, selected_index);
+        }
         true
     }
 
@@ -305,6 +420,7 @@ impl WidgetRenderer {
             self.select_menu_cursor = 0;
             self.select_search_query.clear();
             self.select_search_preedit.clear();
+            self.invalidate_paint_cache();
         }
         closed
     }
@@ -314,10 +430,11 @@ impl WidgetRenderer {
             .iter()
             .rev()
             .find(|bounds| {
-                x >= f64::from(bounds.x)
-                    && y >= f64::from(bounds.y)
-                    && x < f64::from(bounds.x + bounds.width)
-                    && y < f64::from(bounds.y + bounds.height)
+                let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+                lx >= f64::from(bounds.x)
+                    && ly >= f64::from(bounds.y)
+                    && lx < f64::from(bounds.x + bounds.width)
+                    && ly < f64::from(bounds.y + bounds.height)
                     && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
             })
             .cloned()
@@ -342,10 +459,11 @@ impl WidgetRenderer {
             .iter()
             .rev()
             .find(|bounds| {
-                x >= f64::from(bounds.x)
-                    && x < f64::from(bounds.x + bounds.width)
-                    && y >= f64::from(bounds.y)
-                    && y < f64::from(bounds.y + bounds.height)
+                let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+                lx >= f64::from(bounds.x)
+                    && lx < f64::from(bounds.x + bounds.width)
+                    && ly >= f64::from(bounds.y)
+                    && ly < f64::from(bounds.y + bounds.height)
                     && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
             })?
             .clone();
@@ -367,11 +485,12 @@ impl WidgetRenderer {
         let Some(target) = self.curve_target_at(x, y) else {
             return false;
         };
+        let (lx, ly) = crate::widgets::hit_test::paint_local_point(target.paint_transform, x, y);
         let (plot_x, plot_y, plot_w, plot_h) = self.curve_plot(&target);
         let hit = target.points.iter().position(|point| {
             let px = plot_x + plot_w * f64::from(point.x);
             let py = plot_y + plot_h * (1.0 - f64::from(point.y));
-            (x - px).hypot(y - py) <= 10.0
+            (lx - px).hypot(ly - py) <= 10.0
         });
         if let Some(point_index) = hit {
             self.active_curve_drag = Some((target.identity.clone(), point_index));
@@ -411,8 +530,9 @@ impl WidgetRenderer {
         if !plot_w.is_finite() || !plot_h.is_finite() || plot_w <= 0.0 || plot_h <= 0.0 {
             return None;
         }
-        let mut next_x = (((x - plot_x) / plot_w).clamp(0.0, 1.0)) as f32;
-        let next_y = (1.0 - (((y - plot_y) / plot_h).clamp(0.0, 1.0))) as f32;
+        let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+        let mut next_x = (((lx - plot_x) / plot_w).clamp(0.0, 1.0)) as f32;
+        let next_y = (1.0 - (((ly - plot_y) / plot_h).clamp(0.0, 1.0))) as f32;
         if !next_x.is_finite() || !next_y.is_finite() {
             return None;
         }
@@ -449,11 +569,12 @@ impl WidgetRenderer {
     /// spline-interpolated y, returning the updated JSON string.
     pub fn click_curve_canvas(&mut self, x: f64, y: f64) -> Option<(ViewId, String)> {
         let target = self.curve_target_at(x, y)?;
+        let (lx, ly) = crate::widgets::hit_test::paint_local_point(target.paint_transform, x, y);
         let (plot_x, plot_y, plot_w, plot_h) = self.curve_plot(&target);
         let hit = target.points.iter().any(|point| {
             let px = plot_x + plot_w * f64::from(point.x);
             let py = plot_y + plot_h * (1.0 - f64::from(point.y));
-            (x - px).hypot(y - py) <= 10.0
+            (lx - px).hypot(ly - py) <= 10.0
         });
         if hit {
             return None;
@@ -461,7 +582,7 @@ impl WidgetRenderer {
         if !plot_w.is_finite() || !plot_h.is_finite() || plot_w <= 0.0 || plot_h <= 0.0 {
             return None;
         }
-        let x_fraction = (((x - plot_x) / plot_w).clamp(0.0, 1.0)) as f32;
+        let x_fraction = (((lx - plot_x) / plot_w).clamp(0.0, 1.0)) as f32;
         if !x_fraction.is_finite() {
             return None;
         }
@@ -475,7 +596,7 @@ impl WidgetRenderer {
             .iter()
             .position(|point| point.x > x_fraction)
             .unwrap_or(points.len());
-        let y_fraction = (1.0 - ((y - plot_y) / plot_h).clamp(0.0, 1.0)) as f32;
+        let y_fraction = (1.0 - ((ly - plot_y) / plot_h).clamp(0.0, 1.0)) as f32;
         points.insert(
             insert_at,
             crate::view::CurvePoint::new(x_fraction, y_fraction),
@@ -497,16 +618,17 @@ impl WidgetRenderer {
         let Some(target) = self.gradient_target_at(x, y) else {
             return false;
         };
+        let (lx, ly) = crate::widgets::hit_test::paint_local_point(target.paint_transform, x, y);
         let track_x = f64::from(target.x + 12.0);
         let track_w = f64::from((target.width - 24.0).max(1.0));
         let track_y = f64::from(target.y + (target.height - 24.0) / 2.0);
-        let in_band = y >= track_y - 8.0 && y <= track_y + 24.0 + 8.0;
+        let in_band = ly >= track_y - 8.0 && ly <= track_y + 24.0 + 8.0;
         if !in_band {
             return false;
         }
         let hit = target.stops.iter().position(|stop| {
             let handle_x = track_x + track_w * f64::from(stop.position / 100.0);
-            (x - handle_x).abs() <= 8.0
+            (lx - handle_x).abs() <= 8.0
         });
         if let Some(stop_index) = hit {
             self.active_gradient_drag = Some((target.identity.clone(), stop_index));
@@ -521,10 +643,11 @@ impl WidgetRenderer {
             .iter()
             .rev()
             .find(|bounds| {
-                x >= f64::from(bounds.x)
-                    && y >= f64::from(bounds.y)
-                    && x < f64::from(bounds.x + bounds.width)
-                    && y < f64::from(bounds.y + bounds.height)
+                let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+                lx >= f64::from(bounds.x)
+                    && ly >= f64::from(bounds.y)
+                    && lx < f64::from(bounds.x + bounds.width)
+                    && ly < f64::from(bounds.y + bounds.height)
                     && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
             })
             .cloned()
@@ -541,9 +664,10 @@ impl WidgetRenderer {
             .iter()
             .find(|bounds| &bounds.identity == identity)
             .cloned()?;
+        let (lx, _) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, 0.0);
         let track_x = f64::from(bounds.x + 12.0);
         let track_w = f64::from((bounds.width - 24.0).max(1.0));
-        let position = (((x - track_x) / track_w) * 100.0).clamp(0.0, 100.0) as f32;
+        let position = (((lx - track_x) / track_w) * 100.0).clamp(0.0, 100.0) as f32;
         let mut stops = bounds.stops.clone();
         let stop = stops.get_mut(*stop_index)?;
         stop.position = position;
@@ -580,20 +704,21 @@ impl WidgetRenderer {
     /// to drags and are rejected.
     pub fn click_gradient_track(&mut self, x: f64, y: f64) -> Option<(ViewId, String)> {
         let target = self.gradient_target_at(x, y)?;
+        let (lx, ly) = crate::widgets::hit_test::paint_local_point(target.paint_transform, x, y);
         let track_x = f64::from(target.x + 12.0);
         let track_w = f64::from((target.width - 24.0).max(1.0));
         let track_y = f64::from(target.y + (target.height - 24.0) / 2.0);
-        if y < track_y || y > track_y + 24.0 {
+        if ly < track_y || ly > track_y + 24.0 {
             return None;
         }
         let hit = target.stops.iter().any(|stop| {
             let handle_x = track_x + track_w * f64::from(stop.position / 100.0);
-            (x - handle_x).abs() <= 8.0
+            (lx - handle_x).abs() <= 8.0
         });
         if hit {
             return None;
         }
-        let position = (((x - track_x) / track_w) * 100.0).clamp(0.0, 100.0) as f32;
+        let position = (((lx - track_x) / track_w) * 100.0).clamp(0.0, 100.0) as f32;
         let mut stops = target.stops.clone();
         let color = {
             let t = f64::from(position) / 100.0;
@@ -645,6 +770,7 @@ mod curve_drag_tests {
             width: 200.0,
             height: 200.0,
             clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
         });
         renderer.active_curve_drag = Some((identity, 2));
         let updated = renderer.update_curve_drag(120.0, 80.0);

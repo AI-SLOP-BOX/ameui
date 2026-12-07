@@ -1,7 +1,6 @@
 #![allow(clippy::items_after_test_module)]
 
 use std::{
-    borrow::Cow,
     collections::HashMap,
     sync::Arc,
     time::Duration,
@@ -232,6 +231,9 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) last_ime_cursor_area: Option<(f64, f64, f64, f64)>,
     pub(crate) caret_blink_due: Option<Instant>,
     pub(crate) canvas_redraw_due: Option<Instant>,
+    pub(crate) app_tick_due: Option<Instant>,
+    pub(crate) window_mapped: bool,
+    pub(crate) surface_stall_count: u32,
     pub(crate) canvas_only_redraw: bool,
     pub(crate) window_occluded: bool,
     /// Expiry of the soonest `TextField` debounce window (`debounce_ms`).
@@ -259,10 +261,15 @@ pub(crate) struct AmeApplication<A> {
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     pub(crate) tray_icon: Option<tray_icon::TrayIcon>,
     pub(crate) last_tray_spec: Option<crate::dynamic_tray::TraySpec>,
+    pub(crate) last_native_menus: Vec<crate::app::NativeMenu>,
     pub(crate) slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer<f32>,
     pub(crate) multi_window: multi_window_host::MultiWindowHost,
 }
 
+#[path = "window/host_hooks.rs"]
+mod host_hooks;
+#[path = "window/event_dispatch_context_menu.rs"]
+mod event_dispatch_context_menu;
 #[path = "window/multi_window_host.rs"]
 pub(crate) mod multi_window_host;
 
@@ -398,10 +405,21 @@ impl<A: App> crate::app::CanvasSlotDispatch for RuntimeCanvasDispatch<'_, '_, '_
             self.tree,
         );
         *self.record_ms += started.elapsed().as_secs_f64() * 1000.0;
+        for error in self.context.take_errors() {
+            self.app.on_canvas_draw_error(canvas_id, &error);
+            self.app.on_event(&AmeEvent::CanvasDrawError {
+                canvas_id: canvas_id.to_owned(),
+                error,
+            });
+        }
     }
 
     fn scene_dirty(&self, canvas_id: &str) -> bool {
         self.app.canvas_scene_dirty(canvas_id)
+    }
+
+    fn scene_revision(&self, canvas_id: &str) -> Option<u64> {
+        self.app.canvas_scene_revision(canvas_id)
     }
 
     fn accessibility_items(&self, canvas_id: &str) -> Vec<crate::app::CanvasAccessibilityItem> {
@@ -508,7 +526,9 @@ pub(crate) fn persist_window_geometry(window: &Window, config: &WindowConfig) {
         y: pos.map(|p| p.y),
         maximized: window.is_maximized(),
     };
-    let _ = geom.save_to_path(path);
+    if let Err(err) = geom.save_to_path(path) {
+        eprintln!("Ame UI could not persist window geometry: {err}");
+    }
 }
 
 pub(crate) fn to_logical_event(
@@ -744,6 +764,12 @@ mod native_stylus;
 mod pointer;
 mod pointer_hover;
 mod pointer_lock_device;
+#[path = "window/primary_render.rs"]
+mod primary_render;
+#[path = "window/secondary_canvas.rs"]
+mod secondary_canvas;
+#[path = "window/secondary_interactions.rs"]
+mod secondary_interactions;
 mod touch;
 #[path = "window/tray_handlers.rs"]
 mod tray_handlers;

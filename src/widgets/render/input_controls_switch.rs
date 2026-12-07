@@ -33,10 +33,11 @@ impl WidgetRenderer {
                 f64::from(y + bounds.size.height + 3.0),
                 theme.control_radius,
             );
-            scene.fill(
-                Fill::NonZero,
+            let fc = theme.focus_ring.to_rgba8();
+            scene.stroke(
+                &vello::kurbo::Stroke::new(3.0),
                 Affine::IDENTITY,
-                theme.focus_ring,
+                Color::from_rgba8(fc.r, fc.g, fc.b, 72),
                 None,
                 &ring,
             );
@@ -58,7 +59,11 @@ impl WidgetRenderer {
                 theme.secondary_button_pressed
             }
         } else if checked {
-            if hovered.get() {
+            let a = theme.accent.to_rgba8();
+            let a_luma = 0.299 * f64::from(a.r) + 0.587 * f64::from(a.g) + 0.114 * f64::from(a.b);
+            if a_luma > 180.0 {
+                theme.focus_ring
+            } else if hovered.get() {
                 theme.accent_hover
             } else {
                 theme.accent
@@ -66,7 +71,7 @@ impl WidgetRenderer {
         } else if hovered.get() {
             theme.secondary_button_hover
         } else {
-            theme.surface
+            theme.secondary_button
         };
         scene.fill(
             Fill::NonZero,
@@ -79,7 +84,7 @@ impl WidgetRenderer {
             scene.stroke(
                 &vello::kurbo::Stroke::new(1.4),
                 Affine::IDENTITY,
-                theme.surface_border,
+                theme.input_border,
                 None,
                 &track_rect,
             );
@@ -97,17 +102,26 @@ impl WidgetRenderer {
             f64::from(knob_y + 16.0),
             8.0,
         );
+        if !disabled {
+            let knob_shadow = RoundedRect::new(
+                f64::from(knob_x),
+                f64::from(knob_y + 1.0),
+                f64::from(knob_x + 16.0),
+                f64::from(knob_y + 17.0),
+                8.0,
+            );
+            scene.fill(Fill::NonZero, Affine::IDENTITY, Color::from_rgba8(0, 0, 0, 48), None, &knob_shadow);
+        }
         scene.fill(
             Fill::NonZero,
             Affine::IDENTITY,
-            if disabled {
-                theme.disabled_text
-            } else {
-                theme.text
-            },
+            if disabled { theme.disabled_text } else { Color::from_rgb8(255, 255, 255) },
             None,
             &knob_rect,
         );
+        if !disabled {
+            scene.stroke(&vello::kurbo::Stroke::new(0.75), Affine::IDENTITY, Color::from_rgba8(0, 0, 0, 28), None, &knob_rect);
+        }
         if !self.preserve_interaction_metadata {
             self.button_bounds.push(ButtonBounds {
                 id: node.id,

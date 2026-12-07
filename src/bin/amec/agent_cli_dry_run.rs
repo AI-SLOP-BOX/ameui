@@ -47,7 +47,12 @@ pub(crate) fn dry_run_command(
     };
     let tree = runtime.view_tree().map_err(|error| error.to_string())?;
     let targets = collect_targets(&tree, 1.0, source);
-    let actions = actions_in_source(source);
+    let mut actions = runtime.declared_action_names();
+    for name in actions_in_source(source) {
+        if !actions.iter().any(|item| item == &name) {
+            actions.push(name);
+        }
+    }
     let mut results = Vec::new();
     let mut ok = true;
     for step in &steps {

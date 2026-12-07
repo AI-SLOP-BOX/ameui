@@ -218,6 +218,8 @@ fn markdown_cache_signature(spans: &[TextSpan]) -> String {
             && span.target.is_none()
             && span.letter_spacing.is_none()
             && span.font_family.is_none()
+            && span.font_scale_per_mille.is_none()
+            && span.font_feature.is_none()
     }) {
         markdown_plain_text(spans)
     } else {
@@ -292,6 +294,8 @@ pub(crate) mod target_queries;
 pub(crate) use init::*;
 #[path = "widgets/timeline_interaction.rs"]
 pub(crate) mod timeline_interaction;
+#[path = "widgets/timeline_marker_range.rs"]
+mod timeline_marker_range;
 pub(crate) use cache::*;
 // REQ-442 pure baseline/tabular math (tests consume the helpers).
 #[path = "widgets/animated_number.rs"]
@@ -441,6 +445,7 @@ pub struct WidgetRenderer {
     inspector_hit_index: RectHitIndex,
     canvas_hit_index: RectHitIndex,
     canvas_by_id: HashMap<String, usize>,
+    canvas_paint_transforms: Vec<vello::kurbo::Affine>,
     slider_hit_index: RectHitIndex,
     slider_identity_index: IdentityIndex,
     date_picker_hit_index: RectHitIndex,
@@ -489,6 +494,7 @@ pub struct WidgetRenderer {
     active_transform_drag: Option<transform_drag::TransformDragState>,
     color_picker_bounds: Vec<ColorPickerBounds>,
     accordion_expanded: HashMap<crate::view::NodePath, bool>,
+    accordion_prop_expanded: HashMap<crate::view::NodePath, bool>,
     stepper_bounds: Vec<StepperBounds>,
     timeline_bounds: Vec<TimelineBounds>,
     active_timeline: Option<(crate::view::NodePath, TimelineDragMode)>,
@@ -502,6 +508,8 @@ pub struct WidgetRenderer {
     font_picker_bounds: Vec<FontPickerBounds>,
     gradient_picker_bounds: Vec<GradientPickerBounds>,
     active_gradient_drag: Option<(crate::view::NodePath, usize)>,
+    gradient_selected_stop: HashMap<crate::view::NodePath, usize>,
+    curve_selected_point: HashMap<crate::view::NodePath, usize>,
     curve_editor_bounds: Vec<CurveEditorBounds>,
     /// Curve-editor easing preset buttons (`menu::click_curve_preset`).
     curve_preset_bounds: Vec<CurvePresetBounds>,
@@ -522,6 +530,7 @@ pub struct WidgetRenderer {
     canvas_bounds: Vec<(String, crate::app::CanvasBounds)>,
     /// Recorded host scenes per canvas slot, replayed while clean.
     canvas_scene_cache: HashMap<String, (crate::app::CanvasBounds, vello::Scene)>,
+    canvas_revision_cache: HashMap<String, u64>,
     canvas_scenes_reused: usize,
     selection_bounds: Vec<SelectionBounds>,
     /// REQ-503: live row-reorder drag state.
@@ -577,6 +586,7 @@ pub struct WidgetRenderer {
     scroll_bounds: Vec<ScrollBounds>,
     /// `SyncScroll` groups resolved from the painted tree this frame.
     sync_groups: Vec<scroll_sync::SyncGroup>,
+    pending_sync_offsets: HashMap<crate::view::NodePath, (f32, f32, bool)>,
     pending_virtual_navigation: Option<(i32, KeyModifiers, crate::platform::DesktopPlatform)>,
     active_clips: Vec<ClipBounds>,
     inspector_enabled: bool,
@@ -691,6 +701,8 @@ pub struct WidgetRenderer {
     svg_rasterizer: SvgRasterizer,
     image_decoder: ImageDecoder,
     active_animated_images: bool,
+    active_time_animations: std::cell::Cell<bool>,
+    painted_effect_media_bounds: HashMap<crate::view::NodePath, (vello::kurbo::Rect, Vec<ClipBounds>, vello::kurbo::Affine)>,
     requested_assets: HashSet<AssetKey>,
     pending_asset_requests: Vec<AssetKey>,
     asset_decode_sender: Sender<(AssetRenderKey, Result<ImageData, String>)>,
@@ -714,6 +726,7 @@ pub struct WidgetRenderer {
     preserve_interaction_metadata: bool,
     /// Recursion depth guard against pathological trees; incremented in paint_node
     paint_depth: u32,
+    active_scrollbar: Option<ActiveScrollbarDrag>,
     last_scroll_event: Option<Instant>,
     scroll_axis_lock: Option<ScrollAxisLock>,
     last_drag_autoscroll_tick: Option<Instant>,
@@ -762,3 +775,5 @@ mod offscreen_readback;
 pub(crate) use offscreen_readback::render_scene_offscreen;
 #[path = "widgets/dirty_tracking.rs"]
 mod dirty_tracking;
+#[path = "widgets/scrollbar_interaction.rs"]
+mod scrollbar_interaction;

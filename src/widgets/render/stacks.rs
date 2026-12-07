@@ -470,18 +470,21 @@ impl WidgetRenderer {
                     };
                     // The key/ambient layers go behind the surface so only
                     // their blurred halo is visible outside the border.
-                    if let Some(effects) = shadows
-                        && let Some(soft) = &effects.soft
-                    {
-                        shadow_paint::paint_soft_shadow(
-                            scene,
-                            soft,
-                            x,
-                            y,
-                            bounds.size.width,
-                            bounds.size.height,
-                            radius as f32,
-                        );
+                    let default_card_shadow = if shadows.is_none() && matches!(&node.kind, ViewKind::Card) {
+                        let bg = theme.background.to_rgba8();
+                        let dark_mode = bg.r < 64 && bg.g < 64 && bg.b < 64;
+                        Some(crate::view::SoftShadowSpec::new(
+                            [0.0, 2.0],
+                            10.0,
+                            if dark_mode { 52 } else { 14 },
+                            20.0,
+                            if dark_mode { 26 } else { 8 },
+                        ))
+                    } else {
+                        None
+                    };
+                    if let Some(soft) = shadows.and_then(|e| e.soft.as_ref()).or(default_card_shadow.as_ref()) {
+                        shadow_paint::paint_soft_shadow(scene, soft, x, y, bounds.size.width, bounds.size.height, radius as f32);
                     }
                     if border_enabled {
                         // Fill ONLY the rim. Painting the whole border_shape

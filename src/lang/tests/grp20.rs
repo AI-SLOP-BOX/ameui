@@ -95,3 +95,111 @@ app TreeDepthAndSpacedI18n {
         "got: {tree_ja}"
     );
 }
+
+#[test]
+fn issue_29_locales_ignores_underscore_metadata_keys() {
+    let dir = std::env::temp_dir().join(format!("ame_i29_{}", std::process::id()));
+    let locales_dir = dir.join("locales");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&locales_dir).unwrap();
+
+    let app_path = dir.join("app.ame");
+    std::fs::write(
+        &app_path,
+        r#"
+app MetaLocaleApp {
+    window { title: "{t.nav_home}" size: 320, 200 min_size: 200, 120 }
+    view { Text("{t.nav_home}") }
+}
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        locales_dir.join("en.json"),
+        r#"{"_meta": {"label": "English", "command": "Language: English", "order": 20}, "_note": "ignored", "nav_home": "Home"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        locales_dir.join("ja.json"),
+        r#"{"_meta": {"label": "日本語", "order": 10}, "nav_home": "ホーム"}"#,
+    )
+    .unwrap();
+
+    let sources = crate::lang::ExternalTranslationSources {
+        ame_files: Vec::new(),
+        locales_dirs: vec![locales_dir.clone()],
+    };
+    let runtime = crate::lang::compile_file_with_translations(&app_path, &sources)
+        .expect("_meta and other leading-underscore metadata keys must be skipped");
+    assert_eq!(runtime.rendered_window_title(), "Home");
+    assert!(
+        runtime.check_locale_parity().is_empty(),
+        "skipped metadata keys must not cause parity mismatches"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn timeline_optional_int_region_bounds_lower_and_validate_range() {
+    let runtime = crate::lang::compile(
+        "timeline_opt_int.ame",
+        r#"
+app TimelineOptInt {
+    window { title: "TL" size: 480, 240 min_size: 320, 180 }
+    bind playhead: Int = 2
+    bind sel_start: Int? = 1
+    bind sel_end: Int? = 6
+    view {
+        Timeline(
+            playhead,
+            duration: 10.0,
+            selection_start: sel_start,
+            selection_end: sel_end
+        )
+    }
+}
+"#,
+    )
+    .expect("Timeline with Int? region bounds must compile");
+    let tree = runtime.view_tree().expect("Timeline with Int? region bounds must lower");
+    assert_eq!(tree.version, crate::view::ViewTree::CURRENT_VERSION);
+}
+
+#[test]
+fn lang_issues_34_35_36_37_templates_plurals_and_diagnostics() {
+    // #36: Welsh & Irish fractional counts select `other` instead of truncating
+    assert_eq!(
+        crate::lang::specs::select_plural_category("cy", 1.5),
+        crate::lang::specs::PluralCategory::Other
+    );
+    assert_eq!(
+        crate::lang::specs::select_plural_category("ga", 3.5),
+        crate::lang::specs::PluralCategory::Other
+    );
+    assert_eq!(
+        crate::lang::specs::select_plural_category("cy", f64::NAN),
+        crate::lang::specs::PluralCategory::Other
+    );
+
+    // #34 + #37: Badge/Switch template missing key points at template line, not EOF
+    let src = r#"
+app Test {
+    translations(locale: "en", fallback: "en") {
+        locale "en" { save: "Save" }
+    }
+    window { title: "Test" size: 320, 240 min_size: 200, 160 }
+    view {
+        Badge("{t.missing_badge}")
+    }
+}
+"#;
+    let err = crate::lang::parser::parse("test.ame".to_owned(), src).expect_err("missing badge key must fail");
+    assert!(
+        err.line < 10,
+        "diagnostic should point at Badge line (<10), got line {}: {}",
+        err.line,
+        err.message
+    );
+    assert!(err.message.contains("missing_badge"));
+}

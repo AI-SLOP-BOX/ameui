@@ -193,6 +193,23 @@ impl WidgetRenderer {
         self.overlay_dismiss_bounds.last().map(|bounds| bounds.id)
     }
 
+    pub(crate) fn pointer_blocked_by_overlay(&self, x: f64, y: f64) -> bool {
+        let Some(bounds) = self.overlay_dismiss_bounds.last() else {
+            return false;
+        };
+        contains_overlay(bounds, x, y)
+            && !(x >= f64::from(bounds.content_x)
+                && x <= f64::from(bounds.content_x + bounds.content_width)
+                && y >= f64::from(bounds.content_y)
+                && y <= f64::from(bounds.content_y + bounds.content_height))
+    }
+
+    pub(crate) fn overlay_allows_identity(&self, identity: &crate::view::NodePath) -> bool {
+        self.overlay_dismiss_bounds.last().is_none_or(|bounds| {
+            crate::dsl_runtime_parity::scope_contains(identity, &bounds.identity)
+        })
+    }
+
     /// Ends the current pointer press; only returns a button if released inside it.
     pub fn end_button_press(&mut self, x: f64, y: f64) -> Option<ViewId> {
         let path = self.machines.press.pointer_target().cloned()?;
@@ -358,8 +375,9 @@ impl WidgetRenderer {
         // REQ-542: compact DragValue boxes reuse the slider gesture path but
         // scrub relative to the pointer-down x with the declared step/fineStep.
         if let Some(spec) = target.scrub {
+            let (local_x, _) = super::hit_test::paint_local_point(target.paint_transform, x, y);
             self.drag_value_state = CompactScrubState {
-                start_x: x,
+                start_x: local_x,
                 alt: self.drag_value_state.alt,
                 changed: false,
             };
@@ -508,6 +526,13 @@ impl WidgetRenderer {
             if let crate::view::ViewKind::Accordion { expanded, .. } = &node.kind
                 && let Ok(state) = states.state_for(&node.identity, *expanded)
             {
+                if let Some(prev) = target
+                    .accordion_prop_expanded
+                    .insert(node.identity.clone(), *expanded)
+                    && prev != *expanded
+                {
+                    state.set(*expanded);
+                }
                 target
                     .accordion_expanded
                     .insert(node.identity.clone(), state.get());

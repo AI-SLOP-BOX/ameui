@@ -283,6 +283,8 @@ pub(super) mod images;
 pub(super) mod indicators;
 #[path = "render/input_controls.rs"]
 pub(super) mod input_controls;
+#[path = "render/input_controls_preedit.rs"]
+pub(super) mod input_controls_preedit;
 #[path = "render/input_controls_switch.rs"]
 pub(super) mod input_controls_switch;
 #[path = "render/pickers.rs"]

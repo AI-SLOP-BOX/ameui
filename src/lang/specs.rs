@@ -402,22 +402,34 @@ pub(crate) fn select_plural_category(locale: &str, count: f64) -> PluralCategory
             }
         }
         // Welsh: 0 zero, 1 one, 2 two, 3 few, 6 many, else other.
-        "cy" => match n {
-            0 => PluralCategory::Zero,
-            1 => PluralCategory::One,
-            2 => PluralCategory::Two,
-            3 => PluralCategory::Few,
-            6 => PluralCategory::Many,
-            _ => PluralCategory::Other,
-        },
+        "cy" => {
+            if !integral {
+                PluralCategory::Other
+            } else {
+                match n {
+                    0 => PluralCategory::Zero,
+                    1 => PluralCategory::One,
+                    2 => PluralCategory::Two,
+                    3 => PluralCategory::Few,
+                    6 => PluralCategory::Many,
+                    _ => PluralCategory::Other,
+                }
+            }
+        }
         // Irish: 1 one, 2 two, 3-6 few, 7-10 many, else other.
-        "ga" => match n {
-            1 => PluralCategory::One,
-            2 => PluralCategory::Two,
-            x if (3..=6).contains(&x) => PluralCategory::Few,
-            x if (7..=10).contains(&x) => PluralCategory::Many,
-            _ => PluralCategory::Other,
-        },
+        "ga" => {
+            if !integral {
+                PluralCategory::Other
+            } else {
+                match n {
+                    1 => PluralCategory::One,
+                    2 => PluralCategory::Two,
+                    x if (3..=6).contains(&x) => PluralCategory::Few,
+                    x if (7..=10).contains(&x) => PluralCategory::Many,
+                    _ => PluralCategory::Other,
+                }
+            }
+        }
         // Lithuanian: 1 (not 11-19) one; 2-9 (not 11-19) few; else other.
         "lt" => {
             if !integral {

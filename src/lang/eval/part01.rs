@@ -643,6 +643,29 @@ pub fn validate_control_value_path(
     ))
 }
 
+pub fn validate_numeric_control_value_path(
+    name: &str,
+    control: &str,
+    state_types: &HashMap<String, AmeType>,
+    _bindings: &HashSet<String>,
+) -> Result<(), ExpressionError> {
+    if !matches!(state_types.get(name), Some(AmeType::Float | AmeType::Int)) {
+        return Err(ExpressionError::new(
+            ExpressionErrorKind::Binding,
+            format!("{control} requires a Float or Int value, got `{name}`"),
+        ));
+    }
+    if state_types.contains_key(name) || name.contains('.') {
+        return Ok(());
+    }
+    Err(ExpressionError::new(
+        ExpressionErrorKind::Binding,
+        format!(
+            "{control} requires a declared `state`/`bind` of matching type, or a field in ForEach, got `{name}`"
+        ),
+    ))
+}
+
 pub fn render_template(
     template: &str,
     states: &dyn StateLookup,

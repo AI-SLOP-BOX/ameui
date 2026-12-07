@@ -9,6 +9,10 @@ pub struct CommandEntry {
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
 }
 
 impl CommandEntry {
@@ -18,12 +22,26 @@ impl CommandEntry {
             id: id.into(),
             label: label.into(),
             hint: None,
+            disabled: false,
+            category: None,
         }
     }
 
     /// Sets the right-aligned hint annotation (for example a key binding).
     pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
         self.hint = Some(hint.into());
+        self
+    }
+
+    /// Marks the command as disabled (#116).
+    pub fn with_disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Sets an optional category/group label (#116).
+    pub fn with_category(mut self, category: impl Into<String>) -> Self {
+        self.category = Some(category.into());
         self
     }
 }
@@ -93,4 +111,8 @@ pub struct CommandPaletteState {
     pub query: String,
     pub selected: usize,
     pub recent: Vec<String>,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }

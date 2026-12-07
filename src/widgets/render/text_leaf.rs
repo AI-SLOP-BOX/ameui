@@ -329,6 +329,7 @@ impl WidgetRenderer {
                     None,
                     &track,
                 );
+                scene.stroke(&vello::kurbo::Stroke::new(0.75), Affine::IDENTITY, theme.surface_border, None, &track);
                 let fill_width = width * f32::from((*value).min(100)) / 100.0;
                 if fill_width > 0.0 {
                     let fill = RoundedRect::new(
@@ -338,7 +339,23 @@ impl WidgetRenderer {
                         f64::from(y + height),
                         f64::from(height.min(fill_width) / 2.0),
                     );
-                    scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &fill);
+                    let a = theme.accent.to_rgba8();
+                    let s = theme.secondary_button.to_rgba8();
+                    let dr = (i16::from(a.r) - i16::from(s.r)).abs();
+                    let dg = (i16::from(a.g) - i16::from(s.g)).abs();
+                    let db = (i16::from(a.b) - i16::from(s.b)).abs();
+                    let progress_fill = if dr + dg + db < 48 {
+                        let bg = theme.background.to_rgba8();
+                        let dark_mode = bg.r < 64 && bg.g < 64 && bg.b < 64;
+                        if dark_mode {
+                            Color::from_rgb8(52, 211, 153)
+                        } else {
+                            Color::from_rgb8(16, 185, 129)
+                        }
+                    } else {
+                        theme.accent
+                    };
+                    scene.fill(Fill::NonZero, Affine::IDENTITY, progress_fill, None, &fill);
                 }
                 Ok(true)
             }

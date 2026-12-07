@@ -48,7 +48,7 @@ pub(super) const SHORTCUT_GROUP_COLLAPSED_PREFIX: &str =
 use crate::{
     app::WindowConfig,
     view::{
-        AnimationSpec, ButtonSize, ButtonTone, ButtonView, CheckboxView, CommandEntry,
+        AnimationSpec, ButtonSize, ButtonTone, ButtonView, CheckboxView,
         CrossAlignment, DiffMode, DragValueView, Easing, EdgeInsets, ImageFit, NodePath,
         SelectOption, SelectView, SliderView, StableKey, StackAxis, StepperView, TextAreaView,
         TextContrast, TextFieldView, TextRole, TextSpan, TextSpanStyle, TextWeight, View, ViewTree,

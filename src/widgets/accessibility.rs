@@ -145,6 +145,7 @@ impl WidgetRenderer {
             &bounds,
             canvas_items,
             &self.canvas_bounds,
+            &self.canvas_paint_transforms,
             None,
             &mut self.canvas_item_a11y_targets,
             &mut nodes,
@@ -156,7 +157,8 @@ impl WidgetRenderer {
             .or(self.focused_slider.as_ref())
             .or(self.focused_timeline.as_ref())
             .or(self.focused_split_pane.as_ref())
-            .or(self.focused_drag_source.as_ref());
+            .or(self.focused_drag_source.as_ref())
+            .or(self.focused_pagination.as_ref());
         let focus = self
             .focused_canvas_item
             .as_ref()
@@ -234,6 +236,7 @@ pub(super) fn append_accessibility_nodes(
     bounds: &HashMap<ViewId, &InspectorNodeBounds>,
     canvas_items: &HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
     canvas_slots: &[(String, crate::app::CanvasBounds)],
+    canvas_transforms: &[vello::kurbo::Affine],
     inherited_name: Option<&str>,
     canvas_item_targets: &mut HashMap<accesskit::NodeId, (String, usize)>,
     output: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
@@ -260,8 +263,10 @@ pub(super) fn append_accessibility_nodes(
             ViewKind::TextField { password: true, .. } => Role::PasswordInput,
             ViewKind::TextField { .. } => Role::TextInput,
             ViewKind::TextArea { .. } => Role::MultilineTextInput,
-            ViewKind::Slider { .. } | ViewKind::Stepper { .. } => Role::Slider,
+            ViewKind::Slider { .. } | ViewKind::Stepper { .. } | ViewKind::GradientPicker { .. } | ViewKind::CurveEditor { .. } => Role::Slider,
             ViewKind::ColorPicker { .. } => Role::Slider,
+            ViewKind::FontPicker { .. } => Role::ListBox,
+            ViewKind::Pagination { .. } => Role::SpinButton,
             ViewKind::Select { .. } => Role::ComboBox,
             ViewKind::SelectionItem { .. } => Role::ListItem,
             ViewKind::ProgressBar { .. } => Role::ProgressIndicator,
@@ -353,9 +358,10 @@ pub(super) fn append_accessibility_nodes(
     // content even though pixels are not views.
     if let ViewKind::Canvas { canvas_id } = &view.kind
         && let Some(items) = canvas_items.get(canvas_id)
-        && let Some((_, slot)) = canvas_slots.iter().find(|(id, _)| id == canvas_id)
+        && let Some((slot_idx, (_, slot))) = canvas_slots.iter().enumerate().find(|(_, (id, _))| id == canvas_id)
     {
-        let slot_scale = if slot.scale_factor.is_finite() && slot.scale_factor > 0.0 { f64::from(slot.scale_factor) } else { 1.0 };
+        let dpi_scale = if scale.is_finite() && scale > 0.0 { f64::from(scale) } else { 1.0 };
+        let slot_transform = canvas_transforms.get(slot_idx).copied().unwrap_or(vello::kurbo::Affine::IDENTITY);
         for (item_index, item) in items.iter().enumerate() {
             let mut item_node = Node::new(match item.role {
                 crate::app::CanvasItemRole::Button => Role::Button,
@@ -381,11 +387,11 @@ pub(super) fn append_accessibility_nodes(
             let y = f64::from(slot.y + item.y);
             let width = f64::from(item.width.max(0.0));
             let height = f64::from(item.height.max(0.0));
+            let p0 = slot_transform * vello::kurbo::Point::new(x, y);
+            let p1 = slot_transform * vello::kurbo::Point::new(x + width, y + height);
             item_node.set_bounds(Rect {
-                x0: x * slot_scale,
-                y0: y * slot_scale,
-                x1: (x + width) * slot_scale,
-                y1: (y + height) * slot_scale,
+                x0: p0.x.min(p1.x) * dpi_scale, y0: p0.y.min(p1.y) * dpi_scale,
+                x1: p0.x.max(p1.x) * dpi_scale, y1: p0.y.max(p1.y) * dpi_scale,
             });
             if let Some(value) = &item.value {
                 item_node.set_value(value.clone());
@@ -452,6 +458,7 @@ pub(super) fn append_accessibility_nodes(
             .find(|option| &option.id == selected)
             .map(|option| option.label.clone()),
         ViewKind::SelectionItem { key, .. } => Some(key.clone()),
+
         _ => None,
     }
     .filter(|s| !s.trim().is_empty());
@@ -462,6 +469,7 @@ pub(super) fn append_accessibility_nodes(
         .or(label)
         .or_else(|| child_inherited.map(str::to_owned))
         .or_else(|| fallback_name.clone())
+        .or_else(|| fallback_control_name(&view.kind).map(str::to_owned))
     {
         node.set_label(label);
     }
@@ -556,20 +564,51 @@ pub(super) fn append_accessibility_nodes(
                 node.add_action(Action::Focus);
             }
         }
-        ViewKind::Stepper {
-            value,
-            step: _,
-            min,
-            max,
-            disabled,
-            ..
-        } => {
+        ViewKind::Stepper { value, min, max, disabled, .. } => {
             node.set_numeric_value(f64::from(*value));
             node.set_min_numeric_value(f64::from(*min));
             node.set_max_numeric_value(f64::from(*max));
             if *disabled {
                 node.set_disabled();
+            } else {
+                node.add_action(Action::Focus);
+                node.add_action(Action::Increment);
+                node.add_action(Action::Decrement);
             }
+        }
+        ViewKind::Pagination {
+            page, total_pages, ..
+        } => {
+            node.set_value(format!("{page} / {total_pages}"));
+            node.set_numeric_value(*page as f64);
+            node.set_min_numeric_value(1.0);
+            node.set_max_numeric_value((*total_pages).max(1) as f64);
+            node.add_action(Action::Focus);
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
+        }
+        ViewKind::GradientPicker { angle, stops, .. } => {
+            node.set_value(format!("{angle}°, {} stops", stops.len()));
+            node.add_action(Action::Focus);
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
+        }
+        ViewKind::CurveEditor { points, .. } => {
+            let summary = points
+                .iter()
+                .map(|p| format!("({:.2},{:.2})", p.x, p.y))
+                .collect::<Vec<_>>()
+                .join(", ");
+            node.set_value(summary);
+            node.add_action(Action::Focus);
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
+        }
+        ViewKind::FontPicker { selected, .. } => {
+            node.set_value(selected.as_str());
+            node.add_action(Action::Focus);
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
         }
         ViewKind::Slider {
             value,
@@ -623,9 +662,7 @@ pub(super) fn append_accessibility_nodes(
             ..
         }
     ) {
-        let mut reveal = Node::new(Role::Button);
-        reveal.set_label("Toggle password visibility");
-        reveal.set_bounds(Rect {
+        let mut reveal = Node::new(Role::Button); reveal.set_label("Toggle password visibility"); reveal.set_bounds(Rect {
             x0: physical(x + (width - 38.0).max(0.0)),
             y0: physical(y),
             x1: physical(x + width),
@@ -641,6 +678,7 @@ pub(super) fn append_accessibility_nodes(
             bounds,
             canvas_items,
             canvas_slots,
+            canvas_transforms,
             child_fallback,
             canvas_item_targets,
             output,
@@ -651,11 +689,9 @@ pub(super) fn append_accessibility_nodes(
 /// Stable auxiliary node IDs for canvas content items, offset past the
 /// password-reveal range so they never collide with real view nodes.
 pub(super) fn canvas_item_accesskit_id(view_id: ViewId, item_index: usize) -> accesskit::NodeId {
-    accesskit::NodeId(
-        (view_id.0 << 8)
-            .saturating_add(0x8000_0000_0000_0000)
-            .saturating_add(item_index as u64),
-    )
+    let canvas_slot = (view_id.0.saturating_add(1)) & 0x3FFF_FFFF;
+    let item_slot = (item_index as u64) & 0xFFFF_FFFF;
+    accesskit::NodeId(0x8000_0000_0000_0000 | (canvas_slot << 32) | item_slot)
 }
 
 fn collect_descendant_text(children: &[crate::view::ViewNode]) -> Option<String> {
@@ -712,27 +748,11 @@ mod a11y_label_fallback_tests {
             View::Button(crate::view::ButtonView::new("").content(View::Text("Open file".to_owned()))),
             View::Button(crate::view::ButtonView::new("").icon("trash").tooltip("Delete item")),
             View::Button(crate::view::ButtonView::new("").icon("settings")),
-        ])
-        .build()
-        .expect("tree builds")
-        .tree;
-
+        ]).build().expect("tree builds").tree;
         let mut renderer = WidgetRenderer::new();
         let update = renderer.accessibility_tree_update(&tree, "Test", &HashMap::new());
-        let labels: Vec<Option<String>> = update
-            .nodes
-            .iter()
-            .filter(|(_, n)| n.role() == accesskit::Role::Button)
-            .map(|(_, n)| n.label().map(str::to_owned))
-            .collect();
-        assert_eq!(
-            labels,
-            vec![
-                Some("Open file".to_owned()),
-                Some("Delete item".to_owned()),
-                Some("settings".to_owned()),
-            ]
-        );
+        let labels: Vec<Option<String>> = update.nodes.iter().filter(|(_, n)| n.role() == accesskit::Role::Button).map(|(_, n)| n.label().map(str::to_owned)).collect();
+        assert_eq!(labels, vec![Some("Open file".to_owned()), Some("Delete item".to_owned()), Some("settings".to_owned())]);
     }
 }
 
@@ -746,11 +766,7 @@ mod a11y_bridge_wiring_tests {
         let mut renderer = WidgetRenderer::new();
         let make_tree = |status: &str, live: AccessibilityLive| {
             let mut tree = View::Text(status.to_owned()).build().expect("tree").tree;
-            tree.root.accessibility = Some(AccessibilityProperties {
-                role: Some(AccessibilityRole::Status),
-                live: Some(live),
-                ..Default::default()
-            });
+            tree.root.accessibility = Some(AccessibilityProperties { role: Some(AccessibilityRole::Status), live: Some(live), ..Default::default() });
             tree
         };
         let tree1 = make_tree("Saved", AccessibilityLive::Polite);
@@ -769,5 +785,12 @@ mod a11y_bridge_wiring_tests {
         let third = renderer.take_a11y_announcements();
         assert_eq!(third.len(), 1);
         assert!(third[0].1.interrupts());
+    }
+}
+fn fallback_control_name(kind: &ViewKind) -> Option<&'static str> {
+    match kind {
+        ViewKind::Stepper { .. } => Some("Stepper"), ViewKind::Pagination { .. } => Some("Pagination"),
+        ViewKind::GradientPicker { .. } => Some("Gradient Picker"), ViewKind::CurveEditor { .. } => Some("Curve Editor"),
+        ViewKind::FontPicker { .. } => Some("Font Picker"), _ => None,
     }
 }

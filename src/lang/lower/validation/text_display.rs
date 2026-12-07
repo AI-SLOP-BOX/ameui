@@ -8,7 +8,7 @@ pub(super) fn validate_text_display(
     state_types: &HashMap<String, AmeType>,
     actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    _host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
+    _host_action_types: &mut HashMap<String, Vec<AmeType>>,
     _bindings: &HashSet<String>,
     _components: &HashMap<String, Component>,
     _component_stack: &mut Vec<String>,

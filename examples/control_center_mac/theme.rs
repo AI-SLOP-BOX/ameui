@@ -16,51 +16,53 @@ use vello::peniko::Color;
 // ---------------------------------------------------------------------------
 // Canvas / panel geometry (reference screenshot is 620x1082).
 // ---------------------------------------------------------------------------
-pub const CANVAS_W: u32 = 620;
-pub const CANVAS_H: u32 = 1082;
+pub const CANVAS_W: u32 = 492;
+pub const CANVAS_H: u32 = 802;
 // Horizontal geometry derived from the reference PNG by pixel measurement:
 // panel fills the full 620px canvas, left pills start at x=15 and end at 288
 // (273px wide), the right column starts at 319 and is ~286px wide. Earlier
 // values (panel 600 inset by 10, pad 20, pill 285) left the right column only
 // 243px — visibly narrower than the reference, which the user flagged as
 // "widths don't line up". These constants make every row share the same edges.
-pub const PANEL_X: u32 = 0;
-pub const PANEL_Y: u32 = 11;
-pub const PANEL_W: u32 = 620;
+pub const PANEL_X: u32 = 24;
+pub const PANEL_Y: u32 = 28;
+pub const PANEL_W: u32 = 444;
 // Reference panel fills the canvas vertically (y~0..1082). The old 1000px
 // panel centred with a 41px offset pushed every row ~31px below the reference.
-pub const PANEL_H: u32 = CANVAS_H;
-pub const PANEL_PAD: u32 = 15;
+pub const PANEL_H: u32 = 750;
+pub const PANEL_PAD: u32 = 12;
 // Reference inner content spans x=15..556 = 541px: 273px left pill + 31px gap
 // + 237px right column. INNER_W=590 (an earlier over-widening) pushed the
 // right column to x=605, 47px past the reference — the "widths don't line up"
 // the user flagged. 541 makes every row's right edge land on 556.
-pub const INNER_W: u32 = 541;
+pub const INNER_W: u32 = 420;
 // The focus pill in row C is narrower than the left pills in the reference:
 // x=319..556 = 237px, i.e. INNER_W - PILL_W - GAP. Using `.grow(1)` there made
 // the outer ButtonView fill 237px while its inner tile stayed 273px, leaving a
 // dark halo from the mismatched surfaces.
-pub const FOCUS_W: u32 = INNER_W - PILL_W - GAP;
+pub const FOCUS_W: u32 = 204;
 pub const PILL_X: u32 = PANEL_X + PANEL_PAD; // 15
-pub const ROW_H: u32 = 112;
+pub const ROW_H: u32 = 96;
 // Reference: Wi-Fi and Bluetooth pills stack in the LEFT column (centres
 // 152px apart), while the media tile occupies the RIGHT column spanning both
 // pill rows (y~22..297 = 275px). So the first block's height is two pill rows
 // plus one gap; the two pills live inside a left-hand VStack, not two global
 // rows. GAP=22 gives the reference 152px centre pitch.
-pub const GAP: u32 = 40;
+pub const GAP: u32 = 12;
 pub const MEDIA_H: u32 = ROW_H * 2 + GAP;
-pub const PILL_W: u32 = 273;
-pub const CHIP_SIZE: u32 = 66;
+pub const PILL_W: u32 = 204;
+pub const CHIP_SIZE: u32 = 54;
 pub const GLYPH_SIZE: u32 = 30;
-pub const ROUND_SIZE: u32 = 110;
+pub const ROUND_SIZE: u32 = 96;
+pub const TILE_RADIUS: f32 = 34.0;
 
 pub const ROW_A_Y: u32 = PANEL_Y + PANEL_PAD; // 131
-pub const ROW_B_Y: u32 = ROW_A_Y + MEDIA_H + GAP; // 361
+pub const ROW_B_Y: u32 = ROW_A_Y + ROW_H + GAP;
 pub const ROW_C_Y: u32 = ROW_B_Y + ROW_H + GAP; // 481
+pub const SLIDER_ROW_H: u32 = 90;
 pub const ROW_D_Y: u32 = ROW_C_Y + ROW_H + GAP; // 601
-pub const ROW_E_Y: u32 = ROW_D_Y + ROW_H + GAP; // 721
-pub const ROW_F_Y: u32 = ROW_E_Y + ROW_H + GAP; // 841
+pub const ROW_E_Y: u32 = ROW_D_Y + SLIDER_ROW_H + GAP; // 721
+pub const ROW_F_Y: u32 = ROW_E_Y + SLIDER_ROW_H + GAP; // 841
 
 /// Chip is vertically centred inside a pill row.
 pub const fn chip_y(row_y: u32) -> u32 {
@@ -209,15 +211,14 @@ pub fn sun_glyph(size: u32) -> String {
 /// signals both light and dark modes. The earlier flat split circle missed the
 /// concentric detail entirely.
 pub fn contrast_glyph() -> String {
-    // Reference: a black disc with a broad WHITE crescent filling its RIGHT
-    // half, and a small white dot at the centre (the "auto" light/dark icon).
-    // Earlier revisions put the crescent on the left and missed the dot.
+    // Previous swirl/crescent mark, shifted +1.8 in X so its visible black
+    // bounding box (x=3.8..20.2) is centred at x=12.0 inside the white circle.
     format!(
         "<svg xmlns='http://www.w3.org/2000/svg' width='{GLYPH_SIZE}' height='{GLYPH_SIZE}' viewBox='0 0 24 24'>\
-<circle cx='12' cy='12' r='10' fill='#0b0b0d' stroke='none'/>\
-<circle cx='15.6' cy='12' r='9.2' fill='#ffffff' stroke='none'/>\
-<circle cx='12' cy='12' r='6.4' fill='#0b0b0d' stroke='none'/>\
-<circle cx='12' cy='12' r='2.6' fill='#ffffff' stroke='none'/>\
+<circle cx='13.8' cy='12' r='10' fill='#0b0b0d' stroke='none'/>\
+<circle cx='17.4' cy='12' r='9.2' fill='#ffffff' stroke='none'/>\
+<circle cx='13.8' cy='12' r='6.4' fill='#0b0b0d' stroke='none'/>\
+<circle cx='13.8' cy='12' r='2.6' fill='#ffffff' stroke='none'/>\
 </svg>"
     )
 }

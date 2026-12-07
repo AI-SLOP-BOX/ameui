@@ -144,3 +144,16 @@ fn layout_policy_tabifies_auxiliary_panels_in_a_live_dock_snapshot() {
         assert!(restored.panel(name).unwrap().placement.rect().is_within(Viewport::size(640.0, 480.0)));
     }
 }
+
+#[test]
+fn panel_ids_returns_all_panels_in_tree_order() {
+    let layout = DockLayout::split(
+        "root_split",
+        StackAxis::Horizontal,
+        0.5,
+        DockLayout::tabs("g1", ["left", "center"], None).unwrap(),
+        DockLayout::tabs("g2", ["right"], None).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(layout.panel_ids(), vec!["left", "center", "right"]);
+}

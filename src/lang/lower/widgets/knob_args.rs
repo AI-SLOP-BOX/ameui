@@ -24,8 +24,8 @@ pub(super) fn lower_knob(widget: &Widget, states: &dyn StateLookup) -> Result<Vi
     else {
         return Err("lower_knob called with a non-Knob widget".to_owned());
     };
-    let Some(Value::Float(value)) = states.get(binding) else {
-        return Err(format!("Knob binding `{binding}` must be Float"));
+    let Some(value) = numeric_value(states.get(binding)) else {
+        return Err(format!("Knob binding `{binding}` must be Float or Int"));
     };
     let (lo, hi) = (min.min(*max), min.max(*max));
     let value = if !lo.is_finite() || !hi.is_finite() {

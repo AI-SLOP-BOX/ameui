@@ -406,11 +406,61 @@ impl WidgetRenderer {
         self.select_text_unit_at(x, y, TextSelectionUnit::Line)
     }
 
+    pub fn select_to_point_with_granularity(
+        &mut self,
+        x: f64,
+        y: f64,
+        origin: (f64, f64),
+        granularity: u8,
+    ) -> bool {
+        if granularity <= 1 {
+            return self.select_to_point(x, y);
+        }
+        let Some(field) = self.focused_field().cloned() else {
+            return false;
+        };
+        if field.password {
+            return false;
+        }
+        let origin_cursor = self.cursor_index_at(&field, origin.0, origin.1);
+        let target_cursor = self.cursor_index_at(&field, x, y);
+        let (origin_range, target_range) = if granularity == 2 {
+            (
+                word_selection_range(&field.value, origin_cursor),
+                word_selection_range(&field.value, target_cursor),
+            )
+        } else {
+            (
+                line_selection_range(&field.value, origin_cursor),
+                line_selection_range(&field.value, target_cursor),
+            )
+        };
+        let (next_anchor, next_cursor) = if target_range.start < origin_range.start {
+            (origin_range.end, target_range.start)
+        } else if target_range.end > origin_range.end {
+            (origin_range.start, target_range.end)
+        } else {
+            (origin_range.start, origin_range.end)
+        };
+        let before = field.editor.get();
+        field.editor.update(|editor| {
+            editor.block_selection = None;
+            editor.block_selection_anchor = None;
+            editor.anchor = next_anchor;
+            editor.cursor = next_cursor;
+            editor.preferred_x = None;
+            editor.last_insert = None;
+            editor.last_insert_cursor = None;
+        });
+        let after = field.editor.get();
+        before.anchor != after.anchor || before.cursor != after.cursor
+    }
+
     pub(crate) fn select_text_unit_at(&mut self, x: f64, y: f64, unit: TextSelectionUnit) -> bool {
         let Some(field) = self.focused_field().cloned() else {
             return false;
         };
-        if !field.editable {
+        if field.password {
             return false;
         }
         let cursor = self.cursor_index_at(&field, x, y);

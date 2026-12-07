@@ -1,0 +1,190 @@
+//! Lowering helpers for dynamic `ContextMenu` (#109) and `CommandPalette` (#116) nodes.
+
+use super::*;
+
+pub(super) fn lower_context_menu_nodes(
+    nodes: &[ContextMenuNodeSpec],
+    states: &dyn StateLookup,
+    out: &mut Vec<crate::view::ContextMenuItem>,
+) -> Result<(), String> {
+    for node in nodes {
+        match node {
+            ContextMenuNodeSpec::Item {
+                label,
+                action,
+                disabled,
+                checked,
+            } => {
+                let mut item = crate::view::ContextMenuItem::new(
+                    resolve_action_id(states, action),
+                    render_template(label, states)?,
+                );
+                if let Some(expr) = disabled {
+                    let Value::Bool(flag) = evaluate(expr, states)? else {
+                        return Err("ContextMenu `disabled` must evaluate to Bool".to_owned());
+                    };
+                    item = item.disabled(flag);
+                }
+                if let Some(expr) = checked {
+                    let Value::Bool(flag) = evaluate(expr, states)? else {
+                        return Err("ContextMenu `checked` must evaluate to Bool".to_owned());
+                    };
+                    item = item.checked(flag);
+                }
+                out.push(item);
+            }
+            ContextMenuNodeSpec::Separator => {
+                out.push(crate::view::ContextMenuItem::separator());
+            }
+            ContextMenuNodeSpec::Submenu { label, items } => {
+                let mut sub_out = Vec::new();
+                lower_context_menu_nodes(items, states, &mut sub_out)?;
+                out.push(crate::view::ContextMenuItem::submenu(
+                    render_template(label, states)?,
+                    sub_out,
+                ));
+            }
+            ContextMenuNodeSpec::If {
+                condition,
+                then_items,
+                else_items,
+            } => {
+                let Value::Bool(flag) = evaluate(condition, states)? else {
+                    return Err("ContextMenu `If` condition must evaluate to Bool".to_owned());
+                };
+                if flag {
+                    lower_context_menu_nodes(then_items, states, out)?;
+                } else {
+                    lower_context_menu_nodes(else_items, states, out)?;
+                }
+            }
+            ContextMenuNodeSpec::ForEach {
+                item_name,
+                items_expr,
+                body,
+                ..
+            } => {
+                let Value::List(list) = evaluate(items_expr, states)? else {
+                    return Err("ContextMenu `ForEach` source must evaluate to a List".to_owned());
+                };
+                let mut scoped = ScopedMenuStates { parent: states, overrides: HashMap::new() };
+                for entry in list {
+                    scoped.overrides.insert(item_name.clone(), entry);
+                    lower_context_menu_nodes(body, &scoped, out)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn lower_command_palette_nodes(
+    nodes: &[CommandNodeSpec],
+    states: &dyn StateLookup,
+    out: &mut Vec<crate::view::CommandEntry>,
+) -> Result<(), String> {
+    for node in nodes {
+        match node {
+            CommandNodeSpec::Command {
+                id,
+                label,
+                hint,
+                disabled,
+                category,
+            } => {
+                let mut entry = crate::view::CommandEntry::new(
+                    render_template(id, states)?,
+                    render_template(label, states)?,
+                );
+                if let Some(h) = hint {
+                    entry = entry.with_hint(render_template(h, states)?);
+                }
+                if let Some(c) = category {
+                    entry = entry.with_category(render_template(c, states)?);
+                }
+                if let Some(expr) = disabled {
+                    let Value::Bool(flag) = evaluate(expr, states)? else {
+                        return Err("Command `disabled` must evaluate to Bool".to_owned());
+                    };
+                    entry = entry.with_disabled(flag);
+                }
+                out.push(entry);
+            }
+            CommandNodeSpec::If {
+                condition,
+                then_items,
+                else_items,
+            } => {
+                let Value::Bool(flag) = evaluate(condition, states)? else {
+                    return Err("CommandPalette `If` condition must evaluate to Bool".to_owned());
+                };
+                if flag {
+                    lower_command_palette_nodes(then_items, states, out)?;
+                } else {
+                    lower_command_palette_nodes(else_items, states, out)?;
+                }
+            }
+            CommandNodeSpec::ForEach {
+                item_name,
+                items_expr,
+                body,
+                ..
+            } => {
+                let Value::List(list) = evaluate(items_expr, states)? else {
+                    return Err("CommandPalette `ForEach` source must evaluate to a List".to_owned());
+                };
+                let mut scoped = ScopedMenuStates { parent: states, overrides: HashMap::new() };
+                for entry in list {
+                    scoped.overrides.insert(item_name.clone(), entry);
+                    lower_command_palette_nodes(body, &scoped, out)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+struct ScopedMenuStates<'a> {
+    parent: &'a dyn StateLookup,
+    overrides: HashMap<String, Value>,
+}
+
+impl StateLookup for ScopedMenuStates<'_> {
+    fn get(&self, name: &str) -> Option<&Value> {
+        if let Some(v) = self.overrides.get(name) {
+            return Some(v);
+        }
+        if let Some((root, rest)) = name.split_once('.')
+            && let Some(mut cur) = self.overrides.get(root)
+        {
+            for part in rest.split('.') {
+                let Value::Record(fields) = cur else {
+                    return None;
+                };
+                cur = fields.get(part)?;
+            }
+            return Some(cur);
+        }
+        self.parent.get(name)
+    }
+
+    fn note(&self, message: &str) {
+        self.parent.note(message);
+    }
+
+    fn is_lazy_binding(&self, name: &str) -> bool {
+        self.parent.is_lazy_binding(name)
+    }
+
+    fn last_valid_select(&self, binding: &str) -> Option<String> {
+        self.parent.last_valid_select(binding)
+    }
+
+    fn foreach_selection(
+        &self,
+        items: &[Value],
+        spec: ForEachSelectionSpec<'_>,
+    ) -> ForEachSelectionResult {
+        self.parent.foreach_selection(items, spec)
+    }
+}

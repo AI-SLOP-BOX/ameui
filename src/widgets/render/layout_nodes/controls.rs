@@ -399,25 +399,43 @@ impl WidgetRenderer {
                 &[],
                 parent_is_horizontal,
             ),
-            ViewKind::Select { .. } => self.upsert_layout_node(
-                layout,
-                node,
-                FlexStyle {
-                    size: LayoutSize {
-                        width: taffy::style::Dimension::auto(),
-                        height: length(compact_control_height(self.theme.body_font_size)),
+            ViewKind::Select { options, .. } => {
+                let control_height = if parent_is_horizontal {
+                    compact_control_height(self.theme.body_font_size)
+                        .max(36.0 * self.theme.density.scale() as f32)
+                } else {
+                    compact_control_height(self.theme.body_font_size)
+                };
+                let font_size = self.theme.body_font_size;
+                let max_opt_w = options
+                    .iter()
+                    .map(|opt| self.measure_text(&opt.label, font_size).0)
+                    .fold(0.0_f32, f32::max);
+                let intrinsic_w = (max_opt_w + 48.0).max(88.0);
+                self.upsert_layout_node(
+                    layout,
+                    node,
+                    FlexStyle {
+                        size: LayoutSize {
+                            width: if parent_is_horizontal {
+                                length(intrinsic_w)
+                            } else {
+                                taffy::style::Dimension::auto()
+                            },
+                            height: length(control_height),
+                        },
+                        min_size: LayoutSize {
+                            width: length(if parent_is_horizontal { 80.0 } else { 144.0 }),
+                            height: length(control_height),
+                        },
+                        flex_grow: if parent_is_horizontal { 0.0 } else { 1.0 },
+                        flex_shrink: 1.0,
+                        ..Default::default()
                     },
-                    min_size: LayoutSize {
-                        width: length(144.0),
-                        height: length(compact_control_height(self.theme.body_font_size)),
-                    },
-                    flex_grow: 1.0,
-                    flex_shrink: 1.0,
-                    ..Default::default()
-                },
-                &[],
-                parent_is_horizontal,
-            ),
+                    &[],
+                    parent_is_horizontal,
+                )
+            }
             ViewKind::CommandPalette { .. } => {
                 // REQ-481: keep the 320px intrinsic size for wide panels, but
                 // let a narrow modal clamp the palette to its parent width.
@@ -581,8 +599,8 @@ impl WidgetRenderer {
                 let icon_size = (height * 0.58).clamp(15.0, 24.0);
                 let icon_gap = 8.0;
                 let width = if icon_name.is_some() && !has_visible_label {
-                    // Icon-only buttons square off around the glyph.
-                    (icon_size + horizontal_padding * 0.75).max(height)
+                    // Icon-only buttons square off around the glyph so capsule radii form a true circle.
+                    height
                 } else if icon_name.is_some() {
                     let (text_width, _) = self.measure_text(label, font_size);
                     icon_size + icon_gap + text_width + horizontal_padding
@@ -670,7 +688,8 @@ impl WidgetRenderer {
             ViewKind::TextField { .. } => {
                 // Share Select and Checkbox's compact line-box height so a
                 // settings row does not grow just because it contains an input.
-                let min_height = compact_control_height(self.theme.body_font_size);
+                let min_height = compact_control_height(self.theme.body_font_size)
+                    .max(36.0 * self.theme.density.scale() as f32);
                 self.upsert_layout_node(
                     layout,
                     node,

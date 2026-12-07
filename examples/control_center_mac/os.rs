@@ -81,6 +81,9 @@ pub fn command_for(action: &str, value: &str) -> Option<OsCommand> {
         "cc.media.play" | "cc.music.play" => {
             ("media", program_for("media"), bool_args("media", value == "true"))
         }
+        "cc.media.prev" => ("media_prev", program_for("media"), step_args(false)),
+        "cc.media.next" => ("media_next", program_for("media"), step_args(true)),
+        "cc.dark" => ("dark", program_for("dark"), bool_args("dark", value == "true")),
         _ => return None,
     };
     let preview = if program.is_empty() || args.is_empty() {
@@ -508,6 +511,157 @@ pub fn set_media_playing(playing: bool) -> Result<(), String> {
     }
 }
 
+
+/// Read Wi-Fi radio state (`Some(true)` = on, `Some(false)` = off).
+pub fn read_wifi() -> Option<bool> {
+    const TIMEOUT: Duration = Duration::from_millis(900);
+    #[cfg(target_os = "linux")]
+    {
+        let out = run_capture_timeout("nmcli", &["radio".into(), "wifi".into()], TIMEOUT)?;
+        let v = out.trim().to_ascii_lowercase();
+        if v == "enabled" { Some(true) } else if v == "disabled" { Some(false) } else { None }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = run_capture_timeout("networksetup", &["-getairportpower".into(), "en0".into()], TIMEOUT)?;
+        let lower = out.to_ascii_lowercase();
+        if lower.contains("on") { Some(true) } else if lower.contains("off") { Some(false) } else { None }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = TIMEOUT;
+        None
+    }
+}
+
+/// Read Bluetooth soft-block state.
+pub fn read_bluetooth() -> Option<bool> {
+    const TIMEOUT: Duration = Duration::from_millis(900);
+    #[cfg(target_os = "linux")]
+    {
+        let out = run_capture_timeout("rfkill", &["list".into(), "bluetooth".into()], TIMEOUT)?;
+        for line in out.lines() {
+            let lower = line.to_ascii_lowercase();
+            if lower.contains("soft blocked:") {
+                return Some(lower.contains("no"));
+            }
+        }
+        None
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = run_capture_timeout("blueutil", &["-p".into()], TIMEOUT)?;
+        match out.trim() {
+            "1" => Some(true),
+            "0" => Some(false),
+            _ => None,
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = TIMEOUT;
+        None
+    }
+}
+
+/// Read Do Not Disturb / Focus state.
+pub fn read_focus() -> Option<bool> {
+    const TIMEOUT: Duration = Duration::from_millis(900);
+    #[cfg(target_os = "linux")]
+    {
+        let args = [
+            "call".into(), "--session".into(), "--dest".into(),
+            "org.freedesktop.Notifications".into(), "--object-path".into(),
+            "/org/freedesktop/Notifications".into(), "--method".into(),
+            "org.freedesktop.DBus.Properties.Get".into(),
+            "org.freedesktop.Notifications".into(), "DoNotDisturb".into(),
+        ];
+        let out = run_capture_timeout("gdbus", &args, TIMEOUT)?;
+        if out.contains("true") { Some(true) } else if out.contains("false") { Some(false) } else { None }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = run_capture_timeout(
+            "defaults",
+            &["read".into(), "com.apple.notificationcenterui".into(), "doNotDisturb".into()],
+            TIMEOUT,
+        )?;
+        match out.trim() {
+            "1" | "true" => Some(true),
+            "0" | "false" => Some(false),
+            _ => None,
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = TIMEOUT;
+        None
+    }
+}
+
+/// Read system dark mode state.
+pub fn read_dark_mode() -> Option<bool> {
+    const TIMEOUT: Duration = Duration::from_millis(900);
+    #[cfg(target_os = "linux")]
+    {
+        let out = run_capture_timeout(
+            "gsettings",
+            &["get".into(), "org.gnome.desktop.interface".into(), "color-scheme".into()],
+            TIMEOUT,
+        )?;
+        let lower = out.to_ascii_lowercase();
+        if lower.contains("prefer-dark") { Some(true) } else if lower.contains("default") || lower.contains("prefer-light") { Some(false) } else { None }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = run_capture_timeout("defaults", &["read".into(), "-g".into(), "AppleInterfaceStyle".into()], TIMEOUT);
+        Some(out.is_some_and(|s| s.to_ascii_lowercase().contains("dark")))
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = TIMEOUT;
+        None
+    }
+}
+
+/// Step media playback to previous (`next = false`) or next (`next = true`) track.
+pub fn set_media_step(next: bool) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let action = if next { "next" } else { "previous" };
+        run("playerctl", &[action.to_owned()])
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let action = if next { "next track" } else { "previous track" };
+        run("osascript", &["-e".to_owned(), format!("tell application "Music" to {action}")])
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = next;
+        Err("media track control is not supported on this target".to_owned())
+    }
+}
+
+/// Toggle system dark mode appearance.
+pub fn set_dark_mode(enabled: bool) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let scheme = if enabled { "prefer-dark" } else { "default" };
+        run("gsettings", &["set".into(), "org.gnome.desktop.interface".into(), "color-scheme".into(), scheme.into()])
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let flag = if enabled { "true" } else { "false" };
+        run("osascript", &["-e".into(), format!("tell application \"System Events\" to tell appearance preferences to set dark mode to {flag}")])
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = enabled;
+        Err("dark mode control is not supported on this target".to_owned())
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Pure helpers (argv builders + process runner).
 // ---------------------------------------------------------------------------
@@ -522,6 +676,7 @@ fn program_for(operation: &str) -> &'static str {
             "bluetooth" => "rfkill",
             "focus" => "gdbus",
             "media" => "playerctl",
+            "dark" => "gsettings",
             _ => "",
         }
     }
@@ -533,6 +688,7 @@ fn program_for(operation: &str) -> &'static str {
             "wifi" => "networksetup",
             "bluetooth" => "blueutil",
             "focus" => "defaults",
+            "dark" => "osascript",
             _ => "",
         }
     }
@@ -584,6 +740,23 @@ fn brightness_args(fraction: f32) -> Vec<String> {
     }
 }
 
+
+fn step_args(next: bool) -> Vec<String> {
+    #[cfg(target_os = "linux")]
+    {
+        vec![if next { "next" } else { "previous" }.to_owned()]
+    }
+    #[cfg(target_os = "macos")]
+    {
+        vec!["-e".to_owned(), format!("tell application \"Music\" to {}", if next { "next track" } else { "previous track" })]
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = next;
+        Vec::new()
+    }
+}
+
 fn bool_args(operation: &str, enabled: bool) -> Vec<String> {
     #[cfg(target_os = "linux")]
     {
@@ -599,6 +772,7 @@ fn bool_args(operation: &str, enabled: bool) -> Vec<String> {
                 format!("<{enabled}>"),
             ],
             "media" => vec![if enabled { "play" } else { "pause" }.to_owned()],
+            "dark" => vec!["set".into(), "org.gnome.desktop.interface".into(), "color-scheme".into(), if enabled { "prefer-dark" } else { "default" }.into()],
             _ => Vec::new(),
         }
     }
@@ -618,6 +792,7 @@ fn bool_args(operation: &str, enabled: bool) -> Vec<String> {
                 "-e".to_owned(),
                 format!("tell application \"iTunes\" to {}", if enabled { "play" } else { "pause" }),
             ],
+            "dark" => vec!["-e".to_owned(), format!("tell application \"System Events\" to tell appearance preferences to set dark mode to {enabled}")],
             _ => Vec::new(),
         }
     }

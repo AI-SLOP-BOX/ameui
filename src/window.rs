@@ -235,10 +235,21 @@ impl<A: App> crate::app::CanvasSlotDispatch for RuntimeCanvasDispatch<'_, '_, '_
             self.tree,
         );
         *self.record_ms += started.elapsed().as_secs_f64() * 1000.0;
+        for error in self.context.take_errors() {
+            self.app.on_canvas_draw_error(canvas_id, &error);
+            self.app.on_event(&AmeEvent::CanvasDrawError {
+                canvas_id: canvas_id.to_owned(),
+                error,
+            });
+        }
     }
 
     fn scene_dirty(&self, canvas_id: &str) -> bool {
         self.app.canvas_scene_dirty(canvas_id)
+    }
+
+    fn scene_revision(&self, canvas_id: &str) -> Option<u64> {
+        self.app.canvas_scene_revision(canvas_id)
     }
 }
 

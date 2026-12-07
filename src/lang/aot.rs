@@ -218,7 +218,7 @@ fn crate_name_from_title(title: &str) -> String {
 /// a Rust-side codegen phase. The blob exists so startup can skip parsing
 /// and lowering for pure-static screens (e.g. remote-download scenarios).
 pub const AMEC_MAGIC: &[u8; 4] = b"AMEC";
-pub const AMEC_VERSION: u32 = 1;
+pub const AMEC_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AmecHeader {
@@ -229,6 +229,7 @@ pub struct AmecHeader {
     pub min_width: f64,
     pub min_height: f64,
     pub theme: String,
+    pub theme_tokens: Option<crate::theme::Theme>,
 }
 
 /// Decode a `.amec` blob: header (window/theme metadata) + tree.
@@ -258,6 +259,7 @@ pub fn emit_bytecode_amec(runtime: &AmeRuntime) -> Result<Vec<u8>, Diagnostic> {
         min_width: runtime.window.min_width,
         min_height: runtime.window.min_height,
         theme: theme.to_owned(),
+        theme_tokens: Some(runtime.theme),
     };
     let header_json = serde_json::to_vec(&serde_json::json!({
         "app": header.app,
@@ -267,6 +269,7 @@ pub fn emit_bytecode_amec(runtime: &AmeRuntime) -> Result<Vec<u8>, Diagnostic> {
         "min_width": header.min_width,
         "min_height": header.min_height,
         "theme": header.theme,
+        "theme_tokens": runtime.theme.to_json(),
     }))
     .map_err(|error| Diagnostic {
         source: "<ame build --target bytecode>".to_owned(),
@@ -317,7 +320,7 @@ pub fn decode_bytecode_amec(blob: &[u8]) -> Result<AmecDocument, Diagnostic> {
         });
     }
     let version = u32::from_le_bytes(blob[4..8].try_into().expect("4 bytes"));
-    if version != AMEC_VERSION {
+    if version == 0 || version > AMEC_VERSION {
         return Err(Diagnostic {
             source: "<amec artifact>".to_owned(),
             line: 1,
@@ -372,6 +375,7 @@ pub fn decode_bytecode_amec(blob: &[u8]) -> Result<AmecDocument, Diagnostic> {
             .as_str()
             .unwrap_or("light")
             .to_owned(),
+        theme_tokens: header.get("theme_tokens").and_then(crate::theme::Theme::from_json),
     };
     let tree: crate::view::ViewTree = serde_json::from_slice(&blob[body_start + header_len..])
         .map_err(|error| Diagnostic {
@@ -381,6 +385,20 @@ pub fn decode_bytecode_amec(blob: &[u8]) -> Result<AmecDocument, Diagnostic> {
             message: format!("could not decode .amec payload: {error}"),
             related: Vec::new(),
         })?;
+    tree.validate().map_err(|error| Diagnostic {
+        source: "<amec artifact>".to_owned(),
+        line: 1,
+        column: 1,
+        message: format!("invalid .amec view tree: {error}"),
+        related: Vec::new(),
+    })?;
+    tree.validate().map_err(|error| Diagnostic {
+        source: "<amec artifact>".to_owned(),
+        line: 1,
+        column: 1,
+        message: format!("invalid .amec view tree: {error}"),
+        related: Vec::new(),
+    })?;
     Ok(AmecDocument { header, tree })
 }
 
@@ -577,6 +595,7 @@ pub fn run_amec_blob(blob: &[u8]) -> Result<(), String> {
         struct StaticAmecApp {
             doc: AmecDocument,
             theme: crate::theme::Theme,
+            system_dark: Option<bool>,
             cfg: crate::app::WindowConfig,
         }
         impl crate::app::App for StaticAmecApp {
@@ -587,7 +606,15 @@ pub fn run_amec_blob(blob: &[u8]) -> Result<(), String> {
                 self.cfg.clone()
             }
             fn theme(&self) -> crate::theme::Theme {
-                self.theme.clone()
+                if self.system_dark == Some(true) && self.doc.header.theme == "light" {
+                    return self.theme.adapt_light_to_dark();
+                }
+                self.theme
+            }
+            fn on_event(&mut self, event: &crate::event::AmeEvent) {
+                if let crate::event::AmeEvent::SystemThemeChanged { dark } = event {
+                    self.system_dark = Some(*dark);
+                }
             }
             fn shared_view_tree(&mut self) -> Option<crate::view::ViewTree> {
                 Some(self.doc.tree.clone())
@@ -595,11 +622,13 @@ pub fn run_amec_blob(blob: &[u8]) -> Result<(), String> {
         }
 
         let doc = decode_bytecode_amec(blob).map_err(|e| e.to_string())?;
-        let theme = if doc.header.theme == "dark" {
-            crate::theme::Theme::dark()
-        } else {
-            crate::theme::Theme::light()
-        };
+        let theme = doc.header.theme_tokens.unwrap_or_else(|| {
+            if doc.header.theme == "dark" {
+                crate::theme::Theme::dark()
+            } else {
+                crate::theme::Theme::light()
+            }
+        });
         let cfg = crate::app::WindowConfig {
             title: doc.header.title.clone(),
             width: doc.header.width,
@@ -608,7 +637,7 @@ pub fn run_amec_blob(blob: &[u8]) -> Result<(), String> {
             min_height: doc.header.min_height,
             ..Default::default()
         };
-        return crate::app::run(StaticAmecApp { doc, theme, cfg })
+        return crate::app::run(StaticAmecApp { doc, theme, system_dark: None, cfg })
             .map_err(|e| format!("failed to run static .amec: {e}"));
     }
     Err("unrecognized .amec format (expected AMEP or AMEC header)".to_owned())

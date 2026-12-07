@@ -479,3 +479,36 @@ impl WidgetRenderer {
         None
     }
 }
+
+#[cfg(test)]
+mod timeline_zoom_regression_tests {
+    use super::*;
+
+    #[test]
+    fn scroll_timeline_at_zoom_clamps_offset_to_new_zoom_bounds() {
+        let mut renderer = WidgetRenderer::new();
+        let state_context = crate::state::StateContext::default();
+        let mut store = state_context.view_state_store();
+        let tree = crate::view::View::Timeline(
+            crate::view::TimelineView::new(0.0, 10.0, 80).zoom(100.0).offset(8.0),
+        )
+        .build()
+        .expect("builds")
+        .tree;
+        let mut scene = vello::Scene::new();
+        renderer
+            .draw(&mut scene, &tree, crate::app::Viewport { width: 200, height: 80 }, &mut store, &crate::theme::Theme::light(), 1.0)
+            .expect("draws");
+        let tb = renderer.timeline_bounds.first().expect("timeline bounds").clone();
+        let cx = f64::from(tb.x + tb.header_indent + 10.0);
+        let cy = f64::from(tb.y + tb.height * 0.5);
+        let timeline_w = f64::from((tb.width - tb.header_indent).max(1.0));
+        let expected_max_offset = (10.0 - timeline_w / 50.0).max(0.0);
+        // Zoom out: delta_y = 200 -> factor = 0.5 -> new zoom = 50 px/s
+        let (changed, info) = renderer.scroll_timeline_at(&mut store, cx, cy, 0.0, 200.0, true);
+        assert!(changed);
+        let (_, new_zoom, new_offset) = info.expect("info");
+        assert!((new_zoom - 50.0).abs() < 0.01);
+        assert!(new_offset <= expected_max_offset + 1e-6, "offset {new_offset} must clamp to new max_offset {expected_max_offset}");
+    }
+}

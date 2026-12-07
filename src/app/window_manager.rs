@@ -220,6 +220,8 @@ pub enum WindowCommand {
     SetAlwaysOnTop { key: String, always_on_top: bool },
     Close(String),
     SendMessage { key: String, message: String },
+    InvalidateCanvas(String),
+    RefreshNativeMenus,
 }
 
 // `new` and the registry publishers are driven by the managed multi-window
@@ -261,6 +263,17 @@ impl WindowManager {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
             .remove(key);
+        Self::destroy_child_views_for_window(key);
+    }
+
+    /// Invalidates a canvas slot's cached scene and requests a redraw (#111).
+    pub fn invalidate_canvas(&self, canvas_id: impl Into<String>) -> bool {
+        (self.send)(WindowCommand::InvalidateCanvas(canvas_id.into()))
+    }
+
+    /// Requests re-syncing `App::native_menus()` with the OS menu bar (#108).
+    pub fn refresh_native_menus(&self) -> bool {
+        (self.send)(WindowCommand::RefreshNativeMenus)
     }
 
     /// Look up a registered native window. Kept public so hosts can route
@@ -704,3 +717,7 @@ mod window_manager_tests {
         ));
     }
 }
+
+#[path = "window_manager_platform.rs"]
+mod platform_handles;
+pub use platform_handles::{ChildViewBounds, EmbeddedChildView, PlatformWindowHandle};

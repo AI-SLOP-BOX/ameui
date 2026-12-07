@@ -79,7 +79,6 @@ pub struct NativeMessageDialog {
 
 #[cfg(test)]
 mod high_contrast_tests {
-    use super::detect_os_high_contrast;
 
     #[test]
     fn applescript_escape_neutralizes_trailing_backslash_and_quotes() {
@@ -94,17 +93,9 @@ mod high_contrast_tests {
 
     #[test]
     fn detect_os_high_contrast_honors_env_override() {
-        let previous = std::env::var("AMEUI_HIGH_CONTRAST").ok();
-        unsafe {
-            std::env::set_var("AMEUI_HIGH_CONTRAST", "1");
-        }
-        assert!(detect_os_high_contrast(), "env override should win");
-        unsafe {
-            match previous {
-                Some(value) => std::env::set_var("AMEUI_HIGH_CONTRAST", value),
-                None => std::env::remove_var("AMEUI_HIGH_CONTRAST"),
-            }
-        }
+        assert!(super::native_dialogs_and_safe_area::parse_high_contrast_override("1"));
+        assert!(super::native_dialogs_and_safe_area::parse_high_contrast_override(" true "));
+        assert!(!super::native_dialogs_and_safe_area::parse_high_contrast_override("0"));
     }
 }
 
@@ -133,3 +124,5 @@ mod scroll_and_dialogs;
 pub use scroll_and_dialogs::*;
 mod native_dialogs_and_safe_area;
 pub use native_dialogs_and_safe_area::*;
+pub(crate) mod dialog_channel;
+pub use dialog_channel::{DialogOutcome, FileDialogHandle};

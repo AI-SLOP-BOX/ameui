@@ -47,7 +47,7 @@ impl Default for WidgetRenderer {
             text_field_identity_index: IdentityIndex::default(),
             inspector_hit_index: RectHitIndex::default(),
             canvas_hit_index: RectHitIndex::default(),
-            canvas_by_id: HashMap::new(),
+            canvas_by_id: HashMap::new(), canvas_paint_transforms: Vec::new(),
             slider_hit_index: RectHitIndex::default(),
             slider_identity_index: IdentityIndex::default(),
             date_picker_hit_index: RectHitIndex::default(),
@@ -85,6 +85,7 @@ impl Default for WidgetRenderer {
             active_transform_drag: None,
             color_picker_bounds: Vec::new(),
             accordion_expanded: HashMap::new(),
+            accordion_prop_expanded: HashMap::new(),
             stepper_bounds: Vec::new(),
             timeline_bounds: Vec::new(),
             active_timeline: None,
@@ -97,7 +98,7 @@ impl Default for WidgetRenderer {
             palette_bounds: Vec::new(),
             font_picker_bounds: Vec::new(),
             gradient_picker_bounds: Vec::new(),
-            active_gradient_drag: None,
+            active_gradient_drag: None, gradient_selected_stop: HashMap::new(), curve_selected_point: HashMap::new(),
             curve_editor_bounds: Vec::new(),
             curve_preset_bounds: Vec::new(),
             active_curve_drag: None,
@@ -111,6 +112,7 @@ impl Default for WidgetRenderer {
             virtual_item_widths: HashMap::new(),
             canvas_bounds: Vec::new(),
             canvas_scene_cache: HashMap::new(),
+            canvas_revision_cache: HashMap::new(),
             canvas_scenes_reused: 0,
             selection_bounds: Vec::new(),
             row_reorder: None,
@@ -175,7 +177,7 @@ impl Default for WidgetRenderer {
             text_field_bounds: Vec::new(),
             focus_order: Vec::new(),
             scroll_bounds: Vec::new(),
-            sync_groups: Vec::new(),
+            sync_groups: Vec::new(), pending_sync_offsets: HashMap::new(),
             pending_virtual_navigation: None,
             active_clips: Vec::new(),
             inspector_enabled: false,
@@ -249,7 +251,7 @@ impl Default for WidgetRenderer {
             last_painted_theme: None,
             svg_rasterizer: SvgRasterizer::default(),
             image_decoder: ImageDecoder::default(),
-            active_animated_images: false,
+            active_animated_images: false, active_time_animations: std::cell::Cell::new(false), painted_effect_media_bounds: HashMap::new(),
             requested_assets: HashSet::new(),
             pending_asset_requests: Vec::new(),
             asset_decode_sender,
@@ -271,6 +273,7 @@ impl Default for WidgetRenderer {
             asset_only_invalidation: false,
             preserve_interaction_metadata: false,
             paint_depth: 0,
+            active_scrollbar: None,
             last_scroll_event: None,
             scroll_axis_lock: None,
             last_drag_autoscroll_tick: None,
@@ -315,6 +318,60 @@ impl WidgetRenderer {
 
     pub(crate) fn is_full_bleed(&self) -> bool {
         self.full_bleed
+    }
+
+    pub(crate) fn clear_hit_bounds_for_modal(&mut self) {
+        self.canvas_bounds.clear();
+        self.canvas_paint_transforms.clear();
+        self.canvas_by_id.clear();
+        self.canvas_hit_index.invalidate();
+        self.button_bounds.clear();
+        self.card_bounds.clear();
+        self.hover_action_bounds.clear();
+        self.cursor_bounds.clear();
+        self.slider_bounds.clear();
+        self.color_picker_bounds.clear();
+        self.stepper_bounds.clear();
+        self.timeline_bounds.clear();
+        self.date_picker_bounds.clear();
+        self.accordion_bounds.clear();
+        self.pagination_bounds.clear();
+        self.select_bounds.clear();
+        self.open_select = None;
+        self.context_menu_bounds.clear();
+        self.open_context_menu = None;
+        self.palette_bounds.clear();
+        self.font_picker_bounds.clear();
+        self.gradient_picker_bounds.clear();
+        self.curve_editor_bounds.clear();
+        self.curve_preset_bounds.clear();
+        self.selection_bounds.clear();
+        self.table_cell_bounds.clear();
+        self.table_column_resize_bounds.clear();
+        self.split_pane_bounds.clear();
+        self.drag_source_bounds.clear();
+        self.drop_target_bounds.clear();
+        self.gesture_surface_bounds.clear();
+        self.transform_markers.clear();
+        self.text_field_bounds.clear();
+        self.focus_order.clear();
+        self.scroll_bounds.clear();
+        self.overlay_dismiss_bounds.clear();
+        self.button_hit_index.invalidate();
+        self.text_field_hit_index.invalidate();
+        self.scroll_hit_index.invalidate();
+        self.overlay_hit_index.invalidate();
+        self.split_pane_hit_index.invalidate();
+        self.drag_source_hit_index.invalidate();
+        self.drop_target_hit_index.invalidate();
+        self.inspector_hit_index.invalidate();
+        self.slider_hit_index.invalidate();
+        self.date_picker_hit_index.invalidate();
+        self.stepper_hit_index.invalidate();
+        self.pagination_hit_index.invalidate();
+        self.color_picker_hit_index.invalidate();
+        self.select_hit_index.invalidate();
+        self.selection_hit_index.invalidate();
     }
 
     pub(crate) fn set_viewport_insets(&mut self, insets: crate::view::EdgeInsets) {
@@ -402,11 +459,30 @@ impl WidgetRenderer {
                 winit::window::CursorIcon::NsResize
             };
         }
-        if self.active_slider.is_some() {
+        if self.active_scrollbar.is_some() {
+            return winit::window::CursorIcon::Default;
+        }
+        if self.active_slider.is_some() || self.active_table_column_drag.is_some() {
             return winit::window::CursorIcon::EwResize;
         }
         if self.pointer_drag_active() {
             return winit::window::CursorIcon::Grabbing;
+        }
+        if self.select_menu_contains(x, y) {
+            return winit::window::CursorIcon::Pointer;
+        }
+        if self.scrollbar_hovered_at(x, y) {
+            return winit::window::CursorIcon::Default;
+        }
+        if self.table_column_resize_bounds.iter().rev().any(|bounds| {
+            let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
+            let edge = f64::from(bounds.x + bounds.width);
+            (rect_x - edge).abs() <= 5.0
+                && rect_y >= f64::from(bounds.y)
+                && rect_y < f64::from(bounds.y + bounds.height)
+                && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+        }) {
+            return winit::window::CursorIcon::EwResize;
         }
         let split = self
             .split_pane_hit_index
@@ -454,7 +530,7 @@ impl WidgetRenderer {
             .into_iter()
             .rev()
             .filter_map(|index| self.text_field_bounds.get(index))
-            .any(|bounds| bounds.editable && contains_field(bounds, x, y));
+            .any(|bounds| (bounds.editable || !bounds.password) && contains_field(bounds, x, y));
         if text_field_hovered {
             return winit::window::CursorIcon::Text;
         }
@@ -490,48 +566,36 @@ impl WidgetRenderer {
             .rev()
             .filter_map(|index| self.select_bounds.get(index))
             .any(|bounds| !bounds.disabled && contains_select(bounds, x, y));
-        if button_hovered || select_hovered {
+        let slider_hovered = self
+            .slider_bounds
+            .iter()
+            .rev()
+            .any(|bounds| !bounds.disabled && contains_slider(bounds, x, y));
+        if slider_hovered {
+            return winit::window::CursorIcon::EwResize;
+        }
+        let selection_hovered = self
+            .selection_bounds
+            .iter()
+            .rev()
+            .any(|bounds| contains_selection(bounds, x, y));
+        let stepper_hovered = self
+            .stepper_bounds
+            .iter()
+            .rev()
+            .any(|bounds| !bounds.disabled && contains_stepper(bounds, x, y));
+        let pagination_hovered = self
+            .pagination_bounds
+            .iter()
+            .rev()
+            .any(|bounds| contains_pagination(bounds, x, y));
+        if button_hovered || select_hovered || selection_hovered || stepper_hovered || pagination_hovered {
             return winit::window::CursorIcon::Pointer;
         }
         winit::window::CursorIcon::Default
     }
 
-    /// Return the topmost visible canvas slot under a logical pointer position.
-    /// The mutable borrow allows lazy construction of the current-layout index.
-    pub fn canvas_at(&mut self, x: f64, y: f64) -> Option<(&str, crate::app::CanvasBounds)> {
-        if !x.is_finite() || !y.is_finite() {
-            return None;
-        }
-        let index = self
-            .canvas_hit_index
-            .candidates(
-                self.canvas_bounds.len(),
-                |index| {
-                    let (_, bounds) = &self.canvas_bounds[index];
-                    [
-                        bounds.clip_x,
-                        bounds.clip_y,
-                        bounds.clip_width,
-                        bounds.clip_height,
-                    ]
-                },
-                x,
-                y,
-            )
-            .into_iter()
-            .rev()
-            .find(|index| {
-                self.canvas_bounds.get(*index).is_some_and(|(_, bounds)| {
-                    x >= f64::from(bounds.clip_x)
-                        && y >= f64::from(bounds.clip_y)
-                        && x < f64::from(bounds.clip_x + bounds.clip_width)
-                        && y < f64::from(bounds.clip_y + bounds.clip_height)
-                })
-            })?;
-        self.canvas_bounds
-            .get(index)
-            .map(|(id, bounds)| (id.as_str(), *bounds))
-    }
+
 
     /// Find current rendered bounds for a captured canvas identifier.
     pub fn canvas_bounds(&self, canvas_id: &str) -> Option<crate::app::CanvasBounds> {

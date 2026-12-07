@@ -41,19 +41,15 @@ fn create_pipeline_cache(
     {
         return (None, None);
     }
-    let path = std::env::var_os("AME_PIPELINE_CACHE_PATH")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("ame-ui-wgpu-pipeline.cache"));
-    let data = std::fs::read(&path).ok();
-    // SAFETY: fallback=true lets wgpu ignore stale or incompatible cache blobs safely.
+    // SAFETY: `data` is `None`, so no untrusted/foreign bytes are passed to the driver.
     let cache = unsafe {
         device.create_pipeline_cache(&vello::wgpu::PipelineCacheDescriptor {
             label: Some("ame-ui pipeline cache"),
-            data: data.as_deref(),
+            data: None,
             fallback: true,
         })
     };
-    (Some(cache), Some(path))
+    (Some(cache), None)
 }
 
 impl Engine {
@@ -190,6 +186,10 @@ impl Engine {
     /// Reconfigures a surface after wgpu reports it was lost. A lost surface
     /// is recoverable while the device remains valid; device loss itself
     /// requires recreating the render context and renderer.
+    pub fn surface_retry_count(&self) -> u32 {
+        self.surface_retry_count
+    }
+
     pub fn take_surface_retry_count(&mut self) -> u32 {
         std::mem::take(&mut self.surface_retry_count)
     }
@@ -264,7 +264,7 @@ impl Engine {
             let overlay = self
                 .hdr_overlay
                 .get_or_insert_with(|| crate::core::hdr_overlay::HdrOverlay::new(device));
-            overlay.composite(device, queue, target, &layers);
+            overlay.composite(device, queue, target, (width, height), &layers);
         }
         Ok(())
     }
@@ -790,6 +790,8 @@ mod hdr_overlay_gpu_tests {
         engine.queue_hdr_layer(crate::core::hdr_overlay::HdrOverlayLayer {
             texture: hdr,
             rect: [0.0, 0.0, 64.0, 64.0],
+            direct_sdr: false,
+            scissor: None,
         });
         engine
             .render_to_texture(device, queue, &Scene::new(), &view, 64, 64, vello::peniko::Color::WHITE)

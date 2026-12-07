@@ -363,6 +363,74 @@ pub(super) fn contains_gesture_surface(bounds: &GestureSurfaceBounds, x: f64, y:
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
+impl WidgetRenderer {
+    /// Return the topmost visible canvas slot under a logical pointer position.
+    /// The mutable borrow allows lazy construction of the current-layout index.
+    pub fn canvas_at(&mut self, x: f64, y: f64) -> Option<(&str, crate::app::CanvasBounds)> {
+        if !x.is_finite() || !y.is_finite() {
+            return None;
+        }
+        let any_transformed = self
+            .canvas_paint_transforms
+            .iter()
+            .any(|t| *t != vello::kurbo::Affine::IDENTITY);
+        let indices: Vec<usize> = if any_transformed {
+            (0..self.canvas_bounds.len()).collect()
+        } else {
+            self.canvas_hit_index
+                .candidates(
+                    self.canvas_bounds.len(),
+                    |index| {
+                        let (_, bounds) = &self.canvas_bounds[index];
+                        [
+                            bounds.clip_x,
+                            bounds.clip_y,
+                            bounds.clip_width,
+                            bounds.clip_height,
+                        ]
+                    },
+                    x,
+                    y,
+                )
+                .into_iter()
+                .collect()
+        };
+        let index = indices.into_iter().rev().find(|index| {
+            self.canvas_bounds.get(*index).is_some_and(|(_, bounds)| {
+                let transform = self
+                    .canvas_paint_transforms
+                    .get(*index)
+                    .copied()
+                    .unwrap_or(vello::kurbo::Affine::IDENTITY);
+                let (lx, ly) = paint_local_point(transform, x, y);
+                lx >= f64::from(bounds.clip_x)
+                    && ly >= f64::from(bounds.clip_y)
+                    && lx < f64::from(bounds.clip_x + bounds.clip_width)
+                    && ly < f64::from(bounds.clip_y + bounds.clip_height)
+            })
+        })?;
+        self.canvas_bounds
+            .get(index)
+            .map(|(id, bounds)| (id.as_str(), *bounds))
+    }
+
+    pub fn canvas_local_point(&self, canvas_id: &str, x: f64, y: f64) -> (f64, f64) {
+        let Some(&index) = self.canvas_by_id.get(canvas_id) else {
+            return (x, y);
+        };
+        let Some((_, bounds)) = self.canvas_bounds.get(index) else {
+            return (x, y);
+        };
+        let transform = self
+            .canvas_paint_transforms
+            .get(index)
+            .copied()
+            .unwrap_or(vello::kurbo::Affine::IDENTITY);
+        let (lx, ly) = paint_local_point(transform, x, y);
+        (lx - f64::from(bounds.x), ly - f64::from(bounds.y))
+    }
+}
+
 #[cfg(test)]
 mod reorder_drop_position_tests {
     use super::*;

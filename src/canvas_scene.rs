@@ -31,11 +31,9 @@ impl SceneMapping {
     /// `screen_to_world` on that line for any zoom, pan and rotation.
     pub fn from_camera(camera: CanvasTransform) -> Self {
         let size = camera.viewport_size();
-        let mid_y = size.y * 0.5;
-        let left = camera.screen_to_world(Point2::new(0.0, mid_y)).x;
-        let right = camera.screen_to_world(Point2::new(size.x, mid_y)).x;
-        let (min, max) = if left.is_finite() && right.is_finite() && right > left {
-            (left, right)
+        let bounds = camera.visible_world_bounds();
+        let (min, max) = if bounds.0.x.is_finite() && bounds.1.x.is_finite() && bounds.1.x > bounds.0.x {
+            (bounds.0.x, bounds.1.x)
         } else {
             (0.0, size.x.max(1.0))
         };
@@ -77,6 +75,26 @@ pub fn hit_test_scene<'a, T: Span>(
     tolerance_px: f64,
 ) -> Option<&'a T> {
     canvas_basis::hit_test(items, mapping.view, &mapping.space, screen_x, tolerance_px)
+}
+
+/// Topmost item under a 2-D screen pixel, using `camera.screen_to_world` so rotated cameras pick accurately.
+pub fn hit_test_scene_at<'a, T: Span>(
+    items: &'a [T],
+    camera: CanvasTransform,
+    screen_x: f64,
+    screen_y: f64,
+    tolerance_px: f64,
+) -> Option<&'a T> {
+    let world_x = camera.screen_to_world(Point2::new(screen_x, screen_y)).x;
+    let world_tol_x = camera
+        .screen_to_world(Point2::new(screen_x + tolerance_px.max(0.0), screen_y))
+        .x;
+    let tol_world = (world_tol_x - world_x).abs();
+    items.iter().rev().find(|item| {
+        let (s, e) = item.value_span();
+        let (min_v, max_v) = if s <= e { (s, e) } else { (e, s) };
+        world_x >= min_v - tol_world && world_x <= max_v + tol_world
+    })
 }
 
 /// A stable-identity scene of 1-D canvas items that can be culled and picked

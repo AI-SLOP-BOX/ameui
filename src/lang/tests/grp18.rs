@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn host_action_payload_conflict_names_both_widgets() {
+fn shared_host_action_accepts_multiple_control_payload_types() {
     let source = r#"
 app NotifyTwice {
   window { title: "Notify" size: 400, 320 min_size: 240, 200 }
@@ -16,64 +16,34 @@ app NotifyTwice {
   }
 }
 "#;
-    let error = compile("notify_twice.ame", source)
-        .expect_err("mixed payload types on one host action must be rejected");
-    let message = error.to_string();
+    let mut runtime = compile("notify_twice.ame", source)
+        .expect("mixed payload types on one host action must be accepted");
+    runtime
+        .invoke_action_with_context(
+            "notify",
+            Some(crate::event::ActionValue::Text("a@b.c".to_owned())),
+            None,
+            crate::event::KeyModifiers::default(),
+        )
+        .expect("String payload accepted");
+    runtime
+        .invoke_action_with_context(
+            "notify",
+            Some(crate::event::ActionValue::Checked(false)),
+            None,
+            crate::event::KeyModifiers::default(),
+        )
+        .expect("Bool payload accepted");
     assert!(
-        message.contains("TextField"),
-        "the prior use site must be named: {message}"
-    );
-    assert!(
-        message.contains("Checkbox"),
-        "the conflicting use site must be named: {message}"
-    );
-    assert!(
-        message.contains("String") && message.contains("Bool"),
-        "both payload types must be named: {message}"
-    );
-}
-
-#[test]
-fn host_action_payload_conflict_points_at_conflicting_widget() {
-    // Leading lines push the widget declarations away from 1:1 so a
-    // hardcoded/fallback location is easy to spot.
-    let source = r#"
-// leading line 1
-// leading line 2
-// leading line 3
-app NotifyTwice {
-  window { title: "Notify" size: 400, 320 min_size: 240, 200 }
-  bind enabled: Bool = true;
-  bind email: String = "";
-  action notify;
-  view {
-    VStack(spacing: 8) {
-      TextField(email, "notify@example.com", action: notify)
-      Checkbox("Enabled", enabled, action: notify)
-    }
-  }
-}
-"#;
-    let error = compile("notify_twice.ame", source)
-        .expect_err("mixed payload types on one host action must be rejected");
-    // `TextField` (the widget whose payload triggered the conflict) is
-    // declared on line 12, column 7 — not at 1:1, and not at the shared
-    // `action notify;` declaration (line 9).
-    assert!(
-        error.line > 1,
-        "diagnostic must not fall back to line 1: {error}"
-    );
-    assert_eq!(
-        error.line, 12,
-        "diagnostic must point at the conflicting TextField declaration: {error}"
-    );
-    assert_eq!(
-        error.column, 7,
-        "diagnostic must point at the TextField token column: {error}"
-    );
-    assert!(
-        error.message.contains("TextField") && error.message.contains("Checkbox"),
-        "both widgets must still be named: {error}"
+        runtime
+            .invoke_action_with_context(
+                "notify",
+                Some(crate::event::ActionValue::Number(1.0)),
+                None,
+                crate::event::KeyModifiers::default(),
+            )
+            .is_err(),
+        "unregistered Float payload must still be rejected"
     );
 }
 
@@ -395,10 +365,10 @@ app FallbackA11yProbe {
 
 #[test]
 fn ime_preedit_underline_sits_directly_under_preedit_glyphs() {
-    let source = r#"
+    let source = r##"
 app ImeUnderlineProbe {
   window { title: "IME" size: 360, 140 min_size: 200, 100 }
-  theme dark;
+  theme { mode: dark; accent: "#5e6ad2"; }
   bind text: String = "";
   view {
     Padding(16) {
@@ -408,7 +378,7 @@ app ImeUnderlineProbe {
     }
   }
 }
-"#;
+"##;
     let runtime = compile("ime_underline_probe.ame", source).expect("compiles");
     let mut harness = crate::testing::UiTestHarness::new(
         runtime,
@@ -481,10 +451,10 @@ app ImeUnderlineProbe {
 
 #[test]
 fn ime_preedit_underline_tracks_committed_prefix_and_multiline_wrap() {
-    let source = r#"
+    let source = r##"
 app ImeMultiProbe {
   window { title: "IME" size: 320, 220 min_size: 200, 120 }
-  theme dark;
+  theme { mode: dark; accent: "#5e6ad2"; }
   bind single: String = "あいう";
   bind multi: String = "あいうえおかきくけこさしすせそ";
   view {
@@ -496,7 +466,7 @@ app ImeMultiProbe {
     }
   }
 }
-"#;
+"##;
     let runtime = compile("ime_multi_probe.ame", source).expect("compiles");
     let mut harness = crate::testing::UiTestHarness::new(
         runtime,

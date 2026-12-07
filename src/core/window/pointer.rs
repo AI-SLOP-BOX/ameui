@@ -256,7 +256,7 @@ impl<A: App> AmeApplication<A> {
                 declared_lock || self.app.canvas_pointer_lock_requested(&canvas_id),
                 true,
             ) {
-                self.lock_pointer_for_drag(&canvas_id, true);
+                self.lock_pointer_for_drag(&canvas_id, true, declared_lock);
             }
             self.canvas_pointer_capture = Some(CanvasPointerCapture {
                 canvas_id: canvas_id.to_owned(),
@@ -621,10 +621,15 @@ impl<A: App> AmeApplication<A> {
     /// screen edge. Platforms that reject it (or require a focused window)
     /// fall back to the pre-existing `Confined` grab so the drag still works,
     /// just without guaranteed raw deltas.
-    pub(crate) fn lock_pointer_for_drag(&mut self, canvas_id: &str, button_held: bool) {
+    pub(crate) fn lock_pointer_for_drag(
+        &mut self,
+        canvas_id: &str,
+        button_held: bool,
+        declared_lock: bool,
+    ) {
         if self.pointer_gestures.native_pointer_confined
             || !crate::app::should_lock(
-                self.app.canvas_pointer_lock_requested(canvas_id),
+                declared_lock || self.app.canvas_pointer_lock_requested(canvas_id),
                 button_held,
             )
         {
@@ -654,7 +659,11 @@ impl<A: App> AmeApplication<A> {
         let Some(capture) = self.canvas_pointer_capture.clone() else {
             return;
         };
-        let declared_lock = self.widgets.pointer_lock_marker_at(capture.last_x, capture.last_y);
+        let bounds = self.canvas_bounds_or_zero(&capture.canvas_id);
+        let declared_lock = self.widgets.pointer_lock_marker_at(
+            f64::from(bounds.x) + capture.last_x,
+            f64::from(bounds.y) + capture.last_y,
+        );
         if !declared_lock && !self.app.canvas_pointer_lock_requested(&capture.canvas_id) {
             return;
         }
@@ -671,7 +680,6 @@ impl<A: App> AmeApplication<A> {
             active.raw_delta_x = delta_x;
             active.raw_delta_y = delta_y;
         }
-        let bounds = self.canvas_bounds_or_zero(&capture.canvas_id);
         let consumed = self.app.on_canvas_pointer_event_with_bounds(
             &capture.canvas_id,
             crate::app::CanvasPointerEvent {
@@ -723,9 +731,13 @@ impl<A: App> AmeApplication<A> {
             return;
         }
         if let Some(window) = &self.window {
-            let _ = window.set_cursor_grab(winit::window::CursorGrabMode::None);
+            match window.set_cursor_grab(winit::window::CursorGrabMode::None) {
+                Ok(()) => self.pointer_gestures.native_pointer_confined = false,
+                Err(error) => eprintln!("Ame UI failed to release pointer grab: {error}"),
+            }
+        } else {
+            self.pointer_gestures.native_pointer_confined = false;
         }
-        self.pointer_gestures.native_pointer_confined = false;
     }
 
     pub(crate) fn handle_focus_lost(&mut self) {

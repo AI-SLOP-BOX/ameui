@@ -14,7 +14,7 @@ impl Parser {
         state_types: &HashMap<String, AmeType>,
         actions: &HashMap<String, Vec<ActionStatement>>,
         host_actions: &HashSet<String>,
-        host_action_types: &HashMap<String, (AmeType, &'static str)>,
+        host_action_types: &HashMap<String, Vec<AmeType>>,
         bindings: &HashSet<String>,
         components: &HashMap<String, Component>,
         records: &HashMap<String, HashMap<String, AmeType>>,
@@ -294,46 +294,7 @@ pub(crate) fn localization_references(template: &str) -> Vec<&str> {
     references
 }
 
-pub(crate) fn widget_templates(widget: &Widget) -> Vec<&str> {
-    let mut templates = Vec::new();
-    match widget {
-        Widget::Text(value)
-        | Widget::Markdown(value)
-        | Widget::SelectableText(value)
-        | Widget::TextSecondary(value)
-        | Widget::TextAccent(value)
-        | Widget::Title(value)
-        | Widget::Caption(value) => templates.push(value.as_str()),
-        Widget::TextSecondarySized(value, _)
-        | Widget::TextAccentSized(value, _)
-        | Widget::TextSized {
-            template: value, ..
-        } => templates.push(value.as_str()),
-        Widget::Button { label, .. } | Widget::Checkbox { label, .. } => {
-            templates.push(label.as_str());
-        }
-        Widget::TextField { placeholder, .. } | Widget::TextArea { placeholder, .. } => {
-            templates.push(placeholder.as_str());
-        }
-        Widget::Select { options, .. } => {
-            templates.extend(options.iter().map(|option| option.label.as_str()));
-        }
-        Widget::Tabs { tabs, .. } => {
-            templates.extend(tabs.iter().map(|tab| tab.label.as_str()));
-        }
-        Widget::Table { columns, .. } => {
-            templates.extend(columns.iter().map(|column| column.label.as_str()));
-        }
-        Widget::ContextMenu { items, .. } => {
-            templates.extend(items.iter().map(|(label, _)| label.as_str()));
-        }
-        _ => {}
-    }
-    for child in validation_children(widget) {
-        templates.extend(widget_templates(child));
-    }
-    templates
-}
+pub(crate) use super::reader::widget_templates;
 
 impl Parser {
     pub(super) fn validate_actions_and_assignments(
@@ -526,7 +487,7 @@ impl Parser {
         state_types: &HashMap<String, AmeType>,
         actions: &HashMap<String, Vec<ActionStatement>>,
         host_actions: &HashSet<String>,
-        host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
+        host_action_types: &mut HashMap<String, Vec<AmeType>>,
         bindings: &HashSet<String>,
         records: &HashMap<String, HashMap<String, AmeType>>,
         collection_types: &HashMap<String, String>,
@@ -686,17 +647,21 @@ impl Parser {
         for template in templates {
             for key in localization_references(template) {
                 if translation_locale_binding.is_none() && translation_literal_locale.is_none() {
-                    return Err(self.error_here(format!(
-                        "localized template `{key}` requires a `translations` block"
-                    )));
+                    return Err(self.translation_error(
+                        key,
+                        format!("localized template `{key}` requires a `translations` block"),
+                    ));
                 }
                 if !fallback_locale
                     .and_then(|locale| translations.get(locale))
                     .is_some_and(|entries| entries.contains_key(key))
                 {
-                    return Err(self.error_here(format!(
-                        "translation key `{key}` is missing from the fallback locale"
-                    )));
+                    return Err(self.translation_error(
+                        key,
+                        format!(
+                            "translation key `{key}` in `{template}` is missing from the fallback locale"
+                        ),
+                    ));
                 }
             }
         }

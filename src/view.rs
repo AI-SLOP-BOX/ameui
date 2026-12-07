@@ -495,6 +495,10 @@ pub enum View {
         scroll_to: Option<i64>,
         children: Vec<View>,
     },
+    ScrollbarPolicy {
+        visibility: ScrollbarVisibility,
+        child: Box<View>,
+    },
     HorizontalScrollView {
         width: u32,
         children: Vec<View>,
@@ -751,11 +755,7 @@ pub struct UnsupportedViewTreeVersion {
 
 impl std::fmt::Display for UnsupportedViewTreeVersion {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "unsupported Ame UI tree version {}; this runtime supports version {}",
-            self.found, self.supported
-        )
+        write!(formatter, "unsupported Ame UI tree version {}; this runtime supports version {}", self.found, self.supported)
     }
 }
 

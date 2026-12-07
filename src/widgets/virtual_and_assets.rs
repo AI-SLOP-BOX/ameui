@@ -213,12 +213,17 @@ impl WidgetRenderer {
                         spec.max_item_width,
                         spec.max_columns,
                         spec.spacing,
-                        1,
+                        (*total_count).max(1),
                     )
                     .map_or(1, |metrics| metrics.columns)
                 });
-                let content_height =
-                    (*total_count as f32 / columns.max(1) as f32).ceil() * *row_height as f32;
+                let rows = (*total_count).div_ceil(columns.max(1));
+                let spacing = grid.as_ref().map_or(0.0, |spec| spec.spacing as f32);
+                let content_height = if rows == 0 {
+                    0.0
+                } else {
+                    rows as f32 * *row_height as f32 + (rows - 1) as f32 * spacing
+                };
                 let max_offset = (content_height - *height as f32).max(0.0);
                 let offset = finite_scroll_offset(motion.get().offset, max_offset);
                 let row_height = (*row_height as f32).max(1.0);

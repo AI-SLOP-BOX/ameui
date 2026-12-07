@@ -682,6 +682,13 @@ pub(crate) fn build_node(
 }
 
 impl View {
+    /// Sets scrollbar visibility on a `ScrollView` or `HorizontalScrollView` (#113).
+    pub fn scrollbar(self, visibility: ScrollbarVisibility) -> Self {
+        Self::ScrollbarPolicy {
+            visibility,
+            child: Box::new(self),
+        }
+    }
     /// Lowers a *named* grid into the regular `Grid` / `GridSpan` kinds used by
     /// the renderer, so named areas participate in the same real layout path as
     /// an ordinary `.ame` grid.
@@ -766,30 +773,11 @@ mod named_grid_lowering_tests {
         .expect("named grid lowers");
         let built = view.build().expect("named grid builds a valid tree");
         let root = &built.tree.root;
-        match &root.kind {
-            ViewKind::Grid { columns, spacing } => {
-                assert_eq!(*columns, 5);
-                assert_eq!(*spacing, 0);
-            }
-            other => panic!("expected Grid, got {other:?}"),
-        }
-        match &root.children[0].kind {
-            ViewKind::GridSpan {
-                column,
-                row,
-                columns,
-                rows,
-            } => assert_eq!((*column, *row, *columns, *rows), (Some(2), Some(2), 3, 4)),
-            other => panic!("expected GridSpan, got {other:?}"),
-        }
-        match &root.children[1].kind {
-            ViewKind::GridSpan {
-                column,
-                row,
-                columns,
-                rows,
-            } => assert_eq!((*column, *row, *columns, *rows), (Some(1), Some(1), 5, 1)),
-            other => panic!("expected GridSpan, got {other:?}"),
-        }
+        let ViewKind::Grid { columns, spacing } = &root.kind else { panic!("expected Grid") };
+        assert_eq!((*columns, *spacing), (5, 0));
+        let ViewKind::GridSpan { column, row, columns, rows } = &root.children[0].kind else { panic!("expected GridSpan") };
+        assert_eq!((*column, *row, *columns, *rows), (Some(2), Some(2), 3, 4));
+        let ViewKind::GridSpan { column, row, columns, rows } = &root.children[1].kind else { panic!("expected GridSpan") };
+        assert_eq!((*column, *row, *columns, *rows), (Some(1), Some(1), 5, 1));
     }
 }

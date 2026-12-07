@@ -14,6 +14,8 @@ pub(crate) struct ButtonOptions {
 mod part01;
 #[path = "display/part02.rs"]
 mod part02;
+#[path = "display/palette_nodes.rs"]
+mod palette_nodes;
 #[path = "display/part03.rs"]
 mod part03;
 #[path = "display/part04.rs"]

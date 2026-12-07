@@ -37,7 +37,7 @@ pub(super) fn lower_modifiers(
                 .as_ref()
                 .map(|name| -> Result<String, String> {
                     match states.get(name) {
-                        Some(Value::Float(_)) => Ok(name.clone()),
+                        Some(Value::Float(_) | Value::Int(_)) => Ok(name.clone()),
                         Some(_) => Err(format!(
                             "GestureSurface `pinch` binding `{name}` must be Float"
                         )),
@@ -51,7 +51,7 @@ pub(super) fn lower_modifiers(
                 .as_ref()
                 .map(|name| -> Result<String, String> {
                     match states.get(name) {
-                        Some(Value::Float(_)) => Ok(name.clone()),
+                        Some(Value::Float(_) | Value::Int(_)) => Ok(name.clone()),
                         Some(_) => Err(format!(
                             "GestureSurface `pan_x` binding `{name}` must be Float"
                         )),
@@ -65,7 +65,7 @@ pub(super) fn lower_modifiers(
                 .as_ref()
                 .map(|name| -> Result<String, String> {
                     match states.get(name) {
-                        Some(Value::Float(_)) => Ok(name.clone()),
+                        Some(Value::Float(_) | Value::Int(_)) => Ok(name.clone()),
                         Some(_) => Err(format!(
                             "GestureSurface `pan_y` binding `{name}` must be Float"
                         )),
@@ -186,18 +186,14 @@ pub(super) fn lower_modifiers(
                 })
                 .collect::<Result<Vec<_>, String>>()?,
         ),
-        Widget::ContextMenu { items, child } => View::context_menu(
-            lower_widget(child, states, components, component_stack)?,
-            items
-                .iter()
-                .map(|(label, action)| {
-                    Ok(crate::view::ContextMenuItem::new(
-                        action,
-                        render_template(label, states)?,
-                    ))
-                })
-                .collect::<Result<Vec<_>, String>>()?,
-        ),
+        Widget::ContextMenu { items, child } => {
+            let mut lowered = Vec::new();
+            super::menu_lowering::lower_context_menu_nodes(items, states, &mut lowered)?;
+            View::context_menu(
+                lower_widget(child, states, components, component_stack)?,
+                lowered,
+            )
+        }
         Widget::SyncScroll {
             views,
             proportional,

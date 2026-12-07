@@ -257,6 +257,7 @@ impl WidgetRenderer {
         self.canvas_scenes_reused = 0;
         self.dirty_region_skipped_nodes = 0;
         self.canvas_bounds.clear();
+        self.canvas_paint_transforms.clear();
         self.canvas_by_id.clear();
         self.canvas_hit_index.invalidate();
         if !has_custom_canvas
@@ -270,6 +271,7 @@ impl WidgetRenderer {
             && self.last_painted_theme == Some(*theme)
         {
             scene.append(&self.cached_scene, None);
+            self.draw_notification_center(scene, viewport, theme);
             self.draw_pointer_drag_ghost(scene, viewport);
             self.draw_row_reorder_indicator(scene);
             self.last_dirty_region = crate::dirty_region::DirtyRegion::empty();
@@ -282,6 +284,8 @@ impl WidgetRenderer {
         self.prepare_accordions(&tree.root, states);
         let mut prologue_done: Option<Instant> = None;
         let profile_start = Instant::now();
+        self.active_time_animations.set(false);
+        self.painted_effect_media_bounds.clear();
         self.table_virtual_list_paths.clear();
         self.table_cell_paths.clear();
         self.table_cell_row_heights.clear();
@@ -500,7 +504,8 @@ impl WidgetRenderer {
         self.draw_open_select_menu(
             &mut widget_scene,
             theme,
-            viewport.height as f32 - top_offset,
+            viewport.width as f32,
+            viewport.height as f32,
         );
         self.draw_open_context_menu(
             &mut widget_scene,

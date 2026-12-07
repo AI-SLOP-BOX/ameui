@@ -256,6 +256,7 @@ impl AmeRuntime {
             }
         }
         if updated > 0 {
+            self.bump_binding_generation(binding);
             self.invalidate_view_tree_for_bindings(&[binding.to_owned()]);
         }
         Ok(updated)

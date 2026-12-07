@@ -676,6 +676,7 @@ pub(crate) fn lower_containers_effects(
             height,
             follow_binding,
             scroll_binding,
+            scrollbar,
             children,
         } => {
             let follow_bottom = match follow_binding.as_ref().and_then(|name| states.get(name)) {
@@ -698,15 +699,15 @@ pub(crate) fn lower_containers_effects(
                 .iter()
                 .map(|child| lower_widget(child, states, components, component_stack))
                 .collect::<Result<Vec<_>, _>>()?;
-            crate::view::controlled_scroll_view(*height, follow_bottom, scroll_to, lowered_children)
+            crate::view::controlled_scroll_view(*height, follow_bottom, scroll_to, lowered_children).scrollbar(*scrollbar)
         }
-        Widget::HorizontalScrollView { width, children } => View::HorizontalScrollView {
+        Widget::HorizontalScrollView { width, scrollbar, children } => (View::HorizontalScrollView {
             width: *width,
             children: children
                 .iter()
                 .map(|child| lower_widget(child, states, components, component_stack))
                 .collect::<Result<_, _>>()?,
-        },
+        }).scrollbar(*scrollbar),
         Widget::Spacer => View::Spacer,
         Widget::Misc(misc) => match misc.as_ref() {
             WidgetMisc::Breadcrumb { action, items } => {

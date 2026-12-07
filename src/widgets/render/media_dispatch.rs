@@ -308,6 +308,23 @@ impl WidgetRenderer {
     /// whose target is not mounted (or has no layout this frame) are skipped.
     pub fn paint_media_overlays(&self, scene: &mut Scene, tree: &ViewTree, media: &[NodeMedia]) {
         for request in media {
+            if let Some((bounds, clips, transform)) = self.painted_effect_media_bounds.get(&request.target) {
+                for clip in clips {
+                    let clip_rect = Rect::new(f64::from(clip.x), f64::from(clip.y), f64::from(clip.x + clip.width), f64::from(clip.y + clip.height));
+                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                }
+                if *transform == Affine::IDENTITY {
+                    paint_media(scene, *bounds, &request.media);
+                } else {
+                    let mut sub = Scene::new();
+                    paint_media(&mut sub, *bounds, &request.media);
+                    scene.append(&sub, Some(*transform));
+                }
+                for _ in clips {
+                    scene.pop_layer();
+                }
+                continue;
+            }
             let Some(bounds) = self.media_bounds(tree, &request.target) else {
                 continue;
             };

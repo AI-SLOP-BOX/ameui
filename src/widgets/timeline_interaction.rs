@@ -95,6 +95,21 @@ impl WidgetRenderer {
                     + (t - navigation.offset) * f64::from(navigation.zoom)
             };
 
+            if let Some((marker_index, start_time)) =
+                Self::hit_test_marker_end_edge(&target.markers, x, &time_to_x)
+            {
+                self.active_timeline = Some((
+                    target.identity.clone(),
+                    TimelineDragMode::ResizeMarkerEnd {
+                        marker_index,
+                        start_time,
+                    },
+                ));
+                return Some(TimelinePressOutcome::Drag {
+                    id: target.id,
+                    scrub_time: None,
+                });
+            }
             // Hit test markers first (flag box: marker_x - 4px to marker_x + 40px)
             let mut hit_marker: Option<usize> = None;
             for (index, marker) in target.markers.iter().enumerate().rev() {
@@ -349,6 +364,7 @@ impl WidgetRenderer {
                     scrub_time: Some(time),
                     navigation: None,
                     marker_move: None,
+            marker_range_change: None,
                     loop_change: None,
                     selection_change: None,
                 })
@@ -392,40 +408,18 @@ impl WidgetRenderer {
                         None
                     },
                     marker_move: None,
+            marker_range_change: None,
                     loop_change: None,
                     selection_change: None,
                 })
             }
             TimelineDragMode::MoveMarker { marker_index } => {
-                let time = self.timeline_time_at(states, &target, x);
-                let changed = target
-                    .markers
-                    .get(marker_index)
-                    .is_some_and(|marker| (marker.time - time).abs() > 1e-9);
-                if changed {
-                    if let Some(bounds) = self
-                        .timeline_bounds
-                        .iter_mut()
-                        .find(|bounds| bounds.identity == target.identity)
-                        && let Some(marker) = bounds.markers.get_mut(marker_index)
-                    {
-                        marker.time = time;
-                    }
-                    self.invalidate_paint_cache();
-                }
-                Some(TimelineDragUpdate {
-                    id: target.id,
-                    scrub_time: None,
-                    navigation: None,
-                    marker_move: if changed {
-                        Some((marker_index, time))
-                    } else {
-                        None
-                    },
-                    loop_change: None,
-                    selection_change: None,
-                })
+                Some(self.drag_marker_move_or_range(states, &target, marker_index, x))
             }
+            TimelineDragMode::ResizeMarkerEnd {
+                marker_index,
+                start_time,
+            } => Some(self.drag_marker_end_resize(states, &target, marker_index, start_time, x)),
             TimelineDragMode::ResizeLoopStart { current_end } => {
                 let time = self.timeline_time_at(states, &target, x);
                 Some(self.timeline_region_drag(&target, true, (time.min(current_end), current_end)))
@@ -487,7 +481,7 @@ impl WidgetRenderer {
     }
 
     /// Maps a pointer x to the timeline's time domain, clamped to `0..=duration`.
-    fn timeline_time_at(
+    pub(crate) fn timeline_time_at(
         &mut self,
         states: &mut ViewStateStore,
         target: &TimelineBounds,
@@ -542,6 +536,7 @@ impl WidgetRenderer {
             scrub_time: None,
             navigation: None,
             marker_move: None,
+            marker_range_change: None,
             loop_change: if is_loop && changed { Some(next) } else { None },
             selection_change: if !is_loop && changed {
                 Some(next)
@@ -692,7 +687,8 @@ impl WidgetRenderer {
             .iter()
             .rev()
             .find(|bounds| {
-                contains_timeline(bounds, x, y)
+                !bounds.disabled
+                    && contains_timeline(bounds, x, y)
                     && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
             })
             .cloned()
@@ -712,20 +708,19 @@ impl WidgetRenderer {
             return (false, None);
         }
         let safe_duration = if target.duration.is_finite() { target.duration.max(0.0) } else { 0.0 };
-        let visible = if timeline_w.is_finite() { (f64::from(timeline_w) / f64::from(navigation.zoom)).max(0.0) } else { 0.0 };
-        let max_offset = (safe_duration - visible).max(0.0);
+        let max_offset_for = |z: f32| (safe_duration - if timeline_w.is_finite() { (f64::from(timeline_w) / f64::from(z)).max(0.0) } else { 0.0 }).max(0.0);
         let next = if zoom_modifier {
             let anchor_local = (x - f64::from(target.x + target.header_indent)).max(0.0);
             let anchor_time = navigation.offset + anchor_local / f64::from(navigation.zoom);
             let factor = (1.0 - delta_y / 400.0) as f32;
             let zoom = if factor.is_finite() { (navigation.zoom * factor).clamp(0.1, 20_000.0) } else { navigation.zoom };
             let raw_offset = anchor_time - anchor_local / f64::from(zoom);
-            let offset = if raw_offset.is_finite() { raw_offset.clamp(0.0, max_offset) } else { navigation.offset };
+            let offset = if raw_offset.is_finite() { raw_offset.clamp(0.0, max_offset_for(zoom)) } else { navigation.offset };
             crate::view::TimelineNavigation { zoom, offset }
         } else {
             let delta = if delta_x != 0.0 { delta_x } else { delta_y };
             let raw_offset = navigation.offset - delta / f64::from(navigation.zoom);
-            let offset = if raw_offset.is_finite() { raw_offset.clamp(0.0, max_offset) } else { navigation.offset };
+            let offset = if raw_offset.is_finite() { raw_offset.clamp(0.0, max_offset_for(navigation.zoom)) } else { navigation.offset };
             crate::view::TimelineNavigation {
                 zoom: navigation.zoom,
                 offset,

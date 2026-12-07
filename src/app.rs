@@ -52,7 +52,7 @@ pub use config::{
     NativeMenu, NativeMenuItem, PresentModePreference, SystemTrayConfig, TrayMenuItem, Viewport, WindowConfig,
     WindowGeometry, WindowIcon, WindowPlacement, WindowRuntimeConfig,
 };
-pub use window_manager::TaskbarProgressState;
+pub use window_manager::{ChildViewBounds, EmbeddedChildView, PlatformWindowHandle, TaskbarProgressState};
 
 #[doc(inline)]
 pub use config::CustomCursorSpec;
