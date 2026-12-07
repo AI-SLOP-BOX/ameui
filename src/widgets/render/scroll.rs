@@ -51,6 +51,7 @@ impl WidgetRenderer {
                 height: bounds.size.height,
                 max_offset,
                 horizontal: true,
+                scrollbar: crate::view::ScrollbarVisibility::Auto,
                 clips: self.active_clips.clone(),
                 paint_transform: self.paint_transform,
             });
@@ -205,6 +206,7 @@ impl WidgetRenderer {
                         height: bounds.size.height,
                         max_offset,
                         horizontal: true,
+                        scrollbar: *scrollbar,
                         clips: self.active_clips.clone(),
                         paint_transform: self.paint_transform,
                     });
@@ -352,6 +354,7 @@ impl WidgetRenderer {
                         height: bounds.size.height,
                         max_offset,
                         horizontal: false,
+                        scrollbar: *scrollbar,
                         clips: self.active_clips.clone(),
                         paint_transform: self.paint_transform,
                     });
@@ -469,6 +472,7 @@ impl WidgetRenderer {
                         height: bounds.size.height,
                         max_offset,
                         horizontal: false,
+                        scrollbar: crate::view::ScrollbarVisibility::Auto,
                         clips: self.active_clips.clone(),
                         paint_transform: self.paint_transform,
                     });

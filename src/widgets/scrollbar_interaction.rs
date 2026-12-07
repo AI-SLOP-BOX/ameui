@@ -12,7 +12,10 @@ struct ScrollbarGeometry {
 
 impl ScrollbarGeometry {
     fn from_bounds(bounds: &ScrollBounds, current_offset: f32) -> Option<Self> {
-        if !bounds.max_offset.is_finite() || bounds.max_offset <= 0.0 {
+        if bounds.scrollbar == crate::view::ScrollbarVisibility::Never
+            || !bounds.max_offset.is_finite()
+            || bounds.max_offset <= 0.0
+        {
             return None;
         }
         let ratio = (current_offset / bounds.max_offset).clamp(0.0, 1.0);
@@ -308,6 +311,7 @@ mod tests {
             height: 200.0,
             max_offset,
             horizontal,
+            scrollbar: crate::view::ScrollbarVisibility::Auto,
             clips: Vec::new(),
             paint_transform: vello::kurbo::Affine::IDENTITY,
         }
