@@ -77,11 +77,14 @@ pub(super) fn validate_context_menu_nodes(
             }
             ContextMenuNodeSpec::ForEach {
                 item_name,
+                index_name,
                 items_expr,
                 body,
-                ..
             } => {
                 let mut scoped_types = state_types.clone();
+                if let Some(idx_name) = index_name {
+                    scoped_types.insert(idx_name.clone(), AmeType::Int);
+                }
                 if let Expr::Variable(collection) = items_expr
                     && let Some(record_name) = collection_types.get(collection)
                     && let Some(fields) = records.get(record_name)
@@ -174,11 +177,14 @@ pub(super) fn validate_command_palette_nodes(
             }
             CommandNodeSpec::ForEach {
                 item_name,
+                index_name,
                 items_expr,
                 body,
-                ..
             } => {
                 let mut scoped_types = state_types.clone();
+                if let Some(idx_name) = index_name {
+                    scoped_types.insert(idx_name.clone(), AmeType::Int);
+                }
                 if let Expr::Variable(collection) = items_expr
                     && let Some(record_name) = collection_types.get(collection)
                     && let Some(fields) = records.get(record_name)

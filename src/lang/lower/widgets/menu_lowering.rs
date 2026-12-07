@@ -60,16 +60,19 @@ pub(super) fn lower_context_menu_nodes(
             }
             ContextMenuNodeSpec::ForEach {
                 item_name,
+                index_name,
                 items_expr,
                 body,
-                ..
             } => {
                 let Value::List(list) = evaluate(items_expr, states)? else {
                     return Err("ContextMenu `ForEach` source must evaluate to a List".to_owned());
                 };
                 let mut scoped = ScopedMenuStates { parent: states, overrides: HashMap::new() };
-                for entry in list {
+                for (idx, entry) in list.into_iter().enumerate() {
                     scoped.overrides.insert(item_name.clone(), entry);
+                    if let Some(idx_name) = index_name {
+                        scoped.overrides.insert(idx_name.clone(), Value::Int(idx as i64));
+                    }
                     lower_context_menu_nodes(body, &scoped, out)?;
                 }
             }
@@ -126,16 +129,19 @@ pub(super) fn lower_command_palette_nodes(
             }
             CommandNodeSpec::ForEach {
                 item_name,
+                index_name,
                 items_expr,
                 body,
-                ..
             } => {
                 let Value::List(list) = evaluate(items_expr, states)? else {
                     return Err("CommandPalette `ForEach` source must evaluate to a List".to_owned());
                 };
                 let mut scoped = ScopedMenuStates { parent: states, overrides: HashMap::new() };
-                for entry in list {
+                for (idx, entry) in list.into_iter().enumerate() {
                     scoped.overrides.insert(item_name.clone(), entry);
+                    if let Some(idx_name) = index_name {
+                        scoped.overrides.insert(idx_name.clone(), Value::Int(idx as i64));
+                    }
                     lower_command_palette_nodes(body, &scoped, out)?;
                 }
             }

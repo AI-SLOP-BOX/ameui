@@ -117,14 +117,33 @@ impl Parser {
                     let collection = self.take_ident("collection binding")?;
                     self.expect_symbol(',')?;
                     let item_name = self.take_ident("item name")?;
-                    if self.at_symbol(',') {
+                    let mut index_name = None;
+                    while self.at_symbol(',') {
                         self.advance();
-                        self.expect_keyword("key")?;
+                        let opt = self.take_ident("ForEach option (`key` or `index`)")?;
                         self.expect_symbol(':')?;
-                        let _key_field = self.take_ident("stable key field")?;
+                        match opt.as_str() {
+                            "key" => {
+                                let _key_field = self.take_ident("stable key field")?;
+                            }
+                            "index" => {
+                                if index_name.is_some() {
+                                    return Err(self.error_here("duplicate `index` option in ForEach"));
+                                }
+                                index_name = Some(self.take_ident("index binding name")?);
+                            }
+                            other => {
+                                return Err(self.error_here(format!(
+                                    "unknown ForEach option `{other}`; expected `key` or `index`"
+                                )));
+                            }
+                        }
                     }
                     self.expect_symbol(')')?;
                     let previous_visible_types = self.visible_types.clone();
+                    if let Some(idx_name) = &index_name {
+                        self.visible_types.insert(idx_name.clone(), AmeType::Int);
+                    }
                     if let Some(record_name) = self.collection_records.get(&collection).cloned()
                         && let Some(row_fields) = self.record_fields.get(&record_name).cloned()
                     {
@@ -141,7 +160,7 @@ impl Parser {
                     self.visible_types = previous_visible_types;
                     commands.push(CommandNodeSpec::ForEach {
                         item_name,
-                        index_name: None,
+                        index_name,
                         items_expr: Expr::Variable(collection),
                         body,
                     });
