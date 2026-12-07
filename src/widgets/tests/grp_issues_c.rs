@@ -413,3 +413,56 @@ app TimelineRanges {
         Some((crate::view::ViewId(42), "track.freeze".to_owned()))
     );
 }
+
+#[test]
+fn menu_foreach_index_binding_and_scrollbar_never_hit_test() {
+    let src = r#"
+app MenuIdx {
+  window { title: "MenuIdx" size: 400, 300 min_size: 320, 240 }
+  record Entry { label: String; }
+  bind items: List<Entry> = [{ label: "Alpha" }, { label: "Beta" }];
+  action run;
+  action run_cmd;
+  view {
+    VStack(spacing: 8) {
+      CommandPalette(action: run_cmd) {
+        ForEach(items, item, index: idx) {
+          Command("cmd.{idx}", "{idx}: {item.label}", category: "Cat")
+        }
+      }
+      Text("Body").context_menu() {
+        ForEach(items, item, index: idx) {
+          Item("{idx}-{item.label}", action: run)
+        }
+      }
+    }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("menu_idx.ame", src).expect("compile");
+    let tree = runtime.view_tree().expect("view tree");
+    let json = serde_json::to_string(&tree).expect("json");
+    assert!(json.contains("0: Alpha") && json.contains("1: Beta"));
+    assert!(json.contains("0-Alpha") && json.contains("1-Beta"));
+
+    let mut renderer = WidgetRenderer::new();
+    let mut states = crate::state::StateContext::default().view_state_store();
+    let motion = states
+        .state_for(&crate::view::NodePath::default(), ScrollMotion::default())
+        .expect("motion");
+    renderer.scroll_bounds = vec![ScrollBounds {
+        identity: crate::view::NodePath::default(),
+        motion,
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 100.0,
+        max_offset: 300.0,
+        horizontal: false,
+        scrollbar: ScrollbarVisibility::Never,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    }];
+    assert!(!renderer.scrollbar_hovered_at(195.0, 20.0));
+    assert!(!renderer.begin_scrollbar_drag(&mut states, 195.0, 20.0));
+}

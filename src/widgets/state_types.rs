@@ -150,6 +150,7 @@ pub(crate) struct ScrollBounds {
     pub(crate) height: f32,
     pub(crate) max_offset: f32,
     pub(crate) horizontal: bool,
+    pub(crate) scrollbar: crate::view::ScrollbarVisibility,
     pub(crate) clips: Vec<ClipBounds>,
     pub(crate) paint_transform: vello::kurbo::Affine,
 }
