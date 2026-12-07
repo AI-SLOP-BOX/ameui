@@ -94,7 +94,9 @@ pub(super) fn validate_timeline(
                 if host_actions.contains(action) || state_types.get(action) == Some(&AmeType::Action) {
                     let value_type = match interaction {
                         Scrub | MarkerAdd | MarkerDelete => AmeType::Float,
-                        Navigate | MarkerMove | LoopChange | SelectionChange => AmeType::String,
+                        Navigate | MarkerMove | MarkerRangeChange | LoopChange | SelectionChange => {
+                            AmeType::String
+                        }
                     };
                     register_host_action_type(
                         action, value_type, "Timeline", host_action_types, state_types, component_stack,

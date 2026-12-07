@@ -8,6 +8,7 @@ pub enum TimelineInteraction {
     Navigate,
     MarkerAdd,
     MarkerMove,
+    MarkerRangeChange,
     MarkerDelete,
     LoopChange,
     SelectionChange,

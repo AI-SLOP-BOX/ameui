@@ -6,6 +6,7 @@ pub(crate) enum TimelineInput {
     Navigate { zoom: f32, offset: f64 },
     MarkerAdd(f64),
     MarkerMove { index: usize, time: f64 },
+    MarkerRangeChange { index: usize, start: f64, end: f64 },
     MarkerDelete(usize),
     LoopChange { start: f64, end: f64 },
     SelectionChange { start: f64, end: f64 },
@@ -31,6 +32,7 @@ pub(crate) fn timeline_action_invoked(
         Navigate { .. } => TimelineInteraction::Navigate,
         MarkerAdd(_) => TimelineInteraction::MarkerAdd,
         MarkerMove { .. } => TimelineInteraction::MarkerMove,
+        MarkerRangeChange { .. } => TimelineInteraction::MarkerRangeChange,
         MarkerDelete(_) => TimelineInteraction::MarkerDelete,
         LoopChange { .. } => TimelineInteraction::LoopChange,
         SelectionChange { .. } => TimelineInteraction::SelectionChange,
@@ -45,6 +47,9 @@ pub(crate) fn timeline_action_invoked(
                 ),
                 MarkerMove { index, time } => ActionValue::Text(
                     serde_json::json!({ "index": index, "time": time }).to_string(),
+                ),
+                MarkerRangeChange { index, start, end } => ActionValue::Text(
+                    serde_json::json!({ "index": index, "start": start, "end": end }).to_string(),
                 ),
                 LoopChange { start, end } | SelectionChange { start, end } => {
                     let (start, end) = (
