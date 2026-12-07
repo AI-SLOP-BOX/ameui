@@ -466,3 +466,53 @@ app MenuIdx {
     assert!(!renderer.scrollbar_hovered_at(195.0, 20.0));
     assert!(!renderer.begin_scrollbar_drag(&mut states, 195.0, 20.0));
 }
+
+#[test]
+fn timeline_on_marker_range_change_dispatches_action_event() {
+    let src = r#"
+app TimelineRangeEvt {
+  window { title: "TL" size: 480, 240 min_size: 320, 180 }
+  bind playhead: Float = 0.0;
+  action on_range;
+  view {
+    TimelineView(
+      playhead,
+      duration: 10.0,
+      on_marker_range_change: on_range
+    )
+  }
+}
+"#;
+    let runtime = crate::lang::compile("tl_range.ame", src).expect("compile");
+    let tree = runtime.view_tree().expect("view tree");
+    let timeline_id = tree
+        .root
+        .children
+        .iter()
+        .find(|n| matches!(n.kind, crate::view::ViewKind::Timeline { .. }))
+        .map(|n| n.id)
+        .unwrap_or(tree.root.id);
+    let event = crate::event::timeline_action_invoked(
+        &tree,
+        timeline_id,
+        crate::event::TimelineInput::MarkerRangeChange {
+            index: 1,
+            start: 2.0,
+            end: 5.5,
+        },
+    )
+    .expect("marker range action event");
+    match event {
+        crate::event::AmeEvent::ActionInvoked {
+            action_id,
+            value: Some(crate::event::ActionValue::Text(json)),
+            ..
+        } => {
+            assert_eq!(action_id, "on_range");
+            assert!(json.contains("\"index\":1"));
+            assert!(json.contains("\"start\":2.0"));
+            assert!(json.contains("\"end\":5.5"));
+        }
+        other => panic!("unexpected event: {other:?}"),
+    }
+}

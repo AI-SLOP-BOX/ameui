@@ -286,9 +286,11 @@ impl<A: App> AmeApplication<A> {
                     }
                     if split_drag_started || table_column_drag_started {
                         self.widgets.set_focus_at(*x, *y);
+                        self.notify_text_focus_transitions();
                         self.text_selection.selecting_text = false;
                     } else {
                         let focus_changed = self.widgets.set_focus_at_with_modifiers(*x, *y, self.modifiers.shift);
+                        self.notify_text_focus_transitions();
                         self.text_selection.selecting_text = self.widgets.has_text_focus();
                         if self.widgets.has_text_focus() {
                             self.text_selection.text_drag_origin = Some((*x, *y));
@@ -766,6 +768,7 @@ impl<A: App> AmeApplication<A> {
                     && !self.widgets.keyboard_drag_active()
                     && self.widgets.move_focus_with_scopes(modifiers.shift, &scopes)
                 {
+                    self.notify_text_focus_transitions();
                     self.text_selection.selecting_text = false;
                     if let Some(window) = self.window.clone() {
                         self.sync_ime_cursor_area(&window);
