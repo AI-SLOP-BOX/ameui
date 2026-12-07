@@ -191,6 +191,7 @@ impl Parser {
                         "on_navigate" => Some(Navigate),
                         "on_marker_add" => Some(MarkerAdd),
                         "on_marker_move" => Some(MarkerMove),
+                        "on_marker_range_change" => Some(MarkerRangeChange),
                         "on_marker_delete" => Some(MarkerDelete),
                         "on_loop_change" => Some(LoopChange),
                         "on_selection_change" => Some(SelectionChange),
