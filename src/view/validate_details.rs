@@ -118,17 +118,7 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         ViewKind::ContextMenu { items }
             if items.is_empty()
                 || items.len() > 64
-                || items.iter().any(|item| {
-                    item.action_id.trim().is_empty()
-                        || item.action_id.chars().count() > 256
-                        || item.label.trim().is_empty()
-                        || item.label.chars().count() > 256
-                })
-                || items.iter().enumerate().any(|(index, item)| {
-                    items[index + 1..]
-                        .iter()
-                        .any(|other| other.action_id == item.action_id)
-                }) =>
+                || items.iter().any(|item| !context_menu_item_valid(item)) =>
         {
             return Err("context menu items are invalid".to_owned());
         }
@@ -677,4 +667,18 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         _ => {}
     }
     Ok(())
+}
+
+fn context_menu_item_valid(item: &crate::view::ContextMenuItem) -> bool {
+    if item.separator {
+        return true;
+    }
+    if item.label.trim().is_empty() || item.label.chars().count() > 256 {
+        return false;
+    }
+    if !item.submenu.is_empty() {
+        return item.submenu.len() <= 64
+            && item.submenu.iter().all(context_menu_item_valid);
+    }
+    !item.action_id.trim().is_empty() && item.action_id.chars().count() <= 256
 }

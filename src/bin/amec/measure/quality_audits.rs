@@ -369,6 +369,7 @@ pub(crate) fn evaluate_frame(
         let mut bench_ok = harness.capture_snapshot().is_ok();
         if bench_ok {
             for _ in 0..frames {
+                harness.invalidate_for_benchmark_frame();
                 let started = std::time::Instant::now();
                 if harness.capture_snapshot().is_err() {
                     bench_ok = false;

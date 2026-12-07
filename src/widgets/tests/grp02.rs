@@ -677,3 +677,95 @@ fn text_area_scroll_is_bounded_and_pointer_mapping_tracks_the_viewport() {
     assert!((field.editor.get().vertical_scroll - max_scroll).abs() < 0.1);
     assert!(!renderer.scroll_at(120.0, 80.0, -10.0));
 }
+
+#[test]
+fn ime_preedit_commit_delete_and_insert_stay_at_caret() {
+    let original = "ameui エディタテスト\n2行目: 漢字とEnglishの混在\n3行目: スクロール後";
+    let line2_end = "ameui エディタテスト\n2行目: 漢字とEnglishの混在".len();
+    let (mut renderer, id) = focused_area(original, line2_end, line2_end);
+    renderer.text_field_bounds[0].width = 600.0;
+    let (before_x, before_y) = renderer.ime_cursor_location().expect("IME cursor before preedit");
+
+    // 1. Preedit at end of Line 2
+    assert!(renderer.update_preedit("さっきまでです".to_owned(), Some((0, "さっきまで".len()))));
+    let (ime_x, ime_y) = renderer.ime_cursor_location().expect("IME cursor during preedit");
+    assert!(ime_x > before_x && ime_x > 100.0, "ime_x={ime_x} before_x={before_x}");
+    assert!((ime_y - before_y).abs() < 1.0, "ime_y={ime_y} before_y={before_y}");
+
+    // 2. Commit preedit -> caret lands right after "です"
+    let after_commit = "ameui エディタテスト\n2行目: 漢字とEnglishの混在さっきまでです\n3行目: スクロール後";
+    assert_eq!(
+        renderer.insert_text("さっきまでです"),
+        Some((id, after_commit.to_owned()))
+    );
+    // Sync field value as the app binding update would
+    renderer.focused_field().unwrap().editor.update(|e| e.cursor = line2_end + "さっきまでです".len());
+    let (mut renderer, id) = focused_area(
+        after_commit,
+        line2_end + "さっきまでです".len(),
+        line2_end + "さっきまでです".len(),
+    );
+
+    // 3. Backspace at | deletes the last character ("す") right at the caret
+    let after_bs = "ameui エディタテスト\n2行目: 漢字とEnglishの混在さっきまでで\n3行目: スクロール後";
+    assert_eq!(
+        renderer.edit_key("Named(Backspace)", KeyModifiers::default()),
+        Some((id, after_bs.to_owned()))
+    );
+
+    // 4. Typing at | inserts right at the caret
+    let (mut renderer, id) = focused_area(
+        after_bs,
+        line2_end + "さっきまでで".len(),
+        line2_end + "さっきまでで".len(),
+    );
+    let after_insert = "ameui エディタテスト\n2行目: 漢字とEnglishの混在さっきまででかな\n3行目: スクロール後";
+    assert_eq!(
+        renderer.insert_text("かな"),
+        Some((id, after_insert.to_owned()))
+    );
+
+    // 5. Forward Delete at | (before "\n3行目") removes the newline right after the caret
+    let (mut renderer, id) = focused_area(
+        after_insert,
+        line2_end + "さっきまででかな".len(),
+        line2_end + "さっきまででかな".len(),
+    );
+    let after_del = "ameui エディタテスト\n2行目: 漢字とEnglishの混在さっきまででかな3行目: スクロール後";
+    assert_eq!(
+        renderer.edit_key("Named(Delete)", KeyModifiers::default()),
+        Some((id, after_del.to_owned()))
+    );
+}
+
+#[test]
+fn modal_overlay_clears_stepper_hit_bounds_behind_scrim() {
+    let base = View::Stepper(crate::view::StepperView::new(1.0, 1.0, 0.0, 10.0));
+    let modal = View::Overlay {
+        base: Box::new(base),
+        foreground: Box::new(View::Text("Modal".to_owned())),
+        dismiss_action_id: None,
+    };
+    let built = modal.build().expect("tree builds");
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let mut scene = Scene::new();
+    renderer
+        .draw(
+            &mut scene,
+            &built.tree,
+            crate::app::Viewport {
+                width: 600,
+                height: 400,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draws");
+    assert!(
+        renderer.stepper_bounds.is_empty(),
+        "modal overlay must clear base stepper hit bounds behind the scrim"
+    );
+}

@@ -577,13 +577,7 @@ impl Parser {
             })
             .collect();
         let undo_limit = undo_spec.limit.unwrap_or(100);
-        // The validation tracks (payload type, first widget) per host action
-        // to produce actionable mismatch diagnostics (REQ-182); the runtime
-        // keeps only the payload type.
-        let host_action_types: HashMap<String, AmeType> = host_action_types
-            .into_iter()
-            .map(|(name, (ty, _))| (name, ty))
-            .collect();
+        let host_action_types: HashMap<String, Vec<AmeType>> = host_action_types;
         let lazy_bindings = std::mem::take(&mut self.lazy_bindings);
         let undoable_log = match undo_spec.byte_budget {
             Some(budget) => crate::undo::UndoHistory::with_memory_budget(

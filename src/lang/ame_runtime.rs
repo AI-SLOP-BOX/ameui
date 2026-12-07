@@ -71,7 +71,7 @@ pub struct AmeRuntime {
     pub(crate) translation_literal_locale: Option<String>,
     pub(crate) translation_fallback_locale: Option<String>,
     pub(crate) host_actions: HashSet<String>,
-    pub(crate) host_action_types: HashMap<String, AmeType>,
+    pub(crate) host_action_types: HashMap<String, Vec<AmeType>>,
     pub(crate) drag_value_actions: HashSet<String>,
     pub(crate) current_modifiers: crate::event::KeyModifiers,
     pub(crate) pending_actions: Vec<HostAction>,

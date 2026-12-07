@@ -597,6 +597,7 @@ pub(crate) fn build_node_tail(
                 auto_height: height == u32::MAX,
                 follow_bottom,
                 scroll_to,
+                scrollbar: ScrollbarVisibility::Auto,
             },
             children
                 .into_iter()
@@ -607,7 +608,7 @@ pub(crate) fn build_node_tail(
                 .collect::<Result<Vec<_>, _>>()?,
         ),
         View::HorizontalScrollView { width, children } => (
-            ViewKind::HorizontalScrollView { width, id: None },
+            ViewKind::HorizontalScrollView { width, id: None, scrollbar: ScrollbarVisibility::Auto },
             children
                 .into_iter()
                 .enumerate()
@@ -624,6 +625,7 @@ pub(crate) fn build_node_tail(
             ViewKind::HorizontalScrollView {
                 width,
                 id: Some(id),
+                scrollbar: ScrollbarVisibility::Auto,
             },
             children
                 .into_iter()
@@ -633,6 +635,17 @@ pub(crate) fn build_node_tail(
                 })
                 .collect::<Result<Vec<_>, _>>()?,
         ),
+        View::ScrollbarPolicy { visibility, child } => {
+            let mut node = build_node(*child, next_id, actions, identity)?;
+            match &mut node.kind {
+                ViewKind::ScrollView { scrollbar, .. }
+                | ViewKind::HorizontalScrollView { scrollbar, .. } => {
+                    *scrollbar = visibility;
+                }
+                _ => {}
+            }
+            (node.kind, node.children)
+        }
         View::SyncScroll {
             views,
             proportional,
@@ -757,38 +770,16 @@ pub(crate) fn build_node_tail(
                 &identity.child_slot(0),
             )?],
         ),
-        View::ZoomLod {
-            min_scale,
-            max_scale,
-            detail,
-            simplified,
-        } => {
-            if !min_scale.is_finite()
-                || !max_scale.is_finite()
-                || min_scale < 0.0
-                || min_scale > max_scale
-            {
+        View::ZoomLod { min_scale, max_scale, detail, simplified } => {
+            if !min_scale.is_finite() || !max_scale.is_finite() || min_scale < 0.0 || min_scale > max_scale {
                 return Err(ViewBuildError::InvalidTree(
-                    "ZoomLOD bounds must be finite, non-negative and min_scale <= max_scale"
-                        .to_owned(),
+                    "ZoomLOD bounds must be finite, non-negative and min_scale <= max_scale".to_owned(),
                 ));
             }
-            // Both branches stay mounted (slot 0 = detail, slot 1 = placeholder)
-            // so scale changes preserve each branch's view-local state.
-            let children = [detail, simplified]
-                .into_iter()
-                .enumerate()
-                .map(|(slot, child)| {
-                    build_node(*child, next_id, actions, &identity.child_slot(slot as u32))
-                })
+            let children = [detail, simplified].into_iter().enumerate()
+                .map(|(slot, child)| build_node(*child, next_id, actions, &identity.child_slot(slot as u32)))
                 .collect::<Result<Vec<_>, _>>()?;
-            (
-                ViewKind::ZoomLod {
-                    min_scale,
-                    max_scale,
-                },
-                children,
-            )
+            (ViewKind::ZoomLod { min_scale, max_scale }, children)
         }
         view => return Ok(Err(view)),
     };

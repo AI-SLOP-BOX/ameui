@@ -357,6 +357,26 @@ impl LayoutTree {
     }
 
     /// Pins a node to a measured height without allowing flex shrink.
+    pub fn set_height_and_min_height(
+        &mut self,
+        node: NodeId,
+        height: f32,
+    ) -> Result<bool, LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        let min_h = taffy::style::LengthPercentageAuto::length(height);
+        if style.size.height == taffy::style::Dimension::length(height)
+            && style.min_size.height == min_h
+        {
+            return Ok(false);
+        }
+        style.size.height = taffy::style::Dimension::length(height);
+        style.min_size.height = min_h;
+        self.tree
+            .set_style(node, style)
+            .map_err(LayoutError::from)?;
+        Ok(true)
+    }
+
     pub fn set_fixed_height(&mut self, node: NodeId, height: f32) -> Result<bool, LayoutError> {
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
         let fixed = taffy::style::LengthPercentageAuto::length(height);
@@ -419,6 +439,7 @@ impl LayoutTree {
     fn promote_intrinsic_grow_basis(&mut self, root: NodeId) -> Result<(), LayoutError> {
         let mut stack = vec![root];
         let mut candidates = Vec::new();
+        let mut skip_multi_grow = std::collections::HashSet::new();
         while let Some(node) = stack.pop() {
             let style = self.tree.style(node).map_err(LayoutError::from)?;
             let children = self.tree.children(node).map_err(LayoutError::from)?;
@@ -436,8 +457,27 @@ impl LayoutTree {
             if is_horizontal_grow {
                 candidates.push(node);
             }
+            if style.flex_direction == taffy::FlexDirection::Row
+                && style.size.width != taffy::style::Dimension::auto()
+            {
+                let mut grow_siblings = Vec::new();
+                for &child in &children {
+                    if let Ok(cs) = self.tree.style(child)
+                        && cs.flex_grow > 0.0
+                        && cs.flex_direction == taffy::FlexDirection::Row
+                        && cs.flex_basis == length(0.0)
+                        && cs.min_size.width == taffy::style::LengthPercentageAuto::length(0.0)
+                    {
+                        grow_siblings.push(child);
+                    }
+                }
+                if grow_siblings.len() >= 2 {
+                    skip_multi_grow.extend(grow_siblings);
+                }
+            }
             stack.extend(children);
         }
+        candidates.retain(|node| !skip_multi_grow.contains(node));
         for node in candidates {
             let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
             style.flex_basis = taffy::style::Dimension::auto();
@@ -540,4 +580,86 @@ impl AdaptiveGridMetrics {
             exceeds_available_width: used_width > width,
         })
     }
+}
+
+#[test]
+fn multi_grow_row_preserves_proportional_weights_in_definite_width() {
+    let mut tree = LayoutTree::new();
+    let grow2_child = tree
+        .upsert(
+            None,
+            FlexStyle {
+                size: LayoutSize {
+                    width: length(10.0),
+                    height: length(20.0),
+                },
+                ..Default::default()
+            },
+            &[],
+        )
+        .unwrap();
+    let grow1_child = tree
+        .upsert(
+            None,
+            FlexStyle {
+                size: LayoutSize {
+                    width: length(100.0),
+                    height: length(20.0),
+                },
+                ..Default::default()
+            },
+            &[],
+        )
+        .unwrap();
+    let grow2 = tree
+        .upsert(
+            None,
+            FlexStyle {
+                flex_grow: 2.0,
+                flex_basis: length(0.0),
+                min_size: LayoutSize {
+                    width: length(0.0),
+                    height: taffy::style::LengthPercentageAuto::auto(),
+                },
+                flex_direction: taffy::FlexDirection::Row,
+                ..Default::default()
+            },
+            &[grow2_child],
+        )
+        .unwrap();
+    let grow1 = tree
+        .upsert(
+            None,
+            FlexStyle {
+                flex_grow: 1.0,
+                flex_basis: length(0.0),
+                min_size: LayoutSize {
+                    width: length(0.0),
+                    height: taffy::style::LengthPercentageAuto::auto(),
+                },
+                flex_direction: taffy::FlexDirection::Row,
+                ..Default::default()
+            },
+            &[grow1_child],
+        )
+        .unwrap();
+    let row = tree
+        .upsert(
+            None,
+            FlexStyle {
+                flex_direction: taffy::FlexDirection::Row,
+                size: LayoutSize {
+                    width: length(300.0),
+                    height: length(20.0),
+                },
+                ..Default::default()
+            },
+            &[grow2, grow1],
+        )
+        .unwrap();
+    tree.compute(row, 300.0, 20.0).unwrap();
+    let w2 = tree.layout(grow2).unwrap().size.width;
+    let w1 = tree.layout(grow1).unwrap().size.width;
+    assert!((w2 - 200.0).abs() < 0.5, "expected 200.0, got {w2}");
+    assert!((w1 - 100.0).abs() < 0.5, "expected 100.0, got {w1}");
 }

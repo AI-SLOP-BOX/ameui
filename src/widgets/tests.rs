@@ -345,3 +345,10 @@ mod req525_select_stem;
 mod req452_magnetic_drag;
 #[path = "tests/req503_row_reorder.rs"]
 mod req503_row_reorder;
+
+#[path = "tests/grp_issues.rs"]
+mod grp_issues;
+#[path = "tests/grp_issues_b.rs"]
+mod grp_issues_b;
+#[path = "tests/grp_issues_c.rs"]
+mod grp_issues_c;

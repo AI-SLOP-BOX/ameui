@@ -137,6 +137,10 @@ fn vertical_blur(src: &[u8], width: u32, height: u32, radius: usize) -> Vec<u8> 
 
 /// Three box passes approximate a gaussian of the same standard deviation.
 pub(crate) fn box_blur_rgba(pixels: &[u8], width: u32, height: u32, radius: usize) -> Vec<u8> {
+    let expected = (width as usize).saturating_mul(height as usize).saturating_mul(4);
+    if width == 0 || height == 0 || pixels.len() < expected {
+        return pixels.to_vec();
+    }
     let pass_radius = radius.max(1);
     let mut buffer = pixels.to_vec();
     for _ in 0..3 {
@@ -166,6 +170,8 @@ pub(crate) fn blur_panel_regions(
             || !panel.y.is_finite()
             || !panel.width.is_finite()
             || !panel.height.is_finite()
+            || panel.width <= 0.0
+            || panel.height <= 0.0
         {
             continue;
         }
@@ -240,5 +246,24 @@ mod tests {
         assert!(box_blur_rgba(&[], 0, 0, 4).is_empty());
         assert!(blur_panel_regions(&[], 0, 0, &[], 1.0).is_empty());
         assert!(blur_panel_regions(&[0u8; 4], 1, 1, &[], f32::NAN).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod safety_tests {
+    use super::*;
+
+    #[test]
+    fn box_blur_rgba_rejects_short_buffer_and_empty_panel() {
+        assert_eq!(box_blur_rgba(&[1, 2, 3], 4, 4, 2), vec![1, 2, 3]);
+        let panel = crate::widgets::BackdropBlurBounds {
+            id: crate::view::ViewId(1),
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 10.0,
+            radius: 4,
+        };
+        assert!(blur_panel_regions(&[0; 16], 2, 2, &[panel], 1.0).is_empty());
     }
 }

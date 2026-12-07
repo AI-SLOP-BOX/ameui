@@ -169,13 +169,20 @@ impl WidgetRenderer {
         // Grid virtualization wraps the window into resolved columns; the
         // scroll extent is rows-of-grid × estimated item height.
         let columns = grid.map_or(1, |spec| {
+            let measured_width = self
+                .layout_nodes
+                .get(&node.id)
+                .and_then(|ln| layout.layout(*ln).ok())
+                .map(|b| b.size.width)
+                .filter(|w| w.is_finite() && *w > 0.0)
+                .unwrap_or(1200.0);
             crate::layout::AdaptiveGridMetrics::resolve(
-                1200.0,
+                measured_width,
                 spec.min_item_width,
                 spec.max_item_width,
                 spec.max_columns,
                 spec.spacing,
-                1,
+                total_count.max(1),
             )
             .map_or(1, |metrics| metrics.columns)
         });
@@ -199,6 +206,22 @@ impl WidgetRenderer {
                 }
             }
             (content, leading, trailing)
+        } else if let Some(spec) = grid {
+            let cols = columns.max(1);
+            let rows = total_count.div_ceil(cols);
+            let spacing = spec.spacing as f32;
+            let content = if rows == 0 {
+                0.0
+            } else {
+                rows as f32 * row_height_f + (rows - 1) as f32 * spacing
+            };
+            let lead_rows = global_start / cols;
+            let trail_rows = total_count.saturating_sub(global_end) / cols;
+            (
+                content,
+                lead_rows as f32 * (row_height_f + spacing),
+                trail_rows as f32 * (row_height_f + spacing),
+            )
         } else {
             (
                 (total_count as f32 / columns.max(1) as f32).ceil() * row_height_f,

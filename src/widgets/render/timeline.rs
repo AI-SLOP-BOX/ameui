@@ -418,16 +418,51 @@ impl WidgetRenderer {
             }
         }
 
-        // Markers: a full-height line plus a flag label in the ruler.
+        // Markers: a full-height line (and optional range span band) plus a flag label in the ruler.
         for marker in markers {
+            let marker_color = parse_marker_color(marker.color.as_deref(), theme.accent);
             let marker_x = time_to_x(marker.time);
+            if let Some(end) = marker.end
+                && end > marker.time
+            {
+                let end_x = time_to_x(end);
+                let left = marker_x.max(x);
+                let right = end_x.min(x + width);
+                if right > left {
+                    let span_rect = Rect::new(
+                        f64::from(left),
+                        f64::from(y),
+                        f64::from(right),
+                        f64::from(y + total_height),
+                    );
+                    scene.fill(
+                        Fill::NonZero,
+                        Affine::IDENTITY,
+                        marker_color.multiply_alpha(0.16),
+                        None,
+                        &span_rect,
+                    );
+                }
+                if end_x >= x - 2.0 && end_x <= x + width + 2.0 {
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.5),
+                        Affine::IDENTITY,
+                        marker_color.multiply_alpha(0.85),
+                        None,
+                        &vello::kurbo::Line::new(
+                            (f64::from(end_x), f64::from(y)),
+                            (f64::from(end_x), f64::from(y + total_height)),
+                        ),
+                    );
+                }
+            }
             if marker_x < x - 2.0 || marker_x > x + width + 2.0 {
                 continue;
             }
             scene.stroke(
                 &vello::kurbo::Stroke::new(1.5),
                 Affine::IDENTITY,
-                theme.accent,
+                marker_color,
                 None,
                 &vello::kurbo::Line::new(
                     (f64::from(marker_x), f64::from(y)),
@@ -446,7 +481,7 @@ impl WidgetRenderer {
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
-                    theme.accent.multiply_alpha(0.85),
+                    marker_color.multiply_alpha(0.85),
                     None,
                     &flag,
                 );
@@ -675,5 +710,26 @@ mod time_signature_map_tests {
         );
         // Minor step in 7/8 segment (beat 16..19.5) should include eighth-note ticks (0.5 beat step).
         assert!(ticks.iter().any(|t| !t.is_major && (t.beat - 16.5).abs() < 1e-6));
+    }
+}
+
+fn parse_marker_color(hex: Option<&str>, fallback: Color) -> Color {
+    let Some(raw) = hex.and_then(|s| s.strip_prefix('#')) else {
+        return fallback;
+    };
+    let bytes = raw.as_bytes();
+    if bytes.len() == 6 {
+        let Ok(r) = u8::from_str_radix(&raw[0..2], 16) else { return fallback; };
+        let Ok(g) = u8::from_str_radix(&raw[2..4], 16) else { return fallback; };
+        let Ok(b) = u8::from_str_radix(&raw[4..6], 16) else { return fallback; };
+        Color::from_rgb8(r, g, b)
+    } else if bytes.len() == 8 {
+        let Ok(r) = u8::from_str_radix(&raw[0..2], 16) else { return fallback; };
+        let Ok(g) = u8::from_str_radix(&raw[2..4], 16) else { return fallback; };
+        let Ok(b) = u8::from_str_radix(&raw[4..6], 16) else { return fallback; };
+        let Ok(a) = u8::from_str_radix(&raw[6..8], 16) else { return fallback; };
+        Color::from_rgba8(r, g, b, a)
+    } else {
+        fallback
     }
 }

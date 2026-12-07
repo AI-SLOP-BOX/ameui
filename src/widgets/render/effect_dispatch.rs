@@ -304,12 +304,29 @@ impl WidgetRenderer {
     /// so this is always a safe no-op for trees with no effects.
     pub fn paint_effect_overlays(&self, scene: &mut Scene, tree: &ViewTree, effects: &[NodeEffect]) {
         for request in effects {
+            if let Some((bounds, clips, transform)) = self.painted_effect_media_bounds.get(&request.target) {
+                if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
+                    continue;
+                }
+                for clip in clips {
+                    let clip_rect = Rect::new(f64::from(clip.x), f64::from(clip.y), f64::from(clip.x + clip.width), f64::from(clip.y + clip.height));
+                    scene.push_clip_layer(vello::peniko::Fill::NonZero, vello::kurbo::Affine::IDENTITY, &clip_rect);
+                }
+                if *transform == vello::kurbo::Affine::IDENTITY {
+                    paint_effect(scene, *bounds, &request.effect);
+                } else {
+                    let mut sub = Scene::new();
+                    paint_effect(&mut sub, *bounds, &request.effect);
+                    scene.append(&sub, Some(*transform));
+                }
+                for _ in clips {
+                    scene.pop_layer();
+                }
+                continue;
+            }
             let Some(bounds) = self.effect_bounds(tree, &request.target) else {
                 continue;
             };
-            // Zero-size targets are skipped for every adapter, including the
-            // scene-space ones (path morph / shape effects) that do not gate
-            // themselves on the supplied rect.
             if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
                 continue;
             }

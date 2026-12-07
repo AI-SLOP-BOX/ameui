@@ -95,6 +95,7 @@ impl WidgetRenderer {
             .or(self.focused_timeline.as_ref())
             .or(self.focused_split_pane.as_ref())
             .or(self.focused_drag_source.as_ref())
+            .or(self.focused_pagination.as_ref())
             .cloned()
         else {
             return false;

@@ -113,7 +113,13 @@ pub(crate) fn rasterize_canvas_text(
     }
     let width = shaped_width.ceil().max(1.0) as u32;
     let height = line_height.ceil().max(1.0) as u32;
-    let mut pixels = vec![0u8; (width as usize) * (height as usize) * 4];
+    if u64::from(width).saturating_mul(u64::from(height)) > 16 * 1024 * 1024 {
+        return None;
+    }
+    let byte_len = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|p| p.checked_mul(4))?;
+    let mut pixels = vec![0u8; byte_len];
     buffer.draw(
         font_system,
         swash_cache,
@@ -131,7 +137,7 @@ pub(crate) fn rasterize_canvas_text(
                     {
                         continue;
                     }
-                    let offset = ((target_y as u32 * width + target_x as u32) * 4) as usize;
+                    let offset = (target_y as usize * width as usize + target_x as usize) * 4;
                     if a >= pixels[offset + 3] {
                         pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
                     }

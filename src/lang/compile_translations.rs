@@ -153,6 +153,11 @@ pub(super) fn load_external_translations(
             };
             let catalog = merged.catalogs.entry(locale).or_default();
             for (key, value) in obj {
+                // Skip host metadata keys (e.g. `_meta`) so `--locales`
+                // can check the same JSON files that host loaders consume.
+                if key.starts_with('_') {
+                    continue;
+                }
                 if key.is_empty() || key.len() > 128 {
                     return Err(Diagnostic {
                         source: path_str.clone(),

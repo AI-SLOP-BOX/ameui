@@ -51,6 +51,13 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let b = linear_to_srgb(reinhard(hdr.b));
     return vec4<f32>(r * alpha, g * alpha, b * alpha, alpha);
 }
+
+@fragment
+fn fs_direct(in: VertexOut) -> @location(0) vec4<f32> {
+    let texel = textureSample(hdr_texture, hdr_sampler, in.uv);
+    let alpha = clamp(texel.a, 0.0, 1.0);
+    return vec4<f32>(texel.rgb * alpha, alpha);
+}
 "#;
 
 /// One wide-range texture and its physical-pixel destination rectangle.
@@ -59,6 +66,10 @@ pub struct HdrOverlayLayer {
     pub texture: Texture,
     /// `[x, y, width, height]` in physical pixels of the render target.
     pub rect: [f32; 4],
+    /// When true, bypasses Reinhard + linear_to_srgb tone-mapping (for SDR `Rgba8Unorm` video/3D/comp textures).
+    pub direct_sdr: bool,
+    /// Optional physical-pixel scissor rect `[x, y, width, height]`.
+    pub scissor: Option<[u32; 4]>,
 }
 
 /// Pure geometry check used before a layer reaches the GPU.
@@ -71,6 +82,7 @@ pub fn layer_rect_is_valid(rect: [f32; 4]) -> bool {
 /// Lazily created pipeline for direct HDR-to-target compositing.
 pub struct HdrOverlay {
     pipeline: RenderPipeline,
+    direct_pipeline: RenderPipeline,
     sampler: Sampler,
     bind_layout: BindGroupLayout,
 }
@@ -132,6 +144,31 @@ impl HdrOverlay {
             multiview_mask: None,
             cache: None,
         });
+        let direct_pipeline = device.create_render_pipeline(&RenderPipelineDescriptor {
+            label: Some("ame direct gpu overlay pipeline"),
+            layout: Some(&layout),
+            vertex: VertexState {
+                module: &shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: MultisampleState::default(),
+            fragment: Some(FragmentState {
+                module: &shader,
+                entry_point: Some("fs_direct"),
+                compilation_options: Default::default(),
+                targets: &[Some(ColorTargetState {
+                    format: TextureFormat::Rgba8Unorm,
+                    blend: Some(BlendState::ALPHA_BLENDING),
+                    write_mask: ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         let sampler = device.create_sampler(&SamplerDescriptor {
             label: Some("ame hdr overlay sampler"),
             address_mode_u: AddressMode::ClampToEdge,
@@ -142,11 +179,18 @@ impl HdrOverlay {
             mipmap_filter: MipmapFilterMode::Linear,
             ..Default::default()
         });
-        Self { pipeline, sampler, bind_layout }
+        Self { pipeline, direct_pipeline, sampler, bind_layout }
     }
 
     /// Composite all queued layers onto `target` in submission order.
-    pub fn composite(&self, device: &Device, queue: &Queue, target: &TextureView, layers: &[HdrOverlayLayer]) {
+    pub fn composite(
+        &self,
+        device: &Device,
+        queue: &Queue,
+        target: &TextureView,
+        target_size: (u32, u32),
+        layers: &[HdrOverlayLayer],
+    ) {
         if layers.is_empty() {
             return;
         }
@@ -170,11 +214,29 @@ impl HdrOverlay {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.pipeline);
+            let (target_w, target_h) = (target_size.0.max(1), target_size.1.max(1));
             for layer in layers {
                 if !layer_rect_is_valid(layer.rect) {
                     continue;
                 }
+                let (sx, sy, sw, sh) = match layer.scissor {
+                    Some([x, y, w, h]) => {
+                        let cx = x.min(target_w);
+                        let cy = y.min(target_h);
+                        let cw = w.min(target_w.saturating_sub(cx));
+                        let ch = h.min(target_h.saturating_sub(cy));
+                        if cw == 0 || ch == 0 {
+                            continue;
+                        }
+                        (cx, cy, cw, ch)
+                    }
+                    None => (0, 0, target_w, target_h),
+                };
+                pass.set_pipeline(if layer.direct_sdr {
+                    &self.direct_pipeline
+                } else {
+                    &self.pipeline
+                });
                 let view = layer.texture.create_view(&TextureViewDescriptor::default());
                 let bind = device.create_bind_group(&BindGroupDescriptor {
                     label: Some("ame hdr overlay layer"),
@@ -185,6 +247,7 @@ impl HdrOverlay {
                     ],
                 });
                 pass.set_bind_group(0, &bind, &[]);
+                pass.set_scissor_rect(sx, sy, sw, sh);
                 pass.set_viewport(layer.rect[0], layer.rect[1], layer.rect[2], layer.rect[3], 0.0, 1.0);
                 pass.draw(0..3, 0..1);
             }
@@ -208,6 +271,8 @@ mod tests {
                     && *stage == naga::ShaderStage::Vertex));
                 assert!(stages.iter().any(|(name, stage)| *name == "fs_main"
                     && *stage == naga::ShaderStage::Fragment));
+                assert!(stages.iter().any(|(name, stage)| *name == "fs_direct"
+                    && *stage == naga::ShaderStage::Fragment));
             }
             Err(error) => panic!("HDR overlay WGSL must parse:\n{}", error.emit_to_string(HDR_OVERLAY_WGSL)),
         }
@@ -218,5 +283,97 @@ mod tests {
         assert!(layer_rect_is_valid([0.0, 0.0, 64.0, 64.0]));
         assert!(!layer_rect_is_valid([0.0, 0.0, 0.0, 64.0]));
         assert!(!layer_rect_is_valid([f32::NAN, 0.0, 64.0, 64.0]));
+    }
+
+    #[test]
+    fn direct_sdr_overlay_passes_through_colors_and_honors_scissor_clip() {
+        let mut context = vello::util::RenderContext::new();
+        let Some(device_id) = pollster::block_on(context.device(None)) else {
+            eprintln!("no wgpu adapter; direct SDR overlay GPU pin skipped");
+            return;
+        };
+        let device = &context.devices[device_id].device;
+        let queue = &context.devices[device_id].queue;
+        let (w, h) = (64u32, 64u32);
+        let src_tex = device.create_texture(&TextureDescriptor {
+            label: Some("direct sdr source"),
+            size: Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let src_pixels = vec![200u8, 100, 50, 255].repeat((w * h) as usize);
+        queue.write_texture(
+            src_tex.as_image_copy(),
+            &src_pixels,
+            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
+            Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+
+        let dst_tex = device.create_texture(&TextureDescriptor {
+            label: Some("direct sdr target"),
+            size: Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC | TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let bg_pixels = vec![10u8, 20, 30, 255].repeat((w * h) as usize);
+        queue.write_texture(
+            dst_tex.as_image_copy(),
+            &bg_pixels,
+            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
+            Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+
+        let dst_view = dst_tex.create_view(&TextureViewDescriptor::default());
+        let overlay = HdrOverlay::new(device);
+        overlay.composite(
+            device,
+            queue,
+            &dst_view,
+            (w, h),
+            &[HdrOverlayLayer {
+                texture: src_tex,
+                rect: [0.0, 0.0, w as f32, h as f32],
+                direct_sdr: true,
+                scissor: Some([16, 16, 32, 32]),
+            }],
+        );
+
+        let readback = device.create_buffer(&BufferDescriptor {
+            label: Some("direct sdr readback"),
+            size: (w * h * 4) as u64,
+            usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor { label: None });
+        encoder.copy_texture_to_buffer(
+            dst_tex.as_image_copy(),
+            TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
+            },
+            Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+        queue.submit(Some(encoder.finish()));
+
+        let slice = readback.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(MapMode::Read, move |res| { let _ = tx.send(res); });
+        let _ = device.poll(PollType::wait_indefinitely());
+        rx.recv().unwrap().unwrap();
+        let data = slice.get_mapped_range().unwrap();
+        let pixel = |x: u32, y: u32| -> [u8; 4] {
+            let idx = ((y * w + x) * 4) as usize;
+            [data[idx], data[idx + 1], data[idx + 2], data[idx + 3]]
+        };
+        assert_eq!(pixel(24, 24), [200, 100, 50, 255], "inside scissor must preserve exact SDR RGB");
+        assert_eq!(pixel(4, 4), [10, 20, 30, 255], "outside scissor must remain untouched");
     }
 }

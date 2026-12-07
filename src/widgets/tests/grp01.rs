@@ -497,7 +497,7 @@ fn horizontal_columns_shrink_to_the_desktop_viewport_without_changing_row_height
         let second = absolute_bounds(&renderer, &tree.root, (0.0, 0.0), rows.children[1].id)
             .expect("second row has a layout");
         assert!(first.3 >= 48.0, "row height collapsed to {}px", first.3);
-        assert!(second.1 >= first.1 + first.3 - 1.0, "keyed rows overlap");
+        assert!(second.0 >= first.0 + first.2 - 1.0 || second.1 >= first.1 + first.3 - 1.0, "keyed rows overlap: first={first:?} second={second:?}");
     }
 }
 

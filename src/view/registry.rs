@@ -15,6 +15,7 @@ pub struct ActionRegistry {
     pub(crate) timeline_pans: HashMap<ViewId, Box<dyn FnMut(f64)>>,
     pub(crate) timeline_navigations: HashMap<ViewId, Box<dyn FnMut(f32, f64)>>,
     pub(crate) timeline_marker_moves: HashMap<ViewId, Box<dyn FnMut(usize, f64)>>,
+    pub(crate) timeline_marker_range_changes: HashMap<ViewId, Box<dyn FnMut(usize, f64, f64)>>,
     pub(crate) timeline_marker_adds: HashMap<ViewId, Box<dyn FnMut(f64)>>,
     pub(crate) timeline_marker_deletes: HashMap<ViewId, Box<dyn FnMut(usize)>>,
     pub(crate) timeline_loop_changes: HashMap<ViewId, Box<dyn FnMut(f64, f64)>>,
@@ -45,6 +46,7 @@ impl ActionRegistry {
             && self.timeline_pans.is_empty()
             && self.timeline_navigations.is_empty()
             && self.timeline_marker_moves.is_empty()
+            && self.timeline_marker_range_changes.is_empty()
             && self.timeline_marker_adds.is_empty()
             && self.timeline_marker_deletes.is_empty()
             && self.timeline_loop_changes.is_empty()
@@ -202,6 +204,21 @@ impl ActionRegistry {
     pub fn invoke_timeline_marker_move(&mut self, id: ViewId, index: usize, time: f64) -> bool {
         if let Some(action) = self.timeline_marker_moves.get_mut(&id) {
             action(index, time);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn invoke_timeline_marker_range_change(
+        &mut self,
+        id: ViewId,
+        index: usize,
+        start: f64,
+        end: f64,
+    ) -> bool {
+        if let Some(action) = self.timeline_marker_range_changes.get_mut(&id) {
+            action(index, start, end);
             true
         } else {
             false

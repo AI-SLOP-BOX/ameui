@@ -408,16 +408,28 @@ pub(super) fn lower_dynamic(
             if let Some((height, row_height, overscan, start, _, grid_spec, window_source_id)) =
                 window
             {
-                View::virtual_list_grid_windowed(
-                    height,
-                    row_height,
-                    overscan,
-                    total_count,
-                    start,
-                    window_source_id,
-                    grid_spec.unwrap_or_default(),
-                    rows,
-                )
+                if let Some(spec) = grid_spec {
+                    View::virtual_list_grid_windowed(
+                        height,
+                        row_height,
+                        overscan,
+                        total_count,
+                        start,
+                        window_source_id,
+                        spec,
+                        rows,
+                    )
+                } else {
+                    View::virtual_list_windowed(
+                        height,
+                        row_height,
+                        overscan,
+                        total_count,
+                        start,
+                        window_source_id,
+                        rows,
+                    )
+                }
             } else {
                 View::ForEach(rows)
             }

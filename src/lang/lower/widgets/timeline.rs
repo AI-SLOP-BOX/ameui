@@ -91,8 +91,8 @@ pub(super) fn lower_timeline(
             keyframe_action,
             interaction_actions,
         } => {
-            let Some(Value::Float(playhead)) = states.get(binding) else {
-                return Err(format!("Timeline binding `{binding}` must be Float"));
+            let Some(playhead) = numeric_value(states.get(binding)) else {
+                return Err(format!("Timeline binding `{binding}` must be Float or Int"));
             };
             if !duration.is_finite() || *duration < 0.0 {
                 return Err(format!(
@@ -198,7 +198,33 @@ pub(super) fn lower_timeline(
                                 "Timeline marker labels must contain 1–256 characters".to_owned()
                             );
                         }
-                        resolved.push(crate::view::TimelineMarker::new(time, label.clone()));
+                        let mut marker = crate::view::TimelineMarker::new(time, label.clone());
+                        if let Some(end_val) = fields.get("end").or_else(|| fields.get("end_time")) {
+                            let end_t = match end_val {
+                                Value::Int(value) => *value as f64,
+                                Value::Float(value) if value.is_finite() => *value,
+                                Value::Optional(None) => time,
+                                other => {
+                                    return Err(format!(
+                                        "Timeline marker end must be a finite number, got {other:?}"
+                                    ));
+                                }
+                            };
+                            if end_t < time || end_t > *duration {
+                                return Err(format!(
+                                    "Timeline marker end {end_t} must stay within {time}..={duration}"
+                                ));
+                            }
+                            if !matches!(end_val, Value::Optional(None)) {
+                                marker = marker.with_end(end_t);
+                            }
+                        }
+                        if let Some(Value::String(color)) = fields.get("color")
+                            && !color.trim().is_empty()
+                        {
+                            marker = marker.with_color(color.clone());
+                        }
+                        resolved.push(marker);
                     }
                     resolved
                 }
@@ -215,6 +241,7 @@ pub(super) fn lower_timeline(
                         Some(Value::Optional(None)) => Ok(None),
                         Some(Value::Optional(Some(boxed))) => match boxed.as_ref() {
                             Value::Float(value) if value.is_finite() => Ok(Some(*value)),
+                            Value::Int(value) if *value >= 0 => Ok(Some(*value as f64)),
                             _ => Err(format!(
                                 "Timeline region bound `{name:?}` must be a finite number, got {boxed:?}"
                             )),
@@ -226,12 +253,13 @@ pub(super) fn lower_timeline(
                 };
                 match (read_bound(start)?, read_bound(end)?) {
                     (Some(start), Some(end)) if start.is_finite() && end.is_finite() => {
-                        if start < 0.0 || end > *duration {
+                        let (lo, hi) = (start.min(end), start.max(end));
+                        if lo < 0.0 || hi > *duration {
                             return Err(format!(
-                                "Timeline region {start}..{end} must stay within 0..={duration}"
+                                "Timeline region {lo}..{hi} must stay within 0..={duration}"
                             ));
                         }
-                        Ok(Some((start.min(end), end.max(start))))
+                        Ok(Some((lo, hi)))
                     }
                     _ => Ok(None),
                 }
@@ -242,7 +270,7 @@ pub(super) fn lower_timeline(
                 .clone()
                 .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
             let mut timeline_view = crate::view::TimelineView::new(
-                if playhead.is_finite() { *playhead } else { 0.0 },
+                if playhead.is_finite() { playhead } else { 0.0 },
                 *duration,
                 height.unwrap_or(96),
             )

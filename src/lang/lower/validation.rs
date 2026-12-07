@@ -22,6 +22,8 @@ mod inputs;
 mod modifiers;
 #[path = "validation/pickers.rs"]
 mod pickers;
+#[path = "validation/menu_validation.rs"]
+mod menu_validation;
 pub(crate) use pickers::clamp_slider_value;
 pub(crate) use pickers::validate_curve_editor_literals;
 pub(crate) use pickers::validate_gradient_picker_literals;
@@ -35,7 +37,7 @@ pub(crate) fn validate_widget(
     state_types: &HashMap<String, AmeType>,
     actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
+    host_action_types: &mut HashMap<String, Vec<AmeType>>,
     bindings: &HashSet<String>,
     components: &HashMap<String, Component>,
     component_stack: &mut Vec<String>,
@@ -211,7 +213,7 @@ pub(super) fn register_host_action_type(
     action: &str,
     value_type: AmeType,
     context: &'static str,
-    action_types: &mut HashMap<String, (AmeType, &'static str)>,
+    action_types: &mut HashMap<String, Vec<AmeType>>,
     state_types: &HashMap<String, AmeType>,
     component_stack: &[String],
 ) -> Result<(), String> {
@@ -230,22 +232,12 @@ pub(super) fn register_host_action_type(
 pub(super) fn register_action_payload(
     key: &str,
     value_type: AmeType,
-    context: &'static str,
-    action_types: &mut HashMap<String, (AmeType, &'static str)>,
+    _context: &'static str,
+    action_types: &mut HashMap<String, Vec<AmeType>>,
 ) -> Result<(), String> {
-    if let Some((previous, previous_context)) =
-        action_types.insert(key.to_owned(), (value_type, context))
-        && previous != value_type
-    {
-        // Parser::validation_error resolves the first backtick-delimited
-        // identifier to a real source token. Lead with the widget whose payload
-        // triggered the conflict so the diagnostic points at that widget's
-        // declaration instead of, e.g., the shared action declaration.
-        return Err(format!(
-            "`{context}` uses host action `{key}` with incompatible value types {} (via {previous_context}) and {} (via {context}); separate the action per control kind, or collapse payloads to one type",
-            previous.name(),
-            value_type.name()
-        ));
+    let types = action_types.entry(key.to_owned()).or_default();
+    if !types.contains(&value_type) {
+        types.push(value_type);
     }
     Ok(())
 }

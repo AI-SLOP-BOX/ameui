@@ -23,7 +23,7 @@ impl WidgetRenderer {
                 searchable: select_searchable,
                 ..
             } => {
-                let width = bounds.size.width.max(144.0);
+                let width = bounds.size.width.max(1.0);
                 let rect = RoundedRect::new(
                     f64::from(x),
                     f64::from(y),
@@ -43,15 +43,13 @@ impl WidgetRenderer {
                     None,
                     &rect,
                 );
-                if focused {
-                    scene.stroke(
-                        &vello::kurbo::Stroke::new(1.5),
-                        Affine::IDENTITY,
-                        theme.focus_ring,
-                        None,
-                        &rect,
-                    );
-                }
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(if focused { 1.5 } else { 1.0 }),
+                    Affine::IDENTITY,
+                    if focused { theme.focus_ring } else { theme.input_border },
+                    None,
+                    &rect,
+                );
                 let label = options
                     .iter()
                     .find(|option| &option.id == selected)
@@ -101,7 +99,10 @@ impl WidgetRenderer {
                         height: bounds.size.height,
                         clips: self.active_clips.clone(),
                         paint_transform: self.paint_transform,
+                        menu_x: x,
                         menu_y: y + bounds.size.height + 4.0,
+                        menu_width: width,
+                        menu_scale: 1.0,
                         menu_start: 0,
                         visible_count: options.len(),
                         menu_filtered: (0..options.len()).collect(),
@@ -164,6 +165,8 @@ impl WidgetRenderer {
                     f64::from(y + height),
                     8.0,
                 );
+                let pal_shadow = crate::view::SoftShadowSpec::new([0.0, 6.0], 16.0, 40, 32.0, 20);
+                shadow_paint::paint_soft_shadow(scene, &pal_shadow, x, y, width, height, 8.0);
                 scene.fill(Fill::NonZero, Affine::IDENTITY, theme.surface, None, &panel);
                 scene.stroke(
                     &vello::kurbo::Stroke::new(1.0),
@@ -188,15 +191,13 @@ impl WidgetRenderer {
                     None,
                     &query_box,
                 );
-                if focused {
-                    scene.stroke(
-                        &vello::kurbo::Stroke::new(1.5),
-                        Affine::IDENTITY,
-                        theme.focus_ring,
-                        None,
-                        &query_box,
-                    );
-                }
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(if focused { 1.5 } else { 1.0 }),
+                    Affine::IDENTITY,
+                    if focused { theme.focus_ring } else { theme.input_border },
+                    None,
+                    &query_box,
+                );
                 let empty_query = query.is_empty() && self.palette_preedit.is_empty();
                 let query_text = crate::widgets::palette_query_display_text(
                     &query,
@@ -368,7 +369,7 @@ impl WidgetRenderer {
                     let row_y = y
                         + crate::widgets::PALETTE_QUERY_ROW_HEIGHT
                         + crate::widgets::PALETTE_ROW_HEIGHT * visible_row as f32;
-                    if filtered_index == selected_clamped {
+                    if filtered_index == selected_clamped && !command.disabled {
                         let highlight = RoundedRect::new(
                             f64::from(x + 3.0),
                             f64::from(row_y),
@@ -401,8 +402,12 @@ impl WidgetRenderer {
                         .map(|hint| self.measure_text(hint, font_size).0)
                         .unwrap_or(0.0);
                     let label_width = (width - hint_width - 24.0).max(1.0);
+                    let display_label = match command.category.as_deref() {
+                        Some(cat) if !cat.is_empty() => format!("{cat}: {}", command.label),
+                        _ => command.label.clone(),
+                    };
                     let label = self.fit_text_with_overflow(
-                        &command.label,
+                        &display_label,
                         label_width,
                         font_size,
                         crate::view::TextOverflow::Ellipsis,
@@ -416,7 +421,7 @@ impl WidgetRenderer {
                         label_width,
                         label_height + 2.0,
                         font_size,
-                        theme.text,
+                        if command.disabled { theme.disabled_text } else { theme.text },
                         Wrap::None,
                     );
                     if let Some(hint) = &hint_text {

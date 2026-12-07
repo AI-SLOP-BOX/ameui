@@ -35,10 +35,18 @@ impl WidgetRenderer {
                 press_scale,
                 ..
             } => {
-                let (font_size, corner_radius) = match size {
+                let is_icon_only = icon_name.is_some()
+                    && (label.is_empty() || icon_name.as_deref() == Some(label.as_str()))
+                    && node.children.is_empty();
+                let (font_size, base_radius) = match size {
                     ButtonSize::Small => (theme.body_font_size * 0.75, theme.control_radius),
                     ButtonSize::Regular => (theme.body_font_size * 0.875, theme.control_radius),
                     ButtonSize::Large => (theme.body_font_size, theme.control_radius),
+                };
+                let corner_radius = if is_icon_only {
+                    f64::from(bounds.size.width.min(bounds.size.height) * 0.5)
+                } else {
+                    base_radius
                 };
                 let hovered = states
                     .state_for(&node.identity, false)
@@ -82,13 +90,9 @@ impl WidgetRenderer {
                             f64::from(y + bounds.size.height + 3.0),
                             corner_radius + 2.0,
                         );
-                        scene.fill(
-                            Fill::NonZero,
-                            Affine::IDENTITY,
-                            theme.focus_ring,
-                            None,
-                            &ring,
-                        );
+                        let fc = theme.focus_ring.to_rgba8();
+                        scene.stroke(&vello::kurbo::Stroke::new(3.0), Affine::IDENTITY, Color::from_rgba8(fc.r, fc.g, fc.b, 80), None, &ring);
+                        scene.stroke(&vello::kurbo::Stroke::new(1.5), Affine::IDENTITY, theme.focus_ring, None, &rect);
                     }
                 }
                 let mut fill = if *disabled {
@@ -99,7 +103,8 @@ impl WidgetRenderer {
                         ButtonTone::Secondary => theme.secondary_button_pressed,
                         ButtonTone::Destructive => theme.destructive_button_pressed,
                         ButtonTone::Ghost | ButtonTone::Overlay => {
-                            vello::peniko::Color::from_rgba8(0, 0, 0, 112)
+                            let t = theme.text.to_rgba8();
+                            vello::peniko::Color::from_rgba8(t.r, t.g, t.b, 36)
                         }
                     }
                 } else {
@@ -122,7 +127,8 @@ impl WidgetRenderer {
                                 vello::peniko::Color::from_rgba8(0, 0, 0, 0)
                             }
                             (ButtonTone::Ghost, true) | (ButtonTone::Overlay, true) => {
-                                vello::peniko::Color::from_rgba8(0, 0, 0, 76)
+                                let t = theme.text.to_rgba8();
+                                vello::peniko::Color::from_rgba8(t.r, t.g, t.b, 20)
                             }
                         }
                     }
@@ -188,7 +194,48 @@ impl WidgetRenderer {
                         );
                     }
                 } else {
+                    let is_primary_like = matches!(tone, ButtonTone::Primary)
+                        || (selection_group.is_some() && *selected);
+                    if !*disabled && is_primary_like {
+                        let btn_shadow = crate::view::SoftShadowSpec::new([0.0, 1.5], 4.0, 22, 8.0, 10);
+                        shadow_paint::paint_soft_shadow(
+                            scene,
+                            &btn_shadow,
+                            x,
+                            y,
+                            bounds.size.width,
+                            bounds.size.height,
+                            corner_radius as f32,
+                        );
+                    }
                     scene.fill(Fill::NonZero, body_transform, fill, None, &rect);
+                    let bg_rgba = theme.background.to_rgba8();
+                    let bg_luma = 0.299 * f64::from(bg_rgba.r)
+                        + 0.587 * f64::from(bg_rgba.g)
+                        + 0.114 * f64::from(bg_rgba.b);
+                    let primary_hairline = if bg_luma > 128.0 {
+                        theme.input_border
+                    } else {
+                        Color::from_rgba8(255, 255, 255, 92)
+                    };
+                    let border_color = if *disabled {
+                        Some(theme.surface_border)
+                    } else if selection_group.is_some() && *selected {
+                        Some(primary_hairline)
+                    } else {
+                        match tone {
+                            ButtonTone::Secondary => Some(theme.surface_border),
+                            ButtonTone::Destructive => {
+                                let d = theme.destructive_text.to_rgba8();
+                                Some(Color::from_rgba8(d.r, d.g, d.b, 72))
+                            }
+                            ButtonTone::Primary => Some(primary_hairline),
+                            ButtonTone::Ghost | ButtonTone::Overlay => None,
+                        }
+                    };
+                    if let Some(border) = border_color {
+                        scene.stroke(&vello::kurbo::Stroke::new(1.0), body_transform, border, None, &rect);
+                    }
                     // REQ-430: pointer-as-light-source reveal. The falloff
                     // comes from the shared pure glow math; no layout changes.
                     if hovered.get() && !locked && node.children.is_empty() {
@@ -285,6 +332,7 @@ impl WidgetRenderer {
                     }
                 };
                 if *loading {
+                    self.active_time_animations.set(true);
                     // Indeterminate spinner rotating with time; the measured
                     // size (and therefore layout) is unchanged. Interaction
                     // already locks because ButtonBounds reports disabled.

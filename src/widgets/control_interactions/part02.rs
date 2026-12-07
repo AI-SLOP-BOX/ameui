@@ -34,6 +34,7 @@ impl WidgetRenderer {
                 local_x >= f64::from(bounds.origin_x)
                     && local_y >= f64::from(bounds.header_y)
                     && local_x < f64::from(bounds.origin_x + 7.0 * bounds.cell)
+                    && local_y < f64::from(bounds.grid_y + 22.0 + 6.0 * 30.0)
                     && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
             })
         });
@@ -199,6 +200,30 @@ impl WidgetRenderer {
         Some((bounds.id, crate::view::rgb_to_hex(rgb)))
     }
 
+    pub(crate) fn adjust_focused_color_picker(
+        &mut self,
+        dx: i32,
+        dy: i32,
+        shift: bool,
+    ) -> Option<(ViewId, String)> {
+        let identity = self.focused_button.as_ref()?;
+        let bounds = self
+            .color_picker_bounds
+            .iter()
+            .find(|b| &b.identity == identity)?;
+        let rgb = crate::view::hex_to_rgb(&bounds.color)?;
+        let (mut hue, mut sat, mut val) = render::rgb_to_hsv(rgb);
+        let step = if shift { 0.02 } else { 0.06 };
+        if shift && dx != 0 {
+            hue = (hue + dx as f32 * 10.0).rem_euclid(360.0);
+        } else {
+            sat = (sat + dx as f32 * step).clamp(0.0, 1.0);
+            val = (val - dy as f32 * step).clamp(0.0, 1.0);
+        }
+        let next_rgb = render::hsv_to_rgb(hue, sat, val);
+        Some((bounds.id, crate::view::rgb_to_hex(next_rgb)))
+    }
+
     /// Hold Shift for fine (0.1x) slider scrubbing (REQ-400).
     pub fn set_slider_fine_scrub(&mut self, fine: bool) {
         self.slider_fine_scrub = fine;
@@ -334,6 +359,7 @@ impl WidgetRenderer {
         }
         let identity = self.active_slider.take()?;
         self.slider_drag_origin = None;
+        self.drag_value_state.alt = false;
         let index = self.slider_identity_index.index_of(
             self.slider_bounds.len(),
             |index| self.slider_bounds[index].identity.clone(),
@@ -572,5 +598,182 @@ impl WidgetRenderer {
 
     pub fn end_table_column_drag(&mut self) -> bool {
         self.active_table_column_drag.take().is_some()
+    }
+
+    pub fn font_picker_families_list(&self) -> Vec<String> {
+        crate::widgets::font_picker_families(&self.font_system)
+    }
+
+    pub fn adjust_focused_stepper(&mut self, delta: i32) -> Option<(ViewId, f32)> {
+        let focused = self.focused_button.as_ref()?;
+        let target_id = self
+            .focus_order
+            .iter()
+            .find(|t| &t.identity == focused)
+            .map(|t| t.id)?;
+        let bounds = self
+            .stepper_bounds
+            .iter()
+            .find(|b| b.id == target_id && !b.disabled)?;
+        let (lo, hi) = (bounds.min.min(bounds.max), bounds.min.max(bounds.max));
+        let next = (bounds.value + delta as f32 * bounds.step).clamp(lo, hi);
+        if (next - bounds.value).abs() <= f32::EPSILON {
+            return None;
+        }
+        let id = bounds.id;
+        self.invalidate_paint_cache();
+        Some((id, next))
+    }
+
+    pub fn adjust_focused_font_picker(&mut self, delta: i32) -> Option<(ViewId, String)> {
+        let focused = self.focused_button.as_ref()?;
+        let bounds = self
+            .font_picker_bounds
+            .iter_mut()
+            .find(|b| &b.identity == focused)?;
+        if bounds.families.is_empty() {
+            return None;
+        }
+        let current = bounds
+            .families
+            .iter()
+            .position(|f| f == &bounds.selected)
+            .unwrap_or(0);
+        let len = bounds.families.len() as i32;
+        let next = (current as i32 + delta).clamp(0, len - 1) as usize;
+        if next == current && !bounds.selected.is_empty() {
+            return None;
+        }
+        let id = bounds.id;
+        let family = bounds.families[next].clone();
+        bounds.selected = family.clone();
+        self.invalidate_paint_cache();
+        Some((id, family))
+    }
+
+    pub fn select_focused_gradient_stop(&mut self, delta: i32) -> bool {
+        let Some(focused) = self.focused_button.as_ref() else {
+            return false;
+        };
+        let Some(bounds) = self.gradient_picker_bounds.iter().find(|b| &b.identity == focused) else {
+            return false;
+        };
+        if bounds.stops.is_empty() {
+            return false;
+        }
+        let cur = self.gradient_selected_stop.get(focused).copied().unwrap_or(0).min(bounds.stops.len() - 1);
+        let next = (cur as i32 + delta).rem_euclid(bounds.stops.len() as i32) as usize;
+        self.gradient_selected_stop.insert(focused.clone(), next);
+        true
+    }
+
+    pub fn adjust_focused_gradient_picker(&mut self, delta: i32, fine: bool) -> Option<(ViewId, String)> {
+        let focused = self.focused_button.clone()?;
+        let idx = self.gradient_selected_stop.get(&focused).copied().unwrap_or(0);
+        let bounds = self
+            .gradient_picker_bounds
+            .iter_mut()
+            .find(|b| b.identity == focused)?;
+        if bounds.stops.is_empty() {
+            return None;
+        }
+        let idx = idx.min(bounds.stops.len() - 1);
+        let step = if fine { 1.0 } else { 5.0 };
+        bounds.stops[idx].position = (bounds.stops[idx].position + delta as f32 * step).clamp(0.0, 100.0);
+        let css = crate::view::format_gradient_css(bounds.angle, &bounds.stops);
+        let id = bounds.id;
+        self.invalidate_paint_cache();
+        Some((id, css))
+    }
+
+    pub fn select_focused_curve_point(&mut self, delta: i32) -> bool {
+        let Some(focused) = self.focused_button.as_ref() else {
+            return false;
+        };
+        let Some(bounds) = self.curve_editor_bounds.iter().find(|b| &b.identity == focused) else {
+            return false;
+        };
+        if bounds.points.is_empty() {
+            return false;
+        }
+        let cur = self.curve_selected_point.get(focused).copied().unwrap_or(0).min(bounds.points.len() - 1);
+        let next = (cur as i32 + delta).rem_euclid(bounds.points.len() as i32) as usize;
+        self.curve_selected_point.insert(focused.clone(), next);
+        true
+    }
+
+    pub fn adjust_focused_curve_editor(&mut self, dx: i32, dy: i32, fine: bool) -> Option<(ViewId, String)> {
+        let focused = self.focused_button.clone()?;
+        let idx = self.curve_selected_point.get(&focused).copied().unwrap_or(0);
+        let bounds = self
+            .curve_editor_bounds
+            .iter_mut()
+            .find(|b| b.identity == focused)?;
+        if bounds.points.is_empty() {
+            return None;
+        }
+        let idx = idx.min(bounds.points.len() - 1);
+        let step = if fine { 0.01 } else { 0.05 };
+        bounds.points[idx].x = (bounds.points[idx].x + dx as f32 * step).clamp(0.0, 1.0);
+        bounds.points[idx].y = (bounds.points[idx].y - dy as f32 * step).clamp(0.0, 1.0);
+        let json = crate::view::format_curve_json(&bounds.points);
+        let id = bounds.id;
+        self.invalidate_paint_cache();
+        Some((id, json))
+    }
+}
+
+#[cfg(test)]
+mod control_regression_tests {
+    use super::*;
+    use crate::view::{NodePath, ViewId};
+
+    #[test]
+    fn click_date_picker_rejects_clicks_below_grid_and_drag_value_uses_local_start_x() {
+        let mut renderer = WidgetRenderer::new();
+        let state_context = crate::state::StateContext::default();
+        let mut store = state_context.view_state_store();
+        let dp_tree = crate::view::View::DatePicker(crate::view::DatePickerView::new("2026-12-06"))
+            .build()
+            .unwrap()
+            .tree;
+        let mut scene = vello::Scene::new();
+        renderer
+            .draw(&mut scene, &dp_tree, crate::app::Viewport { width: 320, height: 320 }, &mut store, &crate::theme::Theme::light(), 1.0)
+            .unwrap();
+        let dp = renderer.date_picker_bounds.first().expect("date picker bounds");
+        let below_y = f64::from(dp.grid_y + 22.0 + 6.0 * 30.0 + 10.0);
+        let inside_x = f64::from(dp.origin_x + 10.0);
+        assert!(matches!(
+            renderer.click_date_picker(inside_x, below_y),
+            DatePickOutcome::Missed
+        ));
+
+        let dv_id = NodePath { segments: vec![crate::view::NodePathSegment::Slot(1)] };
+        renderer.slider_bounds.push(SliderBounds {
+            id: ViewId(2),
+            identity: dv_id,
+            x: 10.0,
+            y: 10.0,
+            width: 80.0,
+            height: 24.0,
+            value: 50.0,
+            min: 0.0,
+            max: 100.0,
+            disabled: false,
+            scrub: Some(crate::view::DragValueScrub {
+                min: 0.0,
+                max: 100.0,
+                step: 1.0,
+                fine_step: Some(0.1),
+                default_value: Some(50.0),
+                precision: Some(1),
+            }),
+            paint_transform: vello::kurbo::Affine::translate((100.0, 20.0)),
+            clips: Vec::new(),
+        });
+        // Press at window x=120 -> local_x=20; drag to x=120 -> delta=0 -> no jump!
+        assert!(renderer.begin_slider_drag(120.0, 35.0).is_some());
+        assert!(renderer.update_slider_drag(120.0, 35.0).is_none());
     }
 }

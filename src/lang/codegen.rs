@@ -78,17 +78,27 @@ impl AmeRuntime {
             &self.collection_types,
         );
         output.push_str("}\n\nexport interface AmeHostEvents {\n");
-        for (name, ty) in &self.host_action_types {
+        let mut host_events = self.host_action_types.iter().collect::<Vec<_>>();
+        host_events.sort_by(|a, b| a.0.cmp(b.0));
+        for (name, types) in host_events {
+            let mut rendered = types
+                .iter()
+                .map(|ty| {
+                    ts_type(
+                        name,
+                        *ty,
+                        &enum_names,
+                        &record_names,
+                        &self.collection_types,
+                    )
+                })
+                .collect::<Vec<_>>();
+            rendered.sort();
+            rendered.dedup();
             output.push_str(&format!(
                 "  {}: {};\n",
                 ts_property(name),
-                ts_type(
-                    name,
-                    *ty,
-                    &enum_names,
-                    &record_names,
-                    &self.collection_types
-                )
+                rendered.join(" | ")
             ));
         }
         output.push_str("}\n");
@@ -169,14 +179,34 @@ impl AmeRuntime {
             &record_names,
             &self.collection_types,
         );
-        append_python_typed_dict(
-            &mut output,
-            "AmeHostEvents",
-            &self.host_action_types,
-            &enum_names,
-            &record_names,
-            &self.collection_types,
-        );
+        output.push_str("class AmeHostEvents(TypedDict):\n");
+        let mut host_events = self.host_action_types.iter().collect::<Vec<_>>();
+        host_events.sort_by(|a, b| a.0.cmp(b.0));
+        if host_events.is_empty() {
+            output.push_str("    pass\n");
+        }
+        for (name, types) in host_events {
+            let mut rendered = types
+                .iter()
+                .map(|ty| {
+                    py_type(
+                        name,
+                        *ty,
+                        &enum_names,
+                        &record_names,
+                        &self.collection_types,
+                    )
+                })
+                .collect::<Vec<_>>();
+            rendered.sort();
+            rendered.dedup();
+            output.push_str(&format!(
+                "    {}: {}\n",
+                safe_python_name(name),
+                rendered.join(" | ")
+            ));
+        }
+        output.push('\n');
         output
     }
 }

@@ -85,7 +85,15 @@ impl WidgetRenderer {
         self.node_scene_cache.clear();
         self.node_scene_recency.clear();
         self.canvas_scene_cache.clear();
+        self.canvas_revision_cache.clear();
         self.last_painted_tree = None;
+    }
+
+    /// Invalidates a single canvas slot's cached scene and revision (#111).
+    pub fn invalidate_canvas(&mut self, canvas_id: &str) {
+        self.canvas_scene_cache.remove(canvas_id);
+        self.canvas_revision_cache.remove(canvas_id);
+        self.scene_cache_valid = false;
     }
 
     pub fn dirty_region_skipped_nodes(&self) -> usize {

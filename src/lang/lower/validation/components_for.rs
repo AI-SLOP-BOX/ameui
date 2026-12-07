@@ -8,7 +8,7 @@ pub(super) fn validate_components_and_loops(
     state_types: &HashMap<String, AmeType>,
     actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
+    host_action_types: &mut HashMap<String, Vec<AmeType>>,
     bindings: &HashSet<String>,
     components: &HashMap<String, Component>,
     component_stack: &mut Vec<String>,
@@ -171,10 +171,9 @@ pub(super) fn validate_components_and_loops(
                     continue;
                 }
                 let param_key = format!("{name}\u{0}{}", parameter.name);
-                let Some((payload, _)) = host_action_types.get(&param_key) else {
+                let Some(payloads) = host_action_types.get(&param_key).cloned() else {
                     continue;
                 };
-                let payload = *payload;
                 let Some(expression) = argument_values.get(parameter.name.as_str()) else {
                     continue;
                 };
@@ -189,12 +188,14 @@ pub(super) fn validate_components_and_loops(
                 } else {
                     action_name.clone()
                 };
-                register_action_payload(
-                    &target_key,
-                    payload,
-                    "component parameter",
-                    host_action_types,
-                )?;
+                for payload in payloads {
+                    register_action_payload(
+                        &target_key,
+                        payload,
+                        "component parameter",
+                        host_action_types,
+                    )?;
+                }
             }
         }
         Widget::ForEach {

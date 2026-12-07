@@ -151,6 +151,14 @@ pub(crate) struct ScrollBounds {
     pub(crate) max_offset: f32,
     pub(crate) horizontal: bool,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
+}
+
+#[derive(Clone)]
+pub(crate) struct ActiveScrollbarDrag {
+    pub(crate) identity: crate::view::NodePath,
+    pub(crate) horizontal: bool,
+    pub(crate) grab_offset: f32,
 }
 
 #[derive(Clone, Copy)]

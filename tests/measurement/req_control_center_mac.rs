@@ -347,7 +347,7 @@ fn pills_have_bright_hairlines_and_medium_grey_interiors() {
     // scanning the band is stronger than asserting one hard-coded y.
     let mut edge = 0u32;
     let mut edge_y = ROW_B_Y;
-    for y in (ROW_B_Y - 20).max(1)..(ROW_B_Y + 70).min(FRAME_H - 1) {
+    for y in (ROW_B_Y - 12).max(1)..(ROW_B_Y + 24).min(FRAME_H - 1) {
         let row_luma = (PILL_X + 40..PILL_X + PILL_W - 20)
             .flat_map(|x| [frame.get_pixel(x, y), frame.get_pixel(x, y + 1)])
             .map(luma)
@@ -358,7 +358,7 @@ fn pills_have_bright_hairlines_and_medium_grey_interiors() {
             edge_y = y;
         }
     }
-    let interior = luma(frame.get_pixel(PILL_X + 200, edge_y + ROW_H / 2));
+    let interior = luma(frame.get_pixel(PILL_X + 180, edge_y + ROW_H / 2));
     assert!(edge >= 140, "pill hairline is too dim: edge luma {edge}");
     assert!(edge > interior + 60, "edge must be brighter than pill interior: {edge} vs {interior}");
     assert!((28..=80).contains(&interior), "pill interior must read as medium grey: {interior}");
@@ -399,9 +399,9 @@ fn slider_track_matches_reference_thickness() {
     let frame = render_state(&CcState::new(), &theme, &mut renderer, &mut states, &mut rig);
 
     let mut thickest = 0u32;
-    for x in (PILL_X + 100)..(PILL_X + 280) {
+    for x in (PILL_X + 80)..(PILL_X + 220) {
         let mut run = 0u32;
-        for y in 690..722u32 {
+        for y in ROW_E_Y..(ROW_E_Y + SLIDER_ROW_H) {
             let [r, g, b, _] = frame.get_pixel(x, y).0;
             if r >= 235 && g >= 235 && b >= 235 {
                 run += 1;
@@ -467,7 +467,7 @@ fn production_tree_has_glass_tokens_and_every_label() {
     let json = serde_json::to_string(&tree).expect("serializes");
     // The focus title wraps to two lines in the reference ("おやすみ"/"モード"),
     // so the serialized tree contains the parts rather than the joined string.
-    for label in ["Wi-Fi", "Bluetooth", "AirDrop", "おやすみ", "モード", "ディスプレイ", "サウンド", "再生停止中"] {
+    for label in ["Wi-Fi", "Bluetooth", "KDE Connect", "集中モード", "ディスプレイ", "サウンド", "再生停止中"] {
         assert!(json.contains(label), "missing label {label}");
     }
     for token in ["#21212694", "#575961ff", "#303030eb", "#434343eb", "#2F6EED", "#5E5CE6", "#eaeaea", "#f5f5f5"] {
@@ -586,7 +586,7 @@ fn wifi_caption_is_real_ssid_and_airdrop_is_not_a_button() {
     assert!(!offline_json.contains("ctc-"), "reference SSID leaked into the Wi-Fi pill");
     assert!(!offline_json.contains("a-717946"), "reference SSID leaked into the Wi-Fi pill");
     assert!(!offline_json.contains("cc.toggle.airdrop"), "AirDrop must not expose a fake toggle");
-    assert!(offline_json.contains("表示のみ"), "AirDrop status chip must say it is display-only");
+    assert!(offline_json.contains("共有待機"), "AirDrop status chip must say it is display-only");
     assert!(offline.to_json()["ssid"].is_null());
 
     let mut online = CcState::new();

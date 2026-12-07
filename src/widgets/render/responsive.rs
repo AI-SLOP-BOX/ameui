@@ -169,7 +169,11 @@ impl WidgetRenderer {
             }
         }
         if let ViewKind::VirtualList {
-            grid: Some(spec), ..
+            grid: Some(spec),
+            total_count,
+            row_height,
+            start_index,
+            ..
         } = &node.kind
             && let Some(content_layout) = self.virtual_content_nodes.get(&node.identity).copied()
         {
@@ -180,15 +184,49 @@ impl WidgetRenderer {
                 spec.max_item_width,
                 spec.max_columns,
                 spec.spacing,
-                1,
+                (*total_count).max(1),
             )
             .map_or(1, |metrics| metrics.columns);
-            changed |= layout.set_grid_columns(
+            let cols_changed = layout.set_grid_columns(
                 content_layout,
                 columns,
                 spec.min_item_width as f32,
                 spec.max_item_width.map(|value| value as f32),
             )?;
+            let cols = columns.max(1);
+            let rows = (*total_count).div_ceil(cols);
+            let row_h = *row_height as f32;
+            let spacing = spec.spacing as f32;
+            let content_height = if rows == 0 {
+                0.0
+            } else {
+                rows as f32 * row_h + (rows - 1) as f32 * spacing
+            };
+            changed |= cols_changed;
+            changed |= layout.set_height_and_min_height(content_layout, content_height)?;
+            if cols_changed {
+                let range = self
+                    .virtual_ranges
+                    .get(&node.identity)
+                    .cloned()
+                    .unwrap_or(0..node.children.len().min(1));
+                let global_start = start_index.saturating_add(range.start).min(*total_count);
+                let global_end = start_index.saturating_add(range.end).min(*total_count);
+                if let Some(leading) = self.virtual_leading_nodes.get(&node.identity).copied() {
+                    let lead_rows = global_start / cols;
+                    changed |= layout.set_height_and_min_height(
+                        leading,
+                        lead_rows as f32 * (row_h + spacing),
+                    )?;
+                }
+                if let Some(trailing) = self.virtual_trailing_nodes.get(&node.identity).copied() {
+                    let trail_rows = total_count.saturating_sub(global_end) / cols;
+                    changed |= layout.set_height_and_min_height(
+                        trailing,
+                        trail_rows as f32 * (row_h + spacing),
+                    )?;
+                }
+            }
         }
         if let ViewKind::KeepAlive { selected } = node.kind {
             let keep_layout = *self

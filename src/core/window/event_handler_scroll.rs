@@ -34,7 +34,7 @@ impl<A: App> AmeApplication<A> {
 }
 
 impl<A: super::super::App> super::super::AmeApplication<A> {
-    pub(super) fn handle_accessibility_runtime_event(
+    pub(in crate::core::window) fn handle_accessibility_runtime_event(
         &mut self,
         event: super::super::AccessKitEvent,
     ) {

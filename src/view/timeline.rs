@@ -24,6 +24,10 @@ pub struct TimelineMarker {
     pub time: f64,
     /// Presentation label shown next to the marker flag.
     pub label: String,
+    /// Optional end position for ranged markers (#112).
+    pub end: Option<f64>,
+    /// Optional hex color override (e.g. `"#38BDF8"`) (#112).
+    pub color: Option<String>,
 }
 
 impl TimelineMarker {
@@ -31,7 +35,29 @@ impl TimelineMarker {
         Self {
             time,
             label: label.into(),
+            end: None,
+            color: None,
         }
+    }
+
+    /// Creates a ranged marker spanning `time..=end` (#112).
+    pub fn range(time: f64, end: f64, label: impl Into<String>) -> Self {
+        Self {
+            time,
+            label: label.into(),
+            end: Some(end.max(time)),
+            color: None,
+        }
+    }
+
+    pub fn with_end(mut self, end: f64) -> Self {
+        self.end = Some(end.max(self.time));
+        self
+    }
+
+    pub fn with_color(mut self, color: impl Into<String>) -> Self {
+        self.color = Some(color.into());
+        self
     }
 }
 
@@ -88,6 +114,10 @@ pub struct TimelineNavigation {
 pub struct TimelineMarkerSpec {
     pub time: f64,
     pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 /// Time-signature change point in musical beat space (`REQ-679`).
@@ -130,6 +160,7 @@ pub struct TimelineView {
     pub(crate) on_pan: Option<Box<dyn FnMut(f64)>>,
     pub(crate) on_navigation: Option<Box<dyn FnMut(f32, f64)>>,
     pub(crate) on_marker_move: Option<Box<dyn FnMut(usize, f64)>>,
+    pub(crate) on_marker_range_change: Option<Box<dyn FnMut(usize, f64, f64)>>,
     pub(crate) on_marker_add: Option<Box<dyn FnMut(f64)>>,
     pub(crate) on_marker_delete: Option<Box<dyn FnMut(usize)>>,
     pub(crate) on_loop_region_change: Option<Box<dyn FnMut(f64, f64)>>,
@@ -163,6 +194,7 @@ impl TimelineView {
             on_pan: None,
             on_navigation: None,
             on_marker_move: None,
+            on_marker_range_change: None,
             on_marker_add: None,
             on_marker_delete: None,
             on_loop_region_change: None,
@@ -350,6 +382,16 @@ impl TimelineView {
     /// beats in beats-domain mode).
     pub fn on_marker_move(mut self, action: impl FnMut(usize, f64) + 'static) -> Self {
         self.on_marker_move = Some(Box::new(action));
+        self
+    }
+
+    /// Receives ranged marker updates `(index, start, end)` when a ranged
+    /// marker's band or end-edge handle is dragged (#112).
+    pub fn on_marker_range_change(
+        mut self,
+        action: impl FnMut(usize, f64, f64) + 'static,
+    ) -> Self {
+        self.on_marker_range_change = Some(Box::new(action));
         self
     }
 

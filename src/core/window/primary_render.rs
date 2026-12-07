@@ -1,0 +1,274 @@
+use super::*;
+#[cfg(test)]
+use super::event_dispatch::detach_scale_override;
+use crate::core::engine::RenderError;
+
+impl<A: App> AmeApplication<A> {
+    pub(crate) fn detach_hook_scale_factor(&self) -> f64 {
+        #[cfg(test)]
+        if let Some(scale) = detach_scale_override::SCALE.with(|cell| cell.get()) {
+            return scale;
+        }
+        self.window
+            .as_ref()
+            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()))
+    }
+
+    pub(crate) fn detach_hook_desktop_origin(&self) -> (i32, i32) {
+        #[cfg(test)]
+        if let Some(origin) = detach_scale_override::ORIGIN.with(|cell| cell.get()) {
+            return origin;
+        }
+        self.window
+            .as_ref()
+            .and_then(|window| window.inner_position().or_else(|_| window.outer_position()).ok())
+            .map_or((0, 0), |pos| (pos.x, pos.y))
+    }
+
+    pub(crate) fn render_primary_window(&mut self, event_loop: Option<&ActiveEventLoop>) {
+        let Some(window) = self.window.clone() else {
+            return;
+        };
+        if let Some(size) = self.pending_surface_size.take()
+            && size.width > 0
+            && size.height > 0
+            && let Some(surface) = self.surface.as_mut()
+            && (surface.config.width != size.width || surface.config.height != size.height)
+        {
+            self.context
+                .resize_surface(surface, size.width, size.height);
+        }
+        let scale_factor = valid_scale_factor(window.scale_factor());
+        let Some((surf_w, surf_h)) = self
+            .surface
+            .as_ref()
+            .map(|s| (s.config.width, s.config.height))
+        else {
+            return;
+        };
+        let (width, height) = logical_size(surf_w, surf_h, scale_factor);
+        let viewport = Viewport { width, height };
+        let adaptation = self.app.accessibility_adaptation();
+        self.widgets.set_presence_enabled(adaptation.exit_retention);
+        self.widgets.set_reduced_motion(adaptation.reduced_motion);
+        self.widgets
+            .set_layout_motion_interpolation(self.app.layout_motion_interpolation());
+        self.widgets.set_high_contrast(
+            adaptation.high_contrast || crate::platform::detect_os_high_contrast(),
+        );
+        let theme = self.app.theme();
+        let built = match self.app.view_with_state(&mut self.view_state).build() {
+            Ok(built) => built,
+            Err(error) => {
+                if let (Some(surface), Some(engine)) =
+                    (self.surface.as_mut(), self.engine.as_mut())
+                {
+                    render_failure_frame(&mut self.context, surface, engine, &error.to_string());
+                }
+                return;
+            }
+        };
+        let assets = self.app.asset_store();
+        let tree_has_blur = tree_contains_backdrop_blur(&built.tree.root);
+        if tree_has_blur
+            && let (Some(surface), Some(engine)) = (self.surface.as_ref(), self.engine.as_mut())
+        {
+            let device = &self.context.devices[surface.dev_id].device;
+            let queue = &self.context.devices[surface.dev_id].queue;
+            Self::capture_backdrop_blur(
+                &mut self.widgets,
+                &mut self.app,
+                &mut self.view_state,
+                &self.state_context,
+                device,
+                queue,
+                engine,
+                &built.tree,
+                viewport,
+                &theme,
+                scale_factor,
+                &assets,
+            );
+        }
+        let mut logical_scene = Scene::new();
+        let draw_result = {
+            let Some(surface) = self.surface.as_ref() else {
+                return;
+            };
+            let Some(engine) = self.engine.as_mut() else {
+                return;
+            };
+            let device = &self.context.devices[surface.dev_id].device;
+            let queue = &self.context.devices[surface.dev_id].queue;
+            let font_data = self.app.font_data();
+            let mut canvas_context = CanvasContext::new(device, queue, engine, &theme, &font_data);
+            let mut record_ms = 0.0;
+            let mut dispatch = RuntimeCanvasDispatch {
+                app: &mut self.app,
+                context: &mut canvas_context,
+                viewport,
+                tree: &built.tree,
+                record_ms: &mut record_ms,
+            };
+            self.widgets.draw_with_assets_and_canvas(
+                &mut logical_scene,
+                &built.tree,
+                viewport,
+                &mut self.view_state,
+                &theme,
+                scale_factor as f32,
+                false,
+                &assets,
+                &self.state_context,
+                &mut dispatch,
+            )
+        };
+        if let Err(error) = draw_result {
+            if let (Some(surface), Some(engine)) = (self.surface.as_mut(), self.engine.as_mut()) {
+                render_failure_frame(&mut self.context, surface, engine, &error);
+            }
+            return;
+        }
+        if self.accessibility_active
+            && let Some(adapter) = self.accesskit_adapter.as_mut()
+        {
+            let title = self.accessibility_window_title.clone();
+            let update = self.widgets.accessibility_tree_update(
+                &built.tree,
+                &title,
+                &HashMap::new(),
+            );
+            adapter.update_if_active(|| update);
+        }
+        self.actions = built.actions;
+        self.last_view_tree = Some(Arc::new(built.tree));
+        self.last_layout_scale_bits = Some((scale_factor as f32).to_bits());
+        self.sync_ime_cursor_area(&window);
+        self.sync_window_title();
+
+        let mut physical_scene = Scene::new();
+        physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
+        if let (Some(surface), Some(engine)) = (self.surface.as_mut(), self.engine.as_mut()) {
+            match engine.render(&mut self.context, surface, &physical_scene, theme.background) {
+                Ok(_) => {}
+                Err(RenderError::SurfaceLost) => {
+                    engine.recover_surface(&mut self.context, surface);
+                    window.request_redraw();
+                }
+                Err(_) => {}
+            }
+        }
+        self.check_surface_stalled();
+        if self.app.exit_requested() {
+            if let Some(window) = &self.window { persist_window_geometry(window, &self.app.window_config()); }
+            if let Some(event_loop) = event_loop { event_loop.exit(); }
+        }
+    }
+
+    pub(crate) fn handle_primary_close_requested(&mut self, event_loop: Option<&ActiveEventLoop>) {
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        let has_tray = self.tray_icon.is_some();
+        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        let has_tray = false;
+
+        if has_tray && self.app.close_to_tray() {
+            if let Some(window) = &self.window {
+                window.set_visible(false);
+            }
+            return;
+        }
+        if self.app.on_close_requested() || self.app.exit_requested() {
+            if let (Some(window), Some(config)) = (&self.window, &self.window_config) {
+                persist_window_geometry(window, config);
+            }
+            if let Some(event_loop) = event_loop {
+                event_loop.exit();
+            }
+        } else if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+
+    pub(crate) fn pre_dispatch_primary_input(&mut self, event: &AmeEvent) -> bool {
+        match event {
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            } => {
+                if self.feed_key_sequences(event) {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                    return true;
+                }
+                if !self.widgets.focused_text_editable() && self.app.on_shortcut(key, *modifiers) {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                    return true;
+                }
+                if self.widgets.focused_text_editable()
+                    && self.handle_clipboard_event(event)
+                {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                    return true;
+                }
+                if self.dispatch_canvas_key(event) {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                    return true;
+                }
+                false
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: true,
+                modifiers,
+            } => {
+                if !self.widgets.focused_text_editable()
+                    && self.app.on_shortcut_repeat(key, *modifiers)
+                {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                    return true;
+                }
+                self.dispatch_canvas_key(event)
+            }
+            AmeEvent::Key {
+                key,
+                pressed: false,
+                modifiers,
+                ..
+            } => {
+                if !self.widgets.focused_text_editable()
+                    && self.app.on_shortcut_release(key, *modifiers)
+                {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                    return true;
+                }
+                self.dispatch_canvas_key(event)
+            }
+            AmeEvent::PointerDown { .. }
+            | AmeEvent::PointerUp { .. }
+            | AmeEvent::StylusPointer { .. } => self.dispatch_canvas_pointer(event),
+            AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. } => {
+                self.dispatch_canvas_gesture(event)
+            }
+            _ => false,
+        }
+    }
+}
+
+fn tree_contains_backdrop_blur(node: &crate::view::ViewNode) -> bool {
+    matches!(node.kind, crate::view::ViewKind::BackdropBlur { .. })
+        || node.children.iter().any(tree_contains_backdrop_blur)
+}

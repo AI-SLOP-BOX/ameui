@@ -6,14 +6,14 @@ impl WidgetRenderer {
     /// When a modal is open, Tab/Shift+Tab cycles only through the focusable
     /// targets inside it; Escape is the sanctioned way to leave it.
     pub(crate) fn focus_trap_scope(&self) -> Option<crate::view::NodePath> {
-        if let Some(identity) = self.active_palette.as_ref() {
-            return Some(identity.clone());
+        if let Some(open) = self.open_context_menu.as_ref() {
+            return Some(open.identity.clone());
         }
         if let Some(identity) = self.open_select.as_ref() {
             return Some(identity.clone());
         }
-        if let Some(open) = self.open_context_menu.as_ref() {
-            return Some(open.identity.clone());
+        if let Some(identity) = self.active_palette.as_ref() {
+            return Some(identity.clone());
         }
         self.overlay_dismiss_bounds
             .last()
@@ -71,6 +71,18 @@ impl WidgetRenderer {
     }
 
     pub fn set_focus_at(&mut self, x: f64, y: f64) -> bool {
+        self.set_focus_at_with_modifiers(x, y, false)
+    }
+
+    pub fn set_focus_at_with_modifiers(
+        &mut self,
+        x: f64,
+        y: f64,
+        extend_selection: bool,
+    ) -> bool {
+        if self.pointer_blocked_by_overlay(x, y) {
+            return false;
+        }
         self.keyboard_drag = None;
         let field_indices: Vec<usize> = if self
             .text_field_bounds
@@ -96,7 +108,7 @@ impl WidgetRenderer {
             .into_iter()
             .rev()
             .filter_map(|index| self.text_field_bounds.get(index))
-            .find(|field| field.editable && contains_field(field, x, y))
+            .find(|field| (field.editable || !field.password) && contains_field(field, x, y))
             .map(|field| field.identity.clone());
         let button_index = self
             .button_hit_index
@@ -260,9 +272,12 @@ impl WidgetRenderer {
             .cloned()
         {
             let nearest = self.cursor_index_at(&field, x, y);
+            let keep_anchor = extend_selection && !changed;
             field.editor.update(|editor| {
                 editor.cursor = nearest;
-                editor.anchor = nearest;
+                if !keep_anchor {
+                    editor.anchor = nearest;
+                }
                 editor.preferred_x = None;
                 editor.preedit.clear();
                 editor.last_insert = None;
@@ -300,7 +315,8 @@ impl WidgetRenderer {
             .or(self.focused_slider.as_ref())
             .or(self.focused_timeline.as_ref())
             .or(self.focused_split_pane.as_ref())
-            .or(self.focused_drag_source.as_ref());
+            .or(self.focused_drag_source.as_ref())
+            .or(self.focused_pagination.as_ref());
         let index = current.and_then(|identity| {
             order
                 .iter()
@@ -417,6 +433,7 @@ impl WidgetRenderer {
             .or(self.focused_timeline.as_ref())
             .or(self.focused_split_pane.as_ref())
             .or(self.focused_drag_source.as_ref())
+            .or(self.focused_pagination.as_ref())
             .cloned();
         let Some(current) = current else {
             return false;
@@ -716,5 +733,18 @@ mod focus_scope_tests {
         );
         renderer.focused_button = Some(path(&[3]));
         assert_eq!(renderer.focus_scope_for_navigation(&scopes), None);
+    }
+
+    #[test]
+    fn move_focus_advances_from_focused_pagination() {
+        let mut renderer = WidgetRenderer::new();
+        renderer.focus_order = vec![
+            FocusTarget { id: ViewId(1), identity: path(&[0]), is_text_field: false, is_slider: false, is_timeline: false, is_split_pane: false, is_drag_source: false, is_pagination: true },
+            FocusTarget { id: ViewId(2), identity: path(&[1]), is_text_field: false, is_slider: false, is_timeline: false, is_split_pane: false, is_drag_source: false, is_pagination: false },
+        ];
+        renderer.focused_pagination = Some(path(&[0]));
+        assert!(renderer.move_focus_with_scopes(false, &[]));
+        assert_eq!(renderer.focused_button, Some(path(&[1])));
+        assert_eq!(renderer.focused_pagination, None);
     }
 }

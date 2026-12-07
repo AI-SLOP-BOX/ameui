@@ -93,7 +93,7 @@ impl<A: crate::app::App> AmeApplication<A> {
             self.last_tray_spec = Some(desired);
             return;
         };
-        let diff = TraySpec::sync(current, &desired);
+        let diff = TraySpec::diff(current, &desired);
         if diff.is_empty() {
             return;
         }
@@ -101,13 +101,19 @@ impl<A: crate::app::App> AmeApplication<A> {
             return;
         };
         if diff.tooltip_changed {
-            let _ = tray.set_tooltip(Some(&config.tooltip));
+            match tray.set_tooltip(Some(&config.tooltip)) {
+                Ok(()) => current.tooltip = desired.tooltip.clone(),
+                Err(error) => eprintln!("Ame UI tray set_tooltip failed: {error}"),
+            }
         }
-        if diff.icon_changed
-            && let Ok(icon) =
-                Icon::from_rgba(config.icon_rgba.clone(), config.icon_width, config.icon_height)
-        {
-            let _ = tray.set_icon(Some(icon));
+        if diff.icon_changed {
+            match Icon::from_rgba(config.icon_rgba.clone(), config.icon_width, config.icon_height) {
+                Ok(icon) => match tray.set_icon(Some(icon)) {
+                    Ok(()) => current.icon_id = desired.icon_id.clone(),
+                    Err(error) => eprintln!("Ame UI tray set_icon failed: {error}"),
+                },
+                Err(error) => eprintln!("Ame UI tray icon creation failed: {error}"),
+            }
         }
         if !diff.added.is_empty() || !diff.removed.is_empty() || !diff.changed.is_empty() {
             let mut items = Vec::with_capacity(config.items.len());
@@ -122,12 +128,19 @@ impl<A: crate::app::App> AmeApplication<A> {
             let menu = Menu::new();
             let item_refs: Vec<&dyn IsMenuItem> =
                 items.iter().map(|item| item as &dyn IsMenuItem).collect();
-            if menu.append_items(&item_refs).is_ok() {
-                tray.set_menu(Some(Box::new(menu)));
+            match menu.append_items(&item_refs) {
+                Ok(()) => {
+                    tray.set_menu(Some(Box::new(menu)));
+                    current.items = desired.items.clone();
+                }
+                Err(error) => eprintln!("Ame UI tray menu append_items failed: {error}"),
             }
         }
         if diff.visibility_changed {
-            let _ = tray.set_visible(desired.visible);
+            match tray.set_visible(desired.visible) {
+                Ok(()) => current.visible = desired.visible,
+                Err(error) => eprintln!("Ame UI tray set_visible failed: {error}"),
+            }
         }
     }
 

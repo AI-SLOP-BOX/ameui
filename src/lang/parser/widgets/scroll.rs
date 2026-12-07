@@ -16,12 +16,29 @@ impl Parser {
                 let height = self.take_u32("scroll view height")?;
                 let mut follow_binding = None;
                 let mut scroll_binding = None;
+                let mut scrollbar = crate::view::ScrollbarVisibility::Auto;
                 while self.at_symbol(',') {
                     self.advance();
                     let (option_line, option_column) = self.location();
                     let option = self.take_ident("ScrollView option")?;
                     self.expect_symbol(':')?;
                     let binding = self.take_ident("ScrollView binding")?;
+                    if option == "scrollbar" {
+                        let mode = self.take_ident("scrollbar visibility (`auto`, `always`, or `never`)")?;
+                        scrollbar = match mode.as_str() {
+                            "auto" => crate::view::ScrollbarVisibility::Auto,
+                            "always" => crate::view::ScrollbarVisibility::Always,
+                            "never" => crate::view::ScrollbarVisibility::Never,
+                            _ => {
+                                return Err(self.error_at(
+                                    option_line,
+                                    option_column,
+                                    format!("unknown scrollbar visibility `{mode}`"),
+                                ));
+                            }
+                        };
+                        continue;
+                    }
                     let target = match option.as_str() {
                         "follow_bottom" => &mut follow_binding,
                         "scroll_to" => &mut scroll_binding,
@@ -52,10 +69,12 @@ impl Parser {
                     height,
                     follow_binding,
                     scroll_binding,
+                    scrollbar,
                     children,
                 })
             }
             "HorizontalScrollView" => {
+                let mut scrollbar = crate::view::ScrollbarVisibility::Auto;
                 let width = if self.at_symbol('(') {
                     self.advance();
                     let width = if matches!(
@@ -73,13 +92,40 @@ impl Parser {
                         }
                         w
                     };
+                    while self.at_symbol(',') {
+                        self.advance();
+                        let (opt_line, opt_col) = self.location();
+                        let opt = self.take_ident("HorizontalScrollView option")?;
+                        self.expect_symbol(':')?;
+                        if opt == "scrollbar" {
+                            let mode = self.take_ident("scrollbar visibility (`auto`, `always`, or `never`)")?;
+                            scrollbar = match mode.as_str() {
+                                "auto" => crate::view::ScrollbarVisibility::Auto,
+                                "always" => crate::view::ScrollbarVisibility::Always,
+                                "never" => crate::view::ScrollbarVisibility::Never,
+                                _ => {
+                                    return Err(self.error_at(
+                                        opt_line,
+                                        opt_col,
+                                        format!("unknown scrollbar visibility `{mode}`"),
+                                    ));
+                                }
+                            };
+                        } else {
+                            return Err(self.error_at(
+                                opt_line,
+                                opt_col,
+                                format!("unknown HorizontalScrollView option `{opt}`"),
+                            ));
+                        }
+                    }
                     self.expect_symbol(')')?;
                     width
                 } else {
                     0
                 };
                 let children = self.parse_widget_block_children()?;
-                Ok(Widget::HorizontalScrollView { width, children })
+                Ok(Widget::HorizontalScrollView { width, scrollbar, children })
             }
             "slot" if self.component_slot_allowed => Ok(Widget::Slot),
             "slot" => Err(self.error_at(

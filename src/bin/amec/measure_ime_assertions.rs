@@ -158,14 +158,33 @@ pub(super) fn probe_ime_round_trip(
                 })
             )
     });
-    let Some(field) = report
+    let candidates: Vec<_> = report
         .nodes
         .iter()
-        .find(|n| {
+        .filter(|n| {
             matches!(n.kind.as_str(), "text_field" | "text_area")
                 && n.geometry.is_some()
                 && is_ime_editable_text_node(harness.tree(), n.id)
         })
+        .collect();
+    let preferred = candidates.iter().copied().find(|n| {
+        let b = n.geometry.expect("checked above").bounds;
+        let x = f64::from(b[0]) + f64::from(b[2]) * 0.5;
+        let y = f64::from(b[1]) + f64::from(b[3]) * 0.5;
+        if !harness.focus_at(x, y) {
+            return false;
+        }
+        let before = harness.focused_text_value().unwrap_or_default();
+        let committed = harness.ime_commit("a").unwrap_or(false);
+        let after = harness.focused_text_value().unwrap_or_default();
+        let bound_updated = committed && after != before;
+        if bound_updated {
+            let _ = harness.press_key("Named(Backspace)", ame_ui::event::KeyModifiers::default());
+        }
+        bound_updated
+    });
+    let Some(field) = preferred
+        .or_else(|| candidates.first().copied())
         .or(fallback_password)
     else {
         return json!({
@@ -300,7 +319,7 @@ pub(super) fn probe_ime_round_trip(
         ];
         let ta_cx = ta_rect[0] + ta_rect[2] * 0.5;
         let ta_cy = ta_rect[1] + ta_rect[3] * 0.5;
-        if !host_action_bound && harness.focus_at(ta_cx, ta_cy) {
+        if harness.focus_at(ta_cx, ta_cy) {
             let before_len = harness.focused_text_value().unwrap_or_default().len();
             let _ = harness.ime_commit("\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12");
             let grew = harness.focused_text_value().unwrap_or_default().len() > before_len;
@@ -328,18 +347,16 @@ pub(super) fn probe_ime_round_trip(
                 (false, true)
             }
         } else {
-            (false, host_action_bound)
+            (false, false)
         }
     } else {
         (false, true)
     };
 
 
-    let round_trip_ok = if host_action_bound {
-        true
-    } else {
-        backspace_ok && recommit_ok && delete_ok && emoji_ink_ok && emoji_grapheme_ok
-    };
+    let round_trip_verified = !host_action_bound;
+    let round_trip_ok =
+        round_trip_verified && backspace_ok && recommit_ok && delete_ok && emoji_ink_ok && emoji_grapheme_ok;
     let passed = preedit_ok
         && within_field
         && preedit_visual_align_ok
@@ -351,6 +368,7 @@ pub(super) fn probe_ime_round_trip(
     json!({
         "kind": "ime_probe",
         "host_action_bound": host_action_bound,
+        "round_trip_verified": round_trip_verified,
         "field_bounds": field_rect,
         "ime_cursor_area": ime_area,
         "preedit_ok": preedit_ok,

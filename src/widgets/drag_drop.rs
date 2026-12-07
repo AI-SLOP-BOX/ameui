@@ -277,15 +277,12 @@ impl WidgetRenderer {
             .into_iter()
             .rev()
             .find(|index| {
-                self.drop_target_bounds
-                    .get(*index)
-                    .is_some_and(|bounds| contains_drop_target(bounds, x, y))
+                self.drop_target_bounds.get(*index).is_some_and(|bounds| {
+                    contains_drop_target(bounds, x, y)
+                        && drop_target_accepts_internal(&bounds.accepts, &payload)
+                })
             });
-        let target = target_index.and_then(|index| {
-            self.drop_target_bounds
-                .get(index)
-                .filter(|target| drop_target_accepts_internal(&target.accepts, &payload))
-        });
+        let target = target_index.and_then(|index| self.drop_target_bounds.get(index));
         (
             true,
             target.map(|target| {

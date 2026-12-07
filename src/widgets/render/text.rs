@@ -98,7 +98,7 @@ impl WidgetRenderer {
             role: None,
             target: None,
             letter_spacing: None,
-            letter_spacing_milli: None,
+            letter_spacing_milli: Some(crate::view::tracking_for_font_size(font_size)),
             font_family: None,
             font_scale_per_mille: None,
             font_feature: None,
@@ -448,7 +448,13 @@ impl WidgetRenderer {
             );
             return;
         }
-        let key = (signature, scaled_font_size as u32);
+        let wrap_tag: u32 = match wrap {
+            Wrap::None => 1,
+            Wrap::Word => 2,
+            Wrap::Glyph => 3,
+            Wrap::WordOrGlyph => 4,
+        };
+        let key = (signature, ((scaled_font_size as u32) << 4) | wrap_tag);
         self.touch_text_buffer(&key);
         let font_family = self.font_family.clone();
         let Self {
@@ -616,24 +622,21 @@ impl WidgetRenderer {
         if *gpu_glyph_text
             && !decoration_active
             && !has_line_style
-            && gpu_glyph::paint(
-                scene,
-                font_system,
-                swash_cache,
-                gpu_glyph_cache,
-                buffer,
-                x,
-                y,
-                width,
-                height,
-                color,
-                scale_factor,
-            )
+            && gpu_glyph::paint(scene, font_system, swash_cache, gpu_glyph_cache, buffer, x, y, width, height, color, scale_factor)
         {
             return;
         }
         let has_gradient = gradient.is_some() && gpu_decoration.is_none();
-        let mut pixels: Vec<u8> = vec![0; (raster_width * raster_height * 4) as usize];
+        if u64::from(raster_width).saturating_mul(u64::from(raster_height)) > 16 * 1024 * 1024 {
+            return;
+        }
+        let Some(byte_len) = (raster_width as usize)
+            .checked_mul(raster_height as usize)
+            .and_then(|pixels| pixels.checked_mul(4))
+        else {
+            return;
+        };
+        let mut pixels: Vec<u8> = vec![0; byte_len];
         // Inked device-pixel samples `(rgba_offset, coverage, x, y)` for the
         // gradient ink-box mapping and stroke/shadow dilation.
         let mut ink: Vec<(usize, u8, u32, u32)> = Vec::new();
@@ -654,8 +657,7 @@ impl WidgetRenderer {
                         {
                             continue;
                         }
-                        let offset =
-                            ((target_y as u32 * raster_width + target_x as u32) * 4) as usize;
+                        let offset = (target_y as usize * raster_width as usize + target_x as usize) * 4;
                         if has_gradient {
                             // Gradient fill needs the completed ink box before
                             // it can map x to a stop, so defer these writes.

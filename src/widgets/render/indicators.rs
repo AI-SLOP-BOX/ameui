@@ -54,6 +54,7 @@ impl WidgetRenderer {
                     None,
                     &prev_arrow,
                 );
+                scene.stroke(&vello::kurbo::Stroke::new(0.75), Affine::IDENTITY, theme.surface_border, None, &prev_arrow);
                 self.draw_text(
                     scene,
                     "◀",
@@ -79,6 +80,7 @@ impl WidgetRenderer {
                     None,
                     &next_arrow,
                 );
+                scene.stroke(&vello::kurbo::Stroke::new(0.75), Affine::IDENTITY, theme.surface_border, None, &next_arrow);
                 self.draw_text(
                     scene,
                     "▶",
@@ -191,19 +193,6 @@ impl WidgetRenderer {
                         paint_transform: self.paint_transform,
                     });
                 }
-                if !self.preserve_interaction_metadata {
-                    self.focus_order.push(FocusTarget {
-                        id: node.id,
-                        identity: node.identity.clone(),
-                        is_text_field: false,
-                        is_slider: false,
-                        is_split_pane: false,
-                        is_drag_source: false,
-
-                        is_pagination: false,
-                        is_timeline: false,
-                    });
-                }
                 Ok(true)
             }
             ViewKind::Badge { text, tone } => {
@@ -230,6 +219,17 @@ impl WidgetRenderer {
                     BadgeTone::Destructive => (theme.destructive_button, theme.destructive_text),
                 };
                 scene.fill(Fill::NonZero, Affine::IDENTITY, fill, None, &pill);
+                let badge_border = match tone {
+                    BadgeTone::Neutral => Some(theme.surface_border),
+                    BadgeTone::Primary => Some(Color::from_rgba8(255, 255, 255, 36)),
+                    BadgeTone::Destructive => {
+                        let d = theme.destructive_text.to_rgba8();
+                        Some(Color::from_rgba8(d.r, d.g, d.b, 72))
+                    }
+                };
+                if let Some(border) = badge_border {
+                    scene.stroke(&vello::kurbo::Stroke::new(0.75), Affine::IDENTITY, border, None, &pill);
+                }
                 self.draw_text(
                     scene,
                     text,
@@ -296,6 +296,10 @@ impl WidgetRenderer {
                 };
                 scene.fill(Fill::NonZero, Affine::IDENTITY, button_fill, None, &minus);
                 scene.fill(Fill::NonZero, Affine::IDENTITY, button_fill, None, &plus);
+                if !*disabled {
+                    scene.stroke(&vello::kurbo::Stroke::new(0.75), Affine::IDENTITY, theme.surface_border, None, &minus);
+                    scene.stroke(&vello::kurbo::Stroke::new(0.75), Affine::IDENTITY, theme.surface_border, None, &plus);
+                }
                 let (minus_width, minus_height) = self.measure_text("−", theme.body_font_size);
                 self.draw_text(
                     scene,
@@ -364,17 +368,21 @@ impl WidgetRenderer {
                         paint_transform: self.paint_transform,
                     });
                 }
+                if !*disabled && self.focused_button.as_ref() == Some(&node.identity) {
+                    let ring = RoundedRect::new(
+                        f64::from(x + 1.0),
+                        f64::from(y + 1.0),
+                        f64::from(x + bounds.size.width - 1.0),
+                        f64::from(y + bounds.size.height - 1.0),
+                        theme.control_radius,
+                    );
+                    scene.stroke(&vello::kurbo::Stroke::new(1.5), Affine::IDENTITY, theme.focus_ring, None, &ring);
+                }
                 if !*disabled && !self.preserve_interaction_metadata {
                     self.focus_order.push(FocusTarget {
-                        id: node.id,
-                        identity: node.identity.clone(),
-                        is_text_field: false,
-                        is_slider: false,
-                        is_split_pane: false,
-                        is_drag_source: false,
-
-                        is_pagination: false,
-                        is_timeline: false,
+                        id: node.id, identity: node.identity.clone(),
+                        is_text_field: false, is_slider: false, is_split_pane: false,
+                        is_drag_source: false, is_pagination: false, is_timeline: false,
                     });
                 }
                 Ok(true)
@@ -495,7 +503,7 @@ impl WidgetRenderer {
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
-                    theme.surface,
+                    if hovered.get() { theme.secondary_button_hover } else { theme.surface },
                     None,
                     &header_rect,
                 );
@@ -669,6 +677,13 @@ impl WidgetRenderer {
                     (1.0, vello::peniko::Color::from_rgb8(255, 0, 0)),
                 ]);
                 scene.fill(Fill::NonZero, Affine::IDENTITY, &rainbow, None, &hue_bar);
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(0.75),
+                    Affine::IDENTITY,
+                    theme.surface_border,
+                    None,
+                    &hue_bar,
+                );
                 let hue_x = area_x + (hue / 360.0) * hue_width;
                 let hue_cursor = vello::kurbo::RoundedRect::new(
                     f64::from(hue_x - 2.5),
@@ -706,6 +721,22 @@ impl WidgetRenderer {
                         clips: self.active_clips.clone(),
                         paint_transform: self.paint_transform,
                     });
+                }
+                if self.focused_button.as_ref() == Some(&node.identity) {
+                    let ring = RoundedRect::new(
+                        f64::from(x - 3.0),
+                        f64::from(y - 3.0),
+                        f64::from(x + bounds.size.width + 3.0),
+                        f64::from(y + bounds.size.height + 3.0),
+                        theme.control_radius,
+                    );
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(2.0),
+                        Affine::IDENTITY,
+                        theme.focus_ring,
+                        None,
+                        &ring,
+                    );
                 }
                 if !self.preserve_interaction_metadata {
                     self.focus_order.push(FocusTarget {

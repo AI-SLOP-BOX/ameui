@@ -19,10 +19,10 @@ pub(super) fn lower_pickers(
             max,
             action,
         } => {
-            let Some(Value::Float(value)) = states.get(binding) else {
-                return Err(format!("Stepper binding `{binding}` must be Float"));
+            let Some(value) = numeric_value(states.get(binding)) else {
+                return Err(format!("Stepper binding `{binding}` must be Float or Int"));
             };
-            if !value.is_finite() || *value < *min || *value > *max {
+            if !value.is_finite() || value < *min || value > *max {
                 return Err(format!(
                     "Stepper binding `{binding}` must be finite and within [{min}, {max}]"
                 ));
@@ -34,7 +34,7 @@ pub(super) fn lower_pickers(
                 .clone()
                 .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
             View::Stepper(
-                StepperView::new(*value as f32, *step as f32, *min as f32, *max as f32)
+                StepperView::new(value as f32, *step as f32, *min as f32, *max as f32)
                     .action_id(resolve_action_id(states, &action)),
             )
             .with_fallback_accessibility_name(binding.replace('_', " "))
@@ -77,8 +77,8 @@ pub(super) fn lower_pickers(
             track_thickness,
             height,
         } => {
-            let Some(Value::Float(value)) = states.get(binding) else {
-                return Err(format!("Slider binding `{binding}` must be Float"));
+            let Some(value) = numeric_value(states.get(binding)) else {
+                return Err(format!("Slider binding `{binding}` must be Float or Int"));
             };
             let disabled = match disabled {
                 Some(expression) => match evaluate(expression, states)? {
@@ -90,7 +90,7 @@ pub(super) fn lower_pickers(
             // Sanitize the value handed to the view tree; the bound `Float`
             // itself stays exactly as the host wrote it (REQ-492).
             let mut slider = SliderView::new(
-                clamp_slider_value(*value, *min, *max),
+                clamp_slider_value(value, *min, *max),
                 *min as f32,
                 *max as f32,
             )
@@ -121,16 +121,17 @@ pub(super) fn lower_pickers(
             precision,
             action,
         } => {
-            let Some(Value::Float(value)) = states.get(binding) else {
-                return Err(format!("ValueSlider binding `{binding}` must be Float"));
+            let Some(value) = numeric_value(states.get(binding)) else {
+                return Err(format!("ValueSlider binding `{binding}` must be Float or Int"));
             };
-            if !value.is_finite() || *value < *min || *value > *max {
+            if !value.is_finite() || value < *min || value > *max {
                 return Err(format!(
                     "ValueSlider binding `{binding}` must be finite and within [{min}, {max}]"
                 ));
             }
             // Derive the percentage from the declared range so non-zero minima still read correctly.
-            let ratio = ((*value - min) / (max - min)).clamp(0.0, 1.0);
+            let span = max - min;
+            let ratio = if span > 0.0 { ((value - min) / span).clamp(0.0, 1.0) } else { 0.0 };
             let percent = (ratio * 100.0).round() as u32;
             let decimals = usize::from(*precision);
             let value_text = format!("{value:.decimals$}");
@@ -147,7 +148,7 @@ pub(super) fn lower_pickers(
                     // Keep a useful track length when the settings row is measured from
                     // intrinsic content; the dynamic value labels stay beside the control.
                     View::Slider(
-                        SliderView::new(*value as f32, *min as f32, *max as f32)
+                        SliderView::new(value as f32, *min as f32, *max as f32)
                             .action_id(resolve_action_id(states, action)),
                     )
                     .with_fallback_accessibility_name(binding.replace('_', " "))
@@ -173,15 +174,15 @@ pub(super) fn lower_pickers(
             default,
             precision,
         } => {
-            let Some(Value::Float(value)) = states.get(binding) else {
-                return Err(format!("DragValue binding `{binding}` must be Float"));
+            let Some(value) = numeric_value(states.get(binding)) else {
+                return Err(format!("DragValue binding `{binding}` must be Float or Int"));
             };
-            if !value.is_finite() || *value < *min || *value > *max {
+            if !value.is_finite() || value < *min || value > *max {
                 return Err(format!(
                     "DragValue binding `{binding}` must be finite and within [{min}, {max}]"
                 ));
             }
-            let mut view = DragValueView::new(*value as f32, *min as f32, *max as f32)
+            let mut view = DragValueView::new(value as f32, *min as f32, *max as f32)
                 .action_id(resolve_action_id(states, action));
             if let Some(step) = step {
                 view = view.step(*step as f32);
@@ -250,11 +251,11 @@ pub(super) fn lower_pickers(
             ..
         } => {
             let (lo, hi) = (*min, *max);
-            let Some(Value::Float(x)) = states.get(x_binding) else {
-                return Err(format!("2D widget x binding `{x_binding}` must be Float"));
+            let Some(x) = numeric_value(states.get(x_binding)) else {
+                return Err(format!("2D widget x binding `{x_binding}` must be Float or Int"));
             };
-            let Some(Value::Float(y)) = states.get(y_binding) else {
-                return Err(format!("2D widget y binding `{y_binding}` must be Float"));
+            let Some(y) = numeric_value(states.get(y_binding)) else {
+                return Err(format!("2D widget y binding `{y_binding}` must be Float or Int"));
             };
             if !x.is_finite() || !y.is_finite() {
                 return Err("2D widget bindings must be finite".to_owned());
@@ -264,9 +265,9 @@ pub(super) fn lower_pickers(
                 _ => View::Text("XY".to_owned()),
             };
             let resolved_action = resolve_action_id(states, action).into_owned();
-            let x_slider = crate::view::SliderView::new(*x as f32, lo as f32, hi as f32)
+            let x_slider = crate::view::SliderView::new(x as f32, lo as f32, hi as f32)
                 .action_id(resolved_action.clone());
-            let y_slider = crate::view::SliderView::new(*y as f32, lo as f32, hi as f32)
+            let y_slider = crate::view::SliderView::new(y as f32, lo as f32, hi as f32)
                 .action_id(resolved_action);
             View::VStack(vec![label, View::Slider(x_slider), View::Slider(y_slider)])
         }
@@ -279,12 +280,12 @@ pub(super) fn lower_pickers(
             unit_action,
             options,
         } => {
-            let Some(Value::Float(value)) = states.get(value_binding) else {
+            let Some(value) = numeric_value(states.get(value_binding)) else {
                 return Err(format!(
-                    "UnitPicker value binding `{value_binding}` must be Float"
+                    "UnitPicker value binding `{value_binding}` must be Float or Int"
                 ));
             };
-            if !value.is_finite() || *value < *min || *value > *max {
+            if !value.is_finite() || value < *min || value > *max {
                 return Err(format!(
                     "UnitPicker value `{value_binding}` must be finite and within [{min}, {max}]"
                 ));
@@ -359,7 +360,7 @@ pub(super) fn lower_pickers(
                 axis: StackAxis::Horizontal,
                 spacing: 8,
                 children: vec![
-                    DragValueView::new(*value as f32, *min as f32, *max as f32)
+                    DragValueView::new(value as f32, *min as f32, *max as f32)
                         .action_id(resolve_action_id(states, value_action))
                         .into(),
                     View::Select(
@@ -721,21 +722,9 @@ pub(super) fn lower_pickers(
             action,
             placeholder,
         } => {
-            let mut palette = crate::view::CommandPaletteView::new(
-                commands
-                    .iter()
-                    .map(|command| {
-                        let mut entry = crate::view::CommandEntry::new(
-                            command.id.clone(),
-                            render_template(&command.label, states)?,
-                        );
-                        if let Some(hint) = &command.hint {
-                            entry = entry.with_hint(render_template(hint, states)?);
-                        }
-                        Ok(entry)
-                    })
-                    .collect::<Result<Vec<_>, String>>()?,
-            )
+            let mut lowered_cmds = Vec::new();
+            super::menu_lowering::lower_command_palette_nodes(commands, states, &mut lowered_cmds)?;
+            let mut palette = crate::view::CommandPaletteView::new(lowered_cmds)
             .action_id(resolve_action_id(states, action));
             if let Some(placeholder) = placeholder {
                 palette = palette.placeholder(render_template(placeholder, states)?);

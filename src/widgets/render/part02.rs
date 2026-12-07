@@ -172,8 +172,23 @@ impl WidgetRenderer {
             | ViewKind::GestureSurface { .. }
             | ViewKind::PaintEffect { .. }
             | ViewKind::Lottie { .. }
-            | ViewKind::LevelMeter { .. }
-            | ViewKind::ContextMenu { .. }
+            | ViewKind::LevelMeter { .. } => {
+                self.painted_effect_media_bounds.insert(
+                    node.identity.clone(),
+                    (
+                        Rect::new(
+                            f64::from(x),
+                            f64::from(y),
+                            f64::from(x + bounds.size.width),
+                            f64::from(y + bounds.size.height),
+                        ),
+                        self.active_clips.clone(),
+                        self.paint_transform,
+                    ),
+                );
+                self.paint_stack_or_flow(scene, layout, node, &bounds, x, y, states, theme, assets, state_context, canvas)?;
+            }
+            ViewKind::ContextMenu { .. }
             | ViewKind::SelectionItem { .. }
             | ViewKind::ForEach
             | ViewKind::AccessibleHitArea { .. }
@@ -238,6 +253,7 @@ impl WidgetRenderer {
                 self.paint_select_or_palette(scene, node, &bounds, x, y, states, theme)?;
             }
             ViewKind::Skeleton { radius, .. } => {
+                self.active_time_animations.set(true);
                 // REQ-477: tinted placeholder with a subtle animated shimmer
                 // sweep (mirrors the .shimmer() modifier's diagonal band).
                 let half = (bounds.size.width.min(bounds.size.height) * 0.5) as f64;

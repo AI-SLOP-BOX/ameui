@@ -8,7 +8,7 @@ pub(super) fn validate_timeline(
     state_types: &HashMap<String, AmeType>,
     actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
+    host_action_types: &mut HashMap<String, Vec<AmeType>>,
     bindings: &HashSet<String>,
     components: &HashMap<String, Component>,
     component_stack: &mut Vec<String>,
@@ -102,10 +102,10 @@ pub(super) fn validate_timeline(
                 }
             }
             match state_types.get(binding) {
-                Some(AmeType::Float) => {}
+                Some(AmeType::Float | AmeType::Int) => {}
                 Some(other) => {
                     return Err(format!(
-                        "Timeline binding `{binding}` must be Float, got {other:?}"
+                        "Timeline binding `{binding}` must be Float or Int, got {other:?}"
                     ));
                 }
                 None if bindings.contains(binding) => {}

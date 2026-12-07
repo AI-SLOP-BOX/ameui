@@ -234,6 +234,24 @@ pub trait App {
         None
     }
 
+    /// Periodic tick interval delivered on the UI event loop via [`AmeEvent::Tick`]
+    /// and [`App::on_tick`] (#104). Suppressed while occluded/suspended.
+    fn tick_interval(&self) -> Option<Duration> {
+        None
+    }
+
+    /// Called on each periodic tick when [`App::tick_interval`] is `Some(...)` (#104).
+    fn on_tick(&mut self) {}
+
+    /// Called when the native window becomes mapped/viewable (#106).
+    fn on_window_mapped(&mut self) {}
+
+    /// Called when a `Canvas` draw or texture update fails (#105).
+    fn on_canvas_draw_error(&mut self, _canvas_id: &str, _error: &str) {}
+
+    /// Called when a `NativeFileDialog::*_ui` completes on the event loop (#110).
+    fn on_dialog_result(&mut self, _id: &str, _outcome: &crate::platform::DialogOutcome) {}
+
     /// Called for every supported normalized window or input event.
     fn on_event(&mut self, _event: &AmeEvent) {}
 
@@ -256,6 +274,21 @@ pub trait App {
     /// The window layer calls this only for a fresh key press when no text
     /// editor owns focus and IME composition is inactive.
     fn on_shortcut(&mut self, _key: &str, _modifiers: crate::event::KeyModifiers) -> bool {
+        false
+    }
+
+    /// Handle an app-wide key release for momentary tools (e.g. Space-pan, Alt-snap) (#117).
+    fn on_shortcut_release(&mut self, _key: &str, _modifiers: crate::event::KeyModifiers) -> bool {
+        false
+    }
+
+    /// Handle an app-wide key repeat event (#117).
+    fn on_shortcut_repeat(&mut self, _key: &str, _modifiers: crate::event::KeyModifiers) -> bool {
+        false
+    }
+
+    /// Handle modifier-only changes (`Shift`/`Alt`/`Ctrl`/`Cmd`) even before pointer move (#117).
+    fn on_modifiers_changed(&mut self, _modifiers: crate::event::KeyModifiers) -> bool {
         false
     }
 
@@ -607,6 +640,23 @@ pub trait App {
         true
     }
 
+    /// Non-destructive per-canvas scene revision (#111). When this returns a
+    /// non-zero revision (or changes from the last drawn revision), the renderer
+    /// compares revisions without mutating host state inside a `&self` query.
+    fn canvas_scene_revision(&self, _canvas_id: &str) -> Option<u64> {
+        None
+    }
+
+    /// Build context-menu items at right-click time for a Canvas slot (#115).
+    fn on_canvas_context_menu(
+        &mut self,
+        _canvas_id: &str,
+        _x: f64,
+        _y: f64,
+    ) -> Vec<crate::view::ContextMenuItem> {
+        Vec::new()
+    }
+
     /// Receives the live [`crate::app::WindowManager`] once the native event loop is ready.
     fn on_window_manager_ready(&mut self, _manager: crate::app::WindowManager) {}
 
@@ -675,6 +725,14 @@ pub trait CanvasSlotDispatch {
     fn scene_dirty(&self, canvas_id: &str) -> bool {
         let _ = canvas_id;
         true
+    }
+
+    /// Optional non-destructive scene revision (#111). When `Some(rev)`, the
+    /// renderer compares `rev` against the cached revision instead of relying
+    /// solely on `scene_dirty`.
+    fn scene_revision(&self, canvas_id: &str) -> Option<u64> {
+        let _ = canvas_id;
+        None
     }
 
     /// Accessibility / tooltip items declared for `canvas_id`.

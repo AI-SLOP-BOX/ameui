@@ -134,25 +134,25 @@ impl Theme {
             surface_border: Color::from_rgb8(226, 228, 233), // #e2e4e9 light hairline
             text: Color::from_rgb8(17, 19, 24),          // #111318 ink on light
             secondary_text: Color::from_rgb8(98, 102, 109), // #62666d ink-tertiary
-            placeholder_text: Color::from_rgb8(138, 143, 152), // #8a8f98 muted
-            accent: Color::from_rgb8(94, 106, 210),      // #5e6ad2 shared Linear accent
-            accent_hover: Color::from_rgb8(130, 143, 255), // #828fff
-            accent_pressed: Color::from_rgb8(94, 105, 209), // #5e69d1
-            accent_text: Color::from_rgb8(255, 255, 255), // white on #5e6ad2 is 4.70:1 AA
-            secondary_button: Color::from_rgb8(246, 247, 247), // #f6f7f7 surface 2
-            secondary_button_hover: Color::from_rgb8(230, 232, 235), // #e6e8eb surface 2 strong
-            secondary_button_pressed: Color::from_rgb8(201, 205, 214), // #c9cdd6
-            secondary_button_text: Color::from_rgb8(40, 42, 48), // #282a30
+            placeholder_text: Color::from_rgb8(111, 118, 129), // #6f7681 (4.58:1 AA on white)
+            accent: Color::from_rgb8(238, 240, 243),     // #eef0f3 frosted-glass grey accent
+            accent_hover: Color::from_rgb8(228, 231, 236), // #e4e7ec
+            accent_pressed: Color::from_rgb8(214, 218, 225), // #d6dae1
+            accent_text: Color::from_rgb8(17, 19, 24),   // #111318 dark ink on frosted grey (15.8:1 AAA)
+            secondary_button: Color::from_rgb8(233, 236, 239), // #e9ecef distinct from surface #f5f6f6
+            secondary_button_hover: Color::from_rgb8(221, 225, 230), // #dde1e6
+            secondary_button_pressed: Color::from_rgb8(207, 213, 220), // #cfd5dc
+            secondary_button_text: Color::from_rgb8(29, 32, 38), // #1d2026
             destructive_button: Color::from_rgb8(253, 236, 238), // #fdecee faint red wash
             destructive_button_hover: Color::from_rgb8(251, 220, 224), // #fbdce0
             destructive_button_pressed: Color::from_rgb8(247, 201, 207), // #f7c9cf
-            destructive_text: Color::from_rgb8(243, 78, 82), // #f34e52 Linear Negative
-            disabled_button: Color::from_rgb8(245, 246, 246), // #f5f6f6
+            destructive_text: Color::from_rgb8(180, 35, 44), // #b4232c (>= 4.5:1 AA across states)
+            disabled_button: Color::from_rgb8(238, 240, 242), // #eef0f2
             disabled_text: Color::from_rgb8(138, 143, 152), // #8a8f98 muted
             input_background: Color::from_rgb8(255, 255, 255), // #ffffff on canvas
             input_border: Color::from_rgb8(201, 205, 214), // #c9cdd6 focus/input border
-            selection: Color::from_rgba8(94, 106, 210, 70), // accent hue, harmonized
-            focus_ring: Color::from_rgb8(94, 106, 210), // #5e6ad2
+            selection: Color::from_rgba8(110, 115, 125, 45),
+            focus_ring: Color::from_rgb8(110, 115, 125), // #6e737d slate focus ring
         }
     }
 
@@ -179,29 +179,29 @@ impl Theme {
             // Linear token ladder: tinted near-black neutrals, never #000.
             background: Color::from_rgb8(8, 9, 10),       // #08090a Canvas/Void
             surface: Color::from_rgb8(15, 16, 17),       // #0f1011 Carbon / Surface 1
-            surface_border: Color::from_rgb8(35, 37, 42), // #23252a Hairline
+            surface_border: Color::from_rgb8(72, 76, 86), // #484c56 crisp dark hairline
             text: Color::from_rgb8(247, 248, 248),       // #f7f8f8 Ink
             secondary_text: Color::from_rgb8(208, 214, 224), // #d0d6e0 secondary
             placeholder_text: Color::from_rgb8(138, 143, 152), // #8a8f98 muted
-            accent: Color::from_rgb8(94, 106, 210),      // #5e6ad2 Linear accent
-            accent_hover: Color::from_rgb8(111, 123, 221), // #6f7bdd
-            accent_pressed: Color::from_rgb8(77, 88, 184), // #4d58b8
-            accent_text: Color::from_rgb8(255, 255, 255), // white on #5e6ad2 is 4.7:1
-            secondary_button: Color::from_rgb8(25, 26, 27), // #191a1b Surface 4
-            secondary_button_hover: Color::from_rgb8(35, 37, 42), // #23252a Hairline
-            secondary_button_pressed: Color::from_rgb8(62, 62, 68), // #3e3e44 Tertiary
-            secondary_button_text: Color::from_rgb8(208, 214, 224), // #d0d6e0
-            // Linear Negative #f34e52 as ink over a restrained dark red fill.
+            accent: Color::from_rgb8(46, 49, 56),        // #2e3138 smoked frosted-glass grey accent
+            accent_hover: Color::from_rgb8(58, 62, 70),  // #3a3e46
+            accent_pressed: Color::from_rgb8(70, 74, 84), // #464a54
+            accent_text: Color::from_rgb8(244, 244, 245), // #f4f4f5 light ink on smoked grey (11.7:1 AAA)
+            secondary_button: Color::from_rgb8(34, 36, 40), // #222428 distinct from surface #0f1011
+            secondary_button_hover: Color::from_rgb8(44, 47, 54), // #2c2f36
+            secondary_button_pressed: Color::from_rgb8(56, 59, 68), // #383b44
+            secondary_button_text: Color::from_rgb8(230, 234, 240), // #e6eaf0
+            // Restrained dark red fill with AA-compliant coral-red ink across all states.
             destructive_button: Color::from_rgb8(59, 35, 38), // #3b2326
             destructive_button_hover: Color::from_rgb8(77, 45, 49), // #4d2d31
             destructive_button_pressed: Color::from_rgb8(94, 55, 59), // #5e373b
-            destructive_text: Color::from_rgb8(243, 78, 82), // #f34e52 Negative
+            destructive_text: Color::from_rgb8(255, 138, 142), // #ff8a8e (>= 4.6:1 AA across states)
             disabled_button: Color::from_rgb8(20, 21, 22), // #141516 Surface 2
             disabled_text: Color::from_rgb8(98, 102, 109), // #62666d tertiary
             input_background: Color::from_rgb8(15, 16, 17), // #0f1011 Carbon
-            input_border: Color::from_rgb8(52, 52, 58),   // #34343a Hairline Strong
-            selection: Color::from_rgba8(94, 106, 210, 70),
-            focus_ring: Color::from_rgb8(94, 106, 210), // #5e6ad2
+            input_border: Color::from_rgb8(116, 122, 134), // #747a86 high-contrast dark input edge
+            selection: Color::from_rgba8(156, 163, 175, 55),
+            focus_ring: Color::from_rgb8(156, 163, 175), // #9ca3af
         }
     }
 
@@ -223,31 +223,193 @@ impl Theme {
     /// generating harmonious hover, pressed, selection, and focus states.
     pub fn with_accent(mut self, accent: Color) -> Self {
         let rgba = accent.to_rgba8();
-        // Lighten slightly for hover
-        let hover_r = rgba.r.saturating_add(22);
-        let hover_g = rgba.g.saturating_add(22);
-        let hover_b = rgba.b.saturating_add(22);
-        // Darken slightly for pressed
-        let press_r = rgba.r.saturating_sub(25);
-        let press_g = rgba.g.saturating_sub(25);
-        let press_b = rgba.b.saturating_sub(25);
+        let luminance = 0.299 * (rgba.r as f64) + 0.587 * (rgba.g as f64) + 0.114 * (rgba.b as f64);
+        let dark_text = luminance > 140.0;
+        // Shift hover/pressed away from the foreground text so AA contrast holds.
+        let (hover_r, hover_g, hover_b, press_r, press_g, press_b) = if dark_text {
+            (
+                rgba.r.saturating_add(14),
+                rgba.g.saturating_add(14),
+                rgba.b.saturating_add(14),
+                rgba.r.saturating_sub(18),
+                rgba.g.saturating_sub(18),
+                rgba.b.saturating_sub(18),
+            )
+        } else {
+            (
+                rgba.r.saturating_sub(16),
+                rgba.g.saturating_sub(16),
+                rgba.b.saturating_sub(16),
+                rgba.r.saturating_sub(32),
+                rgba.g.saturating_sub(32),
+                rgba.b.saturating_sub(32),
+            )
+        };
 
         self.accent = accent;
         self.accent_hover = Color::from_rgb8(hover_r, hover_g, hover_b);
         self.accent_pressed = Color::from_rgb8(press_r, press_g, press_b);
         self.selection = Color::from_rgba8(rgba.r, rgba.g, rgba.b, 70);
-        self.focus_ring = Color::from_rgb8(hover_r, hover_g, hover_b);
-
-        // Adjust text contrast against the accent
-        let luminance = 0.299 * (rgba.r as f64) + 0.587 * (rgba.g as f64) + 0.114 * (rgba.b as f64);
-        self.accent_text = if luminance > 140.0 {
+        self.focus_ring = accent;
+        self.accent_text = if dark_text {
             Color::from_rgb8(20, 24, 28)
         } else {
             Color::from_rgb8(255, 255, 255)
         };
         self
     }
+
+    /// Adapts a light-mode (possibly customized) theme to dark mode while
+    /// preserving mode-independent tokens (density, radii, paddings, font
+    /// sizes) and any customized accent/selection/focus_ring overrides.
+    pub fn adapt_light_to_dark(&self) -> Self {
+        let mut dark = Self::dark().with_density(self.density);
+        let mut light_ref = Self::light().with_density(self.density);
+        dark.body_font_size = self.body_font_size;
+        dark.title_font_size = self.title_font_size;
+        dark.caption_font_size = self.caption_font_size;
+        if self.panel_radius != light_ref.panel_radius {
+            dark.panel_radius = self.panel_radius;
+        }
+        if self.panel_padding_x != light_ref.panel_padding_x {
+            dark.panel_padding_x = self.panel_padding_x;
+        }
+        if self.panel_padding_y != light_ref.panel_padding_y {
+            dark.panel_padding_y = self.panel_padding_y;
+        }
+        if self.control_radius != light_ref.control_radius {
+            dark.control_radius = self.control_radius;
+        }
+        if self.input_radius != light_ref.input_radius {
+            dark.input_radius = self.input_radius;
+        }
+        if self.accent != light_ref.accent {
+            dark = dark.with_accent(self.accent);
+            light_ref = light_ref.with_accent(self.accent);
+        }
+        if self.accent_hover != light_ref.accent_hover {
+            dark.accent_hover = self.accent_hover;
+        }
+        if self.accent_pressed != light_ref.accent_pressed {
+            dark.accent_pressed = self.accent_pressed;
+        }
+        if self.accent_text != light_ref.accent_text {
+            dark.accent_text = self.accent_text;
+        }
+        if self.selection != light_ref.selection {
+            dark.selection = self.selection;
+        }
+        if self.focus_ring != light_ref.focus_ring {
+            dark.focus_ring = self.focus_ring;
+        }
+        dark
+    }
+    pub fn to_json(&self) -> serde_json::Value {
+    let density = match self.density {
+        UiDensity::Compact => "compact",
+        UiDensity::Standard => "standard",
+        UiDensity::Comfortable => "comfortable",
+    };
+    serde_json::json!({
+        "density": density,
+        "panel_radius": self.panel_radius,
+        "panel_padding_x": self.panel_padding_x,
+        "panel_padding_y": self.panel_padding_y,
+        "control_radius": self.control_radius,
+        "input_radius": self.input_radius,
+        "body_font_size": self.body_font_size,
+        "title_font_size": self.title_font_size,
+        "caption_font_size": self.caption_font_size,
+        "background": color_to_json(self.background),
+        "surface": color_to_json(self.surface),
+        "surface_border": color_to_json(self.surface_border),
+        "text": color_to_json(self.text),
+        "secondary_text": color_to_json(self.secondary_text),
+        "placeholder_text": color_to_json(self.placeholder_text),
+        "accent": color_to_json(self.accent),
+        "accent_hover": color_to_json(self.accent_hover),
+        "accent_pressed": color_to_json(self.accent_pressed),
+        "accent_text": color_to_json(self.accent_text),
+        "secondary_button": color_to_json(self.secondary_button),
+        "secondary_button_hover": color_to_json(self.secondary_button_hover),
+        "secondary_button_pressed": color_to_json(self.secondary_button_pressed),
+        "secondary_button_text": color_to_json(self.secondary_button_text),
+        "destructive_button": color_to_json(self.destructive_button),
+        "destructive_button_hover": color_to_json(self.destructive_button_hover),
+        "destructive_button_pressed": color_to_json(self.destructive_button_pressed),
+        "destructive_text": color_to_json(self.destructive_text),
+        "disabled_button": color_to_json(self.disabled_button),
+        "disabled_text": color_to_json(self.disabled_text),
+        "input_background": color_to_json(self.input_background),
+        "input_border": color_to_json(self.input_border),
+        "selection": color_to_json(self.selection),
+        "focus_ring": color_to_json(self.focus_ring),
+    })
 }
+
+    pub fn from_json(v: &serde_json::Value) -> Option<Self> {
+    let density = match v.get("density")?.as_str()? {
+        "compact" => UiDensity::Compact,
+        "comfortable" => UiDensity::Comfortable,
+        _ => UiDensity::Standard,
+    };
+    Some(Self {
+        density,
+        panel_radius: v.get("panel_radius")?.as_f64()?,
+        panel_padding_x: v.get("panel_padding_x")?.as_f64()?,
+        panel_padding_y: v.get("panel_padding_y")?.as_f64()?,
+        control_radius: v.get("control_radius")?.as_f64()?,
+        input_radius: v.get("input_radius")?.as_f64()?,
+        body_font_size: v.get("body_font_size")?.as_f64()? as f32,
+        title_font_size: v.get("title_font_size")?.as_f64()? as f32,
+        caption_font_size: v.get("caption_font_size")?.as_f64()? as f32,
+        background: color_from_json(v.get("background")?)?,
+        surface: color_from_json(v.get("surface")?)?,
+        surface_border: color_from_json(v.get("surface_border")?)?,
+        text: color_from_json(v.get("text")?)?,
+        secondary_text: color_from_json(v.get("secondary_text")?)?,
+        placeholder_text: color_from_json(v.get("placeholder_text")?)?,
+        accent: color_from_json(v.get("accent")?)?,
+        accent_hover: color_from_json(v.get("accent_hover")?)?,
+        accent_pressed: color_from_json(v.get("accent_pressed")?)?,
+        accent_text: color_from_json(v.get("accent_text")?)?,
+        secondary_button: color_from_json(v.get("secondary_button")?)?,
+        secondary_button_hover: color_from_json(v.get("secondary_button_hover")?)?,
+        secondary_button_pressed: color_from_json(v.get("secondary_button_pressed")?)?,
+        secondary_button_text: color_from_json(v.get("secondary_button_text")?)?,
+        destructive_button: color_from_json(v.get("destructive_button")?)?,
+        destructive_button_hover: color_from_json(v.get("destructive_button_hover")?)?,
+        destructive_button_pressed: color_from_json(v.get("destructive_button_pressed")?)?,
+        destructive_text: color_from_json(v.get("destructive_text")?)?,
+        disabled_button: color_from_json(v.get("disabled_button")?)?,
+        disabled_text: color_from_json(v.get("disabled_text")?)?,
+        input_background: color_from_json(v.get("input_background")?)?,
+        input_border: color_from_json(v.get("input_border")?)?,
+        selection: color_from_json(v.get("selection")?)?,
+        focus_ring: color_from_json(v.get("focus_ring")?)?,
+    })
+}
+}
+
+fn color_to_json(c: Color) -> serde_json::Value {
+    let rgba = c.to_rgba8();
+    serde_json::json!([rgba.r, rgba.g, rgba.b, rgba.a])
+}
+
+fn color_from_json(v: &serde_json::Value) -> Option<Color> {
+    let arr = v.as_array()?;
+    if arr.len() != 4 {
+        return None;
+    }
+    Some(Color::from_rgba8(
+        arr[0].as_u64()? as u8,
+        arr[1].as_u64()? as u8,
+        arr[2].as_u64()? as u8,
+        arr[3].as_u64()? as u8,
+    ))
+}
+
+
 
 impl Default for Theme {
     fn default() -> Self {
@@ -267,10 +429,6 @@ mod default_palette_tests {
     #[test]
     fn default_themes_use_tinted_surfaces_and_linear_accent() {
         for theme in [Theme::dark(), Theme::light()] {
-            let accent = theme.accent;
-            // Blue-dominant accent: blue channel clearly exceeds red.
-            let [red, _, blue, _] = accent.components;
-            assert!(blue > red + 0.3, "accent must be blue-family: {accent:?}");
             assert!(theme.accent != theme.background);
             assert!(theme.surface != theme.accent);
             assert!(theme.accent_text != theme.accent);
@@ -279,11 +437,12 @@ mod default_palette_tests {
         let dark = Theme::dark();
         assert_eq!(dark.background, Color::from_rgb8(8, 9, 10));
         assert_eq!(dark.surface, Color::from_rgb8(15, 16, 17));
-        assert_eq!(dark.surface_border, Color::from_rgb8(35, 37, 42));
+        assert_eq!(dark.surface_border, Color::from_rgb8(72, 76, 86));
         assert_eq!(dark.text, Color::from_rgb8(247, 248, 248));
         assert_eq!(dark.secondary_text, Color::from_rgb8(208, 214, 224));
-        assert_eq!(dark.accent, Color::from_rgb8(94, 106, 210));
-        assert_eq!(dark.input_border, Color::from_rgb8(52, 52, 58));
+        assert_eq!(dark.accent, Color::from_rgb8(46, 49, 56));
+        assert_eq!(Theme::light().accent, Color::from_rgb8(238, 240, 243));
+        assert_eq!(dark.input_border, Color::from_rgb8(116, 122, 134));
         assert_eq!(dark.panel_radius, 12.0);
         assert_eq!(dark.control_radius, 6.0);
         assert_eq!(dark.input_radius, 6.0);

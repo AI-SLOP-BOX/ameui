@@ -36,6 +36,14 @@ pub(crate) fn resolve_action_id<'a>(
     }
 }
 
+pub(super) fn numeric_value(value: Option<&Value>) -> Option<f64> {
+    match value {
+        Some(Value::Float(value)) => Some(*value),
+        Some(Value::Int(value)) => Some(*value as f64),
+        _ => None,
+    }
+}
+
 const MAX_MARKDOWN_CHARACTERS: usize = 32_768;
 const MAX_MARKDOWN_SPANS: usize = 2_048;
 
@@ -215,6 +223,8 @@ mod dynamic;
 mod inputs;
 #[path = "lower/widgets/modifiers.rs"]
 mod modifiers;
+#[path = "lower/widgets/menu_lowering.rs"]
+mod menu_lowering;
 #[path = "lower/media.rs"]
 mod media;
 #[path = "lower/paint_effect.rs"]
@@ -319,5 +329,118 @@ app LowerTest {
 
         let tree = runtime.view_tree().expect("lowers to view tree");
         assert_eq!(tree.version, ViewTree::CURRENT_VERSION);
+    }
+
+    #[test]
+    fn int_bindings_are_accepted_on_float_valued_controls() {
+        let runtime = crate::lang::compile(
+            "int_bindings.ame",
+            r#"
+app IntBindings {
+  window { title: "Int Bindings" size: 800, 600 min_size: 400, 300 }
+  bind step_val: Int = 2;
+  bind slider_val: Int = 5;
+  bind value_slider_val: Int = 3;
+  bind knob_val: Int = 50;
+  bind split_ratio: Int = 1;
+  bind playhead: Int = 4;
+  bind pinch_val: Int = 1;
+  action on_change;
+  view {
+    VStack(spacing: 8) {
+      Stepper(step_val, step: 1, min: 0, max: 10)
+      Slider(slider_val, min: 0.0, max: 10.0, action: on_change)
+      ValueSlider(value_slider_val, min: 0.0, max: 10.0, unit: "%", precision: 0, action: on_change)
+      Knob(knob_val, min: 0.0, max: 100.0, action: on_change)
+      SplitPane(Horizontal, split_ratio, action: on_change) {
+        Text("Left")
+        Text("Right")
+      }
+      Timeline(playhead, duration: 10.0, action: on_change)
+      GestureSurface(pinch: pinch_val) {
+        Text("Pan/Pinch")
+      }
+    }
+  }
+}
+"#,
+        )
+        .expect("Int bindings on numeric controls must compile");
+
+        let tree = runtime.view_tree().expect("Int bindings must lower");
+        assert_eq!(tree.version, ViewTree::CURRENT_VERSION);
+        assert_eq!(
+            crate::lang::runtime_app::action_value_to_binding(
+                &crate::event::ActionValue::Number(4.6),
+                Some(AmeType::Int),
+            ),
+            Some(Value::Int(5))
+        );
+        assert_eq!(
+            crate::lang::runtime_app::action_value_to_binding(
+                &crate::event::ActionValue::Number(4.4),
+                Some(AmeType::Int),
+            ),
+            Some(Value::Int(4))
+        );
+    }
+
+    #[test]
+    fn shared_host_action_serves_multiple_control_kinds() {
+        let mut runtime = crate::lang::compile(
+            "shared_host_action.ame",
+            r#"
+app SharedHostAction {
+  window { title: "Shared Action" size: 640, 480 min_size: 320, 240 }
+  bind flag: Bool = false;
+  bind amount: Float = 2.0;
+  action mixed_change;
+  view {
+    VStack(spacing: 8) {
+      Checkbox("flag", flag, action: mixed_change)
+      Slider(amount, min: 0.0, max: 10.0, action: mixed_change)
+    }
+  }
+}
+"#,
+        )
+        .expect("shared host action across Bool and Float controls must compile");
+
+        runtime
+            .invoke_action_with_context(
+                "mixed_change",
+                Some(crate::event::ActionValue::Checked(true)),
+                None,
+                crate::event::KeyModifiers::default(),
+            )
+            .expect("Bool payload accepted");
+        runtime
+            .invoke_action_with_context(
+                "mixed_change",
+                Some(crate::event::ActionValue::Number(3.5)),
+                None,
+                crate::event::KeyModifiers::default(),
+            )
+            .expect("Float payload accepted");
+        assert!(
+            runtime
+                .invoke_action_with_context(
+                    "mixed_change",
+                    Some(crate::event::ActionValue::Text("bad".to_owned())),
+                    None,
+                    crate::event::KeyModifiers::default(),
+                )
+                .is_err(),
+            "unrelated String payload must still be rejected"
+        );
+        assert!(
+            runtime.invoke_action("mixed_change").is_err(),
+            "untyped call must still be rejected"
+        );
+
+        let ts = runtime.typescript_declarations();
+        assert!(ts.contains("mixed_change: boolean | number;"), "{ts}");
+        let py = runtime.python_declarations();
+        assert!(py.contains("mixed_change: bool | float"), "{py}");
     }
 }

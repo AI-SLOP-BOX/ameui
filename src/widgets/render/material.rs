@@ -177,6 +177,7 @@ impl WidgetRenderer {
                 (0.82, 0.76, [255, 190, 96]),
             ];
             if spec.drift > 0.0 {
+                self.active_time_animations.set(true);
                 static MESH_GRADIENT_EPOCH: std::sync::OnceLock<Instant> =
                     std::sync::OnceLock::new();
                 let epoch = MESH_GRADIENT_EPOCH.get_or_init(Instant::now);

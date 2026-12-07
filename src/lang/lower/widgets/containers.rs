@@ -106,14 +106,14 @@ pub(super) fn lower_containers(
             first,
             second,
         } => {
-            let Some(Value::Float(ratio)) = states.get(binding) else {
-                return Err(format!("SplitPane ratio binding `{binding}` must be Float"));
+            let Some(ratio) = numeric_value(states.get(binding)) else {
+                return Err(format!("SplitPane ratio binding `{binding}` must be Float or Int"));
             };
             // Sanitize the value handed to the view tree; the bound `Float`
             // itself stays exactly as the host wrote it (REQ-474).
             View::SplitPane {
                 axis: *axis,
-                ratio: clamp_split_pane_ratio(*ratio),
+                ratio: clamp_split_pane_ratio(ratio),
                 animation: animation.clone(),
                 action_id: Some(action.clone()),
                 on_change: None,
@@ -228,12 +228,12 @@ pub(super) fn lower_containers(
             let mut weights = Vec::with_capacity(children.len());
             let mut remaining = 1.0_f64;
             for binding in ratio_bindings {
-                let Some(Value::Float(ratio)) = states.get(binding) else {
+                let Some(ratio) = numeric_value(states.get(binding)) else {
                     return Err(format!(
-                        "MultiSplit divider binding `{binding}` must be Float"
+                        "MultiSplit divider binding `{binding}` must be Float or Int"
                     ));
                 };
-                if !ratio.is_finite() || !(0.05..=0.95).contains(ratio) {
+                if !ratio.is_finite() || !(0.05..=0.95).contains(&ratio) {
                     return Err(format!(
                         "MultiSplit divider binding `{binding}` must be between 0.05 and 0.95"
                     ));

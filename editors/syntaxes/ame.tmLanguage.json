@@ -1,0 +1,83 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Ame",
+  "scopeName": "source.ame",
+  "fileTypes": ["ame"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#colors" },
+    { "include": "#numbers" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#widgets" },
+    { "include": "#properties" },
+    { "include": "#functions" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.ame",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.ame",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.ame",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.ame",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "colors": {
+      "name": "constant.other.color.rgb-value.ame",
+      "match": "#[0-9a-fA-F]{3,8}\\b"
+    },
+    "numbers": {
+      "name": "constant.numeric.ame",
+      "match": "\\b[0-9]+(\\.[0-9]+)?(px|dp|em|rem|%)?\\b"
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.ame",
+          "match": "\\b(if|else|for|return|import)\\b"
+        },
+        {
+          "name": "keyword.declaration.ame",
+          "match": "\\b(app|window|view|state|bind|const|constant|action|component|record|enum|fn|theme)\\b"
+        },
+        {
+          "name": "constant.language.boolean.ame",
+          "match": "\\b(true|false)\\b"
+        }
+      ]
+    },
+    "types": {
+      "name": "support.type.ame",
+      "match": "\\b(Int|Float|Bool|String|List|Record)\\b"
+    },
+    "widgets": {
+      "name": "entity.name.type.widget.ame",
+      "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+    },
+    "properties": {
+      "name": "variable.other.property.ame",
+      "match": "\\b([a-z_][a-zA-Z0-9_]*)\\s*(?=:)"
+    },
+    "functions": {
+      "name": "entity.name.function.ame",
+      "match": "\\b([a-z_][a-zA-Z0-9_]*)\\s*(?=\\()"
+    }
+  }
+}

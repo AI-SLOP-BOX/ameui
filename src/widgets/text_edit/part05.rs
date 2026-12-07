@@ -31,6 +31,31 @@ impl WidgetRenderer {
                     editor.preferred_x,
                     key == "Named(ArrowUp)",
                 )
+            } else if field.multiline && matches!(key, "Named(PageUp)" | "Named(PageDown)") {
+                let editor = field.editor.get();
+                let line_height = (field.font_size * 1.45).max(1.0);
+                let page_lines = ((field.height - 16.0) / line_height).floor().max(1.0) as usize;
+                let mut cursor = editor.cursor;
+                let mut preferred_x = editor.preferred_x;
+                let upward = key == "Named(PageUp)";
+                for _ in 0..page_lines {
+                    if let Some((next_cursor, next_pref)) = self.text_area_vertical_target(
+                        &next_value,
+                        (field.width - 24.0).max(1.0),
+                        cursor,
+                        preferred_x,
+                        upward,
+                    ) {
+                        if next_cursor == cursor {
+                            break;
+                        }
+                        cursor = next_cursor;
+                        preferred_x = Some(next_pref);
+                    } else {
+                        break;
+                    }
+                }
+                preferred_x.map(|pref| (cursor, pref))
             } else {
                 None
             };
@@ -109,7 +134,10 @@ impl WidgetRenderer {
                 }
                 return;
             }
-            if !matches!(key, "Named(ArrowUp)" | "Named(ArrowDown)") {
+            if !matches!(
+                key,
+                "Named(ArrowUp)" | "Named(ArrowDown)" | "Named(PageUp)" | "Named(PageDown)"
+            ) {
                 editor.preferred_x = None;
             }
             let (start, end) = selection_range(editor, &next_value);
@@ -134,10 +162,12 @@ impl WidgetRenderer {
                     } else {
                         previous_boundary(&next_value, start)
                     };
-                    next_value.replace_range(previous..start, "");
-                    editor.cursor = previous;
-                    editor.anchor = previous;
-                    changed = true;
+                    if previous < start {
+                        next_value.replace_range(previous..start, "");
+                        editor.cursor = previous;
+                        editor.anchor = previous;
+                        changed = true;
+                    }
                 }
                 "Named(Delete)" if end < next_value.len() => {
                     let next = if word_modifier {
@@ -145,10 +175,12 @@ impl WidgetRenderer {
                     } else {
                         next_boundary(&next_value, end)
                     };
-                    next_value.replace_range(end..next, "");
-                    editor.cursor = end;
-                    editor.anchor = end;
-                    changed = true;
+                    if next > end {
+                        next_value.replace_range(end..next, "");
+                        editor.cursor = end;
+                        editor.anchor = end;
+                        changed = true;
+                    }
                 }
                 "Named(ArrowLeft)" => {
                     let cursor = if !modifiers.shift && start != end {
@@ -310,6 +342,16 @@ impl WidgetRenderer {
                         editor.anchor_affinity = editor.cursor_affinity;
                     }
                 }
+                "Named(PageUp)" | "Named(PageDown)" if field.multiline => {
+                    if let Some((cursor, preferred_x)) = vertical_target {
+                        editor.cursor = cursor;
+                        editor.preferred_x = Some(preferred_x);
+                        if !modifiers.shift {
+                            editor.anchor = cursor;
+                            editor.anchor_affinity = editor.cursor_affinity;
+                        }
+                    }
+                }
                 "Named(Home)" => {
                     editor.cursor = if modifiers.control || modifiers.super_key || !field.multiline
                     {
@@ -445,5 +487,75 @@ mod host_undo_tests {
             requests,
             vec![(edited.0, crate::app::TextEditUndoAction::Undo)]
         );
+    }
+
+    #[test]
+    fn super_backspace_at_line_start_is_a_noop() {
+        let mut renderer = WidgetRenderer::new();
+        let state_context = crate::state::StateContext::default();
+        let mut store = state_context.view_state_store();
+        let view = crate::view::View::TextArea(
+            crate::view::TextAreaView::new("first\nsecond", "Edit"),
+        );
+        let tree = view.build().expect("builds").tree;
+        let mut scene = vello::Scene::new();
+        renderer
+            .draw(&mut scene, &tree, crate::app::Viewport { width: 320, height: 180 }, &mut store, &crate::theme::Theme::light(), 1.0)
+            .expect("draws");
+        assert!(renderer.move_focus(false));
+        let field = renderer.focused_field().expect("focused");
+        field.editor.update(|ed| {
+            ed.cursor = 6; // start of line 2 ("second")
+            ed.anchor = 6;
+        });
+        let super_mod = KeyModifiers { super_key: true, ..Default::default() };
+        assert_eq!(renderer.edit_key("Named(Backspace)", super_mod), None);
+        assert_eq!(renderer.focused_text_value(), Some("first\nsecond".to_owned()));
+        assert!(renderer.focused_field().expect("focused").editor.get().undo.is_empty());
+    }
+
+    #[test]
+    fn text_area_page_up_and_page_down_move_caret_and_extend_selection() {
+        let context = crate::state::StateContext::default();
+        let lines = (0..12)
+            .map(|i| format!("line-{i:02}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let built = View::TextArea(crate::view::TextAreaView::new(&lines, "Body"))
+            .build()
+            .expect("text area builds");
+        let mut renderer = WidgetRenderer::new();
+        let mut view_state = context.view_state_store();
+        renderer
+            .draw(
+                &mut vello::Scene::new(),
+                &built.tree,
+                Viewport {
+                    width: 240,
+                    height: 96,
+                },
+                &mut view_state,
+                &crate::theme::Theme::dark(),
+                1.0,
+            )
+            .expect("draws");
+        assert!(renderer.move_focus(false));
+        let start_field = renderer.focused_field().expect("focused").clone();
+        start_field.editor.update(|editor| {
+            editor.cursor = 0;
+            editor.anchor = 0;
+        });
+
+        assert!(renderer.edit_key("Named(PageDown)", KeyModifiers::default()).is_none());
+        let after_down = renderer.focused_field().expect("focused").editor.get();
+        assert!(after_down.cursor > 0, "PageDown must advance caret in TextArea");
+        assert_eq!(after_down.cursor, after_down.anchor);
+
+        let mut shift = KeyModifiers::default();
+        shift.shift = true;
+        assert!(renderer.edit_key("Named(PageUp)", shift).is_none());
+        let after_up = renderer.focused_field().expect("focused").editor.get();
+        assert!(after_up.cursor < after_down.cursor, "PageUp must move caret upward");
+        assert_eq!(after_up.anchor, after_down.cursor, "Shift+PageUp must preserve anchor");
     }
 }

@@ -53,6 +53,11 @@ impl PersistentStateContext {
 
     /// Load a JSON value or use `default` on first launch. Values are written
     /// atomically whenever `set` or `update` changes them.
+    pub fn path_for(&self, key: &str) -> Result<PathBuf, PersistentStateError> {
+        validate_component("state key", key)?;
+        Ok(self.directory.join(format!("{key}.json")))
+    }
+
     pub fn persisted_state<T>(
         &self,
         key: &str,
@@ -61,15 +66,61 @@ impl PersistentStateContext {
     where
         T: Clone + PartialEq + Serialize + DeserializeOwned + Send + 'static,
     {
-        validate_component("state key", key)?;
-        let path = self.directory.join(format!("{key}.json"));
+        self.persisted_state_versioned(key, 1, default, |_ver, val| {
+            serde_json::from_value(val)
+                .map_err(|error| PersistentStateError(format!("invalid persisted JSON: {error}")))
+        })
+    }
+
+    pub fn persisted_state_recovering<T>(
+        &self,
+        key: &str,
+        default: T,
+    ) -> Result<PersistentState<T>, PersistentStateError>
+    where
+        T: Clone + PartialEq + Serialize + DeserializeOwned + Send + 'static,
+    {
+        match self.persisted_state(key, default.clone()) {
+            Ok(state) => Ok(state),
+            Err(_) => {
+                let path = self.path_for(key)?;
+                let _ = quarantine_corrupt_file(&path);
+                Ok(PersistentState {
+                    state: self.state_context.state(default),
+                    path,
+                })
+            }
+        }
+    }
+
+    pub fn persisted_state_versioned<T, F>(
+        &self,
+        key: &str,
+        _current_version: u32,
+        default: T,
+        mut migrate: F,
+    ) -> Result<PersistentState<T>, PersistentStateError>
+    where
+        T: Clone + PartialEq + Serialize + DeserializeOwned + Send + 'static,
+        F: FnMut(u32, serde_json::Value) -> Result<T, PersistentStateError>,
+    {
+        let path = self.path_for(key)?;
         let value = match fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| {
-                PersistentStateError(format!(
-                    "{}: invalid persisted JSON: {error}",
-                    path.display()
-                ))
-            })?,
+            Ok(bytes) => {
+                let raw: serde_json::Value = serde_json::from_slice(&bytes).map_err(|error| {
+                    PersistentStateError(format!("{}: invalid persisted JSON: {error}", path.display()))
+                })?;
+                if let Some(obj) = raw.as_object()
+                    && let (Some(ver), Some(data)) = (obj.get("version").and_then(|v| v.as_u64()), obj.get("data"))
+                    && obj.len() == 2
+                {
+                    migrate(ver as u32, data.clone())?
+                } else {
+                    serde_json::from_value::<T>(raw).map_err(|error| {
+                        PersistentStateError(format!("{}: invalid persisted JSON: {error}", path.display()))
+                    })?
+                }
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => default,
             Err(error) => {
                 return Err(PersistentStateError(format!("{}: {error}", path.display())));
@@ -80,6 +131,20 @@ impl PersistentStateContext {
             path,
         })
     }
+}
+
+#[derive(serde::Serialize)]
+struct StateEnvelope<'a, T: ?Sized> {
+    version: u32,
+    data: &'a T,
+}
+
+fn quarantine_corrupt_file(path: &Path) -> std::io::Result<PathBuf> {
+    let seq = TEMP_FILE_ID.fetch_add(1, Ordering::Relaxed);
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let backup = path.with_file_name(format!("{name}.corrupt-{}-{seq}", std::process::id()));
+    fs::rename(path, &backup)?;
+    Ok(backup)
 }
 
 /// A normal reactive Ame state value that saves its JSON representation after
@@ -102,6 +167,14 @@ impl<T> PersistentState<T>
 where
     T: Clone + PartialEq + Serialize + DeserializeOwned + Send + 'static,
 {
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn reset(&self, default: T) -> Result<(), PersistentStateError> {
+        self.set(default)
+    }
+
     pub fn get(&self) -> T {
         self.state.get()
     }
@@ -189,7 +262,8 @@ fn config_directory() -> Result<PathBuf, PersistentStateError> {
 }
 
 fn write_json_atomically<T: Serialize>(path: &Path, value: &T) -> Result<(), PersistentStateError> {
-    let bytes = serde_json::to_vec_pretty(value).map_err(|error| {
+    let envelope = StateEnvelope { version: 1, data: value };
+    let bytes = serde_json::to_vec_pretty(&envelope).map_err(|error| {
         PersistentStateError(format!("could not encode persisted state: {error}"))
     })?;
     let parent = path.parent().ok_or_else(|| {
@@ -273,6 +347,10 @@ mod tests {
             PersistentStateContext::at_directory(StateContext::default(), directory.clone());
         assert!(context.persisted_state("preferences", false).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "{");
+        let recovered = context.persisted_state_recovering("preferences", true).unwrap();
+        assert!(recovered.get());
+        assert_eq!(recovered.path(), path);
+        assert!(fs::read_dir(&directory).unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains("corrupt-")));
         let _ = fs::remove_dir_all(directory);
     }
 }

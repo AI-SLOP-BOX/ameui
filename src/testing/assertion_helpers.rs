@@ -189,6 +189,7 @@ impl<A: App> UiTestHarness<A> {
             dimension: vello::wgpu::TextureDimension::D2,
             format: vello::wgpu::TextureFormat::Rgba8Unorm,
             usage: vello::wgpu::TextureUsages::STORAGE_BINDING
+                | vello::wgpu::TextureUsages::RENDER_ATTACHMENT
                 | vello::wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });

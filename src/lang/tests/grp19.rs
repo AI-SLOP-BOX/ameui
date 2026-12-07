@@ -320,10 +320,10 @@ app PaletteSelectIme {
 
 #[test]
 fn narrow_scrolled_textarea_preedit_pixels_align_with_ime_cursor_area() {
-    let source = r#"
+    let source = r##"
 app NarrowTextAreaImeAlign {
   window { title: "Narrow IME" size: 112, 240 min_size: 100, 180 }
-  theme dark;
+  theme { mode: dark; accent: "#5e6ad2"; }
   bind body: String = "l01\nl02\nl03\nl04\nl05\nl06\nl07\nl08\nl09\nl10\nl11\nl12\nl13\nl14\nl15";
   view {
     Padding(16) {
@@ -331,7 +331,7 @@ app NarrowTextAreaImeAlign {
     }
   }
 }
-"#;
+"##;
     let runtime = compile("narrow_textarea_ime_align.ame", source).expect("compiles");
     let mut harness = crate::testing::UiTestHarness::new(
         runtime,

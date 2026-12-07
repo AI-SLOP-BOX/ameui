@@ -47,11 +47,17 @@ impl WidgetRenderer {
             let (width, height) = if matches!(node.kind, ViewKind::SelectableText(_)) {
                 self.measure_text(text, font_size)
             } else {
-                self.measure_text_wrapped_weighted(
+                let line_height = match &node.kind {
+                    ViewKind::TextSized { line_height, .. }
+                    | ViewKind::TextWeighted { line_height, .. } => line_height.map(|h| h as f32),
+                    _ => None,
+                };
+                self.measure_text_wrapped_weighted_with_line_height(
                     text,
                     font_size,
                     self.text_wrap_width,
                     text_weight(&node.kind),
+                    line_height,
                 )
             };
             let layout_node = *self
@@ -159,7 +165,14 @@ impl WidgetRenderer {
                 .ok_or_else(|| format!("missing text layout node for {:?}", node.id))?;
             let available_width = layout.layout(layout_node)?.size.width.max(1.0);
             let weight = text_weight(&node.kind);
-            let intrinsic_width = self.measure_text_weighted(text, font_size, weight).0;
+            let line_height = match &node.kind {
+                ViewKind::TextSized { line_height, .. }
+                | ViewKind::TextWeighted { line_height, .. } => line_height.map(|h| h as f32),
+                _ => None,
+            };
+            let intrinsic_width = self
+                .measure_text_weighted_with_line_height(text, font_size, weight, line_height)
+                .0;
             // REQ-478: Table cells keep a single line and ellipsize to the
             // clamped grid track. Re-shaping them into a taller wrapped block
             // would push the text past the fixed row height.
@@ -167,8 +180,13 @@ impl WidgetRenderer {
                 && !matches!(node.kind, ViewKind::SelectableText(_))
                 && available_width + 0.5 < intrinsic_width
             {
-                let (width, height) =
-                    self.measure_text_wrapped_weighted(text, font_size, available_width, weight);
+                let (width, height) = self.measure_text_wrapped_weighted_with_line_height(
+                    text,
+                    font_size,
+                    available_width,
+                    weight,
+                    line_height,
+                );
                 layout.upsert(
                     Some(layout_node),
                     FlexStyle {

@@ -34,6 +34,8 @@ mod trace;
 mod visual;
 #[path = "amec/snapshot.rs"]
 mod snapshot;
+#[path = "amec/lsp.rs"]
+mod lsp;
 #[cfg(test)]
 #[path = "amec/visual_tests.rs"]
 mod visual_tests;
@@ -259,6 +261,9 @@ fn run() -> Result<(), String> {
     }
     if command == "new" {
         return new_project(args.collect());
+    }
+    if command == "lsp" {
+        return lsp::run(args.collect());
     }
     if command == "schema" {
         // REQ-494(2): self-describing JSON catalog; no source file needed.

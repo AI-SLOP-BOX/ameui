@@ -49,18 +49,18 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         };
         let animation_tick = (!render_paused && self.widgets.has_active_animations())
             .then_some(now + Duration::from_millis(16));
+        let app_tick = self.next_app_tick_deadline(now, render_paused);
         let debounce_due = self.debounce_due;
         if self.widgets.activate_hover_exits_if_due(now) {
             self.notify_hover_actions();
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
+            if let Some(window) = &self.window { window.request_redraw(); }
         }
         let deadline = [
             self.resize_redraw_due,
             drag_tick,
             caret_tick,
             self.canvas_redraw_due,
+            app_tick,
             tooltip_tick,
             animation_tick,
             self.widgets.hover_exit_deadline(),
@@ -93,14 +93,15 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     self.canvas_only_redraw = true;
                     self.canvas_redraw_due = Some(now + interval);
                 }
+                if !render_paused && self.fire_app_tick_if_due(now) {
+                    // ticked
+                }
                 if self.debounce_due.is_some_and(|due| due <= now) {
                     self.flush_debounced_text_changes(now);
                 }
                 self.widgets.activate_tooltip_if_due(now);
                 event_loop.set_control_flow(ControlFlow::Wait);
-                if let Some(window) = &self.window {
-                    window.request_redraw();
-                }
+                if let Some(window) = &self.window { window.request_redraw(); }
             } else {
                 set_wait_until(event_loop, deadline);
             }
@@ -192,137 +193,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
 
     #[cfg_attr(target_arch = "wasm32", allow(unused))]
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: RuntimeEvent) {
-        self.canvas_only_redraw = false;
-        match event {
-            RuntimeEvent::AppMessage(message) => {
-                self.dispatch_app_message(&message);
-                if let Some(window) = &self.window {
-                    window.request_redraw();
-                }
-            }
-            #[cfg(target_os = "macos")]
-            RuntimeEvent::NativeStylusPointer {
-                phase,
-                pointer_id,
-                x,
-                y,
-                button,
-                pressure,
-                tilt,
-            } => {
-                let Some(window) = self.window.as_ref() else {
-                    return;
-                };
-                let scale = valid_scale_factor(window.scale_factor());
-                let height = window.inner_size().height as f64 / scale;
-                self.dispatch_ame_event_pointer(
-                    event_loop,
-                    &AmeEvent::StylusPointer {
-                        phase,
-                        pointer_id,
-                        x: x * scale,
-                        y: (height - y) * scale,
-                        button,
-                        pressure,
-                        tilt,
-                        coalesced_samples: vec![crate::app::CanvasPointerSample {
-                            x: x * scale,
-                            y: (height - y) * scale,
-                            pressure,
-                            tilt,
-                        }],
-                    },
-                );
-            }
-            RuntimeEvent::StateChanged => {
-                self.canvas_only_redraw = false;
-                let (changed_states, requires_full_rebuild) =
-                    self.state_context.take_pending_changes();
-                let Some(_) = self.last_view_tree.as_deref() else {
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
-                    return;
-                };
-                let relevant = requires_full_rebuild
-                    || !changed_states.is_empty()
-                        && (!self.view_dependencies_complete
-                            || changed_states
-                                .iter()
-                                .any(|state| self.tracked_view_state_ids.contains(state)));
-                if !relevant {
-                    return;
-                }
-                self.widgets.invalidate_paint_cache();
-                if let Some(window) = &self.window {
-                    window.request_redraw();
-                }
-                self.multi_window.request_redraw_all();
-            }
-            RuntimeEvent::AssetReady(key) => {
-                self.canvas_only_redraw = false;
-                self.widgets.invalidate_asset(&key);
-                if let Some(window) = &self.window { window.request_redraw(); }
-            }
-            RuntimeEvent::TaskUpdated(task_id) => {
-                // Let the app read the final status/progress snapshot before
-                // acknowledging the notification removes a finished task.
-                self.app.on_event(&AmeEvent::TaskUpdated {
-                    task_id: task_id.get(),
-                });
-                if let Some(tasks) = &self.task_manager {
-                    tasks.acknowledge(task_id);
-                }
-                if let Some(window) = &self.window {
-                    window.request_redraw();
-                }
-            }
-            RuntimeEvent::Accessibility(event) => {
-                if self.window.as_ref().is_some_and(|w| w.id() == event.window_id) { self.handle_accessibility_runtime_event(event); } else { let _ = self.multi_window.handle_accessibility_event(event, &mut self.app); }
-            }
-            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-            RuntimeEvent::NativeMenuAction(id) => {
-                if let Some(id) = id.strip_prefix("__ame_tray__") {
-                    self.app.on_tray_menu_action(id);
-                } else {
-                    self.app.on_native_menu_action(&id);
-                }
-                if self.app.exit_requested() {
-                    event_loop.exit();
-                    return;
-                }
-                if let Some(window) = &self.window {
-                    window.request_redraw();
-                }
-            }
-            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-            RuntimeEvent::TrayIconActivated => {
-                if let Some(window) = &self.window {
-                    window.set_visible(true);
-                    window.focus_window();
-                    window.request_redraw();
-                }
-                self.app.on_tray_icon_activated();
-            }
-            RuntimeEvent::GlobalHotkey { chord_id } => {
-                super::native_hotkey::dispatch_global_hotkey(&mut self.app, chord_id);
-                if let Some(window) = &self.window {
-                    window.set_visible(true);
-                    window.focus_window();
-                    window.request_redraw();
-                }
-            }
-            RuntimeEvent::WindowCommand(command) => {
-                self.multi_window.handle_command(
-                    command,
-                    event_loop,
-                    &mut self.context,
-                    self.window.as_ref(),
-                    &mut self.app,
-                );
-            }
-        }
-        self.sync_window_title();
+        self.handle_runtime_user_event(event_loop, event);
     }
 
     ame_device_event_handler!();
@@ -350,6 +221,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             );
             return;
         }
+        if matches!(event, WindowEvent::Focused(true) | WindowEvent::Resized(_)) {
+            self.notify_window_mapped_if_needed();
+        }
         if let WindowEvent::Focused(focused) = &event {
             self.multi_window
                 .handle_focus_changed(window_id, *focused, self.window.as_ref());
@@ -367,9 +241,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         {
             self.widgets.reset_caret_blink();
             self.caret_blink_due = Some(Instant::now() + Duration::from_millis(crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2));
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
+            if let Some(window) = &self.window { window.request_redraw(); }
         }
         let scale_factor = self
             .window
@@ -426,6 +298,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 self.widgets.cancel_pointer_drag();
                 self.text_selection.selecting_text = false;
                 self.cancel_canvas_pointer_capture();
+                self.widgets.end_scrollbar_drag();
                 self.widgets.end_touch_scroll();
                 self.pointer_gestures.active_touch = None;
             }
@@ -547,13 +420,16 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             for gesture in &mobile_gesture_events {
                 self.app.on_event(gesture);
             }
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
+            if let Some(window) = &self.window { window.request_redraw(); }
         }
 
         match &event {
-            WindowEvent::Occluded(occluded) => self.handle_window_occlusion(*occluded),
+            WindowEvent::Occluded(occluded) => {
+                self.handle_window_occlusion(*occluded);
+                if !*occluded {
+                    self.notify_window_mapped_if_needed();
+                }
+            }
             WindowEvent::Ime(ime) => {
                 if std::env::var_os("AME_DEBUG_KEYS").is_some() {
                     eprintln!("AME_IME_EVENT: {ime:?}");
@@ -575,16 +451,23 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     alt: state.alt_key(),
                     super_key: state.super_key(),
                 };
+                if self.app.on_modifiers_changed(self.modifiers)
+                    && let Some(window) = &self.window
+                {
+                    window.request_redraw();
+                }
             }
             _ => {}
         }
 
         if matches!(event, WindowEvent::ScaleFactorChanged { .. })
-            && let Some(window) = &self.window
+            && let Some(window) = self.window.clone()
         {
             let size = window.inner_size();
             self.pending_surface_size =
                 Some(PhysicalSize::new(size.width.max(1), size.height.max(1)));
+            self.last_ime_cursor_area = None;
+            self.sync_ime_cursor_area(&window);
             window.request_redraw();
         }
 
@@ -602,12 +485,16 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 && *height > 0
             {
                 self.pending_surface_size = Some(PhysicalSize::new(*width, *height));
+                if let Some(window) = self.window.clone() {
+                    self.sync_ime_cursor_area(&window);
+                }
             }
             let ame_event = to_logical_event(&physical_event, &event, scale_factor);
             trace_key_event(&ame_event);
             match &ame_event {
                 AmeEvent::PointerMoved { x, y } => {
                     self.maybe_confine_text_selection(*x, *y);
+                    let _ = self.dispatch_canvas_pointer(&ame_event);
                     let hover_changed = self.widgets.update_hover(*x, *y);
                     self.notify_hover_actions();
                     if let Some((id, action_id, payload)) = self.widgets.update_rating_drag(*x, *y)
@@ -621,20 +508,19 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     {
                         window.request_redraw();
                     }
+                    if self.widgets.drag_scrollbar(&mut self.view_state, *x, *y) {
+                        if let Some(window) = &self.window { window.request_redraw(); }
+                    }
                     self.widgets.move_external_file_drag(*x, *y);
                     if let Some((id, action, payload)) = self.widgets.update_pointer_drag(*x, *y) {
                         self.widgets.cancel_button_press();
                         self.text_selection.selecting_text = false;
                         self.notify_named_action(id, action, payload);
-                        if let Some(window) = &self.window {
-                            window.request_redraw();
-                        }
+                        if let Some(window) = &self.window { window.request_redraw(); }
                     }
                     if self.widgets.pointer_drag_active() {
                         self.widgets.invalidate_paint_cache();
-                        if let Some(window) = &self.window {
-                            window.request_redraw();
-                        }
+                        if let Some(window) = &self.window { window.request_redraw(); }
                     }
                     if let Some(update) =
                         self.widgets
@@ -649,6 +535,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                         if let Some((index, time)) = update.marker_move {
                             self.notify_timeline_marker_move(update.id, index, time);
                         }
+                        if let Some((index, start, end)) = update.marker_range_change {
+                            self.notify_timeline_marker_range_change(update.id, index, start, end);
+                        }
                         if let Some((start, end)) = update.loop_change {
                             self.notify_timeline_loop_change(update.id, start, end);
                         }
@@ -657,9 +546,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                         }
                         // Optimistic drag feedback lives in the widget bounds;
                         // repaint even when the host callback keeps state put.
-                        if let Some(window) = &self.window {
-                            window.request_redraw();
-                        }
+                        if let Some(window) = &self.window {  window.request_redraw(); }
                     }
                     if let Some((id, css)) = self.widgets.update_gradient_drag(*x) {
                         self.notify_gradient_change(id, css);
@@ -681,10 +568,15 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                         self.notify_table_column_width_change(id, column, width);
                     }
                     if self.text_selection.selecting_text {
-                        if self.text_selection.block_text_selection {
-                            self.widgets.update_block_selection(*x, *y);
+                        let sel_changed = if self.text_selection.block_text_selection {
+                            self.widgets.update_block_selection(*x, *y)
                         } else {
-                            self.widgets.select_to_point(*x, *y);
+                            let origin = self.text_selection.text_drag_origin.unwrap_or((*x, *y));
+                            self.widgets.select_to_point_with_granularity(*x, *y, origin, self.text_selection.selection_granularity)
+                        };
+                        if sel_changed {
+                            self.widgets.invalidate_paint_cache();
+                            if let Some(window) = &self.window { window.request_redraw(); }
                         }
                     }
                 }
@@ -712,6 +604,10 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 }
                 AmeEvent::FileDropped { .. } => {
                     self.widgets.cancel_pointer_drag();
+                    self.widgets.clear_external_file_drag();
+                }
+                AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. } => {
+                    let _ = self.dispatch_canvas_gesture(&ame_event);
                 }
                 AmeEvent::Scroll { delta_x, delta_y } => {
                     if self.dispatch_canvas_scroll(&ame_event) {
@@ -744,7 +640,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                             if menu_scrolled {
                                 self.widgets.invalidate_paint_cache();
                             }
-                            if let Some(window) = &self.window {
+                            if let Some(window) = self.window.clone() {
+                                self.sync_ime_cursor_area(&window);
                                 window.request_redraw();
                             }
                         }
@@ -755,31 +652,29 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             let stop_scroll_only = self.consume_scroll_stop_event(&ame_event);
             if !stop_scroll_only {
                 let app_started = Instant::now();
-                self.app.on_event(&ame_event);
-                if matches!(
-                    ame_event,
-                    AmeEvent::PointerUp {
-                        button: crate::event::PointerButton::Primary,
-                        ..
-                    }
-                ) {
-                    self.pending_input_releases
-                        .record_app_event(app_started.elapsed().as_secs_f64() * 1000.0);
+                if !matches!(ame_event, AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. }) {
+                    self.app.on_event(&ame_event);
                 }
-                self.dispatch_ame_event_pointer(event_loop, &ame_event);
-                // A host with no focused widget handles keys itself; force a
-                // repaint so its view change is visible immediately.
-                if matches!(
-                    ame_event,
-                    AmeEvent::Key { .. }
-                        | AmeEvent::TextInput(_)
-                        | AmeEvent::ImeCommit(_)
-                        | AmeEvent::ImePreedit { .. }
-                ) && let Some(window) = &self.window
+                if matches!(ame_event, AmeEvent::PointerUp { button: crate::event::PointerButton::Primary, .. }) {
+                    self.pending_input_releases.record_app_event(app_started.elapsed().as_secs_f64() * 1000.0);
+                }
+                if !self.pre_dispatch_primary_input(&ame_event) {
+                    self.dispatch_ame_event_pointer(event_loop, &ame_event);
+                }
+                if matches!(ame_event, AmeEvent::SystemThemeChanged { .. }) {
+                    self.widgets.invalidate_paint_cache();
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                    self.multi_window.request_redraw_all();
+                }
+                if matches!(ame_event, AmeEvent::Key { .. } | AmeEvent::TextInput(_) | AmeEvent::ImeCommit(_) | AmeEvent::ImePreedit { .. })
+                    && let Some(window) = &self.window
                 {
                     window.request_redraw();
                 }
                 if self.app.exit_requested() {
+                    if let Some(window) = &self.window { persist_window_geometry(window, &self.app.window_config()); }
                     event_loop.exit();
                     return;
                 }

@@ -383,7 +383,7 @@ impl View {
         let (text, size, role, decoration) = match self {
             Self::Text(text) => (text, 16, TextRole::Body, None),
             Self::Title(text) => (text, 28, TextRole::Title, None),
-            Self::Caption(text) => (text, 13, TextWeight::Regular, None),
+            Self::Caption(text) => (text, 13, TextRole::Caption, None),
             Self::TextSized {
                 text, size, role, decoration, ..
             }

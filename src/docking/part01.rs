@@ -319,17 +319,7 @@ impl DockLayout {
 
     /// Collects every panel ID referenced by this layout, in tree order.
     pub fn panel_ids(&self) -> Vec<String> {
-        let mut ids = HashSet::new();
-        fn collect(node: &DockNode, ids: &mut HashSet<String>) {
-            match node {
-                DockNode::Tabs { panels, .. } => ids.extend(panels.iter().cloned()),
-                DockNode::Split { first, second, .. } => {
-                    collect(first, ids);
-                    collect(second, ids);
-                }
-            }
-        }
-        collect(&self.root, &mut ids);
+        let mut seen = HashSet::new();
         let mut ordered = Vec::new();
         fn visit(node: &DockNode, ordered: &mut Vec<String>, seen: &mut HashSet<String>) {
             match node {
@@ -346,7 +336,7 @@ impl DockLayout {
                 }
             }
         }
-        visit(&self.root, &mut ordered, &mut ids);
+        visit(&self.root, &mut ordered, &mut seen);
         ordered
     }
 

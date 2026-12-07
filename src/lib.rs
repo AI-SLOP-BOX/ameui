@@ -278,6 +278,7 @@ pub mod locale_negotiation;
 // JSON-RPC / capability / transport wiring here; hosts feed positions and
 // change events into these pure APIs (the `amec-lsp` binary is untouched).
 pub mod lsp_features;
+pub mod lsp_server;
 // REQ-430 pure interactive micro-interaction math: eased press-scale transform
 // + pointer-as-light-source glow (2-D distance + radial falloff, finite-safe).
 // Modifier DSL / event / paint wiring is pending; the pins consume this today.
@@ -507,21 +508,21 @@ pub use app::{
     CanvasItemRole, CanvasKeyEvent, CanvasPointerEvent, CanvasPointerKind, CanvasPointerPhase,
     CanvasPointerSample, CanvasScrollEvent, CanvasTextAlign, CanvasTextStyle, CanvasTextVAlign,
     CanvasTexture, FrameMetrics,
-    NativeMenu, NativeMenuItem, SystemTrayConfig, TaskbarProgressState, TextEditUndoAction,
+    ChildViewBounds, EmbeddedChildView, NativeMenu, NativeMenuItem, PlatformWindowHandle, SystemTrayConfig, TaskbarProgressState, TextEditUndoAction,
     TextEditUndoRecord, TrayMenuItem, WindowGeometry, WindowIcon, WindowPlacement, WindowRuntimeConfig,
 };
 pub use clipboard::{Clipboard, ClipboardImage};
 pub use event::{KeyModifiers, Shortcut, StylusPointerPhase};
 pub use font::{FontFaceSpec, FontProfile, FontRegistrationError, FontRegistry, FontScript};
 pub use platform::{
-    FileDialogFilter, MessageDialogButtons, MessageDialogLevel, NativeFileDialog,
+    DialogOutcome, FileDialogFilter, FileDialogHandle, MessageDialogButtons, MessageDialogLevel, NativeFileDialog,
     NativeMessageDialog,
 };
 pub use theme::Theme;
 pub use widgets::effect_dispatch;
 pub use view::{
     AnimationSpec, AppHeroLauncher, Breadcrumb, BreadcrumbItem, Easing, HeroAction, HeroLink,
-    MenuBar, MenuBarItem, MenuBarMenu, OpacityView, TableColumn, TextContrast, TextOverflow,
+    MenuBar, MenuBarItem, MenuBarMenu, OpacityView, ScrollbarVisibility, TableColumn, TextContrast, TextOverflow,
     TextRole, TextWeight, TreeNode, TreeView, View,
 };
 /// Cursor types for `App::canvas_cursor`, re-exported so hosts do not need a

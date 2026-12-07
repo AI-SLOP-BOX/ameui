@@ -21,7 +21,7 @@ pub(super) fn validate_containers_effects(
     state_types: &HashMap<String, AmeType>,
     actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
+    host_action_types: &mut HashMap<String, Vec<AmeType>>,
     bindings: &HashSet<String>,
     components: &HashMap<String, Component>,
     component_stack: &mut Vec<String>,
@@ -33,6 +33,7 @@ pub(super) fn validate_containers_effects(
             height,
             follow_binding,
             scroll_binding,
+            scrollbar: _,
             children,
         } => {
             if *height == 0 || *height > 16_384 {
@@ -69,7 +70,7 @@ pub(super) fn validate_containers_effects(
                 )?;
             }
         }
-        Widget::HorizontalScrollView { width, children } => {
+        Widget::HorizontalScrollView { width, scrollbar: _, children } => {
             if *width > 32768 {
                 return Err("HorizontalScrollView width must be between 1 and 32768 (or 0/fill)".to_owned());
             }
@@ -190,9 +191,8 @@ pub(super) fn validate_containers_effects(
             second,
             ..
         } => {
-            validate_control_value_path(
+            validate_numeric_control_value_path(
                 binding,
-                AmeType::Float,
                 "SplitPane",
                 state_types,
                 bindings,
@@ -238,9 +238,8 @@ pub(super) fn validate_containers_effects(
                 ));
             }
             for binding in ratio_bindings {
-                validate_control_value_path(
+                validate_numeric_control_value_path(
                     binding,
-                    AmeType::Float,
                     "MultiSplit divider",
                     state_types,
                     bindings,

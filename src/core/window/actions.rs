@@ -193,24 +193,7 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             Action::Increment | Action::Decrement => {
-                if let crate::view::ViewKind::Slider {
-                    value, min, max, ..
-                } = kind
-                {
-                    let direction = if request.action == Action::Increment {
-                        1.0
-                    } else {
-                        -1.0
-                    };
-                    if !value.is_finite() || !min.is_finite() || !max.is_finite() {
-                        return;
-                    }
-                    let (lo, hi) = (min.min(max), min.max(max));
-                    let step = ((hi - lo) / 100.0).max(f32::EPSILON);
-                    let next = (value + direction * step).clamp(lo, hi);
-                    self.notify_slider_change(id, next);
-                    self.notify_slider_release(id, next);
-                }
+                self.handle_accessibility_step(id, kind, request.action == Action::Increment);
             }
             Action::SetValue => {
                 if let Some(ActionData::Value(text)) = request.data {
@@ -324,15 +307,13 @@ impl<A: App> AmeApplication<A> {
     /// which hands off here.
     pub(crate) fn dispatch_text_change(&mut self, id: crate::view::ViewId, value: String) {
         self.actions.invoke_text_change(id, value.clone());
-        self.app.on_event(&AmeEvent::TextFieldChanged(id, value));
+        self.app.on_event(&AmeEvent::TextFieldChanged(id, value.clone()));
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
             event::action_invoked(
                 tree,
                 id,
                 event::ActionKind::TextChange,
-                self.widgets
-                    .focused_text_value()
-                    .map(event::ActionValue::Text),
+                Some(event::ActionValue::Text(value)),
             )
         }) {
             self.app.on_event(&action);
@@ -509,6 +490,17 @@ impl<A: App> AmeApplication<A> {
     ) {
         self.actions.invoke_timeline_marker_move(id, index, time);
         self.dispatch_timeline_action(id, event::TimelineInput::MarkerMove { index, time });
+    }
+
+    pub(crate) fn notify_timeline_marker_range_change(
+        &mut self,
+        id: crate::view::ViewId,
+        index: usize,
+        start: f64,
+        end: f64,
+    ) {
+        self.actions
+            .invoke_timeline_marker_range_change(id, index, start, end);
     }
 
     /// Delivers a ruler double-click add request to the host's `on_marker_add`.

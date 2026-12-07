@@ -266,6 +266,32 @@ pub enum AmeEvent {
     /// System/hardware back navigation request (e.g. Android back gesture/key).
     BackRequested,
     WindowOccluded { occluded: bool },
+    /// Emitted when the native window becomes mapped/viewable (#106).
+    WindowMapped,
+    /// Periodic tick emitted when `App::tick_interval()` returns `Some(...)` (#104).
+    Tick,
+    /// Emitted when repeated surface acquire `Occluded` / `Timeout` outcomes occur (#106).
+    SurfaceStalled {
+        reason: String,
+        count: u32,
+    },
+    /// Emitted when a Canvas draw/texture operation reports an error (#105).
+    CanvasDrawError {
+        canvas_id: String,
+        error: String,
+    },
+    /// Typed UI-thread completion from `NativeFileDialog::*_ui` (#110).
+    DialogResult {
+        id: String,
+        outcome: crate::platform::DialogOutcome,
+    },
+    /// Context menu activation carrying the click position (#115).
+    ContextMenuActivated {
+        target: crate::view::ViewId,
+        action_id: String,
+        x: f64,
+        y: f64,
+    },
     AppResumed,
     AppSuspended,
     /// A task spawned through [`crate::task::TaskManager`] changed status or

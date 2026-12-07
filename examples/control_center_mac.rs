@@ -63,6 +63,9 @@ enum Cc {
     Bluetooth,
     Focus,
     Media,
+    MediaPrev,
+    MediaNext,
+    Dark,
     Brightness,
     Volume,
     Other,
@@ -76,6 +79,9 @@ impl Cc {
             "bluetooth" | "cc.toggle.bluetooth" => Self::Bluetooth,
             "focus" | "cc.toggle.focus" => Self::Focus,
             "media" | "music" | "cc.media.play" | "cc.music.play" => Self::Media,
+            "media_prev" | "cc.media.prev" => Self::MediaPrev,
+            "media_next" | "cc.media.next" => Self::MediaNext,
+            "dark" | "cc.dark" => Self::Dark,
             "brightness" | "cc.brightness" => Self::Brightness,
             "volume" | "cc.volume" => Self::Volume,
             _ => Self::Other,
@@ -88,6 +94,9 @@ impl Cc {
             Self::Bluetooth => "bluetooth",
             Self::Focus => "focus",
             Self::Media => "media",
+            Self::MediaPrev => "media_prev",
+            Self::MediaNext => "media_next",
+            Self::Dark => "dark",
             Self::Brightness => "brightness",
             Self::Volume => "volume",
             Self::Other => fallback,
@@ -116,6 +125,9 @@ fn os_effect(control: Cc, state: &ui::CcState) -> Option<(String, Result<(), Str
         Cc::Media => {
             Some((format!("playing={}", state.playing), os::set_media_playing(state.playing)))
         }
+        Cc::MediaPrev => Some(("media=prev".to_owned(), os::set_media_step(false))),
+        Cc::MediaNext => Some(("media=next".to_owned(), os::set_media_step(true))),
+        Cc::Dark => Some((format!("dark_mode={}", state.dark_mode), os::set_dark_mode(state.dark_mode))),
         Cc::Brightness => Some((
             format!("brightness={:.2}", state.brightness),
             os::set_brightness(state.brightness),
@@ -130,6 +142,7 @@ pub struct ControlCenterMacApp {
     /// OS-shell mode: anchored panel, tray icon, always-on-top.
     shell: bool,
     quit_requested: bool,
+    dragging_slider: Option<&'static str>,
 }
 
 impl ControlCenterMacApp {
@@ -154,6 +167,25 @@ impl ControlCenterMacApp {
     }
 
     fn dispatch_action(&mut self, id: &str) {
+        if let Some(target_page) = match id {
+            "cc.page.wifi" => Some(ui::CcPage::WifiDetail),
+            "cc.page.bluetooth" => Some(ui::CcPage::BluetoothDetail),
+            "cc.page.display" => Some(ui::CcPage::DisplayDetail),
+            "cc.page.sound" => Some(ui::CcPage::SoundDetail),
+            "cc.page.focus" => Some(ui::CcPage::FocusDetail),
+            "cc.page.back" => Some(ui::CcPage::Main),
+            _ => None,
+        } {
+            self.apply(id, None, |state| {
+                state.page = target_page;
+                state.hovered_display = false;
+                state.hovered_sound = false;
+                state.hovered_wifi = false;
+                state.hovered_bluetooth = false;
+                state.hovered_focus = false;
+            });
+            return;
+        }
         let control = Cc::from_id(id);
         let press_id = control.name_or(id);
         match control {
@@ -190,6 +222,13 @@ impl ControlCenterMacApp {
                     self.apply(nav, None, |state| state.move_focus(step));
                 }
             }
+            "Named(Escape)" => {
+                if self.ctl.get().page != ui::CcPage::Main {
+                    self.apply("cc.page.back", None, |state| state.page = ui::CcPage::Main);
+                } else {
+                    return;
+                }
+            }
             "Named(Enter)" | "Named(Space)" => {
                 self.apply(focused, Some(Cc::from_id(focused)), |state| {
                     state.toggle(focused);
@@ -198,6 +237,128 @@ impl ControlCenterMacApp {
             _ => return,
         }
         debug_key(&format!("handled key={key:?}"));
+    }
+}
+
+
+impl ControlCenterMacApp {
+    fn hit_in(x: f64, y: f64, rx: u32, ry: u32, rw: u32, rh: u32) -> bool {
+        x >= rx as f64 && x <= (rx + rw) as f64 && y >= ry as f64 && y <= (ry + rh) as f64
+    }
+
+    fn slider_fraction(x: f64, is_display: bool) -> f32 {
+        let track_x = (theme::PILL_X + 12 + 20 + 10) as f64;
+        let track_w = if is_display {
+            (theme::INNER_W - 24 - (20 + 10 + 10 + 32)) as f64
+        } else {
+            (theme::INNER_W - 24 - (20 + 10 + 10 + 28 + 10 + 40)) as f64
+        };
+        ((x - track_x) / track_w.max(1.0)).clamp(0.0, 1.0) as f32
+    }
+
+    fn handle_pointer_move(&mut self, x: f64, y: f64) {
+        if let Some(slider) = self.dragging_slider {
+            let is_display = slider == "brightness";
+            let frac = Self::slider_fraction(x, is_display);
+            self.apply(slider, Some(Cc::from_id(slider)), |state| {
+                if is_display {
+                    state.brightness = frac;
+                } else {
+                    state.volume = frac;
+                }
+            });
+            return;
+        }
+        let mut state = self.ctl.get();
+        if state.page != ui::CcPage::Main {
+            return;
+        }
+        let wifi = Self::hit_in(x, y, theme::PILL_X, theme::ROW_A_Y, theme::PILL_W, theme::ROW_H);
+        let bluetooth = Self::hit_in(
+            x,
+            y,
+            theme::PILL_X,
+            theme::ROW_A_Y + theme::ROW_H + theme::GAP,
+            theme::PILL_W,
+            theme::ROW_H,
+        );
+        let focus = Self::hit_in(
+            x,
+            y,
+            theme::PILL_X + theme::PILL_W + theme::GAP,
+            theme::ROW_C_Y,
+            theme::FOCUS_W,
+            theme::ROW_H,
+        );
+        let display = Self::hit_in(x, y, theme::PILL_X, theme::ROW_D_Y, theme::INNER_W, theme::SLIDER_ROW_H);
+        let sound = Self::hit_in(x, y, theme::PILL_X, theme::ROW_E_Y, theme::INNER_W, theme::SLIDER_ROW_H);
+        if state.hovered_wifi != wifi
+            || state.hovered_bluetooth != bluetooth
+            || state.hovered_focus != focus
+            || state.hovered_display != display
+            || state.hovered_sound != sound
+        {
+            state.hovered_wifi = wifi;
+            state.hovered_bluetooth = bluetooth;
+            state.hovered_focus = focus;
+            state.hovered_display = display;
+            state.hovered_sound = sound;
+            self.ctl.set(state);
+        }
+    }
+
+    fn handle_pointer_down(&mut self, x: f64, y: f64) {
+        let state = self.ctl.get();
+        if state.page != ui::CcPage::Main {
+            return;
+        }
+        let slider_band_d = Self::hit_in(
+            x,
+            y,
+            theme::PILL_X + 42,
+            theme::ROW_D_Y + 34,
+            theme::INNER_W - 86,
+            48,
+        );
+        let slider_band_e = Self::hit_in(
+            x,
+            y,
+            theme::PILL_X + 42,
+            theme::ROW_E_Y + 34,
+            theme::INNER_W - 134,
+            48,
+        );
+        if slider_band_d {
+            self.dragging_slider = Some("brightness");
+            let frac = Self::slider_fraction(x, true);
+            self.apply("brightness", Some(Cc::Brightness), |s| s.brightness = frac);
+        } else if slider_band_e {
+            self.dragging_slider = Some("volume");
+            let frac = Self::slider_fraction(x, false);
+            self.apply("volume", Some(Cc::Volume), |s| s.volume = frac);
+        }
+    }
+
+    fn handle_pointer_up(&mut self, _x: f64, _y: f64) {
+        self.dragging_slider = None;
+    }
+
+    fn clear_hover(&mut self) {
+        self.dragging_slider = None;
+        let mut state = self.ctl.get();
+        if state.hovered_wifi
+            || state.hovered_bluetooth
+            || state.hovered_focus
+            || state.hovered_display
+            || state.hovered_sound
+        {
+            state.hovered_wifi = false;
+            state.hovered_bluetooth = false;
+            state.hovered_focus = false;
+            state.hovered_display = false;
+            state.hovered_sound = false;
+            self.ctl.set(state);
+        }
     }
 }
 
@@ -210,6 +371,18 @@ fn create_app(context: &StateContext) -> ControlCenterMacApp {
     let state = {
         let mut state = ui::CcState::new();
         state.ssid = os::active_ssid();
+        if let Some(wifi) = os::read_wifi() {
+            state.wifi = wifi;
+        }
+        if let Some(bt) = os::read_bluetooth() {
+            state.bluetooth = bt;
+        }
+        if let Some(focus) = os::read_focus() {
+            state.focus = focus;
+        }
+        if let Some(dark) = os::read_dark_mode() {
+            state.dark_mode = dark;
+        }
         let volume_source = match os::read_volume() {
             Some(volume) => {
                 state.volume = volume;
@@ -243,7 +416,7 @@ fn create_app(context: &StateContext) -> ControlCenterMacApp {
     if shell {
         eprintln!("AME_CC_SHELL: enabled");
     }
-    ControlCenterMacApp { ctl: context.state(state), shell, quit_requested: false }
+    ControlCenterMacApp { ctl: context.state(state), shell, quit_requested: false, dragging_slider: None }
 }
 
 impl App for ControlCenterMacApp {
@@ -294,6 +467,14 @@ impl App for ControlCenterMacApp {
                 self.dispatch_action(action_id);
                 debug_key(&format!("action={action_id}"));
             }
+            AmeEvent::PointerMoved { x, y } => self.handle_pointer_move(*x, *y),
+            AmeEvent::PointerDown { button: ame_ui::event::PointerButton::Primary, x, y } => {
+                self.handle_pointer_down(*x, *y);
+            }
+            AmeEvent::PointerUp { button: ame_ui::event::PointerButton::Primary, x, y } => {
+                self.handle_pointer_up(*x, *y);
+            }
+            AmeEvent::PointerLeft => self.clear_hover(),
             _ => {}
         }
         debug_state(&self.ctl.get());
@@ -411,7 +592,7 @@ mod tests {
         let mut app = create_app(&context);
         let tree = app.view().build().expect("control center view builds").tree;
         let json = serde_json::to_string(&tree).expect("serializes");
-        for label in ["Wi-Fi", "Bluetooth", "AirDrop", "おやすみ", "モード", "ディスプレイ", "サウンド", "再生停止中"] {
+        for label in ["Wi-Fi", "Bluetooth", "KDE Connect", "集中モード", "ディスプレイ", "サウンド", "再生停止中"] {
             assert!(json.contains(label), "missing label {label}");
         }
         assert!(json.contains("接続なし"), "no SSID must read honestly");
@@ -422,6 +603,32 @@ mod tests {
             "real two-pass frosted glass missing"
         );
         assert!(json.contains("#2F6EED"), "blue chip pigment missing");
+    }
+
+    #[test]
+    fn hover_and_page_transitions_work_through_app_events() {
+        let context = StateContext::default();
+        let mut app = create_app(&context);
+        // Hover over Sound tile reveals chevron and thumb
+        app.on_event(&AmeEvent::PointerMoved {
+            x: (theme::PILL_X + 80) as f64,
+            y: (theme::ROW_E_Y + 20) as f64,
+        });
+        assert!(app.ctl.get().hovered_sound);
+        assert!(!app.ctl.get().hovered_display);
+
+        // Clicking detail chevron transitions to SoundDetail
+        app.dispatch_action("cc.page.sound");
+        assert_eq!(app.ctl.get().page, ui::CcPage::SoundDetail);
+
+        // Escape returns to Main
+        app.on_event(&AmeEvent::Key {
+            key: "Named(Escape)".to_owned(),
+            pressed: true,
+            modifiers: Default::default(),
+            repeat: false,
+        });
+        assert_eq!(app.ctl.get().page, ui::CcPage::Main);
     }
 }
 

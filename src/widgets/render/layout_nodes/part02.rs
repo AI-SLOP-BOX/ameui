@@ -109,16 +109,11 @@ impl WidgetRenderer {
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
             }
             _ if {
-                if let Some(node_id) =
-                    self.create_scroll_or_frame_layout_node(layout, node, parent_is_horizontal)?
-                {
+                if let Some(node_id) = self.create_scroll_or_frame_layout_node(layout, node, parent_is_horizontal)? {
                     return Ok(node_id);
                 }
                 false
-            } =>
-            {
-                unreachable!()
-            }
+            } => unreachable!(),
             ViewKind::Ledger { .. } => {
                 let children = node
                     .children
@@ -723,16 +718,21 @@ impl WidgetRenderer {
                 // the available panel width. Measure it as a single line (the
                 // paint path ellipsizes to the track), instead of the wrapped
                 // height that would push the row past its fixed height.
+                let line_height = match &node.kind {
+                    ViewKind::TextSized { line_height, .. } | ViewKind::TextWeighted { line_height, .. } => line_height.map(|lh| lh as f32),
+                    _ => None,
+                };
                 let table_cell = self.table_cell_paths.contains(&node.identity);
                 let (width, height) =
                     if table_cell || matches!(node.kind, ViewKind::SelectableText(_)) {
                         self.measure_text(text, font_size)
                     } else {
-                        self.measure_text_wrapped_weighted(
+                        self.measure_text_wrapped_weighted_with_line_height(
                             text,
                             font_size,
                             self.text_wrap_width,
                             text_weight(&node.kind),
+                            line_height,
                         )
                     };
                 let flex_shrink = if table_cell || !parent_is_horizontal {

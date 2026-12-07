@@ -191,7 +191,7 @@ impl AmeRuntime {
                     && self
                         .host_action_types
                         .get(name)
-                        .is_some_and(|expected| expected != &actual)
+                        .is_some_and(|expected| !expected.contains(&actual))
                 {
                     return Err(self.diagnostic(
                         1,

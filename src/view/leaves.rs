@@ -321,6 +321,9 @@ pub(super) fn build_leaves(
             if let Some(action) = timeline.on_marker_move.take() {
                 actions.timeline_marker_moves.insert(id, action);
             }
+            if let Some(action) = timeline.on_marker_range_change.take() {
+                actions.timeline_marker_range_changes.insert(id, action);
+            }
             if let Some(action) = timeline.on_marker_add.take() {
                 actions.timeline_marker_adds.insert(id, action);
             }
@@ -350,6 +353,8 @@ pub(super) fn build_leaves(
                         .map(|marker| TimelineMarkerSpec {
                             time: marker.time,
                             label: marker.label,
+                            end: marker.end,
+                            color: marker.color,
                         })
                         .collect(),
                     loop_region,

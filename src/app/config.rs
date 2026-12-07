@@ -85,6 +85,36 @@ mod tests {
             Some("fr-CA;q=0.9,en;q=0.8".to_owned())
         );
     }
+
+    #[test]
+    fn clamp_to_monitor_with_scale_and_offscreen_fallback() {
+        let geom = WindowGeometry {
+            width: 800.0,
+            height: 600.0,
+            x: Some(3840),
+            y: Some(100),
+            maximized: false,
+        };
+        let monitors = [(0, 0, 1920, 1080, 2.0)];
+        assert!(
+            geom.clone().clamp_to_available_monitors(&monitors, 400.0, 300.0).is_none(),
+            "off-screen geometry should return None so startup recenters"
+        );
+
+        let on_screen = WindowGeometry {
+            width: 800.0,
+            height: 400.0,
+            x: Some(1500),
+            y: Some(100),
+            maximized: false,
+        };
+        // At 2.0 scale, 800 logical = 1600 physical; max_x = 1920 - 1600 = 320.
+        let clamped = on_screen
+            .clamp_to_available_monitors(&monitors, 400.0, 300.0)
+            .expect("intersects monitor");
+        assert_eq!(clamped.x, Some(320));
+        assert_eq!(clamped.y, Some(100));
+    }
 }
 
 /// Name and pixel data for a host-registered custom cursor./// Name and pixel data for a host-registered custom cursor. The host has no
@@ -296,7 +326,7 @@ pub struct WindowGeometry {
 impl WindowGeometry {
     /// Clamp size and position so the restored window fits within a visible monitor.
     pub fn clamp_to_monitor(
-        mut self,
+        self,
         mon_x: i32,
         mon_y: i32,
         mon_w: u32,
@@ -304,8 +334,29 @@ impl WindowGeometry {
         min_w: f64,
         min_h: f64,
     ) -> Self {
-        let max_w = f64::from(mon_w.max(1));
-        let max_h = f64::from(mon_h.max(1));
+        self.clamp_to_monitor_with_scale(mon_x, mon_y, mon_w, mon_h, 1.0, min_w, min_h)
+    }
+
+    /// Clamp logical size and physical position against a monitor's physical
+    /// bounds and DPI scale factor.
+    #[allow(clippy::too_many_arguments)]
+    pub fn clamp_to_monitor_with_scale(
+        mut self,
+        mon_x: i32,
+        mon_y: i32,
+        mon_w: u32,
+        mon_h: u32,
+        scale_factor: f64,
+        min_w: f64,
+        min_h: f64,
+    ) -> Self {
+        let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
+            scale_factor
+        } else {
+            1.0
+        };
+        let max_w = (f64::from(mon_w.max(1)) / scale).max(1.0);
+        let max_h = (f64::from(mon_h.max(1)) / scale).max(1.0);
         self.width = if self.width.is_finite() {
             self.width.clamp(min_w.min(max_w), max_w)
         } else {
@@ -317,12 +368,39 @@ impl WindowGeometry {
             min_h.min(max_h)
         };
         if let (Some(x), Some(y)) = (self.x, self.y) {
-            let max_x = mon_x + (mon_w as i32 - self.width.round() as i32).max(0);
-            let max_y = mon_y + (mon_h as i32 - self.height.round() as i32).max(0);
+            let phys_w = (self.width * scale).round() as i32;
+            let phys_h = (self.height * scale).round() as i32;
+            let max_x = mon_x + (mon_w as i32 - phys_w).max(0);
+            let max_y = mon_y + (mon_h as i32 - phys_h).max(0);
             self.x = Some(x.clamp(mon_x, max_x));
             self.y = Some(y.clamp(mon_y, max_y));
         }
         self
+    }
+
+    /// Pick the intersecting monitor from `(mon_x, mon_y, mon_w, mon_h, scale)`
+    /// and clamp into it, or return `None` if the restored position is
+    /// completely off-screen.
+    pub fn clamp_to_available_monitors(
+        self,
+        monitors: &[(i32, i32, u32, u32, f64)],
+        min_w: f64,
+        min_h: f64,
+    ) -> Option<Self> {
+        let (rx, ry) = self.x.zip(self.y)?;
+        for &(mx, my, mw, mh, scale) in monitors {
+            let s = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+            let pw = (self.width * s).round().max(1.0) as i32;
+            let ph = (self.height * s).round().max(1.0) as i32;
+            let m_right = mx.saturating_add(mw as i32);
+            let m_bottom = my.saturating_add(mh as i32);
+            let w_right = rx.saturating_add(pw);
+            let w_bottom = ry.saturating_add(ph);
+            if rx < m_right && w_right > mx && ry < m_bottom && w_bottom > my {
+                return Some(self.clamp_to_monitor_with_scale(mx, my, mw, mh, s, min_w, min_h));
+            }
+        }
+        None
     }
 
     /// Load persisted geometry from disk, returning `None` if absent or invalid.
@@ -339,16 +417,41 @@ impl WindowGeometry {
         Some(parsed)
     }
 
-    /// Persist geometry to disk, creating parent directories if needed.
+    /// Persist geometry to disk atomically (temp -> sync -> replace -> sync_dir).
     pub fn save_to_path(&self, path: &std::path::Path) -> std::io::Result<()> {
-        if let Some(parent) = path.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            std::fs::create_dir_all(parent)?;
-        }
-        let json = serde_json::to_string_pretty(self)
+        use std::io::Write;
+        static TEMP_GEOM_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| std::path::Path::new("."));
+        std::fs::create_dir_all(parent)?;
+        let bytes = serde_json::to_vec_pretty(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        std::fs::write(path, json)
+        let (temporary, mut file) = loop {
+            let id = TEMP_GEOM_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let temporary = parent.join(format!(".ame-geom-{}-{id}.tmp", std::process::id()));
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temporary)
+            {
+                Ok(f) => break (temporary, f),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        };
+        let res = (|| {
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            drop(file);
+            crate::atomic_file::replace_file(&temporary, path)?;
+            crate::atomic_file::sync_directory(parent)
+        })();
+        if res.is_err() {
+            let _ = std::fs::remove_file(&temporary);
+        }
+        res
     }
 }
 
@@ -475,6 +578,12 @@ pub struct NativeMenuItem {
     /// shortcuts (for example, `Primary+S`) so the menu and command share one
     /// binding vocabulary.
     pub shortcut: Option<crate::event::Shortcut>,
+    /// Optional checkable state (`Some(true/false)` renders a check menu item) (#108).
+    pub checked: Option<bool>,
+    /// Whether this entry is a menu separator (#108).
+    pub separator: bool,
+    /// Optional nested submenu items (#108).
+    pub submenu: Vec<NativeMenuItem>,
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -514,6 +623,9 @@ impl NativeMenuItem {
             label: label.into(),
             enabled: true,
             shortcut: None,
+            checked: None,
+            separator: false,
+            submenu: Vec::new(),
         }
     }
 
@@ -524,11 +636,45 @@ impl NativeMenuItem {
             label: command.label().to_owned(),
             enabled: command.is_enabled(),
             shortcut: command.shortcuts().first().cloned(),
+            checked: None,
+            separator: false,
+            submenu: Vec::new(),
+        }
+    }
+
+    /// Creates a separator item (#108).
+    pub fn separator() -> Self {
+        Self {
+            id: String::new(),
+            label: String::new(),
+            enabled: false,
+            shortcut: None,
+            checked: None,
+            separator: true,
+            submenu: Vec::new(),
+        }
+    }
+
+    /// Creates a nested submenu (#108).
+    pub fn submenu(label: impl Into<String>, items: Vec<NativeMenuItem>) -> Self {
+        Self {
+            id: String::new(),
+            label: label.into(),
+            enabled: true,
+            shortcut: None,
+            checked: None,
+            separator: false,
+            submenu: items,
         }
     }
 
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+        self
+    }
+
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = Some(checked);
         self
     }
 

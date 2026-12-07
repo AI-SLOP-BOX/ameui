@@ -93,10 +93,15 @@ impl WidgetRenderer {
         }
         // Hover-action targets: enter fires immediately, exit honors its
         // optional delay and stays open while any group member is hovered.
+        let blocked = self.pointer_blocked_by_overlay(x, y);
         let hovered_actions = self
             .hover_action_bounds
             .iter()
-            .filter(|bounds| contains_hover_action(bounds, x, y))
+            .filter(|bounds| {
+                !blocked
+                    && self.overlay_allows_identity(&bounds.identity)
+                    && contains_hover_action(bounds, x, y)
+            })
             .map(|bounds| {
                 (
                     bounds.identity.clone(),

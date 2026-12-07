@@ -447,12 +447,16 @@ mod tests {
 /// The check is intentionally best-effort: any parse failure or missing
 /// configuration falls back to `false` (non-high-contrast), matching the
 /// default appearance.
+pub(crate) fn parse_high_contrast_override(value: &str) -> bool {
+    let normalized = value.trim().to_ascii_lowercase();
+    matches!(normalized.as_str(), "1" | "true" | "yes" | "on")
+}
+
 pub fn detect_os_high_contrast() -> bool {
     use std::sync::OnceLock;
     static CACHED: OnceLock<bool> = OnceLock::new();
     if let Ok(value) = std::env::var("AMEUI_HIGH_CONTRAST") {
-        let normalized = value.trim().to_ascii_lowercase();
-        return matches!(normalized.as_str(), "1" | "true" | "yes" | "on");
+        return parse_high_contrast_override(&value);
     }
     if let Some(cached) = CACHED.get() {
         return *cached;

@@ -402,6 +402,8 @@ fn internal_drag_released_outside_calls_detach_hook_once_with_physical_coords() 
     // logical coordinates the pointer events carry.
     crate::core::window::event_dispatch::detach_scale_override::SCALE
         .with(|cell| cell.set(Some(2.0)));
+    crate::core::window::event_dispatch::detach_scale_override::ORIGIN
+        .with(|cell| cell.set(Some((1920, 120))));
 
     // Press, move past the 5px activation threshold, then release outside all
     // drop targets. Press/release go through the same window pointer routing
@@ -427,15 +429,16 @@ fn internal_drag_released_outside_calls_detach_hook_once_with_physical_coords() 
     });
 
     crate::core::window::event_dispatch::detach_scale_override::SCALE.with(|cell| cell.set(None));
+    crate::core::window::event_dispatch::detach_scale_override::ORIGIN.with(|cell| cell.set(None));
 
     assert_eq!(
         app.app.calls,
         vec![(
             "tab-42".to_owned(),
-            (release_x * 2.0).round() as i32,
-            (release_y * 2.0).round() as i32,
+            1920 + (release_x * 2.0).round() as i32,
+            120 + (release_y * 2.0).round() as i32,
         )],
-        "exactly one detach call carrying the physical (DPI-scaled) coordinates"
+        "exactly one detach call carrying the physical desktop (origin + DPI-scaled) coordinates"
     );
 }
 
@@ -519,4 +522,246 @@ fn csd_should_start_drag_honors_resized_window_dimensions() {
     assert!(!super::super::application::csd_native::should_start_drag(
         true, spec, 800.0, 600.0, 1200.0, 40.0, false, true,
     ));
+}
+
+#[test]
+fn backspace_in_focused_text_field_deletes_character_through_event_dispatch() {
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    let built = crate::view::View::TextField(
+        crate::view::TextFieldView::new("abc", "Name"),
+    )
+    .build()
+    .unwrap();
+    let mut scene = vello::Scene::new();
+    app.widgets.draw(
+        &mut scene,
+        &built.tree,
+        Viewport { width: 320, height: 120 },
+        &mut app.view_state,
+        &crate::theme::Theme::light(),
+        1.0,
+    ).unwrap();
+    app.last_view_tree = Some(std::sync::Arc::new(built.tree));
+    assert!(app.widgets.move_focus(false));
+    assert!(!app.widgets.palette_focused() && !app.widgets.searchable_select_open());
+    let (id, val) = app
+        .widgets
+        .edit_key("Named(Backspace)", crate::event::KeyModifiers::default())
+        .expect("backspace edits focused text field");
+    app.notify_text_change(id, val);
+    assert_eq!(app.widgets.focused_text_value().as_deref(), Some("ab"));
+}
+
+#[test]
+fn disabled_slider_ignores_increment_and_decrement_actions() {
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    let tree = crate::view::View::Slider(
+        crate::view::SliderView::new(5.0, 0.0, 10.0).disabled(true),
+    )
+    .build()
+    .unwrap()
+    .tree;
+    let slider_id = tree.root.id;
+    app.last_view_tree = Some(std::sync::Arc::new(tree));
+    app.handle_accessibility_action(accesskit::ActionRequest {
+        action: accesskit::Action::Increment,
+        target: accesskit::NodeId(slider_id.0),
+        data: None,
+    });
+    assert!(app.app.events.is_empty(), "disabled slider must ignore Increment");
+}
+
+#[test]
+fn primary_pre_dispatch_routes_shortcuts_and_does_not_double_deliver_gestures() {
+    struct ShortcutApp {
+        shortcut_hits: usize,
+        event_hits: usize,
+    }
+    impl App for ShortcutApp {
+        fn view(&mut self) -> View {
+            View::Text("hi".to_owned())
+        }
+        fn on_shortcut(&mut self, key: &str, modifiers: KeyModifiers) -> bool {
+            if key == "s" && modifiers.control {
+                self.shortcut_hits += 1;
+                return true;
+            }
+            false
+        }
+        fn on_event(&mut self, event: &AmeEvent) {
+            if matches!(event, AmeEvent::Pinch { .. }) {
+                self.event_hits += 1;
+            }
+        }
+    }
+
+    let ctx = StateContext::default();
+    let view_state = ctx.view_state_store();
+    let mut app = AmeApplication::new(
+        ShortcutApp {
+            shortcut_hits: 0,
+            event_hits: 0,
+        },
+        ctx,
+        view_state,
+    );
+    let key_ev = AmeEvent::Key {
+        key: "s".to_owned(),
+        pressed: true,
+        repeat: false,
+        modifiers: KeyModifiers {
+            control: true,
+            ..Default::default()
+        },
+    };
+    assert!(app.pre_dispatch_primary_input(&key_ev));
+    assert_eq!(app.app.shortcut_hits, 1);
+
+    // Unconsumed pinch goes through dispatch_ame_event_keys -> deliver_unconsumed_gesture once
+    let pinch = AmeEvent::Pinch {
+        delta: 0.25,
+        phase: crate::event::TouchPhase::Moved,
+    };
+    assert!(!app.pre_dispatch_primary_input(&pinch));
+}
+
+#[test]
+fn switch_activates_on_click_and_keyboard_space() {
+    struct SwitchApp {
+        checked: bool,
+        events: Vec<bool>,
+    }
+    impl App for SwitchApp {
+        fn view(&mut self) -> View {
+            View::Switch(crate::view::SwitchView::new("Dark", self.checked))
+        }
+        fn on_event(&mut self, event: &AmeEvent) {
+            if let AmeEvent::CheckboxChanged { checked, .. } = event {
+                self.checked = *checked;
+                self.events.push(*checked);
+            }
+        }
+    }
+    let ctx = StateContext::default();
+    let vs = ctx.view_state_store();
+    let mut app = AmeApplication::new(
+        SwitchApp {
+            checked: false,
+            events: Vec::new(),
+        },
+        ctx,
+        vs,
+    );
+    let built = app.app.view().build().unwrap();
+    let mut scene = vello::Scene::new();
+    app.widgets
+        .draw(
+            &mut scene,
+            &built.tree,
+            crate::app::Viewport {
+                width: 400,
+                height: 200,
+            },
+            &mut app.view_state,
+            &crate::Theme::light(),
+            1.0,
+        )
+        .unwrap();
+    let switch_id = built.tree.root.id;
+    app.last_view_tree = Some(Arc::new(built.tree));
+    app.activate_control(switch_id, 10.0, 10.0);
+    assert!(app.app.checked);
+    assert_eq!(app.app.events, vec![true]);
+
+    let built = app.app.view().build().unwrap();
+    app.widgets
+        .draw(
+            &mut scene,
+            &built.tree,
+            crate::app::Viewport {
+                width: 400,
+                height: 200,
+            },
+            &mut app.view_state,
+            &crate::Theme::light(),
+            1.0,
+        )
+        .unwrap();
+    app.last_view_tree = Some(Arc::new(built.tree));
+    assert!(app.widgets.move_focus(false));
+    assert!(app.activate_focused_control_for_key("Named(Space)", true, false, false));
+    assert!(!app.app.checked);
+    assert_eq!(app.app.events, vec![true, false]);
+}
+
+#[test]
+fn ime_purpose_uses_password_when_password_field_is_focused() {
+    assert_eq!(
+        crate::core::window::controls::ime_purpose_for_focus(true, true),
+        winit::window::ImePurpose::Password
+    );
+    assert_eq!(
+        crate::core::window::controls::ime_purpose_for_focus(true, false),
+        winit::window::ImePurpose::Normal
+    );
+    assert_eq!(
+        crate::core::window::controls::ime_purpose_for_focus(false, true),
+        winit::window::ImePurpose::Normal
+    );
+}
+
+#[test]
+fn secondary_canvas_collects_accessibility_items_for_laid_out_slots() {
+    struct A11yCanvasApp;
+    impl App for A11yCanvasApp {
+        fn canvas_accessibility_items(
+            &self,
+            canvas_id: &str,
+        ) -> Vec<crate::app::CanvasAccessibilityItem> {
+            if canvas_id == "preview" {
+                vec![crate::app::CanvasAccessibilityItem {
+                    label: "Play".to_owned(),
+                    role: crate::app::CanvasItemRole::Button,
+                    x: 10.0,
+                    y: 10.0,
+                    width: 40.0,
+                    height: 24.0,
+                    value: None,
+                    selected: None,
+                    tooltip: None,
+                    action: Some("play".to_owned()),
+                }]
+            } else {
+                Vec::new()
+            }
+        }
+    }
+
+    let state_context = StateContext::default();
+    let mut app = AmeApplication::new(
+        A11yCanvasApp,
+        state_context.clone(),
+        state_context.view_state_store(),
+    );
+    let _bounds = lay_out_single_canvas(&mut app, "preview");
+    let collected =
+        crate::core::window::secondary_canvas::collect_a11y_items(&app.widgets, &app.app);
+    assert_eq!(collected.get("preview").map(|v| v.len()), Some(1));
+    let tree = crate::view::View::Canvas("preview".to_owned())
+        .build()
+        .unwrap()
+        .tree;
+    let update = app.widgets.accessibility_tree_update(&tree, "Secondary", &collected);
+    assert!(!app.widgets.canvas_item_a11y_targets.is_empty());
+    assert!(update.nodes.iter().any(|(_, n)| n.label() == Some("Play")));
 }

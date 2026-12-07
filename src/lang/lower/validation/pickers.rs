@@ -32,7 +32,7 @@ pub(super) fn validate_pickers(
     state_types: &HashMap<String, AmeType>,
     actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
+    host_action_types: &mut HashMap<String, Vec<AmeType>>,
     bindings: &HashSet<String>,
     components: &HashMap<String, Component>,
     component_stack: &mut Vec<String>,
@@ -48,10 +48,10 @@ pub(super) fn validate_pickers(
             ..
         } => {
             match state_types.get(binding) {
-                Some(AmeType::Float) => {}
+                Some(AmeType::Float | AmeType::Int) => {}
                 Some(other) => {
                     return Err(format!(
-                        "Stepper binding `{binding}` must be Float, got {other:?}"
+                        "Stepper binding `{binding}` must be Float or Int, got {other:?}"
                     ));
                 }
                 None if bindings.contains(binding) => {}
@@ -84,7 +84,7 @@ pub(super) fn validate_pickers(
             disabled,
             ..
         } => {
-            validate_control_value_path(binding, AmeType::Float, "Slider", state_types, bindings)?;
+            validate_numeric_control_value_path(binding, "Slider", state_types, bindings)?;
             if !min.is_finite()
                 || !max.is_finite()
                 || min >= max
@@ -115,9 +115,8 @@ pub(super) fn validate_pickers(
             precision,
             action,
         } => {
-            validate_control_value_path(
+            validate_numeric_control_value_path(
                 binding,
-                AmeType::Float,
                 "ValueSlider",
                 state_types,
                 bindings,
@@ -164,9 +163,8 @@ pub(super) fn validate_pickers(
             precision,
             ..
         } => {
-            validate_control_value_path(
+            validate_numeric_control_value_path(
                 binding,
-                AmeType::Float,
                 "DragValue",
                 state_types,
                 bindings,
@@ -248,16 +246,14 @@ pub(super) fn validate_pickers(
             action,
             ..
         } => {
-            validate_control_value_path(
+            validate_numeric_control_value_path(
                 x_binding,
-                AmeType::Float,
                 "Vec2Pad",
                 state_types,
                 bindings,
             )?;
-            validate_control_value_path(
+            validate_numeric_control_value_path(
                 y_binding,
-                AmeType::Float,
                 "Vec2Pad",
                 state_types,
                 bindings,
@@ -276,9 +272,8 @@ pub(super) fn validate_pickers(
             unit_action,
             options,
         } => {
-            validate_control_value_path(
+            validate_numeric_control_value_path(
                 value_binding,
-                AmeType::Float,
                 "UnitPicker value",
                 state_types,
                 bindings,
@@ -594,36 +589,13 @@ pub(super) fn validate_pickers(
                 return Err("CommandPalette must contain between 1 and 1024 commands".to_owned());
             }
             let mut ids = HashSet::new();
-            for command in commands {
-                if command.id.trim().is_empty() || command.id.chars().count() > 256 {
-                    return Err(format!(
-                        "Command `{}` IDs must contain 1–256 characters",
-                        command.id
-                    ));
-                }
-                if command.label.trim().is_empty() || command.label.chars().count() > 1024 {
-                    return Err(format!(
-                        "Command `{}` labels must contain 1–1024 characters",
-                        command.id
-                    ));
-                }
-                if command
-                    .hint
-                    .as_ref()
-                    .is_some_and(|hint| hint.trim().is_empty() || hint.chars().count() > 256)
-                {
-                    return Err(format!(
-                        "Command `{}` hints must contain 1–256 characters",
-                        command.id
-                    ));
-                }
-                if !ids.insert(command.id.clone()) {
-                    return Err(format!(
-                        "CommandPalette has a duplicate command ID `{}`",
-                        command.id
-                    ));
-                }
-            }
+            super::menu_validation::validate_command_palette_nodes(
+                commands,
+                state_types,
+                records,
+                collection_types,
+                &mut ids,
+            )?;
             if let Some(placeholder) = placeholder
                 && placeholder.chars().count() > 256
             {

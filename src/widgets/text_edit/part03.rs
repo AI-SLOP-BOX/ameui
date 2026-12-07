@@ -47,6 +47,9 @@ impl WidgetRenderer {
         precise: bool,
         touch_drag: bool,
     ) -> bool {
+        if self.pointer_blocked_by_overlay(x, y) {
+            return false;
+        }
         let (delta_x, delta_y) = self.lock_scroll_axis(delta_x, delta_y);
         let delta_y = delta_y * f64::from(self.scroll_physics.delta_scale);
         let delta_x = delta_x * f64::from(self.scroll_physics.delta_scale);
@@ -75,7 +78,7 @@ impl WidgetRenderer {
             .rev()
             .filter_map(|index| self.text_field_bounds.get(index))
             .find(|field| {
-                if !field.multiline {
+                if !field.multiline || !self.overlay_allows_identity(&field.identity) {
                     return false;
                 }
                 let (local_x, local_y) =
@@ -107,24 +110,38 @@ impl WidgetRenderer {
         let mut scrolled_sources: Vec<(crate::view::NodePath, f32, f32)> = Vec::new();
         // Try nested scroll regions from the inside out. When an inner region
         // reaches an edge, pass only the unconsumed delta to its parent.
-        let scroll_candidates = self.scroll_hit_index.candidates(
-            self.scroll_bounds.len(),
-            |index| {
-                let bounds = &self.scroll_bounds[index];
-                [bounds.x, bounds.y, bounds.width, bounds.height]
-            },
-            x,
-            y,
-        );
+        let any_transformed = self
+            .scroll_bounds
+            .iter()
+            .any(|b| b.paint_transform != vello::kurbo::Affine::IDENTITY);
+        let scroll_candidates: Vec<usize> = if any_transformed {
+            (0..self.scroll_bounds.len()).collect()
+        } else {
+            self.scroll_hit_index
+                .candidates(
+                    self.scroll_bounds.len(),
+                    |index| {
+                        let bounds = &self.scroll_bounds[index];
+                        [bounds.x, bounds.y, bounds.width, bounds.height]
+                    },
+                    x,
+                    y,
+                )
+                .into_iter()
+                .collect()
+        };
         for bounds in scroll_candidates
             .into_iter()
             .rev()
             .filter_map(|index| self.scroll_bounds.get(index))
             .filter(|bounds| {
-                x >= f64::from(bounds.x)
-                    && y >= f64::from(bounds.y)
-                    && x < f64::from(bounds.x + bounds.width)
-                    && y < f64::from(bounds.y + bounds.height)
+                let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+                self.overlay_allows_identity(&bounds.identity)
+                    && lx >= f64::from(bounds.x)
+                    && ly >= f64::from(bounds.y)
+                    && lx < f64::from(bounds.x + bounds.width)
+                    && ly < f64::from(bounds.y + bounds.height)
+                    && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
             })
         {
             let scroll_delta = if bounds.horizontal {

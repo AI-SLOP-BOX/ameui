@@ -14,6 +14,7 @@ pub(crate) struct TextSelectionMachine {
     pub(crate) selecting_text: bool,
     pub(crate) text_drag_origin: Option<(f64, f64)>,
     pub(crate) block_text_selection: bool,
+    pub(crate) selection_granularity: u8,
     pub(crate) last_text_click: Option<TextClickState>,
     pub(crate) last_slider_click: Option<(
         crate::view::ViewId,
@@ -31,6 +32,7 @@ impl TextSelectionMachine {
         self.selecting_text = false;
         self.text_drag_origin = None;
         self.block_text_selection = false;
+        self.selection_granularity = 1;
         self.last_text_click = None;
         self.last_slider_click = None;
     }
@@ -66,6 +68,7 @@ mod tests {
             selecting_text: true,
             text_drag_origin: Some((12.0, 34.0)),
             block_text_selection: true,
+            selection_granularity: 2,
             last_text_click: Some(TextClickState {
                 at: crate::wasm_time::Instant::now(),
                 x: 1.0,

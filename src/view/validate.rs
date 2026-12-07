@@ -290,6 +290,7 @@ impl ViewTree {
                     | ViewKind::LevelMeter { .. }
                     | ViewKind::ContextMenu { .. }
                     | ViewKind::SelectionItem { .. }
+                    | ViewKind::Accordion { .. }
                     | ViewKind::Shimmer { .. }
                     | ViewKind::Liquid { .. }
                     | ViewKind::Pendulum { .. }

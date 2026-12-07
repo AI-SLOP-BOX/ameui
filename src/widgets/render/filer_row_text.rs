@@ -127,7 +127,13 @@ pub(super) fn rasterize_label(
             let face = Attrs::new().family(Family::Name(LABEL_FONT));
             buffer.set_rich_text([(text.as_str(), face)], &Attrs::new(), Shaping::Advanced, None);
 
-            let mut pixels = vec![0u8; (width as usize) * (height as usize) * 4];
+            if u64::from(width).saturating_mul(u64::from(height)) > 16 * 1024 * 1024 {
+                return None;
+            }
+            let byte_len = (width as usize)
+                .checked_mul(height as usize)
+                .and_then(|p| p.checked_mul(4))?;
+            let mut pixels = vec![0u8; byte_len];
             buffer.draw(
                 font_system,
                 swash_cache,
@@ -145,7 +151,7 @@ pub(super) fn rasterize_label(
                             {
                                 continue;
                             }
-                            let offset = ((target_y as u32 * width + target_x as u32) * 4) as usize;
+                            let offset = (target_y as usize * width as usize + target_x as usize) * 4;
                             if a >= pixels[offset + 3] {
                                 pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
                             }

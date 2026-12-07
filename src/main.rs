@@ -633,18 +633,29 @@ fn storage_path() -> PathBuf {
         .join(".ame-ui/todos.json")
 }
 
+fn quarantine_corrupt_todos(path: &Path) {
+    let seq = NEXT_SAVE_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let backup = path.with_file_name(format!("{name}.corrupt-{}-{seq}", std::process::id()));
+    if let Err(err) = fs::rename(path, &backup) {
+        eprintln!("Could not quarantine corrupt Ame Todo data: {err}");
+    }
+}
+
 fn load_todos(path: &Path) -> Vec<Todo> {
     match fs::read(path) {
         Ok(bytes) => match serde_json::from_slice(&bytes) {
             Ok(todos) => todos,
             Err(error) => {
                 eprintln!("Could not read saved Ame Todo data: {error}");
+                quarantine_corrupt_todos(path);
                 Vec::new()
             }
         },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         Err(error) => {
             eprintln!("Could not open saved Ame Todo data: {error}");
+            quarantine_corrupt_todos(path);
             Vec::new()
         }
     }
