@@ -263,6 +263,9 @@ impl MultiWindowHost {
                         alt: s.alt_key(),
                         super_key: s.super_key(),
                     };
+                    if app.on_modifiers_changed(state.modifiers) {
+                        state.window.request_redraw();
+                    }
                 }
                 return true;
             }
@@ -370,7 +373,15 @@ impl MultiWindowHost {
                                 ly,
                                 Some(crate::event::PointerButton::Secondary),
                             ) {
-                                state.widgets.open_context_menu_at(lx, ly);
+                                let opened = if let Some((cid, cb)) = state.widgets.canvas_at(lx, ly).map(|(id, b)| (id.to_owned(), b)) {
+                                    let items = app.on_canvas_context_menu(&cid, lx - f64::from(cb.x), ly - f64::from(cb.y));
+                                    !items.is_empty() && state.widgets.open_dynamic_context_menu_at(crate::view::ViewId(0), lx, ly, items)
+                                } else {
+                                    false
+                                };
+                                if !opened {
+                                    state.widgets.open_context_menu_at(lx, ly);
+                                }
                                 state.widgets.invalidate_paint_cache();
                             }
                         }
@@ -503,7 +514,11 @@ impl MultiWindowHost {
                                     state.window.request_redraw();
                                 } else if !state.widgets.focused_text_editable()
                                     && app.has_global_shortcuts()
-                                    && app.on_shortcut(key_name, *modifiers)
+                                    && if *repeat {
+                                        app.on_shortcut_repeat(key_name, *modifiers)
+                                    } else {
+                                        app.on_shortcut(key_name, *modifiers)
+                                    }
                                 {
                                     state.window.request_redraw();
                                 } else if key_name == "Named(Tab)" {
@@ -602,10 +617,16 @@ impl MultiWindowHost {
                                 repeat,
                                 modifiers,
                             } => {
-                                if !super::secondary_canvas::dispatch_key(
+                                if super::secondary_canvas::dispatch_key(
                                     state, app, key_name, false, *repeat, *modifiers,
-                                ) && (key_name == "Named(Enter)" || key_name == "Named(Space)")
+                                ) {
+                                    state.window.request_redraw();
+                                } else if !state.ime_composing
+                                    && app.has_global_shortcuts()
+                                    && app.on_shortcut_release(key_name, *modifiers)
                                 {
+                                    state.window.request_redraw();
+                                } else if key_name == "Named(Enter)" || key_name == "Named(Space)" {
                                     state.widgets.release_focused_button();
                                     state.window.request_redraw();
                                 }
