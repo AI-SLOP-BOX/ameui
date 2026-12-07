@@ -81,6 +81,11 @@ pub(crate) fn handle_secondary_press<A: App>(
         state.widgets.cancel_button_press();
         return;
     }
+    if state.widgets.open_menubar_context_menu_at(lx, ly) {
+        state.selecting_text = false;
+        state.widgets.cancel_button_press();
+        return;
+    }
     if state.widgets.begin_scrollbar_drag(view_state, lx, ly) {
         state.selecting_text = false;
         state.widgets.cancel_button_press();
@@ -401,8 +406,14 @@ pub(crate) fn handle_secondary_release<A: App>(
         if let Some((target, action_id)) = cm_act {
             app.on_event(&AmeEvent::ActionInvoked {
                 target,
-                action_id,
+                action_id: action_id.clone(),
                 value: None,
+            });
+            app.on_event(&AmeEvent::ContextMenuActivated {
+                target,
+                action_id,
+                x: lx,
+                y: ly,
             });
         }
         return;
