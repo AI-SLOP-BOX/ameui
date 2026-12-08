@@ -89,6 +89,8 @@ pub(super) fn run(
         settled_tolerance,
         interactions,
         mut pointer_timings,
+        mut drag_timings,
+        drag_steps,
         mut gesture_timings,
         mut focus_timings,
         sample_times_ms,
@@ -158,7 +160,11 @@ pub(super) fn run(
             }
             let started = std::time::Instant::now();
             for (name, raw) in &injection_bindings {
-                let value = parse_binding_value(raw);
+                let value = if matches!(runtime.state(name), Some(ame_ui::lang::Value::String(_))) {
+                    ame_ui::lang::Value::String(raw.clone())
+                } else {
+                    parse_binding_value(raw)
+                };
                 runtime
                     .set_binding(name, value)
                     .map_err(|diagnostic| format!("--bindings `{name}`: {diagnostic}"))?;
@@ -190,6 +196,9 @@ pub(super) fn run(
                     ime_cursor_area_failed: &mut ime_cursor_area_failed,
                     ime_input_assertion_failed: &mut ime_input_assertion_failed,
                     pointer_timings: &mut pointer_timings,
+                    drag_timings: &mut drag_timings,
+                    drag_steps,
+                    gpu_probe: quality_options.gpu_probe,
                     gesture_timings: &mut gesture_timings,
                     focus_timings: &mut focus_timings,
                     action_timings: &mut action_timings,
@@ -464,6 +473,7 @@ pub(super) fn run(
         size_range_failed,
         &tracked_labels,
         &pointer_timings,
+        &drag_timings,
         &gesture_timings,
         &focus_timings,
         &sample_times_ms,
