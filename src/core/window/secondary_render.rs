@@ -1,0 +1,115 @@
+use super::*;
+use crate::core::engine::RenderError;
+
+impl MultiWindowHost {
+    pub(crate) fn render_secondary<A: App>(
+        &mut self,
+        key: &str,
+        context: &mut RenderContext,
+        engine: &mut Engine,
+        app: &mut A,
+        state_context: &StateContext,
+        view_state: &mut ViewStateStore,
+    ) {
+        let Some(state) = self.secondary.get_mut(key) else {
+            return;
+        };
+        if let Some(size) = state.pending_surface_size.take()
+            && size.width > 0
+            && size.height > 0
+            && (state.surface.config.width != size.width
+                || state.surface.config.height != size.height)
+        {
+            context.resize_surface(&mut state.surface, size.width, size.height);
+        }
+        let scale_factor = valid_scale_factor(state.window.scale_factor());
+        let (width, height) = logical_size(
+            state.surface.config.width,
+            state.surface.config.height,
+            scale_factor,
+        );
+        let viewport = Viewport { width, height };
+        let adaptation = app.accessibility_adaptation();
+        state.widgets.set_presence_enabled(adaptation.exit_retention);
+        state.widgets.set_reduced_motion(adaptation.reduced_motion);
+        state
+            .widgets
+            .set_layout_motion_interpolation(app.layout_motion_interpolation());
+        state.widgets.set_high_contrast(
+            adaptation.high_contrast || crate::platform::detect_os_high_contrast(),
+        );
+        state
+            .widgets
+            .set_layout_inspector_enabled(app.show_layout_inspector_overlay());
+        let theme = app.theme();
+        let config = app.window_config_for(key);
+        if state.applied_title.as_deref() != Some(config.title.as_str()) {
+            state.window.set_title(&config.title);
+            state.applied_title = Some(config.title.clone());
+        }
+        let built = match app.window_view_with_state(key, view_state).build() {
+            Ok(built) => built,
+            Err(error) => {
+                render_failure_frame(context, &mut state.surface, engine, &error.to_string());
+                return;
+            }
+        };
+        let _same_tree = state.last_view_tree.as_deref() == Some(&built.tree)
+            && state.last_layout_scale_bits == Some((scale_factor as f32).to_bits());
+        state.actions = built.actions;
+        let mut logical_scene = Scene::new();
+        let assets = app.asset_store();
+        if let Err(error) = super::secondary_canvas::render_with_canvas(
+            state,
+            context,
+            engine,
+            app,
+            view_state,
+            state_context,
+            &built.tree,
+            viewport,
+            &theme,
+            scale_factor,
+            &assets,
+            &mut logical_scene,
+        ) {
+            render_failure_frame(context, &mut state.surface, engine, &error);
+            return;
+        }
+        if app.show_layout_inspector_overlay() {
+            state
+                .widgets
+                .draw_layout_inspector_overlay(&mut logical_scene, viewport, &theme);
+        }
+        if let Some(message) = app.development_error_overlay_message() {
+            state
+                .widgets
+                .draw_development_error_overlay(&mut logical_scene, viewport, message);
+        }
+        if state.accessibility_active
+            && let Some(adapter) = state.accesskit_adapter.as_mut()
+        {
+            let canvas_items = super::secondary_canvas::collect_a11y_items(&state.widgets, app);
+            let update = state.widgets.accessibility_tree_update(
+                &built.tree,
+                &config.title,
+                &canvas_items,
+            );
+            adapter.update_if_active(|| update);
+        }
+        state.last_view_tree = Some(Arc::new(built.tree));
+        state.last_layout_scale_bits = Some((scale_factor as f32).to_bits());
+        super::events::sync_secondary_ime_cursor_area(state, app);
+        let mut physical_scene = Scene::new();
+        physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
+        if let Err(RenderError::SurfaceLost) =
+            engine.render(context, &mut state.surface, &physical_scene, theme.background)
+        {
+            engine.recover_surface(context, &mut state.surface);
+            state.window.request_redraw();
+        }
+        if state.widgets.take_followup_redraw_request() {
+            state.window.request_redraw();
+        }
+    }
+}
