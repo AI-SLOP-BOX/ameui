@@ -6,6 +6,8 @@ use std::collections::HashMap;
 /// Live native state for a secondary window managed by [`MultiWindowHost`].
 #[path = "multi_window_events.rs"]
 pub(crate) mod events;
+#[path = "secondary_render.rs"]
+mod secondary_render;
 
 pub(crate) struct SecondaryWindowState {
     pub(crate) window: Arc<Window>,

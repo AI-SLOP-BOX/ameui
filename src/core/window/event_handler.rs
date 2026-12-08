@@ -338,7 +338,6 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                                 .widgets
                                 .touch_scrollable_at(logical_x, logical_y),
                             scrolling: false,
-                            scroll_claimed: false,
                         });
                         true
                     }
@@ -659,7 +658,14 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     self.pending_input_releases.record_app_event(app_started.elapsed().as_secs_f64() * 1000.0);
                 }
                 if !self.pre_dispatch_primary_input(&ame_event) {
+                    let dispatch_started = self.profile_pointer_dispatch.then(Instant::now);
                     self.dispatch_ame_event_pointer(event_loop, &ame_event);
+                    if let Some(started) = dispatch_started
+                        && matches!(ame_event, AmeEvent::PointerMoved { .. })
+                    {
+                        self.pointer_dispatch_profile
+                            .record(started.elapsed().as_secs_f64() * 1000.0);
+                    }
                 }
                 if matches!(ame_event, AmeEvent::SystemThemeChanged { .. }) {
                     self.widgets.invalidate_paint_cache();
