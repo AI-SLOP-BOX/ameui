@@ -34,6 +34,8 @@ Viewport and output:
 
 Interactions and assertions:
   --click LABEL|at:X,Y       click a labeled widget or logical coordinates; repeatable
+  --drag X1,Y1->X2,Y2        dispatch Down -> N x Move -> Up continuous drag
+  --drag-steps N             step count per --drag sequence (default 30)
   --action NAME              dispatch a named action
   --type FIELD=TEXT          type into a field matched by placeholder
   --key-press FIELD=KEY      press a key with modifiers (e.g. Notes=Primary+A)
@@ -125,5 +127,15 @@ mod main_thread_tests {
                 "{command:?} must use the worker"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod drag_cli_tests {
+    #[test]
+    fn measure_help_documents_drag_flags() {
+        let usage = super::measure_usage();
+        assert!(usage.contains("--drag X1,Y1->X2,Y2"));
+        assert!(usage.contains("--drag-steps N"));
     }
 }

@@ -11,6 +11,9 @@ pub(super) struct MeasureInteractionRun<'a> {
     pub(super) ime_cursor_area_failed: &'a mut bool,
     pub(super) ime_input_assertion_failed: &'a mut bool,
     pub(super) pointer_timings: &'a mut Vec<serde_json::Value>,
+    pub(super) drag_timings: &'a mut Vec<serde_json::Value>,
+    pub(super) drag_steps: usize,
+    pub(super) gpu_probe: bool,
     pub(super) gesture_timings: &'a mut Vec<serde_json::Value>,
     pub(super) focus_timings: &'a mut Vec<serde_json::Value>,
     pub(super) action_timings: &'a mut Vec<serde_json::Value>,
@@ -172,6 +175,39 @@ pub(super) fn run_measure_interactions(
                     "viewport": [viewport.width, viewport.height],
                     "scale_factor": harness.scale_factor(),
                     "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
+                }));
+            }
+            MeasureInteraction::Drag {
+                start_x,
+                start_y,
+                end_x,
+                end_y,
+            } => {
+                pointer_position = Some((*end_x, *end_y));
+                let trace = harness
+                    .drag_pointer_timed(
+                        *start_x,
+                        *start_y,
+                        *end_x,
+                        *end_y,
+                        ctx.drag_steps,
+                        ctx.gpu_probe,
+                    )
+                    .map_err(|error| error.to_string())?;
+                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(trace.max_ms);
+                ctx.drag_timings.push(serde_json::json!({
+                    "from": [start_x, start_y],
+                    "to": [end_x, end_y],
+                    "steps": trace.steps,
+                    "p50_ms": trace.p50_ms,
+                    "p95_ms": trace.p95_ms,
+                    "max_ms": trace.max_ms,
+                    "mean_ms": trace.mean_ms,
+                    "layout_jitter_count": trace.layout_jitter_count,
+                    "gpu_p50_ms": trace.gpu_p50_ms,
+                    "gpu_p95_ms": trace.gpu_p95_ms,
+                    "viewport": [viewport.width, viewport.height],
+                    "scale_factor": harness.scale_factor(),
                 }));
             }
             MeasureInteraction::ScaleChange { scale_factor } => {
