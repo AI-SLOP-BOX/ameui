@@ -148,6 +148,23 @@ pub fn controlled_scroll_view(
 pub fn HorizontalScrollView(width: u32, children: impl IntoIterator<Item = View>) -> View {
     View::HorizontalScrollView {
         width,
+        scroll_to: None,
+        children: children.into_iter().collect(),
+    }
+}
+
+/// Builds a horizontal scroll view that accepts one-shot offset requests.
+/// `scroll_to == -1` requests the current right edge; any non-negative value
+/// requests a logical-pixel horizontal offset. Change the request value to
+/// issue another command.
+pub fn controlled_horizontal_scroll_view(
+    width: u32,
+    scroll_to: Option<i64>,
+    children: impl IntoIterator<Item = View>,
+) -> View {
+    View::HorizontalScrollView {
+        width,
+        scroll_to,
         children: children.into_iter().collect(),
     }
 }
