@@ -431,13 +431,24 @@ pub(crate) fn lower_containers_layout(
                 .collect::<Result<Vec<_>, _>>()?;
             crate::view::controlled_scroll_view(*height, follow_bottom, scroll_to, lowered_children).scrollbar(*scrollbar)
         }
-        Widget::HorizontalScrollView { width, scrollbar, children } => (View::HorizontalScrollView {
-            width: *width,
-            children: children
+        Widget::HorizontalScrollView { width, scroll_binding, scrollbar, children } => {
+            let scroll_to = match scroll_binding.as_ref().and_then(|name| states.get(name)) {
+                Some(Value::Int(value)) => Some(*value),
+                Some(_) => {
+                    return Err("HorizontalScrollView scroll_to binding must be Int".to_owned())
+                }
+                None if scroll_binding.is_some() => {
+                    return Err("HorizontalScrollView scroll_to binding is missing".to_owned());
+                }
+                None => None,
+            };
+            let lowered_children = children
                 .iter()
                 .map(|child| lower_widget(child, states, components, component_stack))
-                .collect::<Result<_, _>>()?,
-        }).scrollbar(*scrollbar),
+                .collect::<Result<Vec<_>, _>>()?;
+            crate::view::controlled_horizontal_scroll_view(*width, scroll_to, lowered_children)
+                .scrollbar(*scrollbar)
+        }
         Widget::Spacer => View::Spacer,
         Widget::Misc(misc) => match misc.as_ref() {
             WidgetMisc::Breadcrumb { action, items } => {
