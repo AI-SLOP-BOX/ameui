@@ -153,18 +153,12 @@ impl WidgetRenderer {
         let Some(open) = &mut self.open_context_menu else {
             return false;
         };
-        let Some(bounds) = self
-            .context_menu_bounds
-            .iter()
-            .find(|bounds| bounds.identity == open.identity)
-        else {
-            return false;
-        };
-        let count = bounds.items.len();
+        let count = open.items.len();
         for offset in 1..=count {
             let idx = (open.selected + offset) % count.max(1);
-            if let Some(item) = bounds.items.get(idx)
+            if let Some(item) = open.items.get(idx)
                 && !item.disabled
+                && !item.separator
                 && item.label.to_lowercase().starts_with(&needle)
             {
                 open.selected = idx;
