@@ -198,7 +198,9 @@ impl Parser {
                 } else {
                     self.expect_keyword("value")?;
                     self.expect_symbol(':')?;
-                    self.take_u32("rolling number target value")? as i64
+                    let value = self.take_u32("rolling number target value")? as i64;
+                    self.expect_symbol(')')?;
+                    value
                 }
             } else {
                 0

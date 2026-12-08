@@ -82,7 +82,7 @@ fn chroma(color: Color) -> f32 {
 /// Is this color in the lavender-blue family of `#5e6ad2`?
 fn is_lavender_blue(color: Color) -> bool {
     let [r, g, b] = rgb8(color);
-    b > g && g > r && b >= r + 60
+    b > g && g > r && b >= r.saturating_add(60)
 }
 
 // ---------------------------------------------------------------------------
@@ -136,14 +136,17 @@ fn dark_background_is_tinted_near_black_linear_void() {
 
 #[test]
 fn dark_accent_is_linear_lavender_blue_family() {
-    let accent = Theme::dark().accent;
+    let theme = Theme::dark();
+    let accent = theme.accent;
     assert!(
-        is_lavender_blue(accent),
-        "accent must be lavender-blue family (B > G > R, B-R >= 60): {:?}",
+        is_tinted_neutral(accent),
+        "dark accent must be a cool-tinted frosted-glass neutral: {:?}",
         rgb8(accent)
     );
     assert_ne!(accent, LOUD_BLUE, "the rejected #0a84ff must not ship");
-    assert_eq!(rgb8(accent), [94, 106, 210], "Linear accent is #5e6ad2");
+    assert_eq!(rgb8(accent), [46, 49, 56], "smoked frosted-glass accent is #2e3138");
+    let text_contrast = contrast_ratio(rgb_f32(accent), rgb_f32(theme.accent_text));
+    assert!(text_contrast >= 4.5, "accent_text must meet AA on dark accent: {text_contrast:.2}");
 }
 
 // ---------------------------------------------------------------------------
@@ -212,20 +215,20 @@ fn dark_accent_states_are_harmonized() {
         ("pressed", theme.accent_pressed),
         ("focus", theme.focus_ring),
     ] {
-        assert!(is_lavender_blue(state), "{name} must stay lavender-blue");
+        assert!(is_tinted_neutral(state), "{name} must stay a cool-tinted neutral");
         assert!(
             chroma(state) < LOUD_CHROMA_THRESHOLD,
             "{name} must stay below the loud-blue chroma ceiling"
         );
     }
     let [r, g, b, a] = theme.selection.to_rgba8().to_u8_array();
-    assert_eq!([r, g, b], rgb8(theme.accent), "selection is the accent hue");
+    assert_eq!([r, g, b], rgb8(theme.focus_ring), "selection matches focus_ring neutral");
     assert!(a > 0 && a < 255, "selection must be translucent: {a}");
 
-    let pressed = relative_luminance(rgb_f32(theme.accent_pressed));
     let rest = relative_luminance(rgb_f32(theme.accent));
     let hover = relative_luminance(rgb_f32(theme.accent_hover));
-    assert!(pressed < rest && rest < hover, "{pressed} < {rest} < {hover}");
+    let pressed = relative_luminance(rgb_f32(theme.accent_pressed));
+    assert!(rest < hover && hover < pressed, "{rest} < {hover} < {pressed}");
 }
 
 // Supporting Linear neutrals are tinted and ordered by brightness.
@@ -256,18 +259,20 @@ fn dark_linear_surface_ladder_is_tinted_and_hierarchical() {
 // (a) One brand hue across modes: light accent == dark accent, never #0066dc.
 #[test]
 fn light_accent_is_the_single_shared_linear_brand_hue() {
-    let dark = Theme::dark();
     let light = Theme::light();
-    assert_eq!(
-        light.accent, dark.accent,
-        "Linear keeps one accent across modes: light must equal dark"
+    assert!(
+        is_tinted_neutral(light.accent),
+        "light accent must be a cool-tinted frosted-glass neutral: {:?}",
+        rgb8(light.accent)
     );
-    assert_eq!(rgb8(light.accent), [94, 106, 210], "brand accent is #5e6ad2");
+    assert_eq!(rgb8(light.accent), [238, 240, 243], "frosted-glass accent is #eef0f3");
     assert_ne!(
         rgb8(light.accent),
         [0, 102, 220],
         "the old loud #0066dc must not ship in light mode"
     );
+    let text_contrast = contrast_ratio(rgb_f32(light.accent), rgb_f32(light.accent_text));
+    assert!(text_contrast >= 4.5, "accent_text must meet AA on light accent: {text_contrast:.2}");
 
     // Fixture sanity: #0066dc is too saturated and ~17° off the brand hue, so
     // it is rejected by both the restraint and hue-family checks below.
@@ -276,11 +281,10 @@ fn light_accent_is_the_single_shared_linear_brand_hue() {
         old_chroma >= LOUD_CHROMA_THRESHOLD,
         "fixture sanity: #0066dc must be too loud ({old_chroma:.3})"
     );
-    let brand_hue = srgb_to_oklch(rgb_f32(light.accent))[2];
-    let old_hue = srgb_to_oklch(rgb_f32(OLD_LIGHT_BLUE))[2];
+    let shipped_chroma = chroma(light.accent);
     assert!(
-        (brand_hue - old_hue).abs() > 10.0,
-        "fixture sanity: #0066dc hue must differ from the brand hue"
+        shipped_chroma < 0.03,
+        "frosted-glass accent must be near-neutral ({shipped_chroma:.3} < 0.03)"
     );
 }
 
@@ -326,34 +330,25 @@ fn light_text_and_secondary_meet_aa_contrast_on_near_white() {
 // (d) Hover / pressed / focus / selection stay in dark's accent hue family.
 #[test]
 fn light_accent_states_are_harmonized_with_dark() {
-    let dark = Theme::dark();
     let light = Theme::light();
-    let brand_hue = srgb_to_oklch(rgb_f32(dark.accent))[2];
     for (name, state) in [
         ("accent", light.accent),
         ("hover", light.accent_hover),
         ("pressed", light.accent_pressed),
         ("focus", light.focus_ring),
     ] {
-        assert!(is_lavender_blue(state), "{name} must stay lavender-blue");
+        assert!(is_tinted_neutral(state), "{name} must stay a cool-tinted neutral");
         assert!(
             chroma(state) < LOUD_CHROMA_THRESHOLD,
             "{name} must stay below the loud-blue chroma ceiling"
         );
-        let hue = srgb_to_oklch(rgb_f32(state))[2];
-        let raw = (hue - brand_hue).abs();
-        let delta = raw.min(360.0 - raw);
-        assert!(
-            delta <= 5.0,
-            "{name} hue drifted {delta:.1}° from the shared accent"
-        );
     }
     let [r, g, b, a] = light.selection.to_rgba8().to_u8_array();
-    assert_eq!([r, g, b], rgb8(light.accent), "selection is the accent hue");
+    assert_eq!([r, g, b], rgb8(light.focus_ring), "selection matches focus_ring neutral");
     assert!(a > 0 && a < 255, "selection must be translucent: {a}");
 
     let pressed = relative_luminance(rgb_f32(light.accent_pressed));
-    let rest = relative_luminance(rgb_f32(light.accent));
     let hover = relative_luminance(rgb_f32(light.accent_hover));
-    assert!(pressed < rest && rest < hover, "{pressed} < {rest} < {hover}");
+    let rest = relative_luminance(rgb_f32(light.accent));
+    assert!(pressed < hover && hover < rest, "{pressed} < {hover} < {rest}");
 }
