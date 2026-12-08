@@ -1,0 +1,364 @@
+use super::super::*;
+use super::a11y_kind_state::{apply_kind_accessibility_state, resolve_accessibility_label};
+use super::{accesskit_id, canvas_item_accesskit_id, password_reveal_accesskit_id};
+use crate::view::{AccessibilityLive, AccessibilityRole, ViewKind, ViewNode};
+use accesskit::{Action, Node, Rect, Role};
+use std::collections::HashMap;
+
+fn resolve_accessibility_role(view: &ViewNode, declared_role: Option<AccessibilityRole>) -> Role {
+    declared_role.map_or_else(
+        || match &view.kind {
+            ViewKind::Text(_)
+            | ViewKind::SelectableText(_)
+            | ViewKind::Title(_)
+            | ViewKind::Caption(_)
+            | ViewKind::TextSized { .. }
+            | ViewKind::TextWeighted { .. }
+            | ViewKind::Markdown { .. } => Role::Label,
+            ViewKind::Button { .. } => Role::Button,
+            ViewKind::Checkbox { .. } => Role::CheckBox,
+            ViewKind::Switch { .. } => Role::Switch,
+            ViewKind::TextField { password: true, .. } => Role::PasswordInput,
+            ViewKind::TextField { .. } => Role::TextInput,
+            ViewKind::TextArea { .. } => Role::MultilineTextInput,
+            ViewKind::Slider { .. }
+            | ViewKind::Stepper { .. }
+            | ViewKind::GradientPicker { .. }
+            | ViewKind::CurveEditor { .. }
+            | ViewKind::ColorPicker { .. } => Role::Slider,
+            ViewKind::FontPicker { .. } => Role::ListBox,
+            ViewKind::Pagination { .. } => Role::SpinButton,
+            ViewKind::Select { .. } => Role::ComboBox,
+            ViewKind::SelectionItem { .. } => Role::ListItem,
+            ViewKind::ProgressBar { .. } => Role::ProgressIndicator,
+            ViewKind::Svg { .. } | ViewKind::Image { .. } | ViewKind::AssetImage { .. } => {
+                Role::Image
+            }
+            _ => Role::GenericContainer,
+        },
+        |role| match role {
+            AccessibilityRole::Group => Role::GenericContainer,
+            AccessibilityRole::Heading => Role::Heading,
+            AccessibilityRole::Button => Role::Button,
+            AccessibilityRole::Checkbox => Role::CheckBox,
+            AccessibilityRole::TextField => Role::TextInput,
+            AccessibilityRole::TextArea => Role::MultilineTextInput,
+            AccessibilityRole::Slider => Role::Slider,
+            AccessibilityRole::Select => Role::ComboBox,
+            AccessibilityRole::Image => Role::Image,
+            AccessibilityRole::Status => Role::Status,
+        },
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn append_canvas_item_nodes(
+    view_id: ViewId,
+    canvas_id: &str,
+    scale: f32,
+    canvas_items: &HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
+    canvas_slots: &[(String, crate::app::CanvasBounds)],
+    canvas_transforms: &[vello::kurbo::Affine],
+    child_ids: &mut Vec<accesskit::NodeId>,
+    canvas_item_targets: &mut HashMap<accesskit::NodeId, (String, usize)>,
+    output: &mut Vec<(accesskit::NodeId, Node)>,
+) {
+    let Some(items) = canvas_items.get(canvas_id) else {
+        return;
+    };
+    let Some((slot_idx, (_, slot))) = canvas_slots
+        .iter()
+        .enumerate()
+        .find(|(_, (id, _))| id == canvas_id)
+    else {
+        return;
+    };
+    let dpi_scale = if scale.is_finite() && scale > 0.0 {
+        f64::from(scale)
+    } else {
+        1.0
+    };
+    let slot_transform = canvas_transforms
+        .get(slot_idx)
+        .copied()
+        .unwrap_or(vello::kurbo::Affine::IDENTITY);
+    for (item_index, item) in items.iter().enumerate() {
+        let mut item_node = Node::new(match item.role {
+            crate::app::CanvasItemRole::Button => Role::Button,
+            crate::app::CanvasItemRole::Slider => Role::Slider,
+            crate::app::CanvasItemRole::CheckBox => Role::CheckBox,
+            crate::app::CanvasItemRole::Image => Role::Image,
+            crate::app::CanvasItemRole::Label => Role::Label,
+        });
+        item_node.add_action(Action::Focus);
+        match item.role {
+            crate::app::CanvasItemRole::Button | crate::app::CanvasItemRole::CheckBox => {
+                item_node.add_action(Action::Click);
+            }
+            crate::app::CanvasItemRole::Slider => {
+                item_node.add_action(Action::Increment);
+                item_node.add_action(Action::Decrement);
+                item_node.add_action(Action::SetValue);
+            }
+            crate::app::CanvasItemRole::Image | crate::app::CanvasItemRole::Label => {}
+        }
+        item_node.set_label(item.label.clone());
+        let x = f64::from(slot.x + item.x);
+        let y = f64::from(slot.y + item.y);
+        let width = f64::from(item.width.max(0.0));
+        let height = f64::from(item.height.max(0.0));
+        let p0 = slot_transform * vello::kurbo::Point::new(x, y);
+        let p1 = slot_transform * vello::kurbo::Point::new(x + width, y + height);
+        item_node.set_bounds(Rect {
+            x0: p0.x.min(p1.x) * dpi_scale,
+            y0: p0.y.min(p1.y) * dpi_scale,
+            x1: p0.x.max(p1.x) * dpi_scale,
+            y1: p0.y.max(p1.y) * dpi_scale,
+        });
+        if let Some(value) = &item.value {
+            item_node.set_value(value.clone());
+        }
+        if let Some(selected) = item.selected {
+            item_node.set_selected(selected);
+        }
+        if let Some(tooltip) = item
+            .tooltip
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+        {
+            item_node.set_description(tooltip.to_owned());
+        }
+        let item_id = canvas_item_accesskit_id(view_id, item_index);
+        canvas_item_targets.insert(item_id, (canvas_id.to_owned(), item_index));
+        child_ids.push(item_id);
+        output.push((item_id, item_node));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn append_accessibility_nodes(
+    view: &ViewNode,
+    scale: f32,
+    bounds: &HashMap<ViewId, &InspectorNodeBounds>,
+    canvas_items: &HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
+    canvas_slots: &[(String, crate::app::CanvasBounds)],
+    canvas_transforms: &[vello::kurbo::Affine],
+    inherited_name: Option<&str>,
+    canvas_item_targets: &mut HashMap<accesskit::NodeId, (String, usize)>,
+    output: &mut Vec<(accesskit::NodeId, Node)>,
+) {
+    let declared_role = view
+        .accessibility
+        .as_ref()
+        .and_then(|properties| properties.role);
+    let mut node = Node::new(resolve_accessibility_role(view, declared_role));
+    let position = bounds.get(&view.id).copied();
+    let logical_rect = position.map_or((0.0, 0.0, 0.0, 0.0), |position| {
+        if position.is_clipped {
+            (
+                position.clip_x,
+                position.clip_y,
+                position.clip_width,
+                position.clip_height,
+            )
+        } else {
+            (position.x, position.y, position.width, position.height)
+        }
+    });
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let (x, y, width, height) = logical_rect;
+    let physical = |value: f32| {
+        let value = value * scale;
+        if value.is_finite() {
+            f64::from(value)
+        } else {
+            0.0
+        }
+    };
+    node.set_bounds(Rect {
+        x0: physical(x),
+        y0: physical(y),
+        x1: physical(x + width),
+        y1: physical(y + height),
+    });
+    // Explicit reading_order overrides document order among siblings.
+    // Stable: unordered children keep their paint-order among themselves.
+    let mut indexed: Vec<(usize, Option<u32>, ViewId)> = view
+        .children
+        .iter()
+        .enumerate()
+        .map(|(index, child)| {
+            (
+                index,
+                child
+                    .accessibility
+                    .as_ref()
+                    .and_then(|properties| properties.reading_order),
+                child.id,
+            )
+        })
+        .collect();
+    indexed.sort_by_key(|(_, order, _)| order.unwrap_or(u32::MAX));
+    let mut child_ids = indexed
+        .into_iter()
+        .map(|(_, _, id)| accesskit_id(id))
+        .collect::<Vec<_>>();
+    if matches!(
+        view.kind,
+        ViewKind::TextField {
+            allow_reveal: true,
+            ..
+        }
+    ) {
+        child_ids.push(password_reveal_accesskit_id(view.id));
+    }
+    // Host-declared canvas content: one labeled region per item, offset by
+    // the slot's on-screen position so screen readers can navigate canvas
+    // content even though pixels are not views.
+    if let ViewKind::Canvas { canvas_id } = &view.kind {
+        append_canvas_item_nodes(
+            view.id,
+            canvas_id,
+            scale,
+            canvas_items,
+            canvas_slots,
+            canvas_transforms,
+            &mut child_ids,
+            canvas_item_targets,
+            output,
+        );
+    }
+    node.set_children(child_ids);
+
+    let explicit_name = view
+        .accessibility
+        .as_ref()
+        .and_then(|properties| properties.name.as_deref())
+        .filter(|s| !s.trim().is_empty());
+    let fallback_name = view
+        .accessibility
+        .as_ref()
+        .and_then(|properties| properties.fallback_name.as_deref())
+        .filter(|s| !s.trim().is_empty());
+    let child_inherited = explicit_name.or(inherited_name);
+    let child_fallback = child_inherited.or(fallback_name);
+    if let Some(label) =
+        resolve_accessibility_label(view, explicit_name, fallback_name, child_inherited)
+    {
+        node.set_label(label);
+    }
+    if let Some(description) = view
+        .accessibility
+        .as_ref()
+        .and_then(|properties| properties.description.clone())
+    {
+        node.set_description(description);
+    }
+
+    // Live-region announcements for assistive tech. An explicit
+    // `view.accessibility.live` declaration wins; plain Status rows keep the
+    // documented polite default so dynamic status text announces politely.
+    match view
+        .accessibility
+        .as_ref()
+        .and_then(|properties| properties.live)
+    {
+        Some(AccessibilityLive::Off) => node.set_live(accesskit::Live::Off),
+        Some(AccessibilityLive::Polite) => node.set_live(accesskit::Live::Polite),
+        Some(AccessibilityLive::Assertive) => node.set_live(accesskit::Live::Assertive),
+        None => {
+            if matches!(declared_role, Some(AccessibilityRole::Status)) {
+                node.set_live(accesskit::Live::Polite);
+            }
+        }
+    }
+
+    // Form-control invalid state maps onto AccessKit's aria-invalid
+    // expression (`True` — we cannot distinguish grammar vs spelling) so a
+    // screen reader announces "invalid" for the failing field.
+    if matches!(&view.kind, ViewKind::TextField { invalid: true, .. }) {
+        node.set_invalid(accesskit::Invalid::True);
+    }
+
+    apply_kind_accessibility_state(&view.kind, &mut node);
+
+    output.push((accesskit_id(view.id), node));
+    if matches!(
+        view.kind,
+        ViewKind::TextField {
+            allow_reveal: true,
+            ..
+        }
+    ) {
+        let mut reveal = Node::new(Role::Button);
+        reveal.set_label("Toggle password visibility");
+        reveal.set_bounds(Rect {
+            x0: physical(x + (width - 38.0).max(0.0)),
+            y0: physical(y),
+            x1: physical(x + width),
+            y1: physical(y + height),
+        });
+        reveal.add_action(Action::Click);
+        output.push((password_reveal_accesskit_id(view.id), reveal));
+    }
+    for child in &view.children {
+        append_accessibility_nodes(
+            child,
+            scale,
+            bounds,
+            canvas_items,
+            canvas_slots,
+            canvas_transforms,
+            child_fallback,
+            canvas_item_targets,
+            output,
+        );
+    }
+}
+
+pub(super) fn collect_descendant_text(children: &[ViewNode]) -> Option<String> {
+    let mut parts = Vec::new();
+    fn walk(node: &ViewNode, parts: &mut Vec<String>) {
+        if let Some(name) = node
+            .accessibility
+            .as_ref()
+            .and_then(|p| p.name.as_deref())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            parts.push(name.to_owned());
+            return;
+        }
+        match &node.kind {
+            ViewKind::Text(t)
+            | ViewKind::SelectableText(t)
+            | ViewKind::Title(t)
+            | ViewKind::Caption(t)
+            | ViewKind::TextSized { text: t, .. }
+            | ViewKind::TextWeighted { text: t, .. } => {
+                let t = t.trim();
+                if !t.is_empty() {
+                    parts.push(t.to_owned());
+                }
+            }
+            _ => {
+                for child in &node.children {
+                    walk(child, parts);
+                }
+            }
+        }
+    }
+    for child in children {
+        walk(child, &mut parts);
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(" "))
+    }
+}

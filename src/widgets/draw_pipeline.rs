@@ -1,12 +1,16 @@
 use super::*;
 
-// Live-paint dispatch modules; declaring them here keeps `widgets.rs` untouched.
+// Live-paint dispatch and frame-stage modules; declaring them here keeps `widgets.rs` untouched.
 #[path = "render/effect_dispatch.rs"]
 pub mod effect_dispatch;
 #[path = "render/media_dispatch.rs"]
 pub mod media_dispatch;
 #[path = "render/anim_active_override.rs"]
 mod anim_active_override;
+#[path = "draw_frame_prep.rs"]
+mod draw_frame_prep;
+#[path = "draw_post_paint.rs"]
+mod draw_post_paint;
 
 impl WidgetRenderer {
     /// Layout and paint the current view tree into the frame's Vello scene.
@@ -189,55 +193,7 @@ impl WidgetRenderer {
         if virtual_range_changed {
             self.invalidate_paint_cache();
         }
-        if !tree_unchanged {
-            self.active_asset_keys = Arc::new(tree.asset_keys());
-        }
-        let active_assets = Arc::clone(&self.active_asset_keys);
-        self.asset_images
-            .retain(|key, _| active_assets.contains(&key.asset));
-        self.asset_image_order
-            .retain(|key| active_assets.contains(&key.asset));
-        self.asset_decode_failures
-            .retain(|key| active_assets.contains(&key.asset));
-        self.requested_assets
-            .retain(|key| active_assets.contains(key));
-        self.pending_asset_requests
-            .retain(|key| active_assets.contains(key));
-        self.asset_image_bytes = self
-            .asset_images
-            .keys()
-            .map(|key| key.width as usize * key.height as usize * 4)
-            .sum();
-        let mut asset_drained = false;
-        while let Ok((key, result)) = self.asset_decode_receiver.try_recv() {
-            asset_drained = true;
-            self.asset_decode_in_flight.remove(&key);
-            let asset_key = key.asset.clone();
-            match result {
-                Ok(image) if active_assets.contains(&key.asset) => {
-                    self.cache_asset_image(key, image)
-                }
-                Ok(_) => {}
-                Err(_) if active_assets.contains(&key.asset) => {
-                    self.asset_decode_failures.insert(key);
-                }
-                Err(_) => {}
-            }
-            self.invalidate_asset(&asset_key);
-        }
-        // A decode result frees one of the four pool slots, but the leaves
-        // skipped by the first batch are retained as placeholder node scenes
-        // and would never re-enter the paint arm to submit another job. Clear
-        // those pending scenes and schedule a follow-up paint so the pool keeps
-        // draining until every visible asset is decoded (or fails/caps out).
-        if asset_drained
-            && self.asset_decode_in_flight.len() < 4
-            && self.invalidate_pending_asset_scene_caches(tree, usable_scale_factor(scale_factor))
-        {
-            self.scene_cache_valid = false;
-            self.asset_only_invalidation = true;
-            self.followup_redraw_requested = true;
-        }
+        let active_assets = self.sync_active_assets(tree, tree_unchanged, scale_factor);
         self.theme = *theme;
         self.scale_factor = usable_scale_factor(scale_factor);
         let scale_bits = self.scale_factor.to_bits();
@@ -326,57 +282,7 @@ impl WidgetRenderer {
             .retain(|key| active_assets.contains(key));
         let mut tail_started: Option<Instant> = None;
         if !asset_only_frame {
-            self.painted_modal_paths.clear();
-            self.button_bounds.clear();
-            self.zoom_lod_hidden_details.clear();
-            self.hover_action_bounds.clear();
-            self.cursor_bounds.clear();
-            self.card_bounds.clear();
-            self.concentric_parents.clear();
-            self.button_hit_index.invalidate();
-            self.text_field_hit_index.invalidate();
-            self.scroll_hit_index.invalidate();
-            self.scroll_identity_index.invalidate();
-            self.overlay_hit_index.invalidate();
-            self.split_pane_hit_index.invalidate();
-            self.split_pane_identity_index.invalidate();
-            self.drag_source_hit_index.invalidate();
-            self.drag_source_identity_index.invalidate();
-            self.drop_target_hit_index.invalidate();
-            self.drop_target_identity_index.invalidate();
-            self.text_field_identity_index.invalidate();
-            self.slider_hit_index.invalidate();
-            self.color_picker_hit_index.invalidate();
-            self.color_picker_identity_index.invalidate();
-            self.date_picker_hit_index.invalidate();
-            self.stepper_hit_index.invalidate();
-            self.pagination_hit_index.invalidate();
-            self.pagination_identity_index.invalidate();
-            self.slider_identity_index.invalidate();
-            self.select_hit_index.invalidate();
-            self.select_identity_index.invalidate();
-            self.selection_hit_index.invalidate();
-            self.overlay_dismiss_bounds.clear();
-            self.slider_bounds.clear();
-            self.select_bounds.clear();
-            self.context_menu_bounds.clear();
-            self.palette_bounds.clear();
-            self.font_picker_bounds.clear();
-            self.gradient_picker_bounds.clear();
-            self.curve_editor_bounds.clear();
-            self.curve_preset_bounds.clear();
-            self.selection_bounds.clear();
-            self.table_cell_bounds.clear();
-            self.table_column_resize_bounds.clear();
-            self.split_pane_bounds.clear();
-            self.drag_source_bounds.clear();
-            self.drop_target_bounds.clear();
-            self.gesture_surface_bounds.clear();
-            self.backdrop_blur_bounds.clear();
-            self.text_field_bounds.clear();
-            self.focus_order.clear();
-            self.scroll_bounds.clear();
-            self.sync_groups.clear();
+            self.invalidate_frame_interaction_metadata();
         }
         self.active_clips.clear();
         self.active_scroll_paths.clear();
@@ -482,7 +388,12 @@ impl WidgetRenderer {
         if !reuse_layout {
             self.prune_stale_layout_nodes(&mut layout)?;
         }
-        self.update_dirty_region_from_layout(&layout, &tree.root, shell_box.location.x, shell_box.location.y + top_offset);
+        self.update_dirty_region_from_layout(
+            &layout,
+            &tree.root,
+            shell_box.location.x,
+            shell_box.location.y + top_offset,
+        );
         let mut widget_scene = Scene::new();
         self.paint_node(
             &mut widget_scene,
@@ -525,50 +436,9 @@ impl WidgetRenderer {
             self.palette_preedit.clear();
         }
         let profile_paint = Instant::now();
-        if !reuse_layout {
-            let removed_virtual_lists: Vec<_> = self
-                .virtual_content_nodes
-                .keys()
-                .filter(|path| !self.virtual_ranges.contains_key(*path))
-                .cloned()
-                .collect();
-            for path in removed_virtual_lists {
-                if let Some(node) = self.virtual_content_nodes.remove(&path) {
-                    layout.remove(node)?;
-                }
-                if let Some(node) = self.virtual_leading_nodes.remove(&path) {
-                    layout.remove(node)?;
-                }
-                if let Some(node) = self.virtual_trailing_nodes.remove(&path) {
-                    layout.remove(node)?;
-                }
-            }
-        }
+        self.reconcile_post_paint_hover_and_virtuals(&mut layout, reuse_layout)?;
         self.layout_tree = layout;
         self.layout_tree_valid = true;
-        let painted_cards = self
-            .card_bounds
-            .iter()
-            .map(|bounds| bounds.identity.clone())
-            .collect::<HashSet<_>>();
-        self.card_hover_tweens
-            .retain(|identity, _| painted_cards.contains(identity));
-        if self
-            .hovered_card
-            .as_ref()
-            .is_some_and(|identity| !painted_cards.contains(identity))
-        {
-            self.hovered_card = None;
-        }
-        // Hover-action targets that disappeared from the painted tree keep
-        // their exit deadline so a delayed exit action still fires once.
-        let painted_hover_actions = self
-            .hover_action_bounds
-            .iter()
-            .map(|bounds| bounds.identity.clone())
-            .collect::<HashSet<_>>();
-        self.active_hover_actions
-            .retain(|identity, _| painted_hover_actions.contains(identity));
         if profile {
             tail_started = Some(Instant::now());
         }
@@ -619,178 +489,7 @@ impl WidgetRenderer {
                 self.last_frame_stages.paint_ms,
             );
         }
-        // A modal disappearing removes its interaction tree before focus
-        // metadata is validated. Restore the nearest still-mounted checkpoint
-        // first, so a nested modal returns to its parent instead of losing the
-        // original background focus target.
-        if self
-            .modal_focus_returns
-            .iter()
-            .any(|(identity, _)| !self.painted_modal_paths.contains(identity))
-        {
-            let mut restore_target = None;
-            self.modal_focus_returns.retain(|(identity, target)| {
-                if self.painted_modal_paths.contains(identity) {
-                    return true;
-                }
-                if let Some(target) = target
-                    && self
-                        .focus_order
-                        .iter()
-                        .any(|visible| visible.identity == target.identity)
-                {
-                    // If several layers disappear at once, the last usable
-                    // checkpoint is the deepest one whose owner still exists.
-                    restore_target = Some(target.clone());
-                }
-                false
-            });
-            if let Some(target) = restore_target {
-                self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
-                self.focused_button = (!target.is_text_field
-                    && !target.is_slider
-                    && !target.is_timeline
-                    && !target.is_split_pane
-                    && !target.is_drag_source)
-                    .then(|| target.identity.clone());
-                self.focused_slider = target.is_slider.then(|| target.identity.clone());
-                self.focused_timeline = target.is_timeline.then(|| target.identity.clone());
-                self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
-                self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
-                self.caret_visible = true;
-                self.invalidate_paint_cache();
-                self.followup_redraw_requested = true;
-            }
-        }
-        if self.focused_text_field.as_ref().is_some_and(|path| {
-            !self
-                .text_field_bounds
-                .iter()
-                .any(|field| &field.identity == path)
-        }) {
-            self.focused_text_field = None;
-        }
-        if viewport_changed
-            && let Some(identity) = self.focused_text_field.clone()
-            && self.ensure_focus_visible(&identity)
-        {
-            // The just-recorded scene used the old scroll offset. Ask the
-            // window loop for one frame with the newly visible editor.
-            self.followup_redraw_requested = true;
-        }
-        if self.focused_button.as_ref().is_some_and(|path| {
-            !self
-                .button_bounds
-                .iter()
-                .any(|button| &button.identity == path && !button.disabled)
-                && !self
-                    .select_bounds
-                    .iter()
-                    .any(|select| &select.identity == path && !select.disabled)
-                // SelectionItem focus geometry is tracked separately from
-                // ordinary buttons and dropdown Select controls.
-                && !self
-                    .selection_bounds
-                    .iter()
-                    .any(|selection| &selection.identity == path)
-        }) {
-            self.focused_button = None;
-        }
-        if self.focused_slider.as_ref().is_some_and(|path| {
-            !self
-                .slider_bounds
-                .iter()
-                .any(|slider| &slider.identity == path && !slider.disabled)
-        }) {
-            self.focused_slider = None;
-        }
-        if self.focused_timeline.as_ref().is_some_and(|path| {
-            !self
-                .timeline_bounds
-                .iter()
-                .any(|timeline| &timeline.identity == path && !timeline.disabled)
-        }) {
-            self.focused_timeline = None;
-        }
-        if self.focused_split_pane.as_ref().is_some_and(|path| {
-            !self
-                .split_pane_bounds
-                .iter()
-                .any(|split| &split.identity == path)
-        }) {
-            self.focused_split_pane = None;
-        }
-        if self.focused_drag_source.as_ref().is_some_and(|path| {
-            !self
-                .drag_source_bounds
-                .iter()
-                .any(|source| &source.identity == path && drag_source_visible(source))
-        }) {
-            self.focused_drag_source = None;
-        }
+        self.reconcile_post_paint_focus(viewport_changed);
         Ok(())
     }
-}
-
-impl WidgetRenderer {
-    #[allow(clippy::too_many_arguments)]
-    pub fn draw_with_paint_override(
-        &mut self,
-        scene: &mut Scene,
-        tree: &ViewTree,
-        viewport: Viewport,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        scale_factor: f32,
-        paint_override: anim_paint::PaintOverride,
-    ) -> Result<(), String> {
-        // One-shot host API. Delegate to the same bake-and-append helper the
-        // live window path uses, so the two paths cannot drift apart. The
-        // helper suspends any renderer-held override while drawing the plain
-        // subtree, so an explicit call never applies its override twice.
-        let mut no_canvas = NoCanvasDispatch;
-        anim_active_override::paint_override_pass(
-            self,
-            scene,
-            tree,
-            viewport,
-            states,
-            theme,
-            scale_factor,
-            false,
-            &AssetStore::default(),
-            &StateContext::default(),
-            &mut no_canvas,
-            paint_override,
-        )
-    }
-
-    /// Backdrop-blur capture: panels and subtrees are skipped so the scratch
-    /// scene holds only what sits behind them.
-    pub(crate) fn set_backdrop_skip_pass(&mut self, skip: bool) {
-        self.backdrop_skip_pass = skip;
-    }
-
-    /// Drains the blur bounds recorded during a capture-mode pass.
-    pub(crate) fn take_backdrop_blur_bounds(&mut self) -> Vec<BackdropBlurBounds> {
-        std::mem::take(&mut self.backdrop_blur_bounds)
-    }
-
-    /// Registers the blurred panel images produced for a capture pass. The
-    /// caller must re-create them after every registered pass.
-    pub(crate) fn set_backdrop_blur_images(
-        &mut self,
-        images: Vec<(crate::view::ViewId, vello::peniko::ImageData)>,
-    ) {
-        self.backdrop_blur_images = images.into_iter().collect();
-    }
-
-    /// Looks up the blurred image registered for a panel.
-    pub(super) fn backdrop_blur_image(
-        &self,
-        id: crate::view::ViewId,
-    ) -> Option<&vello::peniko::ImageData> {
-        self.backdrop_blur_images.get(&id)
-    }
-
 }
