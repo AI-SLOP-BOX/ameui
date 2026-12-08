@@ -1,0 +1,315 @@
+use super::*;
+
+impl<A: App> AmeApplication<A> {
+    pub(super) fn dispatch_text_and_overlay_key_event(
+        &mut self,
+        event_loop: Option<&ActiveEventLoop>,
+        event: &AmeEvent,
+    ) {
+        match event {
+            AmeEvent::TextInput(text) => {
+                if self.widgets.context_menu_open() {
+                    if self.widgets.jump_context_menu_by_prefix(text)
+                        && let Some(window) = &self.window
+                    {
+                        window.request_redraw();
+                    }
+                } else if self.widgets.select_search_append(text) {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if self.widgets.palette_focused() {
+                    if self.widgets.palette_append_text(&mut self.view_state, text) {
+                        self.deliver_palette_query();
+                        if let Some(window) = &self.window {
+                            window.request_redraw();
+                        }
+                    }
+                } else if let Some((id, value)) = self.widgets.insert_text(text) {
+                    self.notify_text_change(id, value);
+                }
+            }
+            AmeEvent::ImeCommit(text) => {
+                if self.dispatch_canvas_ime(event) {
+                    return;
+                }
+                if text.is_empty() {
+                    if self.widgets.searchable_select_open() {
+                        self.widgets.select_search_clear_preedit();
+                    } else if !self.widgets.palette_clear_preedit() {
+                        self.widgets.cancel_preedit();
+                    }
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                } else if self.widgets.select_search_append(text) {
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                } else if self.widgets.palette_focused() {
+                    if self.widgets.palette_append_text(&mut self.view_state, text) {
+                        self.deliver_palette_query();
+                    }
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                } else if let Some((id, value)) = self.widgets.insert_text(text) {
+                    self.notify_text_change(id, value);
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                }
+            }
+            AmeEvent::ImePreedit { text, cursor_range } => {
+                if self.dispatch_canvas_ime(event) {
+                    return;
+                }
+                if self.widgets.searchable_select_open() {
+                    if text.is_empty() {
+                        self.widgets.select_search_clear_preedit();
+                    } else {
+                        self.widgets.select_search_update_preedit(text);
+                    }
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                } else if self.widgets.palette_focused() {
+                    self.widgets.palette_update_preedit(text);
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                } else if self.widgets.update_preedit(text.clone(), *cursor_range)
+                    && let Some(window) = self.window.clone()
+                {
+                    self.sync_ime_cursor_area(&window);
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                ..
+            } if key == "Named(Escape)" && !self.ime_composing => {
+                let mut cancelled = self.widgets.cancel_keyboard_drag();
+                if let Some((id, value)) = self.widgets.cancel_slider_drag() {
+                    self.notify_slider_change(id, value);
+                    cancelled = true;
+                }
+                if let Some((id, ratio)) = self.widgets.cancel_split_pane_drag() {
+                    self.notify_split_pane_change(id, ratio);
+                    cancelled = true;
+                }
+                if self.text_selection.text_drag_origin.is_some()
+                    || (self.text_selection.selecting_text
+                        && self.pointer_gestures.native_pointer_confined)
+                {
+                    self.text_selection.text_drag_origin = None;
+                    self.text_selection.block_text_selection = false;
+                    self.text_selection.selecting_text = false;
+                    cancelled = true;
+                }
+                cancelled |= self.widgets.cancel_pointer_drag();
+                if !cancelled {
+                    if self.widgets.close_context_menu() {
+                        cancelled = true;
+                    } else if self.widgets.close_select_menu() {
+                        cancelled = true;
+                    } else if self.widgets.clear_palette_query(&mut self.view_state) {
+                        cancelled = true;
+                    } else if self.widgets.close_notification_center() {
+                        cancelled = true;
+                    } else if self.widgets.clear_inspector_selection() {
+                        cancelled = true;
+                    }
+                }
+                if cancelled {
+                    self.widgets.cancel_button_press();
+                    self.release_pointer_after_drag();
+                    self.widgets.invalidate_paint_cache();
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if let Some(id) = self.widgets.active_overlay_dismiss_target() {
+                    self.activate_overlay_dismiss(id);
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                ..
+            } if self.widgets.palette_focused()
+                && !self.ime_composing
+                && matches!(
+                    key.as_str(),
+                    "Named(ArrowDown)"
+                        | "Named(ArrowUp)"
+                        | "Named(PageDown)"
+                        | "Named(PageUp)"
+                        | "Named(Home)"
+                        | "Named(End)"
+                ) =>
+            {
+                let direction = match key.as_str() {
+                    "Named(ArrowDown)" => 1,
+                    "Named(ArrowUp)" => -1,
+                    "Named(PageDown)" => 8,
+                    "Named(PageUp)" => -8,
+                    "Named(End)" => 10_000,
+                    _ => -10_000,
+                };
+                self.widgets
+                    .palette_move_selection(&mut self.view_state, direction);
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                ..
+            } if key == "Named(Backspace)"
+                && !self.ime_composing
+                && (self.widgets.palette_focused() || self.widgets.searchable_select_open()) =>
+            {
+                if self.widgets.palette_focused() {
+                    if self.widgets.palette_backspace(&mut self.view_state) {
+                        self.deliver_palette_query();
+                    }
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                } else if self.widgets.select_search_backspace()
+                    && let Some(window) = self.window.clone()
+                {
+                    self.sync_ime_cursor_area(&window);
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                ..
+            } if self.widgets.context_menu_open() => {
+                if self.handle_context_menu_key(key)
+                    && let Some(window) = &self.window
+                {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                ..
+            } if self.app.show_layout_inspector_overlay()
+                && !self.ime_composing
+                && !self.widgets.has_text_focus()
+                && !self.widgets.context_menu_open()
+                && (key == "Named(ArrowDown)" || key == "Named(ArrowUp)") =>
+            {
+                let direction = if key == "Named(ArrowDown)" { 1 } else { -1 };
+                if self.widgets.move_inspector_selection(direction)
+                    && let Some(window) = &self.window
+                {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                ..
+            } if self.widgets.context_menu_open()
+                && (key == "Named(Enter)" || key == "Named(Space)") =>
+            {
+                if let Some((target, action_id)) = self.widgets.activate_context_menu_selection() {
+                    self.app.on_event(&AmeEvent::ActionInvoked {
+                        target,
+                        action_id,
+                        value: None,
+                    });
+                }
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                modifiers,
+                ..
+            } if !self.ime_composing
+                && !self.widgets.has_text_focus()
+                && !self.widgets.palette_focused()
+                && !self.widgets.context_menu_open()
+                && self.widgets.notification_center_is_open()
+                && matches!(
+                    key.as_str(),
+                    "Named(ArrowLeft)"
+                        | "Named(ArrowRight)"
+                        | "Named(ArrowUp)"
+                        | "Named(ArrowDown)"
+                        | "Named(Tab)"
+                ) =>
+            {
+                let direction = match key.as_str() {
+                    "Named(ArrowLeft)" | "Named(ArrowUp)" => -1,
+                    "Named(Tab)" if modifiers.shift => -1,
+                    _ => 1,
+                };
+                if self.widgets.notification_panel_move(direction)
+                    && let Some(window) = &self.window
+                {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                ..
+            } if !self.ime_composing
+                && !self.widgets.has_text_focus()
+                && !self.widgets.palette_focused()
+                && !self.widgets.context_menu_open()
+                && self.widgets.notification_center_is_open()
+                && (key == "Named(Enter)" || key == "Named(Space)") =>
+            {
+                self.activate_notification_panel_focused();
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            } if key == "Named(Tab)" => {
+                self.widgets.release_focused_button();
+                let scopes = self.declared_focus_scopes();
+                if !self.ime_composing
+                    && !self.widgets.keyboard_drag_active()
+                    && self.widgets.move_focus_with_scopes(modifiers.shift, &scopes)
+                {
+                    self.notify_text_focus_transitions();
+                    self.text_selection.selecting_text = false;
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                }
+            }
+            event => {
+                if let Some(event_loop) = event_loop {
+                    self.dispatch_ame_event_keys(event_loop, event);
+                }
+            }
+        }
+    }
+}

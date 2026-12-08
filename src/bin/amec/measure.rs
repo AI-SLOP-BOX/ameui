@@ -172,315 +172,40 @@ pub(super) fn run(
                     .map_err(|error| error.to_string())?;
             }
             let mut run_scale_changes = Vec::new();
-            let mut pointer_position = None;
             let initial_frame_ms = started.elapsed().as_secs_f64() * 1000.0;
             build_layout_ms += initial_frame_ms;
             initial_build_max_ms = initial_build_max_ms.max(initial_frame_ms);
             if !sample_times_ms.is_empty() {
                 harness.reset_animation_clock();
             }
-            for interaction in &interactions {
-                match interaction {
-                    MeasureInteraction::AppMessage(message) => harness.send_app_message(message).map_err(|e| e.to_string())?,
-                    MeasureInteraction::Action(action) => {
-                        let started = std::time::Instant::now();
-                        harness
-                            .app_mut()
-                            .invoke_action(action)
-                            .map_err(|error| error.to_string())?;
-                        let dispatch_ms = started.elapsed().as_secs_f64() * 1000.0;
-                        let started = std::time::Instant::now();
-                        harness.refresh().map_err(|error| error.to_string())?;
-                        let rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                        headless_frame_max_ms = headless_frame_max_ms.max(dispatch_ms + rebuild_ms);
-                        action_timings.push(serde_json::json!({
-                            "action": action,
-                            "viewport": [viewport.width, viewport.height],
-                            "scale_factor": harness.scale_factor(),
-                            "dispatch_ms": dispatch_ms,
-                            "rebuild_ms": rebuild_ms,
-                        }));
-                    }
-                    MeasureInteraction::Click(label) => {
-                        let started;
-                        let target = if let Some(point) = label.strip_prefix("at:")
-                            && let Some((x, y)) = parse_click_point(point)
-                        {
-                            started = std::time::Instant::now();
-                            harness.click(x, y).map_err(|error| error.to_string())?
-                        } else {
-                            let target = harness.find_interactive(label).ok_or_else(|| {
-                                format!("could not find an interactive target labeled `{label}`")
-                            })?;
-                            started = std::time::Instant::now();
-                            if !harness.click_interactive(target).map_err(|error| error.to_string())? {
-                                return Err(format!("interactive target `{label}` could not be activated"));
-                            }
-                            Some(target)
-                        };
-                        let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                        headless_frame_max_ms = headless_frame_max_ms.max(dispatch_and_rebuild_ms);
-                        if max_click_dispatch_ms
-                            .is_some_and(|budget| dispatch_and_rebuild_ms > budget)
-                        {
-                            click_budget_failed = true;
-                        }
-                        click_timings.push(serde_json::json!({
-                            "label": label,
-                            "target": target,
-                            "viewport": [viewport.width, viewport.height],
-                            "scale_factor": harness.scale_factor(),
-                            "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
-                        }));
-                    }
-                    MeasureInteraction::Type { field, text } => {
-                        let started = std::time::Instant::now();
-                        let changed = harness
-                            .type_text_in_field(field, text)
-                            .map_err(|error| error.to_string())?;
-                        if !changed {
-                            return Err(format!(
-                                "text input `{field}` did not accept the supplied text"
-                            ));
-                        }
-                        let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                        headless_frame_max_ms = headless_frame_max_ms.max(dispatch_and_rebuild_ms);
-                        type_timings.push(serde_json::json!({
-                            "field": field,
-                            "inserted_characters": text.chars().count(),
-                            "changed": changed,
-                            "viewport": [viewport.width, viewport.height],
-                            "scale_factor": harness.scale_factor(),
-                            "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
-                        }));
-                    }
-                    MeasureInteraction::KeyPress {
-                        field,
-                        key,
-                        modifiers,
-                    } => {
-                        let started = std::time::Instant::now();
-                        let handled = harness
-                            .press_text_key_in_field(field, key, *modifiers)
-                            .map_err(|error| error.to_string())?;
-                        if !handled {
-                            return Err(format!("text input `{field}` did not handle key `{key}`"));
-                        }
-                        let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                        headless_frame_max_ms = headless_frame_max_ms.max(dispatch_and_rebuild_ms);
-                        key_press_timings.push(serde_json::json!({
-                            "field": field,
-                            "key": key,
-                            "modifiers": modifiers,
-                            "viewport": [viewport.width, viewport.height],
-                            "scale_factor": harness.scale_factor(),
-                            "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
-                        }));
-                    }
-                    MeasureInteraction::Tab { reverse } => {
-                        let started = std::time::Instant::now();
-                        let changed = harness
-                            .tab_and_rebuild(*reverse)
-                            .map_err(|error| error.to_string())?;
-                        let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                        headless_frame_max_ms = headless_frame_max_ms.max(dispatch_and_rebuild_ms);
-                        focus_timings.push(serde_json::json!({
-                            "direction": if *reverse { "previous" } else { "next" },
-                            "focus_changed": changed,
-                            "viewport": [viewport.width, viewport.height],
-                            "scale_factor": harness.scale_factor(),
-                            "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
-                        }));
-                    }
-                    MeasureInteraction::PointerMove { x, y } => {
-                        pointer_position = Some((*x, *y));
-                        let started = std::time::Instant::now();
-                        let hover_changed = harness
-                            .move_pointer(*x, *y)
-                            .map_err(|error| error.to_string())?;
-                        let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                        headless_frame_max_ms = headless_frame_max_ms.max(dispatch_and_rebuild_ms);
-                        pointer_timings.push(serde_json::json!({
-                            "position": [x, y],
-                            "hover_changed": hover_changed,
-                            "viewport": [viewport.width, viewport.height],
-                            "scale_factor": harness.scale_factor(),
-                            "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
-                        }));
-                    }
-                    MeasureInteraction::ScaleChange { scale_factor } => {
-                        if !scale_factor.is_finite() || !(0.25..=8.0).contains(scale_factor) {
-                            return Err("scale change factors must be between 0.25 and 8".into());
-                        }
-                        let previous_scale = harness.scale_factor();
-                        let started = std::time::Instant::now();
-                        // Re-run layout at the new logical-to-physical scale, just as a DPI change requires.
-                        harness
-                            .set_scale_factor(*scale_factor)
-                            .map_err(|error| error.to_string())?;
-                        let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                        headless_frame_max_ms = headless_frame_max_ms.max(dispatch_and_rebuild_ms);
-                        let timing = serde_json::json!({
-                            "from": previous_scale,
-                            "to": scale_factor,
-                            "viewport": [viewport.width, viewport.height],
-                            "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
-                        });
-                        scale_change_timings.push(timing.clone());
-                        run_scale_changes.push(timing);
-                    }
-                    MeasureInteraction::SystemThemeChange { dark } => {
-                        let started = std::time::Instant::now();
-                        harness
-                            .app_mut()
-                            .on_event(&ame_ui::event::AmeEvent::SystemThemeChanged { dark: *dark });
-                        harness.refresh().map_err(|error| error.to_string())?;
-                        let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                        headless_frame_max_ms = headless_frame_max_ms.max(dispatch_and_rebuild_ms);
-                        system_theme_timings.push(serde_json::json!({
-                            "theme": if *dark { "dark" } else { "light" },
-                            "viewport": [viewport.width, viewport.height],
-                            "scale_factor": harness.scale_factor(),
-                            "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
-                        }));
-                    }
-                    MeasureInteraction::WindowFocusChange { focused } => {
-                        let started = std::time::Instant::now();
-                        let changed = harness
-                            .set_window_focused(*focused)
-                            .map_err(|error| error.to_string())?;
-                        let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                        headless_frame_max_ms = headless_frame_max_ms.max(dispatch_and_rebuild_ms);
-                        window_focus_timings.push(serde_json::json!({
-                            "focused": focused,
-                            "changed": changed,
-                            "viewport": [viewport.width, viewport.height],
-                            "scale_factor": harness.scale_factor(),
-                            "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
-                        }));
-                    }
-                    MeasureInteraction::AssertCursor(expected) => {
-                        let Some((x, y)) = pointer_position else {
-                            return Err("--assert-cursor requires a preceding --pointer X,Y".into());
-                        };
-                        let actual = harness.cursor_icon_at(x, y);
-                        let expected = match expected.as_str() {
-                            "col-resize" => "ew-resize",
-                            "row-resize" => "ns-resize",
-                            other => other,
-                        };
-                        let passed = actual == expected;
-                        cursor_assertion_failed |= !passed;
-                        cursor_assertions.push(serde_json::json!({
-                            "position": [x, y],
-                            "expected": expected,
-                            "actual": actual,
-                            "passed": passed,
-                            "viewport": [viewport.width, viewport.height],
-                            "scale_factor": harness.scale_factor(),
-                        }));
-                    }
-                    MeasureInteraction::AssertImeCursorArea(expected) => {
-                        let actual = harness.ime_cursor_area_physical().ok_or_else(|| {
-                            "--assert-ime-cursor-area requires a focused editable text field"
-                                .to_owned()
-                        })?;
-                        let passed = actual
-                            .iter()
-                            .zip(expected)
-                            .all(|(actual, expected)| (actual - expected).abs() <= 0.01);
-                        ime_cursor_area_failed |= !passed;
-                        ime_cursor_area_assertions.push(serde_json::json!({
-                            "expected": expected,
-                            "actual": actual,
-                            "tolerance_physical_pixels": 0.01,
-                            "passed": passed,
-                            "viewport": [viewport.width, viewport.height],
-                            "scale_factor": harness.scale_factor(),
-                        }));
-                    }
-                    MeasureInteraction::AssertImeWithinCanvas(canvas_id) => {
-                        let assertion = super::measure_ime_assertions::ime_within_canvas(
-                            &mut harness, &canvas_id, viewport,
-                        )?;
-                        ime_cursor_area_failed |= assertion["passed"] != true;
-                        ime_cursor_area_assertions.push(assertion);
-                    }
-                    MeasureInteraction::AssertEscapeDelivery => {
-                        let assertion =
-                            super::measure_ime_assertions::escape_delivery(&mut harness)?;
-                        ime_cursor_area_failed |= assertion["passed"] != true;
-                        ime_cursor_area_assertions.push(assertion);
-                    }
-                    MeasureInteraction::DropFile(path) => {
-                        let Some((x, y)) = pointer_position else {
-                            return Err("--drop-file requires a preceding --pointer X,Y".into());
-                        };
-                        let started = std::time::Instant::now();
-                        let accepted = harness
-                            .drop_file(path, x, y)
-                            .map_err(|error| error.to_string())?;
-                        let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                        headless_frame_max_ms = headless_frame_max_ms.max(dispatch_and_rebuild_ms);
-                        file_drop_timings.push(serde_json::json!({
-                            "path": path,
-                            "position": [x, y],
-                            "accepted": accepted,
-                            "viewport": [viewport.width, viewport.height],
-                            "scale_factor": harness.scale_factor(),
-                            "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
-                        }));
-                    }
-                    MeasureInteraction::AssertImeAllowed(expected) => {
-                        let actual = harness.ime_allowed();
-                        let passed = actual == *expected;
-                        ime_input_assertion_failed |= !passed;
-                        ime_input_assertions.push(serde_json::json!({
-                            "kind": "allowed",
-                            "expected": expected,
-                            "actual": actual,
-                            "passed": passed,
-                            "viewport": [viewport.width, viewport.height],
-                        }));
-                    }
-                    MeasureInteraction::AssertImePurpose(expected) => {
-                        let actual = harness.ime_purpose().ok_or_else(|| {
-                            "--assert-ime-purpose requires a focused editable text field".to_owned()
-                        })?;
-                        let passed = actual == expected.as_str();
-                        ime_input_assertion_failed |= !passed;
-                        ime_input_assertions.push(serde_json::json!({
-                            "kind": "purpose",
-                            "expected": expected,
-                            "actual": actual,
-                            "passed": passed,
-                            "viewport": [viewport.width, viewport.height],
-                        }));
-                    }
-                    MeasureInteraction::PinchZoom { scale } => {
-                        let Some((x, y)) = pointer_position else {
-                            return Err("--pinch-zoom requires a preceding --pointer X,Y".into());
-                        };
-                        // Ame's gesture uses relative magnification: 1.25x becomes +0.25.
-                        let delta = scale - 1.0;
-                        let started = std::time::Instant::now();
-                        let consumed_phases = harness
-                            .pinch_gesture_at(x, y, delta)
-                            .map_err(|error| error.to_string())?;
-                        let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                        headless_frame_max_ms = headless_frame_max_ms.max(dispatch_and_rebuild_ms);
-                        gesture_timings.push(serde_json::json!({
-                            "kind": "pinch",
-                            "scale": scale,
-                            "delta": delta,
-                            "position": [x, y],
-                            "consumed_phases": consumed_phases,
-                            "viewport": [viewport.width, viewport.height],
-                            "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
-                        }));
-                    }
-                }
-            }
+            interactions::run_measure_interactions(
+                &mut harness,
+                &interactions,
+                &mut interactions::MeasureInteractionRun {
+                    viewport,
+                    max_click_dispatch_ms,
+                    headless_frame_max_ms: &mut headless_frame_max_ms,
+                    click_budget_failed: &mut click_budget_failed,
+                    cursor_assertion_failed: &mut cursor_assertion_failed,
+                    ime_cursor_area_failed: &mut ime_cursor_area_failed,
+                    ime_input_assertion_failed: &mut ime_input_assertion_failed,
+                    pointer_timings: &mut pointer_timings,
+                    gesture_timings: &mut gesture_timings,
+                    focus_timings: &mut focus_timings,
+                    action_timings: &mut action_timings,
+                    click_timings: &mut click_timings,
+                    type_timings: &mut type_timings,
+                    key_press_timings: &mut key_press_timings,
+                    scale_change_timings: &mut scale_change_timings,
+                    run_scale_changes: &mut run_scale_changes,
+                    system_theme_timings: &mut system_theme_timings,
+                    window_focus_timings: &mut window_focus_timings,
+                    cursor_assertions: &mut cursor_assertions,
+                    ime_cursor_area_assertions: &mut ime_cursor_area_assertions,
+                    file_drop_timings: &mut file_drop_timings,
+                    ime_input_assertions: &mut ime_input_assertions,
+                },
+            )?;
             // Read after interactions because the app may derive its title from state.
             // This mirrors the native runtime's base title plus unsaved marker policy.
             let actual_window_title = harness.window_title();
@@ -793,6 +518,8 @@ pub(crate) use measure_tail::*;
 mod assertions;
 #[path = "measure/frame.rs"]
 mod frame;
+#[path = "measure/interactions.rs"]
+mod interactions;
 #[path = "measure/summary.rs"]
 mod summary;
 #[path = "measure/quality_audits.rs"]
