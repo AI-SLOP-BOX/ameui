@@ -10,6 +10,7 @@ impl View {
         Self::HorizontalScrollViewSynced {
             width,
             id: id.into(),
+            scroll_to: None,
             children: children.into_iter().collect(),
         }
     }

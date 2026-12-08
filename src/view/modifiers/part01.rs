@@ -261,6 +261,7 @@ impl View {
             source_id: None,
             grid: None,
             variable_height: false,
+            scrollbar: ScrollbarVisibility::Auto,
             children,
         }
     }
@@ -287,6 +288,7 @@ impl View {
             total_count,
             start_index,
             source_id: Some(source_id.into()),
+            scrollbar: ScrollbarVisibility::Auto,
             children: children.into_iter().collect(),
         }
     }
@@ -311,6 +313,7 @@ impl View {
             total_count,
             start_index,
             source_id: Some(source_id.into()),
+            scrollbar: ScrollbarVisibility::Auto,
             children: children.into_iter().collect(),
         }
     }
@@ -335,6 +338,7 @@ impl View {
             source_id: Some(source_id.into()),
             grid: None,
             variable_height: false,
+            scrollbar: ScrollbarVisibility::Auto,
             children: children.into_iter().collect(),
         }
     }
@@ -362,6 +366,7 @@ impl View {
             source_id: Some(source_id.into()),
             grid: Some(grid),
             variable_height: false,
+            scrollbar: ScrollbarVisibility::Auto,
             children: children.into_iter().collect(),
         }
     }
