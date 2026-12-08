@@ -1,3 +1,10 @@
+#[path = "init/font_setup.rs"]
+mod font_setup;
+#[path = "init/hit_and_cursor.rs"]
+mod hit_and_cursor;
+
+use font_setup::prune_unrenderable_colrv1_emoji_faces;
+
 use super::*;
 
 impl Default for WidgetRenderer {
@@ -319,60 +326,6 @@ impl WidgetRenderer {
         self.full_bleed
     }
 
-    pub(crate) fn clear_hit_bounds_for_modal(&mut self) {
-        self.canvas_bounds.clear();
-        self.canvas_paint_transforms.clear();
-        self.canvas_by_id.clear();
-        self.canvas_hit_index.invalidate();
-        self.button_bounds.clear();
-        self.card_bounds.clear();
-        self.hover_action_bounds.clear();
-        self.cursor_bounds.clear();
-        self.slider_bounds.clear();
-        self.color_picker_bounds.clear();
-        self.stepper_bounds.clear();
-        self.timeline_bounds.clear();
-        self.date_picker_bounds.clear();
-        self.accordion_bounds.clear();
-        self.pagination_bounds.clear();
-        self.select_bounds.clear();
-        self.open_select = None;
-        self.context_menu_bounds.clear();
-        self.open_context_menu = None;
-        self.palette_bounds.clear();
-        self.font_picker_bounds.clear();
-        self.gradient_picker_bounds.clear();
-        self.curve_editor_bounds.clear();
-        self.curve_preset_bounds.clear();
-        self.selection_bounds.clear();
-        self.table_cell_bounds.clear();
-        self.table_column_resize_bounds.clear();
-        self.split_pane_bounds.clear();
-        self.drag_source_bounds.clear();
-        self.drop_target_bounds.clear();
-        self.gesture_surface_bounds.clear();
-        self.transform_markers.clear();
-        self.text_field_bounds.clear();
-        self.focus_order.clear();
-        self.scroll_bounds.clear();
-        self.overlay_dismiss_bounds.clear();
-        self.button_hit_index.invalidate();
-        self.text_field_hit_index.invalidate();
-        self.scroll_hit_index.invalidate();
-        self.overlay_hit_index.invalidate();
-        self.split_pane_hit_index.invalidate();
-        self.drag_source_hit_index.invalidate();
-        self.drop_target_hit_index.invalidate();
-        self.inspector_hit_index.invalidate();
-        self.slider_hit_index.invalidate();
-        self.date_picker_hit_index.invalidate();
-        self.stepper_hit_index.invalidate();
-        self.pagination_hit_index.invalidate();
-        self.color_picker_hit_index.invalidate();
-        self.select_hit_index.invalidate();
-        self.selection_hit_index.invalidate();
-    }
-
     pub(crate) fn set_viewport_insets(&mut self, insets: crate::view::EdgeInsets) {
         let insets = crate::view::EdgeInsets {
             top: insets.top.min(32768),
@@ -443,159 +396,6 @@ impl WidgetRenderer {
         std::mem::take(&mut self.followup_redraw_requested)
     }
 
-    pub(crate) fn cursor_icon_at(&mut self, x: f64, y: f64) -> winit::window::CursorIcon {
-        if let Some(identity) = &self.active_split_pane
-            && let Some(index) = self.split_pane_identity_index.index_of(
-                self.split_pane_bounds.len(),
-                |index| self.split_pane_bounds[index].identity.clone(),
-                identity,
-            )
-            && let Some(bounds) = self.split_pane_bounds.get(index)
-        {
-            return if bounds.axis == crate::view::StackAxis::Horizontal {
-                winit::window::CursorIcon::EwResize
-            } else {
-                winit::window::CursorIcon::NsResize
-            };
-        }
-        if self.active_scrollbar.is_some() {
-            return winit::window::CursorIcon::Default;
-        }
-        if self.active_slider.is_some() || self.active_table_column_drag.is_some() {
-            return winit::window::CursorIcon::EwResize;
-        }
-        if self.pointer_drag_active() {
-            return winit::window::CursorIcon::Grabbing;
-        }
-        if self.select_menu_contains(x, y) {
-            return winit::window::CursorIcon::Pointer;
-        }
-        if self.scrollbar_hovered_at(x, y) {
-            return winit::window::CursorIcon::Default;
-        }
-        if self.table_column_resize_bounds.iter().rev().any(|bounds| {
-            let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
-            let edge = f64::from(bounds.x + bounds.width);
-            (rect_x - edge).abs() <= 5.0
-                && rect_y >= f64::from(bounds.y)
-                && rect_y < f64::from(bounds.y + bounds.height)
-                && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
-        }) {
-            return winit::window::CursorIcon::EwResize;
-        }
-        let split = self
-            .split_pane_hit_index
-            .candidates(
-                self.split_pane_bounds.len(),
-                |index| {
-                    let bounds = &self.split_pane_bounds[index];
-                    [bounds.x, bounds.y, bounds.width, bounds.height]
-                },
-                x,
-                y,
-            )
-            .into_iter()
-            .rev()
-            .filter_map(|index| self.split_pane_bounds.get(index))
-            .find(|bounds| split_divider_contains(bounds, x, y));
-        if let Some(bounds) = split {
-            return if bounds.axis == crate::view::StackAxis::Horizontal {
-                winit::window::CursorIcon::EwResize
-            } else {
-                winit::window::CursorIcon::NsResize
-            };
-        }
-        let text_field_indices: Vec<usize> = if self
-            .text_field_bounds
-            .iter()
-            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
-        {
-            (0..self.text_field_bounds.len()).collect()
-        } else {
-            self.text_field_hit_index
-                .candidates(
-                    self.text_field_bounds.len(),
-                    |index| {
-                        let bounds = &self.text_field_bounds[index];
-                        [bounds.x, bounds.y, bounds.width, bounds.height]
-                    },
-                    x,
-                    y,
-                )
-                .into_iter()
-                .collect()
-        };
-        let text_field_hovered = text_field_indices
-            .into_iter()
-            .rev()
-            .filter_map(|index| self.text_field_bounds.get(index))
-            .any(|bounds| (bounds.editable || !bounds.password) && contains_field(bounds, x, y));
-        if text_field_hovered {
-            return winit::window::CursorIcon::Text;
-        }
-        let button_hovered = self
-            .button_hit_index
-            .candidates(&self.button_bounds, x, y)
-            .into_iter()
-            .rev()
-            .filter_map(|index| self.button_bounds.get(index))
-            .any(|bounds| !bounds.disabled && contains(bounds, x, y));
-        let select_indices: Vec<usize> = if self
-            .select_bounds
-            .iter()
-            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
-        {
-            (0..self.select_bounds.len()).collect()
-        } else {
-            self.select_hit_index
-                .candidates(
-                    self.select_bounds.len(),
-                    |index| {
-                        let bounds = &self.select_bounds[index];
-                        [bounds.x, bounds.y, bounds.width, bounds.height]
-                    },
-                    x,
-                    y,
-                )
-                .into_iter()
-                .collect()
-        };
-        let select_hovered = select_indices
-            .into_iter()
-            .rev()
-            .filter_map(|index| self.select_bounds.get(index))
-            .any(|bounds| !bounds.disabled && contains_select(bounds, x, y));
-        let slider_hovered = self
-            .slider_bounds
-            .iter()
-            .rev()
-            .any(|bounds| !bounds.disabled && contains_slider(bounds, x, y));
-        if slider_hovered {
-            return winit::window::CursorIcon::EwResize;
-        }
-        let selection_hovered = self
-            .selection_bounds
-            .iter()
-            .rev()
-            .any(|bounds| contains_selection(bounds, x, y));
-        let stepper_hovered = self
-            .stepper_bounds
-            .iter()
-            .rev()
-            .any(|bounds| !bounds.disabled && contains_stepper(bounds, x, y));
-        let pagination_hovered = self
-            .pagination_bounds
-            .iter()
-            .rev()
-            .any(|bounds| contains_pagination(bounds, x, y));
-        if button_hovered || select_hovered || selection_hovered || stepper_hovered || pagination_hovered {
-            return winit::window::CursorIcon::Pointer;
-        }
-        winit::window::CursorIcon::Default
-    }
-
-
-
     /// Find current rendered bounds for a captured canvas identifier.
     pub fn canvas_bounds(&self, canvas_id: &str) -> Option<crate::app::CanvasBounds> {
         let index = *self.canvas_by_id.get(canvas_id)?;
@@ -648,105 +448,10 @@ impl WidgetRenderer {
         self.max_content_width = max_width.filter(|width| width.is_finite() && *width > 0.0);
     }
 
-    /// Set a custom font family for built-in widgets. Passing `None` restores the system default.
-    pub fn set_font_family(&mut self, font_family: Option<impl Into<String>>) {
-        let new_font = font_family.map(Into::into);
-        if self.font_family != new_font {
-            self.font_family = new_font;
-            self.text_measurements.clear();
-            self.text_measurement_order.clear();
-            self.text_measurement_cache_bytes = 0;
-            self.text_buffers.clear();
-            self.text_images.clear();
-            self.text_image_cache_bytes = 0;
-            self.invalidate_paint_cache();
-        }
-    }
-
-    /// Set script-specific family and visual height rules for text shaping.
-    pub fn set_font_profile(&mut self, profile: Option<&crate::font::FontProfile>) {
-        let profile = profile.cloned();
-        if self.font_profile != profile {
-            self.font_profile = profile;
-            self.text_measurements.clear();
-            self.text_measurement_order.clear();
-            self.text_measurement_cache_bytes = 0;
-            self.text_buffers.clear();
-            self.text_images.clear();
-            self.text_image_cache_bytes = 0;
-            self.invalidate_paint_cache();
-        }
-    }
-
-    /// Register an app-owned TTF/OTF file in this renderer's font database.
-    /// Layout and raster caches are cleared because the new face can change
-    /// both glyph selection and measured text dimensions.
-    pub fn load_font_data(&mut self, data: &[u8]) -> Result<usize, String> {
-        if data.is_empty() {
-            return Err("font data is empty".to_owned());
-        }
-        let before = self.font_system.db().faces().count();
-        self.font_system.db_mut().load_font_data(data.to_vec());
-        let font_infos = self
-            .parley_font_cx
-            .collection
-            .register_fonts(data.to_vec().into(), None);
-        let loaded = self.font_system.db().faces().count().saturating_sub(before);
-        if loaded == 0 && font_infos.is_empty() {
-            return Err("font data contains no readable font faces".to_owned());
-        }
-        self.text_measurements.clear();
-        self.text_measurement_order.clear();
-        self.text_measurement_cache_bytes = 0;
-        self.text_buffers.clear();
-        self.text_buffer_recency.clear();
-        self.text_images.clear();
-        self.text_image_recency.clear();
-        self.text_image_cache_bytes = 0;
-        // New faces can re-map an existing family name, so the Vello face
-        // cache must not outlive the font database it was built from.
-        self.gpu_glyph_cache.clear();
-        self.invalidate_paint_cache();
-        Ok(loaded)
-    }
-
-    /// Returns the text attributes using the configured font family.
-    pub fn font_attrs(&self) -> Attrs<'_> {
-        ui_font_attrs_with(self.font_family.as_deref())
-    }
-
     /// Invalidates the retained widget display list after input or state changes.
     pub fn invalidate_paint_cache(&mut self) {
         self.scene_cache_valid = false;
         self.asset_only_invalidation = false;
-    }
-}
-
-fn prune_unrenderable_colrv1_emoji_faces(font_system: &mut FontSystem) {
-    let mut colrv1_ids = Vec::new();
-    let mut has_other_emoji = false;
-    for face in font_system.db().faces() {
-        let is_colrv1 = match &face.source {
-            cosmic_text::fontdb::Source::File(path) => path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|name| name.contains("COLRv1")),
-            _ => false,
-        };
-        if is_colrv1 {
-            colrv1_ids.push(face.id);
-        } else if face
-            .families
-            .iter()
-            .any(|(name, _)| name.contains("Emoji") || name.contains("emoji"))
-        {
-            has_other_emoji = true;
-        }
-    }
-    if has_other_emoji {
-        for id in colrv1_ids {
-            font_system.db_mut().remove_face(id);
-        }
     }
 }
 

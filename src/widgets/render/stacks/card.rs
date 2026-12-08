@@ -1,0 +1,305 @@
+#![allow(clippy::too_many_arguments)]
+
+use super::super::*;
+use super::DEFAULT_CARD_CORNER_SMOOTHING;
+
+impl WidgetRenderer {
+    pub(super) fn paint_card_surface(
+        &mut self,
+        scene: &mut Scene,
+        node: &ViewNode,
+        bounds: &crate::layout::LayoutBox,
+        x: f32,
+        y: f32,
+        theme: &Theme,
+    ) -> (Option<(f32, f32)>, Option<vello::kurbo::BezPath>) {
+            // REQ-440: set only by a card that declared an explicit radius;
+            // carried past the paint block so children can be pushed/popped
+            // around their paint loops.
+            let mut concentric_context: Option<(f32, f32)> = None;
+            let mut card_clip_shape: Option<vello::kurbo::BezPath> = None;
+            if matches!(&node.kind, ViewKind::Card | ViewKind::CardStyled { .. }) {
+                let declared_radius: Option<f32> = match &node.kind {
+                    ViewKind::CardStyled { radius, .. } => *radius,
+                    _ => None,
+                };
+                let mut effective_radius: f32 =
+                    declared_radius.unwrap_or(theme.panel_radius as f32);
+                // A nested card whose ancestor declared an explicit radius
+                // shrinks its corners by that ancestor's padding so the two
+                // stay concentric. Gate on the *parent* context being present
+                // (we only push for explicit-radius cards) so default-themed
+                // nested cards keep their original radius.
+                if declared_radius.is_none() {
+                    if let Some(&(parent_radius, parent_padding)) =
+                        self.concentric_parents.last()
+                    {
+                        effective_radius = super::concentric::concentric_child_radius(
+                            parent_radius,
+                            parent_padding,
+                        );
+                    }
+                }
+                if declared_radius.is_some() {
+                    let this_card_padding: f32 = match &node.kind {
+                        ViewKind::CardStyled {
+                            padding: Some(padding),
+                            ..
+                        } => *padding as f32,
+                        _ => theme.panel_padding_x as f32,
+                    };
+                    concentric_context = Some((effective_radius, this_card_padding));
+                }
+                self.card_bounds.push(CardBounds {
+                    id: node.id,
+                    identity: node.identity.clone(),
+                    radius: effective_radius,
+                    hover_duration_ms: match &node.kind {
+                        ViewKind::CardStyled {
+                            hover_duration_ms, ..
+                        } => hover_duration_ms.unwrap_or(140),
+                        _ => 140,
+                    },
+                    hover_easing: match &node.kind {
+                        ViewKind::CardStyled { hover_easing, .. } => {
+                            hover_easing.unwrap_or(crate::view::Easing::EaseOut)
+                        }
+                        _ => crate::view::Easing::EaseOut,
+                    },
+                    x,
+                    y,
+                    width: bounds.size.width,
+                    height: bounds.size.height,
+                    clips: self.active_clips.clone(),
+                });
+                // Paint the hover cue between the surface and children so
+                // it cannot tint text, icons, or other card content.
+                let (
+                    hover_color_override,
+                    hover_border_color_override,
+                    hover_strength,
+                    background,
+                    border_color,
+                    radius,
+                    border_enabled,
+                    hover_elevation,
+                ) = match &node.kind {
+                    ViewKind::CardStyled {
+                        hover_color,
+                        hover_border_color,
+                        hover_elevation,
+                        hover_strength,
+                        background_color,
+                        border_color,
+                        border,
+                        ..
+                    } => (
+                        card_hover_color(hover_color.as_deref()),
+                        card_hover_color(hover_border_color.as_deref()),
+                        // Kagari-style quiet default (see the pinned
+                        // constant): a plain `View::Card` is a static
+                        // container, so focusing a child cannot flood the
+                        // whole panel with the selection color.
+                        hover_strength
+                            .unwrap_or(super::DEFAULT_CARD_HOVER_STRENGTH)
+                            .clamp(0.0, 1.0),
+                        card_hover_color(background_color.as_deref()).unwrap_or(theme.surface),
+                        card_hover_color(border_color.as_deref())
+                            .unwrap_or(theme.surface_border),
+                        effective_radius as f64,
+                        border.unwrap_or(true),
+                        hover_elevation.unwrap_or(3.0).clamp(0.0, 64.0),
+                    ),
+                    _ => (
+                        None,
+                        None,
+                        1.0,
+                        theme.surface,
+                        theme.surface_border,
+                        effective_radius as f64,
+                        true,
+                        3.0,
+                    ),
+                };
+                // Apply one multiplier to all three hover cues so a softer
+                // setting does not leave a disproportionately strong rim.
+                let hover_alpha = self.sample_card_hover(&node.identity) * hover_strength;
+                // Cards are layout containers, not tab stops. Reflect focus
+                // from an interactive descendant on the containing surface —
+                // but a static surface (strength and elevation both zero,
+                // matching the `.ame` `Surface` default) stays quiet.
+                let static_surface = hover_strength <= 0.0 && hover_elevation <= 0.0;
+                let focused_within = !static_surface
+                    && [
+                        self.focused_text_field.as_ref(),
+                        self.focused_button.as_ref(),
+                        self.focused_slider.as_ref(),
+                        self.focused_split_pane.as_ref(),
+                        self.focused_drag_source.as_ref(),
+                        self.focused_pagination.as_ref(),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .any(|focused| {
+                        focused.segments.len() > node.identity.segments.len()
+                            && focused.segments.starts_with(&node.identity.segments)
+                    });
+                let feedback_alpha = if focused_within { 1.0 } else { hover_alpha };
+                // Surface overrides only the base paint; Card and Surface share layout and hover behavior.
+                let inset: f32 = if border_enabled { 1.0 } else { 0.0 };
+                // REQ-441 + default squircle: a smoothing factor of 0
+                // reproduces the circular corner exactly (same kappa cubic
+                // vello uses for a RoundedRect); larger values interpolate
+                // the corner toward a G2-continuous superellipse-like shape.
+                // A plain `View::Card` now defaults to a subtle smoothing so
+                // its corners are gently continuous; an explicit
+                // `CardStyled.corner_smoothing` always overrides it.
+                // The generated BezPath feeds every fill/stroke of this
+                // surface so the border, fill, hover glow and focus ring
+                // stay aligned.
+                let corner_smoothing: f32 = match &node.kind {
+                    ViewKind::CardStyled {
+                        corner_smoothing, ..
+                    } => corner_smoothing.unwrap_or(0.0),
+                    ViewKind::Card => DEFAULT_CARD_CORNER_SMOOTHING,
+                    _ => 0.0,
+                };
+                let border_shape = super::squircle::smooth_rounded_rect_path(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + bounds.size.width),
+                    f64::from(y + bounds.size.height),
+                    radius + 1.0,
+                    corner_smoothing,
+                );
+                let card = super::squircle::smooth_rounded_rect_path(
+                    f64::from(x + inset),
+                    f64::from(y + inset),
+                    f64::from(x + bounds.size.width - inset),
+                    f64::from(y + bounds.size.height - inset),
+                    (radius - f64::from(inset)).max(0.0),
+                    corner_smoothing,
+                );
+                card_clip_shape = Some(card.clone());
+                // REQ-449: shadow effects are an optional Rust view option
+                // on CardStyled; absent means the original paint path.
+                let shadows = match &node.kind {
+                    ViewKind::CardStyled { shadows, .. } => shadows.as_ref(),
+                    _ => None,
+                };
+                // The key/ambient layers go behind the surface so only
+                // their blurred halo is visible outside the border.
+                let default_card_shadow = if shadows.is_none() && matches!(&node.kind, ViewKind::Card) {
+                    let bg = theme.background.to_rgba8();
+                    let dark_mode = bg.r < 64 && bg.g < 64 && bg.b < 64;
+                    Some(crate::view::SoftShadowSpec::new(
+                        [0.0, 2.0],
+                        10.0,
+                        if dark_mode { 52 } else { 14 },
+                        20.0,
+                        if dark_mode { 26 } else { 8 },
+                    ))
+                } else {
+                    None
+                };
+                if let Some(soft) = shadows.and_then(|e| e.soft.as_ref()).or(default_card_shadow.as_ref()) {
+                    shadow_paint::paint_soft_shadow(scene, soft, x, y, bounds.size.width, bounds.size.height, radius as f32);
+                }
+                if border_enabled {
+                    // Fill ONLY the rim. Painting the whole border_shape
+                    // first would leave an opaque plate under the inset
+                    // background, so a translucent `#RRGGBBAA` fill would
+                    // blend against that plate instead of the real scene
+                    // behind the card — the panel would look opaque even
+                    // though its alpha reached `scene.fill`. Concatenating
+                    // the two closed paths and filling EvenOdd cancels the
+                    // interior (winding 2) and paints only the 1px frame
+                    // (winding 1), pixel-identical to the old fill+inset
+                    // for opaque cards but transparent in the middle.
+                    let mut rim = border_shape.clone();
+                    rim.extend(card.elements().iter().copied());
+                    scene.fill(Fill::EvenOdd, Affine::IDENTITY, border_color, None, &rim);
+                }
+                scene.fill(Fill::NonZero, Affine::IDENTITY, background, None, &card);
+                // REQ-449: the inset shadow darkens pixels just inside the
+                // border. It is painted before children so content stays
+                // untouched, and the luminance falloff is observable in
+                // the border band of the rendered frame.
+                if let Some(effects) = shadows
+                    && let Some(inner) = &effects.inner
+                {
+                    shadow_paint::paint_inner_shadow(
+                        scene,
+                        inner,
+                        x,
+                        y,
+                        bounds.size.width,
+                        bounds.size.height,
+                        radius as f32,
+                        corner_smoothing,
+                    );
+                }
+                if feedback_alpha > 0.0 && hover_elevation > 0.0 {
+                    // Keep the old 3px shadow as the omitted-value default;
+                    // scale offset, opacity, and blur together for explicit elevations.
+                    let shadow_offset = f64::from(hover_elevation * 0.5);
+                    let shadow_alpha =
+                        (36.0 * (hover_elevation / 3.0).min(2.0) * feedback_alpha).round()
+                            as u8;
+                    let shadow = Rect::new(
+                        f64::from(x),
+                        f64::from(y) + shadow_offset,
+                        f64::from(x + bounds.size.width),
+                        f64::from(y + bounds.size.height) + shadow_offset,
+                    );
+                    scene.draw_blurred_rounded_rect(
+                        Affine::IDENTITY,
+                        shadow,
+                        Color::from_rgba8(0, 0, 0, shadow_alpha),
+                        theme.panel_radius,
+                        f64::from(hover_elevation),
+                    );
+                    let selection = if focused_within {
+                        theme.focus_ring
+                    } else {
+                        hover_color_override.unwrap_or(theme.selection)
+                    }
+                    .to_rgba8();
+                    scene.fill(
+                        Fill::NonZero,
+                        Affine::IDENTITY,
+                        Color::from_rgba8(
+                            selection.r,
+                            selection.g,
+                            selection.b,
+                            (f32::from(selection.a) * feedback_alpha * 0.35).round() as u8,
+                        ),
+                        None,
+                        &card,
+                    );
+                    let outline = if focused_within {
+                        theme.focus_ring
+                    } else {
+                        hover_border_color_override.unwrap_or(theme.accent)
+                    }
+                    .to_rgba8();
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(if focused_within { 2.0 } else { 1.25 }),
+                        Affine::IDENTITY,
+                        Color::from_rgba8(
+                            outline.r,
+                            outline.g,
+                            outline.b,
+                            (f32::from(outline.a)
+                                * if focused_within { 1.0 } else { 150.0 / 255.0 }
+                                * feedback_alpha)
+                                .round() as u8,
+                        ),
+                        None,
+                        &border_shape,
+                    );
+                }
+            }
+        (concentric_context, card_clip_shape)
+    }
+}
