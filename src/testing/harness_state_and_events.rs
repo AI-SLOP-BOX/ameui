@@ -183,7 +183,6 @@ impl<A: App> UiTestHarness<A> {
         }
         let mut scene = vello::Scene::new();
         let mut dispatch = HeadlessA11yCanvasDispatch { app: &self.app };
-        let full_bleed = self.renderer.is_full_bleed();
         self.renderer
             .set_max_content_width(self.app.content_max_width());
         self.renderer
@@ -194,7 +193,7 @@ impl<A: App> UiTestHarness<A> {
                 &mut self.state,
                 &theme,
                 1.0,
-                full_bleed,
+                false,
                 &AssetStore::default(),
                 &self.state_context,
                 &mut dispatch,
