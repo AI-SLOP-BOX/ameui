@@ -4,6 +4,10 @@ use super::*;
 mod knob_dispatch;
 #[path = "control_interactions/transform_dispatch.rs"]
 mod transform_dispatch;
+#[path = "control_interactions/picker_interactions.rs"]
+mod picker_interactions;
+#[path = "control_interactions/split_and_table_drag.rs"]
+mod split_and_table_drag;
 #[path = "control_interactions/part01.rs"]
 mod part01;
 #[path = "control_interactions/part02.rs"]
