@@ -1,81 +1,9 @@
 use super::*;
 use crate::app::PRIMARY_WINDOW_KEY;
 
-pub(crate) fn sync_secondary_ime_cursor_area<A: App + ?Sized>(state: &mut SecondaryWindowState, app: &A) {
-    let text_focused = state.widgets.focused_text_editable();
-    let canvas_focused = !text_focused && super::secondary_canvas::ime_active(state, app);
-    let focused = text_focused
-        || canvas_focused
-        || state.widgets.searchable_select_open()
-        || state.widgets.palette_focused();
-    if state.last_ime_allowed != Some(focused) {
-        state.window.set_ime_allowed(focused);
-        state.last_ime_allowed = Some(focused);
-        state.last_ime_cursor_area = None;
-    }
-    if !focused {
-        state.last_ime_cursor_area = None;
-        return;
-    }
-    let purpose = if state.widgets.focused_field_is_password() {
-        winit::window::ImePurpose::Password
-    } else {
-        winit::window::ImePurpose::Normal
-    };
-    state.window.set_ime_purpose(purpose);
-    let scale = valid_scale_factor(state.window.scale_factor());
-    let area = if text_focused {
-        state
-            .widgets
-            .ime_cursor_geometry()
-            .map(|(x, y, w, h)| (x * scale, y * scale, (w * scale).max(1.0), (h * scale).max(1.0)))
-    } else if canvas_focused {
-        super::secondary_canvas::ime_cursor_area(state, app, scale)
-    } else {
-        let geom = if state.widgets.palette_focused() {
-            state.widgets.palette_ime_cursor_geometry()
-        } else {
-            state.widgets.select_ime_cursor_geometry()
-        };
-        geom.map(|(x, y, w, h)| {
-            (f64::from(x) * scale, f64::from(y) * scale, f64::from(w) * scale, f64::from(h) * scale)
-        })
-    };
-    if let Some((x, y, w, h)) = area
-        && state.last_ime_cursor_area != Some((x, y, w, h))
-    {
-        state.window.set_ime_cursor_area(
-            PhysicalPosition::new(x, y),
-            PhysicalSize::new(w.max(1.0), h.max(1.0)),
-        );
-        state.last_ime_cursor_area = Some((x, y, w, h));
-    }
-}
-
-
-
-pub(crate) fn notify_secondary_text_change<A: App + ?Sized>(
-    state: &mut SecondaryWindowState,
-    app: &mut A,
-    id: crate::view::ViewId,
-    value: String,
-) {
-    state.actions.invoke_text_change(id, value.clone());
-    app.on_event(&AmeEvent::TextFieldChanged(id, value.clone()));
-    if let Some(tree) = state.last_view_tree.as_ref()
-        && let Some(action) = event::action_invoked(
-            tree,
-            id,
-            event::ActionKind::TextChange,
-            Some(event::ActionValue::Text(value)),
-        )
-    {
-        app.on_event(&action);
-    }
-    state.widgets.invalidate_paint_cache();
-    sync_secondary_ime_cursor_area(state, app);
-    state.window.request_redraw();
-}
+#[path = "secondary_keyboard.rs"]
+mod secondary_keyboard;
+pub(crate) use secondary_keyboard::{notify_secondary_text_change, sync_secondary_ime_cursor_area};
 
 impl MultiWindowHost {
     pub(crate) fn handle_accessibility_event<A: App>(
@@ -283,6 +211,7 @@ impl MultiWindowHost {
                         ly,
                         None,
                     );
+                    dirty |= state.widgets.move_external_file_drag(lx, ly);
                     dirty |= super::secondary_interactions::handle_secondary_move(
                         state, app, view_state, lx, ly,
                     );
@@ -301,6 +230,8 @@ impl MultiWindowHost {
                     super::secondary_canvas::clear_hover(state, app);
                     state.widgets.clear_hover();
                     state.widgets.clear_hover_immediately();
+                    let _ = state.widgets.clear_inspector_pointer();
+                    state.widgets.cancel_pointer_drag();
                     state.window.set_cursor(winit::window::Cursor::Icon(
                         winit::window::CursorIcon::Default,
                     ));
@@ -353,10 +284,13 @@ impl MultiWindowHost {
                                 app.on_event(&action);
                             }
                         }
+                        let inspector_scrolled = app.show_layout_inspector_overlay()
+                            && state.widgets.scroll_inspector_at(lx as f32, ly as f32, delta_y);
                         let scrolled = super::secondary_canvas::dispatch_scroll(
                             state, app, lx, ly, dx, delta_y,
                         )
                             || tl_consumed
+                            || inspector_scrolled
                             || state.widgets.scroll_select_menu_at(lx, ly, delta_y)
                             || state
                                 .widgets
@@ -484,192 +418,48 @@ impl MultiWindowHost {
             }
             WindowEvent::Ime(ime) => {
                 if let Some(state) = self.secondary.get_mut(&key) {
-                    if !super::secondary_canvas::dispatch_ime(state, app, ime) {
-                        route_secondary_ime_event(state, app, view_state, ime);
-                    }
-                    state.ime_composing = next_ime_composition_state(state.ime_composing, ime);
-                    sync_secondary_ime_cursor_area(state, app);
-                    state.widgets.invalidate_paint_cache();
-                    state.window.request_redraw();
+                    secondary_keyboard::handle_secondary_ime(state, app, view_state, ime);
                 }
                 return true;
             }
             WindowEvent::KeyboardInput { .. } => {
                 if let Some(state) = self.secondary.get_mut(&key) {
+                    secondary_keyboard::handle_secondary_keyboard_input(
+                        state, app, view_state, &event,
+                    );
+                }
+                return true;
+            }
+            WindowEvent::HoveredFile(path) => {
+                if let Some(state) = self.secondary.get_mut(&key) {
                     let scale = valid_scale_factor(state.window.scale_factor());
-                    let capture_keys = state.ime_composing || app.captures_keyboard_input();
-                    if let Some(physical) = event::translate_with_modifiers(
-                        &event,
-                        state.pointer_position,
-                        capture_keys,
-                        state.modifiers,
-                    ) {
-                        let logical = to_logical_event(&physical, &event, scale);
-                        app.on_event(&logical);
-                        match &logical {
-                            AmeEvent::TextInput(text) => {
-                                if state.widgets.context_menu_open() {
-                                    state.widgets.jump_context_menu_by_prefix(text);
-                                } else if !state.ime_composing
-                                    && super::secondary_interactions::handle_secondary_palette_text(
-                                        state, view_state, text,
-                                    )
-                                {
-                                } else if !state.ime_composing
-                                    && let Some((id, value)) = state.widgets.insert_text(text)
-                                {
-                                    notify_secondary_text_change(state, app, id, value);
-                                }
-                            }
-                            AmeEvent::Key {
-                                key: key_name,
-                                pressed: true,
-                                repeat,
-                                modifiers,
-                            } if !state.ime_composing => {
-                                if super::secondary_canvas::dispatch_key(
-                                    state, app, key_name, true, *repeat, *modifiers,
-                                ) {
-                                    sync_secondary_ime_cursor_area(state, app);
-                                    state.window.request_redraw();
-                                } else if super::secondary_canvas::handle_secondary_clipboard_shortcut(
-                                    state,
-                                    app,
-                                    key_name,
-                                    *modifiers,
-                                ) {
-                                    state.window.request_redraw();
-                                } else if !state.widgets.focused_text_editable()
-                                    && app.has_global_shortcuts()
-                                    && if *repeat {
-                                        app.on_shortcut_repeat(key_name, *modifiers)
-                                    } else {
-                                        app.on_shortcut(key_name, *modifiers)
-                                    }
-                                {
-                                    state.window.request_redraw();
-                                } else if state.widgets.context_menu_open() {
-                                    match key_name.as_str() {
-                                        "Named(Escape)" => { state.widgets.close_context_menu(); }
-                                        "Named(ArrowDown)" => { state.widgets.move_context_menu_selection(1); }
-                                        "Named(ArrowUp)" => { state.widgets.move_context_menu_selection(-1); }
-                                        "Named(Home)" => { state.widgets.move_context_menu_edge(true); }
-                                        "Named(End)" => { state.widgets.move_context_menu_edge(false); }
-                                        "Named(Enter)" | "Named(Space)" => {
-                                            if let Some((target, action_id)) = state.widgets.activate_context_menu_selection() {
-                                                app.on_event(&AmeEvent::ActionInvoked { target, action_id, value: None });
-                                            }
-                                        }
-                                        _ => {}
-                                    }
-                                } else if super::secondary_interactions::handle_secondary_palette_key(
-                                    state, app, view_state, key_name, *repeat,
-                                ) {
-                                } else if key_name == "Named(Tab)" {
-                                    let scopes = super::secondary_canvas::secondary_focus_scopes(state);
-                                    state.widgets.move_focus_with_scopes(modifiers.shift, &scopes);
-                                    super::secondary_interactions::notify_secondary_text_focus_transitions(state);
-                                } else if key_name == "Named(Escape)" {
-                                    let cancelled = state.widgets.close_context_menu()
-                                        || state.widgets.close_select_menu()
-                                        || state.widgets.cancel_pointer_drag();
-                                    if !cancelled
-                                        && let Some(id) = state.widgets.active_overlay_dismiss_target()
-                                        && let Some(tree) = state.last_view_tree.as_ref()
-                                        && let Some(action) = event::action_invoked(
-                                            tree,
-                                            id,
-                                            event::ActionKind::OverlayDismiss,
-                                            None,
-                                        )
-                                    {
-                                        app.on_event(&action);
-                                    }
-                                } else if key_name == "Named(Space)" {
-                                    if state.widgets.has_text_focus() {
-                                        if let Some((id, value)) = state.widgets.insert_text(" ") {
-                                            notify_secondary_text_change(state, app, id, value);
-                                        }
-                                    } else if !super::multi_window_host::handle_secondary_select_activate(state, app) {
-                                        state.widgets.press_focused_button();
-                                    }
-                                } else if should_submit_enter(
-                                    key_name,
-                                    true,
-                                    *repeat,
-                                    state.ime_composing,
-                                ) {
-                                    if let Some(id) = state.widgets.focused_text_field_id() {
-                                        if state.widgets.focused_text_area()
-                                            && !crate::platform::DesktopPlatform::current()
-                                                .is_primary_modifier(*modifiers)
-                                        {
-                                            if let Some((id, value)) =
-                                                state.widgets.insert_text("\n")
-                                            {
-                                                notify_secondary_text_change(state, app, id, value);
-                                            }
-                                        } else {
-                                            state.actions.invoke_text_submit(id);
-                                            if let Some(tree) = state.last_view_tree.as_ref()
-                                                && let Some(action) = event::action_invoked(
-                                                    tree,
-                                                    id,
-                                                    event::ActionKind::TextSubmit,
-                                                    state
-                                                        .widgets
-                                                        .focused_text_value()
-                                                        .map(event::ActionValue::Text),
-                                                )
-                                            {
-                                                app.on_event(&action);
-                                            }
-                                        }
-                                    } else if super::multi_window_host::handle_secondary_select_activate(state, app)
-                                        || state.widgets.press_focused_button()
-                                    {
-                                        state.window.request_redraw();
-                                    }
-                                } else if !state.widgets.has_text_focus()
-                                    && super::secondary_canvas::handle_secondary_arrow_key(state, app, key_name, *modifiers)
-                                {
-                                } else if let Some((id, value)) =
-                                    state.widgets.edit_key(key_name, *modifiers)
-                                {
-                                    notify_secondary_text_change(state, app, id, value);
-                                }
-                                sync_secondary_ime_cursor_area(state, app);
-                                state.widgets.invalidate_paint_cache();
-                                state.window.request_redraw();
-                            }
-                            AmeEvent::Key {
-                                key: key_name,
-                                pressed: false,
-                                repeat,
-                                modifiers,
-                            } => {
-                                if super::secondary_canvas::dispatch_key(
-                                    state, app, key_name, false, *repeat, *modifiers,
-                                ) {
-                                    state.window.request_redraw();
-                                } else if !state.ime_composing
-                                    && app.has_global_shortcuts()
-                                    && app.on_shortcut_release(key_name, *modifiers)
-                                {
-                                    state.window.request_redraw();
-                                } else if key_name == "Named(Enter)" || key_name == "Named(Space)" {
-                                    state.widgets.release_focused_button();
-                                    state.window.request_redraw();
-                                }
-                            }
-                            _ => {}
-                        }
+                    let logical_pos = state.pointer_position.map(|(x, y)| (x / scale, y / scale));
+                    let path_str = path.to_string_lossy().into_owned();
+                    app.on_event(&AmeEvent::FileDragEntered {
+                        path: path_str.clone(),
+                        x: logical_pos.map(|p| p.0),
+                        y: logical_pos.map(|p| p.1),
+                    });
+                    if let Some((x, y)) = logical_pos {
+                        state.widgets.update_external_file_drag(path_str, x, y);
                     }
+                    state.widgets.invalidate_paint_cache();
+                    state.window.request_redraw();
+                }
+                return true;
+            }
+            WindowEvent::HoveredFileCancelled => {
+                if let Some(state) = self.secondary.get_mut(&key) {
+                    state.widgets.clear_external_file_drag();
+                    app.on_event(&AmeEvent::FileDragExited);
+                    state.widgets.invalidate_paint_cache();
+                    state.window.request_redraw();
                 }
                 return true;
             }
             WindowEvent::DroppedFile(path) => {
                 if let Some(state) = self.secondary.get_mut(&key) {
+                    state.widgets.cancel_pointer_drag();
                     state.widgets.clear_external_file_drag();
                     let scale = valid_scale_factor(state.window.scale_factor());
                     let logical_pos = state.pointer_position.map(|(x, y)| (x / scale, y / scale));
@@ -693,91 +483,4 @@ impl MultiWindowHost {
         true
     }
 
-    pub(crate) fn render_secondary<A: App>(
-        &mut self,
-        key: &str,
-        context: &mut RenderContext,
-        engine: &mut Engine,
-        app: &mut A,
-        state_context: &StateContext,
-        view_state: &mut ViewStateStore,
-    ) {
-        let Some(state) = self.secondary.get_mut(key) else {
-            return;
-        };
-        if let Some(size) = state.pending_surface_size.take()
-            && size.width > 0
-            && size.height > 0
-            && (state.surface.config.width != size.width
-                || state.surface.config.height != size.height)
-        {
-            context.resize_surface(&mut state.surface, size.width, size.height);
-        }
-        let scale_factor = valid_scale_factor(state.window.scale_factor());
-        let (width, height) = logical_size(
-            state.surface.config.width,
-            state.surface.config.height,
-            scale_factor,
-        );
-        let viewport = Viewport { width, height };
-        let adaptation = app.accessibility_adaptation();
-        state.widgets.set_presence_enabled(adaptation.exit_retention);
-        state.widgets.set_reduced_motion(adaptation.reduced_motion);
-        state.widgets.set_layout_motion_interpolation(app.layout_motion_interpolation());
-        state.widgets.set_high_contrast(adaptation.high_contrast || crate::platform::detect_os_high_contrast());
-        let theme = app.theme();
-        let config = app.window_config_for(key);
-        if state.applied_title.as_deref() != Some(config.title.as_str()) {
-            state.window.set_title(&config.title);
-            state.applied_title = Some(config.title.clone());
-        }
-        let Ok(built) = app.window_view_with_state(key, view_state).build() else {
-            return;
-        };
-        let _same_tree = state.last_view_tree.as_deref() == Some(&built.tree)
-            && state.last_layout_scale_bits == Some((scale_factor as f32).to_bits());
-        state.actions = built.actions;
-        let mut logical_scene = Scene::new();
-        let assets = app.asset_store();
-        if super::secondary_canvas::render_with_canvas(
-            state,
-            context,
-            engine,
-            app,
-            view_state,
-            state_context,
-            &built.tree,
-            viewport,
-            &theme,
-            scale_factor,
-            &assets,
-            &mut logical_scene,
-        )
-        .is_err()
-        {
-            return;
-        }
-        if state.accessibility_active
-            && let Some(adapter) = state.accesskit_adapter.as_mut()
-        {
-            let canvas_items = super::secondary_canvas::collect_a11y_items(&state.widgets, app);
-            let update = state.widgets.accessibility_tree_update(
-                &built.tree,
-                &config.title,
-                &canvas_items,
-            );
-            adapter.update_if_active(|| update);
-        }
-        state.last_view_tree = Some(Arc::new(built.tree));
-        state.last_layout_scale_bits = Some((scale_factor as f32).to_bits());
-        sync_secondary_ime_cursor_area(state, app);
-        let mut physical_scene = Scene::new();
-        physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
-        if let Err(RenderError::SurfaceLost) =
-            engine.render(context, &mut state.surface, &physical_scene, theme.background)
-        {
-            engine.recover_surface(context, &mut state.surface);
-            state.window.request_redraw();
-        }
-    }
 }

@@ -64,6 +64,9 @@ impl<A: App> AmeApplication<A> {
         );
         self.widgets.set_viewport_insets(insets);
         let frame_start = Instant::now();
+        if self.pending_input_releases.started.is_some() {
+            self.pending_input_releases.note_redraw_started();
+        }
         let theme = self.app.theme();
         let tree_start = Instant::now();
         let built = match self.app.view_with_state(&mut self.view_state).build() {
@@ -104,7 +107,7 @@ impl<A: App> AmeApplication<A> {
         let mut logical_scene = Scene::new();
         let ui_start = Instant::now();
         let mut canvas_record_ms = 0.0;
-        let draw_result = {
+        let (draw_result, (canvas_texture_draws, canvas_texture_bytes_referenced)) = {
             let Some(surface) = self.surface.as_ref() else {
                 return;
             };
@@ -122,7 +125,7 @@ impl<A: App> AmeApplication<A> {
                 tree: &built.tree,
                 record_ms: &mut canvas_record_ms,
             };
-            self.widgets.draw_with_assets_and_canvas(
+            let result = self.widgets.draw_with_assets_and_canvas(
                 &mut logical_scene,
                 &built.tree,
                 viewport,
@@ -133,7 +136,8 @@ impl<A: App> AmeApplication<A> {
                 &assets,
                 &self.state_context,
                 &mut dispatch,
-            )
+            );
+            (result, canvas_context.texture_usage())
         };
         let ui_record_ms = (ui_start.elapsed().as_secs_f64() * 1000.0 - canvas_record_ms).max(0.0);
         if let Err(error) = draw_result {
@@ -193,6 +197,9 @@ impl<A: App> AmeApplication<A> {
             }
         }
         let gpu_submit_ms = gpu_start.elapsed().as_secs_f64() * 1000.0;
+        if self.pending_input_releases.started.is_some() {
+            self.pending_input_releases.note_presented();
+        }
         let now = Instant::now();
         let frame_interval_ms = self
             .last_presented_frame
@@ -214,12 +221,23 @@ impl<A: App> AmeApplication<A> {
             tree_build_ms,
             ui_record_ms,
             canvas_record_ms,
+            canvas_texture_draws,
+            canvas_texture_bytes_referenced,
             node_count,
             cache: self.widgets.cache_metrics(),
             gpu_submit_ms,
+            input_dispatch_ms: self.pending_input_releases.dispatch_ms,
+            input_pre_dispatch_ms: self.pending_input_releases.pre_dispatch_ms,
+            input_release_count: self.pending_input_releases.count,
+            input_app_event_ms: self.pending_input_releases.app_event_ms,
+            input_widget_dispatch_ms: self.pending_input_releases.widget_dispatch_ms,
+            input_to_present_ms: self.pending_input_releases.to_present_ms,
+            input_to_redraw_start_ms: self.pending_input_releases.to_redraw_start_ms,
+            redraw_to_present_return_ms: self.pending_input_releases.redraw_to_present_return_ms,
             slow_frame: total_ms > 16.6,
             ..Default::default()
         };
+        self.pending_input_releases.reset();
         self.last_frame_metrics = Some(metrics);
         self.app.on_frame_metrics(metrics);
         if self.widgets.take_followup_redraw_request() {
