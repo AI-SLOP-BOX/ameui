@@ -17,6 +17,7 @@ impl WidgetRenderer {
         node: &ViewNode,
         bounds: &crate::layout::LayoutBox,
         content_width: f32,
+        scrollbar: crate::view::ScrollbarVisibility,
         x: f32,
         y: f32,
         states: &mut ViewStateStore,
@@ -56,7 +57,7 @@ impl WidgetRenderer {
                 height: bounds.size.height,
                 max_offset,
                 horizontal: true,
-                scrollbar: crate::view::ScrollbarVisibility::Auto,
+                scrollbar,
                 clips: self.active_clips.clone(),
                 paint_transform: self.paint_transform,
             });
@@ -94,12 +95,13 @@ impl WidgetRenderer {
             let thumb_left = x
                 + 5.0
                 + (track_width - thumb_width) * (current_offset / max_offset).clamp(0.0, 1.0);
-            self.paint_horizontal_scrollbar(
+            self.paint_horizontal_scrollbar_with(
                 scene,
                 theme,
                 thumb_left,
                 y + bounds.size.height - 2.0,
                 thumb_width,
+                scrollbar,
             );
         }
         Ok(true)
@@ -124,6 +126,7 @@ impl WidgetRenderer {
                 item_width,
                 variable_width,
                 total_count,
+                scrollbar,
                 ..
             } => {
                 // Variable width: sum of the measured row widths (default
@@ -147,6 +150,7 @@ impl WidgetRenderer {
                     node,
                     bounds,
                     content_width,
+                    *scrollbar,
                     x,
                     y,
                     states,
@@ -156,7 +160,11 @@ impl WidgetRenderer {
                     canvas,
                 )
             }
-            ViewKind::HorizontalScrollView { scrollbar, .. } => {
+            ViewKind::HorizontalScrollView {
+                scroll_to,
+                scrollbar,
+                ..
+            } => {
                 let motion = states
                     .state_for(&node.identity, ScrollMotion::default())
                     .map_err(|error| error.to_string())?;
@@ -185,16 +193,65 @@ impl WidgetRenderer {
                         motion.set(current_motion);
                     }
                 }
-                let current_offset = finite_scroll_offset(current_motion.offset, max_offset);
-                let overscroll = if current_motion.overscroll.is_finite() { current_motion.overscroll } else { 0.0 };
-                let paint_offset = current_offset + overscroll;
-                if current_offset != current_motion.offset {
-                    motion.set(ScrollMotion {
-                        offset: current_offset,
-                        velocity: 0.0,
-                        ..current_motion
-                    });
+                let command_changed =
+                    scroll_to.is_some_and(|command| current_motion.last_command != Some(command));
+                let requested_offset = if command_changed {
+                    let command = scroll_to.unwrap_or_default();
+                    if command == -1 {
+                        max_offset
+                    } else {
+                        command as f32
+                    }
+                } else {
+                    current_motion.offset
+                };
+                let current_offset = finite_scroll_offset(requested_offset, max_offset);
+                let reset_motion = command_changed || current_offset != current_motion.offset;
+                let next_motion = ScrollMotion {
+                    offset: current_offset,
+                    velocity: if reset_motion {
+                        0.0
+                    } else {
+                        current_motion.velocity
+                    },
+                    overscroll: if reset_motion {
+                        0.0
+                    } else {
+                        current_motion.overscroll
+                    },
+                    spring_velocity: if reset_motion {
+                        0.0
+                    } else {
+                        current_motion.spring_velocity
+                    },
+                    overscroll_held: !reset_motion && current_motion.overscroll_held,
+                    restore_from: if reset_motion {
+                        0.0
+                    } else {
+                        current_motion.restore_from
+                    },
+                    restore_elapsed_ms: if reset_motion {
+                        0
+                    } else {
+                        current_motion.restore_elapsed_ms
+                    },
+                    snap_target: if reset_motion {
+                        None
+                    } else {
+                        current_motion.snap_target
+                    },
+                    last_max_offset: max_offset,
+                    last_command: scroll_to.or(current_motion.last_command),
+                };
+                if next_motion != current_motion {
+                    motion.set(next_motion);
                 }
+                let overscroll = if next_motion.overscroll.is_finite() {
+                    next_motion.overscroll
+                } else {
+                    0.0
+                };
+                let paint_offset = current_offset + overscroll;
                 let clip = ClipBounds {
                     x,
                     y,
@@ -414,6 +471,7 @@ impl WidgetRenderer {
                 total_count,
                 grid,
                 variable_height,
+                scrollbar,
                 ..
             } => {
                 let motion = states
@@ -477,7 +535,7 @@ impl WidgetRenderer {
                         height: bounds.size.height,
                         max_offset,
                         horizontal: false,
-                        scrollbar: crate::view::ScrollbarVisibility::Auto,
+                        scrollbar: *scrollbar,
                         clips: self.active_clips.clone(),
                         paint_transform: self.paint_transform,
                     });
@@ -523,12 +581,13 @@ impl WidgetRenderer {
                     let thumb_travel = (track_height - thumb_height).max(0.0);
                     let thumb_top =
                         track_top + thumb_travel * (current_offset / max_offset).clamp(0.0, 1.0);
-                    self.paint_vertical_scrollbar(
+                    self.paint_vertical_scrollbar_with(
                         scene,
                         theme,
                         x + bounds.size.width - 2.0,
                         thumb_top,
                         thumb_height,
+                        *scrollbar,
                     );
                 }
                 Ok(true)
