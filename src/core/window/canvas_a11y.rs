@@ -169,7 +169,7 @@ impl<A: App> AmeApplication<A> {
     }
 }
 
-pub(crate) fn draw_focused_canvas_item_ring_for<A: App>(
+pub(crate) fn draw_focused_canvas_item_ring_for<A: App + ?Sized>(
     widgets: &WidgetRenderer,
     app: &A,
     scene: &mut vello::Scene,

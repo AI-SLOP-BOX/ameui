@@ -22,7 +22,6 @@ impl Parser {
                     let (option_line, option_column) = self.location();
                     let option = self.take_ident("ScrollView option")?;
                     self.expect_symbol(':')?;
-                    let binding = self.take_ident("ScrollView binding")?;
                     if option == "scrollbar" {
                         let mode = self.take_ident("scrollbar visibility (`auto`, `always`, or `never`)")?;
                         scrollbar = match mode.as_str() {
@@ -39,6 +38,7 @@ impl Parser {
                         };
                         continue;
                     }
+                    let binding = self.take_ident("ScrollView binding")?;
                     let target = match option.as_str() {
                         "follow_bottom" => &mut follow_binding,
                         "scroll_to" => &mut scroll_binding,

@@ -64,7 +64,7 @@ pub(crate) fn render_with_canvas<A: App>(
         tree,
         record_ms: &mut record_ms,
     };
-    state.widgets.draw_with_assets_and_canvas(
+    let result = state.widgets.draw_with_assets_and_canvas(
         logical_scene,
         tree,
         viewport,
@@ -75,7 +75,16 @@ pub(crate) fn render_with_canvas<A: App>(
         assets,
         state_context,
         &mut dispatch,
-    )
+    );
+    if result.is_ok() {
+        super::canvas_a11y::draw_focused_canvas_item_ring_for(
+            &state.widgets,
+            app,
+            logical_scene,
+            theme,
+        );
+    }
+    result
 }
 
 pub(crate) fn ime_active<A: App + ?Sized>(state: &SecondaryWindowState, app: &A) -> bool {

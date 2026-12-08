@@ -129,6 +129,12 @@ impl<A: App> AmeApplication<A> {
             }
             return;
         }
+        super::canvas_a11y::draw_focused_canvas_item_ring_for(
+            &self.widgets,
+            &self.app,
+            &mut logical_scene,
+            &theme,
+        );
         if self.accessibility_active
             && let Some(adapter) = self.accesskit_adapter.as_mut()
         {
