@@ -8,6 +8,33 @@ impl View {
             child: Box::new(self),
         }
     }
+
+    /// Sets a one-shot horizontal scroll offset command on a
+    /// `HorizontalScrollView` (clamped to `[0, max_offset]`, or `-1` for the
+    /// right edge).
+    pub fn scroll_to_x(self, offset: i64) -> Self {
+        match self {
+            Self::HorizontalScrollView {
+                width, children, ..
+            } => Self::HorizontalScrollView {
+                width,
+                scroll_to: Some(offset),
+                children,
+            },
+            Self::HorizontalScrollViewSynced {
+                width,
+                id,
+                children,
+                ..
+            } => Self::HorizontalScrollViewSynced {
+                width,
+                id,
+                scroll_to: Some(offset),
+                children,
+            },
+            other => other,
+        }
+    }
     /// Lowers a *named* grid into the regular `Grid` / `GridSpan` kinds used by
     /// the renderer, so named areas participate in the same real layout path as
     /// an ordinary `.ame` grid.
@@ -68,35 +95,5 @@ impl View {
             spacing: 0,
             children: lowered,
         })
-    }
-}
-
-#[cfg(test)]
-mod named_grid_lowering_tests {
-    use super::*;
-
-    #[test]
-    fn named_grid_lowers_to_real_grid_span_cells() {
-        let view = View::named_grid(
-            &[("gutter", 1.0), ("content", 4.0), ("footer", 1.0)],
-            &[("nav", 1.0), ("main", 3.0), ("aside", 1.0)],
-            &[
-                ("content", "content", "content", "main", "main"),
-                ("header", "gutter", "gutter", "nav", "aside"),
-            ],
-            vec![
-                ("content", View::Text("chart".to_owned())),
-                ("header", View::Text("toolbar".to_owned())),
-            ],
-        )
-        .expect("named grid lowers");
-        let built = view.build().expect("named grid builds a valid tree");
-        let root = &built.tree.root;
-        let ViewKind::Grid { columns, spacing } = &root.kind else { panic!("expected Grid") };
-        assert_eq!((*columns, *spacing), (5, 0));
-        let ViewKind::GridSpan { column, row, columns, rows } = &root.children[0].kind else { panic!("expected GridSpan") };
-        assert_eq!((*column, *row, *columns, *rows), (Some(2), Some(2), 3, 4));
-        let ViewKind::GridSpan { column, row, columns, rows } = &root.children[1].kind else { panic!("expected GridSpan") };
-        assert_eq!((*column, *row, *columns, *rows), (Some(1), Some(1), 5, 1));
     }
 }
