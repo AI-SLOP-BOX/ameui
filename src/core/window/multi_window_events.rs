@@ -332,9 +332,30 @@ impl MultiWindowHost {
                         } else {
                             delta_x
                         };
+                        let zoom_mod = state.modifiers.control
+                            || state.modifiers.super_key
+                            || state.modifiers.alt;
+                        let (tl_consumed, tl_nav) = state.widgets.scroll_timeline_at(
+                            view_state, lx, ly, dx, delta_y, zoom_mod,
+                        );
+                        if let Some((id, zoom, offset)) = tl_nav {
+                            state.actions.invoke_timeline_zoom(id, zoom);
+                            state.actions.invoke_timeline_pan(id, offset);
+                            state.actions.invoke_timeline_navigation(id, zoom, offset);
+                            if let Some(tree) = state.last_view_tree.as_ref()
+                                && let Some(action) = event::timeline_action_invoked(
+                                    tree,
+                                    id,
+                                    event::TimelineInput::Navigate { zoom, offset },
+                                )
+                            {
+                                app.on_event(&action);
+                            }
+                        }
                         let scrolled = super::secondary_canvas::dispatch_scroll(
                             state, app, lx, ly, dx, delta_y,
                         )
+                            || tl_consumed
                             || state.widgets.scroll_select_menu_at(lx, ly, delta_y)
                             || state
                                 .widgets

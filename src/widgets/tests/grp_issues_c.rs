@@ -543,3 +543,23 @@ app AotParity {
     assert!(emitted.contains(".with_category(\"File\")"));
     assert!(emitted.contains("ScrollbarVisibility::Never"));
 }
+
+#[test]
+fn dynamic_context_menu_prefix_jump_works_without_bounds() {
+    let mut renderer = WidgetRenderer::new();
+    assert!(renderer.open_dynamic_context_menu_at(
+        crate::view::ViewId(99),
+        10.0,
+        10.0,
+        vec![
+            ContextMenuItem::new("a", "Alpha"),
+            ContextMenuItem::separator(),
+            ContextMenuItem::new("f", "Freeze"),
+        ],
+    ));
+    assert!(renderer.jump_context_menu_by_prefix("f"));
+    assert_eq!(
+        renderer.activate_context_menu_selection(),
+        Some((crate::view::ViewId(99), "f".to_owned()))
+    );
+}

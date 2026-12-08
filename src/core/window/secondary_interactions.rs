@@ -468,7 +468,10 @@ pub(crate) fn handle_secondary_release<A: App>(
     }
     state.widgets.end_curve_drag();
     state.widgets.end_gradient_drag();
-    state.widgets.end_timeline_drag(view_state);
+    if let Some((id, Some(time))) = state.widgets.end_timeline_drag(view_state) {
+        state.actions.invoke_timeline_scrub(id, time);
+        emit_timeline_action(state, app, id, event::TimelineInput::Scrub(time));
+    }
     if let Some((id, value)) = state.widgets.end_slider_drag() {
         state.actions.invoke_slider_release(id, value);
         app.on_event(&AmeEvent::SliderChanged { target: id, value });
