@@ -468,6 +468,12 @@
                   "minLength": 1,
                   "maxLength": 128,
                   "description": "Optional identity used by a SyncScroll group."
+                },
+                "scroll_to": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
                 }
               }
             }
@@ -1927,6 +1933,14 @@
                     "null"
                   ],
                   "maxLength": 128
+                },
+                "scrollbar": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "always",
+                    "never"
+                  ]
                 }
               }
             }
@@ -2584,6 +2598,14 @@
                     "null"
                   ],
                   "description": "Rows measure natural heights; row_height estimates unmeasured rows."
+                },
+                "scrollbar": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "always",
+                    "never"
+                  ]
                 }
               }
             }
@@ -3216,7 +3238,7 @@
             }
           }
         },
-{
+        {
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -3243,7 +3265,7 @@
             }
           }
         },
-{
+        {
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -4743,7 +4765,7 @@
             }
           }
         },
-{
+        {
           "if": {
             "properties": {
               "kind": {
@@ -4767,7 +4789,7 @@
             }
           }
         },
-{
+        {
           "if": {
             "properties": {
               "kind": {
