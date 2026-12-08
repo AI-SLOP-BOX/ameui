@@ -139,15 +139,16 @@ impl StaticViewEmitter {
             crate::view::ViewKind::HorizontalScrollView {
                 width,
                 id,
+                scroll_to,
                 scrollbar,
             } => {
                 if let Some(id) = id {
                     self.output.push_str(&format!(
-                        "ame_ui::view::View::HorizontalScrollViewSynced {{ width: {width}, id: {id:?}.to_owned(), children: vec!["
+                        "ame_ui::view::View::HorizontalScrollViewSynced {{ width: {width}, id: {id:?}.to_owned(), scroll_to: {scroll_to:?}, children: vec!["
                     ));
                 } else {
                     self.output.push_str(&format!(
-                        "ame_ui::view::View::HorizontalScrollView {{ width: {width}, children: vec!["
+                        "ame_ui::view::View::HorizontalScrollView {{ width: {width}, scroll_to: {scroll_to:?}, children: vec!["
                     ));
                 }
                 self.emit_children(node)?;
@@ -352,11 +353,13 @@ impl StaticViewEmitter {
                 source_id,
                 grid,
                 variable_height,
+                scrollbar,
             } => {
                 let src = opt_string(source_id.as_deref());
                 let grd = opt_adaptive_grid(grid.as_ref());
+                let sb = format!("ame_ui::view::ScrollbarVisibility::{scrollbar:?}");
                 self.output.push_str(&format!(
-                    "ame_ui::view::View::VirtualList {{ height: {height}, row_height: {row_height}, overscan: {overscan}, total_count: {total_count}, start_index: {start_index}, source_id: {src}, grid: {grd}, variable_height: {variable_height}, children: vec!["
+                    "ame_ui::view::View::VirtualList {{ height: {height}, row_height: {row_height}, overscan: {overscan}, total_count: {total_count}, start_index: {start_index}, source_id: {src}, grid: {grd}, variable_height: {variable_height}, scrollbar: {sb}, children: vec!["
                 ));
                 for (i, child) in node.children.iter().enumerate() {
                     if i > 0 {
@@ -378,11 +381,13 @@ impl StaticViewEmitter {
                 total_count,
                 start_index,
                 source_id,
+                scrollbar,
             } => {
                 let iw = opt_u32(*item_width);
                 let src = opt_string(source_id.as_deref());
+                let sb = format!("ame_ui::view::ScrollbarVisibility::{scrollbar:?}");
                 self.output.push_str(&format!(
-                    "ame_ui::view::View::HorizontalVirtualList {{ width: {width}, height: {height}, item_width: {iw}, variable_width: {variable_width}, overscan: {overscan}, total_count: {total_count}, start_index: {start_index}, source_id: {src}, children: vec!["
+                    "ame_ui::view::View::HorizontalVirtualList {{ width: {width}, height: {height}, item_width: {iw}, variable_width: {variable_width}, overscan: {overscan}, total_count: {total_count}, start_index: {start_index}, source_id: {src}, scrollbar: {sb}, children: vec!["
                 ));
                 for (i, child) in node.children.iter().enumerate() {
                     if i > 0 {
