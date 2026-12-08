@@ -58,7 +58,14 @@ impl<A: App> AmeApplication<A> {
         );
         self.widgets
             .set_layout_inspector_enabled(self.app.show_layout_inspector_overlay());
+        let insets = crate::platform::combine_viewport_insets(
+            self.app.viewport_insets(),
+            crate::platform::safe_area_insets(),
+        );
+        self.widgets.set_viewport_insets(insets);
+        let frame_start = Instant::now();
         let theme = self.app.theme();
+        let tree_start = Instant::now();
         let built = match self.app.view_with_state(&mut self.view_state).build() {
             Ok(built) => built,
             Err(error) => {
@@ -70,6 +77,8 @@ impl<A: App> AmeApplication<A> {
                 return;
             }
         };
+        let tree_build_ms = tree_start.elapsed().as_secs_f64() * 1000.0;
+        let node_count = count_view_nodes(&built.tree.root);
         let assets = self.app.asset_store();
         let tree_has_blur = tree_contains_backdrop_blur(&built.tree.root);
         if tree_has_blur
@@ -93,6 +102,8 @@ impl<A: App> AmeApplication<A> {
             );
         }
         let mut logical_scene = Scene::new();
+        let ui_start = Instant::now();
+        let mut canvas_record_ms = 0.0;
         let draw_result = {
             let Some(surface) = self.surface.as_ref() else {
                 return;
@@ -104,13 +115,12 @@ impl<A: App> AmeApplication<A> {
             let queue = &self.context.devices[surface.dev_id].queue;
             let font_data = self.app.font_data();
             let mut canvas_context = CanvasContext::new(device, queue, engine, &theme, &font_data);
-            let mut record_ms = 0.0;
             let mut dispatch = RuntimeCanvasDispatch {
                 app: &mut self.app,
                 context: &mut canvas_context,
                 viewport,
                 tree: &built.tree,
-                record_ms: &mut record_ms,
+                record_ms: &mut canvas_record_ms,
             };
             self.widgets.draw_with_assets_and_canvas(
                 &mut logical_scene,
@@ -125,6 +135,7 @@ impl<A: App> AmeApplication<A> {
                 &mut dispatch,
             )
         };
+        let ui_record_ms = (ui_start.elapsed().as_secs_f64() * 1000.0 - canvas_record_ms).max(0.0);
         if let Err(error) = draw_result {
             if let (Some(surface), Some(engine)) = (self.surface.as_mut(), self.engine.as_mut()) {
                 render_failure_frame(&mut self.context, surface, engine, &error);
@@ -147,6 +158,10 @@ impl<A: App> AmeApplication<A> {
             self.widgets
                 .draw_frame_metrics_overlay(&mut logical_scene, viewport, metrics, &theme);
         }
+        if let Some(message) = self.app.development_error_overlay_message() {
+            self.widgets
+                .draw_development_error_overlay(&mut logical_scene, viewport, message);
+        }
         if self.accessibility_active
             && let Some(adapter) = self.accesskit_adapter.as_mut()
         {
@@ -166,6 +181,7 @@ impl<A: App> AmeApplication<A> {
 
         let mut physical_scene = Scene::new();
         physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
+        let gpu_start = Instant::now();
         if let (Some(surface), Some(engine)) = (self.surface.as_mut(), self.engine.as_mut()) {
             match engine.render(&mut self.context, surface, &physical_scene, theme.background) {
                 Ok(_) => {}
@@ -175,6 +191,39 @@ impl<A: App> AmeApplication<A> {
                 }
                 Err(_) => {}
             }
+        }
+        let gpu_submit_ms = gpu_start.elapsed().as_secs_f64() * 1000.0;
+        let now = Instant::now();
+        let frame_interval_ms = self
+            .last_presented_frame
+            .map_or(0.0, |prev| now.duration_since(prev).as_secs_f64() * 1000.0);
+        let frames_per_second = if frame_interval_ms > 0.0 {
+            1000.0 / frame_interval_ms
+        } else {
+            0.0
+        };
+        self.last_presented_frame = Some(now);
+        self.frame_index = self.frame_index.saturating_add(1);
+        self.last_node_count = node_count;
+        let total_ms = frame_start.elapsed().as_secs_f64() * 1000.0;
+        self.widgets.record_frame_time_ms(total_ms as f32);
+        let metrics = FrameMetrics {
+            frame_index: self.frame_index,
+            frames_per_second,
+            frame_interval_ms,
+            tree_build_ms,
+            ui_record_ms,
+            canvas_record_ms,
+            node_count,
+            cache: self.widgets.cache_metrics(),
+            gpu_submit_ms,
+            slow_frame: total_ms > 16.6,
+            ..Default::default()
+        };
+        self.last_frame_metrics = Some(metrics);
+        self.app.on_frame_metrics(metrics);
+        if self.widgets.take_followup_redraw_request() {
+            window.request_redraw();
         }
         self.check_surface_stalled();
         if self.app.exit_requested() {
@@ -289,4 +338,8 @@ impl<A: App> AmeApplication<A> {
 fn tree_contains_backdrop_blur(node: &crate::view::ViewNode) -> bool {
     matches!(node.kind, crate::view::ViewKind::BackdropBlur { .. })
         || node.children.iter().any(tree_contains_backdrop_blur)
+}
+
+fn count_view_nodes(node: &crate::view::ViewNode) -> usize {
+    1 + node.children.iter().map(count_view_nodes).sum::<usize>()
 }

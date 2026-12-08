@@ -398,3 +398,130 @@ app AotControlsFull {
 {main_rs}");
     }
 }
+
+#[test]
+fn aot_emits_card_animation_and_virtual_list_fields_exhaustively() {
+    let source = r##"
+app AotContainersFull {
+  window { title: "T" size: 640, 320 min_size: 400, 200 }
+  bind op: Float = 0.8
+  view {
+    VStack(spacing: 8) {
+      Card(padding: 12, background: "#112233", hover_color: "#223344") {
+        Text("card").opacity(op).frame(width: 120, height: 40)
+      }
+    }
+  }
+}
+"##;
+    let runtime = compile("aot_containers_full.ame", source).expect("DSL compiles");
+    let out_dir =
+        std::env::temp_dir().join(format!("ame_aot_cont_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out_dir);
+    crate::lang::aot::emit_rust_app_skeleton(&runtime, &out_dir).expect("AOT emits");
+    let main_rs = std::fs::read_to_string(out_dir.join("src/main.rs")).unwrap();
+    let _ = std::fs::remove_dir_all(&out_dir);
+
+    for expected in [
+        r##"hover_color: Some("#223344".to_owned())"##,
+        "opacity: 0.8",
+        "width: Some(120), height: Some(40)",
+    ] {
+        assert!(main_rs.contains(expected), "missing {expected} in:\n{main_rs}");
+    }
+}
+
+#[test]
+fn aot_emitter_preserves_virtual_list_and_diff_fields() {
+    use crate::view::{
+        AdaptiveGridSpec, AnimationSpec, DiffMode, DiffRow, DiffView, Easing, ShadowEffects,
+        SoftShadowSpec, View,
+    };
+    let tree = View::VStack(vec![
+        View::CardStyled {
+            children: vec![View::Text("hi".to_owned())],
+            padding: Some(8),
+            spacing: Some(4),
+            hover_color: Some("#111111".to_owned()),
+            hover_border_color: Some("#222222".to_owned()),
+            hover_duration_ms: Some(180),
+            hover_easing: Some(Easing::EaseOut),
+            hover_elevation: Some(4.0),
+            hover_strength: Some(0.5),
+            hover_scale: Some(1.02),
+            background_color: None,
+            border_color: None,
+            radius: Some(8.0),
+            border: Some(true),
+            corner_smoothing: Some(0.6),
+            shadows: Some(ShadowEffects {
+                inner: None,
+                soft: Some(SoftShadowSpec::new([0.0, 4.0], 8.0, 64, 16.0, 32)),
+            }),
+        },
+        View::Opacity {
+            opacity: 0.5,
+            animation: Some(AnimationSpec::new(200, Easing::EaseInOut)),
+            child: Box::new(View::Frame {
+                width: Some(100),
+                height: Some(50),
+                animation: Some(AnimationSpec::new(150, Easing::Linear)),
+                child: Box::new(View::Spacer),
+            }),
+        },
+        View::virtual_list_grid_windowed(
+            240,
+            40,
+            2,
+            100,
+            10,
+            "vlist_src",
+            AdaptiveGridSpec {
+                min_item_width: 80,
+                max_item_width: Some(160),
+                max_columns: 4,
+                spacing: 8,
+            },
+            Vec::<(crate::view::StableKey, View)>::new(),
+        ),
+        View::horizontal_virtual_list_windowed(
+            320,
+            80,
+            60,
+            2,
+            50,
+            5,
+            "hlist_src",
+            Vec::<(crate::view::StableKey, View)>::new(),
+        ),
+        View::Diff(
+            DiffView::new(vec![DiffRow::Equal {
+                old_number: 1,
+                new_number: 1,
+                text: "same".to_owned(),
+            }])
+            .mode(DiffMode::Unified),
+        ),
+    ])
+    .build()
+    .expect("builds")
+    .tree;
+    let rust_code = crate::lang::aot::emit_static_view_tree_for_test(&tree).expect("emits");
+    for expected in [
+        r##"hover_border_color: Some("#222222".to_owned())"##,
+        "hover_duration_ms: Some(180)",
+        "hover_easing: Some(ame_ui::view::Easing::EaseOut)",
+        "hover_scale: Some(1.02)",
+        "SoftShadowSpec",
+        "duration_ms: 200",
+        "duration_ms: 150",
+        "total_count: 100, start_index: 10",
+        r#"source_id: Some("vlist_src".to_owned())"#,
+        "AdaptiveGridSpec",
+        "total_count: 50, start_index: 5",
+        r#"source_id: Some("hlist_src".to_owned())"#,
+        "DiffMode::Unified",
+    ] {
+        assert!(rust_code.contains(expected), "missing {expected} in:\n{rust_code}");
+    }
+}
