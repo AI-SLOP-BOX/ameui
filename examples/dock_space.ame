@@ -19,7 +19,7 @@ app DockSpaceDemo {
       DockPanel(scene, "Scene") {
         Padding(20) {
           VStack(spacing: 8) {
-            Text("Scene").accent()
+            Title("Scene")
             Caption("Drag the tab to split or float this panel; close emptied panes.")
           }
         }

@@ -57,11 +57,7 @@ fn each_motion_modifier_lowers_to_a_non_empty_view_tree() {
             matches!(kind, ViewKind::HeightReveal { .. })
         }),
         (".minimize()", |kind| matches!(kind, ViewKind::Minimize { .. })),
-        // NOTE: the parser currently leaves the closing `)` of
-        // `.rolling_number(value: N)` unconsumed, so only the no-arg form
-        // is expressible from `.ame` today (pinned here, parser is owned
-        // by another agent).
-        (".rolling_number()", |kind| {
+        (".rolling_number(value: 1999)", |kind| {
             matches!(kind, ViewKind::RollingNumber { .. })
         }),
         (".chart_line()", |kind| {
