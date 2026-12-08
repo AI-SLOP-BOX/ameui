@@ -351,3 +351,50 @@ app AotTimelineHScroll {
 {main_rs}");
     }
 }
+
+#[test]
+fn aot_emits_control_modifiers_exhaustively() {
+    let source = r##"
+app AotControlsFull {
+  window { title: "T" size: 640, 320 min_size: 400, 200 }
+  bind txt: String = "secret"
+  bind num: Float = 0.5
+  bind sel: String = "a"
+  action go;
+  action change_txt;
+  action change_num;
+  action change_sel;
+  view {
+    VStack(spacing: 8) {
+      Button("Save", action: go, tone: primary, size: small, icon: "check").tooltip("Save now")
+      TextField(txt, "pass", secure: true, debounce_ms: 150, action: change_txt)
+      Slider(num, min: 0.0, max: 1.0, thumb_color: "#FF0000", track_thickness: 8.0, action: change_num)
+      Select(sel, searchable: true, action: change_sel) { Option("a", "Alpha") }
+    }
+  }
+}
+"##;
+    let runtime = compile("aot_controls_full.ame", source).expect("DSL compiles");
+    let out_dir =
+        std::env::temp_dir().join(format!("ame_aot_ctrls_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out_dir);
+    crate::lang::aot::emit_rust_app_skeleton(&runtime, &out_dir).expect("AOT emits");
+    let main_rs = std::fs::read_to_string(out_dir.join("src/main.rs")).unwrap();
+    let _ = std::fs::remove_dir_all(&out_dir);
+
+    for expected in [
+        ".primary()",
+        ".small()",
+        r#".icon("check")"#,
+        r#".tooltip("Save now")"#,
+        ".password(true)",
+        ".allow_reveal(true)",
+        ".with_debounce_ms(150)",
+        r##".thumb_color("#FF0000")"##,
+        ".track_thickness(8.0)",
+        ".searchable(true)",
+    ] {
+        assert!(main_rs.contains(expected), "missing {expected} in:
+{main_rs}");
+    }
+}

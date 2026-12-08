@@ -587,7 +587,6 @@ pub struct WidgetRenderer {
     /// `SyncScroll` groups resolved from the painted tree this frame.
     sync_groups: Vec<scroll_sync::SyncGroup>,
     pending_sync_offsets: HashMap<crate::view::NodePath, (f32, f32, bool)>,
-    pending_virtual_navigation: Option<(i32, KeyModifiers, crate::platform::DesktopPlatform)>,
     active_clips: Vec<ClipBounds>,
     inspector_enabled: bool,
     accessibility_enabled: bool,

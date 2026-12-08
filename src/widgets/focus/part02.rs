@@ -81,8 +81,8 @@ impl WidgetRenderer {
     pub(crate) fn scroll_focused_virtual_neighbor(
         &mut self,
         direction: i32,
-        modifiers: KeyModifiers,
-        platform: crate::platform::DesktopPlatform,
+        _modifiers: KeyModifiers,
+        _platform: crate::platform::DesktopPlatform,
     ) -> bool {
         if direction == 0 {
             return false;
@@ -187,14 +187,7 @@ impl WidgetRenderer {
             overscroll_held: false,
             ..motion
         });
-        self.pending_virtual_navigation = Some((direction.signum(), modifiers, platform));
         true
-    }
-
-    pub(crate) fn take_pending_virtual_navigation(
-        &mut self,
-    ) -> Option<(i32, KeyModifiers, crate::platform::DesktopPlatform)> {
-        self.pending_virtual_navigation.take()
     }
 
     pub(crate) fn focus_accessibility_node(&mut self, id: ViewId) -> bool {

@@ -178,7 +178,6 @@ impl Default for WidgetRenderer {
             focus_order: Vec::new(),
             scroll_bounds: Vec::new(),
             sync_groups: Vec::new(), pending_sync_offsets: HashMap::new(),
-            pending_virtual_navigation: None,
             active_clips: Vec::new(),
             inspector_enabled: false,
             accessibility_enabled: false,

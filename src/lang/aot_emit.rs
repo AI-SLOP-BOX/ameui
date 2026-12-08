@@ -1,3 +1,5 @@
+#[path = "aot_emit_controls.rs"]
+mod controls;
 #[path = "aot_emit_more.rs"]
 mod more;
 
@@ -168,126 +170,13 @@ impl StaticViewEmitter {
                     "ame_ui::view::View::Badge(ame_ui::view::BadgeView::new({text:?}).tone(ame_ui::view::BadgeTone::{tone:?}))"
                 ));
             }
-            crate::view::ViewKind::Button {
-                label, action_id, ..
-            } => {
-                let mut expr = format!("ame_ui::view::ButtonView::new({label:?})");
-                if let Some(id) = action_id {
-                    expr.push_str(&format!(".action_id({id:?})"));
-                }
-                self.output
-                    .push_str(&format!("ame_ui::view::View::Button({expr})"));
-            }
-            crate::view::ViewKind::TextField {
-                value,
-                placeholder,
-                change_action_id,
-                disabled,
-                read_only,
-                ..
-            } => {
-                let mut expr =
-                    format!("ame_ui::view::TextFieldView::new({value:?}, {placeholder:?})");
-                if *disabled {
-                    expr.push_str(".disabled(true)");
-                }
-                if *read_only {
-                    expr.push_str(".read_only(true)");
-                }
-                if let Some(id) = change_action_id {
-                    expr.push_str(&format!(".change_action_id({id:?})"));
-                }
-                self.output
-                    .push_str(&format!("ame_ui::view::View::TextField({expr})"));
-            }
-            crate::view::ViewKind::TextArea {
-                value,
-                placeholder,
-                change_action_id,
-                read_only,
-                ..
-            } => {
-                let mut expr =
-                    format!("ame_ui::view::TextAreaView::new({value:?}, {placeholder:?})");
-                if *read_only {
-                    expr.push_str(".read_only(true)");
-                }
-                if let Some(id) = change_action_id {
-                    expr.push_str(&format!(".change_action_id({id:?})"));
-                }
-                self.output
-                    .push_str(&format!("ame_ui::view::View::TextArea({expr})"));
-            }
-            crate::view::ViewKind::Checkbox {
-                label,
-                checked,
-                action_id,
-                ..
-            } => {
-                let mut expr = format!("ame_ui::view::CheckboxView::new({label:?}, {checked})");
-                if let Some(id) = action_id {
-                    expr.push_str(&format!(".action_id({id:?})"));
-                }
-                self.output
-                    .push_str(&format!("ame_ui::view::View::Checkbox({expr})"));
-            }
-            crate::view::ViewKind::Switch {
-                label,
-                checked,
-                disabled,
-                action_id,
-            } => {
-                let mut expr = format!("ame_ui::view::SwitchView::new({label:?}, {checked})");
-                if *disabled {
-                    expr.push_str(".disabled(true)");
-                }
-                if let Some(id) = action_id {
-                    expr.push_str(&format!(".action_id({id:?})"));
-                }
-                self.output
-                    .push_str(&format!("ame_ui::view::View::Switch({expr})"));
-            }
-            crate::view::ViewKind::Slider {
-                value,
-                min,
-                max,
-                disabled,
-                action_id,
-                ..
-            } => {
-                let mut expr = format!("ame_ui::view::SliderView::new({value:?}, {min:?}, {max:?})");
-                if *disabled {
-                    expr.push_str(".disabled(true)");
-                }
-                if let Some(id) = action_id {
-                    expr.push_str(&format!(".action_id({id:?})"));
-                }
-                self.output
-                    .push_str(&format!("ame_ui::view::View::Slider({expr})"));
-            }
-            crate::view::ViewKind::Select {
-                selected,
-                options,
-                action_id,
-                ..
-            } => {
-                let mut expr = format!(
-                    "ame_ui::view::SelectView::new({selected:?}, vec![{}])",
-                    options
-                        .iter()
-                        .map(|o| format!(
-                            "ame_ui::view::SelectOption::new({:?}, {:?})",
-                            o.id, o.label
-                        ))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
-                if let Some(id) = action_id {
-                    expr.push_str(&format!(".action_id({id:?})"));
-                }
-                self.output
-                    .push_str(&format!("ame_ui::view::View::Select({expr})"));
-            }
+            crate::view::ViewKind::Button { .. }
+            | crate::view::ViewKind::TextField { .. }
+            | crate::view::ViewKind::TextArea { .. }
+            | crate::view::ViewKind::Checkbox { .. }
+            | crate::view::ViewKind::Switch { .. }
+            | crate::view::ViewKind::Slider { .. }
+            | crate::view::ViewKind::Select { .. } => self.emit_control_node(node)?,
             crate::view::ViewKind::ZStack => self.emit_spaced_container("ZStack", node)?,
             crate::view::ViewKind::Center => self.emit_spaced_container("Center", node)?,
             crate::view::ViewKind::Spacer => self.emit_leaf("Spacer", ""),
@@ -329,25 +218,7 @@ impl StaticViewEmitter {
                 self.output
                     .push_str(&format!("), dismiss_action_id: {dismiss} }}"));
             }
-            crate::view::ViewKind::SplitPane {
-                axis,
-                ratio,
-                action_id,
-                ..
-            } => {
-                let (Some(first), Some(second)) = (node.children.first(), node.children.get(1))
-                else {
-                    return Err(diag("split_pane requires two children"));
-                };
-                let action = opt_string(action_id.as_deref());
-                self.output.push_str(&format!(
-                    "ame_ui::view::View::SplitPane {{ axis: ame_ui::view::StackAxis::{axis:?}, ratio: {ratio:?}, animation: None, action_id: {action}, on_change: None, first: Box::new("
-                ));
-                self.emit_node(first)?;
-                self.output.push_str("), second: Box::new(");
-                self.emit_node(second)?;
-                self.output.push_str(") }");
-            }
+            crate::view::ViewKind::SplitPane { .. } => self.emit_control_node(node)?,
             crate::view::ViewKind::Padding { insets } => {
                 self.output.push_str(&format!(
                     "ame_ui::view::View::Padding {{ insets: ame_ui::view::EdgeInsets {{ top: {}, right: {}, bottom: {}, left: {} }}, child: Box::new(",
