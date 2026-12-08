@@ -50,6 +50,7 @@ pub const FOCUS_ORDER: [&str; 10] = [
 /// All state that can change a rendered pixel. Kept here (not in `main.rs`) so
 /// the measurement pins can build two states through the exact same function
 /// the application uses.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum CcPage {
     #[default]
