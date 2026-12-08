@@ -765,3 +765,26 @@ fn secondary_canvas_collects_accessibility_items_for_laid_out_slots() {
     assert!(!app.widgets.canvas_item_a11y_targets.is_empty());
     assert!(update.nodes.iter().any(|(_, n)| n.label() == Some("Play")));
 }
+
+#[test]
+fn pending_input_release_stats_and_pointer_profile_track_latency() {
+    let mut stats = crate::core::window::PendingInputReleaseStats::default();
+    let t0 = std::time::Instant::now();
+    stats.record_release(t0, 0.2, 0.5);
+    stats.record_app_event(0.1);
+    stats.note_redraw_started();
+    stats.note_presented();
+    assert_eq!(stats.count, Some(1));
+    assert!(stats.dispatch_ms.unwrap_or_default() >= 0.5);
+    assert!(stats.app_event_ms.unwrap_or_default() >= 0.1);
+    assert!(stats.to_redraw_start_ms.is_some());
+    assert!(stats.to_present_ms.is_some());
+    assert!(stats.redraw_to_present_return_ms.is_some());
+    stats.reset();
+    assert_eq!(stats.count, None);
+
+    let mut profile = crate::core::window::application::PointerDispatchProfile::default();
+    profile.record(0.25);
+    assert_eq!(profile.samples, 1);
+    assert_eq!(profile.over_budget, 1);
+}

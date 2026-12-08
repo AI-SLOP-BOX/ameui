@@ -106,7 +106,6 @@ mod tests {
                 move_delta_x: 0.0,
                 move_delta_y: 0.0,
                 scroll_candidate: false,
-                scroll_claimed: false,
                 scrolling: false,
             }),
         };
