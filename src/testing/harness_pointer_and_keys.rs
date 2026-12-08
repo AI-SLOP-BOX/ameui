@@ -641,3 +641,167 @@ impl<A: App> UiTestHarness<A> {
         }
     }
 }
+
+/// Timing and layout-stability summary for a continuous pointer drag/scrub
+/// sequence (`Down -> N x Move -> Up`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DragStepTrace {
+    pub steps: usize,
+    pub p50_ms: f64,
+    pub p95_ms: f64,
+    pub max_ms: f64,
+    pub mean_ms: f64,
+    pub layout_jitter_count: usize,
+    pub gpu_p50_ms: Option<f64>,
+    pub gpu_p95_ms: Option<f64>,
+}
+
+fn percentile_ms(sorted: &[f64], quantile: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    let idx = ((sorted.len() - 1) as f64 * quantile).round() as usize;
+    sorted[idx.min(sorted.len() - 1)]
+}
+
+impl<A: App> UiTestHarness<A> {
+    /// Dispatches a continuous pointer drag (`Down -> N x Move -> Up`),
+    /// rebuilding and measuring each step's event + layout + paint latency.
+    pub fn drag_pointer_timed(
+        &mut self,
+        start_x: f64,
+        start_y: f64,
+        end_x: f64,
+        end_y: f64,
+        steps: usize,
+        measure_gpu: bool,
+    ) -> Result<DragStepTrace, UiTestError> {
+        if ![start_x, start_y, end_x, end_y]
+            .into_iter()
+            .all(f64::is_finite)
+        {
+            return Err(UiTestError::Layout(
+                "drag coordinates must be finite".into(),
+            ));
+        }
+        let steps = steps.max(1);
+        let button = crate::event::PointerButton::Primary;
+        self.app.on_event(&crate::event::AmeEvent::PointerDown {
+            button,
+            x: start_x,
+            y: start_y,
+        });
+        let slider_engaged = self.renderer.begin_slider_drag(start_x, start_y);
+        if let Some((target, value)) = slider_engaged {
+            self.notify_slider_change(target, value);
+        }
+        let mut timeline_engaged = false;
+        if slider_engaged.is_none()
+            && let Some(crate::widgets::TimelinePressOutcome::Drag { id, scrub_time }) =
+                self.renderer.begin_timeline_drag(&mut self.state, start_x, start_y)
+        {
+            timeline_engaged = true;
+            if let Some(time) = scrub_time {
+                self.notify_timeline_scrub(id, time);
+            }
+        }
+        self.rebuild()?;
+
+        if measure_gpu {
+            let _ = self.capture_snapshot()?;
+        }
+
+        let mut step_times = Vec::with_capacity(steps);
+        let mut gpu_times = Vec::with_capacity(if measure_gpu { steps } else { 0 });
+        let mut jitter_count = 0usize;
+
+        for step in 1..=steps {
+            let t = step as f64 / steps as f64;
+            let xi = start_x + (end_x - start_x) * t;
+            let yi = start_y + (end_y - start_y) * t;
+
+            let started = Instant::now();
+            self.app
+                .on_event(&crate::event::AmeEvent::PointerMoved { x: xi, y: yi });
+            if let Some((target, next)) = self.renderer.update_slider_drag(xi, yi) {
+                self.notify_slider_change(target, next);
+            } else if timeline_engaged
+                && let Some(drag) = self
+                    .renderer
+                    .update_timeline_drag(&mut self.state, xi, yi)
+                && let Some(time) = drag.scrub_time
+            {
+                self.notify_timeline_scrub(drag.id, time);
+            }
+            let _ = self.renderer.update_hover(xi, yi);
+            self.rebuild()?;
+            step_times.push(started.elapsed().as_secs_f64() * 1000.0);
+
+            if !self.layout_overflows().is_empty() {
+                jitter_count += 1;
+            }
+            if measure_gpu {
+                self.invalidate_for_benchmark_frame();
+                let gpu_started = Instant::now();
+                let _ = self.capture_snapshot()?;
+                gpu_times.push(gpu_started.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
+
+        self.app.on_event(&crate::event::AmeEvent::PointerUp {
+            button,
+            x: end_x,
+            y: end_y,
+        });
+        if let Some((target, committed)) = self.renderer.end_slider_drag() {
+            self.actions.invoke_slider_release(target, committed);
+        }
+        if timeline_engaged
+            && let Some((id, Some(final_time))) = self.renderer.end_timeline_drag(&mut self.state)
+        {
+            self.notify_timeline_scrub(id, final_time);
+        }
+        self.rebuild()?;
+
+        // Post-drag settle jitter check: re-measure without input and verify bounds stay identical.
+        let before_settle = self.measurement_report()?;
+        self.draw_current()?;
+        let after_settle = self.measurement_report()?;
+        if before_settle.nodes.len() == after_settle.nodes.len() {
+            for (a, b) in before_settle.nodes.iter().zip(after_settle.nodes.iter()) {
+                if a.geometry != b.geometry {
+                    jitter_count += 1;
+                }
+            }
+        } else {
+            jitter_count += 1;
+        }
+
+        step_times.sort_by(f64::total_cmp);
+        let p50_ms = percentile_ms(&step_times, 0.50);
+        let p95_ms = percentile_ms(&step_times, 0.95);
+        let max_ms = step_times.last().copied().unwrap_or(0.0);
+        let mean_ms = step_times.iter().sum::<f64>() / step_times.len() as f64;
+
+        let (gpu_p50_ms, gpu_p95_ms) = if gpu_times.is_empty() {
+            (None, None)
+        } else {
+            gpu_times.sort_by(f64::total_cmp);
+            (
+                Some(percentile_ms(&gpu_times, 0.50)),
+                Some(percentile_ms(&gpu_times, 0.95)),
+            )
+        };
+
+        Ok(DragStepTrace {
+            steps,
+            p50_ms,
+            p95_ms,
+            max_ms,
+            mean_ms,
+            layout_jitter_count: jitter_count,
+            gpu_p50_ms,
+            gpu_p95_ms,
+        })
+    }
+}
