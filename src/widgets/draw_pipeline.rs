@@ -189,7 +189,7 @@ impl WidgetRenderer {
         // Recomputed while painting the visible tree so removed/offscreen GIFs
         // stop requesting frames instead of keeping the window awake forever.
         self.active_animated_images = false;
-        let reuse_layout = reuse_layout && !virtual_range_changed && !animation_active;
+        let reuse_layout = reuse_layout && tree_unchanged && !virtual_range_changed && !animation_active;
         if virtual_range_changed {
             self.invalidate_paint_cache();
         }
