@@ -168,6 +168,43 @@ pub(super) fn try_parse_interaction(
                 .interactions
                 .push(MeasureInteraction::PointerMove { x, y });
         }
+        "--drag" => {
+            let (start_raw, end_raw) = value
+                .split_once("->")
+                .ok_or_else(|| "drag must be X1,Y1->X2,Y2".to_owned())?;
+            let parse_pt = |raw: &str| -> Result<(f64, f64), String> {
+                let vals = raw
+                    .trim()
+                    .split(',')
+                    .map(|v| v.trim().parse::<f64>())
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|_| "drag must be X1,Y1->X2,Y2".to_owned())?;
+                let [x, y]: [f64; 2] = vals
+                    .try_into()
+                    .map_err(|_| "drag must be X1,Y1->X2,Y2".to_owned())?;
+                if !x.is_finite() || !y.is_finite() {
+                    return Err("drag coordinates must be finite".into());
+                }
+                Ok((x, y))
+            };
+            let (start_x, start_y) = parse_pt(start_raw)?;
+            let (end_x, end_y) = parse_pt(end_raw)?;
+            parsed.interactions.push(MeasureInteraction::Drag {
+                start_x,
+                start_y,
+                end_x,
+                end_y,
+            });
+        }
+        "--drag-steps" => {
+            let steps = value
+                .parse::<usize>()
+                .map_err(|_| "drag steps must be a positive integer (1..=500)")?;
+            if steps == 0 || steps > 500 {
+                return Err("drag steps must be between 1 and 500".into());
+            }
+            parsed.drag_steps = steps;
+        }
         "--sample-ms" => {
             parsed.sample_times_ms.push(value.parse::<u64>().map_err(
                 |_| "animation sample time must be a non-negative integer in milliseconds",
