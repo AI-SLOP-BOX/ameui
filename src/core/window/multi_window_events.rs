@@ -510,6 +510,11 @@ impl MultiWindowHost {
                                 if state.widgets.context_menu_open() {
                                     state.widgets.jump_context_menu_by_prefix(text);
                                 } else if !state.ime_composing
+                                    && super::secondary_interactions::handle_secondary_palette_text(
+                                        state, view_state, text,
+                                    )
+                                {
+                                } else if !state.ime_composing
                                     && let Some((id, value)) = state.widgets.insert_text(text)
                                 {
                                     notify_secondary_text_change(state, app, id, value);
@@ -542,9 +547,6 @@ impl MultiWindowHost {
                                     }
                                 {
                                     state.window.request_redraw();
-                                } else if key_name == "Named(Tab)" {
-                                    let scopes = super::secondary_canvas::secondary_focus_scopes(state);
-                                    state.widgets.move_focus_with_scopes(modifiers.shift, &scopes);
                                 } else if state.widgets.context_menu_open() {
                                     match key_name.as_str() {
                                         "Named(Escape)" => { state.widgets.close_context_menu(); }
@@ -559,6 +561,12 @@ impl MultiWindowHost {
                                         }
                                         _ => {}
                                     }
+                                } else if super::secondary_interactions::handle_secondary_palette_key(
+                                    state, app, view_state, key_name, *repeat,
+                                ) {
+                                } else if key_name == "Named(Tab)" {
+                                    let scopes = super::secondary_canvas::secondary_focus_scopes(state);
+                                    state.widgets.move_focus_with_scopes(modifiers.shift, &scopes);
                                 } else if key_name == "Named(Escape)" {
                                     let cancelled = state.widgets.close_context_menu()
                                         || state.widgets.close_select_menu()

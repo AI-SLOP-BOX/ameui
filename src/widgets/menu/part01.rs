@@ -181,6 +181,7 @@ impl WidgetRenderer {
         {
             if !item.submenu.is_empty() {
                 open.items = item.submenu;
+                open.height = (open.items.len().min(12) as f32 * 32.0) + 12.0;
                 open.selected = open
                     .items
                     .iter()
@@ -231,6 +232,7 @@ impl WidgetRenderer {
             if !item.submenu.is_empty() {
                 if let Some(open_mut) = &mut self.open_context_menu {
                     open_mut.items = item.submenu;
+                    open_mut.height = (open_mut.items.len().min(12) as f32 * 32.0) + 12.0;
                     open_mut.selected = open_mut
                         .items
                         .iter()
