@@ -71,6 +71,19 @@ impl StaticViewEmitter {
                 self.output
                     .push_str(&format!("ame_ui::view::View::Timeline({expr})"));
             }
+            crate::view::ViewKind::ScrollView {
+                height,
+                auto_height,
+                follow_bottom,
+                scroll_to,
+                scrollbar,
+            } => {
+                self.output.push_str(&format!(
+                    "ame_ui::view::View::ScrollView {{ height: {height}, auto_height: {auto_height}, follow_bottom: {follow_bottom}, scroll_to: {scroll_to:?}, scrollbar: ame_ui::view::ScrollbarVisibility::{scrollbar:?}, children: vec!["
+                ));
+                self.emit_children(node)?;
+                self.output.push_str("] }");
+            }
             crate::view::ViewKind::CommandPalette {
                 commands,
                 action_id,
@@ -82,7 +95,13 @@ impl StaticViewEmitter {
                         let mut entry =
                             format!("ame_ui::view::CommandEntry::new({:?}, {:?})", c.id, c.label);
                         if let Some(hint) = &c.hint {
-                            entry.push_str(&format!(".hint({hint:?})"));
+                            entry.push_str(&format!(".with_hint({hint:?})"));
+                        }
+                        if c.disabled {
+                            entry.push_str(".with_disabled(true)");
+                        }
+                        if let Some(cat) = &c.category {
+                            entry.push_str(&format!(".with_category({cat:?})"));
                         }
                         entry
                     })

@@ -291,12 +291,7 @@ impl StaticViewEmitter {
             crate::view::ViewKind::ZStack => self.emit_spaced_container("ZStack", node)?,
             crate::view::ViewKind::Center => self.emit_spaced_container("Center", node)?,
             crate::view::ViewKind::Spacer => self.emit_leaf("Spacer", ""),
-            crate::view::ViewKind::ScrollView { height, .. } => {
-                self.output
-                    .push_str(&format!("ame_ui::view::ScrollView({height}, vec!["));
-                self.emit_children(node)?;
-                self.output.push_str("])");
-            }
+            crate::view::ViewKind::ScrollView { .. } => self.emit_tail_node(node)?,
             crate::view::ViewKind::HorizontalScrollView { width, id, .. } => {
                 if let Some(id) = id {
                     self.output.push_str(&format!(
