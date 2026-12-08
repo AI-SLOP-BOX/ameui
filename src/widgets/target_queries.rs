@@ -512,3 +512,24 @@ mod timeline_zoom_regression_tests {
         assert!(new_offset <= expected_max_offset + 1e-6, "offset {new_offset} must clamp to new max_offset {expected_max_offset}");
     }
 }
+
+impl WidgetRenderer {
+    /// Returns `(identity, current_offset, max_offset)` for every painted
+    /// `HorizontalScrollView` / `HorizontalVirtualList` in the current frame.
+    pub fn horizontal_scroll_offsets(&self) -> Vec<(crate::view::NodePath, f32, f32)> {
+        self.scroll_bounds
+            .iter()
+            .filter(|bounds| bounds.horizontal)
+            .map(|bounds| (bounds.identity.clone(), bounds.motion.get().offset, bounds.max_offset))
+            .collect()
+    }
+
+    /// Returns `(current_offset, max_offset)` for a painted scroll region by
+    /// `NodePath`, regardless of axis.
+    pub fn scroll_offset(&self, identity: &crate::view::NodePath) -> Option<(f32, f32)> {
+        self.scroll_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)
+            .map(|bounds| (bounds.motion.get().offset, bounds.max_offset))
+    }
+}
