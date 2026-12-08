@@ -1,0 +1,232 @@
+use super::super::*;
+use super::a11y_nodes::collect_descendant_text;
+use crate::view::{ViewKind, ViewNode};
+use accesskit::{Action, Node, Toggled};
+
+pub(super) fn resolve_accessibility_label(
+    view: &ViewNode,
+    explicit_name: Option<&str>,
+    fallback_name: Option<&str>,
+    inherited_name: Option<&str>,
+) -> Option<String> {
+    let kind_label = match &view.kind {
+        ViewKind::Text(text)
+        | ViewKind::SelectableText(text)
+        | ViewKind::Title(text)
+        | ViewKind::Caption(text)
+        | ViewKind::TextSized { text, .. }
+        | ViewKind::TextWeighted { text, .. } => Some(text.clone()),
+        ViewKind::Markdown { spans } => Some(markdown_plain_text(spans)),
+        ViewKind::Button {
+            label,
+            tooltip,
+            icon_name,
+            ..
+        } => {
+            if !label.trim().is_empty() {
+                Some(label.clone())
+            } else {
+                collect_descendant_text(&view.children)
+                    .or_else(|| tooltip.clone().filter(|s| !s.trim().is_empty()))
+                    .or_else(|| icon_name.clone().filter(|s| !s.trim().is_empty()))
+            }
+        }
+        ViewKind::Checkbox { label, .. } | ViewKind::Switch { label, .. } => Some(label.clone()),
+        ViewKind::TextField { placeholder, .. } | ViewKind::TextArea { placeholder, .. } => {
+            Some(placeholder.clone())
+        }
+        ViewKind::Select {
+            selected, options, ..
+        } => options
+            .iter()
+            .find(|option| &option.id == selected)
+            .map(|option| option.label.clone()),
+        ViewKind::SelectionItem { key, .. } => Some(key.clone()),
+        _ => None,
+    }
+    .filter(|s| !s.trim().is_empty());
+
+    explicit_name
+        .map(str::to_owned)
+        .or(kind_label)
+        .or_else(|| inherited_name.map(str::to_owned))
+        .or_else(|| fallback_name.map(str::to_owned))
+        .or_else(|| fallback_control_name(&view.kind).map(str::to_owned))
+}
+
+pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
+    match kind {
+        ViewKind::Button {
+            disabled, selected, ..
+        } => {
+            if *disabled {
+                node.set_disabled();
+            }
+            if *selected {
+                node.set_selected(true);
+            }
+            if !disabled {
+                node.add_action(Action::Click);
+                node.add_action(Action::Focus);
+            }
+        }
+        ViewKind::Switch {
+            checked, disabled, ..
+        } => {
+            if *disabled {
+                node.set_disabled();
+            }
+            node.set_toggled(Toggled::from(*checked));
+            if !disabled {
+                node.add_action(Action::Click);
+                node.add_action(Action::Focus);
+            }
+        }
+        ViewKind::Checkbox {
+            checked,
+            indeterminate,
+            disabled,
+            ..
+        } => {
+            if *disabled {
+                node.set_disabled();
+            }
+            node.set_toggled(if *indeterminate {
+                Toggled::Mixed
+            } else {
+                Toggled::from(*checked)
+            });
+            if !disabled {
+                node.add_action(Action::Click);
+                node.add_action(Action::Focus);
+            }
+        }
+        ViewKind::TextField {
+            value, password, ..
+        } => {
+            node.set_value(if *password {
+                mask_password_value(value)
+            } else {
+                value.clone()
+            });
+            node.add_action(Action::Focus);
+            node.add_action(Action::SetValue);
+        }
+        ViewKind::TextArea { value, .. } => {
+            node.set_value(value.clone());
+            node.add_action(Action::Focus);
+            node.add_action(Action::SetValue);
+        }
+        ViewKind::ColorPicker { color, action_id } => {
+            node.set_value(color.as_str());
+            if action_id.is_some() {
+                node.add_action(Action::Focus);
+            }
+        }
+        ViewKind::Stepper {
+            value,
+            min,
+            max,
+            disabled,
+            ..
+        } => {
+            node.set_numeric_value(f64::from(*value));
+            node.set_min_numeric_value(f64::from(*min));
+            node.set_max_numeric_value(f64::from(*max));
+            if *disabled {
+                node.set_disabled();
+            } else {
+                node.add_action(Action::Focus);
+                node.add_action(Action::Increment);
+                node.add_action(Action::Decrement);
+            }
+        }
+        ViewKind::Pagination {
+            page, total_pages, ..
+        } => {
+            node.set_value(format!("{page} / {total_pages}"));
+            node.set_numeric_value(*page as f64);
+            node.set_min_numeric_value(1.0);
+            node.set_max_numeric_value((*total_pages).max(1) as f64);
+            node.add_action(Action::Focus);
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
+        }
+        ViewKind::GradientPicker { angle, stops, .. } => {
+            node.set_value(format!("{angle}°, {} stops", stops.len()));
+            node.add_action(Action::Focus);
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
+        }
+        ViewKind::CurveEditor { points, .. } => {
+            let summary = points
+                .iter()
+                .map(|p| format!("({:.2},{:.2})", p.x, p.y))
+                .collect::<Vec<_>>()
+                .join(", ");
+            node.set_value(summary);
+            node.add_action(Action::Focus);
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
+        }
+        ViewKind::FontPicker { selected, .. } => {
+            node.set_value(selected.as_str());
+            node.add_action(Action::Focus);
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
+        }
+        ViewKind::Slider {
+            value,
+            min,
+            max,
+            disabled,
+            ..
+        } => {
+            node.set_numeric_value(f64::from(*value));
+            node.set_min_numeric_value(f64::from(*min));
+            node.set_max_numeric_value(f64::from(*max));
+            if *disabled {
+                node.set_disabled();
+            }
+            if !disabled {
+                node.add_action(Action::Focus);
+                node.add_action(Action::Increment);
+                node.add_action(Action::Decrement);
+            }
+        }
+        ViewKind::Select {
+            selected, disabled, ..
+        } => {
+            node.set_value(selected.clone());
+            if *disabled {
+                node.set_disabled();
+            }
+            if !disabled {
+                node.add_action(Action::Click);
+                node.add_action(Action::Focus);
+            }
+        }
+        ViewKind::SelectionItem { selected, .. } => {
+            node.set_selected(*selected);
+            node.add_action(Action::Click);
+            node.add_action(Action::Focus);
+        }
+        ViewKind::ProgressBar { value } => {
+            node.set_numeric_value(f64::from(*value));
+            node.set_min_numeric_value(0.0);
+            node.set_max_numeric_value(100.0);
+        }
+        _ => {}
+    }
+}
+
+fn fallback_control_name(kind: &ViewKind) -> Option<&'static str> {
+    match kind {
+        ViewKind::Stepper { .. } => Some("Stepper"),
+        ViewKind::Pagination { .. } => Some("Pagination"),
+        ViewKind::GradientPicker { .. } => Some("Gradient Picker"),
+        ViewKind::CurveEditor { .. } => Some("Curve Editor"),
+        ViewKind::FontPicker { .. } => Some("Font Picker"),
+        _ => None,
+    }
+}
