@@ -7,9 +7,13 @@ impl Parser {
         let widget = match kind {
             "DockSpace" => {
                 self.expect_symbol('(')?;
-                self.expect_keyword("layout")?;
-                self.expect_symbol(':')?;
-                let binding = self.take_ident("dock space layout binding")?;
+                let first = self.take_ident("dock space layout binding")?;
+                let binding = if first == "layout" && self.at_symbol(':') {
+                    self.advance();
+                    self.take_ident("dock space layout binding")?
+                } else {
+                    first
+                };
                 let action = if self.at_symbol(',') {
                     self.advance();
                     self.expect_keyword("action")?;

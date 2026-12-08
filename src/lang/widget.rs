@@ -254,6 +254,7 @@ pub(crate) enum Widget {
     },
     HorizontalScrollView {
         width: u32,
+        scroll_binding: Option<String>,
         scrollbar: crate::view::ScrollbarVisibility,
         children: Vec<Widget>,
     },
