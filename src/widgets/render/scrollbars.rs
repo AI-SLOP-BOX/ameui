@@ -45,24 +45,6 @@ impl WidgetRenderer {
             .map(|instant| instant.elapsed().as_millis() as u64)
     }
 
-    pub(super) fn paint_horizontal_scrollbar(
-        &self,
-        scene: &mut Scene,
-        theme: &Theme,
-        thumb_left: f32,
-        thumb_bottom: f32,
-        thumb_width: f32,
-    ) {
-        self.paint_horizontal_scrollbar_with(
-            scene,
-            theme,
-            thumb_left,
-            thumb_bottom,
-            thumb_width,
-            crate::view::ScrollbarVisibility::Auto,
-        );
-    }
-
     pub(super) fn paint_horizontal_scrollbar_with(
         &self,
         scene: &mut Scene,
@@ -97,24 +79,6 @@ impl WidgetRenderer {
             theme.secondary_text.with_alpha((opacity * 0.55).min(1.0)),
             None,
             &thumb,
-        );
-    }
-
-    pub(super) fn paint_vertical_scrollbar(
-        &self,
-        scene: &mut Scene,
-        theme: &Theme,
-        thumb_right: f32,
-        thumb_top: f32,
-        thumb_height: f32,
-    ) {
-        self.paint_vertical_scrollbar_with(
-            scene,
-            theme,
-            thumb_right,
-            thumb_top,
-            thumb_height,
-            crate::view::ScrollbarVisibility::Auto,
         );
     }
 
