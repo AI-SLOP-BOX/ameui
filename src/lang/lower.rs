@@ -217,6 +217,8 @@ mod collections;
 mod containers;
 #[path = "lower/widgets/containers_effects.rs"]
 mod containers_effects;
+#[path = "lower/widgets/containers_layout.rs"]
+mod containers_layout;
 #[path = "lower/widgets/dynamic.rs"]
 mod dynamic;
 #[path = "lower/widgets/inputs.rs"]

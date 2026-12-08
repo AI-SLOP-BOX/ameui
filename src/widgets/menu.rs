@@ -4,6 +4,8 @@ use super::*;
 mod part01;
 #[path = "menu/part02.rs"]
 mod part02;
+#[path = "menu/curve_and_gradient.rs"]
+mod curve_and_gradient;
 
 /// Outcome of a pointer-down inside (or outside) command palette bounds.
 #[derive(Debug, Clone, PartialEq)]
