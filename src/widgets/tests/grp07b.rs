@@ -203,6 +203,7 @@ fn virtual_list_stale_range_and_singular_transforms_do_not_panic_or_poison_nan()
         grid: None,
         variable_height: false,
         source_id: None,
+        scrollbar: crate::view::ScrollbarVisibility::Auto,
         children: vec![
             (crate::view::StableKey::from("r0"), View::Text("Row 0".to_owned())),
             (crate::view::StableKey::from("r1"), View::Text("Row 1".to_owned())),

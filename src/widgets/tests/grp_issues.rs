@@ -73,6 +73,7 @@ fn virtual_grid_resolves_columns_with_spacing() {
             spacing: 12,
         }),
         variable_height: false,
+        scrollbar: crate::view::ScrollbarVisibility::Auto,
         children: items,
     }
     .build()
@@ -250,6 +251,7 @@ fn variable_height_virtual_list_paint_uses_measured_row_heights_and_cache_sig_di
         source_id: None,
         grid: None,
         variable_height: true,
+        scrollbar: crate::view::ScrollbarVisibility::Auto,
         children: items,
     }
     .build()
