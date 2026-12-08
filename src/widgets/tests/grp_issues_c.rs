@@ -589,3 +589,335 @@ fn context_menu_submenu_updates_menu_height_immediately() {
     assert!(consumed2);
     assert_eq!(act2, Some((crate::view::ViewId(7), "s4".to_owned())));
 }
+
+#[test]
+fn full_bleed_harness_recomputes_layout_and_scrollview_button_bounds() {
+    use crate::app::Viewport;
+    use crate::testing::UiTestHarness;
+    use crate::view::ButtonView;
+
+    #[derive(Default)]
+    struct ToggleScrollApp {
+        collapsed: bool,
+        clicks: usize,
+    }
+
+    impl App for ToggleScrollApp {
+        fn full_bleed_layout(&self) -> bool {
+            true
+        }
+
+        fn view(&mut self) -> View {
+            let body = if self.collapsed {
+                View::Card(vec![View::Text("Header".to_owned())])
+            } else {
+                View::Card(vec![
+                    View::Text("Header".to_owned()),
+                    View::Text("Line 1".to_owned()),
+                    View::Text("Line 2".to_owned()),
+                    View::Text("Line 3".to_owned()),
+                ])
+            };
+            View::ScrollView {
+                height: 300,
+                follow_bottom: false,
+                scroll_to: None,
+                children: vec![
+                    body,
+                    View::Button(ButtonView::new("Freeze").action_id("freeze_btn")),
+                ],
+            }
+        }
+
+        fn on_event(&mut self, event: &AmeEvent) {
+            if matches!(event, AmeEvent::ActionInvoked { .. }) {
+                self.clicks += 1;
+                self.collapsed = !self.collapsed;
+            }
+        }
+    }
+
+    let mut harness =
+        UiTestHarness::new(ToggleScrollApp::default(), Viewport { width: 400, height: 320 }).unwrap();
+    let btn_id = harness.find_button("Freeze").expect("Freeze button id");
+    let initial_btn = harness.layout_bounds(btn_id).expect("initial button bounds");
+    assert!(
+        initial_btn[1] > 40.0,
+        "button should lay out below card, got {initial_btn:?}"
+    );
+
+    assert!(harness.click_button(btn_id).unwrap());
+    assert_eq!(harness.app().clicks, 1);
+
+    let btn_id_after = harness.find_button("Freeze").expect("Freeze button id after");
+    let collapsed_btn = harness
+        .layout_bounds(btn_id_after)
+        .expect("collapsed button bounds");
+    assert!(
+        collapsed_btn[1] < initial_btn[1] - 20.0,
+        "collapsing card in full-bleed harness must shrink layout and move button up: before={initial_btn:?} after={collapsed_btn:?}"
+    );
+
+    assert!(harness.click_button(btn_id_after).unwrap());
+    assert_eq!(harness.app().clicks, 2);
+}
+
+#[test]
+fn draw_with_layout_reuse_true_replans_when_tree_changes() {
+    use crate::app::Viewport;
+    use crate::view::ButtonView;
+
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let theme = Theme::dark();
+    let viewport = Viewport { width: 360, height: 240 };
+
+    let built_a = View::VStack(vec![View::Text("One".to_owned())])
+    .build()
+    .unwrap();
+    let mut scene = Scene::new();
+    renderer
+        .draw_with_layout_reuse(&mut scene, &built_a.tree, viewport, &mut states, &theme, 1.0, true)
+        .unwrap();
+
+    // Introducing a brand-new node identity under reuse=true must replan instead of erroring.
+    let built_b = View::VStack(vec![
+        View::Text("One".to_owned()),
+        View::Button(ButtonView::new("Added").action_id("added")),
+    ])
+    .build()
+    .unwrap();
+    let mut scene2 = Scene::new();
+    renderer
+        .draw_with_layout_reuse(&mut scene2, &built_b.tree, viewport, &mut states, &theme, 1.0, true)
+        .unwrap();
+    assert!(!scene2.encoding().is_empty());
+}
+
+#[test]
+fn virtual_list_scrollbar_visibility_always_and_never() {
+    use crate::app::Viewport;
+
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let theme = Theme::dark();
+    let viewport = Viewport { width: 320, height: 200 };
+
+    let rows_always: Vec<(crate::view::StableKey, View)> = (0..12)
+        .map(|i| {
+            (
+                crate::view::StableKey::from(i as u64),
+                View::Text(format!("Row {i}")),
+            )
+        })
+        .collect();
+    let built_always = View::virtual_list(120, 24, 2, rows_always)
+        .scrollbar(ScrollbarVisibility::Always)
+        .build()
+        .unwrap();
+    let mut scene = Scene::new();
+    renderer
+        .draw_with_assets_and_canvas(
+            &mut scene,
+            &built_always.tree,
+            viewport,
+            &mut states,
+            &theme,
+            1.0,
+            false,
+            &AssetStore::default(),
+            &context,
+            &mut NoCanvasDispatch,
+        )
+        .unwrap();
+    assert_eq!(
+        renderer.scroll_bounds[0].scrollbar,
+        ScrollbarVisibility::Always
+    );
+    assert!(!scene.encoding().is_empty());
+
+    let rows_never: Vec<(crate::view::StableKey, View)> = (0..12)
+        .map(|i| {
+            (
+                crate::view::StableKey::from(i as u64),
+                View::Text(format!("Row {i}")),
+            )
+        })
+        .collect();
+    let built_never = View::virtual_list(120, 24, 2, rows_never)
+        .scrollbar(ScrollbarVisibility::Never)
+        .build()
+        .unwrap();
+    let mut scene2 = Scene::new();
+    renderer
+        .draw_with_assets_and_canvas(
+            &mut scene2,
+            &built_never.tree,
+            viewport,
+            &mut states,
+            &theme,
+            1.0,
+            false,
+            &AssetStore::default(),
+            &context,
+            &mut NoCanvasDispatch,
+        )
+        .unwrap();
+    assert_eq!(
+        renderer.scroll_bounds[0].scrollbar,
+        ScrollbarVisibility::Never
+    );
+}
+
+#[test]
+fn horizontal_scroll_view_scroll_to_x_and_dsl_binding_parity() {
+    use crate::app::Viewport;
+
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let theme = Theme::dark();
+    let viewport = Viewport { width: 320, height: 160 };
+
+    let wide_row = View::HStack(
+        (0..10)
+            .map(|i| View::Text(format!("Strip {i:02} Channel")))
+            .collect(),
+    );
+    let built = crate::view::controlled_horizontal_scroll_view(200, Some(90), vec![wide_row])
+        .build()
+        .unwrap();
+    let mut scene = Scene::new();
+    renderer
+        .draw_with_assets_and_canvas(
+            &mut scene,
+            &built.tree,
+            viewport,
+            &mut states,
+            &theme,
+            1.0,
+            false,
+            &AssetStore::default(),
+            &context,
+            &mut NoCanvasDispatch,
+        )
+        .unwrap();
+    let offsets = renderer.horizontal_scroll_offsets();
+    assert_eq!(offsets.len(), 1);
+    assert!((offsets[0].1 - 90.0).abs() < 0.5, "expected offset 90, got {:?}", offsets);
+    assert!(offsets[0].2 > 90.0);
+
+    // `-1` scrolls to the right edge (`max_offset`) and clamps cleanly.
+    let wide_row2 = View::HStack(
+        (0..10)
+            .map(|i| View::Text(format!("Strip {i:02} Channel")))
+            .collect(),
+    );
+    let built_end = crate::view::HorizontalScrollView(200, vec![wide_row2])
+        .scroll_to_x(-1)
+        .build()
+        .unwrap();
+    let mut scene2 = Scene::new();
+    renderer
+        .draw_with_assets_and_canvas(
+            &mut scene2,
+            &built_end.tree,
+            viewport,
+            &mut states,
+            &theme,
+            1.0,
+            false,
+            &AssetStore::default(),
+            &context,
+            &mut NoCanvasDispatch,
+        )
+        .unwrap();
+    let offsets_end = renderer.horizontal_scroll_offsets();
+    assert!((offsets_end[0].1 - offsets_end[0].2).abs() < 0.5);
+
+    // `.ame` DSL `HorizontalScrollView(200, scroll_to: x_cmd)` parses, lowers, and applies.
+    let src = r#"
+app HScrollCmd {
+  window { title: "HScrollCmd" size: 400, 200 min_size: 320, 160 }
+  state x_cmd: Int = 45;
+  view {
+    HorizontalScrollView(200, scroll_to: x_cmd) {
+      HStack(spacing: 12) {
+        Text("Channel 1")
+        Text("Channel 2")
+        Text("Channel 3")
+        Text("Channel 4")
+        Text("Channel 5")
+        Text("Channel 6")
+      }
+    }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("hscroll_cmd.ame", src).unwrap();
+    let dsl_tree = runtime.view_tree().unwrap();
+    let mut dsl_states = context.view_state_store();
+    let mut dsl_renderer = WidgetRenderer::new();
+    let mut dsl_scene = Scene::new();
+    dsl_renderer
+        .draw_with_assets_and_canvas(
+            &mut dsl_scene,
+            &dsl_tree,
+            viewport,
+            &mut dsl_states,
+            &theme,
+            1.0,
+            false,
+            &AssetStore::default(),
+            &context,
+            &mut NoCanvasDispatch,
+        )
+        .unwrap();
+    let dsl_offsets = dsl_renderer.horizontal_scroll_offsets();
+    assert_eq!(dsl_offsets.len(), 1);
+    assert!((dsl_offsets[0].1 - 45.0).abs() < 0.5);
+}
+
+#[test]
+fn dock_space_positional_syntax_and_split_merge_roundtrip() {
+    let initial_layout = r#"{"root":{"type":"split","id":"root","axis":"horizontal","ratio":0.5,"first":{"type":"tabs","id":"left","panels":["a"],"active":"a"},"second":{"type":"tabs","id":"right","panels":["b","c"],"active":"b"}}}"#;
+    let src = format!(
+        r#"
+app DockPositional {{
+  window {{ title: "DockPositional" size: 900, 600 min_size: 480, 320 }}
+  bind layout_state: String = {:?};
+  action dock_changed;
+  view {{
+    DockSpace(layout_state, action: dock_changed) {{
+      DockPanel(a, "Panel A") {{ Text("A") }}
+      DockPanel(b, "Panel B") {{ Text("B") }}
+      DockPanel(c, "Panel C") {{ Text("C") }}
+    }}
+  }}
+}}
+"#,
+        initial_layout
+    );
+    let mut runtime = crate::lang::compile("dock_positional.ame", &src).unwrap();
+    let tree = runtime.view_tree().unwrap();
+    let json = serde_json::to_string(&tree).unwrap();
+    assert!(json.contains("Panel A") && json.contains("Panel B"));
+
+    // Verify DockLayout split + tab merge round-trip through the String binding.
+    let mut layout: crate::docking::DockLayout = serde_json::from_str(initial_layout).unwrap();
+    layout
+        .apply_action(crate::docking::DockAction::DropPanel {
+            tab_group: "left".to_owned(),
+            panel: "c".to_owned(),
+            position: crate::event::DropPosition::Bottom,
+        })
+        .unwrap();
+    let updated_json = serde_json::to_string(&layout).unwrap();
+    runtime
+        .set_binding("layout_state", crate::lang::Value::String(updated_json.clone()))
+        .unwrap();
+    let tree2 = runtime.view_tree().unwrap();
+    assert!(!serde_json::to_string(&tree2).unwrap().is_empty());
+}
