@@ -330,6 +330,8 @@ pub enum ViewKind {
         grid: Option<AdaptiveGridSpec>,
         #[serde(default, skip_serializing_if = "is_false")]
         variable_height: bool,
+        #[serde(default, skip_serializing_if = "is_default_scrollbar")]
+        scrollbar: ScrollbarVisibility,
     },
     /// Horizontally virtualized list. Layout proceeds left-to-right; item
     /// widths are either taken from the (optional) fixed `item_width`, or
@@ -346,6 +348,8 @@ pub enum ViewKind {
         total_count: usize,
         start_index: usize,
         source_id: Option<String>,
+        #[serde(default, skip_serializing_if = "is_default_scrollbar")]
+        scrollbar: ScrollbarVisibility,
     },
     Center,
     Overlay {
@@ -406,6 +410,8 @@ pub enum ViewKind {
         width: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scroll_to: Option<i64>,
         #[serde(default, skip_serializing_if = "is_default_scrollbar")]
         scrollbar: ScrollbarVisibility,
     },

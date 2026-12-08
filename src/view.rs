@@ -146,7 +146,7 @@ pub enum View {
         y: i32,
         child: Box<View>,
     },
-    /// Positions a child against the nearest ZStack using logical-pixel insets.
+    /// Positions a child relative to the nearest ZStack using logical-pixel insets.
     Positioned {
         top: Option<u32>,
         right: Option<u32>,
@@ -374,6 +374,7 @@ pub enum View {
         /// Rows measure their natural height; `row_height` is the estimate
         /// for unmeasured rows and measured heights refine the scroll extent.
         variable_height: bool,
+        scrollbar: ScrollbarVisibility,
         children: Vec<(StableKey, View)>,
     },
     /// Horizontal variant of VirtualList; bounded emission, horizontal scroll.
@@ -386,6 +387,7 @@ pub enum View {
         total_count: usize,
         start_index: usize,
         source_id: Option<String>,
+        scrollbar: ScrollbarVisibility,
         children: Vec<(StableKey, View)>,
     },
     Center(Vec<View>),
@@ -439,12 +441,14 @@ pub enum View {
     },
     HorizontalScrollView {
         width: u32,
+        scroll_to: Option<i64>,
         children: Vec<View>,
     },
     /// Horizontal viewport with an identity used by a `SyncScroll` group.
     HorizontalScrollViewSynced {
         width: u32,
         id: String,
+        scroll_to: Option<i64>,
         children: Vec<View>,
     },
     /// Synchronizes the named scroll view identities inside this subtree.
