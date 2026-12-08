@@ -14,8 +14,12 @@ mod display;
 mod inputs;
 #[path = "widgets/inputs_tail.rs"]
 mod inputs_tail;
+#[path = "widgets/dock.rs"]
+mod dock;
 #[path = "widgets/layout.rs"]
 mod layout;
+#[path = "widgets/layout_nav_settings.rs"]
+mod layout_nav_settings;
 #[path = "widgets/layout_tail.rs"]
 mod layout_tail;
 #[path = "widgets/menu.rs"]
