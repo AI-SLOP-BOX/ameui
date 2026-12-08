@@ -162,6 +162,7 @@ pub(crate) fn build_node_tail(
             total_count,
             start_index,
             source_id,
+            scrollbar,
             children,
         } => (
             ViewKind::HorizontalVirtualList {
@@ -173,6 +174,7 @@ pub(crate) fn build_node_tail(
                 total_count,
                 start_index,
                 source_id,
+                scrollbar,
             },
             build_keyed_children(children, next_id, actions, identity)?,
         ),
@@ -185,6 +187,7 @@ pub(crate) fn build_node_tail(
             source_id,
             grid,
             variable_height,
+            scrollbar,
             children,
         } => (
             ViewKind::VirtualList {
@@ -196,6 +199,7 @@ pub(crate) fn build_node_tail(
                 source_id,
                 grid,
                 variable_height,
+                scrollbar,
             },
             build_keyed_children(children, next_id, actions, identity)?,
         ),
@@ -295,10 +299,15 @@ pub(crate) fn build_node_tail(
                 })
                 .collect::<Result<Vec<_>, _>>()?,
         ),
-        View::HorizontalScrollView { width, children } => (
+        View::HorizontalScrollView {
+            width,
+            scroll_to,
+            children,
+        } => (
             ViewKind::HorizontalScrollView {
                 width,
                 id: None,
+                scroll_to,
                 scrollbar: ScrollbarVisibility::Auto,
             },
             children
@@ -312,11 +321,13 @@ pub(crate) fn build_node_tail(
         View::HorizontalScrollViewSynced {
             width,
             id,
+            scroll_to,
             children,
         } => (
             ViewKind::HorizontalScrollView {
                 width,
                 id: Some(id),
+                scroll_to,
                 scrollbar: ScrollbarVisibility::Auto,
             },
             children
@@ -331,7 +342,9 @@ pub(crate) fn build_node_tail(
             let mut node = build_node(*child, next_id, actions, identity)?;
             match &mut node.kind {
                 ViewKind::ScrollView { scrollbar, .. }
-                | ViewKind::HorizontalScrollView { scrollbar, .. } => {
+                | ViewKind::HorizontalScrollView { scrollbar, .. }
+                | ViewKind::VirtualList { scrollbar, .. }
+                | ViewKind::HorizontalVirtualList { scrollbar, .. } => {
                     *scrollbar = visibility;
                 }
                 _ => {}
