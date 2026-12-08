@@ -563,3 +563,29 @@ fn dynamic_context_menu_prefix_jump_works_without_bounds() {
         Some((crate::view::ViewId(99), "f".to_owned()))
     );
 }
+
+#[test]
+fn context_menu_submenu_updates_menu_height_immediately() {
+    let mut renderer = WidgetRenderer::new();
+    assert!(renderer.open_dynamic_context_menu_at(
+        crate::view::ViewId(7),
+        20.0,
+        20.0,
+        vec![
+            ContextMenuItem::submenu(
+                "More",
+                vec![
+                    ContextMenuItem::new("s1", "Sub 1"),
+                    ContextMenuItem::new("s2", "Sub 2"),
+                    ContextMenuItem::new("s3", "Sub 3"),
+                    ContextMenuItem::new("s4", "Sub 4"),
+                ],
+            ),
+        ],
+    ));
+    let (consumed, act) = renderer.activate_context_menu_at(40.0, 32.0);
+    assert!(consumed && act.is_none());
+    let (consumed2, act2) = renderer.activate_context_menu_at(40.0, 26.0 + 3.0 * 32.0 + 8.0);
+    assert!(consumed2);
+    assert_eq!(act2, Some((crate::view::ViewId(7), "s4".to_owned())));
+}

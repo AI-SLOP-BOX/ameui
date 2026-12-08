@@ -505,3 +505,78 @@ pub(crate) fn handle_secondary_release<A: App>(
         dispatch_secondary_control_release(state, app, id, lx, ly);
     }
 }
+
+pub(crate) fn handle_secondary_palette_text(
+    state: &mut SecondaryWindowState,
+    view_state: &mut ViewStateStore,
+    text: &str,
+) -> bool {
+    if !state.widgets.palette_focused() {
+        return false;
+    }
+    if state.widgets.palette_append_text(view_state, text)
+        && let Some((id, query)) = state.widgets.focused_palette_query(view_state)
+    {
+        state.actions.invoke_palette_query(id, query);
+    }
+    true
+}
+
+pub(crate) fn handle_secondary_palette_key<A: App>(
+    state: &mut SecondaryWindowState,
+    app: &mut A,
+    view_state: &mut ViewStateStore,
+    key_name: &str,
+    repeat: bool,
+) -> bool {
+    if !state.widgets.palette_focused() {
+        return false;
+    }
+    match key_name {
+        "Named(ArrowDown)" | "Named(ArrowUp)" | "Named(PageDown)" | "Named(PageUp)"
+        | "Named(Home)" | "Named(End)" => {
+            let direction = match key_name {
+                "Named(ArrowDown)" => 1,
+                "Named(ArrowUp)" => -1,
+                "Named(PageDown)" => 8,
+                "Named(PageUp)" => -8,
+                "Named(End)" => 10_000,
+                _ => -10_000,
+            };
+            state.widgets.palette_move_selection(view_state, direction);
+            true
+        }
+        "Named(Backspace)" => {
+            if state.widgets.palette_backspace(view_state)
+                && let Some((id, query)) = state.widgets.focused_palette_query(view_state)
+            {
+                state.actions.invoke_palette_query(id, query);
+            }
+            true
+        }
+        "Named(Escape)" => {
+            if state.widgets.clear_palette_query(view_state) {
+                if let Some((id, query)) = state.widgets.focused_palette_query(view_state) {
+                    state.actions.invoke_palette_query(id, query);
+                }
+                true
+            } else {
+                false
+            }
+        }
+        "Named(Enter)" if !repeat => {
+            if let Some((id, command_id)) = state.widgets.commit_palette(view_state) {
+                state.actions.invoke_palette_selection(id, command_id.clone());
+                emit_action(
+                    state,
+                    app,
+                    id,
+                    event::ActionKind::CommandSelect,
+                    Some(event::ActionValue::Text(command_id)),
+                );
+            }
+            true
+        }
+        _ => false,
+    }
+}
