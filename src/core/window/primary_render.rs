@@ -56,6 +56,8 @@ impl<A: App> AmeApplication<A> {
         self.widgets.set_high_contrast(
             adaptation.high_contrast || crate::platform::detect_os_high_contrast(),
         );
+        self.widgets
+            .set_layout_inspector_enabled(self.app.show_layout_inspector_overlay());
         let theme = self.app.theme();
         let built = match self.app.view_with_state(&mut self.view_state).build() {
             Ok(built) => built,
@@ -135,6 +137,16 @@ impl<A: App> AmeApplication<A> {
             &mut logical_scene,
             &theme,
         );
+        if self.app.show_layout_inspector_overlay() {
+            self.widgets
+                .draw_layout_inspector_overlay(&mut logical_scene, viewport, &theme);
+        }
+        if self.app.show_frame_metrics_overlay()
+            && let Some(metrics) = self.last_frame_metrics
+        {
+            self.widgets
+                .draw_frame_metrics_overlay(&mut logical_scene, viewport, metrics, &theme);
+        }
         if self.accessibility_active
             && let Some(adapter) = self.accesskit_adapter.as_mut()
         {
