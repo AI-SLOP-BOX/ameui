@@ -748,6 +748,8 @@ impl std::error::Error for UnsupportedViewTreeVersion {}
 
 #[path = "view/builder.rs"]
 pub(crate) mod builder;
+#[path = "view/builder_motion.rs"]
+mod builder_motion;
 #[path = "view/builder_tail.rs"]
 mod builder_tail;
 #[path = "view/leaves.rs"]
