@@ -516,3 +516,30 @@ app TimelineRangeEvt {
         other => panic!("unexpected event: {other:?}"),
     }
 }
+
+#[test]
+fn aot_emits_command_entry_modifiers_and_scrollview_scrollbar() {
+    let src = r#"
+app AotParity {
+  window { title: "AotParity" size: 400, 300 min_size: 320, 240 }
+  action run_cmd;
+  view {
+    VStack(spacing: 8) {
+      CommandPalette(action: run_cmd) {
+        Command("cmd.a", "Run", hint: "Cmd+R", disabled: true, category: "File")
+      }
+      ScrollView(120, scrollbar: never) {
+        Text("Item")
+      }
+    }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("aot_parity.ame", src).expect("compile");
+    let emitted = crate::lang::emit_static_view_rust(&runtime)
+        .expect("emit aot");
+    assert!(emitted.contains(".with_hint(\"Cmd+R\")"));
+    assert!(emitted.contains(".with_disabled(true)"));
+    assert!(emitted.contains(".with_category(\"File\")"));
+    assert!(emitted.contains("ScrollbarVisibility::Never"));
+}
