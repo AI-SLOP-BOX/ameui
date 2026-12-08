@@ -526,3 +526,5 @@ pub use gpu_probe::{GpuProbeReport, probe_headless_wgpu};
 
 #[cfg(test)]
 mod tests;
+
+pub use harness_pointer_and_keys::DragStepTrace;
