@@ -680,21 +680,6 @@ pub struct ViewTree {
     pub root: ViewNode,
 }
 
-impl ViewTree {
-    /// Collects the state IDs read by tracked declarative nodes. The window
-    /// runtime retains this reverse index so event-time relevance checks do
-    /// not walk the view tree.
-    pub(crate) fn dependency_ids(&self) -> HashSet<StateId> {
-        let mut dependencies = HashSet::new();
-        let mut pending = vec![&self.root];
-        while let Some(node) = pending.pop() {
-            dependencies.extend(node.dependencies.iter().copied());
-            pending.extend(node.children.iter());
-        }
-        dependencies
-    }
-}
-
 pub(crate) fn responsive_selected_child_index(
     breakpoint: u32,
     regular_breakpoint: Option<u32>,

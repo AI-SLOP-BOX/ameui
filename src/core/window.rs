@@ -24,7 +24,7 @@ use winit::{
     window::{Window, WindowAttributes, WindowId, WindowLevel},
 };
 
-use super::engine::{Engine, RenderError};
+use super::engine::Engine;
 use crate::app::{App, CanvasContext, FrameMetrics, Viewport, WindowConfig};
 use crate::event::{self, AmeEvent, ClipboardOperation, KeyModifiers};
 use crate::state::{StateContext, ViewStateStore};
@@ -252,7 +252,6 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) frame_index: u64,
     pub(crate) last_presented_frame: Option<Instant>,
     pub(crate) last_frame_metrics: Option<FrameMetrics>,
-    pub(crate) last_gpu_profile: Option<crate::gpu_profile::GpuProfile>,
     pub(crate) task_manager: Option<crate::task::TaskManager>,
     pub(crate) profile_pointer_dispatch: bool,
     pub(crate) pointer_dispatch_profile: PointerDispatchProfile,
@@ -261,6 +260,7 @@ pub(crate) struct AmeApplication<A> {
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     pub(crate) tray_icon: Option<tray_icon::TrayIcon>,
     pub(crate) last_tray_spec: Option<crate::dynamic_tray::TraySpec>,
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub(crate) last_native_menus: Vec<crate::app::NativeMenu>,
     pub(crate) slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer<f32>,
     pub(crate) multi_window: multi_window_host::MultiWindowHost,
@@ -285,7 +285,6 @@ pub(crate) struct ActiveTouch {
     pub(crate) move_delta_y: f64,
     pub(crate) scroll_candidate: bool,
     pub(crate) scrolling: bool,
-    pub(crate) scroll_claimed: bool,
 }
 
 /// One-frame window of primary pointer releases pending their first present

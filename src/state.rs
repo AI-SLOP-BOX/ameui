@@ -145,44 +145,6 @@ fn record_read(id: StateId) {
     }
 }
 
-/// Runs one app-view build and reports whether every state read was captured
-/// by a `track_view` scope. The runtime may skip unrelated state invalidations
-/// only when this is true; ordinary unwrapped `State::get()` keeps the safe
-/// full-rebuild behavior.
-pub(crate) fn track_view_build<T>(build: impl FnOnce() -> T) -> (T, bool) {
-    struct BuildScope {
-        previous_depth: usize,
-        previous_untracked: bool,
-    }
-    impl Drop for BuildScope {
-        fn drop(&mut self) {
-            let child_untracked = UNTRACKED_VIEW_READ.with(Cell::get);
-            VIEW_BUILD_DEPTH.with(|depth| depth.set(self.previous_depth));
-            UNTRACKED_VIEW_READ
-                .with(|untracked| untracked.set(self.previous_untracked || child_untracked));
-        }
-    }
-
-    let previous_depth = VIEW_BUILD_DEPTH.with(|depth| {
-        let previous = depth.get();
-        depth.set(previous.saturating_add(1));
-        previous
-    });
-    let previous_untracked = UNTRACKED_VIEW_READ.with(|untracked| {
-        let previous = untracked.get();
-        untracked.set(false);
-        previous
-    });
-    let scope = BuildScope {
-        previous_depth,
-        previous_untracked,
-    };
-    let result = build();
-    let complete = !UNTRACKED_VIEW_READ.with(Cell::get);
-    drop(scope);
-    (result, complete)
-}
-
 /// Creates state values that notify an Ame runtime when their value changes.
 #[derive(Clone, Default)]
 pub struct StateContext {
