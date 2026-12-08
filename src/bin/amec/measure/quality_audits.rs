@@ -390,7 +390,7 @@ pub(crate) fn evaluate_frame(
         let budget_ok = opts.max_p95_ms.is_none_or(|budget| p95_ms <= budget);
         let passed = bench_ok && budget_ok;
         all_passed &= passed;
-        assertions.push(serde_json::json!({
+        let mut entry = serde_json::json!({
             "kind": "frame_benchmark",
             "frames": samples_ms.len(),
             "p50_ms": p50_ms,
@@ -399,7 +399,14 @@ pub(crate) fn evaluate_frame(
             "mean_ms": mean_ms,
             "max_p95_ms": opts.max_p95_ms,
             "passed": passed,
-        }));
+        });
+        if opts.gpu_probe {
+            entry["gpu_p50_ms"] = serde_json::json!(p50_ms);
+            entry["gpu_p95_ms"] = serde_json::json!(p95_ms);
+            entry["gpu_max_ms"] = serde_json::json!(max_ms);
+            entry["timing_scope"] = serde_json::json!("wgpu + Vello offscreen render + readback");
+        }
+        assertions.push(entry);
     }
 
     // Keep the failing assertion kinds separate from the pass/fail bit: the
