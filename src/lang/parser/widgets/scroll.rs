@@ -74,6 +74,7 @@ impl Parser {
                 })
             }
             "HorizontalScrollView" => {
+                let mut scroll_binding = None;
                 let mut scrollbar = crate::view::ScrollbarVisibility::Auto;
                 let width = if self.at_symbol('(') {
                     self.advance();
@@ -111,6 +112,15 @@ impl Parser {
                                     ));
                                 }
                             };
+                        } else if opt == "scroll_to" {
+                            let binding = self.take_ident("HorizontalScrollView binding")?;
+                            if scroll_binding.replace(binding).is_some() {
+                                return Err(self.error_at(
+                                    opt_line,
+                                    opt_col,
+                                    "duplicate HorizontalScrollView option `scroll_to`".to_owned(),
+                                ));
+                            }
                         } else {
                             return Err(self.error_at(
                                 opt_line,
@@ -125,7 +135,7 @@ impl Parser {
                     0
                 };
                 let children = self.parse_widget_block_children()?;
-                Ok(Widget::HorizontalScrollView { width, scrollbar, children })
+                Ok(Widget::HorizontalScrollView { width, scroll_binding, scrollbar, children })
             }
             "slot" if self.component_slot_allowed => Ok(Widget::Slot),
             "slot" => Err(self.error_at(
