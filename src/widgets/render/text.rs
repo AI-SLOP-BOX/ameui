@@ -6,18 +6,18 @@ use crate::widgets::render::text_ink_center::ink_centered_origin;
 // renderer stays within the 800-line budget.
 #[path = "../../text_engine_paint.rs"]
 pub(crate) mod text_engine_paint;
+#[path = "text_raster.rs"]
+mod text_raster;
+#[path = "text_spans.rs"]
+mod text_spans;
 
 use crate::text_style::TextPaintStyle;
 
-use cosmic_text::{
-    Attrs, Buffer, Color as TextColor, Ellipsize, EllipsizeHeightLimit, Family, FeatureTag,
-    FontFeatures, Metrics, Scroll, Shaping, Style as TextStyle, UnderlineStyle, Weight, Wrap,
-};
+use cosmic_text::{Buffer, Ellipsize, EllipsizeHeightLimit, Metrics, Scroll, Shaping, Wrap};
 use std::borrow::Cow;
-use std::sync::Arc;
 use vello::Scene;
 use vello::kurbo::Affine;
-use vello::peniko::{Blob, Color, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
+use vello::peniko::{Color, ImageBrush};
 
 // REQ-416 kinsoku binding lives in its own module to keep this file
 // inside the 800-line budget; re-exported for the paint path below.
@@ -348,52 +348,13 @@ impl WidgetRenderer {
             .as_ref()
             .map(|profile| font_profile_spans(spans, profile));
         let spans = profiled_spans.as_deref().unwrap_or(spans);
-        let mut signature = markdown_cache_signature(spans);
-        // `markdown_cache_signature` only keys whole-pixel tracking. Milli
-        // tracking must also split both the raster and the shaping buffer, or
-        // two spans differing only by -0.6px would reuse the first one's ink.
-        if spans.iter().any(|span| span.letter_spacing_milli.is_some()) {
-            signature.push_str("|milli:");
-            for span in spans {
-                signature.push_str(&format!("{},", span.letter_spacing_milli.unwrap_or(0)));
-            }
-        }
-        if spans.iter().any(|span| span.color.is_some()) {
-            signature.push_str("|color:");
-            for span in spans {
-                signature.push_str(span.color.as_deref().unwrap_or(""));
-                signature.push(',');
-            }
-        }
-        if let Some(font) = self.font_family.as_deref() {
-            signature.push_str("|font:");
-            signature.push_str(font);
-        }
-        if let Some(theme) = theme {
-            let accent = theme.accent.to_rgba8();
-            let secondary = theme.secondary_text.to_rgba8();
-            signature.push_str(&format!(
-                "|theme:{},{},{},{}:{},{},{},{}",
-                accent.r,
-                accent.g,
-                accent.b,
-                accent.a,
-                secondary.r,
-                secondary.g,
-                secondary.b,
-                secondary.a,
-            ));
-        }
-        if let Some(ellipsize) = ellipsize {
-            // Text raster cache entries must distinguish clipping from each
-            // ellipsis mode; otherwise a prior plain draw can hide the mode change.
-            signature.push_str(&format!("|ellipsize:{ellipsize:?}"));
-        }
-        if let Some(paint) = paint.filter(|paint| paint.is_active()) {
-            // REQ-457: a gradient/stroke/shadow draw must never reuse a plain
-            // raster (or a differently-styled one) from the cache.
-            signature.push_str(&paint.cache_signature());
-        }
+        let signature = text_spans::build_text_cache_signature(
+            spans,
+            self.font_family.as_deref(),
+            theme,
+            ellipsize,
+            paint,
+        );
         let scale_factor = self.scale_factor;
         // Text is rasterized into a physical-pixel image before being placed
         // in the vector scene. Keep its origin on the same physical pixel
@@ -457,6 +418,7 @@ impl WidgetRenderer {
         let key = (signature, ((scaled_font_size as u32) << 4) | wrap_tag);
         self.touch_text_buffer(&key);
         let font_family = self.font_family.clone();
+        let gpu_decoration = self.gpu_text_decoration.clone();
         let Self {
             font_system,
             swash_cache,
@@ -465,99 +427,6 @@ impl WidgetRenderer {
             gpu_glyph_text,
             ..
         } = self;
-        fn attrs_for_span<'a>(
-            span: &'a TextSpan,
-            fallback_family: Option<&'a str>,
-            theme: Option<&Theme>,
-            scale_factor: f32,
-            font_size: f32,
-        ) -> Attrs<'a> {
-            // Whole-pixel tracking keeps priority so existing trees shape
-            // byte-for-byte; otherwise fall back to sub-pixel milli tracking.
-            let spacing_px = span
-                .letter_spacing
-                .map(|v| v as f32)
-                .or_else(|| span.letter_spacing_milli.map(|v| v as f32 / 1000.0))
-                .unwrap_or(0.0)
-                * scale_factor;
-            let role_font_size = span.role.map(|role| match role {
-                TextRole::Title => {
-                    theme.map_or(font_size, |theme| theme.title_font_size * scale_factor)
-                }
-                TextRole::Caption => {
-                    theme.map_or(font_size, |theme| theme.caption_font_size * scale_factor)
-                }
-                TextRole::Body | TextRole::Low | TextRole::Accent => font_size,
-            });
-            let run_font_size = role_font_size.unwrap_or(font_size)
-                * f32::from(span.font_scale_per_mille.unwrap_or(1000))
-                / 1000.0;
-            let mut attrs = ui_font_attrs_with(span.font_family.as_deref().or(fallback_family))
-                .letter_spacing(tracking_px_to_em(spacing_px, run_font_size));
-            // REQ-442: pass `tnum` through to the shaper so a font that exposes
-            // the feature paints equal-advance digits. Width normalization in
-            // the measure path keeps columns stable even when it does not.
-            // Residual: variable-font axes (`wght` / `wdth`) are not exposed by
-            // this span API, so continuous axis interpolation is not wired;
-            // `font_feature` is an OpenType feature tag, not an axis setter.
-            if span.font_feature.as_deref() == Some("tnum") {
-                let mut features = FontFeatures::new();
-                features.enable(FeatureTag::new(b"tnum"));
-                attrs = attrs.font_features(features);
-            }
-            if span.role.is_some() || span.font_scale_per_mille.is_some() {
-                // Scale glyphs per script while retaining the shared line box,
-                // so mixed Latin/CJK runs stay baseline-aligned.
-                attrs = attrs.metrics(Metrics::new(
-                    run_font_size,
-                    role_font_size.unwrap_or(font_size) * 1.35,
-                ));
-            }
-            if let (Some(role), Some(theme)) = (span.role, theme) {
-                let color = match role {
-                    TextRole::Body | TextRole::Title => theme.text,
-                    TextRole::Caption => theme.secondary_text,
-                    TextRole::Low => theme.placeholder_text,
-                    TextRole::Accent => theme.accent,
-                }
-                .to_rgba8();
-                attrs = attrs.color(TextColor::rgba(color.r, color.g, color.b, color.a));
-            }
-            if let Some([r, g, b, a]) = span.color.as_deref().and_then(parse_span_hex_color) {
-                attrs = attrs.color(TextColor::rgba(r, g, b, a));
-            }
-            match span.style {
-                TextSpanStyle::Plain => {}
-                TextSpanStyle::Medium => attrs = attrs.weight(Weight::MEDIUM),
-                TextSpanStyle::Semibold => attrs = attrs.weight(Weight::SEMIBOLD),
-                TextSpanStyle::Strong => attrs = attrs.weight(Weight::BOLD),
-                TextSpanStyle::Emphasis => attrs = attrs.style(TextStyle::Italic),
-                TextSpanStyle::Underline => attrs = attrs.underline(UnderlineStyle::Single),
-                TextSpanStyle::EmphasisUnderline => {
-                    attrs = attrs
-                        .style(TextStyle::Italic)
-                        .underline(UnderlineStyle::Single)
-                }
-                TextSpanStyle::Code => attrs = attrs.family(Family::Monospace),
-                TextSpanStyle::Link => {
-                    if let Some(theme) = theme {
-                        let color = theme.accent.to_rgba8();
-                        attrs = attrs
-                            .color(TextColor::rgba(color.r, color.g, color.b, color.a))
-                            .underline(UnderlineStyle::Single);
-                    } else {
-                        attrs = attrs.underline(UnderlineStyle::Single);
-                    }
-                }
-            }
-            if span.style == TextSpanStyle::Code
-                && let Some(theme) = theme
-            {
-                let color = theme.secondary_text.to_rgba8();
-                attrs = attrs.color(TextColor::rgba(color.r, color.g, color.b, color.a));
-            }
-            attrs
-        }
         let buffer = text_buffers.entry(key).or_insert_with(|| {
             let mut buffer = Buffer::new(
                 font_system,
@@ -584,7 +453,7 @@ impl WidgetRenderer {
                 .map(|(span, text)| {
                     (
                         text.as_ref(),
-                        attrs_for_span(
+                        text_spans::attrs_for_span(
                             span,
                             font_family.as_deref(),
                             theme,
@@ -604,15 +473,7 @@ impl WidgetRenderer {
         buffer.set_wrap(wrap);
         buffer.set_ellipsize(ellipsize.unwrap_or(Ellipsize::None));
         buffer.set_scroll(scroll);
-        // REQ-457: snapshot the style before destructuring `self`. A default
-        // (all-`None`) style keeps the original plain raster byte-for-byte.
-        let gradient = paint.and_then(|paint| paint.gradient.clone());
-        let stroke = paint.and_then(|paint| paint.stroke);
-        let shadow = paint.and_then(|paint| paint.shadow);
-        // With the GPU decoration pass the raster must carry the base glyph
-        // colour as a coverage mask; the shader derives the gradient itself.
-        let gpu_decoration = self.gpu_text_decoration.clone();
-        let decoration_active = gradient.is_some() || stroke.is_some() || shadow.is_some();
+        let decoration_active = paint.is_some_and(|p| p.is_active());
         let has_line_style = spans.iter().any(|s| {
             matches!(
                 s.style,
@@ -622,147 +483,37 @@ impl WidgetRenderer {
         if *gpu_glyph_text
             && !decoration_active
             && !has_line_style
-            && gpu_glyph::paint(scene, font_system, swash_cache, gpu_glyph_cache, buffer, x, y, width, height, color, scale_factor)
+            && gpu_glyph::paint(
+                scene,
+                font_system,
+                swash_cache,
+                gpu_glyph_cache,
+                buffer,
+                x,
+                y,
+                width,
+                height,
+                color,
+                scale_factor,
+            )
         {
             return;
         }
-        let has_gradient = gradient.is_some() && gpu_decoration.is_none();
-        if u64::from(raster_width).saturating_mul(u64::from(raster_height)) > 16 * 1024 * 1024 {
-            return;
-        }
-        let Some(byte_len) = (raster_width as usize)
-            .checked_mul(raster_height as usize)
-            .and_then(|pixels| pixels.checked_mul(4))
-        else {
-            return;
-        };
-        let mut pixels: Vec<u8> = vec![0; byte_len];
-        // Inked device-pixel samples `(rgba_offset, coverage, x, y)` for the
-        // gradient ink-box mapping and stroke/shadow dilation.
-        let mut ink: Vec<(usize, u8, u32, u32)> = Vec::new();
-        buffer.draw(
+        let Some(image) = text_raster::rasterize_buffer_pixels(
             font_system,
             swash_cache,
-            TextColor::rgba(rgba.r, rgba.g, rgba.b, rgba.a),
-            |pixel_x, pixel_y, glyph_width, glyph_height, pixel_color| {
-                let [r, g, b, a] = pixel_color.as_rgba();
-                for dy in 0..glyph_height {
-                    for dx in 0..glyph_width {
-                        let target_x = pixel_x + dx as i32;
-                        let target_y = pixel_y + dy as i32;
-                        if target_x < 0
-                            || target_y < 0
-                            || target_x >= raster_width as i32
-                            || target_y >= raster_height as i32
-                        {
-                            continue;
-                        }
-                        let offset = (target_y as usize * raster_width as usize + target_x as usize) * 4;
-                        if has_gradient {
-                            // Gradient fill needs the completed ink box before
-                            // it can map x to a stop, so defer these writes.
-                            if a > 0 {
-                                ink.push((offset, a, target_x as u32, target_y as u32));
-                            }
-                        } else {
-                            if a >= pixels[offset + 3] {
-                                pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
-                            }
-                            if a > 0 {
-                                ink.push((offset, a, target_x as u32, target_y as u32));
-                            }
-                        }
-                    }
-                }
-            },
-        );
-        let mut pixels = pixels;
-        if let Some(hook) = gpu_decoration.filter(|_| decoration_active) {
-            let fallback = TextPaintStyle::default();
-            let style = paint.unwrap_or(&fallback);
-            if let Some(decorated) = hook.decorate(
-                &pixels,
-                raster_width,
-                raster_height,
-                style,
-                font_size,
-                scale_factor,
-            ) {
-                pixels = decorated;
-            }
-        } else {
-            text_decoration_cpu::apply(
-                &mut pixels,
-                &ink,
-                raster_width,
-                raster_height,
-                font_size,
-                scale_factor,
-                gradient.as_ref(),
-                stroke,
-                shadow,
-            );
-        }
-
-        let image = ImageData {
-            data: Blob::new(Arc::new(pixels.into_boxed_slice())),
-            format: ImageFormat::Rgba8,
-            alpha_type: ImageAlphaType::Alpha,
-            width: raster_width,
-            height: raster_height,
+            buffer,
+            raster_width,
+            raster_height,
+            [rgba.r, rgba.g, rgba.b, rgba.a],
+            font_size,
+            scale_factor,
+            paint,
+            gpu_decoration.as_deref(),
+        ) else {
+            return;
         };
-        let image_bytes = (raster_width as usize)
-            .saturating_mul(raster_height as usize)
-            .saturating_mul(4);
-        const TEXT_IMAGE_CACHE_LIMIT_BYTES: usize = 16 * 1024 * 1024;
-        if image_bytes <= TEXT_IMAGE_CACHE_LIMIT_BYTES {
-            // REQ-507: share the byte/entry LRU policy used by the raster and
-            // SVG caches instead of maintaining a private eviction loop here.
-            let usage: Vec<_> = self
-                .text_image_recency
-                .iter()
-                .map(|(key, stamp)| {
-                    let bytes = self
-                        .text_images
-                        .get(key)
-                        .map(|image| {
-                            (image.width as usize)
-                                .saturating_mul(image.height as usize)
-                                .saturating_mul(4)
-                        })
-                        .unwrap_or(0);
-                    (key.clone(), bytes, *stamp)
-                })
-                .collect();
-            let evicted = crate::memory_budget::evict_until_budget(
-                &usage,
-                crate::memory_budget::Budget {
-                    max_bytes: TEXT_IMAGE_CACHE_LIMIT_BYTES,
-                    max_entries: 512,
-                },
-                image_bytes,
-            );
-            for key in evicted {
-                self.text_image_recency.remove(&key);
-                if let Some(image) = self.text_images.remove(&key) {
-                    self.text_image_cache_bytes = self.text_image_cache_bytes.saturating_sub(
-                        (image.width as usize)
-                            .saturating_mul(image.height as usize)
-                            .saturating_mul(4),
-                    );
-                }
-            }
-            self.text_image_cache_bytes = self.text_image_cache_bytes.saturating_add(image_bytes);
-            self.text_image_clock = self.text_image_clock.wrapping_add(1);
-            self.text_image_recency
-                .insert(image_key.clone(), self.text_image_clock);
-            self.text_images.insert(image_key, image.clone());
-        }
-        scene.draw_image(
-            &ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
-            Affine::translate((f64::from(x), f64::from(y)))
-                * Affine::scale(1.0 / f64::from(scale_factor)),
-        );
+        self.cache_and_draw_text_image(scene, image_key, image, x, y, scale_factor);
     }
 }
 
@@ -771,24 +522,5 @@ pub(crate) fn snap_to_physical_pixel(logical: f32, scale_factor: f32) -> f32 {
         (logical * scale_factor).round() / scale_factor
     } else {
         logical
-    }
-}
-
-fn parse_span_hex_color(value: &str) -> Option<[u8; 4]> {
-    let hex = value.strip_prefix('#')?;
-    match hex.len() {
-        6 => Some([
-            u8::from_str_radix(&hex[0..2], 16).ok()?,
-            u8::from_str_radix(&hex[2..4], 16).ok()?,
-            u8::from_str_radix(&hex[4..6], 16).ok()?,
-            255,
-        ]),
-        8 => Some([
-            u8::from_str_radix(&hex[0..2], 16).ok()?,
-            u8::from_str_radix(&hex[2..4], 16).ok()?,
-            u8::from_str_radix(&hex[4..6], 16).ok()?,
-            u8::from_str_radix(&hex[6..8], 16).ok()?,
-        ]),
-        _ => None,
     }
 }
