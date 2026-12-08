@@ -113,6 +113,7 @@ impl MultiWindowHost {
                 match request.action {
                     accesskit::Action::Focus => {
                         if state.widgets.focus_accessibility_node(target_id) {
+                            super::secondary_interactions::notify_secondary_text_focus_transitions(state);
                             sync_secondary_ime_cursor_area(state, app);
                             state.window.request_redraw();
                         }
@@ -567,6 +568,7 @@ impl MultiWindowHost {
                                 } else if key_name == "Named(Tab)" {
                                     let scopes = super::secondary_canvas::secondary_focus_scopes(state);
                                     state.widgets.move_focus_with_scopes(modifiers.shift, &scopes);
+                                    super::secondary_interactions::notify_secondary_text_focus_transitions(state);
                                 } else if key_name == "Named(Escape)" {
                                     let cancelled = state.widgets.close_context_menu()
                                         || state.widgets.close_select_menu()

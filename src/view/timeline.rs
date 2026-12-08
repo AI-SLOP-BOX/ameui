@@ -352,6 +352,16 @@ impl TimelineView {
         self
     }
 
+    /// Names an interaction-specific action in the language-neutral tree.
+    pub fn interaction_action(
+        mut self,
+        interaction: TimelineInteraction,
+        id: impl Into<String>,
+    ) -> Self {
+        self.interaction_actions.insert(interaction, id.into());
+        self
+    }
+
     /// Receives each scrubbed playhead time while the pointer drags.
     pub fn on_scrub(mut self, action: impl FnMut(f64) + 'static) -> Self {
         self.on_scrub = Some(Box::new(action));

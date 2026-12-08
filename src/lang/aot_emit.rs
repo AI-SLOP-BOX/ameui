@@ -292,7 +292,7 @@ impl StaticViewEmitter {
             crate::view::ViewKind::Center => self.emit_spaced_container("Center", node)?,
             crate::view::ViewKind::Spacer => self.emit_leaf("Spacer", ""),
             crate::view::ViewKind::ScrollView { .. } => self.emit_tail_node(node)?,
-            crate::view::ViewKind::HorizontalScrollView { width, id, .. } => {
+            crate::view::ViewKind::HorizontalScrollView { width, id, scrollbar } => {
                 if let Some(id) = id {
                     self.output.push_str(&format!(
                         "ame_ui::view::View::HorizontalScrollViewSynced {{ width: {width}, id: {id:?}.to_owned(), children: vec!["
@@ -303,7 +303,9 @@ impl StaticViewEmitter {
                     ));
                 }
                 self.emit_children(node)?;
-                self.output.push_str("] }");
+                self.output.push_str(&format!(
+                    "] }}.scrollbar(ame_ui::view::ScrollbarVisibility::{scrollbar:?})"
+                ));
             }
             crate::view::ViewKind::KeepAlive { selected } => {
                 self.output.push_str(&format!(

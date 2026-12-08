@@ -28,6 +28,24 @@ fn emit_timeline_action<A: App + ?Sized>(
     }
 }
 
+pub(crate) fn notify_secondary_text_focus_transitions(state: &mut SecondaryWindowState) {
+    let current = state.widgets.focused_text_field_identity().cloned();
+    if current == state.last_focused_text {
+        return;
+    }
+    if let Some(previous) = state.last_focused_text.take()
+        && let Some(id) = state.widgets.text_field_id_for_identity(&previous)
+    {
+        state.actions.invoke_text_focus_change(id, false);
+    }
+    if let Some(identity) = current
+        && let Some(id) = state.widgets.text_field_id_for_identity(&identity)
+    {
+        state.actions.invoke_text_focus_change(id, true);
+        state.last_focused_text = Some(identity);
+    }
+}
+
 fn track_secondary_text_click(state: &mut SecondaryWindowState, x: f64, y: f64) -> u8 {
     let Some(field_id) = state.widgets.focused_text_field_id() else {
         state.last_text_click = None;
@@ -240,7 +258,28 @@ pub(crate) fn handle_secondary_press<A: App>(
         && !slider_started
         && !split_started
         && state.widgets.begin_table_column_drag(lx, ly);
-    let busy = timeline_started || slider_started || split_started || col_started;
+    let color_picker_started = !timeline_started
+        && !slider_started
+        && !split_started
+        && !col_started
+        && if let Some((id, color)) = state.widgets.begin_color_picker_drag(lx, ly) {
+            state.actions.invoke_color_change(id, color.clone());
+            emit_action(
+                state,
+                app,
+                id,
+                event::ActionKind::ColorChange,
+                Some(event::ActionValue::Text(color)),
+            );
+            true
+        } else {
+            false
+        };
+    let busy = timeline_started
+        || slider_started
+        || split_started
+        || col_started
+        || color_picker_started;
     if !busy && let Some((id, page)) = state.widgets.click_pagination(lx, ly) {
         emit_action(
             state,
@@ -289,7 +328,11 @@ pub(crate) fn handle_secondary_press<A: App>(
         }
     }
 
+    if !busy {
+        let _ = state.widgets.begin_pointer_drag(lx, ly);
+    }
     state.widgets.set_focus_at(lx, ly);
+    notify_secondary_text_focus_transitions(state);
     if !busy && state.widgets.has_text_focus() {
         let clicks = track_secondary_text_click(state, lx, ly);
         if clicks == 2 {
@@ -319,6 +362,31 @@ pub(crate) fn handle_secondary_move<A: App>(
 ) -> bool {
     let mut dirty = state.widgets.update_hover(lx, ly);
     dirty |= state.widgets.drag_scrollbar(view_state, lx, ly);
+    if let Some((id, action, payload)) = state.widgets.update_pointer_drag(lx, ly) {
+        state.widgets.cancel_button_press();
+        state.selecting_text = false;
+        app.on_event(&AmeEvent::ActionInvoked {
+            target: id,
+            action_id: action,
+            value: Some(event::ActionValue::Text(payload)),
+        });
+        dirty = true;
+    }
+    if state.widgets.pointer_drag_active() {
+        state.widgets.invalidate_paint_cache();
+        dirty = true;
+    }
+    if let Some((id, color)) = state.widgets.update_color_picker_drag(lx, ly) {
+        state.actions.invoke_color_change(id, color.clone());
+        emit_action(
+            state,
+            app,
+            id,
+            event::ActionKind::ColorChange,
+            Some(event::ActionValue::Text(color)),
+        );
+        dirty = true;
+    }
     state
         .widgets
         .set_drag_value_modifiers(state.modifiers.shift, state.modifiers.alt);
@@ -450,6 +518,10 @@ pub(crate) fn handle_secondary_release<A: App>(
         state.widgets.cancel_slider_drag();
         state.widgets.cancel_split_pane_drag();
         state.widgets.end_table_column_drag();
+        if state.widgets.active_color_picker().is_some() {
+            let _ = state.widgets.end_color_picker_drag(lx, ly);
+        }
+        state.widgets.cancel_pointer_drag();
         state.widgets.cancel_button_press();
         if let Some((target, action_id)) = cm_act {
             app.on_event(&AmeEvent::ActionInvoked {
@@ -478,6 +550,31 @@ pub(crate) fn handle_secondary_release<A: App>(
     }
     state.widgets.end_split_pane_drag();
     state.widgets.end_table_column_drag();
+    if state.widgets.active_color_picker().is_some() {
+        let (changed, id, color) = state.widgets.end_color_picker_drag(lx, ly);
+        if changed {
+            state.actions.invoke_color_change(id, color.clone());
+            emit_action(
+                state,
+                app,
+                id,
+                event::ActionKind::ColorChange,
+                Some(event::ActionValue::Text(color)),
+            );
+        }
+    }
+    let (was_drag, drop_action, _) = state.widgets.end_pointer_drag(lx, ly);
+    if was_drag {
+        state.widgets.cancel_button_press();
+        if let Some((id, action, payload, position)) = drop_action {
+            app.on_event(&AmeEvent::ActionInvoked {
+                target: id,
+                action_id: action,
+                value: Some(event::ActionValue::Drop { payload, position }),
+            });
+        }
+        return;
+    }
     let menu_hit = state.widgets.select_menu_contains(lx, ly);
     let (_, sel) = state.widgets.activate_select_at(lx, ly);
     if let Some((id, value)) = sel {

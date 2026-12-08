@@ -290,3 +290,64 @@ app NestedMaxWidthApp {
         "sibling button must not shrink when Wrap sits in Grow(1): got {first_btn_w} vs solo {solo_w}"
     );
 }
+
+#[test]
+fn aot_emits_timeline_properties_and_horizontal_scroll_scrollbar() {
+    let source = r#"
+app AotTimelineHScroll {
+  window { title: "T" size: 640, 320 min_size: 400, 200 }
+  record Marker { time: Float; label: String; }
+  bind playhead: Float = 1.5;
+  bind ls: Float = 1.0;
+  bind le: Float = 4.0;
+  bind ss: Float = 2.0;
+  bind se: Float = 6.0;
+  bind markers: List<Marker> = [{ time: 2.0, label: "Drop" }];
+  action seek;
+  action move_marker;
+  view {
+    VStack(spacing: 8) {
+      HorizontalScrollView(300, scrollbar: never) {
+        Text("wide")
+      }
+      TimelineView(
+        playhead,
+        duration: 16.0,
+        ruler_height: 32,
+        header_indent: 80,
+        bpm: 120,
+        time_signature: [3, 4],
+        markers: markers,
+        loop_start: ls,
+        loop_end: le,
+        selection_start: ss,
+        selection_end: se,
+        action: seek,
+        on_marker_move: move_marker
+      )
+    }
+  }
+}
+"#;
+    let runtime = compile("aot_timeline_hscroll.ame", source).expect("DSL compiles");
+    let out_dir =
+        std::env::temp_dir().join(format!("ame_aot_tl_hs_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out_dir);
+    crate::lang::aot::emit_rust_app_skeleton(&runtime, &out_dir).expect("AOT emits");
+    let main_rs = std::fs::read_to_string(out_dir.join("src/main.rs")).unwrap();
+    let _ = std::fs::remove_dir_all(&out_dir);
+
+    for expected in [
+        ".scrollbar(ame_ui::view::ScrollbarVisibility::Never)",
+        ".ruler_height(32)",
+        ".header_indent(80)",
+        ".time_signature(120.0, 3, 4)",
+        "ame_ui::view::TimelineMarker::new(",
+        ".loop_region(1.0, 4.0)",
+        ".selection(2.0, 6.0)",
+        r#".interaction_action(ame_ui::view::TimelineInteraction::MarkerMove, "move_marker")"#,
+    ] {
+        assert!(main_rs.contains(expected), "missing {expected} in:
+{main_rs}");
+    }
+}

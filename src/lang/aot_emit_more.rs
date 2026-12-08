@@ -58,15 +58,91 @@ impl StaticViewEmitter {
                 playhead,
                 duration,
                 height,
+                ruler_height,
+                header_indent,
+                axis,
+                time_signature_changes,
+                zoom,
+                offset,
+                markers,
+                loop_region,
+                loop_gesture_band,
+                selection,
+                interaction_actions,
                 disabled,
                 action_id,
-                ..
             } => {
                 let mut expr = format!(
-                    "ame_ui::view::TimelineView::new({playhead:?}, {duration:?}, {height:?}).disabled({disabled:?})"
+                    "ame_ui::view::TimelineView::new({playhead:?}, {duration:?}, {height:?}).ruler_height({ruler_height:?}).header_indent({header_indent:?}).disabled({disabled:?})"
                 );
+                match axis {
+                    crate::view::TimelineTimeAxis::Seconds => {}
+                    crate::view::TimelineTimeAxis::Beats {
+                        bpm,
+                        numerator,
+                        denominator,
+                    } => {
+                        expr.push_str(&format!(
+                            ".time_signature({bpm:?}, {numerator:?}, {denominator:?})"
+                        ));
+                    }
+                    crate::view::TimelineTimeAxis::BeatsDomain {
+                        numerator,
+                        denominator,
+                    } => {
+                        expr.push_str(&format!(".beats_domain({numerator:?}, {denominator:?})"));
+                    }
+                }
+                if !time_signature_changes.is_empty() {
+                    let changes = time_signature_changes
+                        .iter()
+                        .map(|c| format!("({:?}, {:?}, {:?})", c.beat, c.numerator, c.denominator))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    expr.push_str(&format!(".time_signature_changes(vec![{changes}])"));
+                }
+                if let Some(z) = zoom {
+                    expr.push_str(&format!(".zoom({z:?})"));
+                }
+                if let Some(o) = offset {
+                    expr.push_str(&format!(".offset({o:?})"));
+                }
+                if !markers.is_empty() {
+                    let items = markers
+                        .iter()
+                        .map(|m| {
+                            let mut item = format!(
+                                "ame_ui::view::TimelineMarker::new({:?}, {:?})",
+                                m.time, m.label
+                            );
+                            if let Some(end) = m.end {
+                                item.push_str(&format!(".with_end({end:?})"));
+                            }
+                            if let Some(color) = &m.color {
+                                item.push_str(&format!(".with_color({color:?})"));
+                            }
+                            item
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    expr.push_str(&format!(".markers(vec![{items}])"));
+                }
+                if let Some((start, end)) = loop_region {
+                    expr.push_str(&format!(".loop_region({start:?}, {end:?})"));
+                }
+                if *loop_gesture_band {
+                    expr.push_str(".loop_gesture_band(true)");
+                }
+                if let Some((start, end)) = selection {
+                    expr.push_str(&format!(".selection({start:?}, {end:?})"));
+                }
                 if let Some(id) = action_id {
                     expr.push_str(&format!(".action_id({id:?})"));
+                }
+                for (interaction, id) in interaction_actions {
+                    expr.push_str(&format!(
+                        ".interaction_action(ame_ui::view::TimelineInteraction::{interaction:?}, {id:?})"
+                    ));
                 }
                 self.output
                     .push_str(&format!("ame_ui::view::View::Timeline({expr})"));

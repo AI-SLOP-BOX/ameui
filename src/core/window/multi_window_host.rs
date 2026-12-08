@@ -31,6 +31,7 @@ pub(crate) struct SecondaryWindowState {
     pub(crate) hovered_canvas: Option<String>,
     pub(crate) last_canvas_click: Option<CanvasClickState>,
     pub(crate) last_text_click: Option<TextClickState>,
+    pub(crate) last_focused_text: Option<crate::view::NodePath>,
 }
 
 /// Bridges [`WindowGraph`] and [`WindowManager`] to live winit windows and
@@ -391,6 +392,7 @@ impl MultiWindowHost {
                 hovered_canvas: None,
                 last_canvas_click: None,
                 last_text_click: None,
+                last_focused_text: None,
             },
         );
     }
