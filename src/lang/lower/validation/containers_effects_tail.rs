@@ -316,6 +316,65 @@ pub(super) fn validate_containers_effects_tail(
                     )?;
                 }
             }
+            WidgetMisc::NamedGrid {
+                rows,
+                columns,
+                areas,
+                spacing,
+                children,
+            } => {
+                if *spacing > 256 {
+                    return Err("NamedGrid spacing must be at most 256".to_owned());
+                }
+                if rows.is_empty() || columns.is_empty() || areas.is_empty() {
+                    return Err("NamedGrid requires non-empty rows, columns, and areas".to_owned());
+                }
+                if columns.len() > 16 || rows.len() > 256 {
+                    return Err("NamedGrid exceeds supported dimensions (max 16 columns, 256 rows)".to_owned());
+                }
+                let row_refs: Vec<(&str, f64)> =
+                    rows.iter().map(|(n, w)| (n.as_str(), *w)).collect();
+                let col_refs: Vec<(&str, f64)> =
+                    columns.iter().map(|(n, w)| (n.as_str(), *w)).collect();
+                let mut layout = crate::layout::named_grid::NamedGridLayout::new(&row_refs, &col_refs)?;
+                for area in areas {
+                    layout
+                        .define_area(
+                            &area.name,
+                            &area.row_start,
+                            &area.row_end,
+                            &area.col_start,
+                            &area.col_end,
+                        )
+                        .map_err(|error| error.to_string())?;
+                }
+                for (index, child) in children.iter().enumerate() {
+                    let Widget::Misc(misc) = child else {
+                        return Err("every direct child of NamedGrid must use `.grid_area(\"...\")`".to_owned());
+                    };
+                    let WidgetMisc::GridArea { area, child: inner } = misc.as_ref() else {
+                        return Err("every direct child of NamedGrid must use `.grid_area(\"...\")`".to_owned());
+                    };
+                    layout
+                        .place(format!("child{index}"), area)
+                        .map_err(|error| error.to_string())?;
+                    validate_widget(
+                        inner,
+                        state_types,
+                        actions,
+                        host_actions,
+                        host_action_types,
+                        bindings,
+                        components,
+                        component_stack,
+                        records,
+                        collection_types,
+                    )?;
+                }
+            }
+            WidgetMisc::GridArea { .. } => {
+                return Err("`.grid_area(...)` can only be used on direct children of NamedGrid".to_owned());
+            }
             WidgetMisc::AccessibilityLabel { name, child } => {
                 if name.trim().is_empty() || name.chars().count() > 256 {
                     return Err("a11y_label must contain 1–256 characters".to_owned());

@@ -51,6 +51,18 @@ impl View {
         areas: &[(&str, &str, &str, &str, &str)],
         children: Vec<(&str, View)>,
     ) -> Result<Self, String> {
+        Self::named_grid_with_spacing(rows, columns, areas, 0, children)
+    }
+
+    /// Lowers a *named* grid with explicit inter-cell `spacing` into the
+    /// regular `Grid` / `GridSpan` kinds used by the renderer.
+    pub fn named_grid_with_spacing(
+        rows: &[(&str, f64)],
+        columns: &[(&str, f64)],
+        areas: &[(&str, &str, &str, &str, &str)],
+        spacing: u32,
+        children: Vec<(&str, View)>,
+    ) -> Result<Self, String> {
         use crate::layout::named_grid::NamedGridLayout;
 
         let mut grid = NamedGridLayout::new(rows, columns)?;
@@ -92,8 +104,38 @@ impl View {
             .collect::<Result<Vec<_>, String>>()?;
         Ok(View::Grid {
             columns: grid.columns(),
-            spacing: 0,
+            spacing,
             children: lowered,
         })
+    }
+}
+
+#[cfg(test)]
+mod named_grid_lowering_tests {
+    use super::*;
+
+    #[test]
+    fn named_grid_lowers_to_real_grid_span_cells() {
+        let view = View::named_grid(
+            &[("gutter", 1.0), ("content", 4.0), ("footer", 1.0)],
+            &[("nav", 1.0), ("main", 3.0), ("aside", 1.0)],
+            &[
+                ("content", "content", "content", "main", "main"),
+                ("header", "gutter", "gutter", "nav", "aside"),
+            ],
+            vec![
+                ("content", View::Text("chart".to_owned())),
+                ("header", View::Text("toolbar".to_owned())),
+            ],
+        )
+        .expect("named grid lowers");
+        let built = view.build().expect("named grid builds a valid tree");
+        let root = &built.tree.root;
+        let ViewKind::Grid { columns, spacing } = &root.kind else { panic!("expected Grid") };
+        assert_eq!((*columns, *spacing), (5, 0));
+        let ViewKind::GridSpan { column, row, columns, rows } = &root.children[0].kind else { panic!("expected GridSpan") };
+        assert_eq!((*column, *row, *columns, *rows), (Some(2), Some(2), 3, 4));
+        let ViewKind::GridSpan { column, row, columns, rows } = &root.children[1].kind else { panic!("expected GridSpan") };
+        assert_eq!((*column, *row, *columns, *rows), (Some(1), Some(1), 5, 1));
     }
 }
