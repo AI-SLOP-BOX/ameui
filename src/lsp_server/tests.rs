@@ -255,3 +255,95 @@ fn lsp_completion_hover_definition_symbols_rename_and_semantic_tokens() {
     assert!(!tok_data.is_empty());
     assert_eq!(tok_data.len() % 5, 0);
 }
+
+#[test]
+fn lsp_supports_formatting_references_and_named_breakpoints() {
+    let uri = "file:///workspace/bp_grid.ame";
+    let unformatted = concat!(
+        "app Demo {\n",
+        "breakpoint Compact = 640\n",
+        "window { title: \"Demo\" size: 640, 480 min_size: 320, 240 }\n",
+        "view {\n",
+        "Responsive(breakpoint: Compact) {\n",
+        "narrow: Text(\"Small\")\n",
+        "wide: Text(\"Large\")\n",
+        "}\n",
+        "}\n",
+        "}\n",
+    );
+
+    let mut input = Vec::new();
+    input.extend(frame(&json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": { "capabilities": {} }
+    })));
+    input.extend(frame(&json!({
+        "jsonrpc": "2.0",
+        "method": "textDocument/didOpen",
+        "params": {
+            "textDocument": { "uri": uri, "languageId": "ame", "version": 1, "text": unformatted }
+        }
+    })));
+    // Find references for `Compact` (line 1, col 11)
+    input.extend(frame(&json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "textDocument/references",
+        "params": {
+            "textDocument": { "uri": uri },
+            "position": { "line": 1, "character": 11 },
+            "context": { "includeDeclaration": true }
+        }
+    })));
+    // Find references excluding declaration
+    input.extend(frame(&json!({
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "textDocument/references",
+        "params": {
+            "textDocument": { "uri": uri },
+            "position": { "line": 1, "character": 11 },
+            "context": { "includeDeclaration": false }
+        }
+    })));
+    // Format document
+    input.extend(frame(&json!({
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "textDocument/formatting",
+        "params": {
+            "textDocument": { "uri": uri },
+            "options": { "tabSize": 4, "insertSpaces": true }
+        }
+    })));
+    input.extend(frame(&json!({ "jsonrpc": "2.0", "method": "exit" })));
+
+    let mut output = Vec::new();
+    serve(Cursor::new(input), &mut output).expect("serve");
+    let msgs = read_all_messages(&output);
+    let by_id = |id: i64| -> &Value {
+        msgs.iter()
+            .find(|m| m.get("id").and_then(Value::as_i64) == Some(id))
+            .expect("response id")
+    };
+
+    // Capabilities advertise formatting and references
+    let caps = &by_id(1)["result"]["capabilities"];
+    assert_eq!(caps["documentFormattingProvider"], json!(true));
+    assert_eq!(caps["referencesProvider"], json!(true));
+
+    // References include declaration + Responsive usage
+    let refs_all = by_id(2)["result"].as_array().unwrap();
+    assert_eq!(refs_all.len(), 2);
+    let refs_no_decl = by_id(3)["result"].as_array().unwrap();
+    assert_eq!(refs_no_decl.len(), 1);
+    assert_eq!(refs_no_decl[0]["range"]["start"]["line"], 4);
+
+    // Formatting returns full-document edit
+    let fmt_edits = by_id(4)["result"].as_array().unwrap();
+    assert_eq!(fmt_edits.len(), 1);
+    let formatted_text = fmt_edits[0]["newText"].as_str().unwrap();
+    assert!(formatted_text.contains("    breakpoint Compact = 640") || formatted_text.contains("  breakpoint Compact = 640"));
+}
