@@ -372,6 +372,62 @@ pub(crate) fn rename(
     }))
 }
 
+pub(crate) fn references(
+    state: &DocumentState,
+    uri: &str,
+    pos: Position,
+    include_declaration: bool,
+) -> Value {
+    let Some(target) = symbol_at(&state.last_symbols, pos) else {
+        return json!([]);
+    };
+    let items: Vec<Value> = state
+        .last_symbols
+        .iter()
+        .filter(|occ| {
+            occ.name == target.name
+                && occ.kind == target.kind
+                && (include_declaration || !occ.declaration)
+        })
+        .map(|occ| {
+            json!({
+                "uri": uri,
+                "range": symbol_range_to_json(occ.range),
+            })
+        })
+        .collect();
+    json!(items)
+}
+
+pub(crate) fn formatting(state: &DocumentState) -> Value {
+    let text = state.text();
+    let formatted = crate::lang::format_source(text);
+    if formatted == text {
+        return json!([]);
+    }
+    let (end_line, end_char) = document_end_position(text);
+    json!([{
+        "range": {
+            "start": { "line": 0, "character": 0 },
+            "end": { "line": end_line, "character": end_char },
+        },
+        "newText": formatted,
+    }])
+}
+
+fn document_end_position(text: &str) -> (usize, usize) {
+    let mut line = 0usize;
+    let mut last_line_start = 0usize;
+    for (idx, b) in text.bytes().enumerate() {
+        if b == b'\n' {
+            line += 1;
+            last_line_start = idx + 1;
+        }
+    }
+    let last_line_utf16 = text[last_line_start..].encode_utf16().count();
+    (line, last_line_utf16)
+}
+
 fn symbol_at(symbols: &[SymbolOccurrence], pos: Position) -> Option<&SymbolOccurrence> {
     let line = pos.line as u32;
     let ch = pos.character as u32;

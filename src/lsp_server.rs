@@ -151,6 +151,14 @@ impl LspServer {
                 let result = self.on_definition(&params);
                 write_response(writer, id, result)?;
             }
+            "textDocument/references" => {
+                let result = self.on_references(&params);
+                write_response(writer, id, result)?;
+            }
+            "textDocument/formatting" => {
+                let result = self.on_formatting(&params);
+                write_response(writer, id, result)?;
+            }
             "textDocument/documentSymbol" => {
                 let result = self.on_document_symbol(&params);
                 write_response(writer, id, result)?;
@@ -351,6 +359,35 @@ impl LspServer {
         handlers::rename(state, uri, pos, new_name)
     }
 
+    fn on_references(&self, params: &Value) -> Value {
+        let Some((uri, pos)) = extract_text_doc_pos(params) else {
+            return json!([]);
+        };
+        let include_declaration = params
+            .get("context")
+            .and_then(|c| c.get("includeDeclaration"))
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let Some(state) = self.documents.get(uri) else {
+            return json!([]);
+        };
+        handlers::references(state, uri, pos, include_declaration)
+    }
+
+    fn on_formatting(&self, params: &Value) -> Value {
+        let Some(uri) = params
+            .get("textDocument")
+            .and_then(|td| td.get("uri"))
+            .and_then(Value::as_str)
+        else {
+            return json!([]);
+        };
+        let Some(state) = self.documents.get(uri) else {
+            return json!([]);
+        };
+        handlers::formatting(state)
+    }
+
     fn on_semantic_tokens_full(&self, params: &Value) -> Value {
         let Some(uri) = params
             .get("textDocument")
@@ -381,6 +418,8 @@ fn server_capabilities() -> Value {
             },
             "hoverProvider": true,
             "definitionProvider": true,
+            "referencesProvider": true,
+            "documentFormattingProvider": true,
             "documentSymbolProvider": true,
             "renameProvider": {
                 "prepareProvider": true
