@@ -526,6 +526,45 @@ pub(crate) fn lower_containers_layout(
                     shadows: None,
                 }
             }
+            WidgetMisc::NamedGrid {
+                rows,
+                columns,
+                areas,
+                spacing,
+                children,
+            } => {
+                let row_refs: Vec<(&str, f64)> =
+                    rows.iter().map(|(n, w)| (n.as_str(), *w)).collect();
+                let col_refs: Vec<(&str, f64)> =
+                    columns.iter().map(|(n, w)| (n.as_str(), *w)).collect();
+                let area_refs: Vec<(&str, &str, &str, &str, &str)> = areas
+                    .iter()
+                    .map(|a| {
+                        (
+                            a.name.as_str(),
+                            a.row_start.as_str(),
+                            a.row_end.as_str(),
+                            a.col_start.as_str(),
+                            a.col_end.as_str(),
+                        )
+                    })
+                    .collect();
+                let mut lowered_children = Vec::with_capacity(children.len());
+                for child in children {
+                    let Widget::Misc(misc) = child else {
+                        return Err("every direct child of NamedGrid must use `.grid_area(\"...\")`".to_owned());
+                    };
+                    let WidgetMisc::GridArea { area, child: inner } = misc.as_ref() else {
+                        return Err("every direct child of NamedGrid must use `.grid_area(\"...\")`".to_owned());
+                    };
+                    let view = lower_widget(inner, states, components, component_stack)?;
+                    lowered_children.push((area.as_str(), view));
+                }
+                View::named_grid_with_spacing(&row_refs, &col_refs, &area_refs, *spacing, lowered_children)?
+            }
+            WidgetMisc::GridArea { .. } => {
+                return Err("`.grid_area(...)` can only be used on direct children of NamedGrid".to_owned());
+            }
             _ => return Ok(None),
         },
         _ => return Ok(None),

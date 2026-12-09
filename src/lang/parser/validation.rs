@@ -222,9 +222,11 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::NotificationToast { child, .. } => vec![child.as_ref()],
         Widget::Misc(misc) => match misc.as_ref() {
             WidgetMisc::SettingsSection { children, .. }
-            | WidgetMisc::SettingsCard { children, .. } => children.iter().collect(),
+            | WidgetMisc::SettingsCard { children, .. }
+            | WidgetMisc::NamedGrid { children, .. } => children.iter().collect(),
             WidgetMisc::AccessibleHitArea { child, .. }
-            | WidgetMisc::AccessibilityLabel { child, .. } => vec![child.as_ref()],
+            | WidgetMisc::AccessibilityLabel { child, .. }
+            | WidgetMisc::GridArea { child, .. } => vec![child.as_ref()],
             WidgetMisc::ManagedOverlay { base, overlay, .. } => {
                 vec![base.as_ref(), overlay.as_ref()]
             }

@@ -416,6 +416,17 @@ impl Parser {
                     child: Box::new(widget),
                 };
             }
+            "grid_area" => {
+                let area = self.take_string("grid area name")?;
+                self.expect_symbol(')')?;
+                if area.trim().is_empty() {
+                    return Err(self.error_here("grid_area name cannot be empty"));
+                }
+                widget = Widget::Misc(Box::new(WidgetMisc::GridArea {
+                    area,
+                    child: Box::new(widget),
+                }));
+            }
             "a11y_label" => {
                 let name = self.take_string("accessibility label")?;
                 self.expect_symbol(')')?;

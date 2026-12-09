@@ -7,6 +7,15 @@ pub(crate) struct BreadcrumbEntry {
 }
 pub(crate) type MenuBarSpec = Vec<(String, Vec<(String, String)>)>;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NamedGridAreaSpec {
+    pub(crate) name: String,
+    pub(crate) row_start: String,
+    pub(crate) row_end: String,
+    pub(crate) col_start: String,
+    pub(crate) col_end: String,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum WidgetMisc {
     DynamicMaterial {
@@ -64,5 +73,16 @@ pub(crate) enum WidgetMisc {
         dismiss_action: Option<String>,
         base: Box<Widget>,
         overlay: Box<Widget>,
+    },
+    NamedGrid {
+        rows: Vec<(String, f64)>,
+        columns: Vec<(String, f64)>,
+        areas: Vec<NamedGridAreaSpec>,
+        spacing: u32,
+        children: Vec<Widget>,
+    },
+    GridArea {
+        area: String,
+        child: Box<Widget>,
     },
 }

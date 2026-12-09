@@ -335,6 +335,126 @@ impl Parser {
                     children,
                 })
             }
+            "NamedGrid" => {
+                self.expect_symbol('(')?;
+                let mut rows: Option<Vec<(String, f64)>> = None;
+                let mut columns: Option<Vec<(String, f64)>> = None;
+                let mut areas: Option<Vec<crate::lang::widget_misc::NamedGridAreaSpec>> = None;
+                let mut spacing: Option<u32> = None;
+                while !self.at_symbol(')') {
+                    let property = self.take_ident("NamedGrid option")?;
+                    self.expect_symbol(':')?;
+                    match property.as_str() {
+                        "rows" => {
+                            if rows.is_some() {
+                                return Err(self.error_here("duplicate `rows` in NamedGrid"));
+                            }
+                            self.expect_symbol('[')?;
+                            let mut parsed = Vec::new();
+                            while !self.at_symbol(']') {
+                                self.expect_symbol('(')?;
+                                let name = self.take_string("row track name")?;
+                                self.expect_symbol(',')?;
+                                let weight = self.take_f64("row track weight")?;
+                                self.expect_symbol(')')?;
+                                parsed.push((name, weight));
+                                if self.at_symbol(',') {
+                                    self.advance();
+                                } else {
+                                    break;
+                                }
+                            }
+                            self.expect_symbol(']')?;
+                            rows = Some(parsed);
+                        }
+                        "columns" => {
+                            if columns.is_some() {
+                                return Err(self.error_here("duplicate `columns` in NamedGrid"));
+                            }
+                            self.expect_symbol('[')?;
+                            let mut parsed = Vec::new();
+                            while !self.at_symbol(']') {
+                                self.expect_symbol('(')?;
+                                let name = self.take_string("column track name")?;
+                                self.expect_symbol(',')?;
+                                let weight = self.take_f64("column track weight")?;
+                                self.expect_symbol(')')?;
+                                parsed.push((name, weight));
+                                if self.at_symbol(',') {
+                                    self.advance();
+                                } else {
+                                    break;
+                                }
+                            }
+                            self.expect_symbol(']')?;
+                            columns = Some(parsed);
+                        }
+                        "areas" => {
+                            if areas.is_some() {
+                                return Err(self.error_here("duplicate `areas` in NamedGrid"));
+                            }
+                            self.expect_symbol('[')?;
+                            let mut parsed = Vec::new();
+                            while !self.at_symbol(']') {
+                                self.expect_symbol('(')?;
+                                let name = self.take_string("grid area name")?;
+                                self.expect_symbol(',')?;
+                                let row_start = self.take_string("area start row track")?;
+                                self.expect_symbol(',')?;
+                                let row_end = self.take_string("area end row track")?;
+                                self.expect_symbol(',')?;
+                                let col_start = self.take_string("area start column track")?;
+                                self.expect_symbol(',')?;
+                                let col_end = self.take_string("area end column track")?;
+                                self.expect_symbol(')')?;
+                                parsed.push(crate::lang::widget_misc::NamedGridAreaSpec {
+                                    name,
+                                    row_start,
+                                    row_end,
+                                    col_start,
+                                    col_end,
+                                });
+                                if self.at_symbol(',') {
+                                    self.advance();
+                                } else {
+                                    break;
+                                }
+                            }
+                            self.expect_symbol(']')?;
+                            areas = Some(parsed);
+                        }
+                        "spacing" => {
+                            if spacing.is_some() {
+                                return Err(self.error_here("duplicate `spacing` in NamedGrid"));
+                            }
+                            spacing = Some(self.take_u32("NamedGrid spacing")?);
+                        }
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown NamedGrid option `{other}`; expected `rows`, `columns`, `areas`, or `spacing`"
+                            )));
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                self.expect_symbol(')')?;
+                let rows = rows.ok_or_else(|| self.error_here("NamedGrid requires `rows`"))?;
+                let columns =
+                    columns.ok_or_else(|| self.error_here("NamedGrid requires `columns`"))?;
+                let areas = areas.ok_or_else(|| self.error_here("NamedGrid requires `areas`"))?;
+                let children = self.parse_widget_block_children()?;
+                Ok(Widget::Misc(Box::new(crate::lang::WidgetMisc::NamedGrid {
+                    rows,
+                    columns,
+                    areas,
+                    spacing: spacing.unwrap_or(0),
+                    children,
+                })))
+            }
             "AdaptiveGrid" => {
                 self.expect_symbol('(')?;
                 self.expect_keyword("min_item_width")?;
