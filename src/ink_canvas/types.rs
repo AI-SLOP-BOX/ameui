@@ -4,7 +4,6 @@
 
 /// Default lower zoom bound (host-supplied bounds are clamped into this range
 /// via the constructor's validation, not silently ignored).
-
 pub const DEFAULT_MIN_SCALE: f64 = 0.05;
 /// Default upper zoom bound.
 pub const DEFAULT_MAX_SCALE: f64 = 64.0;

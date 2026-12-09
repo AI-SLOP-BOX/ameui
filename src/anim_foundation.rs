@@ -141,9 +141,10 @@ impl Default for TransitionSpec {
 }
 
 /// How the foundation honours the user's reduced-motion preference.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum MotionPolicy {
     /// Animate normally with the configured timing.
+    #[default]
     Full,
     /// Suppress the tween: jump straight to the destination. State values are
     /// unchanged, so different states remain visually distinguishable.
@@ -185,11 +186,6 @@ impl MotionPolicy {
     }
 }
 
-impl Default for MotionPolicy {
-    fn default() -> Self {
-        MotionPolicy::Full
-    }
-}
 
 /// Continuity helper for interruptions / reversals.
 ///

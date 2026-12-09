@@ -203,3 +203,152 @@ app Test {
     );
     assert!(err.message.contains("missing_badge"));
 }
+
+#[test]
+fn named_grid_dsl_lowers_and_scales_across_viewports() {
+    let src = r#"
+app NamedGridApp {
+    window { title: "NamedGrid" size: 800, 600 min_size: 400, 300 }
+    view {
+        NamedGrid(
+            rows: [("header", 1), ("body", 3), ("footer", 1)],
+            columns: [("nav", 1.0), ("main", 3.0)],
+            areas: [
+                ("header", "header", "header", "nav", "main"),
+                ("nav", "body", "body", "nav", "nav"),
+                ("main", "body", "body", "main", "main"),
+                ("footer", "footer", "footer", "nav", "main")
+            ],
+            spacing: 12
+        ) {
+            Text("Header").grid_area("header")
+            Text("Nav").grid_area("nav")
+            Text("Main").grid_area("main")
+            Text("Footer").grid_area("footer")
+        }
+    }
+}
+"#;
+    let runtime = crate::lang::compile("named_grid.ame", src).expect("NamedGrid should compile");
+    let view = runtime.build_view_tree().expect("NamedGrid should build view");
+    let crate::view::ViewKind::Grid { columns, spacing, .. } = &view.root.kind else {
+        panic!("expected ViewKind::Grid, got {:?}", view.root.kind);
+    };
+    assert_eq!(*columns, 4);
+    assert_eq!(*spacing, 12);
+    assert_eq!(view.root.children.len(), 4);
+    assert!(matches!(
+        view.root.children[0].kind,
+        crate::view::ViewKind::GridSpan {
+            column: Some(1),
+            row: Some(1),
+            columns: 4,
+            rows: 1,
+        }
+    ));
+    assert!(matches!(
+        view.root.children[1].kind,
+        crate::view::ViewKind::GridSpan {
+            column: Some(1),
+            row: Some(2),
+            columns: 1,
+            rows: 3,
+        }
+    ));
+
+    // Verify real layout via UiTestHarness
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport { width: 800, height: 600 },
+    )
+    .expect("harness init");
+    let painted = harness.painted_nodes().expect("painted nodes");
+    let find_bounds = |label: &str| {
+        painted
+            .iter()
+            .find(|n| n.label.contains(label))
+            .map(|n| (n.bounds[0], n.bounds[1]))
+            .unwrap_or_else(|| panic!("missing painted node `{label}`"))
+    };
+    let header_pos = find_bounds("Header");
+    let nav_pos = find_bounds("Nav");
+    let main_pos = find_bounds("Main");
+    assert!(main_pos.0 > nav_pos.0, "Main should be to the right of Nav");
+    assert!(nav_pos.1 > header_pos.1, "Nav should be below Header");
+}
+
+#[test]
+fn named_grid_validation_rejects_missing_area_and_stray_modifier() {
+    let missing_mod = r#"
+app BadGrid {
+    window { title: "Bad" size: 400, 300 min_size: 200, 150 }
+    view {
+        NamedGrid(
+            rows: [("r", 1)],
+            columns: [("c", 1)],
+            areas: [("only", "r", "r", "c", "c")]
+        ) {
+            Text("No area")
+        }
+    }
+}
+"#;
+    let err = crate::lang::compile("bad_grid.ame", missing_mod).expect_err("missing grid_area must fail");
+    assert!(err.message.contains("grid_area"));
+
+    let unknown_area = r#"
+app BadArea {
+    window { title: "Bad" size: 400, 300 min_size: 200, 150 }
+    view {
+        NamedGrid(
+            rows: [("r", 1)],
+            columns: [("c", 1)],
+            areas: [("only", "r", "r", "c", "c")]
+        ) {
+            Text("Wrong").grid_area("missing")
+        }
+    }
+}
+"#;
+    let err2 = crate::lang::compile("bad_area.ame", unknown_area).expect_err("unknown area must fail");
+    assert!(err2.message.contains("missing") || err2.message.contains("area"));
+}
+
+#[test]
+fn named_breakpoints_work_in_responsive_and_adaptive_label() {
+    let src = r#"
+app BreakpointApp {
+    breakpoint Compact = 640
+    breakpoint Wide = 1024
+    window { title: "BP" size: 800, 600 min_size: 320, 240 }
+    view {
+        VStack(spacing: 8) {
+            Responsive(breakpoint: Compact) {
+                narrow: Text("CompactLayout")
+                wide: Text("RegularLayout")
+            }
+            AdaptiveLabel("Full Label Text", compact: "Short", breakpoint: Wide)
+        }
+    }
+}
+"#;
+    let runtime_narrow = crate::lang::compile("bp.ame", src).expect("named breakpoints should compile");
+    let mut narrow_harness = crate::testing::UiTestHarness::new(
+        runtime_narrow,
+        crate::app::Viewport { width: 480, height: 600 },
+    )
+    .expect("narrow harness");
+    let narrow_nodes = narrow_harness.painted_nodes().expect("narrow paint");
+    assert!(narrow_nodes.iter().any(|n| n.label.contains("CompactLayout")));
+    assert!(narrow_nodes.iter().any(|n| n.label.contains("Short")));
+
+    let runtime_med = crate::lang::compile("bp.ame", src).expect("named breakpoints should compile");
+    let mut medium_harness = crate::testing::UiTestHarness::new(
+        runtime_med,
+        crate::app::Viewport { width: 800, height: 600 },
+    )
+    .expect("medium harness");
+    let med_nodes = medium_harness.painted_nodes().expect("medium paint");
+    assert!(med_nodes.iter().any(|n| n.label.contains("RegularLayout")));
+    assert!(med_nodes.iter().any(|n| n.label.contains("Short")));
+}

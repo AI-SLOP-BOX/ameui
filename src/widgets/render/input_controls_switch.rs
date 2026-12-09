@@ -128,7 +128,7 @@ impl WidgetRenderer {
                 identity: node.identity.clone(),
                 hovered,
                 pressed,
-                disabled: disabled,
+                disabled,
                 tooltip: None,
                 selection_group: None,
                 selection_key: None,

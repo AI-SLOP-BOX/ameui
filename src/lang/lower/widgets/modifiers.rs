@@ -494,7 +494,6 @@ pub(super) fn lower_modifiers(
 /// `examples/motion_catalog.ame`. These deliberately assert only the *view*
 /// contract (a real node with the expected `ViewKind` survives lowering);
 /// the pixel contract is exercised by `render_ame` on the demo file.
-
 #[cfg(test)]
 #[path = "modifiers_motion_tests.rs"]
 mod motion_lowering_tests;
