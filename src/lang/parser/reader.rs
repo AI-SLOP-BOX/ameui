@@ -13,6 +13,37 @@ impl Parser {
         }
     }
 
+    pub(super) fn take_breakpoint(&mut self, label: &str) -> Result<u32, Diagnostic> {
+        let tok = self.current().clone();
+        match tok.kind.clone() {
+            TokenKind::Int(value) if value >= 0 && value <= u32::MAX as i64 => {
+                self.advance();
+                Ok(value as u32)
+            }
+            TokenKind::Ident(name) => {
+                if let Some(&width) = self.breakpoints.get(&name) {
+                    self.record_symbol(&name, super::SymbolKind::Constant, &tok, false);
+                    self.advance();
+                    return Ok(width);
+                }
+                match self.constants.get(&name).cloned() {
+                    Some(Value::Int(value)) if value >= 0 && value <= i64::from(u32::MAX) => {
+                        self.record_symbol(&name, super::SymbolKind::Constant, &tok, false);
+                        self.advance();
+                        Ok(value as u32)
+                    }
+                    Some(_) => Err(self.error_here(format!(
+                        "constant `{name}` is not a non-negative integer for {label}"
+                    ))),
+                    None => Err(self.error_here(format!(
+                        "unknown breakpoint `{name}`; declare `breakpoint {name} = <width>` or pass a pixel integer"
+                    ))),
+                }
+            }
+            _ => Err(self.error_here(format!("expected {label} or named breakpoint"))),
+        }
+    }
+
     pub(super) fn take_u32(&mut self, label: &str) -> Result<u32, Diagnostic> {
         match self.current().kind.clone() {
             TokenKind::Int(value) if value >= 0 && value <= u32::MAX as i64 => {

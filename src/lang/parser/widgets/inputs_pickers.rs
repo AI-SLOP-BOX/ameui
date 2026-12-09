@@ -273,7 +273,7 @@ impl Parser {
                     self.advance();
                     self.expect_keyword("breakpoint")?;
                     self.expect_symbol(':')?;
-                    self.take_u32("adaptive label breakpoint")?
+                    self.take_breakpoint("adaptive label breakpoint")?
                 } else {
                     240
                 };

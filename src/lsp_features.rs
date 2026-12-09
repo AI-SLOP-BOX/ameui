@@ -274,6 +274,7 @@ pub const KEYWORDS: &[&str] = &[
     "component",
     "record",
     "theme",
+    "breakpoint",
     "if",
     "for",
 ];
@@ -285,6 +286,10 @@ pub const WIDGETS: &[&str] = &[
     "HStack",
     "Grid",
     "GridSpan",
+    "NamedGrid",
+    "Responsive",
+    "AdaptiveGrid",
+    "AdaptiveLabel",
     "Card",
     "Overlay",
     "Tree",
@@ -334,6 +339,7 @@ pub const MODIFIERS: &[&str] = &[
     "secondary",
     "accent",
     "dialog",
+    "grid_area",
 ];
 
 /// Which candidate pool applies at a position.

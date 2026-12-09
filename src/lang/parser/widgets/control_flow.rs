@@ -37,7 +37,7 @@ impl Parser {
                     self.expect_symbol(':')?;
                     match key.as_str() {
                         "breakpoint" | "width" => {
-                            breakpoint = self.take_u32("breakpoint width")?;
+                            breakpoint = self.take_breakpoint("breakpoint width")?;
                         }
                         other => {
                             return Err(self.error_here(format!(

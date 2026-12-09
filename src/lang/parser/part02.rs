@@ -121,6 +121,33 @@ impl Parser {
                     );
                     insert_record_path_types(&name, ty, &self.record_fields, &mut state_types);
                 }
+                "breakpoint" => {
+                    let name_token = self.current().clone();
+                    let name = self.take_ident("breakpoint name")?;
+                    self.record_symbol(&name, super::SymbolKind::Constant, &name_token, true);
+                    if self.breakpoints.contains_key(&name) || states.contains_key(&name) {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            format!("duplicate state, binding, constant, or breakpoint `{name}`"),
+                        ));
+                    }
+                    self.expect_symbol('=')?;
+                    let width = self.take_u32("breakpoint width")?;
+                    if !(96..=16384).contains(&width) {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "breakpoint width must be between 96 and 16384 logical pixels",
+                        ));
+                    }
+                    self.breakpoints.insert(name.clone(), width);
+                    self.constants.insert(name.clone(), Value::Int(i64::from(width)));
+                    self.visible_types.insert(name.clone(), AmeType::Int);
+                    state_types.insert(name.clone(), AmeType::Int);
+                    states.insert(name, Value::Int(i64::from(width)));
+                    self.optional_symbol(';');
+                }
                 "const" => {
                     let (name, ty, value, item_type) =
                         self.parse_state(super::SymbolKind::Constant)?;
