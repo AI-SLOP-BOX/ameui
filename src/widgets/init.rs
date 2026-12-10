@@ -11,18 +11,15 @@ impl Default for WidgetRenderer {
     fn default() -> Self {
         let (asset_decode_sender, asset_decode_receiver) = mpsc::channel();
         let asset_decode_pool = AssetDecodePool::new(4);
-        // wasm32 has no OS font database. Seed cosmic-text with the bundled
-        // fallback so shaping never panics with "no default font found".
-        #[cfg(target_arch = "wasm32")]
-        let mut font_system = {
-            let mut fonts = FontSystem::new();
-            fonts.db_mut().load_font_data(
+        // Hosts without an OS font database (wasm32, minimal containers, or
+        // fontless Windows/Wine prefixes) would panic in cosmic-text with
+        // "no default font found" unless seeded with the bundled fallback font.
+        let mut font_system = FontSystem::new();
+        if cfg!(target_arch = "wasm32") || font_system.db().is_empty() {
+            font_system.db_mut().load_font_data(
                 include_bytes!("../../tests/fixtures/fonts/FiraMono-Medium.ttf").to_vec(),
             );
-            fonts
-        };
-        #[cfg(not(target_arch = "wasm32"))]
-        let mut font_system = FontSystem::new();
+        }
         let preferred_sans = super::resolve_ui_font_family_in_cosmic(font_system.db());
         font_system.db_mut().set_sans_serif_family(preferred_sans);
         prune_unrenderable_colrv1_emoji_faces(&mut font_system);
@@ -182,6 +179,7 @@ impl Default for WidgetRenderer {
             open_context_menu: None,
             select_menu_scroll: 0,
             text_field_bounds: Vec::new(),
+            autofocused_fields: HashSet::new(),
             focus_order: Vec::new(),
             scroll_bounds: Vec::new(),
             sync_groups: Vec::new(), pending_sync_offsets: HashMap::new(),
