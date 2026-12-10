@@ -361,6 +361,8 @@ impl WidgetRenderer {
             self.reduced_motion = enabled;
             if enabled {
                 self.layout_motion_tweens.clear();
+                self.presence_records.clear();
+                self.reentry_records.clear();
             }
             self.invalidate_paint_cache();
         }
@@ -374,8 +376,9 @@ impl WidgetRenderer {
     /// between consecutive draws ease in over a short interval rather than
     /// snap. Layout always resolves to the final configuration; the tween
     /// only offsets paint traversal. Hit-testing, clips and layout remain
-    /// anchored to the final rectangle. Exit (REQ-357) is not implemented;
-    /// disappearing nodes vanish immediately. Defaults to off.
+    /// anchored to the final rectangle. Exit transitions (REQ-357) are
+    /// controlled via `set_presence_enabled` and `AnimatedVisibility` markers,
+    /// and respect `reduced_motion()`. Defaults to off.
     pub fn set_layout_motion_interpolation(&mut self, enabled: bool) {
         if self.layout_motion_enabled != enabled {
             self.layout_motion_enabled = enabled;
