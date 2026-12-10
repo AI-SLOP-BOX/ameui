@@ -203,3 +203,5 @@ pub mod test_hooks {
 
 #[path = "native_file_dialog_impl.rs"]
 mod native_file_dialog_impl;
+#[path = "native_file_dialog_result.rs"]
+mod native_file_dialog_result;

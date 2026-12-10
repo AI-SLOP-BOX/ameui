@@ -45,6 +45,7 @@ use std::hash::{Hash, Hasher};
 
 use super::AmeApplication;
 
+#[allow(dead_code)]
 pub(crate) fn system_tray_to_spec(config: &SystemTrayConfig) -> TraySpec {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     config.icon_width.hash(&mut hasher);

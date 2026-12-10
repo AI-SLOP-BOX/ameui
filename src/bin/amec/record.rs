@@ -35,6 +35,10 @@ pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
                 .ok_or_else(|| format!("{flag} needs a value"))
         };
         match flag {
+            "--help" | "-h" => {
+                println!("{}", usage());
+                return Ok(());
+            }
             "--out-dir" => out_dir = Some(value()?.to_owned()),
             "--scenario" => scenario_path = Some(value()?.to_owned()),
             "--fps" => fps = value()?.parse().map_err(|_| "--fps must be a number")?,
@@ -52,6 +56,9 @@ pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
     }
     if fps == 0 || fps > 240 {
         return Err("--fps must be between 1 and 240".to_owned());
+    }
+    if width == 0 || height == 0 {
+        return Err("--width and --height must be greater than zero".to_owned());
     }
     let out_dir = out_dir.ok_or_else(|| format!("--out-dir is required\n{}", usage()))?;
     let scenario = match scenario_path {

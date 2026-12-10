@@ -46,6 +46,7 @@ pub(crate) enum RuntimeEvent {
     /// `native_hotkey::NativeHotkeyMonitor` on macOS (AppKit monitor) and
     /// Linux (X11 `XGrabKey`); other targets never construct it, but the
     /// variant stays available for the shared handler.
+    #[allow(dead_code)]
     GlobalHotkey { chord_id: u32 },
     WindowCommand(crate::app::WindowCommand),
 }
@@ -170,6 +171,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) native_menu: Option<muda::Menu>,
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     pub(crate) tray_icon: Option<tray_icon::TrayIcon>,
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     pub(crate) last_tray_spec: Option<crate::dynamic_tray::TraySpec>,
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub(crate) last_native_menus: Vec<crate::app::NativeMenu>,

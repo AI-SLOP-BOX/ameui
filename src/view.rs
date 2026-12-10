@@ -146,7 +146,7 @@ pub enum View {
         y: i32,
         child: Box<View>,
     },
-    /// Positions a child relative to the nearest ZStack using logical-pixel insets.
+    /// Positions a child against the nearest ZStack using logical-pixel insets.
     Positioned {
         top: Option<u32>,
         right: Option<u32>,
@@ -537,6 +537,8 @@ pub enum View {
         role: TextRole,
         line_height: Option<u32>,
         decoration: Option<crate::view::TextDecoration>,
+        text_overflow: Option<TextOverflow>,
+        max_lines: Option<u32>,
     },
     /// Text with an explicit font weight, retained through layout and painting.
     TextWeighted {
@@ -546,6 +548,8 @@ pub enum View {
         weight: TextWeight,
         line_height: Option<u32>,
         decoration: Option<crate::view::TextDecoration>,
+        text_overflow: Option<TextOverflow>,
+        max_lines: Option<u32>,
     },
     Title(String),
     Caption(String),

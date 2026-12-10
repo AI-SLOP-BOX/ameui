@@ -6,12 +6,14 @@ impl<A: App> UiTestHarness<A> {
         if let Some(id) = self.renderer.focused_text_field_id()
             && !self.renderer.focused_text_area()
         {
-            self.actions.invoke_text_submit(id);
+            let value = self.renderer.focused_text_value();
+            self.actions
+                .invoke_text_submit_with_value(id, value.clone());
             if let Some(action) = crate::event::action_invoked(
                 &self.tree,
                 id,
                 crate::event::ActionKind::TextSubmit,
-                None,
+                value.map(crate::event::ActionValue::Text),
             ) {
                 self.app.on_event(&action);
             }

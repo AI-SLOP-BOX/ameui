@@ -128,6 +128,7 @@ pub(crate) struct TextFieldBounds {
     pub(crate) value: String,
     pub(crate) multiline: bool,
     pub(crate) editable: bool,
+    pub(crate) autofocus: bool,
     pub(crate) password: bool,
     pub(crate) allow_reveal: bool,
     pub(crate) font_size: f32,

@@ -35,11 +35,12 @@ pub(super) struct Lexer<'a> {
 
 impl<'a> Lexer<'a> {
     pub(super) fn new(source_name: &'a str, source: &'a str) -> Self {
+        let offset = if source.starts_with('\u{FEFF}') { 3 } else { 0 };
         Self {
             source_name,
             source,
             bytes: source.as_bytes(),
-            offset: 0,
+            offset,
             line: 1,
             column: 1,
             utf16_column: 1,

@@ -154,11 +154,17 @@ impl StaticViewEmitter {
                 scroll_to,
                 scrollbar,
             } => {
+                let effective_height = if *auto_height { u32::MAX } else { *height };
                 self.output.push_str(&format!(
-                    "ame_ui::view::View::ScrollView {{ height: {height}, auto_height: {auto_height}, follow_bottom: {follow_bottom}, scroll_to: {scroll_to:?}, scrollbar: ame_ui::view::ScrollbarVisibility::{scrollbar:?}, children: vec!["
+                    "ame_ui::view::View::ScrollView {{ height: {effective_height}, follow_bottom: {follow_bottom}, scroll_to: {scroll_to:?}, children: vec!["
                 ));
                 self.emit_children(node)?;
                 self.output.push_str("] }");
+                if *scrollbar != crate::view::ScrollbarVisibility::Auto {
+                    self.output.push_str(&format!(
+                        ".scrollbar(ame_ui::view::ScrollbarVisibility::{scrollbar:?})"
+                    ));
+                }
             }
             crate::view::ViewKind::CommandPalette {
                 commands,

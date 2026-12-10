@@ -137,6 +137,7 @@ pub fn emit_rust_app_skeleton(
     } else {
         main_rs.push_str("            locale: None,\n");
     }
+    main_rs.push_str("            ..ame_ui::app::WindowConfig::default()\n");
     main_rs.push_str("        }\n    }\n\n");
     main_rs.push_str("    fn view(&mut self) -> ame_ui::view::View {\n");
     main_rs.push_str("        static_view()\n    }\n}\n\n");
@@ -147,8 +148,9 @@ pub fn emit_rust_app_skeleton(
         "    ame_ui::app::run_with(create_app).expect(\"failed to start Ame event loop\");\n}\n",
     );
 
+    let toml_ame_ui_path = ame_ui_path.replace('\\', "/");
     let cargo_toml = format!(
-        "[package]\nname = \"{crate_name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\name-ui = {{ path = \"{ame_ui_path}\" }}\n\n[workspace]\n",
+        "[package]\nname = \"{crate_name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\name-ui = {{ path = \"{toml_ame_ui_path}\" }}\n\n[workspace]\n",
     );
 
     let src_dir = out_dir.join("src");
@@ -190,8 +192,6 @@ fn crate_name_from_title(title: &str) -> String {
         .map(|character| {
             if character.is_ascii_alphanumeric() {
                 character.to_ascii_lowercase()
-            } else if character == ' ' || character == '-' || character == '_' {
-                '-'
             } else {
                 '-'
             }

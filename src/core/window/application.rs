@@ -175,6 +175,7 @@ impl<A: App> AmeApplication<A> {
             native_menu: None,
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             tray_icon: None,
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             last_tray_spec: None,
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             last_native_menus: Vec::new(),
@@ -259,11 +260,10 @@ impl<A: App> AmeApplication<A> {
         // for an app that explicitly opted in, install the native transparent
         // window + rounded backing layer. Other apps keep their native chrome.
         let csd_spec = csd_native::validated_spec_or_default(&config);
-        if config.csd && config.titlebar_hidden {
-            if let Err(error) = csd_native::apply_native_csd(&window, csd_spec) {
+        if config.csd && config.titlebar_hidden
+            && let Err(error) = csd_native::apply_native_csd(&window, csd_spec) {
                 eprintln!("Ame UI could not install native CSD: {error}");
             }
-        }
         #[cfg(target_os = "ios")]
         {
             use winit::platform::ios::WindowExtIOS;
@@ -301,7 +301,7 @@ impl<A: App> AmeApplication<A> {
             .as_deref()
             .and_then(crate::app::WindowGeometry::load_from_path);
         let restored = raw_restored.map(|g| {
-            if let Some(clamped) = g.clone().clamp_to_available_monitors(
+            if let Some(clamped) = g.clamp_to_available_monitors(
                 &monitors,
                 config.min_width,
                 config.min_height,

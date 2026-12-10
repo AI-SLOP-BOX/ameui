@@ -132,7 +132,12 @@ jobs:
             libxinerama-dev \
             libxcursor-dev \
             libxi-dev \
-            libxext-dev
+            libxext-dev \
+            libxkbcommon-x11-0 \
+            mesa-vulkan-drivers \
+            xdotool \
+            xvfb \
+            weston
 
       - name: Preflight environment
         if: runner.os != 'Windows'
@@ -146,6 +151,24 @@ jobs:
 
       - name: Run tests
         run: cargo test --all-targets --target ${{ matrix.target }}
+
+      - name: Run live X11 & Wayland display-server smoke + GPU/input E2E
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          cargo build --example e2e_emulator_probe --target ${{ matrix.target }}
+          env -u WAYLAND_DISPLAY AMEUI_REQUIRE_DISPLAY_SERVER=1 xvfb-run -a cargo test --test display_server_smoke --target ${{ matrix.target }}
+          env -u WAYLAND_DISPLAY AMEUI_E2E_XDOTOOL=1 timeout 45 xvfb-run -a cargo run --example e2e_emulator_probe --target ${{ matrix.target }}
+          XDG_DIR="$(mktemp -d)"
+          chmod 700 "$XDG_DIR"
+          XDG_RUNTIME_DIR="$XDG_DIR" weston --backend=headless-backend.so --socket=wayland-ci --idle-time=0 >/tmp/weston-ci.log 2>&1 &
+          WPID=$!
+          trap 'kill "$WPID" 2>/dev/null || true; rm -rf "$XDG_DIR"' EXIT
+          for _ in $(seq 1 30); do
+            [ -S "$XDG_DIR/wayland-ci" ] && break
+            sleep 0.1
+          done
+          env -u DISPLAY XDG_RUNTIME_DIR="$XDG_DIR" WAYLAND_DISPLAY=wayland-ci AMEUI_REQUIRE_DISPLAY_SERVER=1 cargo test --test display_server_smoke --target ${{ matrix.target }}
+          env -u DISPLAY XDG_RUNTIME_DIR="$XDG_DIR" WAYLAND_DISPLAY=wayland-ci timeout 45 cargo run --example e2e_emulator_probe --target ${{ matrix.target }}
 
       - name: Check .ame examples compile
         if: matrix.target == 'x86_64-unknown-linux-gnu'
@@ -212,6 +235,8 @@ jobs:
             target: aarch64-linux-android
           - os: macos-latest
             target: aarch64-apple-ios
+          - os: ubuntu-latest
+            target: wasm32-unknown-unknown
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

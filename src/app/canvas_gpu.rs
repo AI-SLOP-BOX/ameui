@@ -31,13 +31,23 @@ impl<'a> CanvasContext<'a> {
     /// This is a GPU-to-GPU copy with no CPU readback, not a zero-copy atlas
     /// reference. The source must include `COPY_SRC`; HDR sources must also
     /// include `TEXTURE_BINDING` so the tone-map pass can sample them.
+    fn record_error<T>(&mut self, result: Result<T, String>) -> Result<T, String> {
+        if let Err(ref err) = result {
+            self.draw_errors.push(err.clone());
+        }
+        result
+    }
+
+    /// On `Err`, the error is also queued for `App::on_canvas_draw_error` (#125).
     pub fn register_texture(
         &mut self,
         texture: vello::wgpu::Texture,
     ) -> Result<CanvasTexture, String> {
-        self.engine
+        let res = self
+            .engine
             .register_canvas_texture(texture)
-            .map(|image| CanvasTexture { image })
+            .map(|image| CanvasTexture { image });
+        self.record_error(res)
     }
 
     /// Composite a wide-range (`Rgba16Float`) texture directly into this
@@ -45,14 +55,20 @@ impl<'a> CanvasContext<'a> {
     /// physical pixels of the render target. The source keeps its own
     /// texture allocation; only one GPU tone-map/blit pass runs, and there is
     /// no CPU readback or staging copy.
+    ///
+    /// On `Err`, the error is also queued for `App::on_canvas_draw_error` (#125).
     pub fn composite_hdr_texture(
         &mut self,
         texture: &vello::wgpu::Texture,
         rect: [f32; 4],
     ) -> Result<(), String> {
-        crate::core::engine::validate_canvas_texture(texture, None)?;
+        if let Err(err) = crate::core::engine::validate_canvas_texture(texture, None) {
+            return self.record_error(Err(err));
+        }
         if !crate::core::hdr_overlay::layer_rect_is_valid(rect) {
-            return Err("HDR overlay rect must be finite with positive size".to_owned());
+            return self.record_error(Err(
+                "HDR overlay rect must be finite with positive size".to_owned(),
+            ));
         }
         self.engine
             .queue_hdr_layer(crate::core::hdr_overlay::HdrOverlayLayer {
@@ -69,12 +85,15 @@ impl<'a> CanvasContext<'a> {
     ///
     /// Accepts `Rgba8Unorm` (direct passthrough, no Reinhard tone-mapping) or
     /// `Rgba16Float` (HDR tone-mapped) and automatically clips to `bounds.clip_*`.
+    /// On `Err`, the error is also queued for `App::on_canvas_draw_error` (#125).
     pub fn composite_gpu_texture(
         &mut self,
         texture: &vello::wgpu::Texture,
         bounds: CanvasBounds,
     ) -> Result<(), String> {
-        crate::core::engine::validate_canvas_texture(texture, None)?;
+        if let Err(err) = crate::core::engine::validate_canvas_texture(texture, None) {
+            return self.record_error(Err(err));
+        }
         let scale = if bounds.scale_factor.is_finite() && bounds.scale_factor > 0.0 {
             bounds.scale_factor
         } else {
@@ -87,7 +106,9 @@ impl<'a> CanvasContext<'a> {
             bounds.height * scale,
         ];
         if !crate::core::hdr_overlay::layer_rect_is_valid(rect) {
-            return Err("GPU overlay rect must be finite with positive size".to_owned());
+            return self.record_error(Err(
+                "GPU overlay rect must be finite with positive size".to_owned(),
+            ));
         }
         let scissor = [
             (bounds.clip_x * scale).max(0.0).floor() as u32,
@@ -124,23 +145,28 @@ impl<'a> CanvasContext<'a> {
     /// For HDR (`Rgba16Float`) inputs the returned texture is the previous
     /// `Rgba8Unorm` staging texture, not the previous HDR source; keep a clone
     /// of the HDR texture on the host side when ping-ponging sources.
+    /// On `Err`, the error is also queued for `App::on_canvas_draw_error` (#125).
     pub fn replace_texture(
         &mut self,
         handle: &CanvasTexture,
         texture: vello::wgpu::Texture,
     ) -> Result<vello::wgpu::Texture, String> {
-        self.engine.replace_canvas_texture(&handle.image, texture)
+        let res = self.engine.replace_canvas_texture(&handle.image, texture);
+        self.record_error(res)
     }
 
     /// Borrow-based texture registration that keeps the caller's `wgpu::Texture`
-    /// handle intact on error (#105).
+    /// handle intact on error (#105). On `Err`, the error is also queued for
+    /// `App::on_canvas_draw_error` (#125).
     pub fn try_register_texture(
         &mut self,
         texture: &vello::wgpu::Texture,
     ) -> Result<CanvasTexture, String> {
-        self.engine
+        let res = self
+            .engine
             .register_canvas_texture(texture.clone())
-            .map(|image| CanvasTexture { image })
+            .map(|image| CanvasTexture { image });
+        self.record_error(res)
     }
 
     /// Borrow-based in-place texture update (#105). On `Err`, both `handle` and

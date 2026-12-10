@@ -400,6 +400,7 @@ pub struct WidgetRenderer {
     open_context_menu: Option<OpenContextMenu>,
     select_menu_scroll: usize,
     text_field_bounds: Vec<TextFieldBounds>,
+    autofocused_fields: HashSet<crate::view::NodePath>,
     focus_order: Vec<FocusTarget>,
     scroll_bounds: Vec<ScrollBounds>,
     /// `SyncScroll` groups resolved from the painted tree this frame.
@@ -589,7 +590,7 @@ pub(crate) fn tree_contains_backdrop_blur(tree: &crate::view::ViewTree) -> bool 
 
 #[path = "widgets/offscreen_readback.rs"]
 mod offscreen_readback;
-pub(crate) use offscreen_readback::render_scene_offscreen;
+pub use offscreen_readback::{render_canvas_offscreen, render_scene_offscreen, save_png_rgba};
 #[path = "widgets/dirty_tracking.rs"]
 mod dirty_tracking;
 #[path = "widgets/scrollbar_interaction.rs"]

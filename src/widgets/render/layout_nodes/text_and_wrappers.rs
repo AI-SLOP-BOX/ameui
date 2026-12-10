@@ -193,10 +193,23 @@ impl WidgetRenderer {
             | ViewKind::TextWeighted { line_height, .. } => line_height.map(|lh| lh as f32),
             _ => None,
         };
+        let max_lines = match &node.kind {
+            ViewKind::TextSized { max_lines, .. }
+            | ViewKind::TextWeighted { max_lines, .. } => *max_lines,
+            _ => None,
+        };
         let table_cell = self.table_cell_paths.contains(&node.identity);
-        let (width, height) =
+        let (width, mut height) =
             if table_cell || matches!(node.kind, ViewKind::SelectableText(_)) {
                 self.measure_text(text, font_size)
+            } else if max_lines == Some(1) {
+                self.measure_text_wrapped_weighted_with_line_height(
+                    text,
+                    font_size,
+                    f32::MAX,
+                    text_weight(&node.kind),
+                    line_height,
+                )
             } else {
                 self.measure_text_wrapped_weighted_with_line_height(
                     text,
@@ -206,6 +219,10 @@ impl WidgetRenderer {
                     line_height,
                 )
             };
+        if let Some(lines) = max_lines {
+            let line_h = line_height.unwrap_or(font_size * 1.35);
+            height = height.min(lines as f32 * line_h);
+        }
         let flex_shrink = if table_cell || !parent_is_horizontal {
             1.0
         } else {

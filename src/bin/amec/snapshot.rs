@@ -114,7 +114,13 @@ pub(super) fn scene_from_json(value: &Value, context: &str) -> Result<SceneParam
         .map_err(|_| format!("{context}: `width` must fit in u32"))?;
     let height = u32::try_from(u64_field(value, "height", context)?)
         .map_err(|_| format!("{context}: `height` must fit in u32"))?;
+    if width == 0 || height == 0 {
+        return Err(format!("{context}: `width` and `height` must be greater than zero"));
+    }
     let scale = f64_field(value, "scale", context)? as f32;
+    if !scale.is_finite() || scale <= 0.0 {
+        return Err(format!("{context}: `scale` must be a finite positive number"));
+    }
     let mut params = SceneParams::new(theme, width, height, scale);
     if let Some(items) = value.get("items") {
         let items = items
@@ -284,7 +290,7 @@ pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
             "summary": diff.summary(),
         })),
         "snapshots_match": matched,
-        "perf": perf.as_ref().map(|report| serde_json::to_value(report))
+        "perf": perf.as_ref().map(serde_json::to_value)
             .transpose().map_err(|error| error.to_string())?,
         "perf_passed": perf.as_ref().is_none_or(|report| report.all_within_budget()),
         "status": verdict.status,
@@ -316,5 +322,28 @@ pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!("snapshot check: {}", verdict.reason))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scene_from_json_rejects_zero_dimensions_and_non_positive_scale() {
+        let zero_w = serde_json::json!({
+            "theme": "dark", "width": 0, "height": 720, "scale": 1.0
+        });
+        assert!(scene_from_json(&zero_w, "test").is_err());
+
+        let zero_scale = serde_json::json!({
+            "theme": "dark", "width": 1280, "height": 720, "scale": 0.0
+        });
+        assert!(scene_from_json(&zero_scale, "test").is_err());
+
+        let neg_scale = serde_json::json!({
+            "theme": "dark", "width": 1280, "height": 720, "scale": -1.0
+        });
+        assert!(scene_from_json(&neg_scale, "test").is_err());
     }
 }

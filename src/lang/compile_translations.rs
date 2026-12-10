@@ -267,22 +267,19 @@ pub(crate) struct SourceLocation {
 
 pub(crate) fn remap_expanded_diagnostic(diagnostic: &mut Diagnostic, locations: &[SourceLocation]) {
     if let Some(index) = diagnostic.line.checked_sub(1) {
-        if index >= locations.len() {
-            // An empty or fully-consumed source can produce a diagnostic with
-            // no mappable line. Never panic here: CLI/headless callers must get
-            // a normal diagnostic (and valid JSON in --format json mode).
-            diagnostic.source = "<expanded .ame source>".to_owned();
+        if let Some(location) = locations.get(index) {
+            diagnostic.source.clone_from(&location.source);
+            diagnostic.line = location.line;
+        } else if let Some(last) = locations.last() {
+            diagnostic.source.clone_from(&last.source);
+            diagnostic.line = last.line;
+        } else {
+            // Empty or comment-only source: keep the caller-provided root
+            // `diagnostic.source` and original message, clamping line/column.
             diagnostic.line = 1;
-            diagnostic.column = 1;
-            diagnostic.message = format!(
-                "source mapping failed for generated diagnostic: {}",
-                diagnostic.message
-            );
+            diagnostic.column = diagnostic.column.max(1);
             return;
         }
-        let location = &locations[index];
-        diagnostic.source.clone_from(&location.source);
-        diagnostic.line = location.line;
     }
     for related in &mut diagnostic.related {
         remap_expanded_diagnostic(related, locations);
@@ -418,7 +415,7 @@ pub(crate) fn expand_ame_file(
             own_lines.push((
                 line.to_owned(),
                 SourceLocation {
-                    source: canonical.display().to_string(),
+                    source: display_path_without_verbatim(&canonical),
                     line: index + 1,
                 },
             ));
@@ -487,9 +484,20 @@ pub(crate) fn parse_import_line(line: &str) -> Option<&str> {
     (!path.is_empty() && !path.contains(['\\', '"'])).then_some(path)
 }
 
+pub(crate) fn display_path_without_verbatim(path: &std::path::Path) -> String {
+    let text = path.display().to_string();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
+        rest.to_owned()
+    } else {
+        text
+    }
+}
+
 pub(crate) fn import_diagnostic(path: &std::path::Path, line: usize, message: &str) -> Diagnostic {
     Diagnostic {
-        source: path.display().to_string(),
+        source: display_path_without_verbatim(path),
         line,
         column: 1,
         message: message.to_owned(),
@@ -556,4 +564,41 @@ fn lexical_normalize(path: &std::path::Path) -> Option<PathBuf> {
         }
     }
     Some(normalized)
+}
+
+#[cfg(test)]
+mod verbatim_path_tests {
+    use super::display_path_without_verbatim;
+    use std::path::Path;
+
+    #[test]
+    fn display_path_strips_windows_verbatim_prefix() {
+        assert_eq!(
+            display_path_without_verbatim(Path::new(r"\\?\Z:\tmp\app.ame")),
+            r"Z:\tmp\app.ame"
+        );
+        assert_eq!(
+            display_path_without_verbatim(Path::new(r"\\?\UNC\srv\share\app.ame")),
+            r"\\srv\share\app.ame"
+        );
+        assert_eq!(
+            display_path_without_verbatim(Path::new("/tmp/app.ame")),
+            "/tmp/app.ame"
+        );
+    }
+
+    #[test]
+    fn remap_expanded_diagnostic_preserves_root_source_when_empty() {
+        let mut diag = crate::lang::Diagnostic {
+            source: "empty.ame".to_owned(),
+            line: 1,
+            column: 1,
+            message: "expected `app`".to_owned(),
+            related: Vec::new(),
+        };
+        super::remap_expanded_diagnostic(&mut diag, &[]);
+        assert_eq!(diag.source, "empty.ame");
+        assert_eq!(diag.line, 1);
+        assert_eq!(diag.message, "expected `app`");
+    }
 }

@@ -71,12 +71,56 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
             value_arg_indices.insert(idx + 1);
         }
     }
-    let path = match rest
-        .iter()
-        .enumerate()
-        .find(|(idx, item)| !value_arg_indices.contains(idx) && item.ends_with(".ame"))
-        .map(|(_, item)| item)
-    {
+    let mut path_opt: Option<&String> = None;
+    for (idx, item) in rest.iter().enumerate() {
+        if value_arg_indices.contains(&idx) {
+            continue;
+        }
+        match item.as_str() {
+            "--format" | "--scenario" | "--translations" | "--locales" | "--dry-run"
+            | "--strict-locales" => {}
+            other if other.ends_with(".ame") && path_opt.is_none() => {
+                path_opt = Some(item);
+            }
+            other => {
+                let message = format!("unexpected check argument `{other}`");
+                if format == "json" {
+                    print_json(&json!({
+                        "status": "error",
+                        "format": "json",
+                        "diagnostics": [{
+                            "source": "",
+                            "line": 1,
+                            "column": 1,
+                            "code": "invalid_argument",
+                            "message": message,
+                        }],
+                    }));
+                    return Err(String::new());
+                }
+                return Err(message);
+            }
+        }
+    }
+    if scenario.is_some() && !dry_run {
+        let message = "--scenario requires --dry-run".to_owned();
+        if format == "json" {
+            print_json(&json!({
+                "status": "error",
+                "format": "json",
+                "diagnostics": [{
+                    "source": "",
+                    "line": 1,
+                    "column": 1,
+                    "code": "invalid_argument",
+                    "message": message,
+                }],
+            }));
+            return Err(String::new());
+        }
+        return Err(message);
+    }
+    let path = match path_opt {
         Some(path) => path,
         None => {
             let message = "check requires a .ame file".to_owned();
@@ -165,6 +209,24 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
     }
 
     if dry_run {
+        if scenario.is_none() {
+            let message = "--dry-run requires --scenario SCENARIO.json".to_owned();
+            if format == "json" {
+                print_json(&json!({
+                    "status": "error",
+                    "format": "json",
+                    "diagnostics": [{
+                        "source": path,
+                        "line": 1,
+                        "column": 1,
+                        "code": "missing_scenario",
+                        "message": message,
+                    }],
+                }));
+                return Err(String::new());
+            }
+            return Err(message);
+        }
         return dry_run_command(&source, &runtime, scenario.as_deref());
     }
     let locale_warnings: Vec<serde_json::Value> = parity_issues
@@ -328,5 +390,20 @@ mod tests {
             json!(["min_scale", "max_scale"])
         );
         assert_eq!(zoom_lod["children"], json!(true));
+    }
+
+    #[test]
+    fn check_command_rejects_unknown_flags_and_orphan_scenario() {
+        let err = check_command(&["app.ame".to_owned(), "--bogus".to_owned()])
+            .expect_err("unknown flag must fail");
+        assert!(err.contains("unexpected check argument `--bogus`"));
+
+        let err = check_command(&[
+            "app.ame".to_owned(),
+            "--scenario".to_owned(),
+            "s.json".to_owned(),
+        ])
+        .expect_err("--scenario without --dry-run must fail");
+        assert!(err.contains("--scenario requires --dry-run"));
     }
 }
