@@ -33,6 +33,8 @@ impl View {
                 role: label_role,
                 line_height: None,
                 decoration: None,
+                text_overflow: None,
+                max_lines: None,
             }),
         };
         let content = View::Stack {
