@@ -433,7 +433,9 @@ impl Parser {
                         "initial value for `{collection}` does not match List<{record_name}> (got {})",
                         value.type_name()
                     ),
-                    crate::lang::list_binding::ListBindingValidationError::FieldMismatch(detail) => format!(
+                    crate::lang::list_binding::ListBindingValidationError::FieldMismatch(
+                        detail,
+                    ) => format!(
                         "initial value for `{collection}` does not match List<{record_name}> ({collection}{detail})"
                     ),
                     crate::lang::list_binding::ListBindingValidationError::Key(msg) => msg,

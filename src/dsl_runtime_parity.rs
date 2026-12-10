@@ -207,7 +207,9 @@ pub fn innermost_scope<'a>(focus: &NodePath, scopes: &'a [NodePath]) -> Option<&
 /// Options carried by a `.focus_scope(trap: ...)` marker. `trap: false`
 /// registers the boundary for queries but deliberately does not capture Tab.
 pub fn focus_scope_trap_enabled(detail: &str) -> bool {
-    if let Some(marker) = crate::widget_markers::decode::<crate::widget_markers::FocusScopeMarker>(detail) {
+    if let Some(marker) =
+        crate::widget_markers::decode::<crate::widget_markers::FocusScopeMarker>(detail)
+    {
         return marker.trap;
     }
     detail
@@ -316,8 +318,14 @@ pub struct TransformSpec {
 /// Parse `transformable handles=nw,se preserve_aspect=true snap_grid=8`.
 /// Unknown handle tokens are dropped rather than invalidating the whole spec.
 pub fn parse_transformable_detail(detail: &str) -> Option<TransformSpec> {
-    if let Some(marker) = crate::widget_markers::decode::<crate::widget_markers::TransformableMarker>(detail) {
-        let handles = marker.handles.iter().filter_map(|name| TransformHandleKind::parse(name)).collect();
+    if let Some(marker) =
+        crate::widget_markers::decode::<crate::widget_markers::TransformableMarker>(detail)
+    {
+        let handles = marker
+            .handles
+            .iter()
+            .filter_map(|name| TransformHandleKind::parse(name))
+            .collect();
         return Some(TransformSpec {
             handles,
             preserve_aspect: marker.preserve_aspect,
@@ -360,7 +368,10 @@ pub fn snap_to_grid(value: f32, grid: Option<u32>) -> f32 {
         Some(grid) if grid > 0 => {
             let step = f64::from(grid);
             let snapped = (f64::from(finite_or(value, 0.0)) / step).round() * step;
-            snapped.clamp(f64::from(-MAX_TRANSFORM_OFFSET), f64::from(MAX_TRANSFORM_OFFSET)) as f32
+            snapped.clamp(
+                f64::from(-MAX_TRANSFORM_OFFSET),
+                f64::from(MAX_TRANSFORM_OFFSET),
+            ) as f32
         }
         _ => finite_or(value, 0.0),
     }
@@ -399,10 +410,8 @@ impl TransformHandle {
     /// Build a handle, clamping every field through the pure rules below.
     pub fn new(x: f32, y: f32, scale: f32, rotation_deg: f32) -> Self {
         Self {
-            x: finite_or(x, 0.0)
-                .clamp(-MAX_TRANSFORM_OFFSET, MAX_TRANSFORM_OFFSET),
-            y: finite_or(y, 0.0)
-                .clamp(-MAX_TRANSFORM_OFFSET, MAX_TRANSFORM_OFFSET),
+            x: finite_or(x, 0.0).clamp(-MAX_TRANSFORM_OFFSET, MAX_TRANSFORM_OFFSET),
+            y: finite_or(y, 0.0).clamp(-MAX_TRANSFORM_OFFSET, MAX_TRANSFORM_OFFSET),
             scale: finite_or(scale, 1.0).clamp(MIN_TRANSFORM_SCALE, MAX_TRANSFORM_SCALE),
             rotation_deg: normalize_angle(rotation_deg),
         }
@@ -420,7 +429,12 @@ impl TransformHandle {
 
     /// Multiply scale (e.g. from a corner drag), clamped to the legal range.
     pub fn scaled(self, factor: f32) -> Self {
-        Self::new(self.x, self.y, self.scale * finite_or(factor, 1.0), self.rotation_deg)
+        Self::new(
+            self.x,
+            self.y,
+            self.scale * finite_or(factor, 1.0),
+            self.rotation_deg,
+        )
     }
 
     /// Rotate by a delta, normalized around the wrap point.
@@ -463,7 +477,9 @@ pub struct SharedElementBinding {
 
 /// Parse the stable id from a lowered marker's accessibility name.
 pub fn parse_shared_element_detail(detail: &str) -> Option<String> {
-    if let Some(marker) = crate::widget_markers::decode::<crate::widget_markers::SharedElementMarker>(detail) {
+    if let Some(marker) =
+        crate::widget_markers::decode::<crate::widget_markers::SharedElementMarker>(detail)
+    {
         return (!marker.key.is_empty()).then_some(marker.key);
     }
     let key = detail.strip_prefix("shared_element key=")?;

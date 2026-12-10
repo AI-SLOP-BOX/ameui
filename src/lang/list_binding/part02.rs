@@ -12,7 +12,10 @@ pub fn validate_patch_record(
     enum_variants: &HashMap<u32, HashSet<String>>,
 ) -> Result<(), String> {
     let Value::Record(values) = record else {
-        return Err(format!("patch record expected Record, got {}", record.type_name()));
+        return Err(format!(
+            "patch record expected Record, got {}",
+            record.type_name()
+        ));
     };
     let mut expected_names: Vec<&str> = record_fields.keys().map(String::as_str).collect();
     expected_names.sort_unstable();
@@ -267,7 +270,10 @@ pub fn has_windowed_descendant(
             node,
             Widget::Tree { .. }
                 | Widget::Table { .. }
-                | Widget::ForEach { height: Some(_), .. }
+                | Widget::ForEach {
+                    height: Some(_),
+                    ..
+                }
                 | Widget::VirtualList { .. }
                 | Widget::HorizontalVirtualList { .. }
         ) {

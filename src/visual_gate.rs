@@ -25,7 +25,7 @@
 //! in `visual_regression`; host wiring is a separate, later step.
 
 use crate::design_theme::{DesignTheme, MIN_TEXT_CONTRAST, ResolvedTheme};
-use crate::oklch::{contrast_ratio, MIN_CONTRAST};
+use crate::oklch::{MIN_CONTRAST, contrast_ratio};
 
 // ---- shared constants -----------------------------------------------------
 
@@ -105,7 +105,10 @@ impl Default for SpacingScale {
 impl SpacingScale {
     /// Scale with `base` but no measured samples.
     pub const fn new(base: f64) -> Self {
-        Self { base, samples: Vec::new() }
+        Self {
+            base,
+            samples: Vec::new(),
+        }
     }
 
     /// The shipped 4 px grid with no measured samples.
@@ -115,7 +118,10 @@ impl SpacingScale {
 
     /// Scale with a set of measured paddings/gaps.
     pub fn with_samples(base: f64, samples: &[f64]) -> Self {
-        Self { base, samples: samples.to_vec() }
+        Self {
+            base,
+            samples: samples.to_vec(),
+        }
     }
 
     /// Sanitized integer quantum: finite, positive, at least 1.
@@ -173,12 +179,22 @@ pub struct TypeHierarchy {
 impl TypeHierarchy {
     /// The shipped three-step ladder used by the gate.
     pub const fn shipped() -> Self {
-        Self { title: 15.0, body: 14.0, caption: 12.0, line_height: 20.0 }
+        Self {
+            title: 15.0,
+            body: 14.0,
+            caption: 12.0,
+            line_height: 20.0,
+        }
     }
 
     /// A deliberately flat, default-looking ladder.
     pub const fn flat() -> Self {
-        Self { title: 14.0, body: 14.0, caption: 14.0, line_height: 20.0 }
+        Self {
+            title: 14.0,
+            body: 14.0,
+            caption: 14.0,
+            line_height: 20.0,
+        }
     }
 
     /// Strict descending order `title > body > caption`. Equal sizes degrade.
@@ -201,8 +217,7 @@ impl TypeHierarchy {
 
     /// Both primary and muted text clear the real WCAG AA floor.
     pub fn contrast_ok(&self, theme: &ResolvedTheme) -> bool {
-        theme.text_contrast() >= MIN_TEXT_CONTRAST
-            && theme.muted_contrast() >= MIN_TEXT_CONTRAST
+        theme.text_contrast() >= MIN_TEXT_CONTRAST && theme.muted_contrast() >= MIN_TEXT_CONTRAST
     }
 
     /// How much of the strict ordering is present (`0..=1`).
@@ -250,7 +265,10 @@ pub struct AccentBudget {
 
 impl AccentBudget {
     pub const fn new(accent_area_px: f64, total_area_px: f64) -> Self {
-        Self { accent_area_px, total_area_px }
+        Self {
+            accent_area_px,
+            total_area_px,
+        }
     }
 
     /// Build from a measured panel: `rows * row_height * panel_width` total and
@@ -313,9 +331,15 @@ pub struct VisualScore {
 impl VisualScore {
     /// All fields finite and inside `0..=1`.
     pub fn is_finite(&self) -> bool {
-        [self.spacing, self.hierarchy, self.accent, self.contrast, self.total]
-            .iter()
-            .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
+        [
+            self.spacing,
+            self.hierarchy,
+            self.accent,
+            self.contrast,
+            self.total,
+        ]
+        .iter()
+        .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
     }
 
     /// Whether the score clears the shipped gate's floor.
@@ -369,7 +393,13 @@ pub fn score(
     } else {
         0.0
     };
-    VisualScore { spacing, hierarchy, accent, contrast, total }
+    VisualScore {
+        spacing,
+        hierarchy,
+        accent,
+        contrast,
+        total,
+    }
 }
 
 // ---- 5. shipped application-UI gate --------------------------------------
@@ -554,7 +584,10 @@ mod tests {
     #[test]
     fn pin_accent_from_rows_measurement() {
         // Fixture control: 10 * 44 * 470 really is 206800 px².
-        assert_eq!((REFERENCE_ROWS as f64 * ROW_HEIGHT * PANEL_WIDTH), 206_800.0);
+        assert_eq!(
+            (REFERENCE_ROWS as f64 * ROW_HEIGHT * PANEL_WIDTH),
+            206_800.0
+        );
         let b = AccentBudget::from_rows(
             REFERENCE_ROWS,
             REFERENCE_SELECTED_ROWS,
@@ -587,7 +620,10 @@ mod tests {
         assert_eq!(b.component(), 1.0);
         assert_eq!(contrast_component(&theme), 1.0);
         let v = score(&s, &t, &b, &theme);
-        assert_eq!((v.spacing, v.hierarchy, v.accent, v.contrast), (1.0, 1.0, 1.0, 1.0));
+        assert_eq!(
+            (v.spacing, v.hierarchy, v.accent, v.contrast),
+            (1.0, 1.0, 1.0, 1.0)
+        );
         assert!(v.total >= PASS_FLOOR);
         assert_eq!(v.total, 1.0);
         assert!(v.passes());
@@ -625,8 +661,19 @@ mod tests {
 
         let better_spacing = SpacingScale::with_samples(4.0, &[8.0]);
         assert!(score(&better_spacing, &base_typ, &base_budget, &theme).total > base.total);
-        assert!(score(&base_scale, &TypeHierarchy::shipped(), &base_budget, &theme).total > base.total);
-        assert!(score(&base_scale, &base_typ, &AccentBudget::new(900.0, 8000.0), &theme).total > base.total);
+        assert!(
+            score(&base_scale, &TypeHierarchy::shipped(), &base_budget, &theme).total > base.total
+        );
+        assert!(
+            score(
+                &base_scale,
+                &base_typ,
+                &AccentBudget::new(900.0, 8000.0),
+                &theme
+            )
+            .total
+                > base.total
+        );
     }
 
     #[test]
@@ -636,7 +683,12 @@ mod tests {
         let theme = DesignTheme::raycast_dark().resolve();
         let hostile = score(
             &SpacingScale::with_samples(f64::NAN, &[f64::NAN, f64::INFINITY]),
-            &TypeHierarchy { title: f64::NAN, body: f64::INFINITY, caption: f64::NAN, line_height: 0.0 },
+            &TypeHierarchy {
+                title: f64::NAN,
+                body: f64::INFINITY,
+                caption: f64::NAN,
+                line_height: 0.0,
+            },
             &AccentBudget::new(f64::NAN, f64::INFINITY),
             &theme,
         );
@@ -653,15 +705,26 @@ mod tests {
         // Fixture control: the shipped ingredients are the real ones.
         assert_eq!(theme.name, "raycast_dark");
         assert!(theme.is_valid());
-        assert_eq!(SpacingScale::default_grid().snap(ROW_HEIGHT as i32 as f64), ROW_HEIGHT as i32);
         assert_eq!(
-            AccentBudget::from_rows(REFERENCE_ROWS, REFERENCE_SELECTED_ROWS, ROW_HEIGHT, PANEL_WIDTH)
-                .fraction(),
+            SpacingScale::default_grid().snap(ROW_HEIGHT as i32 as f64),
+            ROW_HEIGHT as i32
+        );
+        assert_eq!(
+            AccentBudget::from_rows(
+                REFERENCE_ROWS,
+                REFERENCE_SELECTED_ROWS,
+                ROW_HEIGHT,
+                PANEL_WIDTH
+            )
+            .fraction(),
             0.1
         );
         let v = design_theme_gate();
         assert!(v.is_finite());
-        assert_eq!((v.spacing, v.hierarchy, v.accent, v.contrast), (1.0, 1.0, 1.0, 1.0));
+        assert_eq!(
+            (v.spacing, v.hierarchy, v.accent, v.contrast),
+            (1.0, 1.0, 1.0, 1.0)
+        );
         assert!(v.total >= PASS_FLOOR);
         assert_eq!(v.total, 1.0);
         assert!(shipped_design_passes());

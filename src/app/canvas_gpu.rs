@@ -67,7 +67,7 @@ impl<'a> CanvasContext<'a> {
         }
         if !crate::core::hdr_overlay::layer_rect_is_valid(rect) {
             return self.record_error(Err(
-                "HDR overlay rect must be finite with positive size".to_owned(),
+                "HDR overlay rect must be finite with positive size".to_owned()
             ));
         }
         self.engine
@@ -107,7 +107,7 @@ impl<'a> CanvasContext<'a> {
         ];
         if !crate::core::hdr_overlay::layer_rect_is_valid(rect) {
             return self.record_error(Err(
-                "GPU overlay rect must be finite with positive size".to_owned(),
+                "GPU overlay rect must be finite with positive size".to_owned()
             ));
         }
         let scissor = [
@@ -177,7 +177,10 @@ impl<'a> CanvasContext<'a> {
         handle: &mut CanvasTexture,
         texture: &vello::wgpu::Texture,
     ) -> Result<(), String> {
-        match self.engine.replace_canvas_texture(&handle.image, texture.clone()) {
+        match self
+            .engine
+            .replace_canvas_texture(&handle.image, texture.clone())
+        {
             Ok(_previous) => Ok(()),
             Err(err) => {
                 self.draw_errors.push(err.clone());
@@ -211,20 +214,22 @@ impl<'a> CanvasContext<'a> {
             | vello::wgpu::TextureUsages::RENDER_ATTACHMENT
             | vello::wgpu::TextureUsages::TEXTURE_BINDING
             | extra_usages;
-        self.gpu.device.create_texture(&vello::wgpu::TextureDescriptor {
-            label,
-            size: vello::wgpu::Extent3d {
-                width: width.max(1),
-                height: height.max(1),
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: vello::wgpu::TextureDimension::D2,
-            format: vello::wgpu::TextureFormat::Rgba8Unorm,
-            usage,
-            view_formats: &[],
-        })
+        self.gpu
+            .device
+            .create_texture(&vello::wgpu::TextureDescriptor {
+                label,
+                size: vello::wgpu::Extent3d {
+                    width: width.max(1),
+                    height: height.max(1),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: vello::wgpu::TextureDimension::D2,
+                format: vello::wgpu::TextureFormat::Rgba8Unorm,
+                usage,
+                view_formats: &[],
+            })
     }
 
     /// Creates a 2D HDR texture (`Rgba16Float`) for wide-range Canvas content.
@@ -245,20 +250,22 @@ impl<'a> CanvasContext<'a> {
             | vello::wgpu::TextureUsages::RENDER_ATTACHMENT
             | vello::wgpu::TextureUsages::TEXTURE_BINDING
             | extra_usages;
-        self.gpu.device.create_texture(&vello::wgpu::TextureDescriptor {
-            label,
-            size: vello::wgpu::Extent3d {
-                width: width.max(1),
-                height: height.max(1),
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: vello::wgpu::TextureDimension::D2,
-            format: vello::wgpu::TextureFormat::Rgba16Float,
-            usage,
-            view_formats: &[],
-        })
+        self.gpu
+            .device
+            .create_texture(&vello::wgpu::TextureDescriptor {
+                label,
+                size: vello::wgpu::Extent3d {
+                    width: width.max(1),
+                    height: height.max(1),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: vello::wgpu::TextureDimension::D2,
+                format: vello::wgpu::TextureFormat::Rgba16Float,
+                usage,
+                view_formats: &[],
+            })
     }
 
     /// Synchronizes a managed render target texture and its CanvasTexture handle across resizes.

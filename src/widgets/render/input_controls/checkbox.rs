@@ -33,7 +33,13 @@ impl WidgetRenderer {
                 theme.control_radius,
             );
             let fc = theme.focus_ring.to_rgba8();
-            scene.stroke(&vello::kurbo::Stroke::new(3.0), Affine::IDENTITY, Color::from_rgba8(fc.r, fc.g, fc.b, 72), None, &ring);
+            scene.stroke(
+                &vello::kurbo::Stroke::new(3.0),
+                Affine::IDENTITY,
+                Color::from_rgba8(fc.r, fc.g, fc.b, 72),
+                None,
+                &ring,
+            );
         }
         let box_y = y + (bounds.size.height - 20.0) / 2.0;
         let box_rect = RoundedRect::new(
@@ -95,42 +101,42 @@ impl WidgetRenderer {
                 &box_rect,
             );
             if *indeterminate {
-            let mixed = vello::kurbo::BezPath::from_vec(vec![
-                vello::kurbo::PathEl::MoveTo((x + 4.5, box_y + 10.0).into()),
-                vello::kurbo::PathEl::LineTo((x + 15.5, box_y + 10.0).into()),
-            ]);
-            scene.stroke(
-                &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 })
-                    .with_caps(vello::kurbo::Cap::Round)
-                    .with_join(vello::kurbo::Join::Round),
-                Affine::IDENTITY,
-                if *disabled {
-                    theme.disabled_text
-                } else {
-                    theme.accent_text
-                },
-                None,
-                &mixed,
-            );
-        } else {
-            let check = vello::kurbo::BezPath::from_vec(vec![
-                vello::kurbo::PathEl::MoveTo((x + 4.5, box_y + 10.5).into()),
-                vello::kurbo::PathEl::LineTo((x + 8.5, box_y + 14.0).into()),
-                vello::kurbo::PathEl::LineTo((x + 16.0, box_y + 6.0).into()),
-            ]);
-            scene.stroke(
-                &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 })
-                    .with_caps(vello::kurbo::Cap::Round)
-                    .with_join(vello::kurbo::Join::Round),
-                Affine::IDENTITY,
-                if *disabled {
-                    theme.disabled_text
-                } else {
-                    theme.accent_text
-                },
-                None,
-                &check,
-            );
+                let mixed = vello::kurbo::BezPath::from_vec(vec![
+                    vello::kurbo::PathEl::MoveTo((x + 4.5, box_y + 10.0).into()),
+                    vello::kurbo::PathEl::LineTo((x + 15.5, box_y + 10.0).into()),
+                ]);
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 })
+                        .with_caps(vello::kurbo::Cap::Round)
+                        .with_join(vello::kurbo::Join::Round),
+                    Affine::IDENTITY,
+                    if *disabled {
+                        theme.disabled_text
+                    } else {
+                        theme.accent_text
+                    },
+                    None,
+                    &mixed,
+                );
+            } else {
+                let check = vello::kurbo::BezPath::from_vec(vec![
+                    vello::kurbo::PathEl::MoveTo((x + 4.5, box_y + 10.5).into()),
+                    vello::kurbo::PathEl::LineTo((x + 8.5, box_y + 14.0).into()),
+                    vello::kurbo::PathEl::LineTo((x + 16.0, box_y + 6.0).into()),
+                ]);
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 })
+                        .with_caps(vello::kurbo::Cap::Round)
+                        .with_join(vello::kurbo::Join::Round),
+                    Affine::IDENTITY,
+                    if *disabled {
+                        theme.disabled_text
+                    } else {
+                        theme.accent_text
+                    },
+                    None,
+                    &check,
+                );
             }
         }
         if !self.preserve_interaction_metadata {
@@ -196,7 +202,9 @@ impl WidgetRenderer {
             Wrap::None,
         );
         if *checked && !*disabled && text_width > 0.0 {
-            let painted_width = self.measure_painted_line_width(&fitted, font_size).min(text_width);
+            let painted_width = self
+                .measure_painted_line_width(&fitted, font_size)
+                .min(text_width);
             let strike_y = f64::from(y + bounds.size.height * 0.5);
             let strike = vello::kurbo::Line::new(
                 (f64::from(x + 30.0), strike_y),

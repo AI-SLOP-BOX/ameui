@@ -138,9 +138,7 @@ impl Locale {
 
     /// Drop the region subtag: `en-US` → `en`. `None` when there is no region.
     pub fn without_region(&self) -> Option<Self> {
-        if self.region.is_none() {
-            return None;
-        }
+        self.region.as_ref()?;
         Some(Self {
             language: self.language.clone(),
             script: self.script.clone(),
@@ -230,7 +228,7 @@ pub fn negotiate(requested: &[Locale], available: &[Locale], default: Locale) ->
         let mut best: Option<(u8, &Locale)> = None;
         for candidate in available {
             if let Some(score) = match_score(candidate, preference)
-                && best.map_or(true, |(best_score, _)| score > best_score)
+                && best.is_none_or(|(best_score, _)| score > best_score)
             {
                 best = Some((score, candidate));
             }
@@ -446,8 +444,15 @@ pub struct TranslationCatalogs<T> {
 impl<T> TranslationCatalogs<T> {
     /// Build a catalog set and negotiate its initial active locale from
     /// `requested` (e.g. the OS-discovered locale or an `Accept-Language` list).
-    pub fn new(catalogs: Vec<TranslationCatalog<T>>, default: Locale, requested: &[Locale]) -> Self {
-        let available: Vec<Locale> = catalogs.iter().map(|catalog| catalog.locale.clone()).collect();
+    pub fn new(
+        catalogs: Vec<TranslationCatalog<T>>,
+        default: Locale,
+        requested: &[Locale],
+    ) -> Self {
+        let available: Vec<Locale> = catalogs
+            .iter()
+            .map(|catalog| catalog.locale.clone())
+            .collect();
         let active = negotiate(requested, &available, default.clone());
         Self {
             catalogs,
@@ -507,7 +512,10 @@ impl<T> TranslationCatalogs<T> {
     pub fn resolve_with(&self, key: &str) -> Option<Resolved<'_, T>> {
         let chain = self.fallback_chain();
         for locale in &chain {
-            if let Some(catalog) = self.catalogs.iter().find(|catalog| catalog.locale == *locale)
+            if let Some(catalog) = self
+                .catalogs
+                .iter()
+                .find(|catalog| catalog.locale == *locale)
                 && let Some((_, value)) = catalog.entries.iter().find(|(entry, _)| entry == key)
             {
                 return Some(Resolved {

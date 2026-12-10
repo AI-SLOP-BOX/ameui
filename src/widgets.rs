@@ -53,10 +53,10 @@ pub use state_types::*;
 pub(crate) mod backdrop_blur;
 #[path = "widgets/bounds.rs"]
 pub(crate) mod bounds;
-#[path = "widgets/magnify_spring.rs"]
-mod magnify_spring;
 #[path = "widgets/magnetic.rs"]
 pub(crate) mod magnetic;
+#[path = "widgets/magnify_spring.rs"]
+mod magnify_spring;
 #[path = "widgets/table_reorder.rs"]
 pub(crate) mod table_reorder;
 #[path = "widgets/thumbnail_cancel.rs"]
@@ -212,18 +212,18 @@ pub mod reflow_paint;
 pub mod anim_paint;
 // REQ-578: real rotary knob — public Vello paint adapter + pure drag/key/focus
 // model, both consumed by the headless measurement pin.
-#[path = "widgets/render/knob.rs"]
-pub mod knob_render;
 #[path = "widgets/knob_interaction.rs"]
 pub mod knob_interaction;
+#[path = "widgets/render/knob.rs"]
+pub mod knob_render;
 // Persistent drag state + scene transform for `.transformable(...)` markers.
-#[path = "widgets/transform_drag.rs"]
-pub(crate) mod transform_drag;
 /// Filer result-row paint adapter (pill, icon, text tiers, chip, hint) with Vello.
 #[path = "widgets/render/filer_row.rs"]
 pub mod filer_row;
 #[path = "widgets/text_edit.rs"]
 mod text_edit;
+#[path = "widgets/transform_drag.rs"]
+pub(crate) mod transform_drag;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct DynamicCanvasTooltip {
@@ -529,7 +529,8 @@ pub struct WidgetRenderer {
     image_decoder: ImageDecoder,
     active_animated_images: bool,
     active_time_animations: std::cell::Cell<bool>,
-    painted_effect_media_bounds: HashMap<crate::view::NodePath, (vello::kurbo::Rect, Vec<ClipBounds>, vello::kurbo::Affine)>,
+    painted_effect_media_bounds:
+        HashMap<crate::view::NodePath, (vello::kurbo::Rect, Vec<ClipBounds>, vello::kurbo::Affine)>,
     requested_assets: HashSet<AssetKey>,
     pending_asset_requests: Vec<AssetKey>,
     asset_decode_sender: Sender<(AssetRenderKey, Result<ImageData, String>)>,

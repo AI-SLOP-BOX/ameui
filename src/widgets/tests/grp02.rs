@@ -684,22 +684,37 @@ fn ime_preedit_commit_delete_and_insert_stay_at_caret() {
     let line2_end = "ameui エディタテスト\n2行目: 漢字とEnglishの混在".len();
     let (mut renderer, id) = focused_area(original, line2_end, line2_end);
     renderer.text_field_bounds[0].width = 600.0;
-    let (before_x, before_y) = renderer.ime_cursor_location().expect("IME cursor before preedit");
+    let (before_x, before_y) = renderer
+        .ime_cursor_location()
+        .expect("IME cursor before preedit");
 
     // 1. Preedit at end of Line 2
     assert!(renderer.update_preedit("さっきまでです".to_owned(), Some((0, "さっきまで".len()))));
-    let (ime_x, ime_y) = renderer.ime_cursor_location().expect("IME cursor during preedit");
-    assert!(ime_x > before_x && ime_x > 100.0, "ime_x={ime_x} before_x={before_x}");
-    assert!((ime_y - before_y).abs() < 1.0, "ime_y={ime_y} before_y={before_y}");
+    let (ime_x, ime_y) = renderer
+        .ime_cursor_location()
+        .expect("IME cursor during preedit");
+    assert!(
+        ime_x > before_x && ime_x > 100.0,
+        "ime_x={ime_x} before_x={before_x}"
+    );
+    assert!(
+        (ime_y - before_y).abs() < 1.0,
+        "ime_y={ime_y} before_y={before_y}"
+    );
 
     // 2. Commit preedit -> caret lands right after "です"
-    let after_commit = "ameui エディタテスト\n2行目: 漢字とEnglishの混在さっきまでです\n3行目: スクロール後";
+    let after_commit =
+        "ameui エディタテスト\n2行目: 漢字とEnglishの混在さっきまでです\n3行目: スクロール後";
     assert_eq!(
         renderer.insert_text("さっきまでです"),
         Some((id, after_commit.to_owned()))
     );
     // Sync field value as the app binding update would
-    renderer.focused_field().unwrap().editor.update(|e| e.cursor = line2_end + "さっきまでです".len());
+    renderer
+        .focused_field()
+        .unwrap()
+        .editor
+        .update(|e| e.cursor = line2_end + "さっきまでです".len());
     let (mut renderer, id) = focused_area(
         after_commit,
         line2_end + "さっきまでです".len(),
@@ -707,7 +722,8 @@ fn ime_preedit_commit_delete_and_insert_stay_at_caret() {
     );
 
     // 3. Backspace at | deletes the last character ("す") right at the caret
-    let after_bs = "ameui エディタテスト\n2行目: 漢字とEnglishの混在さっきまでで\n3行目: スクロール後";
+    let after_bs =
+        "ameui エディタテスト\n2行目: 漢字とEnglishの混在さっきまでで\n3行目: スクロール後";
     assert_eq!(
         renderer.edit_key("Named(Backspace)", KeyModifiers::default()),
         Some((id, after_bs.to_owned()))
@@ -719,7 +735,8 @@ fn ime_preedit_commit_delete_and_insert_stay_at_caret() {
         line2_end + "さっきまでで".len(),
         line2_end + "さっきまでで".len(),
     );
-    let after_insert = "ameui エディタテスト\n2行目: 漢字とEnglishの混在さっきまででかな\n3行目: スクロール後";
+    let after_insert =
+        "ameui エディタテスト\n2行目: 漢字とEnglishの混在さっきまででかな\n3行目: スクロール後";
     assert_eq!(
         renderer.insert_text("かな"),
         Some((id, after_insert.to_owned()))
@@ -731,7 +748,8 @@ fn ime_preedit_commit_delete_and_insert_stay_at_caret() {
         line2_end + "さっきまででかな".len(),
         line2_end + "さっきまででかな".len(),
     );
-    let after_del = "ameui エディタテスト\n2行目: 漢字とEnglishの混在さっきまででかな3行目: スクロール後";
+    let after_del =
+        "ameui エディタテスト\n2行目: 漢字とEnglishの混在さっきまででかな3行目: スクロール後";
     assert_eq!(
         renderer.edit_key("Named(Delete)", KeyModifiers::default()),
         Some((id, after_del.to_owned()))

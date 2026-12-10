@@ -42,7 +42,6 @@ struct Page {
     strokes: Vec<Stroke>,
 }
 
-
 /// One reversible commit. Stores the original page, insertion index and the
 /// whole stroke so redo restores ordering and identity exactly.
 #[derive(Debug, Clone)]
@@ -222,9 +221,7 @@ impl InkCanvas {
             width: active.width,
         };
         let id = stroke.id();
-        let Some(page_index) = self.page_index(stroke.page()) else {
-            return None;
-        };
+        let page_index = self.page_index(stroke.page())?;
         self.pages[page_index].strokes.push(stroke.clone());
         self.undo_stack.push(InkOp {
             page: stroke.page(),

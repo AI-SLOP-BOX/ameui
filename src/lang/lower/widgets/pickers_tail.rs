@@ -345,7 +345,7 @@ pub(super) fn lower_pickers_tail(
             let mut lowered_cmds = Vec::new();
             super::menu_lowering::lower_command_palette_nodes(commands, states, &mut lowered_cmds)?;
             let mut palette = crate::view::CommandPaletteView::new(lowered_cmds)
-            .action_id(resolve_action_id(states, action));
+                .action_id(resolve_action_id(states, action));
             if let Some(placeholder) = placeholder {
                 palette = palette.placeholder(render_template(placeholder, states)?);
             }

@@ -41,7 +41,9 @@ impl MultiWindowHost {
                 match request.action {
                     accesskit::Action::Focus => {
                         if state.widgets.focus_accessibility_node(target_id) {
-                            super::secondary_interactions::notify_secondary_text_focus_transitions(state);
+                            super::secondary_interactions::notify_secondary_text_focus_transitions(
+                                state,
+                            );
                             sync_secondary_ime_cursor_area(state, app);
                             state.window.request_redraw();
                         }
@@ -272,9 +274,9 @@ impl MultiWindowHost {
                         let zoom_mod = state.modifiers.control
                             || state.modifiers.super_key
                             || state.modifiers.alt;
-                        let (tl_consumed, tl_nav) = state.widgets.scroll_timeline_at(
-                            view_state, lx, ly, dx, delta_y, zoom_mod,
-                        );
+                        let (tl_consumed, tl_nav) = state
+                            .widgets
+                            .scroll_timeline_at(view_state, lx, ly, dx, delta_y, zoom_mod);
                         if let Some((id, zoom, offset)) = tl_nav {
                             state.actions.invoke_timeline_zoom(id, zoom);
                             state.actions.invoke_timeline_pan(id, offset);
@@ -290,11 +292,12 @@ impl MultiWindowHost {
                             }
                         }
                         let inspector_scrolled = app.show_layout_inspector_overlay()
-                            && state.widgets.scroll_inspector_at(lx as f32, ly as f32, delta_y);
+                            && state
+                                .widgets
+                                .scroll_inspector_at(lx as f32, ly as f32, delta_y);
                         let scrolled = super::secondary_canvas::dispatch_scroll(
                             state, app, lx, ly, dx, delta_y,
-                        )
-                            || tl_consumed
+                        ) || tl_consumed
                             || inspector_scrolled
                             || state.widgets.scroll_select_menu_at(lx, ly, delta_y)
                             || state
@@ -325,7 +328,10 @@ impl MultiWindowHost {
                     let scale = valid_scale_factor(state.window.scale_factor());
                     let (lx, ly) = (px / scale, py / scale);
                     match (button, button_state) {
-                        (crate::event::PointerButton::Secondary, winit::event::ElementState::Pressed) => {
+                        (
+                            crate::event::PointerButton::Secondary,
+                            winit::event::ElementState::Pressed,
+                        ) => {
                             if !super::secondary_canvas::dispatch_pointer(
                                 state,
                                 app,
@@ -334,9 +340,23 @@ impl MultiWindowHost {
                                 ly,
                                 Some(crate::event::PointerButton::Secondary),
                             ) {
-                                let opened = if let Some((cid, cb)) = state.widgets.canvas_at(lx, ly).map(|(id, b)| (id.to_owned(), b)) {
-                                    let items = app.on_canvas_context_menu(&cid, lx - f64::from(cb.x), ly - f64::from(cb.y));
-                                    !items.is_empty() && state.widgets.open_dynamic_context_menu_at(crate::view::ViewId(0), lx, ly, items)
+                                let opened = if let Some((cid, cb)) = state
+                                    .widgets
+                                    .canvas_at(lx, ly)
+                                    .map(|(id, b)| (id.to_owned(), b))
+                                {
+                                    let items = app.on_canvas_context_menu(
+                                        &cid,
+                                        lx - f64::from(cb.x),
+                                        ly - f64::from(cb.y),
+                                    );
+                                    !items.is_empty()
+                                        && state.widgets.open_dynamic_context_menu_at(
+                                            crate::view::ViewId(0),
+                                            lx,
+                                            ly,
+                                            items,
+                                        )
                                 } else {
                                     false
                                 };
@@ -346,7 +366,10 @@ impl MultiWindowHost {
                                 state.widgets.invalidate_paint_cache();
                             }
                         }
-                        (crate::event::PointerButton::Primary, winit::event::ElementState::Pressed) => {
+                        (
+                            crate::event::PointerButton::Primary,
+                            winit::event::ElementState::Pressed,
+                        ) => {
                             if !super::secondary_canvas::dispatch_pointer(
                                 state,
                                 app,
@@ -362,7 +385,10 @@ impl MultiWindowHost {
                                 state.widgets.invalidate_paint_cache();
                             }
                         }
-                        (crate::event::PointerButton::Primary, winit::event::ElementState::Released) => {
+                        (
+                            crate::event::PointerButton::Primary,
+                            winit::event::ElementState::Released,
+                        ) => {
                             state.widgets.end_scrollbar_drag();
                             if !super::secondary_canvas::dispatch_pointer(
                                 state,
@@ -487,5 +513,4 @@ impl MultiWindowHost {
         }
         true
     }
-
 }

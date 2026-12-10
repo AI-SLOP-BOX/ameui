@@ -698,5 +698,9 @@ app TrailingCommaProbe {
 }
 "#;
     let parsed = parse("trailing_comma.ame".into(), src);
-    assert!(parsed.is_ok(), "trailing comma in component parameters should parse: {:?}", parsed.err());
+    assert!(
+        parsed.is_ok(),
+        "trailing comma in component parameters should parse: {:?}",
+        parsed.err()
+    );
 }

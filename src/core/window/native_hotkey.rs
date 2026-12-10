@@ -28,8 +28,8 @@
 // The macOS sink and its helpers are intentionally unused on other targets.
 #![allow(dead_code)]
 
-use crate::app::App;
 use super::RuntimeEvent;
+use crate::app::App;
 use winit::event_loop::EventLoopProxy;
 
 #[cfg(target_os = "macos")]
@@ -51,7 +51,10 @@ use std::time::Duration;
 #[cfg(target_os = "linux")]
 use x11rb::{
     connection::Connection,
-    protocol::{Event, xproto::{self, ConnectionExt as _}},
+    protocol::{
+        Event,
+        xproto::{self, ConnectionExt as _},
+    },
 };
 
 /// Platform-independent modifier bits used by [`matches_chord`]. Plain `u16`
@@ -279,9 +282,9 @@ pub(crate) use backends::NativeHotkeyMonitor;
 #[cfg(test)]
 mod tests {
     use super::{
-        HotkeyChord, MOD_COMMAND, MOD_OPTION, MOD_SHIFT, matches_chord,
-        modifier_mask_from_x11_state, X11_CONTROL_MASK, X11_LOCK_MASK, X11_MOD1_MASK,
-        X11_MOD4_MASK, X11_SPACE_KEYCODE_FALLBACK,
+        HotkeyChord, MOD_COMMAND, MOD_OPTION, MOD_SHIFT, X11_CONTROL_MASK, X11_LOCK_MASK,
+        X11_MOD1_MASK, X11_MOD4_MASK, X11_SPACE_KEYCODE_FALLBACK, matches_chord,
+        modifier_mask_from_x11_state,
     };
     use super::{MOD_CONTROL, SPACE_KEY_CODE};
 
@@ -321,7 +324,11 @@ mod tests {
         let chord = HotkeyChord::option_space();
         assert_eq!(chord.key_code, SPACE_KEY_CODE);
         assert!(matches_chord(SPACE_KEY_CODE, MOD_OPTION, &chord));
-        assert!(!matches_chord(SPACE_KEY_CODE, MOD_OPTION | MOD_SHIFT, &chord));
+        assert!(!matches_chord(
+            SPACE_KEY_CODE,
+            MOD_OPTION | MOD_SHIFT,
+            &chord
+        ));
         assert_eq!(chord.chord_id(), 49 | (u32::from(MOD_OPTION) << 16));
     }
 
@@ -329,8 +336,16 @@ mod tests {
     fn linux_control_space_pure_core() {
         let chord = HotkeyChord::control_space();
         assert_eq!(chord.modifier_mask(), MOD_CONTROL);
-        assert!(matches_chord(X11_SPACE_KEYCODE_FALLBACK, MOD_CONTROL, &chord));
-        assert!(!matches_chord(X11_SPACE_KEYCODE_FALLBACK, MOD_OPTION, &chord));
+        assert!(matches_chord(
+            X11_SPACE_KEYCODE_FALLBACK,
+            MOD_CONTROL,
+            &chord
+        ));
+        assert!(!matches_chord(
+            X11_SPACE_KEYCODE_FALLBACK,
+            MOD_OPTION,
+            &chord
+        ));
         assert_eq!(
             modifier_mask_from_x11_state(X11_CONTROL_MASK | X11_LOCK_MASK),
             MOD_CONTROL,
@@ -346,7 +361,10 @@ mod tests {
     #[test]
     fn windows_chord_maps_modifiers_and_space_vk() {
         let ctrl = HotkeyChord::control_space();
-        assert_eq!(super::win32_modifiers_and_vk(&ctrl), (0x4000 | 0x0002, 0x20));
+        assert_eq!(
+            super::win32_modifiers_and_vk(&ctrl),
+            (0x4000 | 0x0002, 0x20)
+        );
         let opt = HotkeyChord::option_space();
         assert_eq!(super::win32_modifiers_and_vk(&opt), (0x4000 | 0x0001, 0x20));
     }

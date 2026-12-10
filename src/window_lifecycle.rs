@@ -24,9 +24,9 @@
 use std::collections::BTreeMap;
 
 mod notification_delivery;
-mod tray_state;
 #[cfg(test)]
 mod tests;
+mod tray_state;
 
 pub use notification_delivery::{
     DeliveryRoute, FallbackReason, InAppNotification, NotificationAction, NotificationDelivery,
@@ -167,10 +167,10 @@ impl WindowManager {
     /// [`WindowError::UnknownParent`] without consuming an id when the parent is
     /// not live.
     pub fn create(&mut self, parent: Option<WindowId>) -> Result<WindowId, WindowError> {
-        if let Some(p) = parent {
-            if !self.contains(p) {
-                return Err(WindowError::UnknownParent);
-            }
+        if let Some(p) = parent
+            && !self.contains(p)
+        {
+            return Err(WindowError::UnknownParent);
         }
         let id = WindowId(self.next_id);
         self.next_id += 1;

@@ -183,7 +183,8 @@ fn command_palette_scroll_window_follows_selection_and_pointer_activation() {
             + crate::widgets::PALETTE_ROW_HEIGHT * 7.0
             + 4.0,
     );
-    let outcome = renderer.palette_pointer_down(&mut states, f64::from(bounds.x + 40.0), bottom_row_y);
+    let outcome =
+        renderer.palette_pointer_down(&mut states, f64::from(bounds.x + 40.0), bottom_row_y);
     assert_eq!(
         outcome,
         crate::widgets::PalettePointerOutcome::Activated(bounds.id, "c10".to_owned())
@@ -205,8 +206,14 @@ fn virtual_list_stale_range_and_singular_transforms_do_not_panic_or_poison_nan()
         source_id: None,
         scrollbar: crate::view::ScrollbarVisibility::Auto,
         children: vec![
-            (crate::view::StableKey::from("r0"), View::Text("Row 0".to_owned())),
-            (crate::view::StableKey::from("r1"), View::Text("Row 1".to_owned())),
+            (
+                crate::view::StableKey::from("r0"),
+                View::Text("Row 0".to_owned()),
+            ),
+            (
+                crate::view::StableKey::from("r1"),
+                View::Text("Row 1".to_owned()),
+            ),
         ],
     }
     .build()
@@ -396,20 +403,32 @@ fn timeline_knob_picker_tooltip_and_ink_handle_non_finite_or_degenerate_inputs()
     // Inverted bounds & NaN on knob_value_from_delta must not panic.
     let v = knob_value_from_delta(5.0, 1.0, 0.1, 1, false, 10.0, 0.0);
     assert!((0.0..=10.0).contains(&v));
-    assert_eq!(knob_value_from_delta(1.0, 1.0, 0.1, 1, false, f64::NAN, 10.0), 0.0);
+    assert_eq!(
+        knob_value_from_delta(1.0, 1.0, 0.1, 1, false, f64::NAN, 10.0),
+        0.0
+    );
 
     // Negative / NaN area on color picker cursor clamp must not panic.
     let (px, py) = clamp_picker_cursor_position(f32::NAN, 5.0, 10.0, 20.0, -4.0, -8.0, 6.0);
     assert!(px.is_finite() && py.is_finite());
 
     // NaN in tooltip placement must remain finite.
-    let rect = resolve_tooltip_rect([f32::NAN, f32::NAN, 40.0, 20.0], f32::NAN, 24.0, 400.0, 300.0);
+    let rect = resolve_tooltip_rect(
+        [f32::NAN, f32::NAN, 40.0, 20.0],
+        f32::NAN,
+        24.0,
+        400.0,
+        300.0,
+    );
     assert!(rect.iter().all(|c| c.is_finite()));
 
     // Unknown PageId in InkCanvas::strokes must return empty slice instead of panicking.
     let ink = crate::ink_canvas::InkCanvas::new(1);
     let other_ink = crate::ink_canvas::InkCanvas::new(3);
-    assert!(ink.strokes(other_ink.page_at(2).expect("page 2")).is_empty());
+    assert!(
+        ink.strokes(other_ink.page_at(2).expect("page 2"))
+            .is_empty()
+    );
 
     // Timeline navigation/drag/scroll with NaN inputs must not panic or poison.
     let mut renderer = WidgetRenderer::new();
@@ -438,8 +457,21 @@ fn timeline_knob_picker_tooltip_and_ink_handle_non_finite_or_degenerate_inputs()
         disabled: false,
         clips: Vec::new(),
     });
-    assert_eq!(renderer.scroll_timeline_at(&mut states, 50.0, 30.0, 0.0, f64::NAN, true), (false, None));
-    assert_eq!(renderer.seek_focused_timeline(&mut states, false).is_some(), false);
-    renderer.active_timeline = Some((path, TimelineDragMode::Pan { start_x: 10.0, start_offset: 0.0 }));
-    assert!(renderer.update_timeline_drag(&mut states, f64::NAN, 30.0).is_none());
+    assert_eq!(
+        renderer.scroll_timeline_at(&mut states, 50.0, 30.0, 0.0, f64::NAN, true),
+        (false, None)
+    );
+    assert!(!renderer.seek_focused_timeline(&mut states, false).is_some());
+    renderer.active_timeline = Some((
+        path,
+        TimelineDragMode::Pan {
+            start_x: 10.0,
+            start_offset: 0.0,
+        },
+    ));
+    assert!(
+        renderer
+            .update_timeline_drag(&mut states, f64::NAN, 30.0)
+            .is_none()
+    );
 }

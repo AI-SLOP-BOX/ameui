@@ -34,8 +34,12 @@ mod motion_paint_tests {
     #[test]
     fn tail_owns_exactly_seven_motion_kinds() {
         let owned = [
-            ViewKind::Tilt { amplitude_rad: 0.075 },
-            ViewKind::Orbit { revolutions_per_second: 0.35 },
+            ViewKind::Tilt {
+                amplitude_rad: 0.075,
+            },
+            ViewKind::Orbit {
+                revolutions_per_second: 0.35,
+            },
             ViewKind::MotionBlur { spread: 6.0 },
             ViewKind::PageCurl { peel_deg: 34.0 },
             ViewKind::Chain { frequency_hz: 1.6 },
@@ -43,7 +47,9 @@ mod motion_paint_tests {
             ViewKind::Flocking {},
         ];
         assert!(owned.iter().all(is_tail_motion_kind));
-        assert!(!is_tail_motion_kind(&ViewKind::HeightReveal { duration_ms: 420 }));
+        assert!(!is_tail_motion_kind(&ViewKind::HeightReveal {
+            duration_ms: 420
+        }));
         assert!(!is_tail_motion_kind(&ViewKind::VStack));
     }
 }
@@ -150,10 +156,9 @@ impl WidgetRenderer {
                 let cx = x + bounds.size.width * 0.5;
                 let cy = y + bounds.size.height * 0.5;
                 for child in &node.children {
-                    let layout_node = *self
-                        .layout_nodes
-                        .get(&child.id)
-                        .ok_or_else(|| format!("missing layout node for radiated child {:?}", child.id))?;
+                    let layout_node = *self.layout_nodes.get(&child.id).ok_or_else(|| {
+                        format!("missing layout node for radiated child {:?}", child.id)
+                    })?;
                     let child_bounds = layout.layout(layout_node)?;
                     let child_center_x = f64::from(x)
                         + child_bounds.location.x as f64
@@ -552,9 +557,18 @@ mod tests {
 
     #[test]
     fn tilt_skew_zero_or_non_finite_bounds_returns_finite_zero() {
-        assert_eq!(compute_tilt_skew(Some((50.0, 50.0)), 0.0, 0.0, 0.0, 0.0, 0.1), (0.0, 0.0));
-        assert_eq!(compute_tilt_skew(Some((50.0, 50.0)), 0.0, 0.0, -10.0, 40.0, 0.1), (0.0, 0.0));
-        assert_eq!(compute_tilt_skew(Some((f64::NAN, 50.0)), 0.0, 0.0, 100.0, 100.0, 0.1), (0.0, 0.0));
+        assert_eq!(
+            compute_tilt_skew(Some((50.0, 50.0)), 0.0, 0.0, 0.0, 0.0, 0.1),
+            (0.0, 0.0)
+        );
+        assert_eq!(
+            compute_tilt_skew(Some((50.0, 50.0)), 0.0, 0.0, -10.0, 40.0, 0.1),
+            (0.0, 0.0)
+        );
+        assert_eq!(
+            compute_tilt_skew(Some((f64::NAN, 50.0)), 0.0, 0.0, 100.0, 100.0, 0.1),
+            (0.0, 0.0)
+        );
         let (sx, sy) = compute_tilt_skew(Some((100.0, 0.0)), 0.0, 0.0, 100.0, 100.0, 0.2);
         assert!(sx.is_finite() && sy.is_finite());
         assert!((sx - 0.05).abs() < 1e-6);

@@ -47,10 +47,9 @@ fn visual_parser_accepts_expected_args() {
     assert_eq!(args.format, "text");
     assert_eq!(args.output, Some(PathBuf::from("report.json")));
 
-    let minimal = visual::parse_visual_args(
-        ["a.png", "b.png"].into_iter().map(str::to_owned).collect(),
-    )
-    .expect("two paths are enough");
+    let minimal =
+        visual::parse_visual_args(["a.png", "b.png"].into_iter().map(str::to_owned).collect())
+            .expect("two paths are enough");
     assert_eq!(minimal.width, None);
     assert_eq!(minimal.per_channel, 0);
     assert!(!minimal.ignore_alpha);
@@ -90,11 +89,9 @@ fn snapshot_parser_accepts_expected_args() {
     assert_eq!(args.format, "text");
     assert_eq!(args.output, Some(PathBuf::from("perf.json")));
 
-    let minimal = snapshot::parse_snapshot_args(vec![
-        "--scene".to_owned(),
-        "scene.json".to_owned(),
-    ])
-    .expect("scene alone is enough");
+    let minimal =
+        snapshot::parse_snapshot_args(vec!["--scene".to_owned(), "scene.json".to_owned()])
+            .expect("scene alone is enough");
     assert_eq!(minimal.baseline, None);
     assert_eq!(minimal.format, "json");
 
@@ -136,7 +133,8 @@ fn decision_maps_real_comparison_result_to_pass_fail() {
     assert!(passed.reason.contains("within policy"));
 
     // A genuine size mismatch is never a pass, regardless of the budget.
-    let mismatch = compare_snapshots_cpu(&baseline, &baseline[..16], 4, &Tolerance::new(0, 99, false));
+    let mismatch =
+        compare_snapshots_cpu(&baseline, &baseline[..16], 4, &Tolerance::new(0, 99, false));
     assert!(mismatch.size_mismatch);
     let failed = visual::decide(&mismatch, &Tolerance::new(0, 99, false));
     assert_eq!(failed.status, "FAIL");
@@ -205,10 +203,7 @@ fn snapshot_inputs_drive_digest_diff_and_perf_verdict() {
         digest,
         ame_ui::snapshot_policy::capture_digest(&changed_params),
     );
-    assert_eq!(
-        snapshot::decide(Some(&changed_diff), None).status,
-        "FAIL"
-    );
+    assert_eq!(snapshot::decide(Some(&changed_diff), None).status, "FAIL");
 
     let perf_json = json!({
         "label": "ci-run",

@@ -46,7 +46,9 @@ pub fn modified_ms_from(time: SystemTime) -> i64 {
         Ok(duration) => i64::try_from(duration.as_millis()).unwrap_or(i64::MAX),
         Err(error) => {
             let behind = error.duration().as_millis();
-            i64::try_from(behind).map(|value| -value).unwrap_or(i64::MIN)
+            i64::try_from(behind)
+                .map(|value| -value)
+                .unwrap_or(i64::MIN)
         }
     }
 }
@@ -55,7 +57,11 @@ pub fn modified_ms_from(time: SystemTime) -> i64 {
 /// Pure integer arithmetic, valid for the whole `i64` millisecond range.
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let shifted = days + 719_468;
-    let era = if shifted >= 0 { shifted } else { shifted - 146_096 } / 146_097;
+    let era = if shifted >= 0 {
+        shifted
+    } else {
+        shifted - 146_096
+    } / 146_097;
     let day_of_era = shifted - era * 146_097;
     let year_of_era =
         (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;

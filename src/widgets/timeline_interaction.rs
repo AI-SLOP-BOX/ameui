@@ -57,7 +57,7 @@ impl WidgetRenderer {
         };
         if y < f64::from(target.y + target.ruler_height) {
             if let Some((marker_index, start_time)) =
-                Self::hit_test_marker_end_edge(&target.markers, x, &time_to_x)
+                Self::hit_test_marker_end_edge(&target.markers, x, time_to_x)
             {
                 self.active_timeline = Some((
                     target.identity.clone(),

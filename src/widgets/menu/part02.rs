@@ -9,7 +9,8 @@ impl WidgetRenderer {
             .iter()
             .rev()
             .find(|bounds| {
-                let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+                let (lx, ly) =
+                    crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
                 lx >= f64::from(bounds.x)
                     && ly >= f64::from(bounds.y)
                     && lx < f64::from(bounds.x + bounds.width)
@@ -76,8 +77,7 @@ impl WidgetRenderer {
             self.select_search_query.as_str(),
             true,
         )
-        .next_back()
-        else {
+        .next_back() else {
             return false;
         };
         self.select_search_query.truncate(last_idx);
@@ -126,12 +126,7 @@ impl WidgetRenderer {
         if let Some(rect) = bounds.search_ime_cursor_rect {
             return Some(rect);
         }
-        Some((
-            bounds.menu_x + 14.0,
-            bounds.menu_y + 5.0,
-            1.0,
-            26.0,
-        ))
+        Some((bounds.menu_x + 14.0, bounds.menu_y + 5.0, 1.0, 26.0))
     }
 
     /// Commits the highlighted row of an open select menu (Enter). Works
@@ -174,7 +169,11 @@ impl WidgetRenderer {
             return false;
         };
         let scale = f64::from(bounds.menu_scale).max(0.25);
-        let search_height = if bounds.searchable { 36.0_f64 * scale } else { 0.0 };
+        let search_height = if bounds.searchable {
+            36.0_f64 * scale
+        } else {
+            0.0
+        };
         let top = f64::from(bounds.menu_y);
         x >= f64::from(bounds.menu_x)
             && x < f64::from(bounds.menu_x + bounds.menu_width)
@@ -197,7 +196,8 @@ impl WidgetRenderer {
             return false;
         };
         let option_count = if bounds.searchable {
-            crate::widgets::select_filtered_indices(&bounds.options, &self.select_search_query).len()
+            crate::widgets::select_filtered_indices(&bounds.options, &self.select_search_query)
+                .len()
         } else {
             bounds.options.len()
         };

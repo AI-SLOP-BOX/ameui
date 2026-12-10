@@ -17,8 +17,8 @@
 //! the label proxy because focus metadata carries no separate label; hosts
 //! whose keys differ from displayed labels would need an explicit label map.
 
-use std::time::Duration;
 use crate::wasm_time::Instant;
+use std::time::Duration;
 
 /// Gap after which consecutive keystrokes start a fresh prefix.
 pub(crate) const TYPE_AHEAD_TIMEOUT: Duration = Duration::from_millis(1000);

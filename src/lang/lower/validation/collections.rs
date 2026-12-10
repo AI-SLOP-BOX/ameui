@@ -3,6 +3,7 @@
 
 use super::*;
 
+#[allow(clippy::ptr_arg)]
 pub(super) fn validate_collections(
     widget: &Widget,
     state_types: &HashMap<String, AmeType>,
@@ -65,7 +66,14 @@ pub(super) fn validate_collections(
                 if !known_action(action, actions, host_actions, state_types) {
                     return Err(format!("Tree requires declared host action `{action}`"));
                 }
-                register_host_action_type(action, AmeType::String, "Tree", host_action_types, state_types, component_stack)?;
+                register_host_action_type(
+                    action,
+                    AmeType::String,
+                    "Tree",
+                    host_action_types,
+                    state_types,
+                    component_stack,
+                )?;
             }
         }
         Widget::Table {
@@ -275,7 +283,14 @@ pub(super) fn validate_collections(
                 if !known_action(action, actions, host_actions, state_types) {
                     return Err(format!("Table requires a declared sort action `{action}`"));
                 }
-                register_host_action_type(action, AmeType::String, "Table", host_action_types, state_types, component_stack)?;
+                register_host_action_type(
+                    action,
+                    AmeType::String,
+                    "Table",
+                    host_action_types,
+                    state_types,
+                    component_stack,
+                )?;
             }
             if let Some(action) = select_action {
                 if !known_action(action, actions, host_actions, state_types) {
@@ -283,7 +298,14 @@ pub(super) fn validate_collections(
                         "Table requires a declared selection action `{action}`"
                     ));
                 }
-                register_host_action_type(action, AmeType::String, "Table", host_action_types, state_types, component_stack)?;
+                register_host_action_type(
+                    action,
+                    AmeType::String,
+                    "Table",
+                    host_action_types,
+                    state_types,
+                    component_stack,
+                )?;
             }
         }
 
@@ -328,7 +350,14 @@ pub(super) fn validate_collections(
                         "ForEach requires a declared selection action `{action}`"
                     ));
                 }
-                register_host_action_type(action, AmeType::String, "ForEach", host_action_types, state_types, component_stack)?;
+                register_host_action_type(
+                    action,
+                    AmeType::String,
+                    "ForEach",
+                    host_action_types,
+                    state_types,
+                    component_stack,
+                )?;
             }
             return Ok(false);
         }

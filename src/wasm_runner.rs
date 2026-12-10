@@ -138,6 +138,7 @@ impl WebHost {
     }
 
     /// Dispatch an IME-aware key event with DOM primitives.
+    #[allow(clippy::too_many_arguments)]
     pub fn key_composed(
         &mut self,
         key: &str,
@@ -151,12 +152,23 @@ impl WebHost {
         meta: bool,
     ) {
         use crate::dom_event_map::dom_key_composed;
-        if let Some(event) = dom_key_composed(key, code.as_deref(), is_composing, pressed, repeat, shift, ctrl, alt, meta) {
+        if let Some(event) = dom_key_composed(
+            key,
+            code.as_deref(),
+            is_composing,
+            pressed,
+            repeat,
+            shift,
+            ctrl,
+            alt,
+            meta,
+        ) {
             self.dispatch(event);
         }
     }
 
     /// Dispatch a key event with DOM primitives.
+    #[allow(clippy::too_many_arguments)]
     pub fn key(
         &mut self,
         key: &str,

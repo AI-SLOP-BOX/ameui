@@ -11,9 +11,7 @@ use std::sync::Mutex;
 
 use vello::wgpu::*;
 
-use crate::text_style::{
-    GradientGeometry, TextPaintStyle, outline_radius, shadow_pixel_offset,
-};
+use crate::text_style::{GradientGeometry, TextPaintStyle, outline_radius, shadow_pixel_offset};
 
 /// WGSL pin: naga parses this even on hosts without a GPU adapter.
 pub const TEXT_DECORATION_WGSL: &str = r#"
@@ -323,11 +321,7 @@ fn decoration_params(
         Some(GradientGeometry::Radial) => 1.0,
         _ => 0.0,
     };
-    push_f32(
-        &mut bytes,
-        16,
-        &[dx as f32, dy as f32, radius as f32, kind],
-    );
+    push_f32(&mut bytes, 16, &[dx as f32, dy as f32, radius as f32, kind]);
     let shadow_color = paint.shadow.map(|shadow| shadow.color).unwrap_or([0; 4]);
     let stroke_color = paint.stroke.map(|stroke| stroke.color).unwrap_or([0; 4]);
     push_f32(
@@ -463,9 +457,9 @@ fn decorate_with_pipeline(
             },
             BindGroupEntry {
                 binding: 2,
-                resource: BindingResource::TextureView(&source.create_view(
-                    &TextureViewDescriptor::default(),
-                )),
+                resource: BindingResource::TextureView(
+                    &source.create_view(&TextureViewDescriptor::default()),
+                ),
             },
         ],
     });
@@ -526,9 +520,7 @@ fn decorate_with_pipeline(
     slice.map_async(MapMode::Read, move |result| {
         let _ = sender.send(result);
     });
-    device
-        .poll(PollType::wait_indefinitely())
-        .ok()?;
+    device.poll(PollType::wait_indefinitely()).ok()?;
     receiver.recv().ok()?.ok()?;
     let mapped = slice.get_mapped_range().ok()?;
     let mut out = vec![0u8; (width * height * 4) as usize];
@@ -555,10 +547,15 @@ mod tests {
                     .iter()
                     .map(|entry| (entry.name.as_str(), entry.stage))
                     .collect();
-                assert!(stages.iter().any(|(name, stage)| *name == "vs_main"
-                    && *stage == naga::ShaderStage::Vertex));
-                assert!(stages.iter().any(|(name, stage)| *name == "fs_main"
-                    && *stage == naga::ShaderStage::Fragment));
+                assert!(
+                    stages
+                        .iter()
+                        .any(|(name, stage)| *name == "vs_main"
+                            && *stage == naga::ShaderStage::Vertex)
+                );
+                assert!(stages.iter().any(
+                    |(name, stage)| *name == "fs_main" && *stage == naga::ShaderStage::Fragment
+                ));
             }
             Err(error) => panic!(
                 "text decoration WGSL must parse:\n{}",
@@ -619,7 +616,13 @@ mod tests {
         let params = decoration_params(&mask, 16, 16, &paint, 14.0, 1.0);
         assert_eq!(params.bytes.len(), 352);
         assert_eq!(&params.bytes[0..4], &16f32.to_le_bytes());
-        assert_eq!(u32::from_le_bytes(params.bytes[80..84].try_into().unwrap()), 1);
-        assert_eq!(u32::from_le_bytes(params.bytes[84..88].try_into().unwrap()), 2);
+        assert_eq!(
+            u32::from_le_bytes(params.bytes[80..84].try_into().unwrap()),
+            1
+        );
+        assert_eq!(
+            u32::from_le_bytes(params.bytes[84..88].try_into().unwrap()),
+            2
+        );
     }
 }

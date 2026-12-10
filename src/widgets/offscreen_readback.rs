@@ -182,7 +182,15 @@ where
     );
     let phys_w = ((width as f32) * scale_factor).round().max(1.0) as u32;
     let phys_h = ((height as f32) * scale_factor).round().max(1.0) as u32;
-    render_scene_offscreen(device, queue, &mut engine, &scaled_scene, phys_w, phys_h, background)
+    render_scene_offscreen(
+        device,
+        queue,
+        &mut engine,
+        &scaled_scene,
+        phys_w,
+        phys_h,
+        background,
+    )
 }
 
 #[cfg(test)]
@@ -206,12 +214,28 @@ mod tests {
     fn render_canvas_offscreen_renders_scaled_image_when_adapter_present() {
         let theme = crate::theme::Theme::default();
         assert!(
-            render_canvas_offscreen(0, 10, 1.0, vello::peniko::Color::BLACK, &theme, &[], |_, _, _| {})
-                .is_err()
+            render_canvas_offscreen(
+                0,
+                10,
+                1.0,
+                vello::peniko::Color::BLACK,
+                &theme,
+                &[],
+                |_, _, _| {}
+            )
+            .is_err()
         );
         assert!(
-            render_canvas_offscreen(10, 10, 0.0, vello::peniko::Color::BLACK, &theme, &[], |_, _, _| {})
-                .is_err()
+            render_canvas_offscreen(
+                10,
+                10,
+                0.0,
+                vello::peniko::Color::BLACK,
+                &theme,
+                &[],
+                |_, _, _| {}
+            )
+            .is_err()
         );
         match render_canvas_offscreen(
             16,

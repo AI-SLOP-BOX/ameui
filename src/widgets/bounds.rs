@@ -182,8 +182,7 @@ impl DisplayedMonth {
             year -= 1;
         }
         let weekday_sunday_zero =
-            (year + year / 4 - year / 100 + year / 400 + t[(month - 1) as usize] + 1)
-                .rem_euclid(7);
+            (year + year / 4 - year / 100 + year / 400 + t[(month - 1) as usize] + 1).rem_euclid(7);
         // Convert Sunday-first to Monday-first.
         ((weekday_sunday_zero + 6) % 7) as u32
     }

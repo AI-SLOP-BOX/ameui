@@ -117,11 +117,8 @@ pub(super) fn lower_dynamic(
                 let value = if parameter.ty == AmeType::Action {
                     match expression {
                         Expr::Variable(action_name) => {
-                            match states.get(&format!("{ACTION_PARAM_SCOPE_PREFIX}{action_name}"))
-                            {
-                                Some(Value::String(resolved)) => {
-                                    Value::String(resolved.clone())
-                                }
+                            match states.get(&format!("{ACTION_PARAM_SCOPE_PREFIX}{action_name}")) {
+                                Some(Value::String(resolved)) => Value::String(resolved.clone()),
                                 _ => Value::String(action_name.clone()),
                             }
                         }

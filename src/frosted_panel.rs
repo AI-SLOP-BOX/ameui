@@ -230,7 +230,7 @@ impl FrostedSpec {
                 fill: Rgba::new(1.0, 1.0, 1.0, 1.0),
                 radius,
                 border: Border {
-                    width: ((border_w * 2.0).max(2.0)).min(MAX_BORDER),
+                    width: (border_w * 2.0).clamp(2.0, MAX_BORDER),
                     color: Rgba::new(0.0, 0.0, 0.0, 1.0),
                 },
                 highlight: Highlight {

@@ -214,10 +214,8 @@ impl WidgetRenderer {
                 let global_end = start_index.saturating_add(range.end).min(*total_count);
                 if let Some(leading) = self.virtual_leading_nodes.get(&node.identity).copied() {
                     let lead_rows = global_start / cols;
-                    changed |= layout.set_height_and_min_height(
-                        leading,
-                        lead_rows as f32 * (row_h + spacing),
-                    )?;
+                    changed |= layout
+                        .set_height_and_min_height(leading, lead_rows as f32 * (row_h + spacing))?;
                 }
                 if let Some(trailing) = self.virtual_trailing_nodes.get(&node.identity).copied() {
                     let trail_rows = total_count.saturating_sub(global_end) / cols;

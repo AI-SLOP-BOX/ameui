@@ -238,12 +238,10 @@ impl ScrubState {
         let time_finite = time.is_finite();
         let time = finite_or(time, 0.0);
         let mut velocity = self.velocity;
-        if time_finite {
-            if time_valid && time > last_time {
-                let raw = (position - last_position) / (time - last_time);
-                if raw.is_finite() {
-                    velocity = raw;
-                }
+        if time_finite && time_valid && time > last_time {
+            let raw = (position - last_position) / (time - last_time);
+            if raw.is_finite() {
+                velocity = raw;
             }
         }
         // `last_position` must always advance to `position`, even for a bad

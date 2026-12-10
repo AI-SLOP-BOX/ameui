@@ -1,25 +1,25 @@
 use super::*;
 
-#[path = "controls/drag_value_scrub.rs"]
-mod drag_value_scrub;
-#[path = "controls/text_field_metrics.rs"]
-mod text_field_metrics;
 #[path = "controls/command_palette.rs"]
 mod command_palette;
-#[path = "controls/sliders_and_drag.rs"]
-mod sliders_and_drag;
+#[path = "controls/drag_value_scrub.rs"]
+mod drag_value_scrub;
 #[path = "controls/selection_and_layout.rs"]
 mod selection_and_layout;
+#[path = "controls/sliders_and_drag.rs"]
+mod sliders_and_drag;
+#[path = "controls/text_field_metrics.rs"]
+mod text_field_metrics;
+pub use command_palette::{CommandEntry, CommandPaletteState, CommandPaletteView};
 pub use drag_value_scrub::{
     DragValueScrub, SCRUB_PX_PER_STEP, format_scrub_value, parse_leading_number, parse_scrub_text,
     quantize_scrub, reset_value, scrub_delta, scrub_step, scrub_value,
 };
-pub use text_field_metrics::{LEADING_ICON_WIDTH, text_field_content_width, text_field_text_x};
-pub use command_palette::{CommandEntry, CommandPaletteState, CommandPaletteView};
-pub use sliders_and_drag::{DragValueView, SliderView};
 pub use selection_and_layout::{
     ContextMenuItem, OpacityView, PressEvent, SelectOption, SelectView, SplitPaneView,
 };
+pub use sliders_and_drag::{DragValueView, SliderView};
+pub use text_field_metrics::{LEADING_ICON_WIDTH, text_field_content_width, text_field_text_x};
 
 /// Displays a controlled, keyboard-focusable checkbox with a change callback.
 #[allow(non_snake_case)]

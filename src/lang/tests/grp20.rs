@@ -30,13 +30,25 @@ app NestedMemoVL {
         })
         .collect();
     runtime.set_binding("items", Value::List(rows)).unwrap();
-    crate::app::App::set_virtual_list_ranges(&mut runtime, &std::collections::HashMap::from([("ame-vl-0-0".to_owned(), 0..2)]));
+    crate::app::App::set_virtual_list_ranges(
+        &mut runtime,
+        &std::collections::HashMap::from([("ame-vl-0-0".to_owned(), 0..2)]),
+    );
     let first = format!("{:?}", runtime.view_tree().unwrap());
-    assert!(first.contains("Row 0") && !first.contains("Row 5"), "got: {first}");
+    assert!(
+        first.contains("Row 0") && !first.contains("Row 5"),
+        "got: {first}"
+    );
 
-    crate::app::App::set_virtual_list_ranges(&mut runtime, &std::collections::HashMap::from([("ame-vl-0-0".to_owned(), 5..7)]));
+    crate::app::App::set_virtual_list_ranges(
+        &mut runtime,
+        &std::collections::HashMap::from([("ame-vl-0-0".to_owned(), 5..7)]),
+    );
     let second = format!("{:?}", runtime.view_tree().unwrap());
-    assert!(second.contains("Row 5") && !second.contains("Row 0"), "got: {second}");
+    assert!(
+        second.contains("Row 5") && !second.contains("Row 0"),
+        "got: {second}"
+    );
 }
 
 #[test]
@@ -162,7 +174,9 @@ app TimelineOptInt {
 "#,
     )
     .expect("Timeline with Int? region bounds must compile");
-    let tree = runtime.view_tree().expect("Timeline with Int? region bounds must lower");
+    let tree = runtime
+        .view_tree()
+        .expect("Timeline with Int? region bounds must lower");
     assert_eq!(tree.version, crate::view::ViewTree::CURRENT_VERSION);
 }
 
@@ -194,7 +208,8 @@ app Test {
     }
 }
 "#;
-    let err = crate::lang::parser::parse("test.ame".to_owned(), src).expect_err("missing badge key must fail");
+    let err = crate::lang::parser::parse("test.ame".to_owned(), src)
+        .expect_err("missing badge key must fail");
     assert!(
         err.line < 10,
         "diagnostic should point at Badge line (<10), got line {}: {}",
@@ -230,8 +245,13 @@ app NamedGridApp {
 }
 "#;
     let runtime = crate::lang::compile("named_grid.ame", src).expect("NamedGrid should compile");
-    let view = runtime.build_view_tree().expect("NamedGrid should build view");
-    let crate::view::ViewKind::Grid { columns, spacing, .. } = &view.root.kind else {
+    let view = runtime
+        .build_view_tree()
+        .expect("NamedGrid should build view");
+    let crate::view::ViewKind::Grid {
+        columns, spacing, ..
+    } = &view.root.kind
+    else {
         panic!("expected ViewKind::Grid, got {:?}", view.root.kind);
     };
     assert_eq!(*columns, 4);
@@ -259,7 +279,10 @@ app NamedGridApp {
     // Verify real layout via UiTestHarness
     let mut harness = crate::testing::UiTestHarness::new(
         runtime,
-        crate::app::Viewport { width: 800, height: 600 },
+        crate::app::Viewport {
+            width: 800,
+            height: 600,
+        },
     )
     .expect("harness init");
     let painted = harness.painted_nodes().expect("painted nodes");
@@ -293,7 +316,8 @@ app BadGrid {
     }
 }
 "#;
-    let err = crate::lang::compile("bad_grid.ame", missing_mod).expect_err("missing grid_area must fail");
+    let err =
+        crate::lang::compile("bad_grid.ame", missing_mod).expect_err("missing grid_area must fail");
     assert!(err.message.contains("grid_area"));
 
     let unknown_area = r#"
@@ -310,7 +334,8 @@ app BadArea {
     }
 }
 "#;
-    let err2 = crate::lang::compile("bad_area.ame", unknown_area).expect_err("unknown area must fail");
+    let err2 =
+        crate::lang::compile("bad_area.ame", unknown_area).expect_err("unknown area must fail");
     assert!(err2.message.contains("missing") || err2.message.contains("area"));
 }
 
@@ -332,20 +357,32 @@ app BreakpointApp {
     }
 }
 "#;
-    let runtime_narrow = crate::lang::compile("bp.ame", src).expect("named breakpoints should compile");
+    let runtime_narrow =
+        crate::lang::compile("bp.ame", src).expect("named breakpoints should compile");
     let mut narrow_harness = crate::testing::UiTestHarness::new(
         runtime_narrow,
-        crate::app::Viewport { width: 480, height: 600 },
+        crate::app::Viewport {
+            width: 480,
+            height: 600,
+        },
     )
     .expect("narrow harness");
     let narrow_nodes = narrow_harness.painted_nodes().expect("narrow paint");
-    assert!(narrow_nodes.iter().any(|n| n.label.contains("CompactLayout")));
+    assert!(
+        narrow_nodes
+            .iter()
+            .any(|n| n.label.contains("CompactLayout"))
+    );
     assert!(narrow_nodes.iter().any(|n| n.label.contains("Short")));
 
-    let runtime_med = crate::lang::compile("bp.ame", src).expect("named breakpoints should compile");
+    let runtime_med =
+        crate::lang::compile("bp.ame", src).expect("named breakpoints should compile");
     let mut medium_harness = crate::testing::UiTestHarness::new(
         runtime_med,
-        crate::app::Viewport { width: 800, height: 600 },
+        crate::app::Viewport {
+            width: 800,
+            height: 600,
+        },
     )
     .expect("medium harness");
     let med_nodes = medium_harness.painted_nodes().expect("medium paint");

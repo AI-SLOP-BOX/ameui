@@ -1,8 +1,8 @@
 #[path = "timeline_ticks.rs"]
 pub(crate) mod timeline_ticks;
-pub(crate) use timeline_ticks::*;
 use super::*;
 use crate::layout::LayoutBox;
+pub(crate) use timeline_ticks::*;
 use vello::Scene;
 use vello::kurbo::{Affine, RoundedRect};
 use vello::peniko::Fill;
@@ -411,7 +411,10 @@ impl WidgetRenderer {
                                 let mut flag = vello::kurbo::BezPath::new();
                                 flag.move_to((f64::from(hx), f64::from(track_top)));
                                 flag.line_to((f64::from(hx) + dir * 6.0, f64::from(track_top)));
-                                flag.line_to((f64::from(hx), f64::from(track_top) + f64::from(handle_h)));
+                                flag.line_to((
+                                    f64::from(hx),
+                                    f64::from(track_top) + f64::from(handle_h),
+                                ));
                                 flag.close_path();
                                 scene.fill(Fill::NonZero, Affine::IDENTITY, color, None, &flag);
                             }

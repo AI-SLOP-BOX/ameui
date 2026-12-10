@@ -88,7 +88,7 @@ impl Parser {
                 let action = self.take_ident("breadcrumb navigation action")?;
                 if action.is_empty() {
                     return Err(
-                        self.error_here("Breadcrumb action must be a non-empty action name"),
+                        self.error_here("Breadcrumb action must be a non-empty action name")
                     );
                 }
                 self.expect_symbol(')')?;

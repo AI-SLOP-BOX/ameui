@@ -69,13 +69,7 @@ impl WidgetRenderer {
             ancestors.pop();
         }
         let mut dirty = HashSet::new();
-        walk(
-            &tree.root,
-            &mut Vec::new(),
-            scale_factor,
-            self,
-            &mut dirty,
-        );
+        walk(&tree.root, &mut Vec::new(), scale_factor, self, &mut dirty);
         if dirty.is_empty() {
             return false;
         }
@@ -160,7 +154,10 @@ impl WidgetRenderer {
                     let first = (offset / item_width).floor().max(0.0) as usize;
                     let end = ((offset + *width as f32) / item_width).ceil().max(0.0) as usize;
                     let global_start = first.saturating_sub(*overscan as usize).min(*total_count);
-                    let global_end = end.saturating_add(*overscan as usize).min(*total_count).max(global_start);
+                    let global_end = end
+                        .saturating_add(*overscan as usize)
+                        .min(*total_count)
+                        .max(global_start);
                     (global_start, global_end)
                 };
                 if let Some(source_id) = source_id {
@@ -296,7 +293,9 @@ impl WidgetRenderer {
                     let first_row = (offset / row_height).floor() as usize;
                     let end_row = ((offset + *height as f32) / row_height).ceil() as usize;
                     let first_item = first_row.saturating_mul(columns.max(1));
-                    let end_item = end_row.saturating_mul(columns.max(1)).max(first_item.saturating_add(1));
+                    let end_item = end_row
+                        .saturating_mul(columns.max(1))
+                        .max(first_item.saturating_add(1));
                     let global_start = first_item
                         .saturating_sub(*overscan as usize)
                         .min(*total_count);
@@ -333,7 +332,10 @@ impl WidgetRenderer {
                 let first = (offset / row_height).floor() as usize;
                 let end = ((offset + *height as f32) / row_height).ceil() as usize;
                 let global_start = first.saturating_sub(*overscan as usize).min(*total_count);
-                let global_end = end.saturating_add(*overscan as usize).min(*total_count).max(global_start);
+                let global_end = end
+                    .saturating_add(*overscan as usize)
+                    .min(*total_count)
+                    .max(global_start);
                 if let Some(source_id) = source_id {
                     requested.insert(source_id.clone(), global_start..global_end);
                 }

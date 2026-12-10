@@ -30,9 +30,9 @@ mod canvas_cursor;
 mod canvas_events;
 pub(crate) use canvas_events::canvas_button_action_at;
 mod canvas_text;
-mod canvas_vector_text;
 #[cfg(test)]
 mod canvas_text_tests;
+mod canvas_vector_text;
 mod config;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(crate) use config::native_menu_accelerator;
@@ -42,20 +42,25 @@ pub mod pointer_lock;
 mod traits;
 
 pub use canvas::{CanvasBounds, CanvasContext, CanvasTextVAlign, CanvasTexture};
-pub use canvas_vector_text::{CanvasTextAlign, CanvasTextStyle};
 pub use canvas_cursor::{CanvasCursorSpec, CursorChoice, choose_cursor};
 pub use canvas_events::{
     CacheMetrics, CanvasAccessibilityAction, CanvasAccessibilityItem, CanvasCaret,
     CanvasGestureEvent, CanvasGestureKind, CanvasImeEvent, CanvasItemRole, CanvasKeyEvent,
-    CanvasPointerEvent, CanvasPointerKind, CanvasMoveCoalescer, CanvasPointerPhase,
+    CanvasMoveCoalescer, CanvasPointerEvent, CanvasPointerKind, CanvasPointerPhase,
     CanvasPointerSample, CanvasScrollEvent, FrameMetrics,
 };
+pub use canvas_vector_text::{CanvasTextAlign, CanvasTextStyle};
 pub use config::{
-    NativeMenu, NativeMenuItem, PresentModePreference, SystemTrayConfig, TrayMenuItem, Viewport, WindowConfig,
-    WindowGeometry, WindowIcon, WindowPlacement, WindowRuntimeConfig,
+    NativeMenu, NativeMenuItem, PresentModePreference, SystemTrayConfig, TrayMenuItem, Viewport,
+    WindowConfig, WindowGeometry, WindowIcon, WindowPlacement, WindowRuntimeConfig,
 };
-pub use window_manager::{ChildViewBounds, EmbeddedChildView, PlatformWindowHandle, TaskbarProgressState};
+pub use window_manager::{
+    ChildViewBounds, EmbeddedChildView, PlatformWindowHandle, TaskbarProgressState,
+};
 
+pub use crate::locale_negotiation::{
+    LocalDateTime, Locale, TranslationCatalog, format_date_time, format_number,
+};
 #[doc(inline)]
 pub use config::CustomCursorSpec;
 pub use gpu_ready::{GpuReadyNotifier, notify_gpu_ready};
@@ -63,9 +68,6 @@ pub use locale::{LocaleCatalogs, negotiate_locale, preferred_locales};
 pub use pointer_lock::{
     CANVAS_POINTER_LOCK_MARKER, accumulate_delta, is_finite_delta, should_lock,
     translate_device_mouse_motion,
-};
-pub use crate::locale_negotiation::{
-    LocalDateTime, Locale, TranslationCatalog, format_date_time, format_number,
 };
 pub use traits::{
     App, CanvasSlotDispatch, ClosureCanvasDispatch, TextEditUndoAction, TextEditUndoRecord,

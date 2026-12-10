@@ -3,8 +3,8 @@ use super::*;
 #[cfg(test)]
 mod search_debouncer_tests {
     use super::SearchDebouncer;
+    use crate::wasm_time::Instant;
     use std::time::Duration;
-use crate::wasm_time::Instant;
 
     #[test]
     fn accepts_only_after_full_quiet_window() {

@@ -108,7 +108,10 @@ mod tests {
         let mut previous = 1.0_f32;
         for step in 1..=20 {
             let scale = press_scale(step as f32 / 20.0, 0.9);
-            assert!(scale <= previous, "press must not grow back: {scale} > {previous}");
+            assert!(
+                scale <= previous,
+                "press must not grow back: {scale} > {previous}"
+            );
             previous = scale;
         }
         for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {

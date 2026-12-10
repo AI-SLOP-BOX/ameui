@@ -23,7 +23,9 @@ fn names() -> &'static Mutex<HashMap<StateId, String>> {
 /// Later registrations for the same cell replace earlier ones, so a host can
 /// refine the default `state#<id>` name assigned at creation time.
 pub fn register_binding_name(id: StateId, name: impl Into<String>) {
-    let mut registry = names().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut registry = names()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     registry.insert(id, name.into());
 }
 

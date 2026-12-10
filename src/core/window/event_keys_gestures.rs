@@ -79,4 +79,4 @@ impl<A: App> AmeApplication<A> {
             _ => {}
         }
     }
-    }
+}

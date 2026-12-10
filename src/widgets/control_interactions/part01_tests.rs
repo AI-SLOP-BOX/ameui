@@ -66,11 +66,8 @@ fn slider_drag_flows_through_gesture_scrub() {
     // The decision applied by the handler is gesture_scrub::decide on the
     // retained release snapshot; a 0.0 threshold always commits.
     let snapshot = &renderer.slider_scrub;
-    let decision = crate::gesture_scrub::decide(
-        snapshot.progress(),
-        snapshot.velocity(),
-        snapshot.config(),
-    );
+    let decision =
+        crate::gesture_scrub::decide(snapshot.progress(), snapshot.velocity(), snapshot.config());
     assert_eq!(decision, crate::gesture_scrub::ScrubDecision::Commit);
     assert!(!snapshot.is_active(), "release ends the scrub");
     let session = renderer

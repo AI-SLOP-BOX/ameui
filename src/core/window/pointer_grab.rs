@@ -169,10 +169,8 @@ impl<A: App> AmeApplication<A> {
         if let Some(event) = crate::app::translate_device_mouse_motion(delta) {
             self.app.on_event(&event);
         }
-        let (delta_x, delta_y) = crate::app::accumulate_delta(
-            (capture.raw_delta_x, capture.raw_delta_y),
-            delta,
-        );
+        let (delta_x, delta_y) =
+            crate::app::accumulate_delta((capture.raw_delta_x, capture.raw_delta_y), delta);
         if let Some(active) = self.canvas_pointer_capture.as_mut() {
             active.raw_delta_x = delta_x;
             active.raw_delta_y = delta_y;

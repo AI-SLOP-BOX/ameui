@@ -38,7 +38,9 @@ fn req560_all_three_declarations_lower_and_are_queryable() {
     assert_eq!(focus.declaration, parity::DeclarationKind::FocusScope);
     assert_eq!(focus.marker, parity::FOCUS_SCOPE_MARKER);
     assert_eq!(focus.role, Some(parity::DeclarationKind::FocusScope.role()));
-    assert!(ame_ui::dsl_runtime_parity::focus_scope_trap_enabled(&focus.detail));
+    assert!(ame_ui::dsl_runtime_parity::focus_scope_trap_enabled(
+        &focus.detail
+    ));
 
     let transformable = parity::query(&tree, parity::DeclarationKind::Transformable)
         .expect("Transformable lowered into a queryable node");
@@ -57,8 +59,10 @@ fn req560_all_three_declarations_lower_and_are_queryable() {
         .expect("Tooltip lowered into a queryable node");
     assert_eq!(tooltip.marker, parity::TOOLTIP_MARKER);
     assert_eq!(tooltip.role, Some(parity::DeclarationKind::Tooltip.role()));
-    let tip = ame_ui::widget_markers::decode::<ame_ui::widget_markers::TooltipMarkerSpec>(&tooltip.detail)
-        .expect("typed tooltip marker");
+    let tip = ame_ui::widget_markers::decode::<ame_ui::widget_markers::TooltipMarkerSpec>(
+        &tooltip.detail,
+    )
+    .expect("typed tooltip marker");
     assert_eq!(tip.text, "Help text");
 
     // The three declarations are distinct nodes, and the wrapped content is

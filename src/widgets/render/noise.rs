@@ -184,7 +184,7 @@ mod tests {
     use super::*;
 
     const EPS: f32 = 1e-5;
-    const SQRT_2: f32 = 1.414_213_6;
+    use std::f32::consts::SQRT_2;
 
     /// PIN (REQ-453): `value_noise2d` is deterministic, stays in `[-1, 1]`,
     /// and actually varies across samples. Neutering it to a constant or a
@@ -208,7 +208,7 @@ mod tests {
                 "not deterministic at ({x}, {y})"
             );
             assert!(
-                first >= -1.0 && first <= 1.0,
+                (-1.0..=1.0).contains(&first),
                 "value out of [-1, 1]: {first} at ({x}, {y})"
             );
             assert!(first.is_finite());
@@ -227,7 +227,7 @@ mod tests {
             for xi in -20..=20 {
                 let value = value_noise2d(xi as f32 * 0.37, yi as f32 * 0.41);
                 assert!(
-                    value >= -1.0 && value <= 1.0,
+                    (-1.0..=1.0).contains(&value),
                     "grid value out of [-1, 1]: {value}"
                 );
                 min = min.min(value);
@@ -279,7 +279,7 @@ mod tests {
         assert_eq!(four, fbm2d(x, y, 4));
         for octaves in [1_u32, 2, 4, 8, 16] {
             let value = fbm2d(x, y, octaves);
-            assert!(value >= -1.0 && value <= 1.0, "fbm out of range: {value}");
+            assert!((-1.0..=1.0).contains(&value), "fbm out of range: {value}");
             assert!(value.is_finite());
         }
         assert_eq!(fbm2d(f32::NAN, 1.0, 4), 0.0);

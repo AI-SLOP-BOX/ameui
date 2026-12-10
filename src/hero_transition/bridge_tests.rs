@@ -30,13 +30,7 @@ fn marker_key_becomes_a_pinnable_hero_match_and_flight() {
                 1,
             )
         } else {
-            HeroSnapshot::source(
-                rect,
-                4.0,
-                HeroColor::WHITE,
-                HeroLayer::Scene(1),
-                0,
-            )
+            HeroSnapshot::source(rect, 4.0, HeroColor::WHITE, HeroLayer::Scene(1), 0)
         };
         assert_eq!(key, "hero_a");
         Some(snapshot)

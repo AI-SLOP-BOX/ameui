@@ -142,7 +142,8 @@ impl Parser {
                         ));
                     }
                     self.breakpoints.insert(name.clone(), width);
-                    self.constants.insert(name.clone(), Value::Int(i64::from(width)));
+                    self.constants
+                        .insert(name.clone(), Value::Int(i64::from(width)));
                     self.visible_types.insert(name.clone(), AmeType::Int);
                     state_types.insert(name.clone(), AmeType::Int);
                     states.insert(name, Value::Int(i64::from(width)));

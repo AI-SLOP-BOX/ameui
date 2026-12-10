@@ -380,7 +380,9 @@ pub(crate) fn widget_templates(widget: &Widget) -> Vec<&str> {
             templates.extend(columns.iter().map(|column| column.label.as_str()));
         }
         Widget::ContextMenu { items, .. } => {
-            for item in items { item.collect_templates(&mut templates); }
+            for item in items {
+                item.collect_templates(&mut templates);
+            }
         }
         _ => {}
     }

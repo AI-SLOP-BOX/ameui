@@ -205,13 +205,20 @@ impl HeightIndex {
         let mut tops = Vec::with_capacity(rows.len() + 1);
         tops.push(0.0);
         for row in rows {
-            tops.push(tops.last().copied().unwrap_or(0.0) + measured.effective(&row.key, row.estimate).0);
+            tops.push(
+                tops.last().copied().unwrap_or(0.0) + measured.effective(&row.key, row.estimate).0,
+            );
         }
         Self { tops }
     }
 
     /// Recompute from `index` onward after a row's height changed.
-    pub fn update<K: Eq + Hash>(&mut self, index: usize, rows: &[Row<K>], measured: &HeightCache<K>) -> bool {
+    pub fn update<K: Eq + Hash>(
+        &mut self,
+        index: usize,
+        rows: &[Row<K>],
+        measured: &HeightCache<K>,
+    ) -> bool {
         if index >= rows.len() || self.tops.len() != rows.len() + 1 {
             return false;
         }
@@ -239,13 +246,20 @@ impl HeightIndex {
         measured: &HeightCache<K>,
     ) -> Vec<VisibleRow<K>> {
         let scroll = sanitize_scroll(scroll);
-        let viewport = if viewport.is_finite() { viewport.max(0.0) } else { 0.0 };
+        let viewport = if viewport.is_finite() {
+            viewport.max(0.0)
+        } else {
+            0.0
+        };
         if viewport == 0.0 || rows.is_empty() || self.tops.len() != rows.len() + 1 {
             return Vec::new();
         }
         let end = scroll + viewport;
         // First row whose bottom is past `scroll`.
-        let mut start = self.tops.partition_point(|top| *top <= scroll).saturating_sub(1);
+        let mut start = self
+            .tops
+            .partition_point(|top| *top <= scroll)
+            .saturating_sub(1);
         let mut result = Vec::new();
         while start < rows.len() {
             let row = &rows[start];

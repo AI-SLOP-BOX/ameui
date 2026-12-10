@@ -1,6 +1,5 @@
 use super::super::*;
 
-
 pub(crate) fn stationary_assertions(
     samples: &[serde_json::Value],
     labels: &[String],

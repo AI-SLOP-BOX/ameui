@@ -108,7 +108,11 @@ impl<A: crate::app::App> AmeApplication<A> {
             }
         }
         if diff.icon_changed {
-            match Icon::from_rgba(config.icon_rgba.clone(), config.icon_width, config.icon_height) {
+            match Icon::from_rgba(
+                config.icon_rgba.clone(),
+                config.icon_width,
+                config.icon_height,
+            ) {
                 Ok(icon) => match tray.set_icon(Some(icon)) {
                     Ok(()) => current.icon_id = desired.icon_id.clone(),
                     Err(error) => eprintln!("Ame UI tray set_icon failed: {error}"),

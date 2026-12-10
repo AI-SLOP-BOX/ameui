@@ -169,7 +169,7 @@ impl WidgetRenderer {
         let keep = self
             .drag_release_samples
             .iter()
-            .position(|(stamp, _)| cutoff.map_or(true, |cutoff| *stamp >= cutoff));
+            .position(|(stamp, _)| cutoff.is_none_or(|cutoff| *stamp >= cutoff));
         match keep {
             Some(index) => {
                 self.drag_release_samples.drain(..index);
@@ -335,5 +335,4 @@ impl WidgetRenderer {
         )?;
         self.drag_source_bounds.get(index).map(|source| source.id)
     }
-
 }

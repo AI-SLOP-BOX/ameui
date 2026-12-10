@@ -137,7 +137,9 @@ fn vertical_blur(src: &[u8], width: u32, height: u32, radius: usize) -> Vec<u8> 
 
 /// Three box passes approximate a gaussian of the same standard deviation.
 pub(crate) fn box_blur_rgba(pixels: &[u8], width: u32, height: u32, radius: usize) -> Vec<u8> {
-    let expected = (width as usize).saturating_mul(height as usize).saturating_mul(4);
+    let expected = (width as usize)
+        .saturating_mul(height as usize)
+        .saturating_mul(4);
     if width == 0 || height == 0 || pixels.len() < expected {
         return pixels.to_vec();
     }

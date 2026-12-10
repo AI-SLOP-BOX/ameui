@@ -67,7 +67,10 @@ fn real_key_events_dispatch_shortcut_sequence_action() {
         app.feed_key_sequences(&key_press("k", ctrl_modifiers())),
         "first stroke consumed by the matcher"
     );
-    assert!(app.app.actions.is_empty(), "first stroke alone fires nothing");
+    assert!(
+        app.app.actions.is_empty(),
+        "first stroke alone fires nothing"
+    );
 
     assert!(
         app.feed_key_sequences(&key_press("c", ctrl_modifiers())),
@@ -125,13 +128,8 @@ fn both_sequence_matchers_share_the_live_key_stream() {
         state_context.clone(),
         state_context.view_state_store(),
     );
-    app.register_key_sequence(
-        "Ctrl+K",
-        "Ctrl+C",
-        SequenceScope::Global,
-        "ame.key.copy",
-    )
-    .expect("key sequence registers");
+    app.register_key_sequence("Ctrl+K", "Ctrl+C", SequenceScope::Global, "ame.key.copy")
+        .expect("key sequence registers");
     app.register_shortcut_sequence("Ctrl+K", "Ctrl+C", "ame.shortcut.copy")
         .expect("shortcut sequence registers");
 

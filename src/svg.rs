@@ -58,12 +58,10 @@ fn replace_color_token(source: &str, token: &str, color: &str) -> String {
     let mut rest = source;
     while let Some(index) = rest.find(token) {
         let end = index + token.len();
-        let starts_token = rest[..index]
-            .as_bytes()
+        let starts_token = rest.as_bytes()[..index]
             .last()
             .is_some_and(|byte| is_token_char(*byte));
-        let ends_token = rest[end..]
-            .as_bytes()
+        let ends_token = rest.as_bytes()[end..]
             .first()
             .is_some_and(|byte| is_token_char(*byte));
         if starts_token || ends_token {
@@ -85,6 +83,7 @@ fn replace_color_token(source: &str, token: &str, color: &str) -> String {
 /// references are disabled; embedded `data:` images are handled by usvg/resvg.
 pub struct SvgRasterizer {
     cache: ImageCache<(u64, u32, u32, ImageFit)>,
+    #[allow(clippy::type_complexity)]
     vector_cache: HashMap<(u64, u32, u32, ImageFit), Option<(Arc<str>, Arc<Scene>)>>,
     fontdb: Arc<resvg::usvg::fontdb::Database>,
 }
@@ -214,6 +213,7 @@ impl SvgRasterizer {
     /// solid-fill/stroke SVGs (cached by logical size + fit + source), and
     /// falls back to `resvg` CPU rasterization when filters, masks, clips,
     /// gradients, patterns, text, or embedded images are present.
+    #[allow(clippy::too_many_arguments)]
     pub fn render_vector_or_raster(
         &mut self,
         source: &str,
@@ -327,8 +327,7 @@ mod tests {
                 1,
                 ImageFit::Fill,
             )
-            .err()
-            .expect("dimension cap must reject an oversized side");
+            .expect_err("dimension cap must reject an oversized side");
         assert!(
             over_side.contains(&crate::cap_policy::MAX_SVG_DIMENSION.to_string()),
             "{over_side}"
@@ -336,8 +335,7 @@ mod tests {
 
         let over_area = rasterizer
             .rasterize(SVG, 5_000, 5_000, ImageFit::Fill)
-            .err()
-            .expect("pixel-area cap must reject an oversized raster");
+            .expect_err("pixel-area cap must reject an oversized raster");
         assert!(over_area.contains("pixel"), "{over_area}");
 
         assert_eq!(
@@ -508,14 +506,33 @@ app DuotonePin {
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 12h16" stroke="currentColor" stroke-width="2" fill="none"/></svg>"##;
         let mut rasterizer = SvgRasterizer::default();
         let first = rasterizer
-            .render_vector_or_raster(svg, 24.0, 24.0, 2.0, ImageFit::Contain, Some("#ffffff"), None)
+            .render_vector_or_raster(
+                svg,
+                24.0,
+                24.0,
+                2.0,
+                ImageFit::Contain,
+                Some("#ffffff"),
+                None,
+            )
             .expect("simple svg succeeds");
         assert!(matches!(first, SvgVectorOrRaster::Vector(_)));
         let second = rasterizer
-            .render_vector_or_raster(svg, 24.0, 24.0, 2.0, ImageFit::Contain, Some("#ffffff"), None)
+            .render_vector_or_raster(
+                svg,
+                24.0,
+                24.0,
+                2.0,
+                ImageFit::Contain,
+                Some("#ffffff"),
+                None,
+            )
             .expect("cached simple svg succeeds");
         if let (SvgVectorOrRaster::Vector(a), SvgVectorOrRaster::Vector(b)) = (first, second) {
-            assert!(Arc::ptr_eq(&a, &b), "vector scene must be reused from cache");
+            assert!(
+                Arc::ptr_eq(&a, &b),
+                "vector scene must be reused from cache"
+            );
         } else {
             panic!("expected cached vector scene");
         }

@@ -225,9 +225,8 @@ impl WidgetRenderer {
                 .map(|span| {
                     // REQ-540: cosmic's letter_spacing is EM, not px (the
                     // paint path converts the same value in text.rs).
-                    let run_font_size = font_size
-                        * f32::from(span.font_scale_per_mille.unwrap_or(1000))
-                        / 1000.0;
+                    let run_font_size =
+                        font_size * f32::from(span.font_scale_per_mille.unwrap_or(1000)) / 1000.0;
                     let mut attrs =
                         ui_font_attrs_with(span.font_family.as_deref().or(font_family.as_deref()))
                             .letter_spacing(super::text::tracking_px_to_em(
@@ -417,11 +416,7 @@ impl WidgetRenderer {
         weight: TextWeight,
     ) -> (f32, f32) {
         self.measure_text_wrapped_weighted_with_line_height(
-            text,
-            font_size,
-            max_width,
-            weight,
-            None,
+            text, font_size, max_width, weight, None,
         )
     }
 
@@ -451,10 +446,8 @@ impl WidgetRenderer {
         }
         let lh_key = line_height.map_or(0u32, |lh| lh.round().max(1.0) as u32);
         let width_key = (f64::from(width).ceil().clamp(1.0, f64::from(u32::MAX))) as u32;
-        let width_key = width_key
-            .saturating_mul(4)
-            .saturating_add(weight as u32)
-            ^ (lh_key.rotate_left(16));
+        let width_key =
+            width_key.saturating_mul(4).saturating_add(weight as u32) ^ (lh_key.rotate_left(16));
         let key = (text.to_owned(), font_size.round() as u32, width_key);
         if let Some(size) = self.text_measurements.get(&key) {
             return *size;

@@ -70,9 +70,7 @@ fn modifier_mask_from_flags(flags: NSEventModifierFlags) -> u16 {
 /// XPROTO `GetKeyboardMapping` request and falls back to the standard evdev
 /// keycode if the keysym is not present.
 #[cfg(target_os = "linux")]
-fn resolve_space_keycode(
-    conn: &x11rb::rust_connection::RustConnection,
-) -> Result<u8, String> {
+fn resolve_space_keycode(conn: &x11rb::rust_connection::RustConnection) -> Result<u8, String> {
     let setup = conn.setup();
     let first = setup.min_keycode;
     let last = setup.max_keycode;
@@ -268,7 +266,9 @@ impl NativeHotkeyMonitor {
             .spawn(move || unsafe {
                 let tid = GetCurrentThreadId();
                 if RegisterHotKey(core::ptr::null_mut(), HOTKEY_ID, mods, vk) == 0 {
-                    let _ = tx.send(Err("Win32 RegisterHotKey failed (already claimed)".to_owned()));
+                    let _ = tx.send(Err(
+                        "Win32 RegisterHotKey failed (already claimed)".to_owned()
+                    ));
                     return;
                 }
                 let _ = tx.send(Ok(tid));

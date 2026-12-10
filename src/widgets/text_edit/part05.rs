@@ -494,13 +494,22 @@ mod host_undo_tests {
         let mut renderer = WidgetRenderer::new();
         let state_context = crate::state::StateContext::default();
         let mut store = state_context.view_state_store();
-        let view = crate::view::View::TextArea(
-            crate::view::TextAreaView::new("first\nsecond", "Edit"),
-        );
+        let view =
+            crate::view::View::TextArea(crate::view::TextAreaView::new("first\nsecond", "Edit"));
         let tree = view.build().expect("builds").tree;
         let mut scene = vello::Scene::new();
         renderer
-            .draw(&mut scene, &tree, crate::app::Viewport { width: 320, height: 180 }, &mut store, &crate::theme::Theme::light(), 1.0)
+            .draw(
+                &mut scene,
+                &tree,
+                crate::app::Viewport {
+                    width: 320,
+                    height: 180,
+                },
+                &mut store,
+                &crate::theme::Theme::light(),
+                1.0,
+            )
             .expect("draws");
         assert!(renderer.move_focus(false));
         let field = renderer.focused_field().expect("focused");
@@ -508,10 +517,24 @@ mod host_undo_tests {
             ed.cursor = 6; // start of line 2 ("second")
             ed.anchor = 6;
         });
-        let super_mod = KeyModifiers { super_key: true, ..Default::default() };
+        let super_mod = KeyModifiers {
+            super_key: true,
+            ..Default::default()
+        };
         assert_eq!(renderer.edit_key("Named(Backspace)", super_mod), None);
-        assert_eq!(renderer.focused_text_value(), Some("first\nsecond".to_owned()));
-        assert!(renderer.focused_field().expect("focused").editor.get().undo.is_empty());
+        assert_eq!(
+            renderer.focused_text_value(),
+            Some("first\nsecond".to_owned())
+        );
+        assert!(
+            renderer
+                .focused_field()
+                .expect("focused")
+                .editor
+                .get()
+                .undo
+                .is_empty()
+        );
     }
 
     #[test]
@@ -546,16 +569,31 @@ mod host_undo_tests {
             editor.anchor = 0;
         });
 
-        assert!(renderer.edit_key("Named(PageDown)", KeyModifiers::default()).is_none());
+        assert!(
+            renderer
+                .edit_key("Named(PageDown)", KeyModifiers::default())
+                .is_none()
+        );
         let after_down = renderer.focused_field().expect("focused").editor.get();
-        assert!(after_down.cursor > 0, "PageDown must advance caret in TextArea");
+        assert!(
+            after_down.cursor > 0,
+            "PageDown must advance caret in TextArea"
+        );
         assert_eq!(after_down.cursor, after_down.anchor);
 
-        let mut shift = KeyModifiers::default();
-        shift.shift = true;
+        let shift = KeyModifiers {
+            shift: true,
+            ..Default::default()
+        };
         assert!(renderer.edit_key("Named(PageUp)", shift).is_none());
         let after_up = renderer.focused_field().expect("focused").editor.get();
-        assert!(after_up.cursor < after_down.cursor, "PageUp must move caret upward");
-        assert_eq!(after_up.anchor, after_down.cursor, "Shift+PageUp must preserve anchor");
+        assert!(
+            after_up.cursor < after_down.cursor,
+            "PageUp must move caret upward"
+        );
+        assert_eq!(
+            after_up.anchor, after_down.cursor,
+            "Shift+PageUp must preserve anchor"
+        );
     }
 }

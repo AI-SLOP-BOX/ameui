@@ -106,7 +106,7 @@ impl WidgetRenderer {
         }
         let mut candidates: HashMap<String, Vec<&ButtonBounds>> = HashMap::new();
         for bounds in &self.button_bounds {
-            if bounds.disabled || bounds.action_value.as_deref().map_or(true, str::is_empty) {
+            if bounds.disabled || bounds.action_value.as_deref().is_none_or(str::is_empty) {
                 continue;
             }
             candidates

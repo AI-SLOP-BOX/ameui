@@ -107,8 +107,7 @@ impl VirtualGridSpec {
     }
 
     pub fn hit_test_cell(&self, content_x: f32, content_y: f32) -> Option<(usize, usize)> {
-        if !content_x.is_finite() || !content_y.is_finite() || content_x < 0.0 || content_y < 0.0
-        {
+        if !content_x.is_finite() || !content_y.is_finite() || content_x < 0.0 || content_y < 0.0 {
             return None;
         }
         let row_h = sanitize_extent(self.row_height);

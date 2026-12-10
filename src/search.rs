@@ -18,8 +18,8 @@
 //! # let _ = (query, pinned);
 //! ```
 
-use std::collections::VecDeque;
 use crate::wasm_time::Instant;
+use std::collections::VecDeque;
 
 /// One saved query.
 #[derive(Debug, Clone, PartialEq, Eq)]

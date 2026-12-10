@@ -37,9 +37,7 @@ impl Parser {
                 self.expect_symbol('(')?;
                 let id = self.take_ident("dock panel id")?;
                 if !layout::valid_panel_id(&id) {
-                    return Err(
-                        self.error_here("DockPanel id must be 1-64 chars of [A-Za-z0-9_-]"),
-                    );
+                    return Err(self.error_here("DockPanel id must be 1-64 chars of [A-Za-z0-9_-]"));
                 }
                 self.expect_symbol(',')?;
                 let title = self.take_string("dock panel title")?;

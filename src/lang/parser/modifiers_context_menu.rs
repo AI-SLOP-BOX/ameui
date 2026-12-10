@@ -3,11 +3,15 @@
 use super::*;
 
 impl Parser {
-    pub(super) fn parse_context_menu_items(&mut self) -> Result<Vec<ContextMenuNodeSpec>, Diagnostic> {
+    pub(super) fn parse_context_menu_items(
+        &mut self,
+    ) -> Result<Vec<ContextMenuNodeSpec>, Diagnostic> {
         let mut items = Vec::new();
         while !self.at_symbol('}') {
             let (item_line, item_column) = self.location();
-            let kw = self.take_ident("context menu entry (`Item`, `Separator`, `Submenu`, `If`, or `ForEach`)")?;
+            let kw = self.take_ident(
+                "context menu entry (`Item`, `Separator`, `Submenu`, `If`, or `ForEach`)",
+            )?;
             match kw.as_str() {
                 "Item" => {
                     self.expect_symbol('(')?;
@@ -20,7 +24,8 @@ impl Parser {
                     let mut checked = None;
                     while self.at_symbol(',') {
                         self.advance();
-                        let opt = self.take_ident("context menu option (`disabled` or `checked`)")?;
+                        let opt =
+                            self.take_ident("context menu option (`disabled` or `checked`)")?;
                         self.expect_symbol(':')?;
                         match opt.as_str() {
                             "disabled" => {
@@ -121,7 +126,9 @@ impl Parser {
                             }
                             "index" => {
                                 if index_name.is_some() {
-                                    return Err(self.error_here("duplicate `index` option in ForEach"));
+                                    return Err(
+                                        self.error_here("duplicate `index` option in ForEach")
+                                    );
                                 }
                                 index_name = Some(self.take_ident("index binding name")?);
                             }

@@ -239,7 +239,9 @@ impl ViewTree {
 
     pub fn slider_action_id(&self, target: ViewId) -> Option<&str> {
         match &self.node(target)?.kind {
-            ViewKind::Slider { action_id, .. } | ViewKind::Knob { action_id, .. } => action_id.as_deref(),
+            ViewKind::Slider { action_id, .. } | ViewKind::Knob { action_id, .. } => {
+                action_id.as_deref()
+            }
             // REQ-542: a compact DragValue is painted as a TextField but its
             // scrub gesture dispatches through the slider action path.
             ViewKind::TextField {

@@ -396,9 +396,7 @@ impl WidgetRenderer {
                         | TextSpanStyle::Link
                 )
             });
-        if allow_cpu_image_cache
-            && let Some(image) = self.text_images.get(&image_key).cloned()
-        {
+        if allow_cpu_image_cache && let Some(image) = self.text_images.get(&image_key).cloned() {
             self.text_image_clock = self.text_image_clock.wrapping_add(1);
             self.text_image_recency
                 .insert(image_key.clone(), self.text_image_clock);

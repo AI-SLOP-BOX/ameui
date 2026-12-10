@@ -269,10 +269,9 @@ impl WidgetRenderer {
                 ..
             } = &node.kind
             {
-                let layout_node = *self
-                    .layout_nodes
-                    .get(&node.id)
-                    .ok_or_else(|| "missing computed layout node for hover-scaled Card".to_owned())?;
+                let layout_node = *self.layout_nodes.get(&node.id).ok_or_else(|| {
+                    "missing computed layout node for hover-scaled Card".to_owned()
+                })?;
                 let bounds = layout.layout(layout_node)?;
                 let x = parent_x + bounds.location.x;
                 let y = parent_y + bounds.location.y;

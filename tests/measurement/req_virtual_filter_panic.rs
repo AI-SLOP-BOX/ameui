@@ -4,10 +4,9 @@
 
 #[test]
 fn virtual_list_filter_with_stale_range_does_not_panic() {
-    let mut runtime = ame_ui::lang::compile_file(
-        "examples/virtual_list_filters/virtual_list_sort_filter.ame",
-    )
-    .expect("example compiles");
+    let mut runtime =
+        ame_ui::lang::compile_file("examples/virtual_list_filters/virtual_list_sort_filter.ame")
+            .expect("example compiles");
     runtime.set_virtual_list_size("layers", 3);
     let tree = runtime.view_tree().expect("lowers without panic");
     assert!(!tree.root.children.is_empty());

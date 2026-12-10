@@ -52,7 +52,9 @@ pub(super) fn parse_snapshot_args(arguments: Vec<String>) -> Result<SnapshotArgs
                 ));
             }
             "--format" => {
-                let value = iter.next().ok_or("--format requires json|text".to_owned())?;
+                let value = iter
+                    .next()
+                    .ok_or("--format requires json|text".to_owned())?;
                 format = match value.as_str() {
                     "json" => "json",
                     "text" => "text",
@@ -115,11 +117,15 @@ pub(super) fn scene_from_json(value: &Value, context: &str) -> Result<SceneParam
     let height = u32::try_from(u64_field(value, "height", context)?)
         .map_err(|_| format!("{context}: `height` must fit in u32"))?;
     if width == 0 || height == 0 {
-        return Err(format!("{context}: `width` and `height` must be greater than zero"));
+        return Err(format!(
+            "{context}: `width` and `height` must be greater than zero"
+        ));
     }
     let scale = f64_field(value, "scale", context)? as f32;
     if !scale.is_finite() || scale <= 0.0 {
-        return Err(format!("{context}: `scale` must be a finite positive number"));
+        return Err(format!(
+            "{context}: `scale` must be a finite positive number"
+        ));
     }
     let mut params = SceneParams::new(theme, width, height, scale);
     if let Some(items) = value.get("items") {

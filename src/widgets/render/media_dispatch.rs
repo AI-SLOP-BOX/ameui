@@ -22,11 +22,9 @@ use vello::{
 };
 
 use crate::layout::LayoutTree;
-use crate::level_meter::{
-    LevelMeter, MeterBounds, MeterConfig,
-};
+use crate::level_meter::{LevelMeter, MeterBounds, MeterConfig};
 use crate::lottie::LottieView;
-use crate::view::{LottieSpec, LevelMeterSpec, NodePath, ViewKind, ViewNode, ViewTree};
+use crate::view::{LevelMeterSpec, LottieSpec, NodePath, ViewKind, ViewNode, ViewTree};
 use crate::widgets::WidgetRenderer;
 
 /// Which pure module a declarative media view paints through.
@@ -206,8 +204,7 @@ fn paint_lottie(scene: &mut Scene, bounds: Rect, paint: &LottiePaint) {
         let Some(color) = layer.color else {
             continue;
         };
-        let alpha = (layer.transform.opacity / 100.0).clamp(0.0, 1.0)
-            * color.a.clamp(0.0, 1.0);
+        let alpha = (layer.transform.opacity / 100.0).clamp(0.0, 1.0) * color.a.clamp(0.0, 1.0);
         if alpha <= 0.0 {
             continue;
         }
@@ -219,18 +216,15 @@ fn paint_lottie(scene: &mut Scene, bounds: Rect, paint: &LottiePaint) {
         );
         let x = bounds.x0 + f64::from(layer.transform.position.x) * scale_x;
         let y = bounds.y0 + f64::from(layer.transform.position.y) * scale_y;
-        let width = (bounds.width() * 0.3
-            * f64::from((layer.transform.scale.x / 100.0).clamp(0.0, 8.0)))
-        .max(1.0);
-        let height = (bounds.height() * 0.3
-            * f64::from((layer.transform.scale.y / 100.0).clamp(0.0, 8.0)))
-        .max(1.0);
+        let width =
+            (bounds.width() * 0.3 * f64::from((layer.transform.scale.x / 100.0).clamp(0.0, 8.0)))
+                .max(1.0);
+        let height =
+            (bounds.height() * 0.3 * f64::from((layer.transform.scale.y / 100.0).clamp(0.0, 8.0)))
+                .max(1.0);
         let rect = Rect::new(x, y, x + width, y + height);
         if layer.shape.as_deref() == Some("el") {
-            let circle = Circle::new(
-                (x + width * 0.5, y + height * 0.5),
-                width.min(height) * 0.5,
-            );
+            let circle = Circle::new((x + width * 0.5, y + height * 0.5), width.min(height) * 0.5);
             scene.fill(Fill::NonZero, Affine::IDENTITY, fill, None, &circle);
         } else {
             scene.fill(Fill::NonZero, Affine::IDENTITY, fill, None, &rect);
@@ -261,7 +255,13 @@ fn paint_level_meter(scene: &mut Scene, bounds: Rect, paint: &LevelMeterPaint) {
     let peak = Color::from_rgba8(250, 222, 92, 255);
 
     for rect in &geometry.channel_rects {
-        scene.fill(Fill::NonZero, Affine::IDENTITY, track, None, &meter_rect(*rect));
+        scene.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            track,
+            None,
+            &meter_rect(*rect),
+        );
     }
     for line in &geometry.tick_rects {
         let rect = meter_rect(*line);
@@ -308,9 +308,16 @@ impl WidgetRenderer {
     /// whose target is not mounted (or has no layout this frame) are skipped.
     pub fn paint_media_overlays(&self, scene: &mut Scene, tree: &ViewTree, media: &[NodeMedia]) {
         for request in media {
-            if let Some((bounds, clips, transform)) = self.painted_effect_media_bounds.get(&request.target) {
+            if let Some((bounds, clips, transform)) =
+                self.painted_effect_media_bounds.get(&request.target)
+            {
                 for clip in clips {
-                    let clip_rect = Rect::new(f64::from(clip.x), f64::from(clip.y), f64::from(clip.x + clip.width), f64::from(clip.y + clip.height));
+                    let clip_rect = Rect::new(
+                        f64::from(clip.x),
+                        f64::from(clip.y),
+                        f64::from(clip.x + clip.width),
+                        f64::from(clip.y + clip.height),
+                    );
                     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
                 }
                 if *transform == Affine::IDENTITY {
@@ -510,10 +517,10 @@ mod tests {
         assert_eq!(media.len(), 2);
         assert_eq!(media[0].media.adapter(), MediaAdapter::Lottie);
         assert_eq!(media[1].media.adapter(), MediaAdapter::LevelMeter);
-        assert_eq!(declarative_media_adapters(&tree), vec![
-            MediaAdapter::Lottie,
-            MediaAdapter::LevelMeter
-        ]);
+        assert_eq!(
+            declarative_media_adapters(&tree),
+            vec![MediaAdapter::Lottie, MediaAdapter::LevelMeter]
+        );
         // Painting an unrelated effect in the same tree must not be confused
         // with the media declarations.
         assert!(declarative_effect_adapters(&tree).is_empty());

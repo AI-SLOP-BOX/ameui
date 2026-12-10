@@ -315,10 +315,10 @@ impl<K: Eq + Hash + Clone> PageTransition<K> {
     /// Mounted pages in stable order: outgoing first while transitioning, then
     /// the incoming page; only the target once settled.
     pub fn active_pages(&self) -> Vec<&K> {
-        if self.is_transitioning() {
-            if let Some(from) = self.from.as_ref() {
-                return vec![from, &self.to];
-            }
+        if self.is_transitioning()
+            && let Some(from) = self.from.as_ref()
+        {
+            return vec![from, &self.to];
         }
         vec![&self.to]
     }

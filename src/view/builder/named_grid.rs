@@ -70,7 +70,9 @@ impl View {
             grid.define_area(name, row_first, row_last, col_first, col_last)
                 .map_err(|error| error.to_string())?;
         }
-        let widgets: Vec<String> = (0..children.len()).map(|index| format!("cell{index}")).collect();
+        let widgets: Vec<String> = (0..children.len())
+            .map(|index| format!("cell{index}"))
+            .collect();
         for (widget, (area, _)) in widgets.iter().zip(&children) {
             grid.place(widget.clone(), area)
                 .map_err(|error| error.to_string())?;
@@ -131,11 +133,29 @@ mod named_grid_lowering_tests {
         .expect("named grid lowers");
         let built = view.build().expect("named grid builds a valid tree");
         let root = &built.tree.root;
-        let ViewKind::Grid { columns, spacing } = &root.kind else { panic!("expected Grid") };
+        let ViewKind::Grid { columns, spacing } = &root.kind else {
+            panic!("expected Grid")
+        };
         assert_eq!((*columns, *spacing), (5, 0));
-        let ViewKind::GridSpan { column, row, columns, rows } = &root.children[0].kind else { panic!("expected GridSpan") };
+        let ViewKind::GridSpan {
+            column,
+            row,
+            columns,
+            rows,
+        } = &root.children[0].kind
+        else {
+            panic!("expected GridSpan")
+        };
         assert_eq!((*column, *row, *columns, *rows), (Some(2), Some(2), 3, 4));
-        let ViewKind::GridSpan { column, row, columns, rows } = &root.children[1].kind else { panic!("expected GridSpan") };
+        let ViewKind::GridSpan {
+            column,
+            row,
+            columns,
+            rows,
+        } = &root.children[1].kind
+        else {
+            panic!("expected GridSpan")
+        };
         assert_eq!((*column, *row, *columns, *rows), (Some(1), Some(1), 5, 1));
     }
 }

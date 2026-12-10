@@ -151,12 +151,16 @@ fn find_kind(node: &ViewNode, want: fn(&ViewKind) -> bool) -> Option<ViewId> {
     if want(&node.kind) {
         return Some(node.id);
     }
-    node.children.iter().find_map(|child| find_kind(child, want))
+    node.children
+        .iter()
+        .find_map(|child| find_kind(child, want))
 }
 
 fn blur_id(h: &UiTestHarness<BackdropApp>) -> ViewId {
-    find_kind(&h.tree().root, |kind| matches!(kind, ViewKind::BackdropBlur { .. }))
-        .expect("tree contains a BackdropBlur node")
+    find_kind(&h.tree().root, |kind| {
+        matches!(kind, ViewKind::BackdropBlur { .. })
+    })
+    .expect("tree contains a BackdropBlur node")
 }
 
 fn text_id(h: &UiTestHarness<BackdropApp>) -> ViewId {
@@ -191,7 +195,12 @@ fn bounds_px(h: &UiTestHarness<BackdropApp>, id: ViewId) -> [u32; 4] {
 /// clear of the rounded corners.
 fn inside_strip(panel: [u32; 4]) -> [u32; 4] {
     let height = panel[3] - panel[1];
-    [panel[0] + 10, panel[3] - height / 3, panel[2] - 10, panel[3] - 3]
+    [
+        panel[0] + 10,
+        panel[3] - height / 3,
+        panel[2] - 10,
+        panel[3] - 3,
+    ]
 }
 
 fn changed_in(a: &RgbaImage, b: &RgbaImage, box_: [u32; 4]) -> u64 {
@@ -352,8 +361,13 @@ fn hostile_radius_and_bounds_are_finite_safe() {
             ..BackdropApp::new()
         });
         let r = lowered_radius(&h);
-        assert!((1..=128).contains(&r), "radius {radius} must clamp, got {r}");
-        let frame = h.capture_snapshot().unwrap_or_else(|e| panic!("radius {radius}: {e}"));
+        assert!(
+            (1..=128).contains(&r),
+            "radius {radius} must clamp, got {r}"
+        );
+        let frame = h
+            .capture_snapshot()
+            .unwrap_or_else(|e| panic!("radius {radius}: {e}"));
         assert_eq!(frame.dimensions(), (WIDTH, HEIGHT));
         // A very large radius legitimately blurs the quiet strip to near-uniform;
         // assert the panel still paints (blurred fill + child ink), not that it

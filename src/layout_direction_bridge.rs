@@ -22,7 +22,7 @@
 //! `.ame` wiring happens here. The pins below are the contract a real
 //! View/render integration must preserve.
 
-use crate::rtl_layout::{resolve_edge, LogicalEdge, PhysicalEdge, TextDirection};
+use crate::rtl_layout::{LogicalEdge, PhysicalEdge, TextDirection, resolve_edge};
 use crate::widgets::magnetic_snap::snap_coord;
 
 /// Default snap radius in logical pixels, matching a design-tool magnetic snap.
@@ -75,7 +75,10 @@ impl Rect {
 
     /// `true` only when every component is finite.
     pub fn is_finite(self) -> bool {
-        self.x.is_finite() && self.y.is_finite() && self.width.is_finite() && self.height.is_finite()
+        self.x.is_finite()
+            && self.y.is_finite()
+            && self.width.is_finite()
+            && self.height.is_finite()
     }
 }
 
@@ -229,11 +232,7 @@ impl SnapResult {
 
 /// Snap a dragged `point` onto the nearest edge of `targets` at the default
 /// [`DEFAULT_SNAP_THRESHOLD`]. See [`snap_in_direction_with_threshold`].
-pub fn snap_in_direction(
-    point: Point,
-    targets: &[Rect],
-    direction: TextDirection,
-) -> SnapResult {
+pub fn snap_in_direction(point: Point, targets: &[Rect], direction: TextDirection) -> SnapResult {
     snap_in_direction_with_threshold(point, targets, direction, DEFAULT_SNAP_THRESHOLD)
 }
 
@@ -307,8 +306,16 @@ mod tests {
 
         assert_eq!(rtl.logical_start_edge(), PhysicalEdge::Right);
         assert_eq!(rtl.logical_end_edge(), PhysicalEdge::Left);
-        assert_eq!(rtl.logical_start_coordinate(), bounds.right(), "RTL start = right edge");
-        assert_eq!(rtl.logical_end_coordinate(), bounds.left(), "RTL end = left edge");
+        assert_eq!(
+            rtl.logical_start_coordinate(),
+            bounds.right(),
+            "RTL start = right edge"
+        );
+        assert_eq!(
+            rtl.logical_end_coordinate(),
+            bounds.left(),
+            "RTL end = left edge"
+        );
 
         // A start-aligned 50px child sits flush against the right edge in RTL.
         assert_eq!(rtl.align_x(LogicalAlignment::Start, 50.0), 160.0);
@@ -342,8 +349,16 @@ mod tests {
         let snapped = snap_in_direction(dragged, &[target], TextDirection::Ltr);
         assert!(snapped.snapped());
         assert!(snapped.snapped_x && snapped.snapped_y);
-        assert_eq!(snapped.point.x, target.left(), "x snapped to painted left edge");
-        assert_eq!(snapped.point.y, target.top(), "y snapped to painted top edge");
+        assert_eq!(
+            snapped.point.x,
+            target.left(),
+            "x snapped to painted left edge"
+        );
+        assert_eq!(
+            snapped.point.y,
+            target.top(),
+            "y snapped to painted top edge"
+        );
 
         // A second element to the right: snapping into its edge uses its own
         // coordinate, not a value rebased through a different space.
@@ -368,7 +383,10 @@ mod tests {
 
         assert_eq!(ltr.point.x, narrow.left(), "LTR start = left edge");
         assert_eq!(rtl.point.x, narrow.right(), "RTL start = right edge");
-        assert_ne!(ltr.point.x, rtl.point.x, "direction must change the snap target");
+        assert_ne!(
+            ltr.point.x, rtl.point.x,
+            "direction must change the snap target"
+        );
     }
 
     /// Magnetic-snap semantics survive the bridge: outside-threshold and

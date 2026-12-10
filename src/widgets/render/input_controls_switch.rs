@@ -110,17 +110,33 @@ impl WidgetRenderer {
                 f64::from(knob_y + 17.0),
                 8.0,
             );
-            scene.fill(Fill::NonZero, Affine::IDENTITY, Color::from_rgba8(0, 0, 0, 48), None, &knob_shadow);
+            scene.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                Color::from_rgba8(0, 0, 0, 48),
+                None,
+                &knob_shadow,
+            );
         }
         scene.fill(
             Fill::NonZero,
             Affine::IDENTITY,
-            if disabled { theme.disabled_text } else { Color::from_rgb8(255, 255, 255) },
+            if disabled {
+                theme.disabled_text
+            } else {
+                Color::from_rgb8(255, 255, 255)
+            },
             None,
             &knob_rect,
         );
         if !disabled {
-            scene.stroke(&vello::kurbo::Stroke::new(0.75), Affine::IDENTITY, Color::from_rgba8(0, 0, 0, 28), None, &knob_rect);
+            scene.stroke(
+                &vello::kurbo::Stroke::new(0.75),
+                Affine::IDENTITY,
+                Color::from_rgba8(0, 0, 0, 28),
+                None,
+                &knob_rect,
+            );
         }
         if !self.preserve_interaction_metadata {
             self.button_bounds.push(ButtonBounds {

@@ -221,7 +221,10 @@ mod tests {
     fn identity_override_is_also_the_plain_frame() {
         let plain = plain_frame();
         let (live, renderer) = live_frame(Some(PaintOverride::identity()));
-        assert_eq!(renderer.active_paint_override(), Some(PaintOverride::identity()));
+        assert_eq!(
+            renderer.active_paint_override(),
+            Some(PaintOverride::identity())
+        );
         assert_eq!(ops(&plain), ops(&live));
     }
 

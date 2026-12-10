@@ -441,7 +441,6 @@ impl WidgetRenderer {
         self.slider_drag_origin = Some((target.identity, target.value));
         self.update_slider_drag(x, y)
     }
-
 }
 
 #[path = "part01_controls.rs"]

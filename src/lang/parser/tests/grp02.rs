@@ -328,6 +328,9 @@ app TransitionSlice {
             ..
         }
     )));
-    assert!(specs.iter().any(|spec| spec.duration_ms == 180
-        && spec.easing == crate::view::Easing::EaseOut));
+    assert!(
+        specs
+            .iter()
+            .any(|spec| spec.duration_ms == 180 && spec.easing == crate::view::Easing::EaseOut)
+    );
 }

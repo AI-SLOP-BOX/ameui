@@ -460,6 +460,7 @@ impl Parser {
         Ok(true)
     }
 
+    #[allow(clippy::type_complexity)]
     pub(super) fn parse_translations_block(
         &mut self,
     ) -> Result<
@@ -471,129 +472,133 @@ impl Parser {
         ),
         Diagnostic,
     > {
-                let mut translations = HashMap::new();
-                self.expect_symbol('(')?;
-                self.expect_keyword("locale")?;
+        let mut translations = HashMap::new();
+        self.expect_symbol('(')?;
+        self.expect_keyword("locale")?;
+        self.expect_symbol(':')?;
+        let (locale_binding, literal_locale) =
+            if matches!(self.current().kind, TokenKind::String(_)) {
+                let literal = self.take_string("locale tag")?;
+                if !valid_locale_tag(&literal) {
+                    return Err(self
+                        .error_here("locale tags must be 1–64 ASCII letters, digits, or hyphens"));
+                }
+                (None, Some(literal))
+            } else {
+                (
+                    Some(self.take_ident("locale String binding or string literal")?),
+                    None,
+                )
+            };
+        self.expect_symbol(',')?;
+        self.expect_keyword("fallback")?;
+        self.expect_symbol(':')?;
+        let fallback_locale = self.take_string("fallback locale")?;
+        self.expect_symbol(')')?;
+        self.expect_symbol('{')?;
+        while !self.at_symbol('}') {
+            self.expect_keyword("locale")?;
+            let locale = self.take_string("locale tag")?;
+            if !valid_locale_tag(&locale) {
+                return Err(
+                    self.error_here("locale tags must be 1–64 ASCII letters, digits, or hyphens")
+                );
+            }
+            if translations.contains_key(&locale) {
+                return Err(self.error_here(format!("duplicate locale `{locale}`")));
+            }
+            self.expect_symbol('{')?;
+            let mut entries = HashMap::new();
+            while !self.at_symbol('}') {
+                let (key_line, key_column) = self.location();
+                let key = self.take_ident("translation key")?;
+                if key.len() > 128 {
+                    return Err(self.error_at(
+                        key_line,
+                        key_column,
+                        "translation keys may not exceed 128 bytes",
+                    ));
+                }
                 self.expect_symbol(':')?;
-                let (locale_binding, literal_locale) = if matches!(self.current().kind, TokenKind::String(_)) {
-                    let literal = self.take_string("locale tag")?;
-                    if !valid_locale_tag(&literal) {
-                        return Err(self.error_here(
-                            "locale tags must be 1–64 ASCII letters, digits, or hyphens",
-                        ));
-                    }
-                    (None, Some(literal))
-                } else {
-                    (Some(self.take_ident("locale String binding or string literal")?), None)
-                };
-                self.expect_symbol(',')?;
-                self.expect_keyword("fallback")?;
-                self.expect_symbol(':')?;
-                let fallback_locale = self.take_string("fallback locale")?;
-                self.expect_symbol(')')?;
-                self.expect_symbol('{')?;
-                while !self.at_symbol('}') {
-                    self.expect_keyword("locale")?;
-                    let locale = self.take_string("locale tag")?;
-                    if !valid_locale_tag(&locale) {
-                        return Err(self.error_here(
-                            "locale tags must be 1–64 ASCII letters, digits, or hyphens",
-                        ));
-                    }
-                    if translations.contains_key(&locale) {
-                        return Err(self.error_here(format!("duplicate locale `{locale}`")));
-                    }
+                let entry = if self.at_keyword("plural") {
+                    self.expect_keyword("plural")?;
                     self.expect_symbol('{')?;
-                    let mut entries = HashMap::new();
+                    let mut zero = None;
+                    let mut one = None;
+                    let mut two = None;
+                    let mut few = None;
+                    let mut many = None;
+                    let mut other = None;
                     while !self.at_symbol('}') {
-                        let (key_line, key_column) = self.location();
-                        let key = self.take_ident("translation key")?;
-                        if key.len() > 128 {
-                            return Err(self.error_at(
-                                key_line,
-                                key_column,
-                                "translation keys may not exceed 128 bytes",
-                            ));
-                        }
+                        let (selector_line, selector_column) = self.location();
+                        let selector = self.take_ident("plural selector")?;
                         self.expect_symbol(':')?;
-                        let entry = if self.at_keyword("plural") {
-                            self.expect_keyword("plural")?;
-                            self.expect_symbol('{')?;
-                            let mut zero = None;
-                            let mut one = None;
-                            let mut two = None;
-                            let mut few = None;
-                            let mut many = None;
-                            let mut other = None;
-                            while !self.at_symbol('}') {
-                                let (selector_line, selector_column) = self.location();
-                                let selector = self.take_ident("plural selector")?;
-                                self.expect_symbol(':')?;
-                                let value = self.take_string("plural template")?;
-                                self.optional_symbol(';');
-                                let slot: &mut Option<String> = match selector.as_str() {
-                                    "zero" => &mut zero,
-                                    "one" => &mut one,
-                                    "two" => &mut two,
-                                    "few" => &mut few,
-                                    "many" => &mut many,
-                                    "other" => &mut other,
-                                    _ => {
-                                        return Err(self.error_at(
+                        let value = self.take_string("plural template")?;
+                        self.optional_symbol(';');
+                        let slot: &mut Option<String> = match selector.as_str() {
+                            "zero" => &mut zero,
+                            "one" => &mut one,
+                            "two" => &mut two,
+                            "few" => &mut few,
+                            "many" => &mut many,
+                            "other" => &mut other,
+                            _ => {
+                                return Err(self.error_at(
                                             selector_line,
                                             selector_column,
                                             "plural selectors are `zero`, `one`, `two`, `few`, `many`, and `other`",
                                         ));
-                                    }
-                                };
-                                if slot.is_some() {
-                                    return Err(self.error_at(
-                                        selector_line,
-                                        selector_column,
-                                        format!("duplicate plural selector `{selector}`"),
-                                    ));
-                                }
-                                *slot = Some(value);
                             }
-                            self.expect_symbol('}')?;
-                            self.optional_symbol(';');
-                            let other = other.ok_or_else(|| {
-                                self.error_at(
-                                    key_line,
-                                    key_column,
-                                    "plural requires an `other` branch",
-                                )
-                            })?;
-                            super::TranslationEntry::Plural(super::PluralForms {
-                                zero,
-                                one: one.or_else(|| Some(other.clone())),
-                                two,
-                                few,
-                                many,
-                                other,
-                            })
-                        } else {
-                            let value = self.take_string("translated string")?;
-                            self.optional_symbol(';');
-                            super::TranslationEntry::Plain(value)
                         };
-                        if entries.insert(key.clone(), entry).is_some() {
+                        if slot.is_some() {
                             return Err(self.error_at(
-                                key_line,
-                                key_column,
-                                format!("duplicate translation key `{key}` in locale `{locale}`"),
+                                selector_line,
+                                selector_column,
+                                format!("duplicate plural selector `{selector}`"),
                             ));
                         }
+                        *slot = Some(value);
                     }
                     self.expect_symbol('}')?;
-                    translations.insert(locale, entries);
+                    self.optional_symbol(';');
+                    let other = other.ok_or_else(|| {
+                        self.error_at(key_line, key_column, "plural requires an `other` branch")
+                    })?;
+                    super::TranslationEntry::Plural(super::PluralForms {
+                        zero,
+                        one: one.or_else(|| Some(other.clone())),
+                        two,
+                        few,
+                        many,
+                        other,
+                    })
+                } else {
+                    let value = self.take_string("translated string")?;
+                    self.optional_symbol(';');
+                    super::TranslationEntry::Plain(value)
+                };
+                if entries.insert(key.clone(), entry).is_some() {
+                    return Err(self.error_at(
+                        key_line,
+                        key_column,
+                        format!("duplicate translation key `{key}` in locale `{locale}`"),
+                    ));
                 }
-                self.expect_symbol('}')?;
-                if !translations.contains_key(&fallback_locale) {
-                    return Err(self.error_here(format!(
-                        "fallback locale `{fallback_locale}` is not declared in translations"
-                    )));
-                }
-                Ok((locale_binding, literal_locale, fallback_locale, translations))
+            }
+            self.expect_symbol('}')?;
+            translations.insert(locale, entries);
+        }
+        self.expect_symbol('}')?;
+        if !translations.contains_key(&fallback_locale) {
+            return Err(self.error_here(format!(
+                "fallback locale `{fallback_locale}` is not declared in translations"
+            )));
+        }
+        Ok((
+            locale_binding,
+            literal_locale,
+            fallback_locale,
+            translations,
+        ))
     }
 }

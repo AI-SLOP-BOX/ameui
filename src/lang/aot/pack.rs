@@ -16,13 +16,12 @@ fn collect_ame_imports(
     visited: &mut std::collections::BTreeSet<std::path::PathBuf>,
     out: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<(), String> {
-    let canonical = std::fs::canonicalize(file_path)
-        .map_err(|e| format!("{}: {e}", file_path.display()))?;
+    let canonical =
+        std::fs::canonicalize(file_path).map_err(|e| format!("{}: {e}", file_path.display()))?;
     if !visited.insert(canonical.clone()) {
         return Ok(());
     }
-    let bytes = std::fs::read(&canonical)
-        .map_err(|e| format!("{}: {e}", canonical.display()))?;
+    let bytes = std::fs::read(&canonical).map_err(|e| format!("{}: {e}", canonical.display()))?;
     let rel = canonical
         .strip_prefix(root_dir)
         .map_err(|_| {
@@ -38,15 +37,14 @@ fn collect_ame_imports(
     let parent = canonical.parent().unwrap_or(root_dir);
     for line in text.lines() {
         let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("import ") {
-            if let Some(start) = rest.find('"') {
-                if let Some(end) = rest[start + 1..].find('"') {
-                    let import_rel = &rest[start + 1..start + 1 + end];
-                    let target = parent.join(import_rel);
-                    if target.exists() {
-                        collect_ame_imports(root_dir, &target, visited, out)?;
-                    }
-                }
+        if let Some(rest) = trimmed.strip_prefix("import ")
+            && let Some(start) = rest.find('"')
+            && let Some(end) = rest[start + 1..].find('"')
+        {
+            let import_rel = &rest[start + 1..start + 1 + end];
+            let target = parent.join(import_rel);
+            if target.exists() {
+                collect_ame_imports(root_dir, &target, visited, out)?;
             }
         }
     }
@@ -56,8 +54,8 @@ fn collect_ame_imports(
 
 /// Pack an `.ame` app and its imported `.ame` modules into a dynamic `AMEP` `.amec` blob.
 pub fn emit_packed_amec(entry_path: &std::path::Path) -> Result<Vec<u8>, String> {
-    let canonical_entry = std::fs::canonicalize(entry_path)
-        .map_err(|e| format!("{}: {e}", entry_path.display()))?;
+    let canonical_entry =
+        std::fs::canonicalize(entry_path).map_err(|e| format!("{}: {e}", entry_path.display()))?;
     let root_dir = canonical_entry
         .parent()
         .unwrap_or_else(|| std::path::Path::new("."))
@@ -67,7 +65,12 @@ pub fn emit_packed_amec(entry_path: &std::path::Path) -> Result<Vec<u8>, String>
     collect_ame_imports(&root_dir, &canonical_entry, &mut visited, &mut files)?;
     let entry_rel = canonical_entry
         .strip_prefix(&root_dir)
-        .unwrap_or(canonical_entry.file_name().map(std::path::Path::new).unwrap_or(&canonical_entry))
+        .unwrap_or(
+            canonical_entry
+                .file_name()
+                .map(std::path::Path::new)
+                .unwrap_or(&canonical_entry),
+        )
         .to_string_lossy()
         .replace('\\', "/");
 
@@ -166,11 +169,9 @@ pub fn run_amec_blob(blob: &[u8]) -> Result<(), String> {
     if blob.starts_with(AMEP_MAGIC) {
         let bundle = decode_packed_amec(blob)?;
         let nonce = AMEP_RT_NONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let temp_root =
-            std::env::temp_dir().join(format!("ame_rt_{}_{nonce}", std::process::id()));
+        let temp_root = std::env::temp_dir().join(format!("ame_rt_{}_{nonce}", std::process::id()));
         let _ = std::fs::remove_dir_all(&temp_root);
-        std::fs::create_dir_all(&temp_root)
-            .map_err(|e| format!("{}: {e}", temp_root.display()))?;
+        std::fs::create_dir_all(&temp_root).map_err(|e| format!("{}: {e}", temp_root.display()))?;
         let result = (|| -> Result<(), String> {
             for (rel, data) in &bundle.files {
                 validate_packed_rel_path(rel)?;
@@ -179,12 +180,13 @@ pub fn run_amec_blob(blob: &[u8]) -> Result<(), String> {
                     std::fs::create_dir_all(parent)
                         .map_err(|e| format!("{}: {e}", parent.display()))?;
                 }
-                std::fs::write(&dest, data)
-                    .map_err(|e| format!("{}: {e}", dest.display()))?;
+                std::fs::write(&dest, data).map_err(|e| format!("{}: {e}", dest.display()))?;
             }
             let entry = temp_root.join(&bundle.entry_rel);
             let runtime = super::compile_file(&entry).map_err(|e| e.to_string())?;
-            runtime.run().map_err(|e| format!("failed to run .amec: {e}"))
+            runtime
+                .run()
+                .map_err(|e| format!("failed to run .amec: {e}"))
         })();
         let _ = std::fs::remove_dir_all(&temp_root);
         return result;
@@ -235,33 +237,15 @@ pub fn run_amec_blob(blob: &[u8]) -> Result<(), String> {
             min_height: doc.header.min_height,
             ..Default::default()
         };
-        return crate::app::run(StaticAmecApp { doc, theme, system_dark: None, cfg })
-            .map_err(|e| format!("failed to run static .amec: {e}"));
+        return crate::app::run(StaticAmecApp {
+            doc,
+            theme,
+            system_dark: None,
+            cfg,
+        })
+        .map_err(|e| format!("failed to run static .amec: {e}"));
     }
     Err("unrecognized .amec format (expected AMEP or AMEC header)".to_owned())
-}
-
-#[cfg(test)]
-mod pack_tests {
-    use super::*;
-
-    #[test]
-    fn packed_amec_round_trips_entry_and_imports() {
-        let dir = std::env::temp_dir().join(format!("amep_test_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("parts")).unwrap();
-        std::fs::write(dir.join("parts/sub.ame"), "component Sub() { Text(\"ok\") }").unwrap();
-        std::fs::write(
-            dir.join("main.ame"),
-            "app Main {\n  window { title: \"M\" size: 300, 200 min_size: 200, 120 }\n  import \"parts/sub.ame\";\n  view { Sub() }\n}\n",
-        )
-        .unwrap();
-        let blob = emit_packed_amec(&dir.join("main.ame")).expect("packs");
-        let decoded = decode_packed_amec(&blob).expect("decodes");
-        assert_eq!(decoded.entry_rel, "main.ame");
-        assert_eq!(decoded.files.len(), 2);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 }
 
 pub(super) fn diag(message: &str) -> Diagnostic {
@@ -306,5 +290,32 @@ pub(super) fn opt_text_decoration(value: Option<&crate::view::TextDecoration>) -
     match value {
         Some(dec) => format!("Some(ame_ui::view::TextDecoration::{dec:?})"),
         None => "None".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod pack_tests {
+    use super::*;
+
+    #[test]
+    fn packed_amec_round_trips_entry_and_imports() {
+        let dir = std::env::temp_dir().join(format!("amep_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("parts")).unwrap();
+        std::fs::write(
+            dir.join("parts/sub.ame"),
+            "component Sub() { Text(\"ok\") }",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("main.ame"),
+            "app Main {\n  window { title: \"M\" size: 300, 200 min_size: 200, 120 }\n  import \"parts/sub.ame\";\n  view { Sub() }\n}\n",
+        )
+        .unwrap();
+        let blob = emit_packed_amec(&dir.join("main.ame")).expect("packs");
+        let decoded = decode_packed_amec(&blob).expect("decodes");
+        assert_eq!(decoded.entry_rel, "main.ame");
+        assert_eq!(decoded.files.len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

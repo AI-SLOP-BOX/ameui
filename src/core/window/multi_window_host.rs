@@ -429,7 +429,6 @@ impl MultiWindowHost {
         }
         self.publish_snapshot();
     }
-
 }
 
 fn command_target_key(command: &WindowCommand) -> Option<&str> {
@@ -465,7 +464,10 @@ mod tests {
         let primary_winit = WindowId::from(1u64);
         host.register_primary(primary_winit);
         assert!(manager.is_open(PRIMARY_WINDOW_KEY));
-        assert_eq!(manager.focused_window_key().as_deref(), Some(PRIMARY_WINDOW_KEY));
+        assert_eq!(
+            manager.focused_window_key().as_deref(),
+            Some(PRIMARY_WINDOW_KEY)
+        );
 
         let modal_winit = WindowId::from(2u64);
         let modal_id = host
@@ -500,8 +502,14 @@ mod tests {
 
         // Closing the modal cascades to its popup child and restores primary focus.
         host.close_by_key("settings", None);
-        assert_eq!(manager.open_window_keys(), vec![PRIMARY_WINDOW_KEY.to_owned()]);
-        assert_eq!(manager.focused_window_key().as_deref(), Some(PRIMARY_WINDOW_KEY));
+        assert_eq!(
+            manager.open_window_keys(),
+            vec![PRIMARY_WINDOW_KEY.to_owned()]
+        );
+        assert_eq!(
+            manager.focused_window_key().as_deref(),
+            Some(PRIMARY_WINDOW_KEY)
+        );
     }
 }
 

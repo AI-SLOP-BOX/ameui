@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 use crate::icons;
 use crate::lang::{Diagnostic, SymbolKind, SymbolOccurrence, SymbolRange};
-use crate::lsp_features::{CompletionCandidate, CompletionEngine, CompletionKind, Position, Range};
 use crate::lsp_features::RenamePlan;
+use crate::lsp_features::{CompletionCandidate, CompletionEngine, CompletionKind, Position, Range};
 
 use super::DocumentState;
 
@@ -55,12 +55,13 @@ fn percent_decode(input: &str) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
-                out.push((hi << 4) | lo);
-                i += 3;
-                continue;
-            }
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2]))
+        {
+            out.push((hi << 4) | lo);
+            i += 3;
+            continue;
         }
         out.push(bytes[i]);
         i += 1;
@@ -458,7 +459,10 @@ fn word_and_range_at(source: &str, pos: Position) -> Option<(String, Range)> {
     let end_col = line[..end].encode_utf16().count();
     Some((
         word,
-        Range::new(Position::new(pos.line, start_col), Position::new(pos.line, end_col)),
+        Range::new(
+            Position::new(pos.line, start_col),
+            Position::new(pos.line, end_col),
+        ),
     ))
 }
 
@@ -505,15 +509,15 @@ fn symbol_to_completion_kind(kind: SymbolKind) -> CompletionKind {
 
 fn lsp_completion_kind(kind: CompletionKind) -> u32 {
     match kind {
-        CompletionKind::Keyword => 14,   // Keyword
-        CompletionKind::Type => 7,       // Class
-        CompletionKind::Widget => 22,    // Struct
-        CompletionKind::Modifier => 10,  // Property
-        CompletionKind::Field => 5,      // Field
-        CompletionKind::Variable => 6,   // Variable
-        CompletionKind::Constant => 21,  // Constant
-        CompletionKind::Function => 3,   // Function
-        CompletionKind::Component => 9,  // Module
+        CompletionKind::Keyword => 14,  // Keyword
+        CompletionKind::Type => 7,      // Class
+        CompletionKind::Widget => 22,   // Struct
+        CompletionKind::Modifier => 10, // Property
+        CompletionKind::Field => 5,     // Field
+        CompletionKind::Variable => 6,  // Variable
+        CompletionKind::Constant => 21, // Constant
+        CompletionKind::Function => 3,  // Function
+        CompletionKind::Component => 9, // Module
     }
 }
 
@@ -533,13 +537,13 @@ fn completion_detail(kind: CompletionKind) -> &'static str {
 
 fn lsp_symbol_kind(kind: SymbolKind) -> u32 {
     match kind {
-        SymbolKind::App => 2,        // Module
-        SymbolKind::Component => 5,  // Class
-        SymbolKind::State | SymbolKind::Binding => 13, // Variable
-        SymbolKind::Constant => 14,  // Constant
+        SymbolKind::App => 2,                            // Module
+        SymbolKind::Component => 5,                      // Class
+        SymbolKind::State | SymbolKind::Binding => 13,   // Variable
+        SymbolKind::Constant => 14,                      // Constant
         SymbolKind::Action | SymbolKind::Function => 12, // Function
-        SymbolKind::Record => 23,    // Struct
-        SymbolKind::Enum => 10,      // Enum
+        SymbolKind::Record => 23,                        // Struct
+        SymbolKind::Enum => 10,                          // Enum
     }
 }
 
@@ -575,7 +579,9 @@ fn builtin_hover_doc(word: &str) -> Option<&'static str> {
         "ScrollView" => Some("**ScrollView** — Vertical scrollable container"),
         "ForEach" => Some("**ForEach** — Declarative list iteration (`items`, `key`)"),
         "If" => Some("**If** — Conditional UI branch"),
-        "state" => Some("**state** — Reactive local state declaration (`state name: Type = value;`)"),
+        "state" => {
+            Some("**state** — Reactive local state declaration (`state name: Type = value;`)")
+        }
         "action" => Some("**action** — Host or local event handler (`action name(...) { ... }`)"),
         "component" => Some("**component** — Reusable declarative UI component"),
         "theme" => Some("**theme** — Theme token override block (`light` / `dark` / `system`)"),

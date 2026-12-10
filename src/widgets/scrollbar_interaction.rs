@@ -87,11 +87,7 @@ impl ScrollbarGeometry {
     }
 }
 
-fn apply_scrollbar_offset(
-    bounds: &ScrollBounds,
-    states: &mut ViewStateStore,
-    offset: f32,
-) {
+fn apply_scrollbar_offset(bounds: &ScrollBounds, states: &mut ViewStateStore, offset: f32) {
     let clamped = finite_scroll_offset(offset, bounds.max_offset);
     let mut motion = bounds.motion.get();
     motion.offset = clamped;
@@ -115,7 +111,8 @@ impl WidgetRenderer {
             return false;
         }
         self.scroll_bounds.iter().rev().any(|bounds| {
-            let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+            let (lx, ly) =
+                crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
             bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
                 && ScrollbarGeometry::from_bounds(bounds, bounds.motion.get().offset)
                     .is_some_and(|geom| geom.contains_hit_strip(bounds, lx, ly))
@@ -136,12 +133,17 @@ impl WidgetRenderer {
                 if !bounds.clips.iter().all(|clip| contains_clip(clip, x, y)) {
                     return None;
                 }
-                let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+                let (lx, ly) =
+                    crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
                 let geom = ScrollbarGeometry::from_bounds(bounds, bounds.motion.get().offset)?;
                 if !geom.contains_hit_strip(bounds, lx, ly) {
                     return None;
                 }
-                let pointer_axis = if geom.horizontal { lx as f32 } else { ly as f32 };
+                let pointer_axis = if geom.horizontal {
+                    lx as f32
+                } else {
+                    ly as f32
+                };
                 Some((
                     bounds.identity.clone(),
                     geom,
@@ -179,12 +181,7 @@ impl WidgetRenderer {
         true
     }
 
-    pub(crate) fn drag_scrollbar(
-        &mut self,
-        states: &mut ViewStateStore,
-        x: f64,
-        y: f64,
-    ) -> bool {
+    pub(crate) fn drag_scrollbar(&mut self, states: &mut ViewStateStore, x: f64, y: f64) -> bool {
         let Some(active) = self.active_scrollbar.clone() else {
             return false;
         };
@@ -195,7 +192,9 @@ impl WidgetRenderer {
             .scroll_bounds
             .iter()
             .rev()
-            .find(|bounds| bounds.identity == active.identity && bounds.horizontal == active.horizontal)
+            .find(|bounds| {
+                bounds.identity == active.identity && bounds.horizontal == active.horizontal
+            })
             .cloned()
         else {
             return false;
@@ -204,7 +203,11 @@ impl WidgetRenderer {
             return false;
         };
         let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
-        let pointer_axis = if geom.horizontal { lx as f32 } else { ly as f32 };
+        let pointer_axis = if geom.horizontal {
+            lx as f32
+        } else {
+            ly as f32
+        };
         let next_offset = geom.offset_for_thumb_start(pointer_axis - active.grab_offset);
         apply_scrollbar_offset(&bounds, states, next_offset);
         self.last_scroll_event = Some(Instant::now());
@@ -238,7 +241,11 @@ impl WidgetRenderer {
             .or_else(|| {
                 pointer.and_then(|(px, py)| {
                     self.scroll_bounds.iter().rev().find(|bounds| {
-                        let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, px, py);
+                        let (lx, ly) = crate::widgets::hit_test::paint_local_point(
+                            bounds.paint_transform,
+                            px,
+                            py,
+                        );
                         !bounds.horizontal
                             && bounds.max_offset > 0.0
                             && self.overlay_allows_identity(&bounds.identity)
@@ -264,7 +271,11 @@ impl WidgetRenderer {
         let step = (bounds.height * 0.9).max(32.0);
         let current = bounds.motion.get().offset;
         let next = finite_scroll_offset(
-            if upward { current - step } else { current + step },
+            if upward {
+                current - step
+            } else {
+                current + step
+            },
             bounds.max_offset,
         );
         if (next - current).abs() <= f32::EPSILON {
@@ -372,16 +383,18 @@ mod tests {
         let mut states = ctx.view_state_store();
         let bounds = sample_scroll_bounds(&mut states, false, 400.0);
         renderer.scroll_bounds.push(bounds);
-        renderer.table_column_resize_bounds.push(TableColumnResizeBounds {
-            id: ViewId(1),
-            column: 0,
-            x: 10.0,
-            y: 10.0,
-            width: 80.0,
-            height: 28.0,
-            clips: Vec::new(),
-            paint_transform: vello::kurbo::Affine::IDENTITY,
-        });
+        renderer
+            .table_column_resize_bounds
+            .push(TableColumnResizeBounds {
+                id: ViewId(1),
+                column: 0,
+                x: 10.0,
+                y: 10.0,
+                width: 80.0,
+                height: 28.0,
+                clips: Vec::new(),
+                paint_transform: vello::kurbo::Affine::IDENTITY,
+            });
         renderer.stepper_bounds.push(StepperBounds {
             id: ViewId(2),
             x: 20.0,
@@ -444,15 +457,19 @@ mod tests {
     fn shift_click_extends_selection_without_collapsing_anchor() {
         let ctx = crate::state::StateContext::default();
         let mut states = ctx.view_state_store();
-        let built = crate::view::View::TextField(crate::view::TextFieldView::new("hello world", "Input"))
-            .build()
-            .expect("builds");
+        let built =
+            crate::view::View::TextField(crate::view::TextFieldView::new("hello world", "Input"))
+                .build()
+                .expect("builds");
         let mut renderer = WidgetRenderer::new();
         renderer
             .draw(
                 &mut vello::Scene::new(),
                 &built.tree,
-                crate::app::Viewport { width: 240, height: 64 },
+                crate::app::Viewport {
+                    width: 240,
+                    height: 64,
+                },
                 &mut states,
                 &crate::theme::Theme::dark(),
                 1.0,
@@ -469,7 +486,10 @@ mod tests {
         assert!(!renderer.set_focus_at_with_modifiers(click_x, click_y, true));
         let ed = renderer.focused_field().expect("focused").editor.get();
         assert_eq!(ed.anchor, 0, "Shift+Click must preserve selection anchor");
-        assert!(ed.cursor > 0, "Shift+Click must advance cursor to clicked position");
+        assert!(
+            ed.cursor > 0,
+            "Shift+Click must advance cursor to clicked position"
+        );
     }
 
     #[test]
@@ -487,7 +507,10 @@ mod tests {
             .draw(
                 &mut vello::Scene::new(),
                 &built.tree,
-                crate::app::Viewport { width: 320, height: 120 },
+                crate::app::Viewport {
+                    width: 320,
+                    height: 120,
+                },
                 &mut states,
                 &crate::theme::Theme::dark(),
                 1.0,
@@ -500,7 +523,11 @@ mod tests {
         assert!(renderer.select_to_point_with_granularity(next_word.0, next_word.1, origin, 2));
         let ed = renderer.focused_field().expect("focused").editor.get();
         assert_eq!(ed.anchor, 0);
-        assert!(ed.cursor >= 10, "word-drag must snap to word end, got {}", ed.cursor);
+        assert!(
+            ed.cursor >= 10,
+            "word-drag must snap to word end, got {}",
+            ed.cursor
+        );
 
         let line2 = (f64::from(field.x + 14.0), f64::from(field.y + 36.0));
         assert!(renderer.select_to_point_with_granularity(line2.0, line2.1, origin, 3));
@@ -520,7 +547,10 @@ mod tests {
             .draw(
                 &mut vello::Scene::new(),
                 &built.tree,
-                crate::app::Viewport { width: 320, height: 100 },
+                crate::app::Viewport {
+                    width: 320,
+                    height: 100,
+                },
                 &mut states,
                 &crate::theme::Theme::dark(),
                 1.0,
@@ -548,7 +578,10 @@ mod tests {
 
         assert!(renderer.scroll_page(&mut states, false));
         let after_down = bounds.motion.get().offset;
-        assert!(after_down >= 160.0 && after_down <= 200.0, "after_down={after_down}");
+        assert!(
+            (160.0..=200.0).contains(&after_down),
+            "after_down={after_down}"
+        );
 
         assert!(renderer.scroll_page(&mut states, true));
         assert_eq!(bounds.motion.get().offset, 0.0);

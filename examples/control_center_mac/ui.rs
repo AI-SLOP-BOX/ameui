@@ -6,18 +6,17 @@
 
 use ame_ui::frosted_panel::{FrostedSpec, FrostedTheme};
 use ame_ui::view::{
-    ButtonView, Center, Caption, CrossAlignment, Spacer, StackAxis, Text, TextWeight, View,
+    ButtonView, Caption, Center, CrossAlignment, Spacer, StackAxis, Text, TextWeight, View,
 };
 
 mod pages;
 
 use super::theme::{
-    ART, CHIP, CHIP_SIZE, GAP, GLYPH_SIZE, HAIRLINE, INNER_W, INK,
-    FOCUS_W, MEDIA_GLASS, MEDIA_H, MUTED, PILL, PILL_GLASS, PILL_W, PANEL_H, PANEL_PAD,
-    PANEL_W, ROUND_SIZE, ROW_H, TILE_RADIUS, TRACK_BG, TRACK_FILL, airdrop_glyph,
-    airplay_glyph, bluetooth_glyph, card_glyph, chevron_glyph, contrast_glyph, copy_glyph, list_glyph,
-    moon_stars_glyph, music_glyph, pause_glyph, play_glyph, skip_back_glyph, skip_forward_glyph,
-    speaker_glyph, sun_glyph, wifi_glyph,
+    ART, CHIP, CHIP_SIZE, FOCUS_W, GAP, GLYPH_SIZE, HAIRLINE, INK, INNER_W, MEDIA_GLASS, MEDIA_H,
+    MUTED, PANEL_H, PANEL_PAD, PANEL_W, PILL, PILL_GLASS, PILL_W, ROUND_SIZE, ROW_H, TILE_RADIUS,
+    TRACK_BG, TRACK_FILL, airdrop_glyph, airplay_glyph, bluetooth_glyph, card_glyph, chevron_glyph,
+    contrast_glyph, copy_glyph, list_glyph, moon_stars_glyph, music_glyph, pause_glyph, play_glyph,
+    skip_back_glyph, skip_forward_glyph, speaker_glyph, sun_glyph, wifi_glyph,
 };
 
 // Fixed track widths keep the slider fill pixel-exact and easy to pin.
@@ -237,11 +236,17 @@ pub(super) fn surface(
 }
 
 pub(super) fn stack(axis: StackAxis, spacing: u32, children: Vec<View>) -> View {
-    View::Stack { axis, spacing, children }
+    View::Stack {
+        axis,
+        spacing,
+        children,
+    }
 }
 
 pub(super) fn bold(text: &str, size: u32) -> View {
-    Text(text.to_owned()).font_size(size).weight(TextWeight::Bold)
+    Text(text.to_owned())
+        .font_size(size)
+        .weight(TextWeight::Bold)
 }
 
 pub(super) fn caption(text: &str, size: u32) -> View {
@@ -313,8 +318,7 @@ fn tile_with_radius(
     radius: f32,
 ) -> View {
     let border = if focused { "#ffffff" } else { HAIRLINE };
-    surface(children, Some(fill), Some(border), radius, pad, 0)
-        .frame(Some(width), Some(height))
+    surface(children, Some(fill), Some(border), radius, pad, 0).frame(Some(width), Some(height))
 }
 
 pub(super) fn actionable(id: &'static str, label: &str, content: View) -> View {
@@ -402,7 +406,14 @@ fn connectivity_pill(
         id_to_action(id),
         title,
         tile(
-            vec![pill_content(title, subtitle, source, width, glyph_size, detail_action)],
+            vec![pill_content(
+                title,
+                subtitle,
+                source,
+                width,
+                glyph_size,
+                detail_action,
+            )],
             width,
             ROW_H,
             PILL_GLASS,
@@ -419,7 +430,9 @@ fn connectivity_pill(
 /// user, so pressing it is impossible by construction.
 fn status_pill(title: &str, subtitle: [&str; 2], source: String, width: u32) -> View {
     tile(
-        vec![pill_content(title, subtitle, source, width, GLYPH_SIZE, None)],
+        vec![pill_content(
+            title, subtitle, source, width, GLYPH_SIZE, None,
+        )],
         width,
         ROW_H,
         PILL_GLASS,
@@ -471,8 +484,15 @@ fn round_button(
         id_to_action(id),
         label,
         Center(vec![
-            surface(vec![content], Some(fill), Some(if focused { "#ffffff" } else { HAIRLINE }), (size / 2) as f32, 0, 0)
-                .frame(Some(size), Some(size)),
+            surface(
+                vec![content],
+                Some(fill),
+                Some(if focused { "#ffffff" } else { HAIRLINE }),
+                (size / 2) as f32,
+                0,
+                0,
+            )
+            .frame(Some(size), Some(size)),
         ]),
     )
     .frame(Some(size), Some(size))
@@ -521,7 +541,11 @@ fn media_tile(state: &CcState) -> View {
             transport_button(
                 "cc.media.play",
                 "Play or pause",
-                if state.playing { pause_glyph("#ffffff", 34) } else { play_glyph("#ffffff", 34) },
+                if state.playing {
+                    pause_glyph("#ffffff", 34)
+                } else {
+                    play_glyph("#ffffff", 34)
+                },
                 36,
             ),
             transport_button("cc.media.next", "Next", skip_forward_glyph(MUTED, 22), 24),
@@ -570,8 +594,8 @@ fn transport_button(id: &'static str, label: &str, source: String, icon_size: u3
 /// Painted wallpaper approximation: a dark base plus broad tinted blobs. The
 /// native two-pass `backdrop_blur` actually diffuses these behind the panel.
 fn backdrop_layer() -> View {
-    let base = surface(vec![], Some("#161616"), None, 28.0, 0, 0)
-        .frame(Some(PANEL_W), Some(PANEL_H));
+    let base =
+        surface(vec![], Some("#161616"), None, 28.0, 0, 0).frame(Some(PANEL_W), Some(PANEL_H));
     let blue = surface(vec![], Some("#2F6EED5e"), None, 160.0, 0, 0)
         .frame(Some(360), Some(340))
         .offset(-100, -140);
@@ -607,7 +631,8 @@ fn slider_track(value: f32, width: u32, show_thumb: bool) -> View {
     fg_items.push(Spacer());
     let foreground = stack(StackAxis::Horizontal, 0, fg_items).frame(Some(width), Some(track_h));
     View::ZStack(vec![
-        stack(StackAxis::Vertical, 0, vec![Spacer(), background, Spacer()]).frame(Some(width), Some(track_h)),
+        stack(StackAxis::Vertical, 0, vec![Spacer(), background, Spacer()])
+            .frame(Some(width), Some(track_h)),
         foreground,
     ])
     .frame(Some(width), Some(track_h))
@@ -640,18 +665,25 @@ fn slider_row(
         StackAxis::Horizontal,
         SLIDER_GAP,
         [
-            vec![View::Svg {
-                source: speaker_glyph(20),
-                width: 20,
-                height: 20,
-                fit: ame_ui::view::ImageFit::Contain,
-                primary: None,
-                secondary: None,
-            }
-            .align(CrossAlignment::Center)],
-            vec![slider_track(value, track_width, state.hovered_sound)
-                .frame(Some(track_width), Some(if state.hovered_sound { 18 } else { TRACK_H }))
-                .align(CrossAlignment::Center)],
+            vec![
+                View::Svg {
+                    source: speaker_glyph(20),
+                    width: 20,
+                    height: 20,
+                    fit: ame_ui::view::ImageFit::Contain,
+                    primary: None,
+                    secondary: None,
+                }
+                .align(CrossAlignment::Center),
+            ],
+            vec![
+                slider_track(value, track_width, state.hovered_sound)
+                    .frame(
+                        Some(track_width),
+                        Some(if state.hovered_sound { 18 } else { TRACK_H }),
+                    )
+                    .align(CrossAlignment::Center),
+            ],
             right,
         ]
         .into_iter()
@@ -669,8 +701,20 @@ fn slider_row(
             slider,
         ],
     );
-    actionable(id_to_action(id), title, tile_with_radius(vec![content], INNER_W, SLIDER_ROW_H, PILL_GLASS, focused, 12, TILE_RADIUS))
-        .frame(Some(INNER_W), Some(SLIDER_ROW_H))
+    actionable(
+        id_to_action(id),
+        title,
+        tile_with_radius(
+            vec![content],
+            INNER_W,
+            SLIDER_ROW_H,
+            PILL_GLASS,
+            focused,
+            12,
+            TILE_RADIUS,
+        ),
+    )
+    .frame(Some(INNER_W), Some(SLIDER_ROW_H))
 }
 
 /// Display row uses suns instead of speakers on the track ends.
@@ -691,7 +735,10 @@ fn display_row(state: &CcState) -> View {
             }
             .align(CrossAlignment::Center),
             slider_track(state.brightness, DISPLAY_TRACK_W, state.hovered_display)
-                .frame(Some(DISPLAY_TRACK_W), Some(if state.hovered_display { 18 } else { TRACK_H }))
+                .frame(
+                    Some(DISPLAY_TRACK_W),
+                    Some(if state.hovered_display { 18 } else { TRACK_H }),
+                )
                 .align(CrossAlignment::Center),
             View::Svg {
                 source: sun_glyph(32),
@@ -708,12 +755,27 @@ fn display_row(state: &CcState) -> View {
         StackAxis::Vertical,
         6,
         vec![
-            slider_label("ディスプレイ", state.hovered_display.then_some("cc.page.display")),
+            slider_label(
+                "ディスプレイ",
+                state.hovered_display.then_some("cc.page.display"),
+            ),
             slider,
         ],
     );
-    actionable("cc.brightness", "ディスプレイ", tile_with_radius(vec![content], INNER_W, SLIDER_ROW_H, PILL_GLASS, focused, 12, TILE_RADIUS))
-        .frame(Some(INNER_W), Some(SLIDER_ROW_H))
+    actionable(
+        "cc.brightness",
+        "ディスプレイ",
+        tile_with_radius(
+            vec![content],
+            INNER_W,
+            SLIDER_ROW_H,
+            PILL_GLASS,
+            focused,
+            12,
+            TILE_RADIUS,
+        ),
+    )
+    .frame(Some(INNER_W), Some(SLIDER_ROW_H))
 }
 
 // ---------------------------------------------------------------------------
@@ -727,7 +789,12 @@ fn ssid_captions(state: &CcState) -> [&str; 2] {
         return ["オフ", ""];
     }
     const MAX_PER_LINE: usize = 18;
-    let Some(raw) = state.ssid.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+    let Some(raw) = state
+        .ssid
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
         return ["接続なし", ""];
     };
     if raw.chars().count() <= MAX_PER_LINE {
@@ -748,7 +815,11 @@ fn ssid_captions(state: &CcState) -> [&str; 2] {
     }
     let split = best_space
         .map(|(byte_index, _)| byte_index)
-        .or_else(|| raw.char_indices().nth(midpoint).map(|(byte_index, _)| byte_index))
+        .or_else(|| {
+            raw.char_indices()
+                .nth(midpoint)
+                .map(|(byte_index, _)| byte_index)
+        })
         .unwrap_or(raw.len());
     let (first, second) = raw.split_at(split);
     let second = second.trim();
@@ -772,8 +843,24 @@ pub fn view(state: &CcState) -> View {
         StackAxis::Vertical,
         GAP,
         vec![
-            connectivity_pill("wifi", "Wi-Fi", ssid_captions(state), wifi_glyph(), PILL_W, GLYPH_SIZE, state),
-            connectivity_pill("bluetooth", "Bluetooth", ["オン", ""], bluetooth_glyph(), PILL_W, GLYPH_SIZE, state),
+            connectivity_pill(
+                "wifi",
+                "Wi-Fi",
+                ssid_captions(state),
+                wifi_glyph(),
+                PILL_W,
+                GLYPH_SIZE,
+                state,
+            ),
+            connectivity_pill(
+                "bluetooth",
+                "Bluetooth",
+                ["オン", ""],
+                bluetooth_glyph(),
+                PILL_W,
+                GLYPH_SIZE,
+                state,
+            ),
         ],
     );
     let row_a = stack(
@@ -787,8 +874,24 @@ pub fn view(state: &CcState) -> View {
         StackAxis::Horizontal,
         GAP,
         vec![
-            round_button("list", "List", list_glyph(INK, 48), ROUND_SIZE, 48, PILL_GLASS, state),
-            round_button("copy", "Copy", copy_glyph(INK, 48), ROUND_SIZE, 48, PILL_GLASS, state),
+            round_button(
+                "list",
+                "List",
+                list_glyph(INK, 48),
+                ROUND_SIZE,
+                48,
+                PILL_GLASS,
+                state,
+            ),
+            round_button(
+                "copy",
+                "Copy",
+                copy_glyph(INK, 48),
+                ROUND_SIZE,
+                48,
+                PILL_GLASS,
+                state,
+            ),
         ],
     );
     // Reference row 2: AirDrop is a STATIC status chip, not a button. There is
@@ -814,22 +917,57 @@ pub fn view(state: &CcState) -> View {
                 StackAxis::Horizontal,
                 GAP,
                 vec![
-                    round_button("dark", "Dark mode", contrast_glyph(), ROUND_SIZE, 48, CHIP, state),
+                    round_button(
+                        "dark",
+                        "Dark mode",
+                        contrast_glyph(),
+                        ROUND_SIZE,
+                        48,
+                        CHIP,
+                        state,
+                    ),
                     round_button("card", "Card", card_glyph(), ROUND_SIZE, 48, PILL, state),
                 ],
             ),
-            connectivity_pill("focus", "集中モード", ["", ""], moon_stars_glyph(), FOCUS_W, 42, state),
+            connectivity_pill(
+                "focus",
+                "集中モード",
+                ["", ""],
+                moon_stars_glyph(),
+                FOCUS_W,
+                42,
+                state,
+            ),
         ],
     )
     .frame(Some(INNER_W), Some(ROW_H));
 
-    let output = round_button("output", "AirPlay", airplay_glyph(INK, 24), 40, 24, PILL_GLASS, state);
+    let output = round_button(
+        "output",
+        "AirPlay",
+        airplay_glyph(INK, 24),
+        40,
+        24,
+        PILL_GLASS,
+        state,
+    );
     let row_d = display_row(state);
-    let row_e = slider_row("volume", "サウンド", state.volume, SOUND_TRACK_W, state, Some(output));
+    let row_e = slider_row(
+        "volume",
+        "サウンド",
+        state.volume,
+        SOUND_TRACK_W,
+        state,
+        Some(output),
+    );
     let row_f = Center(vec![music_round_button(state)]).frame(Some(INNER_W), Some(ROW_H));
 
     let content = match state.page {
-        CcPage::Main => stack(StackAxis::Vertical, GAP, vec![row_a, row_b, row_c, row_d, row_e, row_f]),
+        CcPage::Main => stack(
+            StackAxis::Vertical,
+            GAP,
+            vec![row_a, row_b, row_c, row_d, row_e, row_f],
+        ),
         page => pages::detail_view(state, page),
     };
     let panel_background = View::frosted(
@@ -848,8 +986,8 @@ pub fn view(state: &CcState) -> View {
         top: PANEL_PAD,
         bottom: PANEL_PAD,
     });
-    let panel = View::ZStack(vec![panel_background, padded_content])
-        .frame(Some(PANEL_W), Some(PANEL_H));
+    let panel =
+        View::ZStack(vec![panel_background, padded_content]).frame(Some(PANEL_W), Some(PANEL_H));
     View::ZStack(vec![backdrop_layer(), View::backdrop_blur(28, panel)])
         .frame(Some(PANEL_W), Some(PANEL_H))
 }

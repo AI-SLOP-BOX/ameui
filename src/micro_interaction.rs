@@ -409,6 +409,7 @@ mod tests {
     /// PIN (REQ-430): out-of-range progress saturates, non-finite progress or
     /// scale fails closed to `1.0`, and easing never overshoots the endpoint.
     #[test]
+    #[allow(clippy::manual_clamp)]
     fn pin_press_scale_is_total_and_finite_safe() {
         let cfg = PressScale::new(0.8);
         assert_eq!(cfg.scale_at(-3.0), 1.0);

@@ -1,5 +1,5 @@
-use super::build_node;
 use super::super::*;
+use super::build_node;
 
 pub(super) fn try_build_wrapper(
     view: View,
@@ -280,9 +280,23 @@ pub(super) fn try_build_wrapper(
                 )?],
             )
         }
-        View::Tooltip { text, shortcut, delay_ms, child } => (
-            ViewKind::Tooltip { text, shortcut, delay_ms },
-            vec![build_node(*child, next_id, actions, &identity.child_slot(0))?],
+        View::Tooltip {
+            text,
+            shortcut,
+            delay_ms,
+            child,
+        } => (
+            ViewKind::Tooltip {
+                text,
+                shortcut,
+                delay_ms,
+            },
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
         ),
         View::Offset { x, y, child } => (
             ViewKind::Offset { x, y },

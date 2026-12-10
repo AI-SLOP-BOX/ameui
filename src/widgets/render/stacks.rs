@@ -33,7 +33,10 @@ impl WidgetRenderer {
         // arrives. Register the group here, alongside the scroll bounds that
         // are rebuilt in this same frame.
         if !self.preserve_interaction_metadata
-            && let ViewKind::SyncScroll { views, proportional } = &node.kind
+            && let ViewKind::SyncScroll {
+                views,
+                proportional,
+            } = &node.kind
         {
             self.register_sync_group(views, *proportional, node);
         }

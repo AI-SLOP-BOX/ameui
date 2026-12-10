@@ -434,8 +434,14 @@ fn dock_panel_temporary_maximize_and_restore_preserves_split_topology() {
     impl crate::app::App for DockApp {
         fn view(&mut self) -> View {
             let mut panels = HashMap::new();
-            panels.insert("timeline".to_owned(), DockPanel::new("Timeline", View::Text("T".into())));
-            panels.insert("inspector".to_owned(), DockPanel::new("Inspector", View::Text("I".into())));
+            panels.insert(
+                "timeline".to_owned(),
+                DockPanel::new("Timeline", View::Text("T".into())),
+            );
+            panels.insert(
+                "inspector".to_owned(),
+                DockPanel::new("Inspector", View::Text("I".into())),
+            );
             self.0.borrow().to_view(panels, |_| {}).unwrap()
         }
     }
@@ -453,13 +459,21 @@ fn dock_panel_temporary_maximize_and_restore_preserves_split_topology() {
     let original_root = layout.borrow().root().clone();
 
     // Maximize "timeline"
-    assert!(layout.borrow_mut().toggle_maximize_panel("timeline").unwrap());
+    assert!(
+        layout
+            .borrow_mut()
+            .toggle_maximize_panel("timeline")
+            .unwrap()
+    );
     assert_eq!(layout.borrow().maximized_panel(), Some("timeline"));
     assert_eq!(layout.borrow().root(), &original_root);
 
     let harness = crate::testing::UiTestHarness::new(
         DockApp(Rc::clone(&layout)),
-        crate::app::Viewport { width: 600, height: 400 },
+        crate::app::Viewport {
+            width: 600,
+            height: 400,
+        },
     )
     .unwrap();
     let texts = harness.texts();
@@ -467,13 +481,21 @@ fn dock_panel_temporary_maximize_and_restore_preserves_split_topology() {
     assert!(!texts.iter().any(|t| t == "Inspector"));
 
     // Restore back to split layout without losing ratio or nodes
-    assert!(!layout.borrow_mut().toggle_maximize_panel("timeline").unwrap());
+    assert!(
+        !layout
+            .borrow_mut()
+            .toggle_maximize_panel("timeline")
+            .unwrap()
+    );
     assert_eq!(layout.borrow().maximized_panel(), None);
     assert_eq!(layout.borrow().root(), &original_root);
 
     let harness = crate::testing::UiTestHarness::new(
         DockApp(Rc::clone(&layout)),
-        crate::app::Viewport { width: 600, height: 400 },
+        crate::app::Viewport {
+            width: 600,
+            height: 400,
+        },
     )
     .unwrap();
     let texts = harness.texts();

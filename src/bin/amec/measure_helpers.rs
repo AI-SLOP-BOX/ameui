@@ -437,9 +437,7 @@ pub(crate) fn build_measurement_output(
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|item| {
-                item.get("passed").and_then(serde_json::Value::as_bool) == Some(false)
-            })
+            .filter(|item| item.get("passed").and_then(serde_json::Value::as_bool) == Some(false))
             .filter_map(|item| {
                 item.get("kind")
                     .and_then(serde_json::Value::as_str)

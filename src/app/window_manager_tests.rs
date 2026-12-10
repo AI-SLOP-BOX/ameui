@@ -167,11 +167,7 @@ fn manager_emits_icon_and_progress_commands_with_clamped_fraction() {
         Some(1.5),
         super::TaskbarProgressState::Normal
     ));
-    assert!(manager.set_progress(
-        PRIMARY_WINDOW_KEY,
-        None,
-        super::TaskbarProgressState::None
-    ));
+    assert!(manager.set_progress(PRIMARY_WINDOW_KEY, None, super::TaskbarProgressState::None));
 
     let commands = commands.lock().unwrap();
     assert_eq!(commands.len(), 3);

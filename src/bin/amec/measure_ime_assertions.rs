@@ -7,16 +7,15 @@ use ame_ui::app::{App, Viewport};
 use ame_ui::testing::UiTestHarness;
 use serde_json::json;
 
-fn find_canvas(
-    node: &ame_ui::view::ViewNode,
-    wanted: &str,
-) -> Option<ame_ui::view::ViewId> {
+fn find_canvas(node: &ame_ui::view::ViewNode, wanted: &str) -> Option<ame_ui::view::ViewId> {
     if let ame_ui::view::ViewKind::Canvas { canvas_id } = &node.kind
         && (wanted == "*" || canvas_id == wanted)
     {
         return Some(node.id);
     }
-    node.children.iter().find_map(|child| find_canvas(child, wanted))
+    node.children
+        .iter()
+        .find_map(|child| find_canvas(child, wanted))
 }
 
 /// Compare `during_preedit` vs `after_cancel` inside `rect` (logical pixels)
@@ -28,7 +27,11 @@ fn preedit_diff_y_band(
     rect: [f64; 4],
     scale: f64,
 ) -> Option<(usize, f64, f64)> {
-    let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
     let x0 = ((rect[0] * scale).floor() as i32).max(0) as u32;
     let y0 = ((rect[1] * scale).floor() as i32).max(0) as u32;
     let x1 = (((rect[0] + rect[2]) * scale).ceil() as u32)
@@ -54,7 +57,8 @@ fn preedit_diff_y_band(
                 count += 1;
                 min_y = min_y.min(py);
                 max_y = max_y.max(py);
-                if i32::from(a[2]) > i32::from(a[0]) + 30 && i32::from(a[2]) > i32::from(a[1]) + 20 {
+                if i32::from(a[2]) > i32::from(a[0]) + 30 && i32::from(a[2]) > i32::from(a[1]) + 20
+                {
                     accent_count += 1;
                     accent_min_y = accent_min_y.min(py);
                     accent_max_y = accent_max_y.max(py);
@@ -79,9 +83,9 @@ pub(super) fn ime_within_canvas<A: App>(
     canvas_id: &str,
     viewport: Viewport,
 ) -> Result<serde_json::Value, String> {
-    let area = harness
-        .ime_cursor_area()
-        .ok_or_else(|| "--assert-ime-in-canvas requires a focused editable text field".to_owned())?;
+    let area = harness.ime_cursor_area().ok_or_else(|| {
+        "--assert-ime-in-canvas requires a focused editable text field".to_owned()
+    })?;
     let canvas = find_canvas(&harness.tree().root, canvas_id)
         .ok_or_else(|| format!("no canvas `{canvas_id}` found for IME boundary assertion"))?;
     let [cx, cy, cw, ch] = harness
@@ -226,7 +230,9 @@ pub(super) fn probe_ime_round_trip(
         && matches!((area_before, harness.ime_cursor_area()), (Some(before), Some(after)) if (after[0] - before[0]).abs() < 1.0);
     let snap_after_cancel = harness.capture_snapshot().ok();
     let preedit_y_band = match (snap_during_preedit.as_ref(), snap_after_cancel.as_ref()) {
-        (Some(during), Some(after)) => preedit_diff_y_band(during, after, field_rect, f64::from(report.scale_factor)),
+        (Some(during), Some(after)) => {
+            preedit_diff_y_band(during, after, field_rect, f64::from(report.scale_factor))
+        }
         _ => None,
     };
     let preedit_visual_align_ok = match (ime_area, preedit_y_band) {
@@ -280,7 +286,9 @@ pub(super) fn probe_ime_round_trip(
         .press_key("Named(Backspace)", ame_ui::event::KeyModifiers::default())
         .unwrap_or(false);
     let after_emoji_bs = harness.focused_text_value().unwrap_or_default();
-    let emoji_del_commit = harness.ime_commit("👨\u{200d}👩\u{200d}👧\u{200d}👦").unwrap_or(false);
+    let emoji_del_commit = harness
+        .ime_commit("👨\u{200d}👩\u{200d}👧\u{200d}👦")
+        .unwrap_or(false);
     let emoji_left = harness
         .press_key("Named(ArrowLeft)", ame_ui::event::KeyModifiers::default())
         .unwrap_or(false);
@@ -301,15 +309,12 @@ pub(super) fn probe_ime_round_trip(
         && (!after_commit_1.ends_with("日本") || (!delete_ok && after_del == value_before));
 
     // If a TextArea exists, verify IME preedit alignment on a scrolled multi-line TextArea.
-    let (textarea_tested, textarea_scroll_ime_ok) = if let Some(ta) = report
-        .nodes
-        .iter()
-        .find(|n| {
+    let (textarea_tested, textarea_scroll_ime_ok) = if let Some(ta) =
+        report.nodes.iter().find(|n| {
             n.kind == "text_area"
                 && n.geometry.is_some()
                 && is_ime_editable_text_node(harness.tree(), n.id)
-        })
-    {
+        }) {
         let ta_b = ta.geometry.expect("checked above").bounds;
         let ta_rect = [
             f64::from(ta_b[0]),
@@ -324,7 +329,9 @@ pub(super) fn probe_ime_round_trip(
             let _ = harness.ime_commit("\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12");
             let grew = harness.focused_text_value().unwrap_or_default().len() > before_len;
             if grew {
-                let ta_preedit = harness.ime_preedit("あ".to_owned(), Some((0, 3))).unwrap_or(false);
+                let ta_preedit = harness
+                    .ime_preedit("あ".to_owned(), Some((0, 3)))
+                    .unwrap_or(false);
                 let ta_area = harness.ime_cursor_area();
                 let snap_during_ta = harness.capture_snapshot().ok();
                 let ta_within = ta_area.is_some_and(|a| {
@@ -333,7 +340,9 @@ pub(super) fn probe_ime_round_trip(
                 let _ = harness.ime_commit("");
                 let snap_after_ta = harness.capture_snapshot().ok();
                 let ta_band = match (snap_during_ta.as_ref(), snap_after_ta.as_ref()) {
-                    (Some(d), Some(a)) => preedit_diff_y_band(d, a, ta_rect, f64::from(report.scale_factor)),
+                    (Some(d), Some(a)) => {
+                        preedit_diff_y_band(d, a, ta_rect, f64::from(report.scale_factor))
+                    }
                     _ => None,
                 };
                 let ta_aligned = match (ta_area, ta_band) {
@@ -353,10 +362,13 @@ pub(super) fn probe_ime_round_trip(
         (false, true)
     };
 
-
     let round_trip_verified = !host_action_bound;
-    let round_trip_ok =
-        round_trip_verified && backspace_ok && recommit_ok && delete_ok && emoji_ink_ok && emoji_grapheme_ok;
+    let round_trip_ok = round_trip_verified
+        && backspace_ok
+        && recommit_ok
+        && delete_ok
+        && emoji_ink_ok
+        && emoji_grapheme_ok;
     let passed = preedit_ok
         && within_field
         && preedit_visual_align_ok

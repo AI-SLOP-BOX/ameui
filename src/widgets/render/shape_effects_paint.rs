@@ -20,11 +20,11 @@ use vello::Scene;
 use vello::kurbo::{Affine, Rect, Stroke};
 use vello::peniko::{Color, Fill};
 
-use crate::alpha_mask::{edge, MaskRect};
+use crate::alpha_mask::{MaskRect, edge};
 use crate::path_morph::{PathMorph, TrimWindow};
 
 use super::mask_apply::apply_alpha_mask_to_rgba;
-use super::path_morph_paint::{paint_path_morph, MorphPaintStyle};
+use super::path_morph_paint::{MorphPaintStyle, paint_path_morph};
 use super::render::inner_shadow::inner_shadow_bands;
 use super::render::squircle::smooth_rounded_rect_path;
 
@@ -534,7 +534,9 @@ mod tests {
     /// and unknown directives are rejected rather than silently ignored.
     #[test]
     fn plain_declaration_has_no_options_and_parse_is_strict() {
-        let plain = parse_shape_effects_view("fill=#888888").expect("parses").lower();
+        let plain = parse_shape_effects_view("fill=#888888")
+            .expect("parses")
+            .lower();
         assert_eq!(plain, ShapeEffects::plain(Color::from_rgb8(136, 136, 136)));
         assert!(plain.inner_shadow.is_none());
         assert!(plain.alpha_mask.is_none());
