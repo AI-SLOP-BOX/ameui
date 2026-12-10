@@ -25,19 +25,45 @@ impl NativeMessageDialog {
         self
     }
 
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    pub fn level(&self) -> MessageDialogLevel {
+        self.level
+    }
+
+    pub fn buttons(&self) -> MessageDialogButtons {
+        self.buttons
+    }
+
     /// Spawns the dialog asynchronously on a background thread and invokes `on_complete` with true if confirmed (Ok/Yes) or false (Cancel/No/Dismissed).
     pub fn show_async<F>(self, on_complete: F)
     where
         F: FnOnce(bool) + Send + 'static,
     {
-        std::thread::spawn(move || {
-            let result = self.show();
-            on_complete(result);
-        });
+        #[cfg(target_arch = "wasm32")]
+        {
+            on_complete(self.show());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            std::thread::spawn(move || {
+                let result = self.show();
+                on_complete(result);
+            });
+        }
     }
 
     /// Synchronously prompts the user with the message box. Returns true if confirmed (Ok/Yes), false otherwise.
     pub fn show(&self) -> bool {
+        if let Some(handled) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.show_message(self)) {
+            return handled;
+        }
         #[cfg(target_os = "macos")]
         {
             let title = self.title.as_deref().unwrap_or("Alert");
@@ -167,7 +193,16 @@ impl NativeMessageDialog {
             }
             false
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        #[cfg(target_arch = "wasm32")]
+        {
+            super::mobile_and_wasm_dialogs::wasm::show_message_dialog(self)
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "windows",
+            target_os = "linux",
+            target_arch = "wasm32"
+        )))]
         {
             false
         }

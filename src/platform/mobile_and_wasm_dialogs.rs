@@ -1,0 +1,828 @@
+#[cfg(any(target_os = "android", test))]
+use std::collections::HashMap;
+use std::path::PathBuf;
+#[cfg(any(target_os = "android", test))]
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+#[cfg(any(target_os = "android", test))]
+use std::sync::{Condvar, Mutex};
+use std::sync::{Arc, RwLock};
+
+#[cfg(any(target_os = "android", test))]
+use super::DialogOutcome;
+#[cfg(any(target_os = "android", target_arch = "wasm32", test))]
+use super::FileDialogFilter;
+use super::{NativeFileDialog, NativeMessageDialog};
+
+/// Host-supplied delegate for native message and file dialogs on platforms
+/// without a standalone desktop dialog subprocess (Android, iOS, and wasm32).
+pub trait PlatformDialogHandler: Send + Sync {
+    fn show_message(&self, _dialog: &NativeMessageDialog) -> Option<bool> {
+        None
+    }
+
+    fn pick_file(&self, _dialog: &NativeFileDialog) -> Option<Result<Option<PathBuf>, String>> {
+        None
+    }
+
+    fn pick_files(&self, _dialog: &NativeFileDialog) -> Option<Result<Vec<PathBuf>, String>> {
+        None
+    }
+
+    fn pick_folder(&self, _dialog: &NativeFileDialog) -> Option<Result<Option<PathBuf>, String>> {
+        None
+    }
+
+    fn save_file(&self, _dialog: &NativeFileDialog) -> Option<Result<Option<PathBuf>, String>> {
+        None
+    }
+}
+
+static PLATFORM_DIALOG_HANDLER: RwLock<Option<Arc<dyn PlatformDialogHandler>>> = RwLock::new(None);
+
+/// Registers a host-provided dialog handler (for example from an Android
+/// Activity, UIKit view controller, or custom wasm32 modal).
+pub fn set_platform_dialog_handler(handler: Arc<dyn PlatformDialogHandler>) {
+    if let Ok(mut guard) = PLATFORM_DIALOG_HANDLER.write() {
+        *guard = Some(handler);
+    }
+}
+
+/// Clears any registered [`PlatformDialogHandler`].
+pub fn clear_platform_dialog_handler() {
+    if let Ok(mut guard) = PLATFORM_DIALOG_HANDLER.write() {
+        *guard = None;
+    }
+}
+
+pub(crate) fn with_platform_dialog_handler<R>(
+    f: impl FnOnce(&dyn PlatformDialogHandler) -> Option<R>,
+) -> Option<R> {
+    let handler = PLATFORM_DIALOG_HANDLER
+        .read()
+        .ok()
+        .and_then(|guard| guard.clone())?;
+    f(handler.as_ref())
+}
+
+#[cfg(any(target_os = "android", test))]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AndroidDialogKind {
+    PickFile,
+    PickFiles,
+    PickFolder,
+    SaveFile,
+}
+
+#[cfg(any(target_os = "android", test))]
+type PendingDialogSlot = Arc<(Mutex<Option<DialogOutcome>>, Condvar)>;
+
+#[cfg(any(target_os = "android", test))]
+static PENDING_ANDROID_DIALOGS: std::sync::LazyLock<Mutex<HashMap<i32, PendingDialogSlot>>> =
+    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[cfg(any(target_os = "android", test))]
+static NEXT_ANDROID_REQUEST_CODE: AtomicI32 = AtomicI32::new(0x414D);
+
+#[cfg(any(target_os = "android", test))]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+static ANDROID_RESULT_BRIDGE_ENABLED: AtomicBool = AtomicBool::new(false);
+
+/// Enables or disables waiting for [`complete_android_file_dialog`] after
+/// launching an Android Storage Access Framework `Intent`.
+#[cfg(any(target_os = "android", test))]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn set_android_activity_result_bridge_enabled(enabled: bool) {
+    ANDROID_RESULT_BRIDGE_ENABLED.store(enabled, Ordering::Release);
+}
+
+#[cfg(any(target_os = "android", test))]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn android_activity_result_bridge_enabled() -> bool {
+    ANDROID_RESULT_BRIDGE_ENABLED.load(Ordering::Acquire)
+}
+
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn allocate_android_request_code() -> i32 {
+    let code = NEXT_ANDROID_REQUEST_CODE.fetch_add(1, Ordering::Relaxed);
+    if code <= 0 {
+        NEXT_ANDROID_REQUEST_CODE.store(0x414E, Ordering::Relaxed);
+        0x414D
+    } else {
+        code
+    }
+}
+
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn register_pending_android_dialog(request_code: i32) -> PendingDialogSlot {
+    let slot = Arc::new((Mutex::new(None), Condvar::new()));
+    if let Ok(mut map) = PENDING_ANDROID_DIALOGS.lock() {
+        map.insert(request_code, Arc::clone(&slot));
+    }
+    slot
+}
+
+#[cfg(any(target_os = "android", test))]
+fn resolve_pending_android_dialog(request_code: i32, outcome: DialogOutcome) -> bool {
+    let slot = PENDING_ANDROID_DIALOGS
+        .lock()
+        .ok()
+        .and_then(|mut map| map.remove(&request_code));
+    let Some(slot) = slot else {
+        return false;
+    };
+    let (lock, cvar) = &*slot;
+    if let Ok(mut guard) = lock.lock() {
+        *guard = Some(outcome);
+        cvar.notify_all();
+        true
+    } else {
+        false
+    }
+}
+
+/// Delivers selected file/folder paths from Android's `Activity.onActivityResult`
+/// to a pending [`NativeFileDialog`] request. Returns `true` if a matching
+/// pending request was found.
+#[cfg(any(target_os = "android", test))]
+pub fn complete_android_file_dialog(request_code: i32, paths: Vec<PathBuf>) -> bool {
+    let outcome = match paths.len() {
+        0 => DialogOutcome::Cancelled,
+        1 => DialogOutcome::Picked(paths.into_iter().next().unwrap()),
+        _ => DialogOutcome::PickedMultiple(paths),
+    };
+    resolve_pending_android_dialog(request_code, outcome)
+}
+
+/// Cancels a pending Android [`NativeFileDialog`] request from `onActivityResult`.
+#[cfg(any(target_os = "android", test))]
+pub fn cancel_android_file_dialog(request_code: i32) -> bool {
+    resolve_pending_android_dialog(request_code, DialogOutcome::Cancelled)
+}
+
+/// Fails a pending Android [`NativeFileDialog`] request with an error message.
+#[cfg(any(target_os = "android", test))]
+pub fn fail_android_file_dialog(request_code: i32, error: impl Into<String>) -> bool {
+    resolve_pending_android_dialog(request_code, DialogOutcome::Error(error.into()))
+}
+
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn android_mime_type_for_filters(filters: &[FileDialogFilter]) -> &'static str {
+    let mut exts = filters
+        .iter()
+        .flat_map(|f| f.extensions.iter())
+        .map(|e| e.trim_start_matches('.').to_ascii_lowercase());
+    let Some(first) = exts.next() else {
+        return "*/*";
+    };
+    let first_cat = mime_category_for_ext(&first);
+    for ext in exts {
+        if mime_category_for_ext(&ext) != first_cat {
+            return "*/*";
+        }
+    }
+    first_cat
+}
+
+#[cfg(any(target_os = "android", test))]
+fn mime_category_for_ext(ext: &str) -> &'static str {
+    match ext {
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" => "image/*",
+        "mp4" | "mov" | "mkv" | "webm" | "avi" => "video/*",
+        "mp3" | "wav" | "ogg" | "flac" | "m4a" => "audio/*",
+        "txt" | "md" | "csv" | "json" | "toml" | "yaml" | "yml" | "rs" | "ame" => "text/*",
+        "pdf" => "application/pdf",
+        _ => "*/*",
+    }
+}
+
+#[cfg(target_os = "android")]
+pub(crate) mod android {
+    use super::{
+        allocate_android_request_code, android_activity_result_bridge_enabled,
+        android_mime_type_for_filters, register_pending_android_dialog, AndroidDialogKind,
+        DialogOutcome, PENDING_ANDROID_DIALOGS,
+    };
+    use crate::platform::NativeFileDialog;
+    use jni::objects::{JObject, JValue};
+    use jni::{jni_sig, jni_str, Env, JavaVM};
+    use std::mem::ManuallyDrop;
+    use std::path::PathBuf;
+
+    fn launch_saf_intent(
+        dialog: &NativeFileDialog,
+        kind: AndroidDialogKind,
+        request_code: i32,
+    ) -> Result<(), String> {
+        let app = crate::platform::android::android_app()
+            .ok_or_else(|| "AndroidApp is not registered".to_owned())?;
+        let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+        let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+        if vm_ptr.is_null() || act_ptr.is_null() {
+            return Err("Android JVM or activity pointer is null".to_owned());
+        }
+        let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+        struct JniErr(String);
+        impl From<jni::errors::Error> for JniErr {
+            fn from(error: jni::errors::Error) -> Self {
+                Self(error.to_string())
+            }
+        }
+        vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
+            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let action_name = match kind {
+                AndroidDialogKind::PickFile | AndroidDialogKind::PickFiles => {
+                    "android.intent.action.OPEN_DOCUMENT"
+                }
+                AndroidDialogKind::SaveFile => "android.intent.action.CREATE_DOCUMENT",
+                AndroidDialogKind::PickFolder => "android.intent.action.OPEN_DOCUMENT_TREE",
+            };
+            let action_jstr = env.new_string(action_name)?;
+            let intent = env.new_object(
+                jni_str!("android/content/Intent"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&action_jstr)],
+            )?;
+            if kind != AndroidDialogKind::PickFolder {
+                let category = env.new_string("android.intent.category.OPENABLE")?;
+                env.call_method(
+                    &intent,
+                    jni_str!("addCategory"),
+                    jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
+                    &[JValue::Object(&category)],
+                )?;
+                let mime = env.new_string(android_mime_type_for_filters(dialog.filters()))?;
+                env.call_method(
+                    &intent,
+                    jni_str!("setType"),
+                    jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
+                    &[JValue::Object(&mime)],
+                )?;
+            }
+            if kind == AndroidDialogKind::PickFiles {
+                let key = env.new_string("android.intent.extra.ALLOW_MULTIPLE")?;
+                env.call_method(
+                    &intent,
+                    jni_str!("putExtra"),
+                    jni_sig!("(Ljava/lang/String;Z)Landroid/content/Intent;"),
+                    &[JValue::Object(&key), JValue::Bool(true)],
+                )?;
+            }
+            if kind == AndroidDialogKind::SaveFile
+                && let Some(file_name) = dialog.file_name()
+            {
+                let key = env.new_string("android.intent.extra.TITLE")?;
+                let value = env.new_string(file_name)?;
+                env.call_method(
+                    &intent,
+                    jni_str!("putExtra"),
+                    jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
+                    &[JValue::Object(&key), JValue::Object(&value)],
+                )?;
+            }
+            env.call_method(
+                &*activity,
+                jni_str!("startActivityForResult"),
+                jni_sig!("(Landroid/content/Intent;I)V"),
+                &[JValue::Object(&intent), JValue::Int(request_code)],
+            )?;
+            Ok(())
+        })
+        .map_err(|error| error.0)
+    }
+
+    pub(crate) fn run_file_dialog(
+        dialog: &NativeFileDialog,
+        kind: AndroidDialogKind,
+    ) -> Result<DialogOutcome, String> {
+        if !android_activity_result_bridge_enabled() {
+            return Err(
+                "Android Activity result bridge is not registered; call set_platform_dialog_handler or enable set_android_activity_result_bridge_enabled(true)"
+                    .to_owned(),
+            );
+        }
+        let request_code = allocate_android_request_code();
+        let slot = register_pending_android_dialog(request_code);
+        if let Err(err) = launch_saf_intent(dialog, kind, request_code) {
+            if let Ok(mut map) = PENDING_ANDROID_DIALOGS.lock() {
+                map.remove(&request_code);
+            }
+            return Err(err);
+        }
+        let (lock, cvar) = &*slot;
+        let mut guard = lock.lock().map_err(|_| "Android dialog mutex poisoned".to_owned())?;
+        while guard.is_none() {
+            guard = cvar
+                .wait(guard)
+                .map_err(|_| "Android dialog condvar poisoned".to_owned())?;
+        }
+        Ok(guard.take().unwrap_or(DialogOutcome::Cancelled))
+    }
+
+    pub(crate) fn outcome_to_single(outcome: DialogOutcome) -> Result<Option<PathBuf>, String> {
+        match outcome {
+            DialogOutcome::Picked(path) => Ok(Some(path)),
+            DialogOutcome::PickedMultiple(mut paths) => Ok(paths.drain(..).next()),
+            DialogOutcome::Cancelled => Ok(None),
+            DialogOutcome::Error(err) => Err(err),
+        }
+    }
+
+    pub(crate) fn outcome_to_multiple(outcome: DialogOutcome) -> Result<Vec<PathBuf>, String> {
+        match outcome {
+            DialogOutcome::Picked(path) => Ok(vec![path]),
+            DialogOutcome::PickedMultiple(paths) => Ok(paths),
+            DialogOutcome::Cancelled => Ok(Vec::new()),
+            DialogOutcome::Error(err) => Err(err),
+        }
+    }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn format_wasm_message(title: Option<&str>, message: &str) -> String {
+    match title.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(title) => format!("{title}\n\n{message}"),
+        None => message.to_owned(),
+    }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn wasm_accept_attribute(filters: &[FileDialogFilter]) -> Option<String> {
+    let mut parts = Vec::new();
+    for filter in filters {
+        for ext in &filter.extensions {
+            let trimmed = ext.trim().trim_start_matches('.');
+            if !trimmed.is_empty() {
+                parts.push(format!(".{trimmed}"));
+            }
+        }
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(","))
+    }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn wasm_webkit_relative_root(relative_path: &str) -> Option<String> {
+    let first = relative_path.split('/').next()?.trim();
+    if first.is_empty() {
+        None
+    } else {
+        Some(first.to_owned())
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) mod wasm {
+    use super::{format_wasm_message, wasm_accept_attribute, wasm_webkit_relative_root};
+    use crate::platform::{
+        MessageDialogButtons, NativeFileDialog, NativeMessageDialog,
+    };
+    use js_sys::{Array, Function, Object, Promise, Reflect};
+    use std::future::Future;
+    use std::path::PathBuf;
+    use std::pin::Pin;
+    use std::sync::{Arc, Mutex};
+    use std::task::{Context, Poll, Waker};
+    use wasm_bindgen::closure::Closure;
+    use wasm_bindgen::{JsCast, JsValue};
+    use wasm_bindgen_futures::JsFuture;
+
+    pub(crate) fn show_message_dialog(dialog: &NativeMessageDialog) -> bool {
+        let Some(window) = web_sys::window() else {
+            return false;
+        };
+        let prompt_text = format_wasm_message(dialog.title(), dialog.message());
+        match dialog.buttons() {
+            MessageDialogButtons::Ok => window.alert_with_message(&prompt_text).is_ok(),
+            MessageDialogButtons::OkCancel | MessageDialogButtons::YesNo => {
+                window.confirm_with_message(&prompt_text).unwrap_or(false)
+            }
+        }
+    }
+
+    pub(crate) fn save_file_prompt(dialog: &NativeFileDialog) -> Result<Option<PathBuf>, String> {
+        let window = web_sys::window().ok_or_else(|| "browser Window is unavailable".to_owned())?;
+        let prompt = dialog.title().unwrap_or("Save file as:");
+        let default_name = dialog.file_name().unwrap_or("");
+        match window.prompt_with_message_and_default(prompt, default_name) {
+            Ok(Some(value)) => {
+                let trimmed = value.trim();
+                if trimmed.is_empty() {
+                    Ok(None)
+                } else {
+                    Ok(Some(PathBuf::from(trimmed)))
+                }
+            }
+            Ok(None) => Ok(None),
+            Err(_) => Err("window.prompt failed".to_owned()),
+        }
+    }
+
+    struct JsOneShotState<T> {
+        value: Option<T>,
+        waker: Option<Waker>,
+    }
+
+    struct JsOneShot<T> {
+        state: Arc<Mutex<JsOneShotState<T>>>,
+    }
+
+    impl<T> JsOneShot<T> {
+        fn pair() -> (Arc<Mutex<JsOneShotState<T>>>, Self) {
+            let state = Arc::new(Mutex::new(JsOneShotState {
+                value: None,
+                waker: None,
+            }));
+            (
+                Arc::clone(&state),
+                Self {
+                    state: Arc::clone(&state),
+                },
+            )
+        }
+
+        fn resolve(state: &Arc<Mutex<JsOneShotState<T>>>, val: T) {
+            if let Ok(mut guard) = state.lock() {
+                if guard.value.is_none() {
+                    guard.value = Some(val);
+                    if let Some(waker) = guard.waker.take() {
+                        waker.wake();
+                    }
+                }
+            }
+        }
+    }
+
+    impl<T> Future for JsOneShot<T> {
+        type Output = T;
+
+        fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+            let mut guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            if let Some(val) = guard.value.take() {
+                Poll::Ready(val)
+            } else {
+                guard.waker = Some(cx.waker().clone());
+                Poll::Pending
+            }
+        }
+    }
+
+    fn is_abort_error(err: &JsValue) -> bool {
+        if let Some(dom_exc) = err.dyn_ref::<web_sys::DomException>() {
+            return dom_exc.name() == "AbortError";
+        }
+        Reflect::get(err, &JsValue::from_str("name"))
+            .ok()
+            .and_then(|v| v.as_string())
+            .is_some_and(|name| name == "AbortError")
+    }
+
+    fn js_err_string(err: &JsValue) -> String {
+        err.as_string()
+            .or_else(|| {
+                Reflect::get(err, &JsValue::from_str("message"))
+                    .ok()
+                    .and_then(|v| v.as_string())
+            })
+            .unwrap_or_else(|| "browser file picker failed".to_owned())
+    }
+
+    async fn try_show_open_file_picker(
+        dialog: &NativeFileDialog,
+        multiple: bool,
+    ) -> Option<Result<Vec<PathBuf>, String>> {
+        let window = web_sys::window()?;
+        let func_val = Reflect::get(&window, &JsValue::from_str("showOpenFilePicker")).ok()?;
+        let func = func_val.dyn_into::<Function>().ok()?;
+        let opts = Object::new();
+        let _ = Reflect::set(
+            &opts,
+            &JsValue::from_str("multiple"),
+            &JsValue::from_bool(multiple),
+        );
+        if let Some(accept_str) = wasm_accept_attribute(dialog.filters()) {
+            let types = Array::new();
+            let entry = Object::new();
+            let _ = Reflect::set(
+                &entry,
+                &JsValue::from_str("description"),
+                &JsValue::from_str("Files"),
+            );
+            let accept = Object::new();
+            let exts = Array::new();
+            for ext in accept_str.split(',') {
+                exts.push(&JsValue::from_str(ext));
+            }
+            let _ = Reflect::set(&accept, &JsValue::from_str("application/octet-stream"), &exts);
+            let _ = Reflect::set(&entry, &JsValue::from_str("accept"), &accept);
+            types.push(&entry);
+            let _ = Reflect::set(&opts, &JsValue::from_str("types"), &types);
+        }
+        let promise_val = match func.call1(&window, &opts) {
+            Ok(v) => v,
+            Err(e) => return Some(Err(js_err_string(&e))),
+        };
+        let promise = promise_val.dyn_into::<Promise>().ok()?;
+        match JsFuture::from(promise).await {
+            Ok(handles_val) => {
+                let handles = Array::from(&handles_val);
+                let mut out = Vec::new();
+                for handle in handles.iter() {
+                    if let Ok(name_val) = Reflect::get(&handle, &JsValue::from_str("name"))
+                        && let Some(name) = name_val.as_string()
+                    {
+                        out.push(PathBuf::from(name));
+                    }
+                }
+                Some(Ok(out))
+            }
+            Err(err) if is_abort_error(&err) => Some(Ok(Vec::new())),
+            Err(err) => Some(Err(js_err_string(&err))),
+        }
+    }
+
+    async fn input_element_pick(
+        dialog: &NativeFileDialog,
+        multiple: bool,
+        directory: bool,
+    ) -> Result<Vec<PathBuf>, String> {
+        let window = web_sys::window().ok_or_else(|| "browser Window is unavailable".to_owned())?;
+        let document = window
+            .document()
+            .ok_or_else(|| "browser Document is unavailable".to_owned())?;
+        let elem = document
+            .create_element("input")
+            .map_err(|_| "failed to create <input> element".to_owned())?;
+        let input: web_sys::HtmlInputElement = elem
+            .dyn_into()
+            .map_err(|_| "created element is not HtmlInputElement".to_owned())?;
+        input.set_type("file");
+        input.set_multiple(multiple);
+        if directory {
+            let _ = input.set_attribute("webkitdirectory", "");
+        } else if let Some(accept) = wasm_accept_attribute(dialog.filters()) {
+            input.set_accept(&accept);
+        }
+        let _ = input.set_attribute("style", "display:none");
+        if let Some(body) = document.body() {
+            let _ = body.append_child(&input);
+        }
+
+        let (state, future) = JsOneShot::<Result<Vec<PathBuf>, String>>::pair();
+        let state_change = Arc::clone(&state);
+        let input_change = input.clone();
+        let on_change = Closure::once(move |_ev: web_sys::Event| {
+            let mut paths = Vec::new();
+            if let Some(files) = input_change.files() {
+                for idx in 0..files.length() {
+                    if let Some(file) = files.item(idx) {
+                        if directory {
+                            if let Ok(rel) = Reflect::get(&file, &JsValue::from_str("webkitRelativePath"))
+                                && let Some(rel_str) = rel.as_string()
+                                && let Some(root) = wasm_webkit_relative_root(&rel_str)
+                            {
+                                if !paths.iter().any(|p: &PathBuf| p.as_os_str() == root.as_str()) {
+                                    paths.push(PathBuf::from(root));
+                                }
+                                continue;
+                            }
+                        }
+                        paths.push(PathBuf::from(file.name()));
+                    }
+                }
+            }
+            JsOneShot::resolve(&state_change, Ok(paths));
+        });
+
+        let state_cancel = Arc::clone(&state);
+        let on_cancel = Closure::once(move |_ev: web_sys::Event| {
+            JsOneShot::resolve(&state_cancel, Ok(Vec::new()));
+        });
+
+        let _ = input.add_event_listener_with_callback("change", on_change.as_ref().unchecked_ref());
+        let _ = input.add_event_listener_with_callback("cancel", on_cancel.as_ref().unchecked_ref());
+        input.click();
+
+        let result = future.await;
+        input.remove();
+        drop(on_change);
+        drop(on_cancel);
+        result
+    }
+
+    pub(crate) async fn pick_file_async(dialog: &NativeFileDialog) -> Result<Option<PathBuf>, String> {
+        let paths = if let Some(res) = try_show_open_file_picker(dialog, false).await {
+            res?
+        } else {
+            input_element_pick(dialog, false, false).await?
+        };
+        Ok(paths.into_iter().next())
+    }
+
+    pub(crate) async fn pick_files_async(dialog: &NativeFileDialog) -> Result<Vec<PathBuf>, String> {
+        if let Some(res) = try_show_open_file_picker(dialog, true).await {
+            res
+        } else {
+            input_element_pick(dialog, true, false).await
+        }
+    }
+
+    pub(crate) async fn pick_folder_async(dialog: &NativeFileDialog) -> Result<Option<PathBuf>, String> {
+        if let Some(window) = web_sys::window()
+            && let Ok(func_val) = Reflect::get(&window, &JsValue::from_str("showDirectoryPicker"))
+            && let Ok(func) = func_val.dyn_into::<Function>()
+        {
+            if let Ok(promise_val) = func.call0(&window)
+                && let Ok(promise) = promise_val.dyn_into::<Promise>()
+            {
+                return match JsFuture::from(promise).await {
+                    Ok(handle) => {
+                        let name = Reflect::get(&handle, &JsValue::from_str("name"))
+                            .ok()
+                            .and_then(|v| v.as_string());
+                        Ok(name.map(PathBuf::from))
+                    }
+                    Err(err) if is_abort_error(&err) => Ok(None),
+                    Err(err) => Err(js_err_string(&err)),
+                };
+            }
+        }
+        let paths = input_element_pick(dialog, false, true).await?;
+        Ok(paths.into_iter().next())
+    }
+
+    pub(crate) async fn save_file_async(dialog: &NativeFileDialog) -> Result<Option<PathBuf>, String> {
+        if let Some(window) = web_sys::window()
+            && let Ok(func_val) = Reflect::get(&window, &JsValue::from_str("showSaveFilePicker"))
+            && let Ok(func) = func_val.dyn_into::<Function>()
+        {
+            let opts = Object::new();
+            if let Some(name) = dialog.file_name() {
+                let _ = Reflect::set(
+                    &opts,
+                    &JsValue::from_str("suggestedName"),
+                    &JsValue::from_str(name),
+                );
+            }
+            if let Ok(promise_val) = func.call1(&window, &opts)
+                && let Ok(promise) = promise_val.dyn_into::<Promise>()
+            {
+                return match JsFuture::from(promise).await {
+                    Ok(handle) => {
+                        let name = Reflect::get(&handle, &JsValue::from_str("name"))
+                            .ok()
+                            .and_then(|v| v.as_string());
+                        Ok(name.map(PathBuf::from))
+                    }
+                    Err(err) if is_abort_error(&err) => Ok(None),
+                    Err(err) => Err(js_err_string(&err)),
+                };
+            }
+        }
+        save_file_prompt(dialog)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::{MessageDialogButtons, MessageDialogLevel};
+
+    struct MockDialogHandler;
+
+    impl PlatformDialogHandler for MockDialogHandler {
+        fn show_message(&self, dialog: &NativeMessageDialog) -> Option<bool> {
+            Some(
+                dialog.title() == Some("Confirm")
+                    && dialog.message() == "Proceed?"
+                    && dialog.level() == MessageDialogLevel::Warning
+                    && dialog.buttons() == MessageDialogButtons::OkCancel,
+            )
+        }
+
+        fn pick_file(&self, dialog: &NativeFileDialog) -> Option<Result<Option<PathBuf>, String>> {
+            Some(Ok(Some(
+                dialog
+                    .directory()
+                    .unwrap_or_else(|| std::path::Path::new("/mock"))
+                    .join("picked.txt"),
+            )))
+        }
+
+        fn pick_files(&self, _dialog: &NativeFileDialog) -> Option<Result<Vec<PathBuf>, String>> {
+            Some(Ok(vec![
+                PathBuf::from("/mock/a.png"),
+                PathBuf::from("/mock/b.png"),
+            ]))
+        }
+
+        fn pick_folder(&self, _dialog: &NativeFileDialog) -> Option<Result<Option<PathBuf>, String>> {
+            Some(Ok(Some(PathBuf::from("/mock/folder"))))
+        }
+
+        fn save_file(&self, dialog: &NativeFileDialog) -> Option<Result<Option<PathBuf>, String>> {
+            Some(Ok(Some(PathBuf::from(
+                dialog.file_name().unwrap_or("untitled.txt"),
+            ))))
+        }
+    }
+
+    #[test]
+    fn platform_dialog_handler_overrides_message_and_file_dialogs() {
+        set_platform_dialog_handler(Arc::new(MockDialogHandler));
+        let msg = NativeMessageDialog::new("Proceed?")
+            .set_title("Confirm")
+            .set_level(MessageDialogLevel::Warning)
+            .set_buttons(MessageDialogButtons::OkCancel);
+        assert!(msg.show());
+
+        let file = NativeFileDialog::new()
+            .set_directory("/workspace")
+            .pick_file_result()
+            .unwrap();
+        assert_eq!(file, Some(PathBuf::from("/workspace/picked.txt")));
+
+        let files = NativeFileDialog::new().pick_files_result().unwrap();
+        assert_eq!(
+            files,
+            vec![PathBuf::from("/mock/a.png"), PathBuf::from("/mock/b.png")]
+        );
+
+        let folder = NativeFileDialog::new().pick_folder_result().unwrap();
+        assert_eq!(folder, Some(PathBuf::from("/mock/folder")));
+
+        let saved = NativeFileDialog::new()
+            .set_file_name("export.json")
+            .save_file_result()
+            .unwrap();
+        assert_eq!(saved, Some(PathBuf::from("export.json")));
+
+        clear_platform_dialog_handler();
+    }
+
+    #[test]
+    fn wasm_helpers_format_message_accept_and_relative_root() {
+        assert_eq!(
+            format_wasm_message(Some("Alert"), "Saved!"),
+            "Alert\n\nSaved!"
+        );
+        assert_eq!(format_wasm_message(Some("  "), "Saved!"), "Saved!");
+        assert_eq!(format_wasm_message(None, "Saved!"), "Saved!");
+
+        let filters = vec![
+            FileDialogFilter::new("Images", &["png", ".jpg"]),
+            FileDialogFilter::new("Docs", &["pdf"]),
+        ];
+        assert_eq!(
+            wasm_accept_attribute(&filters).as_deref(),
+            Some(".png,.jpg,.pdf")
+        );
+        assert_eq!(wasm_accept_attribute(&[]), None);
+
+        assert_eq!(
+            wasm_webkit_relative_root("photos/2026/a.png").as_deref(),
+            Some("photos")
+        );
+        assert_eq!(wasm_webkit_relative_root("/leading"), None);
+    }
+
+    #[test]
+    fn android_mime_and_activity_result_roundtrip() {
+        let img_filters = vec![FileDialogFilter::new("Images", &["png", "webp"])];
+        assert_eq!(android_mime_type_for_filters(&img_filters), "image/*");
+        let mixed = vec![
+            FileDialogFilter::new("Images", &["png"]),
+            FileDialogFilter::new("Docs", &["pdf"]),
+        ];
+        assert_eq!(android_mime_type_for_filters(&mixed), "*/*");
+        assert_eq!(android_mime_type_for_filters(&[]), "*/*");
+
+        let code1 = allocate_android_request_code();
+        let slot1 = register_pending_android_dialog(code1);
+        assert!(complete_android_file_dialog(
+            code1,
+            vec![PathBuf::from("content://doc/1")]
+        ));
+        assert_eq!(
+            *slot1.0.lock().unwrap(),
+            Some(DialogOutcome::Picked(PathBuf::from("content://doc/1")))
+        );
+        assert!(!complete_android_file_dialog(code1, vec![]));
+
+        let code2 = allocate_android_request_code();
+        let slot2 = register_pending_android_dialog(code2);
+        assert!(cancel_android_file_dialog(code2));
+        assert_eq!(*slot2.0.lock().unwrap(), Some(DialogOutcome::Cancelled));
+
+        let code3 = allocate_android_request_code();
+        let slot3 = register_pending_android_dialog(code3);
+        assert!(fail_android_file_dialog(code3, "permission denied"));
+        assert_eq!(
+            *slot3.0.lock().unwrap(),
+            Some(DialogOutcome::Error("permission denied".to_owned()))
+        );
+    }
+}
