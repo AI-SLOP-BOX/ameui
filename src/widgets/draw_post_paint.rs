@@ -104,6 +104,32 @@ impl WidgetRenderer {
         }) {
             self.focused_text_field = None;
         }
+        self.autofocused_fields.retain(|path| {
+            self.text_field_bounds
+                .iter()
+                .any(|field| &field.identity == path && field.autofocus)
+        });
+        if let Some(target) = self
+            .text_field_bounds
+            .iter()
+            .find(|field| {
+                field.autofocus
+                    && field.editable
+                    && !self.autofocused_fields.contains(&field.identity)
+            })
+            .map(|field| field.identity.clone())
+        {
+            self.autofocused_fields.insert(target.clone());
+            self.focused_text_field = Some(target);
+            self.focused_button = None;
+            self.focused_slider = None;
+            self.focused_timeline = None;
+            self.focused_split_pane = None;
+            self.focused_drag_source = None;
+            self.caret_visible = true;
+            self.invalidate_paint_cache();
+            self.followup_redraw_requested = true;
+        }
         if viewport_changed
             && let Some(identity) = self.focused_text_field.clone()
             && self.ensure_focus_visible(&identity)
