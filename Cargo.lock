@@ -154,6 +154,7 @@ dependencies = [
  "cosmic-text",
  "getrandom 0.3.4",
  "image",
+ "jni",
  "js-sys",
  "jsonschema",
  "muda",
