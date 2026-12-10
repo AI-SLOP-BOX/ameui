@@ -690,3 +690,94 @@ fn opacity_zero_positioned_button_keeps_hit_target_and_focus_order() {
         "click inside the invisible hitbox moves focus"
     );
 }
+
+#[test]
+fn reduced_motion_skips_and_clears_presence_exit_transitions() {
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 200,
+    };
+    let build_tree = |visible: bool| {
+        View::If {
+            condition: visible,
+            then_view: Box::new(View::Button(
+                crate::view::ButtonView::new("Exit Target").action_id("exit_action"),
+            )),
+            else_view: None,
+        }
+        .build()
+        .expect("if builds")
+        .tree
+    };
+
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_presence_enabled(true);
+
+    let base = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(base));
+
+    let tree_with = build_tree(true);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_with,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("first frame draws");
+
+    // When reduced_motion is enabled before exit, no ghost is retained.
+    renderer.set_reduced_motion(true);
+    renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(16)));
+    let tree_without = build_tree(false);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_without,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("reduced motion exit frame draws");
+    assert_eq!(renderer.presence_record_count(), 0);
+    assert!(!renderer.has_active_animations());
+
+    // Re-enable motion, capture a ghost, then verify reduced_motion clears it and hit-testing ignores ghosts.
+    renderer.set_reduced_motion(false);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_with,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("re-mount draws");
+    let button_id = tree_with.root.children[0].id;
+    let center = renderer.button_visible_center(button_id).expect("button center");
+    renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(32)));
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_without,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("exit frame retains ghost");
+    assert_eq!(renderer.presence_record_count(), 1);
+    assert!(
+        renderer.begin_button_press(center.0, center.1).is_none(),
+        "exiting ghost must not be hit-testable"
+    );
+
+    renderer.set_reduced_motion(true);
+    assert_eq!(renderer.presence_record_count(), 0);
+}
