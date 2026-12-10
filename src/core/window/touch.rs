@@ -1,17 +1,19 @@
-/// Derives platform-neutral two-finger gestures from Android touch points.
+/// Derives platform-neutral two-finger gestures from multi-touch points.
 /// The first touch still drives the existing widget pointer path; these events
 /// are an additional app-level stream for canvases and other custom surfaces.
-#[cfg(target_os = "android")]
 use crate::event::AmeEvent;
 
-#[cfg(target_os = "android")]
+#[cfg_attr(not(any(target_os = "android", target_os = "ios", test)), allow(dead_code))]
 #[derive(Default)]
-pub(crate) struct AndroidTouchGestures {
+pub(crate) struct TwoFingerTouchGestures {
     pub(crate) points: std::collections::BTreeMap<u64, (f64, f64)>,
     pub(crate) previous: Option<TouchGestureSample>,
 }
 
-#[cfg(target_os = "android")]
+#[allow(dead_code)]
+pub(crate) type AndroidTouchGestures = TwoFingerTouchGestures;
+
+#[cfg_attr(not(any(target_os = "android", target_os = "ios", test)), allow(dead_code))]
 #[derive(Clone, Copy)]
 pub(crate) struct TouchGestureSample {
     pub(crate) center_x: f64,
@@ -20,8 +22,8 @@ pub(crate) struct TouchGestureSample {
     pub(crate) angle: f64,
 }
 
-#[cfg(target_os = "android")]
-impl AndroidTouchGestures {
+#[cfg_attr(not(any(target_os = "android", target_os = "ios", test)), allow(dead_code))]
+impl TwoFingerTouchGestures {
     pub(crate) fn update(
         &mut self,
         id: u64,
@@ -133,5 +135,62 @@ impl AndroidTouchGestures {
         let was_active = self.previous.take().is_some();
         self.points.clear();
         was_active
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::event::TouchPhase as AmeTouchPhase;
+    use winit::event::TouchPhase as WinitTouchPhase;
+
+    #[test]
+    fn single_finger_does_not_emit_two_finger_gestures() {
+        let mut tracker = TwoFingerTouchGestures::default();
+        assert!(tracker.update(1, WinitTouchPhase::Started, 10.0, 20.0).is_empty());
+        assert!(tracker.update(1, WinitTouchPhase::Moved, 30.0, 40.0).is_empty());
+        assert!(tracker.update(1, WinitTouchPhase::Ended, 30.0, 40.0).is_empty());
+    }
+
+    #[test]
+    fn two_finger_pinch_pan_rotate_and_end_transitions() {
+        let mut tracker = TwoFingerTouchGestures::default();
+        assert!(tracker.update(1, WinitTouchPhase::Started, 0.0, 0.0).is_empty());
+
+        let started = tracker.update(2, WinitTouchPhase::Started, 100.0, 0.0);
+        assert_eq!(started.len(), 3);
+        assert!(matches!(started[0], AmeEvent::Pinch { phase: AmeTouchPhase::Started, .. }));
+        assert!(matches!(started[1], AmeEvent::Pan { phase: AmeTouchPhase::Started, .. }));
+        assert!(matches!(started[2], AmeEvent::Rotate { phase: AmeTouchPhase::Started, .. }));
+
+        // Spread finger 2 from (100, 0) to (200, 0): distance 100 -> 200 (+100% pinch), center (50, 0) -> (100, 0) (+50 pan x)
+        let moved = tracker.update(2, WinitTouchPhase::Moved, 200.0, 0.0);
+        assert!(moved.iter().any(|e| matches!(e, AmeEvent::Pinch { delta, phase: AmeTouchPhase::Moved } if (*delta - 1.0).abs() < 1e-6)));
+        assert!(moved.iter().any(|e| matches!(e, AmeEvent::Pan { delta_x, delta_y, phase: AmeTouchPhase::Moved } if (*delta_x - 50.0).abs() < 1e-6 && delta_y.abs() < 1e-6)));
+
+        // Rotate finger 2 around (0, 0) from (200, 0) to (0, 200): +90 deg
+        let rotated = tracker.update(2, WinitTouchPhase::Moved, 0.0, 200.0);
+        assert!(rotated.iter().any(|e| matches!(e, AmeEvent::Rotate { delta_degrees, phase: AmeTouchPhase::Moved } if (*delta_degrees - 90.0).abs() < 1e-3)));
+
+        // Lifting finger 2 ends the two-finger gesture
+        let ended = tracker.update(2, WinitTouchPhase::Ended, 0.0, 200.0);
+        assert_eq!(ended.len(), 3);
+        assert!(matches!(ended[0], AmeEvent::Pinch { phase: AmeTouchPhase::Ended, .. }));
+    }
+
+    #[test]
+    fn cancelling_or_clearing_active_gesture_resets_state() {
+        let mut tracker = TwoFingerTouchGestures::default();
+        tracker.update(1, WinitTouchPhase::Started, 0.0, 0.0);
+        tracker.update(2, WinitTouchPhase::Started, 50.0, 0.0);
+
+        let cancelled = tracker.update(2, WinitTouchPhase::Cancelled, 50.0, 0.0);
+        assert_eq!(cancelled.len(), 3);
+        assert!(matches!(cancelled[0], AmeEvent::Pinch { phase: AmeTouchPhase::Cancelled, .. }));
+
+        tracker.update(2, WinitTouchPhase::Started, 50.0, 0.0);
+        assert!(tracker.clear());
+        assert!(!tracker.clear());
+        assert!(tracker.points.is_empty());
     }
 }
