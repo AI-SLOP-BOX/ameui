@@ -11,8 +11,8 @@ use crate::core::engine::Engine;
 use super::{interaction_state, multi_window_host, native_hotkey, PointerDispatchProfile};
 #[cfg(target_os = "macos")]
 use super::native_stylus;
-#[cfg(target_os = "android")]
-use super::AndroidTouchGestures;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+use super::TwoFingerTouchGestures;
 use crate::app::{App, CanvasContext, FrameMetrics, Viewport, WindowConfig};
 use crate::event::{AmeEvent, KeyModifiers};
 use crate::state::{StateContext, ViewStateStore};
@@ -101,8 +101,8 @@ pub(crate) struct AmeApplication<A> {
     /// Last known touch position in logical pixels. Wheel and gesture events
     /// carry no position, so touch-first platforms (iOS, Android) deliver
     /// them at this location.
-    #[cfg(target_os = "android")]
-    pub(crate) touch_gestures: AndroidTouchGestures,
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    pub(crate) touch_gestures: TwoFingerTouchGestures,
     pub(crate) ime_enabled: bool,
     pub(crate) ime_composing: bool,
     pub(crate) modifiers: KeyModifiers,

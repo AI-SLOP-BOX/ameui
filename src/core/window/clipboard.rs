@@ -42,17 +42,61 @@ impl ClipboardAccess for SystemClipboard {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+#[cfg(target_os = "ios")]
+pub(crate) struct SystemClipboard(crate::clipboard::Clipboard);
+
+#[cfg(target_os = "ios")]
+impl SystemClipboard {
+    pub(crate) fn new() -> Result<Self, String> {
+        crate::clipboard::Clipboard::new().map(Self)
+    }
+}
+
+#[cfg(target_os = "ios")]
+impl ClipboardAccess for SystemClipboard {
+    fn get_text(&mut self) -> Result<Option<String>, String> {
+        self.0.read_text()
+    }
+
+    fn set_text(&mut self, text: String) -> Result<(), String> {
+        self.0.write_text(text)
+    }
+
+    fn get_html(&mut self) -> Result<Option<String>, String> {
+        self.0.read_html()
+    }
+
+    fn set_html(&mut self, html: String) -> Result<(), String> {
+        self.0.write_html(html)
+    }
+}
+
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "windows",
+    target_os = "linux"
+)))]
 pub(crate) struct SystemClipboard;
 
-#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "windows",
+    target_os = "linux"
+)))]
 impl SystemClipboard {
     pub(crate) fn new() -> Result<Self, String> {
         Ok(Self)
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "windows",
+    target_os = "linux"
+)))]
 impl ClipboardAccess for SystemClipboard {
     fn get_text(&mut self) -> Result<Option<String>, String> {
         Err("system clipboard is not available on this platform".to_owned())
