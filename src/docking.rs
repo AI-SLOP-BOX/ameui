@@ -26,6 +26,8 @@ pub struct DockLayout {
     #[serde(default = "default_layout_version")]
     version: u32,
     root: DockNode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    maximized_panel: Option<String>,
 }
 
 /// One branch of a dock workspace.
@@ -102,6 +104,9 @@ pub enum DockAction {
     ClosePanel { panel: String },
     /// Reopen a registered panel in a tab group and make it active.
     OpenPanel { tab_group: String, panel: String },
+    /// Temporarily maximize a panel to fill the dock workspace, or restore
+    /// the original split/tab layout when it is already maximized (REQ-723).
+    ToggleMaximizePanel { panel: String },
 }
 
 /// Which side of a tab group receives a newly split panel.
