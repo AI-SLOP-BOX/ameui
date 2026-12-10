@@ -34,7 +34,7 @@ Viewport and output:
 Interactions and assertions:
   --click LABEL|at:X,Y       click a labeled widget or logical coordinates; repeatable
   --drag X1,Y1->X2,Y2        dispatch Down -> N x Move -> Up continuous drag
-  amec_drag_steps_placeholder
+  --drag-steps N             number of move steps for --drag (1..=500)
   --action NAME              dispatch a named action
   --type FIELD=TEXT          type into a field matched by placeholder
   --key-press FIELD=KEY      press a key with modifiers (e.g. Notes=Primary+A)
