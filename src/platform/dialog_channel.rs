@@ -18,13 +18,20 @@ pub enum DialogOutcome {
     Error(String),
 }
 
+#[derive(Debug)]
+struct DialogHandleInner<T> {
+    queue: VecDeque<T>,
+    completed: bool,
+    cancelled: bool,
+}
+
 /// Queue-backed, poison-safe completion handle for async dialogs.
 ///
 /// Unlike a single-slot `Option<T>`, multiple completions never overwrite each
 /// other, and a panicked producer never poisons future `try_take` / `drain` calls.
 #[derive(Debug, Clone)]
 pub struct FileDialogHandle<T> {
-    queue: Arc<Mutex<VecDeque<T>>>,
+    inner: Arc<Mutex<DialogHandleInner<T>>>,
 }
 
 impl<T> Default for FileDialogHandle<T> {
@@ -36,42 +43,88 @@ impl<T> Default for FileDialogHandle<T> {
 impl<T> FileDialogHandle<T> {
     pub fn new() -> Self {
         Self {
-            queue: Arc::new(Mutex::new(VecDeque::new())),
+            inner: Arc::new(Mutex::new(DialogHandleInner {
+                queue: VecDeque::new(),
+                completed: false,
+                cancelled: false,
+            })),
         }
     }
 
+    /// Pushes a completion item unless the handle has been cancelled (#127).
     pub fn push(&self, item: T) {
         let mut guard = self
-            .queue
+            .inner
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
-        guard.push_back(item);
+        if guard.cancelled {
+            return;
+        }
+        guard.queue.push_back(item);
+        guard.completed = true;
     }
 
     /// Pops the oldest pending completion on the UI thread, if any.
     pub fn try_take(&self) -> Option<T> {
         let mut guard = self
-            .queue
+            .inner
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
-        guard.pop_front()
+        guard.queue.pop_front()
     }
 
     /// Drains all pending completions in FIFO order.
     pub fn drain(&self) -> Vec<T> {
         let mut guard = self
-            .queue
+            .inner
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
-        guard.drain(..).collect()
+        guard.queue.drain(..).collect()
     }
 
     pub fn is_empty(&self) -> bool {
         let guard = self
-            .queue
+            .inner
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
-        guard.is_empty()
+        guard.queue.is_empty()
+    }
+
+    /// Number of queued, undrained completions (#127).
+    pub fn len(&self) -> usize {
+        let guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        guard.queue.len()
+    }
+
+    /// True once at least one completion has been delivered, even after `try_take`/`drain` (#127).
+    pub fn is_completed(&self) -> bool {
+        let guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        guard.completed
+    }
+
+    /// Cancels this handle, clearing any queued items and suppressing late outcomes (#127).
+    pub fn cancel(&self) {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        guard.cancelled = true;
+        guard.queue.clear();
+    }
+
+    /// True if [`Self::cancel`] has been called on this handle (#127).
+    pub fn is_cancelled(&self) -> bool {
+        let guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        guard.cancelled
     }
 }
 
@@ -98,17 +151,39 @@ pub(crate) fn decode_dialog_result_message(message: &str) -> Option<(String, Dia
     Some((env.id, env.outcome))
 }
 
+fn outcome_from_single(result: Result<Option<PathBuf>, String>) -> DialogOutcome {
+    match result {
+        Ok(Some(path)) => DialogOutcome::Picked(path),
+        Ok(None) => DialogOutcome::Cancelled,
+        Err(error) => DialogOutcome::Error(error),
+    }
+}
+
+fn outcome_from_multiple(result: Result<Vec<PathBuf>, String>) -> DialogOutcome {
+    match result {
+        Ok(paths) if paths.is_empty() => DialogOutcome::Cancelled,
+        Ok(paths) => DialogOutcome::PickedMultiple(paths),
+        Err(error) => DialogOutcome::Error(error),
+    }
+}
+
 impl NativeFileDialog {
     /// Spawns a file-picker dialog and returns a queue-backed handle to poll on the UI thread.
     pub fn pick_file_handle(self) -> FileDialogHandle<DialogOutcome> {
         let handle = FileDialogHandle::new();
         let tx = handle.clone();
         std::thread::spawn(move || {
-            let outcome = match self.pick_file() {
-                Some(path) => DialogOutcome::Picked(path),
-                None => DialogOutcome::Cancelled,
-            };
-            tx.push(outcome);
+            tx.push(outcome_from_single(self.pick_file_result()));
+        });
+        handle
+    }
+
+    /// Spawns a multi-file-picker dialog and returns a queue-backed handle to poll on the UI thread (#127).
+    pub fn pick_files_handle(self) -> FileDialogHandle<DialogOutcome> {
+        let handle = FileDialogHandle::new();
+        let tx = handle.clone();
+        std::thread::spawn(move || {
+            tx.push(outcome_from_multiple(self.pick_files_result()));
         });
         handle
     }
@@ -118,11 +193,7 @@ impl NativeFileDialog {
         let handle = FileDialogHandle::new();
         let tx = handle.clone();
         std::thread::spawn(move || {
-            let outcome = match self.save_file() {
-                Some(path) => DialogOutcome::Picked(path),
-                None => DialogOutcome::Cancelled,
-            };
-            tx.push(outcome);
+            tx.push(outcome_from_single(self.save_file_result()));
         });
         handle
     }
@@ -132,11 +203,7 @@ impl NativeFileDialog {
         let handle = FileDialogHandle::new();
         let tx = handle.clone();
         std::thread::spawn(move || {
-            let outcome = match self.pick_folder() {
-                Some(path) => DialogOutcome::Picked(path),
-                None => DialogOutcome::Cancelled,
-            };
-            tx.push(outcome);
+            tx.push(outcome_from_single(self.pick_folder_result()));
         });
         handle
     }
@@ -146,10 +213,19 @@ impl NativeFileDialog {
         let id = id.into();
         let sender = sender.clone();
         std::thread::spawn(move || {
-            let outcome = match self.pick_file() {
-                Some(path) => DialogOutcome::Picked(path),
-                None => DialogOutcome::Cancelled,
-            };
+            let outcome = outcome_from_single(self.pick_file_result());
+            if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
+                let _ = sender.send(msg);
+            }
+        });
+    }
+
+    /// Spawns a multi-file-picker dialog and marshals the [`DialogOutcome`] onto the UI event loop (#127).
+    pub fn pick_files_ui(self, id: impl Into<String>, sender: &crate::app::AppEventSender) {
+        let id = id.into();
+        let sender = sender.clone();
+        std::thread::spawn(move || {
+            let outcome = outcome_from_multiple(self.pick_files_result());
             if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
                 let _ = sender.send(msg);
             }
@@ -161,10 +237,7 @@ impl NativeFileDialog {
         let id = id.into();
         let sender = sender.clone();
         std::thread::spawn(move || {
-            let outcome = match self.save_file() {
-                Some(path) => DialogOutcome::Picked(path),
-                None => DialogOutcome::Cancelled,
-            };
+            let outcome = outcome_from_single(self.save_file_result());
             if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
                 let _ = sender.send(msg);
             }
@@ -176,13 +249,63 @@ impl NativeFileDialog {
         let id = id.into();
         let sender = sender.clone();
         std::thread::spawn(move || {
-            let outcome = match self.pick_folder() {
-                Some(path) => DialogOutcome::Picked(path),
-                None => DialogOutcome::Cancelled,
-            };
+            let outcome = outcome_from_single(self.pick_folder_result());
             if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
                 let _ = sender.send(msg);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn handle_tracks_completed_len_and_cancel_suppresses_late_push() {
+        let handle: FileDialogHandle<DialogOutcome> = FileDialogHandle::new();
+        assert!(!handle.is_completed());
+        assert!(!handle.is_cancelled());
+        assert_eq!(handle.len(), 0);
+        assert!(handle.is_empty());
+
+        handle.push(DialogOutcome::Picked(PathBuf::from("/tmp/a.txt")));
+        assert!(handle.is_completed());
+        assert_eq!(handle.len(), 1);
+        assert_eq!(
+            handle.try_take(),
+            Some(DialogOutcome::Picked(PathBuf::from("/tmp/a.txt")))
+        );
+        // Still completed after draining.
+        assert!(handle.is_completed());
+        assert!(handle.is_empty());
+        assert_eq!(handle.len(), 0);
+
+        let cancelled: FileDialogHandle<DialogOutcome> = FileDialogHandle::new();
+        cancelled.push(DialogOutcome::Cancelled);
+        cancelled.cancel();
+        assert!(cancelled.is_cancelled());
+        assert!(cancelled.is_empty());
+        cancelled.push(DialogOutcome::Picked(PathBuf::from("/tmp/late.txt")));
+        assert!(cancelled.is_empty());
+    }
+
+    #[test]
+    fn outcome_helpers_emit_error_and_picked_multiple() {
+        assert_eq!(
+            outcome_from_single(Err("spawn failed".to_owned())),
+            DialogOutcome::Error("spawn failed".to_owned())
+        );
+        assert_eq!(
+            outcome_from_multiple(Ok(vec![
+                PathBuf::from("/tmp/1.wav"),
+                PathBuf::from("/tmp/2.wav")
+            ])),
+            DialogOutcome::PickedMultiple(vec![
+                PathBuf::from("/tmp/1.wav"),
+                PathBuf::from("/tmp/2.wav")
+            ])
+        );
+        assert_eq!(outcome_from_multiple(Ok(vec![])), DialogOutcome::Cancelled);
     }
 }
