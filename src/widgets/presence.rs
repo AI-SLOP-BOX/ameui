@@ -116,6 +116,9 @@ impl WidgetRenderer {
     /// disappeared are ghosted — every path other than the marker branch
     /// still snaps out immediately.
     pub(crate) fn detect_presence_residues(&mut self, current: &ViewTree) {
+        if self.reduced_motion {
+            return;
+        }
         let Some(previous) = self.last_painted_tree.clone() else {
             return;
         };
