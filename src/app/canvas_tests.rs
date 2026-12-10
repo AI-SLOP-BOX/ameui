@@ -14,7 +14,14 @@ fn composite_gpu_texture_selects_direct_sdr_scales_scissor_and_rejects_degenerat
     let theme = crate::theme::Theme::default();
     let mut canvas = CanvasContext::new(device, queue, &mut engine, &theme, &[]);
 
-    let bad_tex = canvas.create_render_target(16, 16, Some("bad"), TextureUsages::empty());
+    let bad_tex = device.create_texture(&TextureDescriptor {
+        label: Some("bad"),
+        size: Extent3d { width: 16, height: 16, depth_or_array_layers: 1 },
+        mip_level_count: 1, sample_count: 1, dimension: TextureDimension::D2,
+        format: TextureFormat::R8Unorm,
+        usage: TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
     let bad_bounds = CanvasBounds {
         x: 0.0, y: 0.0, width: 0.0, height: 16.0,
         clip_x: 0.0, clip_y: 0.0, clip_width: 16.0, clip_height: 16.0, scale_factor: 1.0,
@@ -23,7 +30,7 @@ fn composite_gpu_texture_selects_direct_sdr_scales_scissor_and_rejects_degenerat
 
     let (w, h) = (64u32, 64u32);
     let sdr_tex = canvas.create_render_target(w, h, Some("sdr"), TextureUsages::COPY_DST);
-    let sdr_pixels = vec![180u8, 90, 45, 255].repeat((w * h) as usize);
+    let sdr_pixels = [180u8, 90, 45, 255].repeat((w * h) as usize);
     queue.write_texture(
         sdr_tex.as_image_copy(),
         &sdr_pixels,
@@ -79,4 +86,42 @@ fn composite_gpu_texture_selects_direct_sdr_scales_scissor_and_rejects_degenerat
     };
     assert_eq!(pixel(24, 24), [180, 90, 45, 255], "scaled scissor [16..48] must show direct SDR pixel");
     assert_eq!(pixel(4, 4), [0, 0, 0, 255], "outside scaled scissor must stay black");
+}
+
+#[test]
+fn texture_registration_and_composite_errors_queue_for_on_canvas_draw_error() {
+    let mut context = vello::util::RenderContext::new();
+    let Some(device_id) = pollster::block_on(context.device(None)) else {
+        eprintln!("no wgpu adapter; canvas error-queueing GPU pin skipped");
+        return;
+    };
+    let device = &context.devices[device_id].device;
+    let queue = &context.devices[device_id].queue;
+    let mut engine = crate::core::engine::Engine::new(device).expect("engine");
+    let theme = crate::theme::Theme::default();
+    let mut canvas = CanvasContext::new(device, queue, &mut engine, &theme, &[]);
+
+    let bad_tex = device.create_texture(&TextureDescriptor {
+        label: Some("bad"),
+        size: Extent3d { width: 16, height: 16, depth_or_array_layers: 1 },
+        mip_level_count: 1, sample_count: 1, dimension: TextureDimension::D2,
+        format: TextureFormat::R8Unorm,
+        usage: TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    assert!(canvas.try_register_texture(&bad_tex).is_err());
+    assert!(canvas.register_texture(bad_tex.clone()).is_err());
+    let good_tex = canvas.create_render_target(16, 16, Some("good"), TextureUsages::COPY_SRC);
+    let handle = canvas.register_texture(good_tex).expect("valid register");
+    let wrong_size = canvas.create_render_target(32, 32, Some("wrong"), TextureUsages::COPY_SRC);
+    assert!(canvas.replace_texture(&handle, wrong_size).is_err());
+    let bad_bounds = CanvasBounds {
+        x: 0.0, y: 0.0, width: 0.0, height: 16.0,
+        clip_x: 0.0, clip_y: 0.0, clip_width: 16.0, clip_height: 16.0, scale_factor: 1.0,
+    };
+    assert!(canvas.composite_gpu_texture(&bad_tex, bad_bounds).is_err());
+    assert!(canvas.composite_hdr_texture(&bad_tex, [0.0, 0.0, 16.0, 16.0]).is_err());
+
+    let errors = canvas.take_errors();
+    assert_eq!(errors.len(), 5, "all 5 failing paths must queue into draw_errors: {errors:?}");
 }
