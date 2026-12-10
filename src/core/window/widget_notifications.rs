@@ -248,8 +248,8 @@ impl<A: App> AmeApplication<A> {
     }
 
     pub(crate) fn submit_text(&mut self, id: crate::view::ViewId) {
-        self.actions.invoke_text_submit(id);
         let value = self.widgets.focused_text_value();
+        self.actions.invoke_text_submit_with_value(id, value.clone());
         self.dispatch_text_action(id, event::ActionKind::TextSubmit, value);
     }
 }
