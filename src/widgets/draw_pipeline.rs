@@ -139,8 +139,8 @@ impl WidgetRenderer {
         // window uses, so the override reaches real Vello output here. `None`
         // and identity overrides skip the helper entirely and keep the
         // existing frame byte-for-byte.
-        if let Some(paint_override) = self.active_paint_override {
-            if !paint_override.is_identity() {
+        if let Some(paint_override) = self.active_paint_override
+            && !paint_override.is_identity() {
                 return anim_active_override::paint_override_pass(
                     self,
                     scene,
@@ -156,7 +156,6 @@ impl WidgetRenderer {
                     paint_override,
                 );
             }
-        }
         // Vanished subtree roots are detected before any work happens so the
         // presence ghost can be painted once per frame until it fades out.
         self.prune_presence_records();
@@ -488,6 +487,11 @@ impl WidgetRenderer {
                 self.last_frame_stages.layout_ms,
                 self.last_frame_stages.paint_ms,
             );
+        }
+        if let Some(tip) = self.dynamic_canvas_tooltip.clone()
+            && self.machines.hover.shown_target() == Some(&tip.identity)
+        {
+            crate::widgets::tooltip::paint_tooltip_bubble(self, scene, theme, &tip.text, tip.rect);
         }
         self.reconcile_post_paint_focus(viewport_changed);
         Ok(())

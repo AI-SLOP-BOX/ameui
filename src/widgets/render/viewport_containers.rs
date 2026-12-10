@@ -95,6 +95,21 @@ impl WidgetRenderer {
                     } else {
                         let mut slot_scene = vello::Scene::new();
                         canvas.draw(canvas_id, &mut slot_scene, canvas_bounds);
+                        if let Some(tip_opt) = canvas.take_dynamic_tooltip(canvas_id) {
+                            let (tx, ty) = self
+                                .pointer_position
+                                .filter(|(px, py)| {
+                                    *px >= f64::from(clip_x)
+                                        && *py >= f64::from(clip_y)
+                                        && *px < f64::from(clip_x + clip_width)
+                                        && *py < f64::from(clip_y + clip_height)
+                                })
+                                .unwrap_or((
+                                    f64::from(x + canvas_bounds.width * 0.5),
+                                    f64::from(y + canvas_bounds.height * 0.5),
+                                ));
+                            self.set_dynamic_canvas_tooltip(canvas_id, tip_opt, tx, ty);
+                        }
                         if self.canvas_scene_cache.len() >= MAX_CACHED_CANVAS_SCENES
                             && !self.canvas_scene_cache.contains_key(canvas_id)
                         {

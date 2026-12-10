@@ -64,4 +64,12 @@ pub trait CanvasSlotDispatch {
         let _ = canvas_id;
         Vec::new()
     }
+
+    /// Returns any dynamic tooltip set via `CanvasContext::set_tooltip` during
+    /// the last `draw` call (`Some(Some(text))` to show, `Some(None)` to clear,
+    /// `None` if `set_tooltip` was not called).
+    fn take_dynamic_tooltip(&mut self, canvas_id: &str) -> Option<Option<String>> {
+        let _ = canvas_id;
+        None
+    }
 }

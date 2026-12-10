@@ -81,6 +81,12 @@ impl WidgetRenderer {
                         .filter(|marker| &marker.identity == target)
                         .map(|_| [bounds.x, bounds.y, bounds.width, bounds.height])
                 })
+            })
+            .or_else(|| {
+                self.dynamic_canvas_tooltip
+                    .as_ref()
+                    .filter(|tip| &tip.identity == target)
+                    .map(|tip| tip.rect)
             });
         if let Some(rect) = rect {
             self.tooltip_warmup = Some(crate::widgets::tooltip::TooltipWarmup {

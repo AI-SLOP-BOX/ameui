@@ -9,6 +9,9 @@ pub(crate) fn handle_secondary_move<A: App>(
     lx: f64,
     ly: f64,
 ) -> bool {
+    state.widgets.sync_canvas_tooltip_for_point(lx, ly, |canvas_id, cx, cy| {
+        app.canvas_tooltip(canvas_id, cx, cy)
+    });
     let mut dirty = state.widgets.update_hover(lx, ly);
     dirty |= state.widgets.drag_scrollbar(view_state, lx, ly);
     if let Some((id, action, payload)) = state.widgets.update_pointer_drag(lx, ly) {

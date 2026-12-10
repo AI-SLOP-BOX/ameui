@@ -25,11 +25,21 @@ impl DockLayout {
         }
         let closed_panels = closed_panel_options(&panels, &expected);
         let callback = std::rc::Rc::new(std::cell::RefCell::new(on_action));
+        let maximized_root = self.maximized_panel.as_deref().and_then(|panel_id| {
+            find_panel_group(&self.root, panel_id).map(|group_id| DockNode::Tabs {
+                id: group_id.to_owned(),
+                panels: vec![panel_id.to_owned()],
+                active: panel_id.to_owned(),
+            })
+        });
+        let render_root = maximized_root.as_ref().unwrap_or(&self.root);
         build_node(
-            &self.root,
+            render_root,
             &mut panels,
             &callback,
             expected.len() > 1,
+            expected.len() > 1 || self.maximized_panel.is_some(),
+            self.maximized_panel.is_some(),
             &closed_panels,
         )
     }
@@ -53,12 +63,22 @@ impl DockLayout {
             }
         }
         let closed_panels = closed_panel_options(&panels, &expected);
+        let maximized_root = self.maximized_panel.as_deref().and_then(|panel_id| {
+            find_panel_group(&self.root, panel_id).map(|group_id| DockNode::Tabs {
+                id: group_id.to_owned(),
+                panels: vec![panel_id.to_owned()],
+                active: panel_id.to_owned(),
+            })
+        });
+        let render_root = maximized_root.as_ref().unwrap_or(&self.root);
         build_action_node(
-            &self.root,
+            render_root,
             &mut panels,
             state_binding,
             on_change_action,
             expected.len() > 1,
+            expected.len() > 1 || self.maximized_panel.is_some(),
+            self.maximized_panel.is_some(),
             &closed_panels,
         )
     }
@@ -195,12 +215,15 @@ fn dock_action_id(binding: &str, action: &str, kind: &str, node: &str) -> String
     format!("__ame_dock__{binding}|{action}|{kind}|{node}")
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_action_node(
     node: &DockNode,
     panels: &mut HashMap<String, DockPanel>,
     state_binding: &str,
     on_change_action: &str,
     show_close_buttons: bool,
+    show_maximize_button: bool,
+    is_maximized: bool,
     closed_panels: &[(String, String)],
 ) -> Result<View, DockError> {
     match node {
@@ -273,6 +296,32 @@ fn build_action_node(
                     ))),
                 ));
             }
+            if show_maximize_button {
+                let label = if is_maximized { "❐" } else { "□" };
+                let a11y_label = if is_maximized {
+                    format!("Restore {active}")
+                } else {
+                    format!("Maximize {active}")
+                };
+                let max_button = ButtonView::new(label)
+                    .small()
+                    .ghost()
+                    .action_id(dock_action_id(
+                        state_binding,
+                        on_change_action,
+                        "maximize",
+                        id,
+                    ))
+                    .action_value(active.clone());
+                tabs.push((
+                    format!("__ame_maximize__{id}"),
+                    View::accessible(
+                        View::Button(max_button),
+                        crate::view::AccessibilityRole::Button,
+                        a11y_label,
+                    ),
+                ));
+            }
             let active_content = panels
                 .remove(active)
                 .map(|panel| panel.content)
@@ -304,6 +353,8 @@ fn build_action_node(
                 state_binding,
                 on_change_action,
                 show_close_buttons,
+                show_maximize_button,
+                is_maximized,
                 closed_panels,
             )?;
             let second = build_action_node(
@@ -312,6 +363,8 @@ fn build_action_node(
                 state_binding,
                 on_change_action,
                 show_close_buttons,
+                show_maximize_button,
+                is_maximized,
                 closed_panels,
             )?;
             Ok(SplitPaneView::new(*axis, *ratio, first, second)
@@ -331,6 +384,8 @@ fn build_node<F: FnMut(DockAction) + 'static>(
     panels: &mut HashMap<String, DockPanel>,
     callback: &std::rc::Rc<std::cell::RefCell<F>>,
     show_close_buttons: bool,
+    show_maximize_button: bool,
+    is_maximized: bool,
     closed_panels: &[(String, String)],
 ) -> Result<View, DockError> {
     match node {
@@ -410,6 +465,29 @@ fn build_node<F: FnMut(DockAction) + 'static>(
                     })),
                 ));
             }
+            if show_maximize_button {
+                let callback = std::rc::Rc::clone(callback);
+                let max_panel = active.clone();
+                let label = if is_maximized { "❐" } else { "□" };
+                let a11y_label = if is_maximized {
+                    format!("Restore {active}")
+                } else {
+                    format!("Maximize {active}")
+                };
+                let max_button = ButtonView::new(label).small().ghost().on_press(move |_| {
+                    (callback.borrow_mut())(DockAction::ToggleMaximizePanel {
+                        panel: max_panel.clone(),
+                    });
+                });
+                tabs.push((
+                    format!("__ame_maximize__{id}"),
+                    View::accessible(
+                        View::Button(max_button),
+                        crate::view::AccessibilityRole::Button,
+                        a11y_label,
+                    ),
+                ));
+            }
             let active_content = panels
                 .remove(active)
                 .map(|panel| panel.content)
@@ -435,8 +513,24 @@ fn build_node<F: FnMut(DockAction) + 'static>(
             first,
             second,
         } => {
-            let first = build_node(first, panels, callback, show_close_buttons, closed_panels)?;
-            let second = build_node(second, panels, callback, show_close_buttons, closed_panels)?;
+            let first = build_node(
+                first,
+                panels,
+                callback,
+                show_close_buttons,
+                show_maximize_button,
+                is_maximized,
+                closed_panels,
+            )?;
+            let second = build_node(
+                second,
+                panels,
+                callback,
+                show_close_buttons,
+                show_maximize_button,
+                is_maximized,
+                closed_panels,
+            )?;
             let callback = std::rc::Rc::clone(callback);
             let split_id = id.clone();
             Ok(SplitPaneView::new(*axis, *ratio, first, second)
