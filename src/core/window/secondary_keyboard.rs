@@ -143,15 +143,13 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
                 state.window.request_redraw();
             } else if super::super::secondary_canvas::handle_secondary_clipboard_shortcut(
                 state, app, key_name, *modifiers,
-            ) {
-                state.window.request_redraw();
-            } else if !state.widgets.focused_text_editable()
+            ) || (!state.widgets.focused_text_editable()
                 && app.has_global_shortcuts()
                 && if *repeat {
                     app.on_shortcut_repeat(key_name, *modifiers)
                 } else {
                     app.on_shortcut(key_name, *modifiers)
-                }
+                })
             {
                 state.window.request_redraw();
             } else if state.widgets.context_menu_open() {
@@ -227,16 +225,16 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
                             notify_secondary_text_change(state, app, id, value);
                         }
                     } else {
-                        state.actions.invoke_text_submit(id);
+                        let value = state.widgets.focused_text_value();
+                        state
+                            .actions
+                            .invoke_text_submit_with_value(id, value.clone());
                         if let Some(tree) = state.last_view_tree.as_ref()
                             && let Some(action) = event::action_invoked(
                                 tree,
                                 id,
                                 event::ActionKind::TextSubmit,
-                                state
-                                    .widgets
-                                    .focused_text_value()
-                                    .map(event::ActionValue::Text),
+                                value.map(event::ActionValue::Text),
                             )
                         {
                             app.on_event(&action);
@@ -268,11 +266,9 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
         } => {
             if super::super::secondary_canvas::dispatch_key(
                 state, app, key_name, false, *repeat, *modifiers,
-            ) {
-                state.window.request_redraw();
-            } else if !state.ime_composing
+            ) || (!state.ime_composing
                 && app.has_global_shortcuts()
-                && app.on_shortcut_release(key_name, *modifiers)
+                && app.on_shortcut_release(key_name, *modifiers))
             {
                 state.window.request_redraw();
             } else if key_name == "Named(Enter)" || key_name == "Named(Space)" {
