@@ -330,6 +330,10 @@ impl<A: App> crate::app::CanvasSlotDispatch for RuntimeCanvasDispatch<'_, '_, '_
     fn accessibility_items(&self, canvas_id: &str) -> Vec<crate::app::CanvasAccessibilityItem> {
         self.app.canvas_accessibility_items(canvas_id)
     }
+
+    fn take_dynamic_tooltip(&mut self, _canvas_id: &str) -> Option<Option<String>> {
+        self.context.take_tooltip()
+    }
 }
 
 /// Consecutive canvas click tracking for double/triple click delivery.
