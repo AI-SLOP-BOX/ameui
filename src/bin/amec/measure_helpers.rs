@@ -246,7 +246,7 @@ pub(crate) fn build_measurement_output(
     drag_timings: &Vec<serde_json::Value>,
     gesture_timings: &Vec<serde_json::Value>,
     focus_timings: &Vec<serde_json::Value>,
-    sample_times_ms: &Vec<u64>,
+    sample_times_ms: &[u64],
     frames_summary: &Option<serde_json::Value>,
     _scrolls: &Vec<[f64; 4]>,
     minimum_window_size: &[f64; 2],
@@ -424,7 +424,7 @@ pub(crate) fn build_measurement_output(
             "headless_build_layout_and_record_ms": build_layout_ms,
             "timing_scope": "CPU wall time; excludes GPU execution, native event loop and presentation",
             "inspect_hud": hud_or_null(inspect_hud, || {
-                build_aggregate_inspect_hud(&reports, &frame_budget, &frame_timing)
+                build_aggregate_inspect_hud(reports, &frame_budget, &frame_timing)
             }),
             "reports": reports,
             "tracked_labels": tracked_labels,
@@ -453,15 +453,17 @@ pub(crate) fn build_measurement_output(
     }
     failed_quality.sort_unstable();
     failed_quality.dedup();
-    let output = if output_format == "summary" {
-        summarize_measurement_output(&output)
-    } else {
-        output
-    };
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&output).map_err(|error| error.to_string())?
-    );
+    if output_format != "quiet" {
+        let output = if output_format == "summary" {
+            summarize_measurement_output(&output)
+        } else {
+            output
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&output).map_err(|error| error.to_string())?
+        );
+    }
     if regression_failed {
         if !failed_quality.is_empty() {
             return Err(format!(
