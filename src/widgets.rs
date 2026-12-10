@@ -225,6 +225,14 @@ pub mod filer_row;
 #[path = "widgets/text_edit.rs"]
 mod text_edit;
 
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct DynamicCanvasTooltip {
+    pub(crate) canvas_id: String,
+    pub(crate) text: String,
+    pub(crate) rect: [f32; 4],
+    pub(crate) identity: crate::view::NodePath,
+}
+
 /// Shapes text with cosmic-text and paints built-in widgets with Vello.
 pub struct WidgetRenderer {
     theme: Theme,
@@ -293,6 +301,7 @@ pub struct WidgetRenderer {
     /// Tooltip warmup state.
     tooltip_warmup: Option<tooltip::TooltipWarmup>,
     painted_tooltip_rect_value: Option<[f32; 4]>,
+    dynamic_canvas_tooltip: Option<DynamicCanvasTooltip>,
     overlay_dismiss_bounds: Vec<OverlayDismissBounds>,
     gesture_surface_bounds: Vec<GestureSurfaceBounds>,
     backdrop_blur_bounds: Vec<BackdropBlurBounds>,
