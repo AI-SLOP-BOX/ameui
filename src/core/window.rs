@@ -194,8 +194,8 @@ pub(crate) fn run_on_event_loop<A: App + 'static>(
 }
 
 use application::PointerDispatchProfile;
-#[cfg(target_os = "android")]
-use touch::AndroidTouchGestures;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+use touch::TwoFingerTouchGestures;
 
 mod actions;
 mod application;
