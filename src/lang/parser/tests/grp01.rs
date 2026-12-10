@@ -676,3 +676,27 @@ app SpringDemo {
         err.message
     );
 }
+
+#[test]
+fn component_parameter_list_allows_trailing_comma() {
+    let src = r#"
+app TrailingCommaProbe {
+  window {
+    title: "Probe"
+    size: 640, 480
+    min_size: 320, 240
+  }
+  component SampleRow(
+    title: String,
+    count: Int,
+  ) {
+    Text(title)
+  }
+  view {
+    SampleRow(title: "ok", count: 1)
+  }
+}
+"#;
+    let parsed = parse("trailing_comma.ame".into(), src);
+    assert!(parsed.is_ok(), "trailing comma in component parameters should parse: {:?}", parsed.err());
+}
