@@ -10,7 +10,10 @@ impl<A: App> AmeApplication<A> {
     match &ame_event {
         AmeEvent::PointerMoved { x, y } => {
             self.maybe_confine_text_selection(*x, *y);
-            let _ = self.dispatch_canvas_pointer(&ame_event);
+            let _ = self.dispatch_canvas_pointer(ame_event);
+            self.widgets.sync_canvas_tooltip_for_point(*x, *y, |canvas_id, lx, ly| {
+                self.app.canvas_tooltip(canvas_id, lx, ly)
+            });
             let hover_changed = self.widgets.update_hover(*x, *y);
             self.notify_hover_actions();
             if let Some((id, action_id, payload)) = self.widgets.update_rating_drag(*x, *y)
@@ -24,9 +27,8 @@ impl<A: App> AmeApplication<A> {
             {
                 window.request_redraw();
             }
-            if self.widgets.drag_scrollbar(&mut self.view_state, *x, *y) {
-                if let Some(window) = &self.window { window.request_redraw(); }
-            }
+            if self.widgets.drag_scrollbar(&mut self.view_state, *x, *y)
+                && let Some(window) = &self.window { window.request_redraw(); }
             self.widgets.move_external_file_drag(*x, *y);
             if let Some((id, action, payload)) = self.widgets.update_pointer_drag(*x, *y) {
                 self.widgets.cancel_button_press();
@@ -123,13 +125,13 @@ impl<A: App> AmeApplication<A> {
             self.widgets.clear_external_file_drag();
         }
         AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. } => {
-            let _ = self.dispatch_canvas_gesture(&ame_event);
+            let _ = self.dispatch_canvas_gesture(ame_event);
         }
         AmeEvent::Scroll { delta_x, delta_y } => {
-            if self.dispatch_canvas_scroll(&ame_event) {
+            if self.dispatch_canvas_scroll(ame_event) {
                 // The canvas under the pointer consumed the wheel;
                 // underlying scroll containers must not also scroll.
-            } else if self.dispatch_timeline_scroll(&ame_event) {
+            } else if self.dispatch_timeline_scroll(ame_event) {
                 // A timeline consumed the wheel (pan or modifier zoom).
             } else if let Some((x, y)) = self.pointer_position {
                 let (x, y) = (x / scale_factor, y / scale_factor);
