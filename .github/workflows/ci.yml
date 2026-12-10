@@ -31,6 +31,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.90.0
+      - name: Install Linux fontconfig headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfontconfig1-dev pkg-config
       - run: cargo check --locked --all-targets
 
   coverage:
@@ -42,6 +46,10 @@ jobs:
         with:
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
+      - name: Install Linux window-system headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfontconfig1-dev pkg-config libegl1-mesa-dev libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev libxfixes-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libxkbcommon-x11-0
       - name: Preflight environment
         run: ./scripts/preflight.sh
 
@@ -67,6 +75,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux fontconfig headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfontconfig1-dev pkg-config
       - name: Install CycloneDX Cargo plugin
         run: cargo install cargo-cyclonedx --version 0.5.9 --locked
       - name: Generate CycloneDX SBOM
@@ -121,6 +133,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes \
+            libfontconfig1-dev \
+            pkg-config \
             libegl1-mesa-dev \
             libwayland-dev \
             libx11-dev \
@@ -247,6 +261,12 @@ jobs:
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux fontconfig headers
+        if: runner.os == 'Linux' && matrix.target != 'wasm32-unknown-unknown'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfontconfig1-dev pkg-config
 
       - name: Check mobile library target
         run: cargo check --locked --lib --target ${{ matrix.target }}
