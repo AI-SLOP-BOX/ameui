@@ -7,7 +7,7 @@
 pub struct Clipboard {
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     inner: arboard::Clipboard,
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     _private: (),
 }
 
@@ -25,9 +25,17 @@ impl Clipboard {
         {
             Ok(Self { _private: () })
         }
+        #[cfg(target_os = "android")]
+        {
+            if crate::platform::android::android_app().is_none() {
+                return Err("AndroidApp is not registered yet".to_owned());
+            }
+            Ok(Self { _private: () })
+        }
         #[cfg(not(any(
             target_os = "macos",
             target_os = "ios",
+            target_os = "android",
             target_os = "windows",
             target_os = "linux"
         )))]
@@ -57,9 +65,14 @@ impl Clipboard {
             };
             Ok(Some(text.to_string()))
         }
+        #[cfg(target_os = "android")]
+        {
+            android_jni::read_text()
+        }
         #[cfg(not(any(
             target_os = "macos",
             target_os = "ios",
+            target_os = "android",
             target_os = "windows",
             target_os = "linux"
         )))]
@@ -85,9 +98,14 @@ impl Clipboard {
             unsafe { pasteboard.setString(Some(&text)) };
             Ok(())
         }
+        #[cfg(target_os = "android")]
+        {
+            android_jni::write_text(&text.into())
+        }
         #[cfg(not(any(
             target_os = "macos",
             target_os = "ios",
+            target_os = "android",
             target_os = "windows",
             target_os = "linux"
         )))]
@@ -124,9 +142,14 @@ impl Clipboard {
                 .map_err(|error| format!("clipboard HTML decode failed: {error}"))?;
             Ok(Some(html))
         }
+        #[cfg(target_os = "android")]
+        {
+            android_jni::read_html()
+        }
         #[cfg(not(any(
             target_os = "macos",
             target_os = "ios",
+            target_os = "android",
             target_os = "windows",
             target_os = "linux"
         )))]
@@ -156,9 +179,14 @@ impl Clipboard {
             };
             Ok(())
         }
+        #[cfg(target_os = "android")]
+        {
+            android_jni::write_html(&html)
+        }
         #[cfg(not(any(
             target_os = "macos",
             target_os = "ios",
+            target_os = "android",
             target_os = "windows",
             target_os = "linux"
         )))]
@@ -285,5 +313,226 @@ impl ClipboardImage {
             height,
             rgba,
         }
+    }
+}
+
+#[cfg(target_os = "android")]
+mod android_jni {
+    use jni::objects::{JObject, JString, JValue};
+    use jni::{jni_sig, jni_str, Env, JavaVM};
+    use std::mem::ManuallyDrop;
+
+    fn with_clipboard_manager<T>(
+        f: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let app = crate::platform::android::android_app()
+            .ok_or_else(|| "AndroidApp is not registered".to_owned())?;
+        let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+        let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+        if vm_ptr.is_null() || act_ptr.is_null() {
+            return Err("Android JVM or activity pointer is null".to_owned());
+        }
+        let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+        struct JniErr(String);
+        impl From<jni::errors::Error> for JniErr {
+            fn from(error: jni::errors::Error) -> Self {
+                Self(error.to_string())
+            }
+        }
+        vm.attach_current_thread(|env| -> Result<T, JniErr> {
+            // `activity_as_ptr()` is a global ref owned by `AndroidApp`; wrap in
+            // `ManuallyDrop` so JNI local-ref Drop never calls `DeleteLocalRef` on it.
+            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let service_name = env.new_string("clipboard")?;
+            let manager = env
+                .call_method(
+                    &*activity,
+                    jni_str!("getSystemService"),
+                    jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
+                    &[JValue::Object(&service_name)],
+                )?
+                .l()?;
+            if manager.is_null() {
+                return Err(JniErr("Android ClipboardManager service is unavailable".to_owned()));
+            }
+            f(env, &manager).map_err(JniErr)
+        })
+        .map_err(|error| error.0)
+    }
+
+    fn primary_clip_item<'local>(
+        env: &mut Env<'local>,
+        manager: &JObject<'_>,
+    ) -> Result<Option<JObject<'local>>, String> {
+        let has_clip = env
+            .call_method(manager, jni_str!("hasPrimaryClip"), jni_sig!("()Z"), &[])
+            .map_err(|error| error.to_string())?
+            .z()
+            .map_err(|error| error.to_string())?;
+        if !has_clip {
+            return Ok(None);
+        }
+        let clip = env
+            .call_method(
+                manager,
+                jni_str!("getPrimaryClip"),
+                jni_sig!("()Landroid/content/ClipData;"),
+                &[],
+            )
+            .map_err(|error| error.to_string())?
+            .l()
+            .map_err(|error| error.to_string())?;
+        if clip.is_null() {
+            return Ok(None);
+        }
+        let count = env
+            .call_method(&clip, jni_str!("getItemCount"), jni_sig!("()I"), &[])
+            .map_err(|error| error.to_string())?
+            .i()
+            .map_err(|error| error.to_string())?;
+        if count <= 0 {
+            return Ok(None);
+        }
+        let item = env
+            .call_method(
+                &clip,
+                jni_str!("getItemAt"),
+                jni_sig!("(I)Landroid/content/ClipData$Item;"),
+                &[JValue::Int(0)],
+            )
+            .map_err(|error| error.to_string())?
+            .l()
+            .map_err(|error| error.to_string())?;
+        if item.is_null() {
+            Ok(None)
+        } else {
+            Ok(Some(item))
+        }
+    }
+
+    pub(super) fn read_text() -> Result<Option<String>, String> {
+        with_clipboard_manager(|env, manager| {
+            let Some(item) = primary_clip_item(env, manager)? else {
+                return Ok(None);
+            };
+            let text_cs = env
+                .call_method(
+                    &item,
+                    jni_str!("getText"),
+                    jni_sig!("()Ljava/lang/CharSequence;"),
+                    &[],
+                )
+                .map_err(|error| error.to_string())?
+                .l()
+                .map_err(|error| error.to_string())?;
+            if text_cs.is_null() {
+                return Ok(None);
+            }
+            let text_obj = env
+                .call_method(
+                    &text_cs,
+                    jni_str!("toString"),
+                    jni_sig!("()Ljava/lang/String;"),
+                    &[],
+                )
+                .map_err(|error| error.to_string())?
+                .l()
+                .map_err(|error| error.to_string())?;
+            if text_obj.is_null() {
+                return Ok(None);
+            }
+            let jstr = env
+                .cast_local::<JString>(text_obj)
+                .map_err(|error| error.to_string())?;
+            jstr.try_to_string(env)
+                .map(Some)
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    pub(super) fn write_text(text: &str) -> Result<(), String> {
+        with_clipboard_manager(|env, manager| {
+            let label = env.new_string("ame-ui").map_err(|error| error.to_string())?;
+            let jtext = env.new_string(text).map_err(|error| error.to_string())?;
+            let clip = env
+                .call_static_method(
+                    jni_str!("android/content/ClipData"),
+                    jni_str!("newPlainText"),
+                    jni_sig!(
+                        "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;"
+                    ),
+                    &[JValue::Object(&label), JValue::Object(&jtext)],
+                )
+                .map_err(|error| error.to_string())?
+                .l()
+                .map_err(|error| error.to_string())?;
+            env.call_method(
+                manager,
+                jni_str!("setPrimaryClip"),
+                jni_sig!("(Landroid/content/ClipData;)V"),
+                &[JValue::Object(&clip)],
+            )
+            .map_err(|error| error.to_string())?;
+            Ok(())
+        })
+    }
+
+    pub(super) fn read_html() -> Result<Option<String>, String> {
+        with_clipboard_manager(|env, manager| {
+            let Some(item) = primary_clip_item(env, manager)? else {
+                return Ok(None);
+            };
+            let html_obj = env
+                .call_method(
+                    &item,
+                    jni_str!("getHtmlText"),
+                    jni_sig!("()Ljava/lang/String;"),
+                    &[],
+                )
+                .map_err(|error| error.to_string())?
+                .l()
+                .map_err(|error| error.to_string())?;
+            if html_obj.is_null() {
+                return Ok(None);
+            }
+            let jstr = env
+                .cast_local::<JString>(html_obj)
+                .map_err(|error| error.to_string())?;
+            jstr.try_to_string(env)
+                .map(Some)
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    pub(super) fn write_html(html: &str) -> Result<(), String> {
+        with_clipboard_manager(|env, manager| {
+            let label = env.new_string("ame-ui").map_err(|error| error.to_string())?;
+            let jplain = env.new_string(html).map_err(|error| error.to_string())?;
+            let jhtml = env.new_string(html).map_err(|error| error.to_string())?;
+            let clip = env
+                .call_static_method(
+                    jni_str!("android/content/ClipData"),
+                    jni_str!("newHtmlText"),
+                    jni_sig!(
+                        "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/String;)Landroid/content/ClipData;"
+                    ),
+                    &[
+                        JValue::Object(&label),
+                        JValue::Object(&jplain),
+                        JValue::Object(&jhtml),
+                    ],
+                )
+                .map_err(|error| error.to_string())?
+                .l()
+                .map_err(|error| error.to_string())?;
+            env.call_method(
+                manager,
+                jni_str!("setPrimaryClip"),
+                jni_sig!("(Landroid/content/ClipData;)V"),
+                &[JValue::Object(&clip)],
+            )
+            .map_err(|error| error.to_string())?;
+            Ok(())
+        })
     }
 }
