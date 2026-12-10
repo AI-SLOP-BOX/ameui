@@ -4,8 +4,10 @@ use super::*;
 #[derive(Default)]
 pub struct ActionRegistry {
     pub(crate) actions: HashMap<ViewId, Box<dyn FnMut(PressEvent)>>,
+    pub(crate) button_press_handling: HashMap<ViewId, ButtonPressHandling>,
     pub(crate) text_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     pub(crate) text_submissions: HashMap<ViewId, Box<dyn FnMut()>>,
+    pub(crate) text_submission_values: HashMap<ViewId, Box<dyn FnMut(String)>>,
     pub(crate) text_focus_changes: HashMap<ViewId, Box<dyn FnMut(bool)>>,
     pub(crate) checkbox_changes: HashMap<ViewId, Box<dyn FnMut(bool)>>,
     pub(crate) slider_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
@@ -15,6 +17,7 @@ pub struct ActionRegistry {
     pub(crate) timeline_pans: HashMap<ViewId, Box<dyn FnMut(f64)>>,
     pub(crate) timeline_navigations: HashMap<ViewId, Box<dyn FnMut(f32, f64)>>,
     pub(crate) timeline_marker_moves: HashMap<ViewId, Box<dyn FnMut(usize, f64)>>,
+    #[allow(clippy::type_complexity)]
     pub(crate) timeline_marker_range_changes: HashMap<ViewId, Box<dyn FnMut(usize, f64, f64)>>,
     pub(crate) timeline_marker_adds: HashMap<ViewId, Box<dyn FnMut(f64)>>,
     pub(crate) timeline_marker_deletes: HashMap<ViewId, Box<dyn FnMut(usize)>>,
@@ -37,6 +40,7 @@ impl ActionRegistry {
         self.actions.is_empty()
             && self.text_changes.is_empty()
             && self.text_submissions.is_empty()
+            && self.text_submission_values.is_empty()
             && self.text_focus_changes.is_empty()
             && self.checkbox_changes.is_empty()
             && self.slider_changes.is_empty()
@@ -61,6 +65,13 @@ impl ActionRegistry {
             && self.curve_changes.is_empty()
             && self.palette_selections.is_empty()
             && self.split_pane_changes.is_empty()
+    }
+
+    pub fn press_handling(&self, id: ViewId) -> ButtonPressHandling {
+        self.button_press_handling
+            .get(&id)
+            .copied()
+            .unwrap_or_default()
     }
 
     pub fn invoke(&mut self, id: ViewId, event: PressEvent) -> bool {
@@ -92,12 +103,20 @@ impl ActionRegistry {
     }
 
     pub fn invoke_text_submit(&mut self, id: ViewId) -> bool {
+        self.invoke_text_submit_with_value(id, None)
+    }
+
+    pub fn invoke_text_submit_with_value(&mut self, id: ViewId, value: Option<String>) -> bool {
+        let mut invoked = false;
         if let Some(action) = self.text_submissions.get_mut(&id) {
             action();
-            true
-        } else {
-            false
+            invoked = true;
         }
+        if let Some(action) = self.text_submission_values.get_mut(&id) {
+            action(value.unwrap_or_default());
+            invoked = true;
+        }
+        invoked
     }
 
     pub fn invoke_checkbox_change(&mut self, id: ViewId, checked: bool) -> bool {
