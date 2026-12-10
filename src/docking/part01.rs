@@ -69,6 +69,34 @@ impl DockWorkspace {
             .unwrap_or_else(|poison| poison.into_inner())
             .take()
     }
+
+    /// Returns the currently maximized panel ID, if any.
+    pub fn maximized_panel(&self) -> Option<String> {
+        self.layout
+            .with(|layout| layout.maximized_panel().map(str::to_owned))
+    }
+
+    /// Temporarily maximizes `panel` across the workspace, or restores the
+    /// previous split/tab layout if `panel` is already maximized. Returns
+    /// `true` if `panel` is now maximized and `false` if restored.
+    pub fn toggle_maximize_panel(&self, panel: &str) -> Result<bool, DockError> {
+        let mut result = Ok(false);
+        let panel_owned = panel.to_owned();
+        self.layout.update(|layout| {
+            let previous = layout.clone();
+            match layout.toggle_maximize_panel(&panel_owned) {
+                Ok(maximized) => {
+                    result = Ok(maximized);
+                    *layout != previous
+                }
+                Err(error) => {
+                    result = Err(error);
+                    false
+                }
+            }
+        });
+        result
+    }
 }
 
 impl DockPanel {
@@ -193,6 +221,7 @@ impl DockLayout {
                 panels,
                 active,
             },
+            maximized_panel: None,
         };
         layout.validate()?;
         Ok(layout)
@@ -222,6 +251,7 @@ impl DockLayout {
         let layout = Self {
             version: DOCK_LAYOUT_VERSION,
             root,
+            maximized_panel: None,
         };
         layout.validate()?;
         Ok(layout)
@@ -233,6 +263,42 @@ impl DockLayout {
 
     pub fn contains_panel(&self, panel: &str) -> bool {
         find_panel_group(&self.root, panel).is_some()
+    }
+
+    /// Returns the temporarily maximized panel ID, if one is active.
+    pub fn maximized_panel(&self) -> Option<&str> {
+        self.maximized_panel.as_deref()
+    }
+
+    /// Sets or clears the temporarily maximized panel without altering the
+    /// underlying split/tab topology.
+    pub fn set_maximized_panel(&mut self, panel: Option<&str>) -> Result<(), DockError> {
+        match panel {
+            Some(panel_id) => {
+                let group_id = find_panel_group(&self.root, panel_id)
+                    .ok_or_else(|| DockError::MissingPanel(panel_id.to_owned()))?
+                    .to_owned();
+                self.activate(&group_id, panel_id)?;
+                self.maximized_panel = Some(panel_id.to_owned());
+            }
+            None => {
+                self.maximized_panel = None;
+            }
+        }
+        Ok(())
+    }
+
+    /// Temporarily maximizes `panel` across the dock workspace, or restores the
+    /// original split/tab layout when `panel` is already maximized (REQ-723).
+    /// Returns `true` when `panel` becomes maximized, `false` when restored.
+    pub fn toggle_maximize_panel(&mut self, panel: &str) -> Result<bool, DockError> {
+        if self.maximized_panel.as_deref() == Some(panel) {
+            self.maximized_panel = None;
+            Ok(false)
+        } else {
+            self.set_maximized_panel(Some(panel))?;
+            Ok(true)
+        }
     }
 
     /// Validate stable IDs, active tabs, ratios, size, depth, and uniqueness.
@@ -308,13 +374,20 @@ impl DockLayout {
         }
 
         let mut count = 0;
+        let mut panel_ids = HashSet::new();
         visit(
             &self.root,
             0,
             &mut count,
             &mut HashSet::new(),
-            &mut HashSet::new(),
-        )
+            &mut panel_ids,
+        )?;
+        if let Some(max_panel) = &self.maximized_panel
+            && !panel_ids.contains(max_panel)
+        {
+            return Err(DockError::MissingPanel(max_panel.clone()));
+        }
+        Ok(())
     }
 
     /// Collects every panel ID referenced by this layout, in tree order.
@@ -389,6 +462,9 @@ impl DockLayout {
             DockAction::ResizeSplit { split, ratio } => self.resize_split(&split, ratio),
             DockAction::ClosePanel { panel } => self.remove_panel(&panel),
             DockAction::OpenPanel { tab_group, panel } => self.open_panel(&panel, &tab_group),
+            DockAction::ToggleMaximizePanel { panel } => {
+                self.toggle_maximize_panel(&panel).map(|_| ())
+            }
             DockAction::DropPanel {
                 tab_group,
                 panel,
@@ -492,6 +568,9 @@ impl DockLayout {
             remove_panel(self.root.clone(), panel).ok_or(DockError::CannotRemoveLastPanel)?;
         let next = Self::from_root(root)?;
         self.root = next.root;
+        if self.maximized_panel.as_deref() == Some(panel) {
+            self.maximized_panel = None;
+        }
         Ok(())
     }
 
