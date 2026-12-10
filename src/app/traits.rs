@@ -243,6 +243,12 @@ pub trait App {
     /// Called when a `NativeFileDialog::*_ui` completes on the event loop (#110).
     fn on_dialog_result(&mut self, _id: &str, _outcome: &crate::platform::DialogOutcome) {}
 
+    /// Called when a window's DPI / scale factor changes (#128).
+    /// `window_key` is `None` for the primary window and `Some(key)` for secondary windows.
+    fn on_scale_factor_changed(&mut self, _window_key: Option<&str>, _scale_factor: f64) -> bool {
+        false
+    }
+
     /// Called for every supported normalized window or input event.
     fn on_event(&mut self, _event: &AmeEvent) {}
 
