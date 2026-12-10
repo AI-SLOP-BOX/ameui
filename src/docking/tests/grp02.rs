@@ -424,3 +424,59 @@ fn headless_drag_from_dock_tab_applies_the_drop_to_the_persisted_layout() {
             && matches!(&**second, DockNode::Tabs { panels, .. }
                 if panels == &["inspector"])));
 }
+
+#[test]
+fn dock_panel_temporary_maximize_and_restore_preserves_split_topology() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    struct DockApp(Rc<RefCell<DockLayout>>);
+    impl crate::app::App for DockApp {
+        fn view(&mut self) -> View {
+            let mut panels = HashMap::new();
+            panels.insert("timeline".to_owned(), DockPanel::new("Timeline", View::Text("T".into())));
+            panels.insert("inspector".to_owned(), DockPanel::new("Inspector", View::Text("I".into())));
+            self.0.borrow().to_view(panels, |_| {}).unwrap()
+        }
+    }
+
+    let layout = Rc::new(RefCell::new(
+        DockLayout::split(
+            "main_split",
+            StackAxis::Horizontal,
+            0.35,
+            DockLayout::single("timeline", "left").unwrap(),
+            DockLayout::single("inspector", "right").unwrap(),
+        )
+        .unwrap(),
+    ));
+    let original_root = layout.borrow().root().clone();
+
+    // Maximize "timeline"
+    assert!(layout.borrow_mut().toggle_maximize_panel("timeline").unwrap());
+    assert_eq!(layout.borrow().maximized_panel(), Some("timeline"));
+    assert_eq!(layout.borrow().root(), &original_root);
+
+    let harness = crate::testing::UiTestHarness::new(
+        DockApp(Rc::clone(&layout)),
+        crate::app::Viewport { width: 600, height: 400 },
+    )
+    .unwrap();
+    let texts = harness.texts();
+    assert!(texts.iter().any(|t| t == "Timeline"));
+    assert!(!texts.iter().any(|t| t == "Inspector"));
+
+    // Restore back to split layout without losing ratio or nodes
+    assert!(!layout.borrow_mut().toggle_maximize_panel("timeline").unwrap());
+    assert_eq!(layout.borrow().maximized_panel(), None);
+    assert_eq!(layout.borrow().root(), &original_root);
+
+    let harness = crate::testing::UiTestHarness::new(
+        DockApp(Rc::clone(&layout)),
+        crate::app::Viewport { width: 600, height: 400 },
+    )
+    .unwrap();
+    let texts = harness.texts();
+    assert!(texts.iter().any(|t| t == "Timeline"));
+    assert!(texts.iter().any(|t| t == "Inspector"));
+}
