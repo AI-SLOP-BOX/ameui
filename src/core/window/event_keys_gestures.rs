@@ -13,7 +13,9 @@ impl<A: App> AmeApplication<A> {
             AmeEvent::Focused(true) => {
                 // Modal-style apps (command palette) opt in to focusing the
                 // search field on summon so winit opens the XIM/IME connection.
-                if self.app.autofocus_first_field() {
+                if self.app.autofocus_first_field()
+                    && self.widgets.focused_text_field_id().is_none()
+                {
                     self.widgets.focus_first_editable_field();
                 }
                 if let Some(window) = self.window.clone() {
