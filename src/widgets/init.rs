@@ -80,6 +80,7 @@ impl Default for WidgetRenderer {
             machines: crate::interaction_fsm::InteractionMachines::default(),
             tooltip_warmup: None,
             painted_tooltip_rect_value: None,
+            dynamic_canvas_tooltip: None,
             overlay_dismiss_bounds: Vec::new(),
             pending_overlay_dismiss: None,
             modal_focus_returns: Vec::new(),
