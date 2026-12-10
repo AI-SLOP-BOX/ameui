@@ -261,7 +261,9 @@ pub enum AmeEvent {
     CloseRequested,
     /// System/hardware back navigation request (e.g. Android back gesture/key).
     BackRequested,
-    WindowOccluded { occluded: bool },
+    WindowOccluded {
+        occluded: bool,
+    },
     /// Emitted when the native window becomes mapped/viewable (#106).
     WindowMapped,
     /// Periodic tick emitted when `App::tick_interval()` returns `Some(...)` (#104).

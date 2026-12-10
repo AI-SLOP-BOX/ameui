@@ -120,9 +120,9 @@ mod tests {
 
         // Connectivity on a raster: hard union = two blobs, smooth = one.
         let grid = SdfGrid::with_cell(80, 40, -40.0, -20.0, 1.0);
-        let hard_components = connected_components_4(&classify(&rasterize(&grid, &hard)), 80, 40);
+        let hard_components = connected_components_4(&classify(&rasterize(&grid, hard)), 80, 40);
         let smooth_components =
-            connected_components_4(&classify(&rasterize(&grid, &smooth)), 80, 40);
+            connected_components_4(&classify(&rasterize(&grid, smooth)), 80, 40);
         assert_eq!(
             hard_components.len(),
             2,

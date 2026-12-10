@@ -118,9 +118,7 @@ impl Parser {
                 let color = |parser: &mut Self| -> Result<[u8; 4], Diagnostic> {
                     let raw = parser.take_string("hex colour")?;
                     parse_hex_color(&raw).ok_or_else(|| {
-                        parser.error_here(format!(
-                            "invalid colour `{raw}`, expected #RRGGBB"
-                        ))
+                        parser.error_here(format!("invalid colour `{raw}`, expected #RRGGBB"))
                     })
                 };
                 loop {
@@ -333,12 +331,18 @@ impl Parser {
             "canvas_cursor" => {
                 let name = self.take_string("canvas cursor name")?;
                 self.expect_symbol(')')?;
-                widget = Widget::CanvasCursor { name, child: Box::new(widget) };
+                widget = Widget::CanvasCursor {
+                    name,
+                    child: Box::new(widget),
+                };
             }
             "pointer_lock" => {
                 let enabled = self.take_bool("pointer lock flag")?;
                 self.expect_symbol(')')?;
-                widget = Widget::CanvasPointerLock { enabled, child: Box::new(widget) };
+                widget = Widget::CanvasPointerLock {
+                    enabled,
+                    child: Box::new(widget),
+                };
             }
             "material" => {
                 let mat_name = self.take_ident("material name")?;

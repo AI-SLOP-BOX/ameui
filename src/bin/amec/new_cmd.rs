@@ -57,10 +57,9 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
     let ame_ui_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .canonicalize()
         .map_err(|error| format!("could not locate Ame UI source: {error}"))?;
-    let ame_ui_path = serde_json::to_string(
-        &strip_windows_verbatim_prefix(&ame_ui_path).replace('\\', "/"),
-    )
-    .map_err(|error| error.to_string())?;
+    let ame_ui_path =
+        serde_json::to_string(&strip_windows_verbatim_prefix(&ame_ui_path).replace('\\', "/"))
+            .map_err(|error| error.to_string())?;
 
     let files = [
         (

@@ -67,7 +67,12 @@ impl App for ReflowRowApp {
     }
 }
 
-fn harness_for(width: u32) -> (UiTestHarness<ReflowRowApp>, Rc<RefCell<HashMap<String, i32>>>) {
+fn harness_for(
+    width: u32,
+) -> (
+    UiTestHarness<ReflowRowApp>,
+    Rc<RefCell<HashMap<String, i32>>>,
+) {
     let offsets = Rc::new(RefCell::new(HashMap::new()));
     let app = ReflowRowApp {
         offsets: Rc::clone(&offsets),

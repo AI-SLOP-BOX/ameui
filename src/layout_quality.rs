@@ -76,7 +76,11 @@ pub fn analyze(nodes: &[HeadlessNodeMeasurement]) -> LayoutQualityReport {
             continue;
         };
         let bounds = geometry.bounds;
-        if !bounds.iter().chain(parent.iter()).all(|value| value.is_finite()) {
+        if !bounds
+            .iter()
+            .chain(parent.iter())
+            .all(|value| value.is_finite())
+        {
             continue;
         }
         if is_visual_leaf(&node.kind) {
@@ -90,15 +94,15 @@ pub fn analyze(nodes: &[HeadlessNodeMeasurement]) -> LayoutQualityReport {
                 report.edge_hugging_nodes.push(label(node));
             }
         }
-        if is_control(&node.kind) || (!is_container(&node.kind) && is_single_child(nodes, node)) {
-            if let Some([dx, dy]) = geometry.parent_center_delta {
-                let off_x = dx.abs() > parent[2] * OFF_CENTER_RATIO;
-                let off_y = dy.abs() > parent[3] * OFF_CENTER_RATIO;
-                // Paint-centred table labels have a top-aligned layout box by
-                // design; their visible ink is centred, so do not warn.
-                if (off_x || off_y) && !node.paint_centered {
-                    report.off_center_controls.push(label(node));
-                }
+        if (is_control(&node.kind) || (!is_container(&node.kind) && is_single_child(nodes, node)))
+            && let Some([dx, dy]) = geometry.parent_center_delta
+        {
+            let off_x = dx.abs() > parent[2] * OFF_CENTER_RATIO;
+            let off_y = dy.abs() > parent[3] * OFF_CENTER_RATIO;
+            // Paint-centred table labels have a top-aligned layout box by
+            // design; their visible ink is centred, so do not warn.
+            if (off_x || off_y) && !node.paint_centered {
+                report.off_center_controls.push(label(node));
             }
         }
     }
@@ -142,10 +146,10 @@ pub fn analyze(nodes: &[HeadlessNodeMeasurement]) -> LayoutQualityReport {
         let empty_right = parent_bounds[0] + parent_bounds[2] - child[0] - child[2];
         let top_gap = child[1] - parent_bounds[1];
         let left_gap = child[0] - parent_bounds[0];
-        let bottom_biased = empty_bottom > parent_bounds[3] * EMPTY_SPACE_RATIO
-            && top_gap < EDGE_HUG_PX;
-        let right_biased = empty_right > parent_bounds[2] * EMPTY_SPACE_RATIO
-            && left_gap < EDGE_HUG_PX;
+        let bottom_biased =
+            empty_bottom > parent_bounds[3] * EMPTY_SPACE_RATIO && top_gap < EDGE_HUG_PX;
+        let right_biased =
+            empty_right > parent_bounds[2] * EMPTY_SPACE_RATIO && left_gap < EDGE_HUG_PX;
         if bottom_biased || right_biased {
             report.unbalanced_empty_space.push(label(parent));
         }
@@ -225,9 +229,11 @@ mod tests {
         let flagged = analyze(std::slice::from_ref(&node));
         assert_eq!(flagged.off_center_controls, vec!["n1"]);
         node.paint_centered = true;
-        assert!(analyze(std::slice::from_ref(&node))
-            .off_center_controls
-            .is_empty());
+        assert!(
+            analyze(std::slice::from_ref(&node))
+                .off_center_controls
+                .is_empty()
+        );
     }
 
     #[test]
@@ -235,7 +241,14 @@ mod tests {
         let parent = [0.0, 0.0, 200.0, 100.0];
         let nodes = vec![
             node(1, &[0], "Card", parent, None, None),
-            node(2, &[0, 0], "Text", [1.0, 10.0, 40.0, 20.0], Some(parent), None),
+            node(
+                2,
+                &[0, 0],
+                "Text",
+                [1.0, 10.0, 40.0, 20.0],
+                Some(parent),
+                None,
+            ),
             node(
                 3,
                 &[0, 1],
@@ -262,7 +275,14 @@ mod tests {
             Some([0.0, 0.0, 300.0, 200.0]),
             None,
         );
-        let child = node(2, &[0, 0], "Text", [10.0, 1.0, 40.0, 20.0], Some(parent), None);
+        let child = node(
+            2,
+            &[0, 0],
+            "Text",
+            [10.0, 1.0, 40.0, 20.0],
+            Some(parent),
+            None,
+        );
         let report = analyze(&[top_child, child]);
         assert_eq!(report.unbalanced_empty_space, vec!["n1"]);
 
@@ -292,10 +312,38 @@ mod tests {
     fn req663_detects_default_gap_overconstrained_hstack() {
         let parent = [0.0, 0.0, 220.0, 40.0];
         let nodes = vec![
-            node(1, &[0], "stack", parent, Some([0.0, 0.0, 400.0, 200.0]), None),
-            node(2, &[0, 0], "button", [0.0, 4.0, 66.0, 32.0], Some(parent), None),
-            node(3, &[0, 1], "button", [76.0, 4.0, 66.0, 32.0], Some(parent), None),
-            node(4, &[0, 2], "button", [152.0, 4.0, 68.0, 32.0], Some(parent), None),
+            node(
+                1,
+                &[0],
+                "stack",
+                parent,
+                Some([0.0, 0.0, 400.0, 200.0]),
+                None,
+            ),
+            node(
+                2,
+                &[0, 0],
+                "button",
+                [0.0, 4.0, 66.0, 32.0],
+                Some(parent),
+                None,
+            ),
+            node(
+                3,
+                &[0, 1],
+                "button",
+                [76.0, 4.0, 66.0, 32.0],
+                Some(parent),
+                None,
+            ),
+            node(
+                4,
+                &[0, 2],
+                "button",
+                [152.0, 4.0, 68.0, 32.0],
+                Some(parent),
+                None,
+            ),
         ];
         let report = analyze(&nodes);
         assert_eq!(report.default_gap_overconstrained, vec!["n1"]);

@@ -45,7 +45,7 @@ fn log_mapping_is_geometric_and_inverts() {
     assert_eq!(denormalize(0.25, 0.0, 10.0, ValueScale::Linear), 2.5);
     let curve = ValueScale::curve(2.0);
     let curved = normalize(5.0, 0.0, 10.0, curve);
-    assert!((curved - 0.7071067811865476).abs() < 1e-12);
+    assert!((curved - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12);
     assert_eq!(denormalize(0.5, 0.0, 10.0, curve), 2.5);
 }
 
@@ -170,8 +170,7 @@ fn invalid_edits_and_non_finite_input_are_safe() {
 #[test]
 fn scientific_and_grouped_formatters_round_trip() {
     let sci = UnitSpec::new("Hz", 2, Formatter::Scientific);
-    let mut value =
-        NumericValue::new(1_230.0, 20.0, 20_000.0, 1_000.0, ValueScale::Log, 1.0, 1.0);
+    let mut value = NumericValue::new(1_230.0, 20.0, 20_000.0, 1_000.0, ValueScale::Log, 1.0, 1.0);
     let shown = value.to_display(&sci);
     assert_eq!(shown, "1.23e3 Hz");
     assert_eq!(value.from_display(&shown, &sci).unwrap(), 1_230.0);

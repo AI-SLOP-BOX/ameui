@@ -10,12 +10,12 @@ mod data;
 mod data_tail;
 #[path = "widgets/display.rs"]
 mod display;
+#[path = "widgets/dock.rs"]
+mod dock;
 #[path = "widgets/inputs.rs"]
 mod inputs;
 #[path = "widgets/inputs_tail.rs"]
 mod inputs_tail;
-#[path = "widgets/dock.rs"]
-mod dock;
 #[path = "widgets/layout.rs"]
 mod layout;
 #[path = "widgets/layout_nav_settings.rs"]

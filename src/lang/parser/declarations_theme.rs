@@ -245,5 +245,4 @@ impl Parser {
             theme,
         ))
     }
-
 }

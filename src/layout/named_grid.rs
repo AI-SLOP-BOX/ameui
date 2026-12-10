@@ -48,7 +48,10 @@ impl NamedGridLayout {
     /// uniform scaling. The total must stay within the framework's 1..=16
     /// grid-column limit so a lowered grid remains valid.
     pub fn new(rows: &[(&str, f64)], columns: &[(&str, f64)]) -> Result<Self, String> {
-        fn units(tracks: &[(&str, f64)], axis: &str) -> Result<(Vec<crate::grid_named::Track>, u32), String> {
+        fn units(
+            tracks: &[(&str, f64)],
+            axis: &str,
+        ) -> Result<(Vec<crate::grid_named::Track>, u32), String> {
             if tracks.is_empty() {
                 return Err(format!("{axis} named grid needs at least one track"));
             }
@@ -122,7 +125,12 @@ impl NamedGridLayout {
     /// The free `grid_named::resolve_bounds` function does the geometry; this
     /// method pairs its output back with each widget's name-keyed placement.
     pub fn resolve(&self, width: f32, height: f32) -> Vec<PlacedBounds> {
-        let viewport = Rect::new(0.0, 0.0, f64::from(width.max(0.0)), f64::from(height.max(0.0)));
+        let viewport = Rect::new(
+            0.0,
+            0.0,
+            f64::from(width.max(0.0)),
+            f64::from(height.max(0.0)),
+        );
         let bounds = crate::grid_named::resolve_bounds(viewport, self.grid.areas());
         self.grid
             .placements()
@@ -217,7 +225,10 @@ mod tests {
     }
 
     fn close(got: f64, want: f64, label: &str) {
-        assert!((got - want).abs() <= 1.0e-9, "{label}: got {got}, want {want}");
+        assert!(
+            (got - want).abs() <= 1.0e-9,
+            "{label}: got {got}, want {want}"
+        );
     }
 
     #[test]
@@ -235,7 +246,11 @@ mod tests {
 
         let toolbar = resolved.iter().find(|p| p.widget == "toolbar").unwrap();
         close(toolbar.rect.x, 0.0, "toolbar x");
-        close(toolbar.rect.width, 1000.0, "toolbar spans all three columns");
+        close(
+            toolbar.rect.width,
+            1000.0,
+            "toolbar spans all three columns",
+        );
         close(toolbar.rect.height, 100.0, "toolbar is one gutter row");
     }
 
@@ -287,7 +302,11 @@ mod tests {
         let big = grid.resolve(1000.0, 600.0);
         let small = grid.resolve(500.0, 300.0);
         let wide = grid.resolve(800.0, 900.0);
-        assert_eq!(grid.cell_placements(), before, "placements are viewport-free");
+        assert_eq!(
+            grid.cell_placements(),
+            before,
+            "placements are viewport-free"
+        );
 
         for (a, b) in big.iter().zip(&small) {
             assert_eq!(a.widget, b.widget);
@@ -304,7 +323,11 @@ mod tests {
     fn cell_placements_match_the_named_spans() {
         let grid = reference();
         let cells = grid.cell_placements();
-        let chart = cells.iter().find(|(widget, _)| widget == "chart").unwrap().1;
+        let chart = cells
+            .iter()
+            .find(|(widget, _)| widget == "chart")
+            .unwrap()
+            .1;
         assert_eq!(
             chart,
             CellPlacement {
@@ -314,7 +337,11 @@ mod tests {
                 rows: 4,
             }
         );
-        let toolbar = cells.iter().find(|(widget, _)| widget == "toolbar").unwrap().1;
+        let toolbar = cells
+            .iter()
+            .find(|(widget, _)| widget == "toolbar")
+            .unwrap()
+            .1;
         assert_eq!(
             toolbar,
             CellPlacement {

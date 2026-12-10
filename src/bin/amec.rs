@@ -286,15 +286,13 @@ fn run() -> Result<(), String> {
                 width: (cfg.width.round() as u32).max(1),
                 height: (cfg.height.round() as u32).max(1),
             };
-            let harness = ame_ui::testing::UiTestHarness::new_with_scale_factor(
-                runtime, viewport, scale,
-            )
-            .map_err(|error| error.to_string())?;
-            let exported = ame_ui::semantic_export::semantic_tree_with_bounds(
-                harness.tree(),
-                scale,
-                &|id| harness.layout_metrics(id).map(|m| m.bounds),
-            );
+            let harness =
+                ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, scale)
+                    .map_err(|error| error.to_string())?;
+            let exported =
+                ame_ui::semantic_export::semantic_tree_with_bounds(harness.tree(), scale, &|id| {
+                    harness.layout_metrics(id).map(|m| m.bounds)
+                });
             println!(
                 "{}",
                 serde_json::to_string_pretty(&exported).map_err(|e| e.to_string())?

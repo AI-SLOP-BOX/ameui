@@ -52,9 +52,9 @@ impl NativeFileDialog {
                 on_complete(Some(path));
                 return;
             }
-            if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
-                h.pick_file(&self)
-            }) {
+            if let Some(res) =
+                super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.pick_file(&self))
+            {
                 on_complete(res.ok().flatten());
                 return;
             }
@@ -86,9 +86,9 @@ impl NativeFileDialog {
                 on_complete(Some(path));
                 return;
             }
-            if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
-                h.save_file(&self)
-            }) {
+            if let Some(res) =
+                super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.save_file(&self))
+            {
                 on_complete(res.ok().flatten());
                 return;
             }
@@ -152,7 +152,10 @@ impl NativeFileDialog {
         {
             let mut script = String::from("choose file");
             if let Some(title) = &self.title {
-                script.push_str(&format!(" with prompt \"{}\"", super::escape_applescript_string(title)));
+                script.push_str(&format!(
+                    " with prompt \"{}\"",
+                    super::escape_applescript_string(title)
+                ));
             }
             if let Some(dir) = &self.directory {
                 script.push_str(&format!(
@@ -164,7 +167,10 @@ impl NativeFileDialog {
                 let mut exts = Vec::new();
                 for filter in &self.filters {
                     for ext in &filter.extensions {
-                        exts.push(format!("\"{}\"", super::escape_applescript_string(ext.trim_start_matches('.'))));
+                        exts.push(format!(
+                            "\"{}\"",
+                            super::escape_applescript_string(ext.trim_start_matches('.'))
+                        ));
                     }
                 }
                 if !exts.is_empty() {
@@ -308,7 +314,10 @@ impl NativeFileDialog {
         {
             let mut script = String::from("choose folder");
             if let Some(title) = &self.title {
-                script.push_str(&format!(" with prompt \"{}\"", super::escape_applescript_string(title)));
+                script.push_str(&format!(
+                    " with prompt \"{}\"",
+                    super::escape_applescript_string(title)
+                ));
             }
             if let Some(dir) = &self.directory {
                 script.push_str(&format!(
@@ -412,7 +421,10 @@ impl NativeFileDialog {
         {
             let mut script = String::from("choose file name");
             if let Some(title) = &self.title {
-                script.push_str(&format!(" with prompt \"{}\"", super::escape_applescript_string(title)));
+                script.push_str(&format!(
+                    " with prompt \"{}\"",
+                    super::escape_applescript_string(title)
+                ));
             }
             if let Some(dir) = &self.directory {
                 script.push_str(&format!(

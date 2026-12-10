@@ -6,7 +6,8 @@ impl WidgetRenderer {
             .iter()
             .rev()
             .find(|bounds| {
-                let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+                let (lx, ly) =
+                    crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
                 lx >= f64::from(bounds.x)
                     && ly >= f64::from(bounds.y)
                     && lx < f64::from(bounds.x + bounds.width)
@@ -35,7 +36,8 @@ impl WidgetRenderer {
             .iter()
             .rev()
             .find(|bounds| {
-                let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+                let (lx, ly) =
+                    crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
                 lx >= f64::from(bounds.x)
                     && lx < f64::from(bounds.x + bounds.width)
                     && ly >= f64::from(bounds.y)
@@ -219,7 +221,8 @@ impl WidgetRenderer {
             .iter()
             .rev()
             .find(|bounds| {
-                let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+                let (lx, ly) =
+                    crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
                 lx >= f64::from(bounds.x)
                     && ly >= f64::from(bounds.y)
                     && lx < f64::from(bounds.x + bounds.width)
@@ -323,9 +326,9 @@ impl WidgetRenderer {
 
 #[cfg(test)]
 mod curve_drag_tests {
+    use super::CurveEditorBounds;
     use crate::view::{CurvePoint, NodePath, ViewId};
     use crate::widgets::WidgetRenderer;
-    use super::CurveEditorBounds;
 
     #[test]
     fn update_curve_drag_does_not_panic_when_neighbors_are_closer_than_margin() {

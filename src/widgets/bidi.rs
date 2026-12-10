@@ -135,6 +135,7 @@ impl WidgetRenderer {
     /// Move the caret one visual glyph edge. `left = true` is ArrowLeft.
     /// Returns the new (index, affinity) or `None` when the boundary step
     /// lands outside the shaped content (callers fall back to logical).
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn visual_caret_move(
         &mut self,
         text: &str,
@@ -181,6 +182,7 @@ impl WidgetRenderer {
     /// Mirrors `next_word_boundary`/`previous_word_boundary` but walks the
     /// shaped glyph boundary list instead of logical byte indices, so Ctrl+Arrow
     /// stays consistent with what the user sees.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn visual_word_move(
         &mut self,
         text: &str,

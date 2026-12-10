@@ -46,10 +46,7 @@ impl ModuleImportPlan {
                 return Err(diagnostic(
                     site.source.clone(),
                     site.line,
-                    format!(
-                        "import `{}` was resolved but not registered",
-                        site.to
-                    ),
+                    format!("import `{}` was resolved but not registered", site.to),
                 ));
             }
         }
@@ -148,8 +145,14 @@ pub(crate) fn validate_sources(
 
     if let Some(cycle) = graph.detect_cycle() {
         let site = sites.iter().find(|site| {
-            cycle.path.first().is_some_and(|first| site.from.as_str() == first)
-                && cycle.path.get(1).is_some_and(|second| site.to.as_str() == second)
+            cycle
+                .path
+                .first()
+                .is_some_and(|first| site.from.as_str() == first)
+                && cycle
+                    .path
+                    .get(1)
+                    .is_some_and(|second| site.to.as_str() == second)
         });
         return Err(diagnostic(
             site.map_or_else(|| root_name.to_owned(), |site| site.source.clone()),
@@ -193,13 +196,13 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!("ame-modgraph-{tag}-{}-{nonce}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("ame-modgraph-{tag}-{}-{nonce}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
-    const APP: &str =
-        "app GraphProbe { window { title: \"G\" size: 640, 480 min_size: 400, 300 } view { Text(\"ok\") } }\n";
+    const APP: &str = "app GraphProbe { window { title: \"G\" size: 640, 480 min_size: 400, 300 } view { Text(\"ok\") } }\n";
 
     #[test]
     fn pure_graph_resolves_valid_relative_import() {
@@ -214,7 +217,10 @@ mod tests {
                 .map(|(_, source)| (*source).to_owned())
         })
         .expect("valid imports resolve");
-        assert_eq!(plan.resolved_edges(), vec![("app/main.ame", "app/ui/card.ame")]);
+        assert_eq!(
+            plan.resolved_edges(),
+            vec![("app/main.ame", "app/ui/card.ame")]
+        );
         assert!(plan.graph().modules().any(|name| name == "app/ui/card.ame"));
     }
 
@@ -232,7 +238,10 @@ mod tests {
         })
         .unwrap_err();
         assert!(error.message.contains("import cycle detected"), "{error:?}");
-        assert!(error.message.contains("a.ame -> b.ame -> a.ame"), "{error:?}");
+        assert!(
+            error.message.contains("a.ame -> b.ame -> a.ame"),
+            "{error:?}"
+        );
         assert_eq!(error.line, 1);
     }
 
@@ -250,7 +259,10 @@ mod tests {
             error.message.contains("import cycle detected"),
             "expected dsl_modules cycle diagnostic, got {error:?}"
         );
-        assert!(error.message.contains("a.ame -> b.ame -> a.ame"), "{error:?}");
+        assert!(
+            error.message.contains("a.ame -> b.ame -> a.ame"),
+            "{error:?}"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 

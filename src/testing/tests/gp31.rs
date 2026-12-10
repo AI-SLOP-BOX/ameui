@@ -20,7 +20,8 @@ impl App for LockCanvasApp {
         event: crate::app::CanvasPointerEvent,
     ) -> bool {
         self.phases.push(event.phase);
-        self.deltas.push((event.delta_x, event.delta_y, event.locked));
+        self.deltas
+            .push((event.delta_x, event.delta_y, event.locked));
         if event.phase == crate::app::CanvasPointerPhase::Down {
             self.clicks.push(event.click_count);
         }
@@ -80,7 +81,10 @@ app Req543Canvas {
             moves: Vec::new(),
             phases: Vec::new(),
         },
-        crate::app::Viewport { width: 640, height: 360 },
+        crate::app::Viewport {
+            width: 640,
+            height: 360,
+        },
     )
     .expect("harness builds")
 }
@@ -121,20 +125,26 @@ fn double_click_canvas_delivers_platform_independent_click_counts() {
 #[test]
 fn canvas_moved_batches_coalesce_intermediate_points() {
     let mut harness = harness();
-    assert!(harness
-        .canvas_moved_batch(
-            "viewport_3d",
-            &[(10.0, 10.0), (20.0, 20.0), (30.0, 30.0), (40.0, 40.0)],
-        )
-        .expect("batch dispatch"));
+    assert!(
+        harness
+            .canvas_moved_batch(
+                "viewport_3d",
+                &[(10.0, 10.0), (20.0, 20.0), (30.0, 30.0), (40.0, 40.0)],
+            )
+            .expect("batch dispatch")
+    );
     assert_eq!(harness.app().moves, vec![3]);
 }
 
 #[test]
 fn canvas_hover_emits_enter_moved_and_leave_phases() {
     let mut harness = harness();
-    harness.move_pointer(100.0, 100.0).expect("move onto canvas");
-    harness.move_pointer(140.0, 120.0).expect("move inside canvas");
+    harness
+        .move_pointer(100.0, 100.0)
+        .expect("move onto canvas");
+    harness
+        .move_pointer(140.0, 120.0)
+        .expect("move inside canvas");
     harness.pointer_leave().expect("leave window");
     assert_eq!(
         harness.app().phases,
@@ -150,7 +160,9 @@ fn canvas_hover_emits_enter_moved_and_leave_phases() {
 #[test]
 fn canvas_accessibility_item_tooltip_shows_after_hover_delay() {
     let mut harness = harness();
-    harness.move_pointer(60.0, 60.0).expect("move over canvas item");
+    harness
+        .move_pointer(60.0, 60.0)
+        .expect("move over canvas item");
     assert!(
         harness.painted_tooltip_rect().is_none(),
         "tooltip must wait for hover delay before appearing"
@@ -237,7 +249,11 @@ fn full_bleed_and_content_max_width_match_native_window_in_harness() {
         .app_mut()
         .on_event(&crate::event::AmeEvent::AppMessage("tick".to_owned()));
     let after = harness.capture_snapshot().expect("updated snapshot");
-    assert_ne!(before.as_raw(), after.as_raw(), "snapshot must reflect updated state");
+    assert_ne!(
+        before.as_raw(),
+        after.as_raw(),
+        "snapshot must reflect updated state"
+    );
     assert!(
         serde_json::to_string(harness.tree())
             .expect("tree json")

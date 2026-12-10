@@ -199,7 +199,8 @@ pub(super) fn lower_timeline(
                             );
                         }
                         let mut marker = crate::view::TimelineMarker::new(time, label.clone());
-                        if let Some(end_val) = fields.get("end").or_else(|| fields.get("end_time")) {
+                        if let Some(end_val) = fields.get("end").or_else(|| fields.get("end_time"))
+                        {
                             let end_t = match end_val {
                                 Value::Int(value) => *value as f64,
                                 Value::Float(value) if value.is_finite() => *value,

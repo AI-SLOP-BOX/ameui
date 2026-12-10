@@ -163,6 +163,10 @@ impl ResolvedArgs {
     pub fn len(&self) -> usize {
         self.entries.len()
     }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
 }
 
 /// Declaration of a reusable component's typed arguments.
@@ -256,9 +260,7 @@ impl ComponentSignature {
             .map(|def| {
                 let source = match supplied.get(&def.name) {
                     Some(_) => ArgSource::Supplied,
-                    None => ArgSource::Default(
-                        def.default.clone().expect("optional has default"),
-                    ),
+                    None => ArgSource::Default(def.default.clone().expect("optional has default")),
                 };
                 ResolvedArg {
                     name: def.name.clone(),

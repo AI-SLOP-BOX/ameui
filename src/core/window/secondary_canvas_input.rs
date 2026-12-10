@@ -193,7 +193,9 @@ pub(crate) fn handle_secondary_clipboard_shortcut(
     modifiers: KeyModifiers,
 ) -> bool {
     use super::clipboard::{ClipboardCommand as C, SystemClipboard, clipboard_command};
-    let Some(command) = clipboard_command(key, modifiers, crate::platform::DesktopPlatform::current()) else {
+    let Some(command) =
+        clipboard_command(key, modifiers, crate::platform::DesktopPlatform::current())
+    else {
         return false;
     };
     if !state.widgets.has_text_focus() {
@@ -211,7 +213,10 @@ pub(crate) fn handle_secondary_clipboard_shortcut(
         match SystemClipboard::new() {
             Ok(cb) => state.clipboard = Some(Box::new(cb)),
             Err(message) => {
-                app.on_event(&AmeEvent::ClipboardFailed { operation: op, message });
+                app.on_event(&AmeEvent::ClipboardFailed {
+                    operation: op,
+                    message,
+                });
                 return true;
             }
         }
@@ -225,25 +230,40 @@ pub(crate) fn handle_secondary_clipboard_shortcut(
                 return true;
             };
             if let Err(message) = clipboard.set_text(text) {
-                app.on_event(&AmeEvent::ClipboardFailed { operation: op, message });
+                app.on_event(&AmeEvent::ClipboardFailed {
+                    operation: op,
+                    message,
+                });
                 return true;
             }
-            if command == C::Cut && let Some((id, value)) = state.widgets.delete_selection() {
-                super::multi_window_host::events::notify_secondary_text_change(state, app, id, value);
+            if command == C::Cut
+                && let Some((id, value)) = state.widgets.delete_selection()
+            {
+                super::multi_window_host::events::notify_secondary_text_change(
+                    state, app, id, value,
+                );
             }
         }
         C::Paste => match clipboard.get_text() {
             Ok(Some(text)) => {
                 let (kept, _) = crate::cap_policy::clamp_paste_text(&text);
                 if let Some(message) = crate::cap_policy::paste_clamp_diagnostic(&text, kept) {
-                    app.on_event(&AmeEvent::ClipboardFailed { operation: op, message });
+                    app.on_event(&AmeEvent::ClipboardFailed {
+                        operation: op,
+                        message,
+                    });
                 }
                 if let Some((id, value)) = state.widgets.insert_text(kept) {
-                    super::multi_window_host::events::notify_secondary_text_change(state, app, id, value);
+                    super::multi_window_host::events::notify_secondary_text_change(
+                        state, app, id, value,
+                    );
                 }
             }
             Ok(None) => {}
-            Err(message) => app.on_event(&AmeEvent::ClipboardFailed { operation: op, message }),
+            Err(message) => app.on_event(&AmeEvent::ClipboardFailed {
+                operation: op,
+                message,
+            }),
         },
     }
     true
@@ -280,18 +300,38 @@ pub(crate) fn handle_secondary_arrow_key(
     let select_dir = if dy != 0 { dy } else { dx };
     if let Some((id, value)) = state.widgets.move_focused_select(select_dir) {
         state.actions.invoke_select_change(id, value.clone());
-        emit(app, id, event::ActionKind::SelectChange, event::ActionValue::Text(value));
+        emit(
+            app,
+            id,
+            event::ActionKind::SelectChange,
+            event::ActionValue::Text(value),
+        );
     } else if let Some((id, value)) = state.widgets.adjust_focused_slider(dir, modifiers.shift) {
         state.actions.invoke_slider_change(id, value);
         app.on_event(&AmeEvent::SliderChanged { target: id, value });
-        emit(app, id, event::ActionKind::SliderChange, event::ActionValue::Number(f64::from(value)));
-    } else if let Some((id, ratio)) = state.widgets.adjust_focused_split_pane(dir, modifiers.shift) {
+        emit(
+            app,
+            id,
+            event::ActionKind::SliderChange,
+            event::ActionValue::Number(f64::from(value)),
+        );
+    } else if let Some((id, ratio)) = state
+        .widgets
+        .adjust_focused_split_pane(dir, modifiers.shift)
+    {
         state.actions.invoke_split_pane_change(id, ratio);
         app.on_event(&AmeEvent::SplitPaneChanged { target: id, ratio });
-        emit(app, id, event::ActionKind::SplitPaneChange, event::ActionValue::Number(f64::from(ratio)));
+        emit(
+            app,
+            id,
+            event::ActionKind::SplitPaneChange,
+            event::ActionValue::Number(f64::from(ratio)),
+        );
     } else {
         let scopes = secondary_focus_scopes(state);
-        state.widgets.move_focus_direction_with_scopes(dx, dy, &scopes);
+        state
+            .widgets
+            .move_focus_direction_with_scopes(dx, dy, &scopes);
     }
     true
 }

@@ -96,13 +96,8 @@ impl<A: App> AmeApplication<A> {
                     .as_ref()
                     .and_then(|s| crate::app::native_menu_accelerator(s).ok());
                 if let Some(checked) = item.checked {
-                    let check = CheckMenuItem::with_id(
-                        &item.id,
-                        &item.label,
-                        item.enabled,
-                        checked,
-                        accel,
-                    );
+                    let check =
+                        CheckMenuItem::with_id(&item.id, &item.label, item.enabled, checked, accel);
                     submenu
                         .append(&check)
                         .map_err(|error| format!("failed to append check menu item: {error}"))?;

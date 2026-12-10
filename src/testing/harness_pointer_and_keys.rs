@@ -1,5 +1,5 @@
-use crate::wasm_time::Instant;
 use super::*;
+use crate::wasm_time::Instant;
 
 impl<A: App> UiTestHarness<A> {
     /// Send a key press to the focused text control or an app-wide shortcut.
@@ -252,17 +252,17 @@ impl<A: App> UiTestHarness<A> {
                 && let Some(crate::view::ViewKind::Overlay {
                     dismiss_action_id: Some(action_id),
                 }) = self.tree.node(id).map(|n| &n.kind)
-                {
-                    let action_id = action_id.clone();
-                    self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
-                        target: id,
-                        action_id,
-                        value: None,
-                    });
-                    self.renderer.invalidate_paint_cache();
-                    self.rebuild()?;
-                    return Ok(true);
-                }
+            {
+                let action_id = action_id.clone();
+                self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                    target: id,
+                    action_id,
+                    value: None,
+                });
+                self.renderer.invalidate_paint_cache();
+                self.rebuild()?;
+                return Ok(true);
+            }
         }
         if !self.renderer.focused_text_editable()
             && self.app.has_global_shortcuts()
@@ -374,9 +374,10 @@ impl<A: App> UiTestHarness<A> {
             );
         }
         let hit_test_started = Instant::now();
-        self.renderer.sync_canvas_tooltip_for_point(x, y, |canvas_id, lx, ly| {
-            self.app.canvas_tooltip(canvas_id, lx, ly)
-        });
+        self.renderer
+            .sync_canvas_tooltip_for_point(x, y, |canvas_id, lx, ly| {
+                self.app.canvas_tooltip(canvas_id, lx, ly)
+            });
         let changed = self.renderer.update_hover(x, y);
         let hit_test_ms = hit_test_started.elapsed().as_secs_f64() * 1000.0;
         let hover_actions = self.renderer.take_hover_actions();
@@ -637,7 +638,11 @@ impl<A: App> UiTestHarness<A> {
         self.dispatch_timeline_action(id, crate::event::TimelineInput::MarkerDelete(index));
     }
 
-    pub(crate) fn dispatch_timeline_action(&mut self, id: ViewId, input: crate::event::TimelineInput) {
+    pub(crate) fn dispatch_timeline_action(
+        &mut self,
+        id: ViewId,
+        input: crate::event::TimelineInput,
+    ) {
         if let Some(action) = crate::event::timeline_action_invoked(&self.tree, id, input) {
             self.app.on_event(&action);
         }
@@ -699,8 +704,9 @@ impl<A: App> UiTestHarness<A> {
         }
         let mut timeline_engaged = false;
         if slider_engaged.is_none()
-            && let Some(crate::widgets::TimelinePressOutcome::Drag { id, scrub_time }) =
-                self.renderer.begin_timeline_drag(&mut self.state, start_x, start_y)
+            && let Some(crate::widgets::TimelinePressOutcome::Drag { id, scrub_time }) = self
+                .renderer
+                .begin_timeline_drag(&mut self.state, start_x, start_y)
         {
             timeline_engaged = true;
             if let Some(time) = scrub_time {
@@ -728,9 +734,7 @@ impl<A: App> UiTestHarness<A> {
             if let Some((target, next)) = self.renderer.update_slider_drag(xi, yi) {
                 self.notify_slider_change(target, next);
             } else if timeline_engaged
-                && let Some(drag) = self
-                    .renderer
-                    .update_timeline_drag(&mut self.state, xi, yi)
+                && let Some(drag) = self.renderer.update_timeline_drag(&mut self.state, xi, yi)
                 && let Some(time) = drag.scrub_time
             {
                 self.notify_timeline_scrub(drag.id, time);

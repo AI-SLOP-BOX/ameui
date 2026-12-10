@@ -30,10 +30,10 @@
 //! retained-widget cache remains host work; the pins here are the pure
 //! contracts that wiring would consume.
 
+use crate::wasm_time::Instant;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 use std::time::Duration;
-use crate::wasm_time::Instant;
 
 // ---------------------------------------------------------------------------
 // SearchDebouncer (REQ-232)
@@ -360,6 +360,11 @@ where
         self.edits.len()
     }
 
+    /// True when there are no edit steps.
+    pub fn is_empty(&self) -> bool {
+        self.edits.is_empty()
+    }
+
     /// True when every step is a pure reuse — no structural change at all.
     pub fn is_identity(&self) -> bool {
         self.old_len == self.new_len && self.edits.iter().all(ListEdit::is_retain)
@@ -381,13 +386,12 @@ where
             .collect();
 
         for edit in &self.edits {
-            if let ListEdit::Remove { key, old_index } = edit {
-                if let Some(position) = remaining
+            if let ListEdit::Remove { key, old_index } = edit
+                && let Some(position) = remaining
                     .iter()
                     .position(|(candidate, index)| candidate == key && index == old_index)
-                {
-                    remaining.remove(position);
-                }
+            {
+                remaining.remove(position);
             }
         }
 

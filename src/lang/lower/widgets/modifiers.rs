@@ -281,7 +281,9 @@ pub(super) fn lower_modifiers(
             View::accessible(
                 child.cursor(crate::dsl_runtime_parity::FOCUS_SCOPE_MARKER),
                 crate::view::AccessibilityRole::Group,
-                crate::widget_markers::encode(&crate::widget_markers::FocusScopeMarker { trap: *trap }),
+                crate::widget_markers::encode(&crate::widget_markers::FocusScopeMarker {
+                    trap: *trap,
+                }),
             )
         }
         // REQ-363: the stable key now survives into the tree on a reserved
@@ -293,11 +295,14 @@ pub(super) fn lower_modifiers(
             View::accessible(
                 child.cursor(crate::dsl_runtime_parity::SHARED_ELEMENT_MARKER),
                 crate::view::AccessibilityRole::Group,
-                crate::widget_markers::encode(&crate::widget_markers::SharedElementMarker { key: key.clone() }),
+                crate::widget_markers::encode(&crate::widget_markers::SharedElementMarker {
+                    key: key.clone(),
+                }),
             )
         }
-        Widget::CanvasCursor { name, child } => lower_widget(child, states, components, component_stack)?
-            .cursor(name.clone()),
+        Widget::CanvasCursor { name, child } => {
+            lower_widget(child, states, components, component_stack)?.cursor(name.clone())
+        }
         Widget::CanvasPointerLock { enabled, child } => {
             let child = lower_widget(child, states, components, component_stack)?;
             if *enabled {
@@ -317,11 +322,12 @@ pub(super) fn lower_modifiers(
             child,
         } => {
             let child = lower_widget(child, states, components, component_stack)?;
-            let detail = crate::widget_markers::encode(&crate::widget_markers::TransformableMarker {
-                handles: handles.clone(),
-                preserve_aspect: *preserve_aspect,
-                snap_grid: *snap_grid,
-            });
+            let detail =
+                crate::widget_markers::encode(&crate::widget_markers::TransformableMarker {
+                    handles: handles.clone(),
+                    preserve_aspect: *preserve_aspect,
+                    snap_grid: *snap_grid,
+                });
             View::accessible(
                 child.cursor(crate::dsl_runtime_parity::TRANSFORMABLE_MARKER),
                 crate::view::AccessibilityRole::Group,

@@ -86,7 +86,6 @@ pub(crate) fn responsive_selected_child_index(
     }
 }
 
-
 /// A conservative snapshot diff. Event callbacks are runtime-local and deliberately
 /// excluded; the new snapshot's action registry must still replace the old one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,7 +120,11 @@ pub struct UnsupportedViewTreeVersion {
 
 impl std::fmt::Display for UnsupportedViewTreeVersion {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "unsupported Ame UI tree version {}; this runtime supports version {}", self.found, self.supported)
+        write!(
+            formatter,
+            "unsupported Ame UI tree version {}; this runtime supports version {}",
+            self.found, self.supported
+        )
     }
 }
 

@@ -54,10 +54,7 @@ impl ModulePath {
     }
 
     pub fn name(&self) -> &str {
-        self.0
-            .rsplit_once('/')
-            .map(|(_, n)| n)
-            .unwrap_or(&self.0)
+        self.0.rsplit_once('/').map(|(_, n)| n).unwrap_or(&self.0)
     }
 }
 

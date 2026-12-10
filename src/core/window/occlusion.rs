@@ -43,7 +43,10 @@ mod tests {
 
         let default_cfg = WindowConfig::default();
         assert!(should_pause_render_for_occlusion(true, Some(&default_cfg)));
-        assert!(!should_pause_render_for_occlusion(false, Some(&default_cfg)));
+        assert!(!should_pause_render_for_occlusion(
+            false,
+            Some(&default_cfg)
+        ));
 
         let opt_out_cfg = WindowConfig::default().pause_when_occluded(false);
         assert!(!should_pause_render_for_occlusion(true, Some(&opt_out_cfg)));

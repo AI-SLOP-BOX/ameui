@@ -74,12 +74,7 @@ impl WidgetRenderer {
         self.set_focus_at_with_modifiers(x, y, false)
     }
 
-    pub fn set_focus_at_with_modifiers(
-        &mut self,
-        x: f64,
-        y: f64,
-        extend_selection: bool,
-    ) -> bool {
+    pub fn set_focus_at_with_modifiers(&mut self, x: f64, y: f64, extend_selection: bool) -> bool {
         if self.pointer_blocked_by_overlay(x, y) {
             return false;
         }
@@ -322,8 +317,9 @@ impl WidgetRenderer {
                 .iter()
                 .position(|item| &self.focus_order[*item].identity == identity)
         });
-        let next_order_index = crate::dsl_runtime_parity::cycle_focus_index(index, order.len(), reverse)
-            .expect("non-empty focus ring");
+        let next_order_index =
+            crate::dsl_runtime_parity::cycle_focus_index(index, order.len(), reverse)
+                .expect("non-empty focus ring");
         let target = self.focus_order[order[next_order_index]].clone();
         self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
         self.focused_button = (!target.is_text_field
@@ -491,7 +487,6 @@ impl WidgetRenderer {
         self.invalidate_paint_cache();
         true
     }
-
 }
 
 #[path = "part01_selection.rs"]

@@ -9,7 +9,7 @@
 //! and `std`-only on its side of the boundary.
 
 use super::*;
-use crate::slotted_component::{ComponentDef, ResolvedSlots, SlotContent, SlotDef, SlotBindings};
+use crate::slotted_component::{ComponentDef, ResolvedSlots, SlotBindings, SlotContent, SlotDef};
 
 /// Name of the implicit children slot declared by every component with `slot`.
 pub(crate) const CHILDREN_SLOT: &str = "children";
@@ -35,9 +35,9 @@ fn first_label(widget: &Widget, depth: usize) -> Option<String> {
         | Widget::ZStack(children)
         | Widget::AlignGroup(children)
         | Widget::MultiSplit { children, .. }
-        | Widget::ScrollView { children, .. } => children
-            .iter()
-            .find_map(|child| first_label(child, next)),
+        | Widget::ScrollView { children, .. } => {
+            children.iter().find_map(|child| first_label(child, next))
+        }
         Widget::If {
             then_widget,
             else_widget,
@@ -87,14 +87,13 @@ pub(crate) fn resolve_slot_use(
             SlotContent::new(label.clone(), label.clone()),
         );
     }
-    def.resolve(&bindings)
-        .map_err(|errors| {
-            errors
-                .iter()
-                .map(|error| error.to_string())
-                .collect::<Vec<_>>()
-                .join("; ")
-        })
+    def.resolve(&bindings).map_err(|errors| {
+        errors
+            .iter()
+            .map(|error| error.to_string())
+            .collect::<Vec<_>>()
+            .join("; ")
+    })
 }
 
 #[cfg(test)]
@@ -120,7 +119,10 @@ mod tests {
         let resolved = resolve_slot_use("Frame", Some(&child)).expect("slot resolves");
         assert_eq!(resolved.len(), 1);
         assert_eq!(resolved.content(CHILDREN_SLOT), Some("Header from caller"));
-        assert_eq!(resolved.a11y_name(CHILDREN_SLOT), Some("Header from caller"));
+        assert_eq!(
+            resolved.a11y_name(CHILDREN_SLOT),
+            Some("Header from caller")
+        );
         assert!(resolve_slot_use("Frame", None).is_err());
     }
 

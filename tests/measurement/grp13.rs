@@ -16,6 +16,7 @@ fn trail() -> Vec<BreadcrumbItem> {
 }
 
 struct BreadcrumbClickApp {
+    #[allow(clippy::type_complexity)]
     recorded: Rc<RefCell<Vec<(String, Option<ActionValue>)>>>,
 }
 

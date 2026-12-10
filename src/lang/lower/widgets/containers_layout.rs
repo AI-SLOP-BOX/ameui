@@ -35,7 +35,9 @@ fn lower_settings_row_with_width(
         .collect::<Result<Vec<_>, _>>()?;
     Ok(View::HStack(vec![
         View::Text(label.to_owned()).frame(Some(label_width), None),
-        View::HStack(controls).grow(1).with_accessibility_name(label),
+        View::HStack(controls)
+            .grow(1)
+            .with_accessibility_name(label),
     ]))
 }
 
@@ -429,13 +431,19 @@ pub(crate) fn lower_containers_layout(
                 .iter()
                 .map(|child| lower_widget(child, states, components, component_stack))
                 .collect::<Result<Vec<_>, _>>()?;
-            crate::view::controlled_scroll_view(*height, follow_bottom, scroll_to, lowered_children).scrollbar(*scrollbar)
+            crate::view::controlled_scroll_view(*height, follow_bottom, scroll_to, lowered_children)
+                .scrollbar(*scrollbar)
         }
-        Widget::HorizontalScrollView { width, scroll_binding, scrollbar, children } => {
+        Widget::HorizontalScrollView {
+            width,
+            scroll_binding,
+            scrollbar,
+            children,
+        } => {
             let scroll_to = match scroll_binding.as_ref().and_then(|name| states.get(name)) {
                 Some(Value::Int(value)) => Some(*value),
                 Some(_) => {
-                    return Err("HorizontalScrollView scroll_to binding must be Int".to_owned())
+                    return Err("HorizontalScrollView scroll_to binding must be Int".to_owned());
                 }
                 None if scroll_binding.is_some() => {
                     return Err("HorizontalScrollView scroll_to binding is missing".to_owned());
@@ -552,18 +560,32 @@ pub(crate) fn lower_containers_layout(
                 let mut lowered_children = Vec::with_capacity(children.len());
                 for child in children {
                     let Widget::Misc(misc) = child else {
-                        return Err("every direct child of NamedGrid must use `.grid_area(\"...\")`".to_owned());
+                        return Err(
+                            "every direct child of NamedGrid must use `.grid_area(\"...\")`"
+                                .to_owned(),
+                        );
                     };
                     let WidgetMisc::GridArea { area, child: inner } = misc.as_ref() else {
-                        return Err("every direct child of NamedGrid must use `.grid_area(\"...\")`".to_owned());
+                        return Err(
+                            "every direct child of NamedGrid must use `.grid_area(\"...\")`"
+                                .to_owned(),
+                        );
                     };
                     let view = lower_widget(inner, states, components, component_stack)?;
                     lowered_children.push((area.as_str(), view));
                 }
-                View::named_grid_with_spacing(&row_refs, &col_refs, &area_refs, *spacing, lowered_children)?
+                View::named_grid_with_spacing(
+                    &row_refs,
+                    &col_refs,
+                    &area_refs,
+                    *spacing,
+                    lowered_children,
+                )?
             }
             WidgetMisc::GridArea { .. } => {
-                return Err("`.grid_area(...)` can only be used on direct children of NamedGrid".to_owned());
+                return Err(
+                    "`.grid_area(...)` can only be used on direct children of NamedGrid".to_owned(),
+                );
             }
             _ => return Ok(None),
         },

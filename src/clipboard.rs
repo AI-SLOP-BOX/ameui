@@ -319,7 +319,7 @@ impl ClipboardImage {
 #[cfg(target_os = "android")]
 mod android_jni {
     use jni::objects::{JObject, JString, JValue};
-    use jni::{jni_sig, jni_str, Env, JavaVM};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
     use std::mem::ManuallyDrop;
 
     fn with_clipboard_manager<T>(
@@ -353,7 +353,9 @@ mod android_jni {
                 )?
                 .l()?;
             if manager.is_null() {
-                return Err(JniErr("Android ClipboardManager service is unavailable".to_owned()));
+                return Err(JniErr(
+                    "Android ClipboardManager service is unavailable".to_owned(),
+                ));
             }
             f(env, &manager).map_err(JniErr)
         })
@@ -452,7 +454,9 @@ mod android_jni {
 
     pub(super) fn write_text(text: &str) -> Result<(), String> {
         with_clipboard_manager(|env, manager| {
-            let label = env.new_string("ame-ui").map_err(|error| error.to_string())?;
+            let label = env
+                .new_string("ame-ui")
+                .map_err(|error| error.to_string())?;
             let jtext = env.new_string(text).map_err(|error| error.to_string())?;
             let clip = env
                 .call_static_method(
@@ -506,7 +510,9 @@ mod android_jni {
 
     pub(super) fn write_html(html: &str) -> Result<(), String> {
         with_clipboard_manager(|env, manager| {
-            let label = env.new_string("ame-ui").map_err(|error| error.to_string())?;
+            let label = env
+                .new_string("ame-ui")
+                .map_err(|error| error.to_string())?;
             let jplain = env.new_string(html).map_err(|error| error.to_string())?;
             let jhtml = env.new_string(html).map_err(|error| error.to_string())?;
             let clip = env

@@ -222,7 +222,11 @@ fn lsp_completion_hover_definition_symbols_rename_and_semantic_tokens() {
             .expect("response id")
     };
 
-    assert_eq!(msgs[0]["params"]["diagnostics"], json!([]), "SAMPLE_AME should compile cleanly");
+    assert_eq!(
+        msgs[0]["params"]["diagnostics"],
+        json!([]),
+        "SAMPLE_AME should compile cleanly"
+    );
     // Completion includes "trash"
     let comp_items = by_id(10)["result"].as_array().unwrap();
     assert!(comp_items.iter().any(|item| item["label"] == "trash"));
@@ -345,5 +349,8 @@ fn lsp_supports_formatting_references_and_named_breakpoints() {
     let fmt_edits = by_id(4)["result"].as_array().unwrap();
     assert_eq!(fmt_edits.len(), 1);
     let formatted_text = fmt_edits[0]["newText"].as_str().unwrap();
-    assert!(formatted_text.contains("    breakpoint Compact = 640") || formatted_text.contains("  breakpoint Compact = 640"));
+    assert!(
+        formatted_text.contains("    breakpoint Compact = 640")
+            || formatted_text.contains("  breakpoint Compact = 640")
+    );
 }

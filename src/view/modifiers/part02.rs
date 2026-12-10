@@ -638,7 +638,14 @@ impl View {
                 text_overflow,
                 max_lines,
                 ..
-            } => (text, size, TextWeight::Regular, decoration, text_overflow, max_lines),
+            } => (
+                text,
+                size,
+                TextWeight::Regular,
+                decoration,
+                text_overflow,
+                max_lines,
+            ),
             Self::TextWeighted {
                 text,
                 size,

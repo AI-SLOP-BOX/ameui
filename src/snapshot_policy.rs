@@ -69,7 +69,10 @@ impl SnapshotDigest {
             return None;
         }
         let mut bytes = [0u8; 16];
-        for (slot, pair) in bytes.iter_mut().zip(text.as_bytes().chunks_exact(2)) {
+        for (slot, pair) in bytes
+            .iter_mut()
+            .zip(text.as_bytes().as_chunks::<2>().0.iter())
+        {
             let hi = (pair[0] as char).to_digit(16)?;
             let lo = (pair[1] as char).to_digit(16)?;
             *slot = ((hi << 4) | lo) as u8;

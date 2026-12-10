@@ -11,15 +11,30 @@ pub const UI_FONT_FAMILY: &str = DEFAULT_UI_FONT_FAMILY;
 
 /// Picks the best available Japanese-capable sans-serif family from a `fontdb::Database`:
 /// macOS prefers Hiragino Sans; all other platforms search Noto Sans first.
-pub(crate) fn resolve_ui_font_family_in_usvg(
-    db: &resvg::usvg::fontdb::Database,
-) -> &'static str {
+pub(crate) fn resolve_ui_font_family_in_usvg(db: &resvg::usvg::fontdb::Database) -> &'static str {
     #[cfg(target_os = "macos")]
-    let candidates: &[&str] = &["Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans"];
+    let candidates: &[&str] = &[
+        "Hiragino Sans",
+        "Hiragino Kaku Gothic ProN",
+        "Noto Sans CJK JP",
+        "Noto Sans",
+    ];
     #[cfg(target_os = "windows")]
-    let candidates: &[&str] = &["Yu Gothic UI", "Meiryo", "Segoe UI", "Noto Sans CJK JP", "Noto Sans JP", "Noto Sans"];
+    let candidates: &[&str] = &[
+        "Yu Gothic UI",
+        "Meiryo",
+        "Segoe UI",
+        "Noto Sans CJK JP",
+        "Noto Sans JP",
+        "Noto Sans",
+    ];
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let candidates: &[&str] = &["Noto Sans CJK JP", "Noto Sans JP", "Noto Sans", "Yu Gothic UI"];
+    let candidates: &[&str] = &[
+        "Noto Sans CJK JP",
+        "Noto Sans JP",
+        "Noto Sans",
+        "Yu Gothic UI",
+    ];
 
     for candidate in candidates {
         if db.faces().any(|face| {
@@ -33,15 +48,30 @@ pub(crate) fn resolve_ui_font_family_in_usvg(
     DEFAULT_UI_FONT_FAMILY
 }
 
-pub(crate) fn resolve_ui_font_family_in_cosmic(
-    db: &cosmic_text::fontdb::Database,
-) -> &'static str {
+pub(crate) fn resolve_ui_font_family_in_cosmic(db: &cosmic_text::fontdb::Database) -> &'static str {
     #[cfg(target_os = "macos")]
-    let candidates: &[&str] = &["Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans"];
+    let candidates: &[&str] = &[
+        "Hiragino Sans",
+        "Hiragino Kaku Gothic ProN",
+        "Noto Sans CJK JP",
+        "Noto Sans",
+    ];
     #[cfg(target_os = "windows")]
-    let candidates: &[&str] = &["Yu Gothic UI", "Meiryo", "Segoe UI", "Noto Sans CJK JP", "Noto Sans JP", "Noto Sans"];
+    let candidates: &[&str] = &[
+        "Yu Gothic UI",
+        "Meiryo",
+        "Segoe UI",
+        "Noto Sans CJK JP",
+        "Noto Sans JP",
+        "Noto Sans",
+    ];
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let candidates: &[&str] = &["Noto Sans CJK JP", "Noto Sans JP", "Noto Sans", "Yu Gothic UI"];
+    let candidates: &[&str] = &[
+        "Noto Sans CJK JP",
+        "Noto Sans JP",
+        "Noto Sans",
+        "Yu Gothic UI",
+    ];
 
     for candidate in candidates {
         if db.faces().any(|face| {
@@ -68,9 +98,25 @@ pub(crate) fn ui_font_attrs_with(custom_font: Option<&str>) -> Attrs<'_> {
     }
 }
 
-pub(super) fn finite_scroll_offset(offset: f32, max_offset: f32) -> f32 { if offset.is_finite() { offset.clamp(0.0, max_offset.max(0.0)) } else { 0.0 } }
-pub(super) fn elastic_overscroll(displacement: f32, viewport_extent: f32) -> f32 { overscroll::rubber_band_offset(displacement, viewport_extent, overscroll::RUBBER_BAND_RESISTANCE) }
-pub(super) fn text_measurement_entry_bytes(key: &(String, u32, u32)) -> usize { key.0.len().saturating_add(std::mem::size_of::<(f32, f32)>()) }
+pub(super) fn finite_scroll_offset(offset: f32, max_offset: f32) -> f32 {
+    if offset.is_finite() {
+        offset.clamp(0.0, max_offset.max(0.0))
+    } else {
+        0.0
+    }
+}
+pub(super) fn elastic_overscroll(displacement: f32, viewport_extent: f32) -> f32 {
+    overscroll::rubber_band_offset(
+        displacement,
+        viewport_extent,
+        overscroll::RUBBER_BAND_RESISTANCE,
+    )
+}
+pub(super) fn text_measurement_entry_bytes(key: &(String, u32, u32)) -> usize {
+    key.0
+        .len()
+        .saturating_add(std::mem::size_of::<(f32, f32)>())
+}
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct TextImageKey {
@@ -85,9 +131,14 @@ pub(super) struct TextImageKey {
     pub(super) scroll_horizontal: u32,
 }
 
-pub(super) fn markdown_plain_text(spans: &[TextSpan]) -> String { spans.iter().map(|span| span.text.as_str()).collect() }
+pub(super) fn markdown_plain_text(spans: &[TextSpan]) -> String {
+    spans.iter().map(|span| span.text.as_str()).collect()
+}
 
-pub(super) fn script_bucket(script: Script, japanese_context: bool) -> Option<crate::font::FontScript> {
+pub(super) fn script_bucket(
+    script: Script,
+    japanese_context: bool,
+) -> Option<crate::font::FontScript> {
     use crate::font::FontScript;
     Some(match script {
         Script::Latin => FontScript::Latin,

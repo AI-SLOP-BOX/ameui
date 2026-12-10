@@ -164,7 +164,7 @@ pub fn apply_shift_range(
 ) -> BTreeSet<String> {
     let range = shift_range(ordered_keys, anchor, current);
     if range.is_empty() {
-        if ordered_keys.iter().any(|key| *key == current) {
+        if ordered_keys.contains(&current) {
             return BTreeSet::from([current.to_owned()]);
         }
         return selected.clone();
@@ -185,7 +185,10 @@ pub struct SelectionSet<K = String> {
 
 impl<K> Default for SelectionSet<K> {
     fn default() -> Self {
-        Self { selected: Vec::new(), anchor: None }
+        Self {
+            selected: Vec::new(),
+            anchor: None,
+        }
     }
 }
 
@@ -298,7 +301,10 @@ mod tests {
         set.replace("l2".to_owned());
         let rows: Vec<String> = ROWS.iter().map(|s| (*s).to_owned()).collect();
         assert!(set.apply_shift_range(&rows, &"l2".to_owned(), &"l4".to_owned()));
-        assert_eq!(set.selected().cloned().collect::<Vec<_>>(), ["l2", "l3", "l4"]);
+        assert_eq!(
+            set.selected().cloned().collect::<Vec<_>>(),
+            ["l2", "l3", "l4"]
+        );
         assert!(set.is_selected(&"l3".to_owned()));
         assert!(!set.is_selected(&"l5".to_owned()));
     }
@@ -361,7 +367,10 @@ mod ordered_selection_tests {
         let mut set = SelectionSet::new();
         set.toggle("Layer_10".to_owned());
         set.toggle("Layer_2".to_owned());
-        assert_eq!(set.selected().cloned().collect::<Vec<_>>(), ["Layer_10", "Layer_2"]);
+        assert_eq!(
+            set.selected().cloned().collect::<Vec<_>>(),
+            ["Layer_10", "Layer_2"]
+        );
     }
 
     #[test]
@@ -371,7 +380,9 @@ mod ordered_selection_tests {
         set.toggle("Layer_2".to_owned());
         assert_eq!(
             set.selected_in_rows(&["Layer_2".to_owned(), "Layer_10".to_owned()])
-                .into_iter().cloned().collect::<Vec<_>>(),
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>(),
             ["Layer_2", "Layer_10"]
         );
     }

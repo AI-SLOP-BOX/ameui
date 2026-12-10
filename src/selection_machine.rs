@@ -235,6 +235,6 @@ mod tests {
     fn extend_in_idle_or_pending_is_noop() {
         let mut m = SelectionMachine::default();
         m.extend([10.0, 20.0]);
-        assert_eq!(m.release([10.0, 20.0]).is_none(), true);
+        assert!(m.release([10.0, 20.0]).is_none());
     }
 }

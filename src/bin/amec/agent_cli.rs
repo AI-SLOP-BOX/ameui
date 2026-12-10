@@ -56,7 +56,10 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
     let translation_files = parse_all_options(rest, "--translations");
     let locales_dirs = parse_all_options(rest, "--locales");
     let sources = ExternalTranslationSources {
-        ame_files: translation_files.iter().map(std::path::PathBuf::from).collect(),
+        ame_files: translation_files
+            .iter()
+            .map(std::path::PathBuf::from)
+            .collect(),
         locales_dirs: locales_dirs.iter().map(std::path::PathBuf::from).collect(),
     };
     let mut value_arg_indices = std::collections::HashSet::new();

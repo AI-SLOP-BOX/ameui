@@ -416,21 +416,21 @@ impl CanvasTransform {
     }
 
     /// Culls real canvas items to the visible range via `canvas_basis`.
-    pub fn visible_scene_items<'a, T>(
+    pub fn visible_scene_items<T>(
         self,
-        items: &'a [crate::canvas_basis::CanvasItem<T>],
-    ) -> Vec<&'a crate::canvas_basis::CanvasItem<T>> {
+        items: &[crate::canvas_basis::CanvasItem<T>],
+    ) -> Vec<&crate::canvas_basis::CanvasItem<T>> {
         scene::visible_scene_items(items, &self.scene_mapping())
     }
 
     /// Resolves a real screen-x pixel to the topmost canvas item through
     /// `canvas_basis::hit_test`, with a pixel-space tolerance.
-    pub fn hit_test_scene<'a, T>(
+    pub fn hit_test_scene<T>(
         self,
-        items: &'a [crate::canvas_basis::CanvasItem<T>],
+        items: &[crate::canvas_basis::CanvasItem<T>],
         screen_x: f64,
         tolerance_px: f64,
-    ) -> Option<&'a crate::canvas_basis::CanvasItem<T>> {
+    ) -> Option<&crate::canvas_basis::CanvasItem<T>> {
         scene::hit_test_scene(items, &self.scene_mapping(), screen_x, tolerance_px)
     }
 

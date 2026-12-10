@@ -178,8 +178,7 @@ fn hidden_panel_is_never_tabified_on_a_narrow_viewport() {
         tabify_below_width: 1000.0,
         ..LayoutPolicy::default()
     };
-    let restored =
-        Workspace::restore_with_policy(&saved, Viewport::size(480.0, 320.0), &policy);
+    let restored = Workspace::restore_with_policy(&saved, Viewport::size(480.0, 320.0), &policy);
     assert!(matches!(
         restored.panel("mixer").unwrap().placement,
         PanelPlacement::Hidden { .. }

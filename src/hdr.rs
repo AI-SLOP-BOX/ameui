@@ -121,6 +121,7 @@ impl HdrColor {
     }
 
     /// Finite-safe additive light accumulation (`f64` intermediate, clamped).
+    #[allow(clippy::should_implement_trait)]
     pub fn add(self, other: Self) -> Self {
         let a = self.sanitized();
         let b = other.sanitized();
@@ -510,7 +511,7 @@ mod tests {
 
         // The center keeps its energy and immediately adjacent pixels light up.
         assert!(glow[2 * width + 2].r >= pixels[2 * width + 2].r - EPS);
-        for idx in [2 * width + 1, 2 * width + 3, 1 * width + 2, 3 * width + 2] {
+        for idx in [2 * width + 1, 2 * width + 3, width + 2, 3 * width + 2] {
             assert!(glow[idx].r > EPS, "adjacent pixel {idx} must receive glow");
             assert!(glow[idx].is_finite());
         }

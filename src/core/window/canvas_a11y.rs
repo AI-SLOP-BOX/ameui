@@ -19,11 +19,7 @@ pub(crate) fn step_canvas_item_focus(
         }
         Some(idx) => {
             if backwards {
-                if idx == 0 {
-                    items_len - 1
-                } else {
-                    idx - 1
-                }
+                if idx == 0 { items_len - 1 } else { idx - 1 }
             } else {
                 (idx + 1) % items_len
             }
@@ -70,8 +66,7 @@ impl<A: App> AmeApplication<A> {
         let Some(item) = items.get(item_index).cloned() else {
             return false;
         };
-        let Some(mapped) =
-            map_accesskit_action_to_canvas(request.action, request.data.as_ref())
+        let Some(mapped) = map_accesskit_action_to_canvas(request.action, request.data.as_ref())
         else {
             return false;
         };
@@ -145,9 +140,10 @@ impl<A: App> AmeApplication<A> {
             return false;
         };
         let action = match (key, item.role) {
-            ("Named(Enter)" | "Named(Space)", CanvasItemRole::Button | CanvasItemRole::CheckBox) => {
-                Some(CanvasAccessibilityAction::Click)
-            }
+            (
+                "Named(Enter)" | "Named(Space)",
+                CanvasItemRole::Button | CanvasItemRole::CheckBox,
+            ) => Some(CanvasAccessibilityAction::Click),
             ("Named(ArrowUp)" | "Named(ArrowRight)", CanvasItemRole::Slider) => {
                 Some(CanvasAccessibilityAction::Increment)
             }
@@ -380,9 +376,15 @@ mod tests {
 
         app.canvas_pointer_focus = Some("mixer".to_owned());
         assert!(app.handle_focused_canvas_item_key("Named(Tab)", true, false));
-        assert_eq!(app.widgets.focused_canvas_item, Some(("mixer".to_owned(), 0)));
+        assert_eq!(
+            app.widgets.focused_canvas_item,
+            Some(("mixer".to_owned(), 0))
+        );
         assert!(app.handle_focused_canvas_item_key("Named(Tab)", true, false));
-        assert_eq!(app.widgets.focused_canvas_item, Some(("mixer".to_owned(), 1)));
+        assert_eq!(
+            app.widgets.focused_canvas_item,
+            Some(("mixer".to_owned(), 1))
+        );
         assert_eq!(app.app.focused_labels, vec!["Mute", "Gain"]);
 
         let mut ring_scene = vello::Scene::new();

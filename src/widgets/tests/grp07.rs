@@ -760,7 +760,9 @@ fn reduced_motion_skips_and_clears_presence_exit_transitions() {
         )
         .expect("re-mount draws");
     let button_id = tree_with.root.children[0].id;
-    let center = renderer.button_visible_center(button_id).expect("button center");
+    let center = renderer
+        .button_visible_center(button_id)
+        .expect("button center");
     renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(32)));
     renderer
         .draw(

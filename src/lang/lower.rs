@@ -219,22 +219,22 @@ mod containers;
 mod containers_effects;
 #[path = "lower/widgets/containers_layout.rs"]
 mod containers_layout;
+#[path = "lower/widgets/drag_value_args.rs"]
+mod drag_value_args;
 #[path = "lower/widgets/dynamic.rs"]
 mod dynamic;
 #[path = "lower/widgets/inputs.rs"]
 mod inputs;
-#[path = "lower/widgets/modifiers.rs"]
-mod modifiers;
-#[path = "lower/widgets/menu_lowering.rs"]
-mod menu_lowering;
 #[path = "lower/media.rs"]
 mod media;
+#[path = "lower/widgets/menu_lowering.rs"]
+mod menu_lowering;
+#[path = "lower/widgets/modifiers.rs"]
+mod modifiers;
 #[path = "lower/paint_effect.rs"]
 mod paint_effect;
 #[path = "lower/widgets/pickers.rs"]
 mod pickers;
-#[path = "lower/widgets/drag_value_args.rs"]
-mod drag_value_args;
 #[path = "lower/widgets/text_display.rs"]
 mod text_display;
 #[path = "lower/widgets/timeline.rs"]

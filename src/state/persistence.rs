@@ -108,16 +108,23 @@ impl PersistentStateContext {
         let value = match fs::read(&path) {
             Ok(bytes) => {
                 let raw: serde_json::Value = serde_json::from_slice(&bytes).map_err(|error| {
-                    PersistentStateError(format!("{}: invalid persisted JSON: {error}", path.display()))
+                    PersistentStateError(format!(
+                        "{}: invalid persisted JSON: {error}",
+                        path.display()
+                    ))
                 })?;
                 if let Some(obj) = raw.as_object()
-                    && let (Some(ver), Some(data)) = (obj.get("version").and_then(|v| v.as_u64()), obj.get("data"))
+                    && let (Some(ver), Some(data)) =
+                        (obj.get("version").and_then(|v| v.as_u64()), obj.get("data"))
                     && obj.len() == 2
                 {
                     migrate(ver as u32, data.clone())?
                 } else {
                     serde_json::from_value::<T>(raw).map_err(|error| {
-                        PersistentStateError(format!("{}: invalid persisted JSON: {error}", path.display()))
+                        PersistentStateError(format!(
+                            "{}: invalid persisted JSON: {error}",
+                            path.display()
+                        ))
                     })?
                 }
             }
@@ -262,7 +269,10 @@ fn config_directory() -> Result<PathBuf, PersistentStateError> {
 }
 
 fn write_json_atomically<T: Serialize>(path: &Path, value: &T) -> Result<(), PersistentStateError> {
-    let envelope = StateEnvelope { version: 1, data: value };
+    let envelope = StateEnvelope {
+        version: 1,
+        data: value,
+    };
     let bytes = serde_json::to_vec_pretty(&envelope).map_err(|error| {
         PersistentStateError(format!("could not encode persisted state: {error}"))
     })?;
@@ -293,6 +303,7 @@ fn write_json_atomically<T: Serialize>(path: &Path, value: &T) -> Result<(), Per
     let result = (|| {
         file.write_all(&bytes)?;
         file.sync_all()?;
+        #[cfg_attr(target_arch = "wasm32", allow(clippy::drop_non_drop))]
         drop(file);
         crate::atomic_file::replace_file(&temporary, path)?;
         crate::atomic_file::sync_directory(parent)
@@ -347,10 +358,17 @@ mod tests {
             PersistentStateContext::at_directory(StateContext::default(), directory.clone());
         assert!(context.persisted_state("preferences", false).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "{");
-        let recovered = context.persisted_state_recovering("preferences", true).unwrap();
+        let recovered = context
+            .persisted_state_recovering("preferences", true)
+            .unwrap();
         assert!(recovered.get());
         assert_eq!(recovered.path(), path);
-        assert!(fs::read_dir(&directory).unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains("corrupt-")));
+        assert!(
+            fs::read_dir(&directory)
+                .unwrap()
+                .flatten()
+                .any(|e| e.file_name().to_string_lossy().contains("corrupt-"))
+        );
         let _ = fs::remove_dir_all(directory);
     }
 }

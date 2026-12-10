@@ -206,8 +206,14 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
         }
         match flag.as_str() {
             "--assert-window-title" => parsed.expected_window_title = Some(value.clone()),
-            "--translations" => parsed.translation_sources.ame_files.push(PathBuf::from(value)),
-            "--locales" => parsed.translation_sources.locales_dirs.push(PathBuf::from(value)),
+            "--translations" => parsed
+                .translation_sources
+                .ame_files
+                .push(PathBuf::from(value)),
+            "--locales" => parsed
+                .translation_sources
+                .locales_dirs
+                .push(PathBuf::from(value)),
             "--strict-locales" => {}
             "--width" => {
                 parsed.width = value.parse().map_err(|_| "invalid width")?;
@@ -233,7 +239,9 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                 }
                 parsed.width_sweep = Some(expand_width_sweep(value)?);
             }
-            "--scale" => parsed.scales.push(value.parse().map_err(|_| "invalid scale")?),
+            "--scale" => parsed
+                .scales
+                .push(value.parse().map_err(|_| "invalid scale")?),
             "--snapshot" => parsed.snapshot_path = Some(PathBuf::from(value)),
             "--frames-dir" => {
                 if value.is_empty() {

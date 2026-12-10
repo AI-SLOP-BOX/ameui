@@ -187,9 +187,10 @@ pub(crate) fn handle_secondary_press<A: App>(
     if !matches!(palette_outcome, crate::widgets::PalettePointerOutcome::None) {
         state.selecting_text = false;
         state.widgets.cancel_button_press();
-        if let crate::widgets::PalettePointerOutcome::Activated(id, command_id) = palette_outcome
-        {
-            state.actions.invoke_palette_selection(id, command_id.clone());
+        if let crate::widgets::PalettePointerOutcome::Activated(id, command_id) = palette_outcome {
+            state
+                .actions
+                .invoke_palette_selection(id, command_id.clone());
             emit_action(
                 state,
                 app,
@@ -275,11 +276,8 @@ pub(crate) fn handle_secondary_press<A: App>(
         } else {
             false
         };
-    let busy = timeline_started
-        || slider_started
-        || split_started
-        || col_started
-        || color_picker_started;
+    let busy =
+        timeline_started || slider_started || split_started || col_started || color_picker_started;
     if !busy && let Some((id, page)) = state.widgets.click_pagination(lx, ly) {
         emit_action(
             state,

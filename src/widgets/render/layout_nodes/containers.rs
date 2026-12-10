@@ -31,10 +31,9 @@ impl WidgetRenderer {
                         crate::view::CrossAlignment::Center => {
                             (taffy::JustifyContent::CENTER, taffy::AlignItems::CENTER)
                         }
-                        crate::view::CrossAlignment::End => (
-                            taffy::JustifyContent::FLEX_END,
-                            taffy::AlignItems::FLEX_END,
-                        ),
+                        crate::view::CrossAlignment::End => {
+                            (taffy::JustifyContent::FLEX_END, taffy::AlignItems::FLEX_END)
+                        }
                         crate::view::CrossAlignment::Stretch
                         | crate::view::CrossAlignment::Baseline => (
                             taffy::JustifyContent::FLEX_START,
@@ -319,8 +318,7 @@ impl WidgetRenderer {
                     Ok((font_size, line_height, layout_height))
                 })
                 .collect::<Result<Vec<_>, String>>()?;
-            let offsets =
-                crate::widgets::baseline::baseline_paint_offsets_with_heights(&metrics);
+            let offsets = crate::widgets::baseline::baseline_paint_offsets_with_heights(&metrics);
             for (child, offset) in filtered_node_children.iter().zip(offsets) {
                 if offset != 0.0 {
                     self.baseline_offsets.insert(child.id, offset);
@@ -332,9 +330,10 @@ impl WidgetRenderer {
         let is_overlay = |view: &ViewNode| -> bool {
             matches!(view.kind, ViewKind::Overlay { .. })
                 || (matches!(&view.kind, ViewKind::Stack { .. })
-                    && view.children.first().is_some_and(|inner| {
-                        matches!(inner.kind, ViewKind::Overlay { .. })
-                    }))
+                    && view
+                        .children
+                        .first()
+                        .is_some_and(|inner| matches!(inner.kind, ViewKind::Overlay { .. })))
         };
         let conditional_overlay = matches!(node.kind, ViewKind::Conditional { .. })
             && node.children.iter().any(is_overlay);

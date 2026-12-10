@@ -36,9 +36,10 @@ pub const MAX_TICKS: usize = 256;
 const TICK_EPS: f64 = 1.0e-9;
 
 /// Semantics of one chart axis.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AxisScale {
     /// Plain affine numeric axis: `t = (value - min) / (max - min)`.
+    #[default]
     Linear,
     /// Geometric axis: `t = ln(value / min) / ln(max / min)`. Requires
     /// `min > 0`; invalid domains fall back to a linear mapping.
@@ -118,12 +119,6 @@ impl AxisScale {
             Self::Category { count } => category_ticks(count),
             _ => nice_ticks(min, max, count),
         }
-    }
-}
-
-impl Default for AxisScale {
-    fn default() -> Self {
-        Self::Linear
     }
 }
 
@@ -212,13 +207,13 @@ pub fn nice_ticks(min: f64, max: f64, count: usize) -> Vec<f64> {
     if count == 0 {
         return Vec::new();
     }
-    if !(max > min) || count == 1 {
+    if max <= min || min.is_nan() || max.is_nan() || count == 1 {
         return vec![min];
     }
 
     let raw_step = (max - min) / (count - 1) as f64;
     let step = nice_step(raw_step);
-    if !(step > 0.0) {
+    if step.is_nan() || step <= 0.0 {
         return Vec::new();
     }
 
@@ -252,10 +247,11 @@ fn log_ticks(min: f64, max: f64) -> Vec<f64> {
     for decade in first_decade..=last_decade {
         for multiple in [1.0_f64, 2.0, 5.0] {
             let value = multiple * 10.0_f64.powi(decade);
-            if value >= min - TICK_EPS * min && value <= max + TICK_EPS * max {
-                if ticks.len() < MAX_TICKS {
-                    ticks.push(value);
-                }
+            if value >= min - TICK_EPS * min
+                && value <= max + TICK_EPS * max
+                && ticks.len() < MAX_TICKS
+            {
+                ticks.push(value);
             }
         }
     }
@@ -264,7 +260,7 @@ fn log_ticks(min: f64, max: f64) -> Vec<f64> {
 
 /// One tick at the center of each category bucket (`i + 0.5` for `0..count`).
 fn category_ticks(count: usize) -> Vec<f64> {
-    let count = count.max(1).min(MAX_TICKS);
+    let count = count.clamp(1, MAX_TICKS);
     (0..count).map(|i| i as f64 + 0.5).collect()
 }
 
@@ -294,7 +290,7 @@ impl Bounds {
     }
 
     pub fn is_empty(self) -> bool {
-        !(self.max >= self.min)
+        self.max < self.min || self.min.is_nan() || self.max.is_nan()
     }
 
     pub fn span(self) -> f64 {

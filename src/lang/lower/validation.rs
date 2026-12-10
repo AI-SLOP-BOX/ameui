@@ -18,12 +18,12 @@ pub(crate) use containers_effects::clamp_split_pane_ratio;
 mod dynamic;
 #[path = "validation/inputs.rs"]
 mod inputs;
+#[path = "validation/menu_validation.rs"]
+mod menu_validation;
 #[path = "validation/modifiers.rs"]
 mod modifiers;
 #[path = "validation/pickers.rs"]
 mod pickers;
-#[path = "validation/menu_validation.rs"]
-mod menu_validation;
 pub(crate) use pickers::clamp_slider_value;
 pub(crate) use pickers::validate_curve_editor_literals;
 pub(crate) use pickers::validate_gradient_picker_literals;

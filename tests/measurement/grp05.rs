@@ -583,7 +583,7 @@ app CardGeom {
     )
     .expect("harness builds");
     fn is_card(n: &ViewNode) -> bool {
-        matches!(n.kind, ViewKind::Card { .. })
+        matches!(n.kind, ViewKind::Card)
     }
     fn is_child(n: &ViewNode) -> bool {
         matches!(n.kind, ViewKind::Text(_) | ViewKind::Button { .. })

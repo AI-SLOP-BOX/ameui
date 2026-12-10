@@ -430,7 +430,7 @@ pub(super) fn validate_containers(
                 || *min_scale >= *max_scale
             {
                 return Err(
-                    "ZoomLod bounds must be finite with 0 <= min_scale < max_scale".to_owned()
+                    "ZoomLod bounds must be finite with 0 <= min_scale < max_scale".to_owned(),
                 );
             }
             validate_widget(

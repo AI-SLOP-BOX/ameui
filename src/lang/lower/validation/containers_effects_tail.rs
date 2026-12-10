@@ -330,13 +330,17 @@ pub(super) fn validate_containers_effects_tail(
                     return Err("NamedGrid requires non-empty rows, columns, and areas".to_owned());
                 }
                 if columns.len() > 16 || rows.len() > 256 {
-                    return Err("NamedGrid exceeds supported dimensions (max 16 columns, 256 rows)".to_owned());
+                    return Err(
+                        "NamedGrid exceeds supported dimensions (max 16 columns, 256 rows)"
+                            .to_owned(),
+                    );
                 }
                 let row_refs: Vec<(&str, f64)> =
                     rows.iter().map(|(n, w)| (n.as_str(), *w)).collect();
                 let col_refs: Vec<(&str, f64)> =
                     columns.iter().map(|(n, w)| (n.as_str(), *w)).collect();
-                let mut layout = crate::layout::named_grid::NamedGridLayout::new(&row_refs, &col_refs)?;
+                let mut layout =
+                    crate::layout::named_grid::NamedGridLayout::new(&row_refs, &col_refs)?;
                 for area in areas {
                     layout
                         .define_area(
@@ -350,10 +354,16 @@ pub(super) fn validate_containers_effects_tail(
                 }
                 for (index, child) in children.iter().enumerate() {
                     let Widget::Misc(misc) = child else {
-                        return Err("every direct child of NamedGrid must use `.grid_area(\"...\")`".to_owned());
+                        return Err(
+                            "every direct child of NamedGrid must use `.grid_area(\"...\")`"
+                                .to_owned(),
+                        );
                     };
                     let WidgetMisc::GridArea { area, child: inner } = misc.as_ref() else {
-                        return Err("every direct child of NamedGrid must use `.grid_area(\"...\")`".to_owned());
+                        return Err(
+                            "every direct child of NamedGrid must use `.grid_area(\"...\")`"
+                                .to_owned(),
+                        );
                     };
                     layout
                         .place(format!("child{index}"), area)
@@ -373,7 +383,9 @@ pub(super) fn validate_containers_effects_tail(
                 }
             }
             WidgetMisc::GridArea { .. } => {
-                return Err("`.grid_area(...)` can only be used on direct children of NamedGrid".to_owned());
+                return Err(
+                    "`.grid_area(...)` can only be used on direct children of NamedGrid".to_owned(),
+                );
             }
             WidgetMisc::AccessibilityLabel { name, child } => {
                 if name.trim().is_empty() || name.chars().count() > 256 {

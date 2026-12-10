@@ -13,16 +13,14 @@ use crate::view::NodePath;
 #[allow(dead_code)] // fade helpers used by the presence renderer on a later pass
 pub(crate) const RETENTION_DURATION: Duration = Duration::from_millis(240);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) enum ExitRetentionMachine {
+    #[default]
     Idle,
-    Retaining { path: NodePath, elapsed: Duration },
-}
-
-impl Default for ExitRetentionMachine {
-    fn default() -> Self {
-        Self::Idle
-    }
+    Retaining {
+        path: NodePath,
+        elapsed: Duration,
+    },
 }
 
 impl ExitRetentionMachine {

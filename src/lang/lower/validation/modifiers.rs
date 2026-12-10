@@ -33,7 +33,14 @@ pub(super) fn validate_modifiers(
                     "DragSource requires a declared host action `{action}`"
                 ));
             }
-            register_host_action_type(action, AmeType::String, "DragSource", host_action_types, state_types, component_stack)?;
+            register_host_action_type(
+                action,
+                AmeType::String,
+                "DragSource",
+                host_action_types,
+                state_types,
+                component_stack,
+            )?;
             validate_widget(
                 child,
                 state_types,

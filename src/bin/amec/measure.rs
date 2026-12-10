@@ -113,7 +113,8 @@ pub(super) fn run(
         mut file_drop_timings,
         mut ime_input_assertions,
         mut window_title_assertions,
-        mut scroll_timings, translation_sources,
+        mut scroll_timings,
+        translation_sources,
     } = parse_measure_args(arguments, runtime, compile_ms)?;
 
     let mut reports = Vec::with_capacity(viewports.len() * scales.len());
@@ -151,7 +152,8 @@ pub(super) fn run(
                 // must expand `import` declarations just like the initial
                 // `amec measure` compile does; `compile(&path, &source)` sees
                 // only the root file and fails on `import "..."`.
-                let runtime = crate::compile_headless_with_translations(&path, &translation_sources)?;
+                let runtime =
+                    crate::compile_headless_with_translations(&path, &translation_sources)?;
                 compile_ms_total += started.elapsed().as_secs_f64() * 1000.0;
                 runtime
             };
@@ -426,7 +428,7 @@ pub(super) fn run(
                         &mut bounds_failed,
                         max_overflows,
                         max_clipped_text_pixels,
-                    &quality_options,
+                        &quality_options,
                         &no_overflow_labels,
                         &no_clip_labels,
                         &mut overflow_budget_failed,
@@ -447,15 +449,15 @@ pub(super) fn run(
                 settled_failed |= !settled_match;
                 reports.push(serde_json::json!({"viewport": [viewport.width, viewport.height], "window_title": actual_window_title, "within_minimum_window_size": within_minimum_window_size, "initial_scale_factor": scale, "scale_factor": final_scale, "scale_changes": run_scale_changes, "initial_build_layout_record_ms": initial_frame_ms, "animation_samples": samples, "stationary_assertions": stationary_results, "motion_assertions": motion_results, "settled_assertions": settled_results}));
             }
-            if frames_summary.is_none() {
-                if let Some(dir) = frames_dir.as_ref() {
-                    frames_summary = Some(write_frame_sequence(
-                        &mut harness,
-                        dir,
-                        frame_count,
-                        frame_fps,
-                    )?);
-                }
+            if frames_summary.is_none()
+                && let Some(dir) = frames_dir.as_ref()
+            {
+                frames_summary = Some(write_frame_sequence(
+                    &mut harness,
+                    dir,
+                    frame_count,
+                    frame_fps,
+                )?);
             }
         }
     }
@@ -530,8 +532,8 @@ mod assertions;
 mod frame;
 #[path = "measure/interactions.rs"]
 mod interactions;
-#[path = "measure/summary.rs"]
-mod summary;
 #[path = "measure/quality_audits.rs"]
 pub(crate) mod quality_audits;
+#[path = "measure/summary.rs"]
+mod summary;
 pub(crate) use quality_audits::QualityAuditOptions;

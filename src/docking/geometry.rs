@@ -66,10 +66,7 @@ mod tests {
     use super::*;
 
     fn approx(actual: f32, expected: f32) {
-        assert!(
-            (actual - expected).abs() < 1e-4,
-            "{actual} != {expected}"
-        );
+        assert!((actual - expected).abs() < 1e-4, "{actual} != {expected}");
     }
 
     #[test]
@@ -121,12 +118,7 @@ mod tests {
             height: 420.0,
         };
         let root = Rect::new(0.0, 0.0, 720.0, 420.0);
-        let (left, right) = split_rect_in_viewport(
-            root,
-            StackAxis::Horizontal,
-            0.6,
-            viewport,
-        );
+        let (left, right) = split_rect_in_viewport(root, StackAxis::Horizontal, 0.6, viewport);
         let (top, bottom) = split_rect_in_viewport(right, StackAxis::Vertical, 0.4, viewport);
         approx(left.width, 432.0);
         approx(top.height, 168.0);

@@ -378,11 +378,9 @@ impl DependencyDelta {
     /// Integer percentage of the full dependency set that the minimal config
     /// avoids (0..=100). Integer arithmetic keeps the pin deterministic.
     pub fn reduction_percent(&self) -> usize {
-        if self.full_count == 0 {
-            0
-        } else {
-            (100 * self.dropped_count()) / self.full_count
-        }
+        (100 * self.dropped_count())
+            .checked_div(self.full_count)
+            .unwrap_or(0)
     }
 }
 
@@ -574,10 +572,9 @@ mod tests {
         assert!(Feature::parse("compilerx").is_err());
         assert!(Preset::parse("ultra").is_err());
         assert!(
-            resolve_cargo_args(&["--no-default-features", "--features", "watch"])
+            !resolve_cargo_args(&["--no-default-features", "--features", "watch"])
                 .unwrap()
                 .buildable
-                == false
         );
         assert!(!resolve_features(&[Feature::Watch, Feature::Svg]).buildable);
         assert!(

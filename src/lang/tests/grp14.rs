@@ -87,7 +87,9 @@ app TemplateApp {
         match &node.kind {
             ViewKind::Button { label, .. } if label == "参照" => *found_btn = true,
             ViewKind::Button { label, .. } if label == "ファイル" => *found_menu = true,
-            ViewKind::ContextMenu { items } if items.iter().any(|item| item.label == "新規作成") => {
+            ViewKind::ContextMenu { items }
+                if items.iter().any(|item| item.label == "新規作成") =>
+            {
                 *found_menu_item = true;
             }
             ViewKind::CommandPalette {
@@ -116,7 +118,10 @@ app TemplateApp {
         &mut found_menu_item,
     );
     assert!(found_btn, "AttachedButton label interpolated");
-    assert!(found_palette, "CommandPalette label & placeholder interpolated");
+    assert!(
+        found_palette,
+        "CommandPalette label & placeholder interpolated"
+    );
     assert!(found_menu, "MenuBar menu label interpolated");
     assert!(found_menu_item, "MenuBar item label interpolated");
 }
@@ -234,13 +239,41 @@ app NestedMaxWidthApp {
     let wrap_harness = crate::testing::UiTestHarness::from_view_factory(
         || {
             crate::view::View::HStack(vec![
-                crate::view::View::Button(crate::view::Button("1").action_id("tool").action_value("v1")),
-                crate::view::View::Button(crate::view::Button("2").action_id("tool").action_value("v2")),
-                crate::view::View::Button(crate::view::Button("3").action_id("tool").action_value("v3")),
-                crate::view::View::Button(crate::view::Button("4").action_id("tool").action_value("v4")),
-                crate::view::View::Button(crate::view::Button("5").action_id("tool").action_value("v5")),
-                crate::view::View::Button(crate::view::Button("6").action_id("tool").action_value("v6")),
-                crate::view::View::Button(crate::view::Button("7").action_id("tool").action_value("v7")),
+                crate::view::View::Button(
+                    crate::view::Button("1")
+                        .action_id("tool")
+                        .action_value("v1"),
+                ),
+                crate::view::View::Button(
+                    crate::view::Button("2")
+                        .action_id("tool")
+                        .action_value("v2"),
+                ),
+                crate::view::View::Button(
+                    crate::view::Button("3")
+                        .action_id("tool")
+                        .action_value("v3"),
+                ),
+                crate::view::View::Button(
+                    crate::view::Button("4")
+                        .action_id("tool")
+                        .action_value("v4"),
+                ),
+                crate::view::View::Button(
+                    crate::view::Button("5")
+                        .action_id("tool")
+                        .action_value("v5"),
+                ),
+                crate::view::View::Button(
+                    crate::view::Button("6")
+                        .action_id("tool")
+                        .action_value("v6"),
+                ),
+                crate::view::View::Button(
+                    crate::view::Button("7")
+                        .action_id("tool")
+                        .action_value("v7"),
+                ),
                 crate::view::Grow(
                     1,
                     crate::view::View::Wrap {
@@ -273,7 +306,13 @@ app NestedMaxWidthApp {
         .bounds[2];
 
     let solo_harness = crate::testing::UiTestHarness::from_view_factory(
-        || crate::view::View::Button(crate::view::Button("1").action_id("tool").action_value("v1")),
+        || {
+            crate::view::View::Button(
+                crate::view::Button("1")
+                    .action_id("tool")
+                    .action_value("v1"),
+            )
+        },
         crate::app::Viewport {
             width: 1200,
             height: 240,
@@ -330,8 +369,7 @@ app AotTimelineHScroll {
 }
 "#;
     let runtime = compile("aot_timeline_hscroll.ame", source).expect("DSL compiles");
-    let out_dir =
-        std::env::temp_dir().join(format!("ame_aot_tl_hs_{}", std::process::id()));
+    let out_dir = std::env::temp_dir().join(format!("ame_aot_tl_hs_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&out_dir);
     crate::lang::aot::emit_rust_app_skeleton(&runtime, &out_dir).expect("AOT emits");
     let main_rs = std::fs::read_to_string(out_dir.join("src/main.rs")).unwrap();
@@ -347,8 +385,11 @@ app AotTimelineHScroll {
         ".selection(2.0, 6.0)",
         r#".interaction_action(ame_ui::view::TimelineInteraction::MarkerMove, "move_marker")"#,
     ] {
-        assert!(main_rs.contains(expected), "missing {expected} in:
-{main_rs}");
+        assert!(
+            main_rs.contains(expected),
+            "missing {expected} in:
+{main_rs}"
+        );
     }
 }
 
@@ -375,8 +416,7 @@ app AotControlsFull {
 }
 "##;
     let runtime = compile("aot_controls_full.ame", source).expect("DSL compiles");
-    let out_dir =
-        std::env::temp_dir().join(format!("ame_aot_ctrls_{}", std::process::id()));
+    let out_dir = std::env::temp_dir().join(format!("ame_aot_ctrls_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&out_dir);
     crate::lang::aot::emit_rust_app_skeleton(&runtime, &out_dir).expect("AOT emits");
     let main_rs = std::fs::read_to_string(out_dir.join("src/main.rs")).unwrap();
@@ -394,8 +434,11 @@ app AotControlsFull {
         ".track_thickness(8.0)",
         ".searchable(true)",
     ] {
-        assert!(main_rs.contains(expected), "missing {expected} in:
-{main_rs}");
+        assert!(
+            main_rs.contains(expected),
+            "missing {expected} in:
+{main_rs}"
+        );
     }
 }
 
@@ -415,8 +458,7 @@ app AotContainersFull {
 }
 "##;
     let runtime = compile("aot_containers_full.ame", source).expect("DSL compiles");
-    let out_dir =
-        std::env::temp_dir().join(format!("ame_aot_cont_{}", std::process::id()));
+    let out_dir = std::env::temp_dir().join(format!("ame_aot_cont_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&out_dir);
     crate::lang::aot::emit_rust_app_skeleton(&runtime, &out_dir).expect("AOT emits");
     let main_rs = std::fs::read_to_string(out_dir.join("src/main.rs")).unwrap();
@@ -427,7 +469,10 @@ app AotContainersFull {
         "opacity: 0.8",
         "width: Some(120), height: Some(40)",
     ] {
-        assert!(main_rs.contains(expected), "missing {expected} in:\n{main_rs}");
+        assert!(
+            main_rs.contains(expected),
+            "missing {expected} in:\n{main_rs}"
+        );
     }
 }
 
@@ -522,6 +567,9 @@ fn aot_emitter_preserves_virtual_list_and_diff_fields() {
         r#"source_id: Some("hlist_src".to_owned())"#,
         "DiffMode::Unified",
     ] {
-        assert!(rust_code.contains(expected), "missing {expected} in:\n{rust_code}");
+        assert!(
+            rust_code.contains(expected),
+            "missing {expected} in:\n{rust_code}"
+        );
     }
 }

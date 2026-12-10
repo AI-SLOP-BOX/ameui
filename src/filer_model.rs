@@ -54,20 +54,21 @@ impl FileKind {
             return Self::Other;
         };
         match ext.to_ascii_lowercase().as_str() {
-            "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "ico" | "tif"
-            | "tiff" | "heic" | "avif" | "psd" => Self::Image,
-            "mp4" | "mov" | "mkv" | "avi" | "webm" | "m4v" | "wmv" | "flv" | "mpeg"
-            | "mpg" => Self::Video,
+            "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "ico" | "tif" | "tiff"
+            | "heic" | "avif" | "psd" => Self::Image,
+            "mp4" | "mov" | "mkv" | "avi" | "webm" | "m4v" | "wmv" | "flv" | "mpeg" | "mpg" => {
+                Self::Video
+            }
             "mp3" | "wav" | "flac" | "aac" | "ogg" | "m4a" | "wma" | "aiff" => Self::Audio,
-            "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods"
-            | "odp" | "rtf" | "txt" | "md" | "pages" | "numbers" | "key" => Self::Document,
-            "zip" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "7z" | "rar" | "zst" | "iso"
-            | "dmg" => Self::Archive,
-            "rs" | "py" | "js" | "ts" | "tsx" | "jsx" | "c" | "h" | "cpp" | "hpp"
-            | "cc" | "go" | "java" | "kt" | "swift" | "rb" | "php" | "sh" | "bash"
-            | "zsh" | "fish" | "html" | "htm" | "css" | "scss" | "json" | "toml"
-            | "yaml" | "yml" | "xml" | "sql" | "lua" | "ame" | "vue" | "svelte"
-            | "dart" | "scala" | "pl" => Self::Code,
+            "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp"
+            | "rtf" | "txt" | "md" | "pages" | "numbers" | "key" => Self::Document,
+            "zip" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "7z" | "rar" | "zst" | "iso" | "dmg" => {
+                Self::Archive
+            }
+            "rs" | "py" | "js" | "ts" | "tsx" | "jsx" | "c" | "h" | "cpp" | "hpp" | "cc" | "go"
+            | "java" | "kt" | "swift" | "rb" | "php" | "sh" | "bash" | "zsh" | "fish" | "html"
+            | "htm" | "css" | "scss" | "json" | "toml" | "yaml" | "yml" | "xml" | "sql" | "lua"
+            | "ame" | "vue" | "svelte" | "dart" | "scala" | "pl" => Self::Code,
             "exe" | "msi" | "app" | "bin" | "apk" | "deb" | "rpm" | "pkg" => Self::Executable,
             _ => Self::Other,
         }
@@ -76,15 +77,15 @@ impl FileKind {
     /// Single-character icon fallback for iconless lists and quick look.
     pub fn glyph(self) -> char {
         match self {
-            Self::Directory => '\u{1F4C1}',  // 📁
-            Self::Image => '\u{1F5BC}',      // 🖼
-            Self::Video => '\u{1F3AC}',      // 🎬
-            Self::Audio => '\u{1F3B5}',      // 🎵
-            Self::Document => '\u{1F4C4}',   // 📄
-            Self::Archive => '\u{1F4E6}',    // 📦
-            Self::Code => '\u{1F4BB}',       // 💻
-            Self::Executable => '\u{2699}',  // ⚙
-            Self::Other => '\u{1F4CE}',      // 📎
+            Self::Directory => '\u{1F4C1}', // 📁
+            Self::Image => '\u{1F5BC}',     // 🖼
+            Self::Video => '\u{1F3AC}',     // 🎬
+            Self::Audio => '\u{1F3B5}',     // 🎵
+            Self::Document => '\u{1F4C4}',  // 📄
+            Self::Archive => '\u{1F4E6}',   // 📦
+            Self::Code => '\u{1F4BB}',      // 💻
+            Self::Executable => '\u{2699}', // ⚙
+            Self::Other => '\u{1F4CE}',     // 📎
         }
     }
 
@@ -257,11 +258,19 @@ fn natural_cmp(a: &str, b: &str) -> Ordering {
     while i < ac.len() && j < bc.len() {
         if ac[i].is_ascii_digit() && bc[j].is_ascii_digit() {
             let (a_start, b_start) = (i, j);
-            while i < ac.len() && ac[i] == '0' { i += 1; }
-            while j < bc.len() && bc[j] == '0' { j += 1; }
+            while i < ac.len() && ac[i] == '0' {
+                i += 1;
+            }
+            while j < bc.len() && bc[j] == '0' {
+                j += 1;
+            }
             let (a_digits, b_digits) = (i, j);
-            while i < ac.len() && ac[i].is_ascii_digit() { i += 1; }
-            while j < bc.len() && bc[j].is_ascii_digit() { j += 1; }
+            while i < ac.len() && ac[i].is_ascii_digit() {
+                i += 1;
+            }
+            while j < bc.len() && bc[j].is_ascii_digit() {
+                j += 1;
+            }
             let a_len = i - a_digits;
             let b_len = j - b_digits;
             match a_len.cmp(&b_len) {
@@ -323,7 +332,10 @@ pub fn filter_and_sort<'a>(
     query: &FilerQuery,
     mode: SortMode,
 ) -> Vec<&'a FileEntry> {
-    let mut matched: Vec<&FileEntry> = entries.iter().filter(|entry| query.matches(entry)).collect();
+    let mut matched: Vec<&FileEntry> = entries
+        .iter()
+        .filter(|entry| query.matches(entry))
+        .collect();
     matched.sort_by(|a, b| compare_entries(a, b, mode));
     matched
 }
@@ -435,7 +447,8 @@ impl FilerSelection {
             .anchor()
             .cloned()
             .unwrap_or_else(|| ordered[target].clone());
-        self.inner.apply_shift_range(&ordered, &anchor, &ordered[target]);
+        self.inner
+            .apply_shift_range(&ordered, &anchor, &ordered[target]);
     }
 
     pub fn clear(&mut self) {
@@ -448,7 +461,10 @@ impl FilerSelection {
     }
 
     pub fn is_selected(&self, path: &Path) -> bool {
-        self.inner.selected.iter().any(|candidate| candidate.as_path() == path)
+        self.inner
+            .selected
+            .iter()
+            .any(|candidate| candidate.as_path() == path)
     }
 }
 

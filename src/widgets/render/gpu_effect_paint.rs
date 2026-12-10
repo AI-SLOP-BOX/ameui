@@ -262,7 +262,7 @@ fn raster_sdf(expr: &SdfExpr, width: u32, height: u32) -> Vec<u8> {
             let (wx, wy) = world_at(x, y, width, height);
             let distance = field(wx, wy);
             let coverage = sdf::anti_alias(distance, pixel_width);
-            let (nx, ny) = sdf::normal_at(&field, wx, wy, pixel_width);
+            let (nx, ny) = sdf::normal_at(field, wx, wy, pixel_width);
             let offset = ((y * width + x) * 4) as usize;
             pixels[offset] = byte(0.15 + 0.85 * (nx * 0.5 + 0.5));
             pixels[offset + 1] = byte(0.15 + 0.85 * (ny * 0.5 + 0.5));
@@ -289,7 +289,7 @@ fn raster_liquid_glass(sdf: &SdfExpr, params: GlassParams, width: u32, height: u
             let (wx, wy) = world_at(x, y, width, height);
             let distance = field(wx, wy);
             let coverage = sdf::anti_alias(distance, pixel_width);
-            let (nx, ny) = sdf::normal_at(&field, wx, wy, pixel_width);
+            let (nx, ny) = sdf::normal_at(field, wx, wy, pixel_width);
             let sample = liquid_glass::compose(
                 liquid_glass::Vec2::new(u, v),
                 liquid_glass::Vec2::new(-nx, -ny),
@@ -324,7 +324,12 @@ fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     }
 
     fn visible(pixels: &[u8]) -> u64 {
-        pixels.chunks_exact(4).filter(|p| p[3] >= 8).count() as u64
+        pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[3] >= 8)
+            .count() as u64
     }
 
     #[test]
@@ -350,12 +355,10 @@ fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 
     #[test]
     fn sdf_shape_change_rewrites_the_raster() {
-        let circle = GpuEffectKind::from_sdf_expr(&SdfExpr::shape(sdf::SdfShape::circle(
-            0.0, 0.0, 0.6,
-        )));
-        let box_shape = GpuEffectKind::from_sdf_expr(&SdfExpr::shape(sdf::SdfShape::box2d(
-            0.0, 0.0, 0.5, 0.5,
-        )));
+        let circle =
+            GpuEffectKind::from_sdf_expr(&SdfExpr::shape(sdf::SdfShape::circle(0.0, 0.0, 0.6)));
+        let box_shape =
+            GpuEffectKind::from_sdf_expr(&SdfExpr::shape(sdf::SdfShape::box2d(0.0, 0.0, 0.5, 0.5)));
         let GpuEffectKind::Sdf(circle_expr) = circle else {
             panic!("sdf kind");
         };

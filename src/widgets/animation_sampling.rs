@@ -252,7 +252,8 @@ impl WidgetRenderer {
             || (!self.reduced_motion
                 && (self.presence_records_active() || self.reentry_records_active()))
             || !self.global_toasts.is_empty()
-            || (!self.reduced_motion && (self.active_animated_images || self.active_time_animations.get()))
+            || (!self.reduced_motion
+                && (self.active_animated_images || self.active_time_animations.get()))
             || self
                 .split_pane_tweens
                 .values()

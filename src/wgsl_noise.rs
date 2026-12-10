@@ -12,7 +12,7 @@
 //! 3. **pins** that the emitted source carries the expected function markers,
 //!    parses with naga's WGSL frontend, and that every CPU reference is finite,
 //!    in `[0.0, 1.0]` and spatially varying.
-
+//!
 //! Scope / residual (stated honestly):
 //! - This is a source-emitter + CPU math slice. Tests parse the emitted WGSL
 //!   with naga's `front::wgsl::parse_str`, so a test failure means the generated

@@ -1,6 +1,6 @@
-use super::*;
 #[cfg(test)]
 use super::event_dispatch::detach_scale_override;
+use super::*;
 use crate::core::engine::RenderError;
 
 impl<A: App> AmeApplication<A> {
@@ -21,7 +21,12 @@ impl<A: App> AmeApplication<A> {
         }
         self.window
             .as_ref()
-            .and_then(|window| window.inner_position().or_else(|_| window.outer_position()).ok())
+            .and_then(|window| {
+                window
+                    .inner_position()
+                    .or_else(|_| window.outer_position())
+                    .ok()
+            })
             .map_or((0, 0), |pos| (pos.x, pos.y))
     }
 
@@ -72,10 +77,9 @@ impl<A: App> AmeApplication<A> {
         let built = match self.app.view_with_state(&mut self.view_state).build() {
             Ok(built) => built,
             Err(error) => {
-                if let (Some(surface), Some(engine)) =
-                    (self.surface.as_mut(), self.engine.as_mut())
+                if let (Some(surface), Some(engine)) = (self.surface.as_mut(), self.engine.as_mut())
                 {
-                    render_failure_frame(&mut self.context, surface, engine, &error.to_string());
+                    render_failure_frame(&self.context, surface, engine, &error.to_string());
                 }
                 return;
             }
@@ -142,7 +146,7 @@ impl<A: App> AmeApplication<A> {
         let ui_record_ms = (ui_start.elapsed().as_secs_f64() * 1000.0 - canvas_record_ms).max(0.0);
         if let Err(error) = draw_result {
             if let (Some(surface), Some(engine)) = (self.surface.as_mut(), self.engine.as_mut()) {
-                render_failure_frame(&mut self.context, surface, engine, &error);
+                render_failure_frame(&self.context, surface, engine, &error);
             }
             return;
         }
@@ -170,11 +174,9 @@ impl<A: App> AmeApplication<A> {
             && let Some(adapter) = self.accesskit_adapter.as_mut()
         {
             let title = self.accessibility_window_title.clone();
-            let update = self.widgets.accessibility_tree_update(
-                &built.tree,
-                &title,
-                &HashMap::new(),
-            );
+            let update =
+                self.widgets
+                    .accessibility_tree_update(&built.tree, &title, &HashMap::new());
             adapter.update_if_active(|| update);
         }
         self.actions = built.actions;
@@ -187,10 +189,10 @@ impl<A: App> AmeApplication<A> {
         physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
         let gpu_start = Instant::now();
         if let (Some(surface), Some(engine)) = (self.surface.as_mut(), self.engine.as_mut()) {
-            match engine.render(&mut self.context, surface, &physical_scene, theme.background) {
+            match engine.render(&self.context, surface, &physical_scene, theme.background) {
                 Ok(_) => {}
                 Err(RenderError::SurfaceLost) => {
-                    engine.recover_surface(&mut self.context, surface);
+                    engine.recover_surface(&self.context, surface);
                     window.request_redraw();
                 }
                 Err(_) => {}
@@ -245,8 +247,12 @@ impl<A: App> AmeApplication<A> {
         }
         self.check_surface_stalled();
         if self.app.exit_requested() {
-            if let Some(window) = &self.window { persist_window_geometry(window, &self.app.window_config()); }
-            if let Some(event_loop) = event_loop { event_loop.exit(); }
+            if let Some(window) = &self.window {
+                persist_window_geometry(window, &self.app.window_config());
+            }
+            if let Some(event_loop) = event_loop {
+                event_loop.exit();
+            }
         }
     }
 
@@ -294,9 +300,7 @@ impl<A: App> AmeApplication<A> {
                     }
                     return true;
                 }
-                if self.widgets.focused_text_editable()
-                    && self.handle_clipboard_event(event)
-                {
+                if self.widgets.focused_text_editable() && self.handle_clipboard_event(event) {
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }

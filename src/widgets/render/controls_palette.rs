@@ -46,7 +46,11 @@ impl WidgetRenderer {
                 scene.stroke(
                     &vello::kurbo::Stroke::new(if focused { 1.5 } else { 1.0 }),
                     Affine::IDENTITY,
-                    if focused { theme.focus_ring } else { theme.input_border },
+                    if focused {
+                        theme.focus_ring
+                    } else {
+                        theme.input_border
+                    },
                     None,
                     &rect,
                 );
@@ -194,7 +198,11 @@ impl WidgetRenderer {
                 scene.stroke(
                     &vello::kurbo::Stroke::new(if focused { 1.5 } else { 1.0 }),
                     Affine::IDENTITY,
-                    if focused { theme.focus_ring } else { theme.input_border },
+                    if focused {
+                        theme.focus_ring
+                    } else {
+                        theme.input_border
+                    },
                     None,
                     &query_box,
                 );
@@ -213,7 +221,8 @@ impl WidgetRenderer {
                     crate::view::TextOverflow::Ellipsis,
                 );
                 let (_, query_text_height) = self.measure_text(&query_text, font_size);
-                let query_top = y + 4.0
+                let query_top = y
+                    + 4.0
                     + (crate::widgets::PALETTE_QUERY_ROW_HEIGHT - 8.0 - query_text_height) / 2.0;
                 self.draw_text(
                     scene,
@@ -277,8 +286,8 @@ impl WidgetRenderer {
                         )
                         .unwrap_or_else(|| self.measure_text(&full_query, font_size).0);
                     let underline_left = x + 18.0 + start_x.min(end_x).min(query_width);
-                    let underline_right = (x + 18.0 + start_x.max(end_x).min(query_width))
-                        .max(underline_left + 1.0);
+                    let underline_right =
+                        (x + 18.0 + start_x.max(end_x).min(query_width)).max(underline_left + 1.0);
                     let underline_top = query_top + query_text_height - 0.5;
                     scene.fill(
                         Fill::NonZero,
@@ -421,7 +430,11 @@ impl WidgetRenderer {
                         label_width,
                         label_height + 2.0,
                         font_size,
-                        if command.disabled { theme.disabled_text } else { theme.text },
+                        if command.disabled {
+                            theme.disabled_text
+                        } else {
+                            theme.text
+                        },
                         Wrap::None,
                     );
                     if let Some(hint) = &hint_text {

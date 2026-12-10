@@ -215,9 +215,9 @@ pub fn validate_template(
     while let Some(start) = remainder.find('{') {
         validate_literal_braces(&remainder[..start])?;
         let after_open = &remainder[start + 1..];
-        if after_open.starts_with('{') {
+        if let Some(stripped) = after_open.strip_prefix('{') {
             // `{{` is a literal `{`, not the start of a placeholder.
-            remainder = &after_open[1..];
+            remainder = stripped;
             continue;
         }
         remainder = after_open;

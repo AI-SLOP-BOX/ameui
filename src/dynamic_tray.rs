@@ -238,10 +238,9 @@ impl TraySpec {
             && removed.is_empty()
             && changed_ids.is_empty()
             && current.items != desired.items
+            && let Some(item) = desired.items.first()
         {
-            if let Some(item) = desired.items.first() {
-                changed_ids.insert(item.id.as_str());
-            }
+            changed_ids.insert(item.id.as_str());
         }
 
         let changed: Vec<String> = unique_items(&desired.items)
@@ -572,7 +571,10 @@ mod tests {
         assert!(item.enabled);
         assert!(!item.checked);
         assert!(item.icon_id.is_empty());
-        assert_eq!(item, TrayItem::new("open", "Open").unchecked().with_enabled(true));
+        assert_eq!(
+            item,
+            TrayItem::new("open", "Open").unchecked().with_enabled(true)
+        );
         assert_eq!(
             item.clone().checked().disabled().with_icon("x"),
             TrayItem {
@@ -589,10 +591,8 @@ mod tests {
         assert!(empty.visible);
         assert!(TraySpec::diff(&empty, &empty.clone()).is_empty());
 
-        let odd = TraySpec::new("tray", "tip").with_items(vec![
-            TrayItem::new("dup", "A"),
-            TrayItem::new("dup", "B"),
-        ]);
+        let odd = TraySpec::new("tray", "tip")
+            .with_items(vec![TrayItem::new("dup", "A"), TrayItem::new("dup", "B")]);
         assert!(TraySpec::diff(&odd, &odd.clone()).is_empty());
         let mut changed = odd.clone();
         changed.items[1].label = "C".into();

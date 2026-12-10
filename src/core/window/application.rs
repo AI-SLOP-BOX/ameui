@@ -194,7 +194,9 @@ impl<A: App> AmeApplication<A> {
     /// and are decoded before delivery; every other message reaches the app
     /// unchanged as `AmeEvent::AppMessage`.
     pub(crate) fn dispatch_app_message(&mut self, message: &str) {
-        if let Some((id, outcome)) = crate::platform::dialog_channel::decode_dialog_result_message(message) {
+        if let Some((id, outcome)) =
+            crate::platform::dialog_channel::decode_dialog_result_message(message)
+        {
             self.app.on_event(&AmeEvent::DialogResult {
                 id: id.clone(),
                 outcome: outcome.clone(),
@@ -260,10 +262,12 @@ impl<A: App> AmeApplication<A> {
         // for an app that explicitly opted in, install the native transparent
         // window + rounded backing layer. Other apps keep their native chrome.
         let csd_spec = csd_native::validated_spec_or_default(&config);
-        if config.csd && config.titlebar_hidden
-            && let Err(error) = csd_native::apply_native_csd(&window, csd_spec) {
-                eprintln!("Ame UI could not install native CSD: {error}");
-            }
+        if config.csd
+            && config.titlebar_hidden
+            && let Err(error) = csd_native::apply_native_csd(&window, csd_spec)
+        {
+            eprintln!("Ame UI could not install native CSD: {error}");
+        }
         #[cfg(target_os = "ios")]
         {
             use winit::platform::ios::WindowExtIOS;
@@ -293,7 +297,13 @@ impl<A: App> AmeApplication<A> {
             .map(|m| {
                 let p = m.position();
                 let s = m.size();
-                (p.x, p.y, s.width, s.height, valid_scale_factor(m.scale_factor()))
+                (
+                    p.x,
+                    p.y,
+                    s.width,
+                    s.height,
+                    valid_scale_factor(m.scale_factor()),
+                )
             })
             .collect();
         let raw_restored = config
@@ -301,11 +311,9 @@ impl<A: App> AmeApplication<A> {
             .as_deref()
             .and_then(crate::app::WindowGeometry::load_from_path);
         let restored = raw_restored.map(|g| {
-            if let Some(clamped) = g.clamp_to_available_monitors(
-                &monitors,
-                config.min_width,
-                config.min_height,
-            ) {
+            if let Some(clamped) =
+                g.clamp_to_available_monitors(&monitors, config.min_width, config.min_height)
+            {
                 if let (Some(cx), Some(cy)) = (clamped.x, clamped.y) {
                     window.set_outer_position(PhysicalPosition::new(cx, cy));
                 }
@@ -317,8 +325,12 @@ impl<A: App> AmeApplication<A> {
                 cleared
             }
         });
-        let has_restored_pos = restored.as_ref().is_some_and(|g| g.x.is_some() && g.y.is_some());
-        if (config.placement == WindowPlacement::Center || raw_restored.is_some()) && !has_restored_pos {
+        let has_restored_pos = restored
+            .as_ref()
+            .is_some_and(|g| g.x.is_some() && g.y.is_some());
+        if (config.placement == WindowPlacement::Center || raw_restored.is_some())
+            && !has_restored_pos
+        {
             let monitor = window
                 .current_monitor()
                 .or_else(|| event_loop.primary_monitor());
@@ -347,10 +359,15 @@ impl<A: App> AmeApplication<A> {
         let restored_maximized = restored.as_ref().is_some_and(|g| g.maximized);
         window.set_maximized(restored_maximized);
         if !restored_maximized {
-            let (target_w, target_h) = restored.as_ref().map_or(
-                (config.width, config.height),
-                |g| (g.width.max(config.min_width), g.height.max(config.min_height)),
-            );
+            let (target_w, target_h) =
+                restored
+                    .as_ref()
+                    .map_or((config.width, config.height), |g| {
+                        (
+                            g.width.max(config.min_width),
+                            g.height.max(config.min_height),
+                        )
+                    });
             let _ = window.request_inner_size(LogicalSize::new(target_w, target_h));
         }
         let size = window.inner_size();
@@ -384,6 +401,7 @@ impl<A: App> AmeApplication<A> {
         );
         // Real frames decorate glyph masks on the GPU instead of running the
         // CPU per-ink-pixel gradient/stroke/shadow loop.
+        #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
         self.widgets
             .set_gpu_text_decoration(Some(std::sync::Arc::new(
                 crate::core::text_decoration_gpu::GpuDecorationHook::new(

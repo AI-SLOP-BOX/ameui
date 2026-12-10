@@ -131,10 +131,16 @@ impl WidgetRenderer {
                     // REQ-672: CanvasAccessibilityItem tooltips share the widget
                     // HoverMachine and bubble painter so timing, warmup, and
                     // styling match Button/.tooltip() identically.
-                    for (idx, item) in canvas.accessibility_items(canvas_id).into_iter().enumerate()
+                    for (idx, item) in canvas
+                        .accessibility_items(canvas_id)
+                        .into_iter()
+                        .enumerate()
                     {
-                        let Some(tooltip_text) =
-                            item.tooltip.as_deref().map(str::trim).filter(|t| !t.is_empty())
+                        let Some(tooltip_text) = item
+                            .tooltip
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|t| !t.is_empty())
                         else {
                             continue;
                         };
@@ -148,9 +154,11 @@ impl WidgetRenderer {
                             continue;
                         }
                         let mut item_identity = node.identity.clone();
-                        item_identity.segments.push(crate::view::NodePathSegment::Key(
-                            crate::view::StableKey::String(format!("canvas_item:{idx}")),
-                        ));
+                        item_identity
+                            .segments
+                            .push(crate::view::NodePathSegment::Key(
+                                crate::view::StableKey::String(format!("canvas_item:{idx}")),
+                            ));
                         if !self.preserve_interaction_metadata {
                             self.cursor_bounds.push(CursorBounds {
                                 name: String::new(),

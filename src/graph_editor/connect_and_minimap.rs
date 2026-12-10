@@ -113,12 +113,11 @@ impl GraphModel {
                 if Some(*id) == exclude {
                     continue;
                 }
-                if let Some(src) = self.ports.get(&edge.from) {
-                    if src.owner == node {
-                        if let Some(dst) = self.ports.get(&edge.to) {
-                            stack.push(dst.owner);
-                        }
-                    }
+                if let Some(src) = self.ports.get(&edge.from)
+                    && src.owner == node
+                    && let Some(dst) = self.ports.get(&edge.to)
+                {
+                    stack.push(dst.owner);
                 }
             }
         }
@@ -160,7 +159,6 @@ impl GraphModel {
     pub fn minimap_viewport(&self, viewport: Rect, minimap: Size) -> Rect {
         minimap_map(self.content_bounds(), minimap, viewport)
     }
-
 }
 
 /// Uniform scale that fits `content` inside `minimap` while preserving aspect.

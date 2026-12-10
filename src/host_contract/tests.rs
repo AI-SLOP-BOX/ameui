@@ -265,6 +265,7 @@ fn through_version_never_advertises_a_future_capability() {
 // --- constants and diagnostics -----------------------------------------
 
 #[test]
+#[allow(clippy::assertions_on_constants)]
 fn protocol_constants_form_a_valid_window() {
     assert!(MIN_SUPPORTED_VERSION <= NATIVE_VERSION);
     assert!(NATIVE_VERSION <= MAX_SUPPORTED_VERSION);

@@ -14,7 +14,7 @@ fn mapping_covers_each_declaration_once_with_distinct_markers() {
                 .marker
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-            && mapping.marker.len() <= 64,
+                && mapping.marker.len() <= 64,
             "marker must satisfy View::Cursor validation"
         );
         assert!(markers.insert(mapping.marker), "duplicate marker");
@@ -24,11 +24,7 @@ fn mapping_covers_each_declaration_once_with_distinct_markers() {
 fn path(slots: &[u32]) -> NodePath {
     use crate::view::NodePathSegment;
     NodePath {
-        segments: slots
-            .iter()
-            .copied()
-            .map(NodePathSegment::Slot)
-            .collect(),
+        segments: slots.iter().copied().map(NodePathSegment::Slot).collect(),
     }
 }
 
@@ -38,13 +34,19 @@ fn scope_contains_is_prefix_containment() {
     assert!(scope_contains(&path(&[1, 2]), &path(&[1, 2])));
     assert!(!scope_contains(&path(&[1]), &path(&[1, 2])));
     assert!(!scope_contains(&path(&[1, 3]), &path(&[1, 2])));
-    assert!(scope_contains(&path(&[9]), &NodePath::default()), "root contains all");
+    assert!(
+        scope_contains(&path(&[9]), &NodePath::default()),
+        "root contains all"
+    );
 }
 
 #[test]
 fn innermost_scope_prefers_the_deepest_match() {
     let scopes = vec![path(&[1]), path(&[1, 2]), path(&[3])];
-    assert_eq!(innermost_scope(&path(&[1, 2, 5]), &scopes), Some(&scopes[1]));
+    assert_eq!(
+        innermost_scope(&path(&[1, 2, 5]), &scopes),
+        Some(&scopes[1])
+    );
     assert_eq!(innermost_scope(&path(&[4]), &scopes), None);
 }
 
@@ -107,8 +109,14 @@ fn transform_handle_clamps_preserves_finiteness_and_snaps() {
     };
     let moved = TransformHandle::IDENTITY.translated(7.0, -7.0, &spec);
     assert_eq!((moved.x, moved.y), (8.0, -8.0));
-    assert_eq!(TransformHandle::IDENTITY.scaled(0.001).scale, MIN_TRANSFORM_SCALE);
-    assert_eq!(TransformHandle::IDENTITY.rotated(190.0).rotation_deg, -170.0);
+    assert_eq!(
+        TransformHandle::IDENTITY.scaled(0.001).scale,
+        MIN_TRANSFORM_SCALE
+    );
+    assert_eq!(
+        TransformHandle::IDENTITY.rotated(190.0).rotation_deg,
+        -170.0
+    );
 }
 
 #[test]

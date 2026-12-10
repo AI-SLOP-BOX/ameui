@@ -1,5 +1,5 @@
-use super::super::*;
 use super::super::multi_window_host::{SecondaryWindowState, dispatch_secondary_control_release};
+use super::super::*;
 use super::{emit_action, emit_timeline_action};
 
 pub(crate) fn handle_secondary_move<A: App>(
@@ -9,9 +9,11 @@ pub(crate) fn handle_secondary_move<A: App>(
     lx: f64,
     ly: f64,
 ) -> bool {
-    state.widgets.sync_canvas_tooltip_for_point(lx, ly, |canvas_id, cx, cy| {
-        app.canvas_tooltip(canvas_id, cx, cy)
-    });
+    state
+        .widgets
+        .sync_canvas_tooltip_for_point(lx, ly, |canvas_id, cx, cy| {
+            app.canvas_tooltip(canvas_id, cx, cy)
+        });
     let mut dirty = state.widgets.update_hover(lx, ly);
     dirty |= state.widgets.drag_scrollbar(view_state, lx, ly);
     if let Some((id, action, payload)) = state.widgets.update_pointer_drag(lx, ly) {
@@ -315,7 +317,9 @@ pub(crate) fn handle_secondary_palette_key<A: App>(
         }
         "Named(Enter)" if !repeat => {
             if let Some((id, command_id)) = state.widgets.commit_palette(view_state) {
-                state.actions.invoke_palette_selection(id, command_id.clone());
+                state
+                    .actions
+                    .invoke_palette_selection(id, command_id.clone());
                 emit_action(
                     state,
                     app,

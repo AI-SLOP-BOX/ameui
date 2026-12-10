@@ -1,5 +1,5 @@
-use crate::wasm_time::Instant;
 use super::*;
+use crate::wasm_time::Instant;
 
 impl<A: App> UiTestHarness<A> {
     /// Build and lay out an app at a logical viewport size without creating a
@@ -180,7 +180,9 @@ impl<A: App> UiTestHarness<A> {
             {
                 return Some(node.id);
             }
-            node.children.iter().find_map(|child| find_by_label(child, label))
+            node.children
+                .iter()
+                .find_map(|child| find_by_label(child, label))
         }
         find_by_label(&self.tree.root, label_or_action)
             .or_else(|| self.find_button_by_action(label_or_action))
@@ -198,7 +200,9 @@ impl<A: App> UiTestHarness<A> {
             ) {
                 return Some(node.id);
             }
-            node.children.iter().find_map(|child| find(child, action_id))
+            node.children
+                .iter()
+                .find_map(|child| find(child, action_id))
         }
         find(&self.tree.root, action_id)
     }
@@ -482,7 +486,11 @@ impl<A: App> UiTestHarness<A> {
         action_id: &str,
         value: Option<crate::event::ActionValue>,
     ) -> Result<bool, UiTestError> {
-        fn find_target(tree: &crate::view::ViewTree, node: &crate::view::ViewNode, action_id: &str) -> Option<ViewId> {
+        fn find_target(
+            tree: &crate::view::ViewTree,
+            node: &crate::view::ViewNode,
+            action_id: &str,
+        ) -> Option<ViewId> {
             let id = node.id;
             let matches = tree.button_action_id(id) == Some(action_id)
                 || tree.overlay_dismiss_action_id(id) == Some(action_id)

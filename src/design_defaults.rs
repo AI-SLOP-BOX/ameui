@@ -52,8 +52,12 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::assertions_on_constants)]
     fn typography_ladder_is_shared_and_balanced() {
-        assert_eq!((BODY_FONT_SIZE, TITLE_FONT_SIZE, CAPTION_FONT_SIZE), (14.0, 22.0, 12.0));
+        assert_eq!(
+            (BODY_FONT_SIZE, TITLE_FONT_SIZE, CAPTION_FONT_SIZE),
+            (14.0, 22.0, 12.0)
+        );
         assert!(TITLE_FONT_SIZE > BODY_FONT_SIZE && BODY_FONT_SIZE > CAPTION_FONT_SIZE);
         assert!((1.3..=1.6).contains(&LINE_HEIGHT_RATIO));
         assert!((BODY_FONT_SIZE * LINE_HEIGHT_RATIO - 20.0).abs() < 1.0);

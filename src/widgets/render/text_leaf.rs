@@ -4,8 +4,12 @@
 use super::*;
 
 /// Convert a declarative text decoration into the renderer's paint style.
-fn paint_from_decoration(decoration: &crate::view::TextDecoration) -> crate::text_style::TextPaintStyle {
-    use crate::text_style::{GradientFill, GradientGeometry, ShadowStyle, StrokeStyle, TextPaintStyle};
+fn paint_from_decoration(
+    decoration: &crate::view::TextDecoration,
+) -> crate::text_style::TextPaintStyle {
+    use crate::text_style::{
+        GradientFill, GradientGeometry, ShadowStyle, StrokeStyle, TextPaintStyle,
+    };
     let gradient = decoration.gradient.map(|(from, to)| GradientFill {
         geometry: if decoration.radial {
             GradientGeometry::Radial
@@ -17,12 +21,10 @@ fn paint_from_decoration(decoration: &crate::view::TextDecoration) -> crate::tex
     let stroke = decoration
         .stroke
         .map(|(color, width_px)| StrokeStyle { color, width_px });
-    let shadow = decoration
-        .shadow
-        .map(|(color, offset)| ShadowStyle {
-            color,
-            offset: (offset[0], offset[1]),
-        });
+    let shadow = decoration.shadow.map(|(color, offset)| ShadowStyle {
+        color,
+        offset: (offset[0], offset[1]),
+    });
     TextPaintStyle {
         gradient,
         stroke,
@@ -271,9 +273,9 @@ impl WidgetRenderer {
                     } else {
                         Some(Ellipsize::End(match max_lines {
                             Some(n) => EllipsizeHeightLimit::Lines(n as usize),
-                            None => EllipsizeHeightLimit::Height(
-                                bounds.size.height * self.scale_factor,
-                            ),
+                            None => {
+                                EllipsizeHeightLimit::Height(bounds.size.height * self.scale_factor)
+                            }
                         }))
                     };
                     let clip = text_overflow == Some(crate::view::TextOverflow::Clip);
@@ -303,9 +305,9 @@ impl WidgetRenderer {
                             // (~-0.05px), captions/eyebrows open slightly.
                             // This is the difference between "just recoloured"
                             // and a display face that reads as crafted.
-                            letter_spacing_milli: Some(
-                                crate::view::tracking_for_font_size(font_size),
-                            ),
+                            letter_spacing_milli: Some(crate::view::tracking_for_font_size(
+                                font_size,
+                            )),
                             font_family: None,
                             font_scale_per_mille: None,
                             font_feature: None,
@@ -409,9 +411,9 @@ impl WidgetRenderer {
                         None,
                         Some(Ellipsize::End(match max_lines {
                             Some(n) => EllipsizeHeightLimit::Lines(n as usize),
-                            None => EllipsizeHeightLimit::Height(
-                                bounds.size.height * self.scale_factor,
-                            ),
+                            None => {
+                                EllipsizeHeightLimit::Height(bounds.size.height * self.scale_factor)
+                            }
                         })),
                         text_line_height,
                     );
@@ -440,7 +442,10 @@ impl WidgetRenderer {
                         font_size,
                         color,
                         text_line_height,
-                        if selectable || max_lines == Some(1) || bounds.size.width <= font_size * 4.0 {
+                        if selectable
+                            || max_lines == Some(1)
+                            || bounds.size.width <= font_size * 4.0
+                        {
                             Wrap::None
                         } else {
                             Wrap::WordOrGlyph
@@ -480,7 +485,13 @@ impl WidgetRenderer {
                     None,
                     &track,
                 );
-                scene.stroke(&vello::kurbo::Stroke::new(0.75), Affine::IDENTITY, theme.surface_border, None, &track);
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(0.75),
+                    Affine::IDENTITY,
+                    theme.surface_border,
+                    None,
+                    &track,
+                );
                 let fill_width = width * f32::from((*value).min(100)) / 100.0;
                 if fill_width > 0.0 {
                     let fill = RoundedRect::new(

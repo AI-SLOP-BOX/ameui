@@ -3,10 +3,7 @@ mod collections_table_tail;
 
 use super::super::*;
 
-pub(super) fn lower_table(
-    widget: &Widget,
-    states: &dyn StateLookup,
-) -> Result<View, String> {
+pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<View, String> {
     match widget {
         Widget::Table {
             collection,
@@ -93,8 +90,14 @@ pub(super) fn lower_table(
             // A `selection:` binding is two-way: without an explicit action,
             // rows write selected keys back into it. The source collection is
             // carried so the runtime can rebuild record-list selections.
-            let select_action = select_action.clone().or_else(|| selection.as_deref()
-                .map(|binding| format!("{}{}|{}", SELECTION_BINDING_ACTION_PREFIX, binding, collection)));
+            let select_action = select_action.clone().or_else(|| {
+                selection.as_deref().map(|binding| {
+                    format!(
+                        "{}{}|{}",
+                        SELECTION_BINDING_ACTION_PREFIX, binding, collection
+                    )
+                })
+            });
             let selection_ids = if let Some(binding) = &selection {
                 match states.get(binding) {
                     Some(Value::List(ids)) => Some(
@@ -330,7 +333,8 @@ pub(super) fn lower_table(
             let pinned_count = (*frozen_columns).min(columns.len());
             let scrolling_count = columns.len().saturating_sub(pinned_count);
             let pinned_gap = (pinned_count.saturating_sub(1) as u32).saturating_mul(COLUMN_GAP);
-            let scrolling_gap = (scrolling_count.saturating_sub(1) as u32).saturating_mul(COLUMN_GAP);
+            let scrolling_gap =
+                (scrolling_count.saturating_sub(1) as u32).saturating_mul(COLUMN_GAP);
             let total_gap = (columns.len().saturating_sub(1) as u32).saturating_mul(COLUMN_GAP);
             let pinned_columns_width = columns
                 .iter()
@@ -444,7 +448,9 @@ pub(super) fn lower_table(
                                             ButtonView::new(if *expanded { "⌄" } else { "›" })
                                                 .small()
                                                 .secondary()
-                                                .action_id(resolve_action_id(states, action).into_owned())
+                                                .action_id(
+                                                    resolve_action_id(states, action).into_owned(),
+                                                )
                                                 .action_value(key_text.clone()),
                                         ),
                                         crate::view::AccessibilityRole::Button,
@@ -512,7 +518,10 @@ pub(super) fn lower_table(
                                     .saturating_sub(COLUMN_GAP)
                                     .max(1),
                                 scroll_id,
-                                vec![View::HStack(scrolling).frame(Some(scrolling_content_width), None)],
+                                vec![
+                                    View::HStack(scrolling)
+                                        .frame(Some(scrolling_content_width), None),
+                                ],
                             ),
                         ])
                     } else {

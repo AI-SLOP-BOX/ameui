@@ -199,7 +199,9 @@ impl StaticViewEmitter {
                 self.output
                     .push_str(&format!("ame_ui::view::View::CommandPalette({expr})"));
             }
-            _ => unreachable!("all ViewKind variants are matched exhaustively in StaticViewEmitter"),
+            _ => {
+                unreachable!("all ViewKind variants are matched exhaustively in StaticViewEmitter")
+            }
         }
         Ok(())
     }

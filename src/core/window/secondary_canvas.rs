@@ -1,17 +1,17 @@
-use super::*;
 use super::multi_window_host::SecondaryWindowState;
-use crate::theme::Theme;
+use super::*;
 use crate::app::{
     CanvasAccessibilityItem, CanvasBounds, CanvasGestureEvent, CanvasGestureKind,
     CanvasPointerEvent, CanvasPointerKind, CanvasPointerPhase, CanvasScrollEvent,
 };
+use crate::theme::Theme;
 use std::collections::HashMap;
 
 #[path = "secondary_canvas_input.rs"]
 mod input;
 pub(crate) use input::{
-    cursor_for_pointer, dispatch_ime, dispatch_key, handle_a11y_action,
-    handle_secondary_arrow_key, handle_secondary_clipboard_shortcut, secondary_focus_scopes,
+    cursor_for_pointer, dispatch_ime, dispatch_key, handle_a11y_action, handle_secondary_arrow_key,
+    handle_secondary_clipboard_shortcut, secondary_focus_scopes,
 };
 
 fn canvas_bounds_or_zero(widgets: &WidgetRenderer, canvas_id: &str) -> CanvasBounds {
@@ -42,6 +42,7 @@ pub(crate) fn collect_a11y_items<A: App>(
     map
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_with_canvas<A: App>(
     state: &mut SecondaryWindowState,
     context: &RenderContext,

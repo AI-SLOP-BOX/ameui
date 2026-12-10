@@ -267,7 +267,10 @@ mod tests {
         assert!(!m.begins_sequence(&cmd_k()));
         assert!(m.register(cmd_k(), cmd_s(), "save"));
         assert!(m.begins_sequence(&cmd_k()));
-        assert!(!m.begins_sequence(&cmd_s()), "second stroke is not a prefix");
+        assert!(
+            !m.begins_sequence(&cmd_s()),
+            "second stroke is not a prefix"
+        );
         assert!(!m.begins_sequence(&sc("Cmd+Q")));
     }
 }

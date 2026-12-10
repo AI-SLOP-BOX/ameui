@@ -48,10 +48,10 @@ pub(super) const SHORTCUT_GROUP_COLLAPSED_PREFIX: &str =
 use crate::{
     app::WindowConfig,
     view::{
-        AnimationSpec, ButtonSize, ButtonTone, ButtonView, CheckboxView,
-        CrossAlignment, DiffMode, DragValueView, Easing, EdgeInsets, ImageFit, NodePath,
-        SelectOption, SelectView, SliderView, StableKey, StackAxis, StepperView, TextAreaView,
-        TextContrast, TextFieldView, TextRole, TextSpan, TextSpanStyle, TextWeight, View, ViewTree,
+        AnimationSpec, ButtonSize, ButtonTone, ButtonView, CheckboxView, CrossAlignment, DiffMode,
+        DragValueView, Easing, EdgeInsets, ImageFit, NodePath, SelectOption, SelectView,
+        SliderView, StableKey, StackAxis, StepperView, TextAreaView, TextContrast, TextFieldView,
+        TextRole, TextSpan, TextSpanStyle, TextWeight, View, ViewTree,
     },
 };
 use notify::{RecursiveMode, Watcher};
@@ -97,9 +97,9 @@ pub(crate) type ComponentDependencyScanCache = RefCell<HashMap<String, Arc<BTree
 #[path = "lang/eval.rs"]
 mod eval;
 pub use aot::{
-    AMEC_MAGIC, AMEC_VERSION, AMEP_MAGIC, AMEP_VERSION, AmecDocument, AmecHeader,
-    PackedAmecBundle, decode_bytecode_amec, decode_packed_amec, emit_bytecode_amec,
-    emit_packed_amec, emit_rust_app_skeleton, emit_static_view_rust, run_amec_blob,
+    AMEC_MAGIC, AMEC_VERSION, AMEP_MAGIC, AMEP_VERSION, AmecDocument, AmecHeader, PackedAmecBundle,
+    decode_bytecode_amec, decode_packed_amec, emit_bytecode_amec, emit_packed_amec,
+    emit_rust_app_skeleton, emit_static_view_rust, run_amec_blob,
 };
 use eval::*;
 pub use eval::{ExpressionError, ExpressionErrorKind};
@@ -277,8 +277,8 @@ pub use compile::{
     CompileOptions, ExternalTranslationSources, compile, compile_file, compile_file_with_options,
     compile_file_with_translations, compile_with_edition,
 };
-pub use runtime_app::LocaleParityIssue;
 pub use diagnostic::Diagnostic;
+pub use runtime_app::LocaleParityIssue;
 pub use value::Value;
 pub(crate) use value::collect_record_paths_for;
 

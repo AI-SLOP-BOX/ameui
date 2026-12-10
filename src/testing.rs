@@ -6,9 +6,9 @@
 //! and action registry used by the window runtime. Pointer movement can also
 //! drive hover visuals without opening a native window.
 
+use crate::wasm_time::Instant;
 use std::sync::Arc;
 use std::time::Duration;
-use crate::wasm_time::Instant;
 
 use crate::view::View;
 use crate::{
@@ -83,11 +83,11 @@ struct SnapshotCacheEntry {
     scale_factor: f32,
 }
 
+mod canvas_and_benchmarks;
 mod harness_core;
 mod harness_pointer_and_keys;
-mod harness_text_and_ime;
 mod harness_state_and_events;
-mod canvas_and_benchmarks;
+mod harness_text_and_ime;
 
 /// One synthetic interaction in [`UiTestHarness::run_interaction_benchmark`].
 /// Coordinates and durations are logical, matching the rest of the harness.
@@ -516,9 +516,9 @@ fn contrast_weighted_centroid(
 }
 
 mod a11y_audit;
+mod assertion_helpers;
 mod contrast;
 mod gpu_probe;
-mod assertion_helpers;
 
 pub use a11y_audit::{A11yAuditReport, A11yNodeSummary};
 pub use contrast::{ContrastAuditReport, TextContrastIssue, audit_text_contrast, contrast_ratio};

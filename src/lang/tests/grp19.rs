@@ -59,9 +59,18 @@ app ImeAnchorProbe {
     }
     let (mut pw_id, mut sel_id, mut pal_id) = (None, None, None);
     find_widgets(&harness.tree().root, &mut pw_id, &mut sel_id, &mut pal_id);
-    let pw_b = harness.layout_metrics(pw_id.expect("pw")).expect("pw b").bounds;
-    let sel_b = harness.layout_metrics(sel_id.expect("sel")).expect("sel b").bounds;
-    let pal_b = harness.layout_metrics(pal_id.expect("pal")).expect("pal b").bounds;
+    let pw_b = harness
+        .layout_metrics(pw_id.expect("pw"))
+        .expect("pw b")
+        .bounds;
+    let sel_b = harness
+        .layout_metrics(sel_id.expect("sel"))
+        .expect("sel b")
+        .bounds;
+    let pal_b = harness
+        .layout_metrics(pal_id.expect("pal"))
+        .expect("pal b")
+        .bounds;
 
     // 1. Password field: IME cursor area must use masked bullet width, not wide CJK width
     harness
@@ -108,7 +117,10 @@ app ImeAnchorProbe {
             )
             .expect("open select")
     );
-    assert!(harness.ime_allowed(), "open searchable Select must allow IME");
+    assert!(
+        harness.ime_allowed(),
+        "open searchable Select must allow IME"
+    );
     let sel_empty = harness.ime_cursor_area().expect("select empty cursor");
     harness
         .ime_preedit("あいう".to_owned(), Some((0, 9)))
@@ -119,7 +131,6 @@ app ImeAnchorProbe {
         "searchable Select IME cursor must advance right with preedit: {sel_empty:?} -> {sel_preedit:?}"
     );
 }
-
 
 #[test]
 fn ime_cursor_geometry_tracks_multiline_textarea_wrap_and_scroll() {
@@ -282,8 +293,16 @@ app PaletteSelectIme {
     harness
         .click_at(f64::from(px + 30.0), f64::from(py + 16.0))
         .expect("focus palette");
-    assert!(harness.ime_preedit("仮".to_owned(), Some((0, 3))).expect("preedit"));
-    assert!(harness.ime_commit("").expect("cancel palette preedit returns true"));
+    assert!(
+        harness
+            .ime_preedit("仮".to_owned(), Some((0, 3)))
+            .expect("preedit")
+    );
+    assert!(
+        harness
+            .ime_commit("")
+            .expect("cancel palette preedit returns true")
+    );
     assert!(harness.ime_commit("👍🏽").expect("commit skin-tone emoji"));
     assert!(
         harness
@@ -303,11 +322,25 @@ app PaletteSelectIme {
 
     // 2. Searchable Select: preedit cancel & grapheme-cluster Backspace
 
-    let select_node = report.nodes.iter().find(|n| n.kind == "select").expect("select node");
+    let select_node = report
+        .nodes
+        .iter()
+        .find(|n| n.kind == "select")
+        .expect("select node");
     let sb = select_node.geometry.expect("select geom").bounds;
-    harness.select_tap(f64::from(sb[0] + 24.0), f64::from(sb[1] + sb[3] * 0.5)).expect("open select");
-    assert!(harness.ime_preedit("にほん".to_owned(), Some((0, 9))).expect("select preedit"));
-    assert!(harness.ime_commit("").expect("cancel select preedit returns true"));
+    harness
+        .select_tap(f64::from(sb[0] + 24.0), f64::from(sb[1] + sb[3] * 0.5))
+        .expect("open select");
+    assert!(
+        harness
+            .ime_preedit("にほん".to_owned(), Some((0, 9)))
+            .expect("select preedit")
+    );
+    assert!(
+        harness
+            .ime_commit("")
+            .expect("cancel select preedit returns true")
+    );
     assert!(harness.ime_commit("🇯🇵").expect("commit flag emoji"));
     assert!(
         harness
@@ -316,7 +349,6 @@ app PaletteSelectIme {
         "Backspace on open searchable Select should be handled"
     );
 }
-
 
 #[test]
 fn narrow_scrolled_textarea_preedit_pixels_align_with_ime_cursor_area() {
@@ -371,7 +403,11 @@ app NarrowTextAreaImeAlign {
         .scroll_at(ta_rect[0] + 20.0, ta_rect[1] + 40.0, 0.0, -80.0, false)
         .expect("scroll");
 
-    assert!(harness.ime_preedit("あ".to_owned(), Some((0, 3))).expect("preedit"));
+    assert!(
+        harness
+            .ime_preedit("あ".to_owned(), Some((0, 3)))
+            .expect("preedit")
+    );
     let ime_area = harness.ime_cursor_area().expect("ime cursor area");
     let before = harness.capture_snapshot().expect("during preedit");
     assert!(harness.ime_commit("").expect("cancel preedit"));
@@ -398,7 +434,8 @@ app NarrowTextAreaImeAlign {
                 changed += 1;
                 min_y = min_y.min(py);
                 max_y = max_y.max(py);
-                if i32::from(a[2]) > i32::from(a[0]) + 30 && i32::from(a[2]) > i32::from(a[1]) + 20 {
+                if i32::from(a[2]) > i32::from(a[0]) + 30 && i32::from(a[2]) > i32::from(a[1]) + 20
+                {
                     accent_changed += 1;
                     accent_min_y = accent_min_y.min(py);
                     accent_max_y = accent_max_y.max(py);
@@ -407,7 +444,10 @@ app NarrowTextAreaImeAlign {
         }
     }
     assert!(changed > 0, "preedit must visibly paint inside TextArea");
-    assert!(accent_changed > 0, "preedit underline must visibly paint inside TextArea");
+    assert!(
+        accent_changed > 0,
+        "preedit underline must visibly paint inside TextArea"
+    );
     let underline_expected_y = ime_area[1] + ime_area[3];
     assert!(
         (f64::from(accent_min_y) - underline_expected_y).abs() <= 4.0
@@ -435,7 +475,10 @@ app PickersAot {
 "#;
     let runtime = crate::lang::compile("pickers_aot.ame", source).expect("compiles");
     let rust = crate::lang::aot::emit_static_view_rust(&runtime).expect("AOT rust emits");
-    assert!(rust.contains("CurveEditorView::new"), "must emit CurveEditorView");
+    assert!(
+        rust.contains("CurveEditorView::new"),
+        "must emit CurveEditorView"
+    );
     assert!(rust.contains("StepperView::new"), "must emit StepperView");
 }
 
@@ -468,7 +511,6 @@ app AllWidgetsAot {
     assert!(rust.contains("PaginationView::new"));
 }
 
-
 #[test]
 fn issue_24_translations_accepts_literal_locale() {
     let source = r#"
@@ -496,13 +538,19 @@ app LiteralLocaleApp {
     runtime.set_locale_preference("en");
     assert_eq!(runtime.rendered_window_title(), "Hello");
     let debug_en = format!("{:?}", runtime.view_tree().unwrap());
-    assert!(debug_en.contains("Hello") && !debug_en.contains("こんにちは"), "got {debug_en}");
+    assert!(
+        debug_en.contains("Hello") && !debug_en.contains("こんにちは"),
+        "got {debug_en}"
+    );
 
     // Switch back en -> ja to verify reverse direction.
     runtime.set_locale_preference("ja");
     assert_eq!(runtime.rendered_window_title(), "こんにちは");
     let debug_ja2 = format!("{:?}", runtime.view_tree().unwrap());
-    assert!(debug_ja2.contains("こんにちは") && !debug_ja2.contains("Hello"), "got {debug_ja2}");
+    assert!(
+        debug_ja2.contains("こんにちは") && !debug_ja2.contains("Hello"),
+        "got {debug_ja2}"
+    );
 }
 
 #[test]
@@ -572,7 +620,10 @@ app ListDiagApp {
 
     // Missing field
     let missing = crate::lang::Value::List(vec![crate::lang::Value::Record(
-        std::collections::BTreeMap::from([("id".to_owned(), crate::lang::Value::String("1".into()))]),
+        std::collections::BTreeMap::from([(
+            "id".to_owned(),
+            crate::lang::Value::String("1".into()),
+        )]),
     )]);
     let err = runtime.set_binding("items", missing).unwrap_err();
     assert!(
@@ -635,11 +686,7 @@ app ExtI18nApp {
         r#"{"title": "App", "greeting": "Hello", "only_en": "English"}"#,
     )
     .unwrap();
-    std::fs::write(
-        locales_dir.join("ja.json"),
-        r#"{"title": "アプリ"}"#,
-    )
-    .unwrap();
+    std::fs::write(locales_dir.join("ja.json"), r#"{"title": "アプリ"}"#).unwrap();
 
     let sources = crate::lang::ExternalTranslationSources {
         ame_files: Vec::new(),
@@ -783,12 +830,36 @@ app PatchGenApp {
             ("weight".to_owned(), w),
         ]))
     };
-    let nan_err = runtime.apply_list_patch("rows", &[crate::lang::ListEdit::Insert { index: 0, record: rec("1", crate::lang::Value::Float(f64::NAN)) }]).unwrap_err();
-    assert!(nan_err.message.contains("non-finite Float"), "got: {nan_err}");
-    assert_eq!(runtime.apply_list_patch("rows", &[crate::lang::ListEdit::Insert { index: 0, record: rec("1", crate::lang::Value::Int(3)) }]).unwrap(), 1);
+    let nan_err = runtime
+        .apply_list_patch(
+            "rows",
+            &[crate::lang::ListEdit::Insert {
+                index: 0,
+                record: rec("1", crate::lang::Value::Float(f64::NAN)),
+            }],
+        )
+        .unwrap_err();
+    assert!(
+        nan_err.message.contains("non-finite Float"),
+        "got: {nan_err}"
+    );
+    assert_eq!(
+        runtime
+            .apply_list_patch(
+                "rows",
+                &[crate::lang::ListEdit::Insert {
+                    index: 0,
+                    record: rec("1", crate::lang::Value::Int(3))
+                }]
+            )
+            .unwrap(),
+        1
+    );
     let _ = runtime.view_tree().unwrap();
     let g_before = *runtime.binding_generations().get("user").unwrap_or(&0);
-    runtime.set_binding("user.age", crate::lang::Value::Int(42)).unwrap();
+    runtime
+        .set_binding("user.age", crate::lang::Value::Int(42))
+        .unwrap();
     assert!(*runtime.binding_generations().get("user").unwrap_or(&0) > g_before);
     assert!(format!("{:?}", runtime.view_tree().unwrap()).contains("42"));
 }

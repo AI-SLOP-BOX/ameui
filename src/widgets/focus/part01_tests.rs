@@ -30,7 +30,10 @@ fn renderer_with_focus_ring() -> WidgetRenderer {
 fn declared_scope_wraps_tab_inside_its_descendants() {
     let mut renderer = renderer_with_focus_ring();
     let scopes = vec![path(&[1])];
-    assert_eq!(renderer.focus_scope_for_navigation(&scopes), Some(path(&[1])));
+    assert_eq!(
+        renderer.focus_scope_for_navigation(&scopes),
+        Some(path(&[1]))
+    );
     assert!(renderer.move_focus_with_scopes(false, &scopes));
     assert_eq!(renderer.focused_button, Some(path(&[1, 1])));
     assert!(renderer.move_focus_with_scopes(false, &scopes));
@@ -65,8 +68,26 @@ fn scope_resolution_prefers_the_innermost_marker() {
 fn move_focus_advances_from_focused_pagination() {
     let mut renderer = WidgetRenderer::new();
     renderer.focus_order = vec![
-        FocusTarget { id: ViewId(1), identity: path(&[0]), is_text_field: false, is_slider: false, is_timeline: false, is_split_pane: false, is_drag_source: false, is_pagination: true },
-        FocusTarget { id: ViewId(2), identity: path(&[1]), is_text_field: false, is_slider: false, is_timeline: false, is_split_pane: false, is_drag_source: false, is_pagination: false },
+        FocusTarget {
+            id: ViewId(1),
+            identity: path(&[0]),
+            is_text_field: false,
+            is_slider: false,
+            is_timeline: false,
+            is_split_pane: false,
+            is_drag_source: false,
+            is_pagination: true,
+        },
+        FocusTarget {
+            id: ViewId(2),
+            identity: path(&[1]),
+            is_text_field: false,
+            is_slider: false,
+            is_timeline: false,
+            is_split_pane: false,
+            is_drag_source: false,
+            is_pagination: false,
+        },
     ];
     renderer.focused_pagination = Some(path(&[0]));
     assert!(renderer.move_focus_with_scopes(false, &[]));

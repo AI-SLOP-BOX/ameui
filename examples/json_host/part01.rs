@@ -124,9 +124,7 @@ pub(crate) fn read_tree(line: &str) -> Result<ViewTree, Box<dyn std::error::Erro
 pub(crate) fn read_update(line: &str) -> Result<HostUpdate, Box<dyn std::error::Error>> {
     let value: serde_json::Value = serde_json::from_str(line)?;
     if value.get("type").and_then(serde_json::Value::as_str) == Some("set_theme") {
-        let object = value
-            .as_object()
-            .ok_or("set_theme must be an object")?;
+        let object = value.as_object().ok_or("set_theme must be an object")?;
         if object
             .keys()
             .any(|key| !["type", "theme", "accent"].contains(&key.as_str()))

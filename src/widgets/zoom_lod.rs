@@ -114,11 +114,17 @@ mod tests {
     #[test]
     fn lod_allows_dsl_default_band_below_inside_above() {
         let (min, max) = (DEFAULT_MIN_SCALE, DEFAULT_MAX_SCALE);
-        assert!(!lod_allows(min, max, min - 0.01), "below the band hides detail");
+        assert!(
+            !lod_allows(min, max, min - 0.01),
+            "below the band hides detail"
+        );
         assert!(lod_allows(min, max, 1.0), "inside the band shows detail");
         assert!(lod_allows(min, max, min), "min endpoint is inclusive");
         assert!(lod_allows(min, max, max), "max endpoint is inclusive");
-        assert!(!lod_allows(min, max, max + 0.01), "above the band hides detail");
+        assert!(
+            !lod_allows(min, max, max + 0.01),
+            "above the band hides detail"
+        );
     }
 
     /// PIN (REQ-463): invalid zoom scales never reveal detail.

@@ -6,10 +6,10 @@
 pub mod a11y_bridge;
 // REQ-457: text-decoration descriptors and shared paint math. Declared at the
 // crate root so the pure CPU path and the GPU decoration pass share one type.
-#[path = "text_style.rs"]
-pub(crate) mod text_style;
 #[path = "widgets/render/text_decoration.rs"]
 pub(crate) mod text_decoration;
+#[path = "text_style.rs"]
+pub(crate) mod text_style;
 // REQ-443 pure rectangular gradient alpha-mask profile (edges/fade -> per-pixel
 // alpha). The renderer adapter lives in widgets/render/mask_apply.rs.
 pub mod alpha_mask;
@@ -496,37 +496,39 @@ pub mod workspace;
 // parent/child reparenting + focus/close cleanup, notification-action -> typed
 // event mapping, a permission-denied in-app fallback that keeps the action, and
 // declarative tray-state sync. No real OS window/notification/tray calls here.
-pub mod window_lifecycle;
+pub mod mobile_ui;
 pub mod native_embed;
 pub mod styled_text;
 pub mod virtual_grid;
-pub mod mobile_ui;
+pub mod window_lifecycle;
 
+pub use ::image::RgbaImage;
 pub use app::{
     AppEventSender, CacheMetrics, CanvasAccessibilityAction, CanvasAccessibilityItem, CanvasBounds,
     CanvasCaret, CanvasContext, CanvasGestureEvent, CanvasGestureKind, CanvasImeEvent,
     CanvasItemRole, CanvasKeyEvent, CanvasPointerEvent, CanvasPointerKind, CanvasPointerPhase,
     CanvasPointerSample, CanvasScrollEvent, CanvasTextAlign, CanvasTextStyle, CanvasTextVAlign,
-    CanvasTexture, FrameMetrics,
-    ChildViewBounds, EmbeddedChildView, NativeMenu, NativeMenuItem, PlatformWindowHandle, SystemTrayConfig, TaskbarProgressState, TextEditUndoAction,
-    TextEditUndoRecord, TrayMenuItem, WindowGeometry, WindowIcon, WindowPlacement, WindowRuntimeConfig,
+    CanvasTexture, ChildViewBounds, EmbeddedChildView, FrameMetrics, NativeMenu, NativeMenuItem,
+    PlatformWindowHandle, SystemTrayConfig, TaskbarProgressState, TextEditUndoAction,
+    TextEditUndoRecord, TrayMenuItem, WindowGeometry, WindowIcon, WindowPlacement,
+    WindowRuntimeConfig,
 };
 pub use clipboard::{Clipboard, ClipboardImage};
 pub use event::{KeyModifiers, Shortcut, StylusPointerPhase};
 pub use font::{FontFaceSpec, FontProfile, FontRegistrationError, FontRegistry, FontScript};
 pub use platform::{
-    clear_platform_dialog_handler, set_platform_dialog_handler, DialogOutcome, FileDialogFilter,
-    FileDialogHandle, MessageDialogButtons, MessageDialogLevel, NativeFileDialog,
-    NativeMessageDialog, PlatformDialogHandler,
+    DialogOutcome, FileDialogFilter, FileDialogHandle, MessageDialogButtons, MessageDialogLevel,
+    NativeFileDialog, NativeMessageDialog, PlatformDialogHandler, clear_platform_dialog_handler,
+    set_platform_dialog_handler,
 };
 pub use theme::Theme;
-pub use ::image::RgbaImage;
-pub use widgets::{effect_dispatch, render_canvas_offscreen, render_scene_offscreen, save_png_rgba};
 pub use view::{
-    ButtonPressHandling,
-    AnimationSpec, AppHeroLauncher, Breadcrumb, BreadcrumbItem, Easing, HeroAction, HeroLink,
-    MenuBar, MenuBarItem, MenuBarMenu, OpacityView, ScrollbarVisibility, TableColumn, TextContrast, TextOverflow,
-    TextRole, TextWeight, TreeNode, TreeView, View,
+    AnimationSpec, AppHeroLauncher, Breadcrumb, BreadcrumbItem, ButtonPressHandling, Easing,
+    HeroAction, HeroLink, MenuBar, MenuBarItem, MenuBarMenu, OpacityView, ScrollbarVisibility,
+    TableColumn, TextContrast, TextOverflow, TextRole, TextWeight, TreeNode, TreeView, View,
+};
+pub use widgets::{
+    effect_dispatch, render_canvas_offscreen, render_scene_offscreen, save_png_rgba,
 };
 /// Cursor types for `App::canvas_cursor`, re-exported so hosts do not need a
 /// direct winit dependency just to name a cursor.

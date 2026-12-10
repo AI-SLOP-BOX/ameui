@@ -89,8 +89,11 @@ impl WidgetRenderer {
             })
             .cloned();
         if let Some(field) = text_area {
-            let content_height =
-                self.text_area_content_height(&field.value, (field.width - 24.0).max(1.0), field.font_size);
+            let content_height = self.text_area_content_height(
+                &field.value,
+                (field.width - 24.0).max(1.0),
+                field.font_size,
+            );
             let max_offset = (content_height - (field.height - 24.0).max(1.0)).max(0.0);
             let previous = field.editor.get().vertical_scroll;
             let next = finite_scroll_offset(previous - delta_y as f32, max_offset);
@@ -134,7 +137,8 @@ impl WidgetRenderer {
             .rev()
             .filter_map(|index| self.scroll_bounds.get(index))
             .filter(|bounds| {
-                let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+                let (lx, ly) =
+                    crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
                 self.overlay_allows_identity(&bounds.identity)
                     && lx >= f64::from(bounds.x)
                     && ly >= f64::from(bounds.y)
@@ -199,11 +203,7 @@ impl WidgetRenderer {
                 restore_elapsed_ms: 0,
                 ..previous
             });
-            scrolled_sources.push((
-                bounds.identity.clone(),
-                next_offset,
-                bounds.max_offset,
-            ));
+            scrolled_sources.push((bounds.identity.clone(), next_offset, bounds.max_offset));
         }
         for (identity, offset, extent) in scrolled_sources {
             self.sync_scroll_source(&identity, offset, extent);
@@ -407,7 +407,6 @@ impl WidgetRenderer {
         }
         released
     }
-
 }
 
 #[path = "part03_animations_ime.rs"]

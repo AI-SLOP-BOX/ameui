@@ -55,7 +55,9 @@ impl Parser {
                     "radius" => spec.radius = value,
                     "border" => spec.border = value,
                     "highlight" => spec.highlight = value,
-                    other => return Err(self.error_here(format!("unknown frosted option `{other}`"))),
+                    other => {
+                        return Err(self.error_here(format!("unknown frosted option `{other}`")));
+                    }
                 }
                 if self.at_symbol(',') {
                     self.advance();
@@ -348,9 +350,9 @@ impl Parser {
                     let value = self.take_u32("shimmer duration in milliseconds")?;
                     self.expect_symbol(')')?;
                     if value == 0 || value > 10_000 {
-                        return Err(self.error_here(
-                            "shimmer duration must be in (0, 10000] milliseconds",
-                        ));
+                        return Err(
+                            self.error_here("shimmer duration must be in (0, 10000] milliseconds")
+                        );
                     }
                     value
                 }

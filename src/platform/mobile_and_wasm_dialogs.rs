@@ -3,9 +3,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 #[cfg(any(target_os = "android", test))]
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::{Arc, RwLock};
 #[cfg(any(target_os = "android", test))]
 use std::sync::{Condvar, Mutex};
-use std::sync::{Arc, RwLock};
 
 #[cfg(any(target_os = "android", test))]
 use super::DialogOutcome;
@@ -199,13 +199,13 @@ fn mime_category_for_ext(ext: &str) -> &'static str {
 #[cfg(target_os = "android")]
 pub(crate) mod android {
     use super::{
-        allocate_android_request_code, android_activity_result_bridge_enabled,
-        android_mime_type_for_filters, register_pending_android_dialog, AndroidDialogKind,
-        DialogOutcome, PENDING_ANDROID_DIALOGS,
+        AndroidDialogKind, DialogOutcome, PENDING_ANDROID_DIALOGS, allocate_android_request_code,
+        android_activity_result_bridge_enabled, android_mime_type_for_filters,
+        register_pending_android_dialog,
     };
     use crate::platform::NativeFileDialog;
     use jni::objects::{JObject, JValue};
-    use jni::{jni_sig, jni_str, Env, JavaVM};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
     use std::mem::ManuallyDrop;
     use std::path::PathBuf;
 
@@ -310,7 +310,9 @@ pub(crate) mod android {
             return Err(err);
         }
         let (lock, cvar) = &*slot;
-        let mut guard = lock.lock().map_err(|_| "Android dialog mutex poisoned".to_owned())?;
+        let mut guard = lock
+            .lock()
+            .map_err(|_| "Android dialog mutex poisoned".to_owned())?;
         while guard.is_none() {
             guard = cvar
                 .wait(guard)
@@ -377,9 +379,7 @@ pub(crate) fn wasm_webkit_relative_root(relative_path: &str) -> Option<String> {
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod wasm {
     use super::{format_wasm_message, wasm_accept_attribute, wasm_webkit_relative_root};
-    use crate::platform::{
-        MessageDialogButtons, NativeFileDialog, NativeMessageDialog,
-    };
+    use crate::platform::{MessageDialogButtons, NativeFileDialog, NativeMessageDialog};
     use js_sys::{Array, Function, Object, Promise, Reflect};
     use std::future::Future;
     use std::path::PathBuf;
@@ -445,12 +445,12 @@ pub(crate) mod wasm {
         }
 
         fn resolve(state: &Arc<Mutex<JsOneShotState<T>>>, val: T) {
-            if let Ok(mut guard) = state.lock() {
-                if guard.value.is_none() {
-                    guard.value = Some(val);
-                    if let Some(waker) = guard.waker.take() {
-                        waker.wake();
-                    }
+            if let Ok(mut guard) = state.lock()
+                && guard.value.is_none()
+            {
+                guard.value = Some(val);
+                if let Some(waker) = guard.waker.take() {
+                    waker.wake();
                 }
             }
         }
@@ -516,7 +516,11 @@ pub(crate) mod wasm {
             for ext in accept_str.split(',') {
                 exts.push(&JsValue::from_str(ext));
             }
-            let _ = Reflect::set(&accept, &JsValue::from_str("application/octet-stream"), &exts);
+            let _ = Reflect::set(
+                &accept,
+                &JsValue::from_str("application/octet-stream"),
+                &exts,
+            );
             let _ = Reflect::set(&entry, &JsValue::from_str("accept"), &accept);
             types.push(&entry);
             let _ = Reflect::set(&opts, &JsValue::from_str("types"), &types);
@@ -579,16 +583,19 @@ pub(crate) mod wasm {
             if let Some(files) = input_change.files() {
                 for idx in 0..files.length() {
                     if let Some(file) = files.item(idx) {
-                        if directory {
-                            if let Ok(rel) = Reflect::get(&file, &JsValue::from_str("webkitRelativePath"))
-                                && let Some(rel_str) = rel.as_string()
-                                && let Some(root) = wasm_webkit_relative_root(&rel_str)
+                        if directory
+                            && let Ok(rel) =
+                                Reflect::get(&file, &JsValue::from_str("webkitRelativePath"))
+                            && let Some(rel_str) = rel.as_string()
+                            && let Some(root) = wasm_webkit_relative_root(&rel_str)
+                        {
+                            if !paths
+                                .iter()
+                                .any(|p: &PathBuf| p.as_os_str() == root.as_str())
                             {
-                                if !paths.iter().any(|p: &PathBuf| p.as_os_str() == root.as_str()) {
-                                    paths.push(PathBuf::from(root));
-                                }
-                                continue;
+                                paths.push(PathBuf::from(root));
                             }
+                            continue;
                         }
                         paths.push(PathBuf::from(file.name()));
                     }
@@ -602,8 +609,10 @@ pub(crate) mod wasm {
             JsOneShot::resolve(&state_cancel, Ok(Vec::new()));
         });
 
-        let _ = input.add_event_listener_with_callback("change", on_change.as_ref().unchecked_ref());
-        let _ = input.add_event_listener_with_callback("cancel", on_cancel.as_ref().unchecked_ref());
+        let _ =
+            input.add_event_listener_with_callback("change", on_change.as_ref().unchecked_ref());
+        let _ =
+            input.add_event_listener_with_callback("cancel", on_cancel.as_ref().unchecked_ref());
         input.click();
 
         let result = future.await;
@@ -613,7 +622,9 @@ pub(crate) mod wasm {
         result
     }
 
-    pub(crate) async fn pick_file_async(dialog: &NativeFileDialog) -> Result<Option<PathBuf>, String> {
+    pub(crate) async fn pick_file_async(
+        dialog: &NativeFileDialog,
+    ) -> Result<Option<PathBuf>, String> {
         let paths = if let Some(res) = try_show_open_file_picker(dialog, false).await {
             res?
         } else {
@@ -622,7 +633,9 @@ pub(crate) mod wasm {
         Ok(paths.into_iter().next())
     }
 
-    pub(crate) async fn pick_files_async(dialog: &NativeFileDialog) -> Result<Vec<PathBuf>, String> {
+    pub(crate) async fn pick_files_async(
+        dialog: &NativeFileDialog,
+    ) -> Result<Vec<PathBuf>, String> {
         if let Some(res) = try_show_open_file_picker(dialog, true).await {
             res
         } else {
@@ -630,31 +643,33 @@ pub(crate) mod wasm {
         }
     }
 
-    pub(crate) async fn pick_folder_async(dialog: &NativeFileDialog) -> Result<Option<PathBuf>, String> {
+    pub(crate) async fn pick_folder_async(
+        dialog: &NativeFileDialog,
+    ) -> Result<Option<PathBuf>, String> {
         if let Some(window) = web_sys::window()
             && let Ok(func_val) = Reflect::get(&window, &JsValue::from_str("showDirectoryPicker"))
             && let Ok(func) = func_val.dyn_into::<Function>()
+            && let Ok(promise_val) = func.call0(&window)
+            && let Ok(promise) = promise_val.dyn_into::<Promise>()
         {
-            if let Ok(promise_val) = func.call0(&window)
-                && let Ok(promise) = promise_val.dyn_into::<Promise>()
-            {
-                return match JsFuture::from(promise).await {
-                    Ok(handle) => {
-                        let name = Reflect::get(&handle, &JsValue::from_str("name"))
-                            .ok()
-                            .and_then(|v| v.as_string());
-                        Ok(name.map(PathBuf::from))
-                    }
-                    Err(err) if is_abort_error(&err) => Ok(None),
-                    Err(err) => Err(js_err_string(&err)),
-                };
-            }
+            return match JsFuture::from(promise).await {
+                Ok(handle) => {
+                    let name = Reflect::get(&handle, &JsValue::from_str("name"))
+                        .ok()
+                        .and_then(|v| v.as_string());
+                    Ok(name.map(PathBuf::from))
+                }
+                Err(err) if is_abort_error(&err) => Ok(None),
+                Err(err) => Err(js_err_string(&err)),
+            };
         }
         let paths = input_element_pick(dialog, false, true).await?;
         Ok(paths.into_iter().next())
     }
 
-    pub(crate) async fn save_file_async(dialog: &NativeFileDialog) -> Result<Option<PathBuf>, String> {
+    pub(crate) async fn save_file_async(
+        dialog: &NativeFileDialog,
+    ) -> Result<Option<PathBuf>, String> {
         if let Some(window) = web_sys::window()
             && let Ok(func_val) = Reflect::get(&window, &JsValue::from_str("showSaveFilePicker"))
             && let Ok(func) = func_val.dyn_into::<Function>()
@@ -719,7 +734,10 @@ mod tests {
             ]))
         }
 
-        fn pick_folder(&self, _dialog: &NativeFileDialog) -> Option<Result<Option<PathBuf>, String>> {
+        fn pick_folder(
+            &self,
+            _dialog: &NativeFileDialog,
+        ) -> Option<Result<Option<PathBuf>, String>> {
             Some(Ok(Some(PathBuf::from("/mock/folder"))))
         }
 

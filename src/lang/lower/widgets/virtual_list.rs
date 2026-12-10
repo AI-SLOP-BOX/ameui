@@ -164,15 +164,15 @@ pub(super) fn lower_virtual_list(
             // `empty:` child in place of the virtualized list itself. This
             // mirrors Widget::EmptyState's compile-time branch so the tree
             // contains the empty-state content without a new ViewKind.
-            if items.is_empty() {
-                if let Some(empty) = empty {
-                    return Ok(Some(lower_widget(
-                        empty,
-                        states,
-                        components,
-                        component_stack,
-                    )?));
-                }
+            if items.is_empty()
+                && let Some(empty) = empty
+            {
+                return Ok(Some(lower_widget(
+                    empty,
+                    states,
+                    components,
+                    component_stack,
+                )?));
             }
             // Route through the same selection helper as ForEach so
             // filtering, ordering and duplicate-key detection happen in one

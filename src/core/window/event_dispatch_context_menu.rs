@@ -25,10 +25,16 @@ impl<A: App> AmeApplication<A> {
             return;
         }
 
-        if let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y).map(|(id, b)| (id.to_owned(), b)) {
+        if let Some((canvas_id, bounds)) = self
+            .widgets
+            .canvas_at(x, y)
+            .map(|(id, b)| (id.to_owned(), b))
+        {
             let local_x = x - f64::from(bounds.x);
             let local_y = y - f64::from(bounds.y);
-            let items = self.app.on_canvas_context_menu(&canvas_id, local_x, local_y);
+            let items = self
+                .app
+                .on_canvas_context_menu(&canvas_id, local_x, local_y);
             if !items.is_empty()
                 && self
                     .widgets
@@ -41,10 +47,10 @@ impl<A: App> AmeApplication<A> {
             }
         }
 
-        if self.widgets.open_context_menu_at(x, y) {
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
+        if self.widgets.open_context_menu_at(x, y)
+            && let Some(window) = &self.window
+        {
+            window.request_redraw();
         }
     }
 }
@@ -53,10 +59,12 @@ impl<A: App> AmeApplication<A> {
     pub(super) fn activate_notification_panel_focused(&mut self) {
         match self.widgets.notification_panel_activate_focused() {
             Some(crate::widgets::toast_overlay::NotificationPanelAction::Retry(action_id)) => {
-                self.app.on_event(&crate::event::AmeEvent::NotificationRetry { action_id });
+                self.app
+                    .on_event(&crate::event::AmeEvent::NotificationRetry { action_id });
             }
             Some(crate::widgets::toast_overlay::NotificationPanelAction::Cancel(action_id)) => {
-                self.app.on_event(&crate::event::AmeEvent::NotificationCancel { action_id });
+                self.app
+                    .on_event(&crate::event::AmeEvent::NotificationCancel { action_id });
             }
             Some(_) | None => {}
         }

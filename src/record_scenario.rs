@@ -41,8 +41,8 @@ pub struct RecordScenario {
 impl RecordScenario {
     /// Parse and validate a scenario JSON document.
     pub fn parse(json: &str) -> Result<Self, String> {
-        let scenario: Self =
-            serde_json::from_str(json).map_err(|error| format!("invalid scenario JSON: {error}"))?;
+        let scenario: Self = serde_json::from_str(json)
+            .map_err(|error| format!("invalid scenario JSON: {error}"))?;
         if scenario.steps.len() > 10_000 {
             return Err("scenario has more than 10000 steps".to_owned());
         }
@@ -72,7 +72,9 @@ impl RecordScenario {
 
     /// Steps whose timestamp has elapsed at `elapsed_ms`, in script order.
     pub fn due(&self, elapsed_ms: u64) -> impl Iterator<Item = &RecordStep> {
-        self.steps.iter().take_while(move |step| step.at_ms() <= elapsed_ms)
+        self.steps
+            .iter()
+            .take_while(move |step| step.at_ms() <= elapsed_ms)
     }
 }
 
@@ -91,7 +93,11 @@ mod tests {
     fn parses_sorts_and_releases_steps_on_time() {
         let scenario = RecordScenario::parse(SCRIPT).expect("valid scenario");
         assert_eq!(
-            scenario.steps.iter().map(RecordStep::at_ms).collect::<Vec<_>>(),
+            scenario
+                .steps
+                .iter()
+                .map(RecordStep::at_ms)
+                .collect::<Vec<_>>(),
             vec![30, 80, 120, 200]
         );
         assert_eq!(scenario.due(100).count(), 2);
@@ -102,10 +108,7 @@ mod tests {
     #[test]
     fn hostile_scripts_fail_closed() {
         assert!(RecordScenario::parse("{}").is_err());
-        assert!(RecordScenario::parse(
-            r#"[{"type":"click","at_ms":0,"x":"NaN","y":0}]"#
-        )
-        .is_err());
+        assert!(RecordScenario::parse(r#"[{"type":"click","at_ms":0,"x":"NaN","y":0}]"#).is_err());
         assert!(RecordScenario::parse(r#"[{"type":"key","at_ms":0,"key":""}]"#).is_err());
     }
 }

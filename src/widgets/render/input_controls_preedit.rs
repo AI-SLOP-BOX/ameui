@@ -92,7 +92,13 @@ pub(super) fn draw_ime_preedit_segments(
                     f64::from(right.max(left + 1.0)),
                     f64::from(underline_top + 2.5),
                 );
-                scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &underline);
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    theme.accent,
+                    None,
+                    &underline,
+                );
             }
         } else {
             for (span_x, line_top, span_width, span_line_height) in renderer
@@ -111,7 +117,13 @@ pub(super) fn draw_ime_preedit_segments(
                     f64::from(text_x + span_x + span_width.max(1.0)),
                     f64::from(underline_top + 2.0),
                 );
-                scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &underline);
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    theme.accent,
+                    None,
+                    &underline,
+                );
             }
         }
         return;
@@ -129,7 +141,8 @@ pub(super) fn draw_ime_preedit_segments(
             if byte_index == 0 {
                 0.0
             } else {
-                this.measure_text(&display_value[..byte_index], editor_font_size).0
+                this.measure_text(&display_value[..byte_index], editor_font_size)
+                    .0
             }
         })
     };
@@ -142,7 +155,8 @@ pub(super) fn draw_ime_preedit_segments(
                 let e_local = measure_offset(renderer, seg_e);
                 let left = text_x + s_local.min(e_local) - horizontal_scroll
                     + if seg_s == active_end { 1.5 } else { 0.0 };
-                let right = text_x + s_local.max(e_local) - horizontal_scroll
+                let right = text_x + s_local.max(e_local)
+                    - horizontal_scroll
                     - if seg_e == active_start { 1.5 } else { 0.0 };
                 let underline = Rect::new(
                     f64::from(left),
@@ -163,7 +177,8 @@ pub(super) fn draw_ime_preedit_segments(
         let a_e_local = measure_offset(renderer, active_end);
         let left = text_x + a_s_local.min(a_e_local) - horizontal_scroll
             + if comp_start < active_start { 1.5 } else { 0.0 };
-        let right = text_x + a_s_local.max(a_e_local) - horizontal_scroll
+        let right = text_x + a_s_local.max(a_e_local)
+            - horizontal_scroll
             - if active_end < comp_end { 1.5 } else { 0.0 };
         let active_line = Rect::new(
             f64::from(left),
@@ -171,7 +186,13 @@ pub(super) fn draw_ime_preedit_segments(
             f64::from(right.max(left + 1.0)),
             f64::from(underline_top + 2.5),
         );
-        scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &active_line);
+        scene.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            theme.accent,
+            None,
+            &active_line,
+        );
     } else {
         let start_local_x = measure_offset(renderer, comp_start);
         let end_local_x = measure_offset(renderer, comp_end);
@@ -183,6 +204,12 @@ pub(super) fn draw_ime_preedit_segments(
             f64::from(end_x.max(start_x + 1.0)),
             f64::from(underline_top + 2.0),
         );
-        scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &underline);
+        scene.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            theme.accent,
+            None,
+            &underline,
+        );
     }
 }
