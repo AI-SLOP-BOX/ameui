@@ -549,6 +549,15 @@ pub trait App {
         false
     }
 
+    /// Declares a dynamic native tooltip for the current pointer position
+    /// inside a canvas slot (REQ-724). Coordinates `x`/`y` are slot-local
+    /// logical pixels, matching `on_canvas_pointer_event`. Returning `Some(text)`
+    /// displays AmeUI's standard delayed tooltip near the cursor; returning `None`
+    /// hides it (falling back to any static `CanvasAccessibilityItem::tooltip`).
+    fn canvas_tooltip(&self, _canvas_id: &str, _x: f64, _y: f64) -> Option<String> {
+        None
+    }
+
     /// Window for coalescing canvas `Moved` events, in milliseconds. `None`
     /// disables coalescing (every motion sample is delivered immediately).
     /// The default 8 ms is one frame at 120 Hz and keeps 1000 Hz pointers from
