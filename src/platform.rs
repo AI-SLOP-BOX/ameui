@@ -66,12 +66,6 @@ pub enum MessageDialogButtons {
 #[derive(Debug, Default, Clone)]
 pub struct NativeMessageDialog {
     title: Option<String>,
-    // Mobile targets have no native message dialog yet; the stored message is
-    // read by every desktop backend that implements `show`.
-    #[cfg_attr(
-        not(any(target_os = "macos", target_os = "windows", target_os = "linux")),
-        allow(dead_code)
-    )]
     message: String,
     level: MessageDialogLevel,
     buttons: MessageDialogButtons,
@@ -126,3 +120,12 @@ mod native_dialogs_and_safe_area;
 pub use native_dialogs_and_safe_area::*;
 pub(crate) mod dialog_channel;
 pub use dialog_channel::{DialogOutcome, FileDialogHandle};
+mod mobile_and_wasm_dialogs;
+pub use mobile_and_wasm_dialogs::{
+    clear_platform_dialog_handler, set_platform_dialog_handler, PlatformDialogHandler,
+};
+#[cfg(target_os = "android")]
+pub use mobile_and_wasm_dialogs::{
+    cancel_android_file_dialog, complete_android_file_dialog, fail_android_file_dialog,
+    set_android_activity_result_bridge_enabled,
+};

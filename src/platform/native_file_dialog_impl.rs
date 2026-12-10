@@ -25,37 +25,122 @@ impl NativeFileDialog {
         self
     }
 
-    /// Spawns the dialog asynchronously on a background thread and invokes `on_complete` with the chosen path on finish.
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+
+    pub fn directory(&self) -> Option<&std::path::Path> {
+        self.directory.as_deref()
+    }
+
+    pub fn file_name(&self) -> Option<&str> {
+        self.file_name.as_deref()
+    }
+
+    pub fn filters(&self) -> &[FileDialogFilter] {
+        &self.filters
+    }
+
+    /// Spawns the dialog asynchronously and invokes `on_complete` with the chosen path on finish.
     pub fn pick_file_async<F>(self, on_complete: F)
     where
         F: FnOnce(Option<std::path::PathBuf>) + Send + 'static,
     {
-        std::thread::spawn(move || {
-            let result = self.pick_file();
-            on_complete(result);
-        });
+        #[cfg(target_arch = "wasm32")]
+        {
+            if let Some(path) = test_hooks::take_file() {
+                on_complete(Some(path));
+                return;
+            }
+            if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
+                h.pick_file(&self)
+            }) {
+                on_complete(res.ok().flatten());
+                return;
+            }
+            wasm_bindgen_futures::spawn_local(async move {
+                let result = super::mobile_and_wasm_dialogs::wasm::pick_file_async(&self)
+                    .await
+                    .ok()
+                    .flatten();
+                on_complete(result);
+            });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            std::thread::spawn(move || {
+                let result = self.pick_file();
+                on_complete(result);
+            });
+        }
     }
 
-    /// Spawns the save dialog asynchronously on a background thread and invokes `on_complete` with the chosen destination path on finish.
+    /// Spawns the save dialog asynchronously and invokes `on_complete` with the chosen destination path on finish.
     pub fn save_file_async<F>(self, on_complete: F)
     where
         F: FnOnce(Option<std::path::PathBuf>) + Send + 'static,
     {
-        std::thread::spawn(move || {
-            let result = self.save_file();
-            on_complete(result);
-        });
+        #[cfg(target_arch = "wasm32")]
+        {
+            if let Some(path) = test_hooks::take_save() {
+                on_complete(Some(path));
+                return;
+            }
+            if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
+                h.save_file(&self)
+            }) {
+                on_complete(res.ok().flatten());
+                return;
+            }
+            wasm_bindgen_futures::spawn_local(async move {
+                let result = super::mobile_and_wasm_dialogs::wasm::save_file_async(&self)
+                    .await
+                    .ok()
+                    .flatten();
+                on_complete(result);
+            });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            std::thread::spawn(move || {
+                let result = self.save_file();
+                on_complete(result);
+            });
+        }
     }
 
-    /// Spawns the folder-picker dialog asynchronously on a background thread and invokes `on_complete` with the chosen directory path on finish.
+    /// Spawns the folder-picker dialog asynchronously and invokes `on_complete` with the chosen directory path on finish.
     pub fn pick_folder_async<F>(self, on_complete: F)
     where
         F: FnOnce(Option<std::path::PathBuf>) + Send + 'static,
     {
-        std::thread::spawn(move || {
-            let result = self.pick_folder();
-            on_complete(result);
-        });
+        #[cfg(target_arch = "wasm32")]
+        {
+            if let Some(path) = test_hooks::take_folder() {
+                on_complete(Some(path));
+                return;
+            }
+            if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
+                h.pick_folder(&self)
+            }) {
+                on_complete(res.ok().flatten());
+                return;
+            }
+            wasm_bindgen_futures::spawn_local(async move {
+                let result = super::mobile_and_wasm_dialogs::wasm::pick_folder_async(&self)
+                    .await
+                    .ok()
+                    .flatten();
+                on_complete(result);
+            });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            std::thread::spawn(move || {
+                let result = self.pick_folder();
+                on_complete(result);
+            });
+        }
     }
 
     /// Synchronously prompts the user to select an existing file.
@@ -210,7 +295,7 @@ impl NativeFileDialog {
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         {
-            None
+            self.pick_file_result().ok().flatten()
         }
     }
 
@@ -314,7 +399,7 @@ impl NativeFileDialog {
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         {
-            None
+            self.pick_folder_result().ok().flatten()
         }
     }
 
@@ -467,7 +552,7 @@ impl NativeFileDialog {
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         {
-            None
+            self.save_file_result().ok().flatten()
         }
     }
 }
