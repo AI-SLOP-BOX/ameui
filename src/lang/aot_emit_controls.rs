@@ -58,8 +58,12 @@ impl super::StaticViewEmitter {
                 if let (Some(group), Some(key)) = (selection_group, selection_key) {
                     expr.push_str(&format!(".selectable({group:?}, {key:?}, {selected:?})"));
                 }
-                if let (Some(field), Some(desc)) = (sort_field_binding, sort_descending_binding) {
-                    expr.push_str(&format!(".table_sort_binding({field:?}, {desc:?})"));
+                if let Some(field) = sort_field_binding {
+                    let desc_expr = match sort_descending_binding {
+                        Some(desc) => format!("Some({desc:?}.to_owned())"),
+                        None => "None".to_owned(),
+                    };
+                    expr.push_str(&format!(".table_sort_binding({field:?}, {desc_expr})"));
                 }
                 if let Some(swatch) = swatch_color {
                     expr.push_str(&format!(".color_swatch({swatch:?}, {selected:?})"));
@@ -84,6 +88,7 @@ impl super::StaticViewEmitter {
                 select_stem,
                 scrub: _,
                 leading_icon,
+                autofocus,
             } => {
                 let mut expr =
                     format!("ame_ui::view::TextFieldView::new({value:?}, {placeholder:?})");
@@ -104,6 +109,9 @@ impl super::StaticViewEmitter {
                 }
                 if *select_stem {
                     expr.push_str(".select_stem(true)");
+                }
+                if *autofocus {
+                    expr.push_str(".autofocus(true)");
                 }
                 if let Some(ms) = debounce_ms {
                     expr.push_str(&format!(".with_debounce_ms({ms:?})"));
