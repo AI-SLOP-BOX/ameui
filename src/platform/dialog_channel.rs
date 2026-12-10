@@ -168,92 +168,228 @@ fn outcome_from_multiple(result: Result<Vec<PathBuf>, String>) -> DialogOutcome 
 }
 
 impl NativeFileDialog {
-    /// Spawns a file-picker dialog and returns a queue-backed handle to poll on the UI thread.
-    pub fn pick_file_handle(self) -> FileDialogHandle<DialogOutcome> {
+    #[cfg(target_arch = "wasm32")]
+    fn spawn_handle<F>(fut: F) -> FileDialogHandle<DialogOutcome>
+    where
+        F: std::future::Future<Output = DialogOutcome> + 'static,
+    {
         let handle = FileDialogHandle::new();
         let tx = handle.clone();
-        std::thread::spawn(move || {
-            tx.push(outcome_from_single(self.pick_file_result()));
+        wasm_bindgen_futures::spawn_local(async move {
+            tx.push(fut.await);
         });
         handle
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn spawn_ui<F>(id: impl Into<String>, sender: &crate::app::AppEventSender, fut: F)
+    where
+        F: std::future::Future<Output = DialogOutcome> + 'static,
+    {
+        let id = id.into();
+        let sender = sender.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let outcome = fut.await;
+            if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
+                let _ = sender.send(msg);
+            }
+        });
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    async fn resolve_pick_file_wasm(self) -> DialogOutcome {
+        if let Some(path) = super::test_hooks::take_file() {
+            return DialogOutcome::Picked(path);
+        }
+        if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
+            h.pick_file(&self)
+        }) {
+            return outcome_from_single(res);
+        }
+        outcome_from_single(super::mobile_and_wasm_dialogs::wasm::pick_file_async(&self).await)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    async fn resolve_pick_files_wasm(self) -> DialogOutcome {
+        if let Some(path) = super::test_hooks::take_file() {
+            return DialogOutcome::PickedMultiple(vec![path]);
+        }
+        if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
+            h.pick_files(&self)
+        }) {
+            return outcome_from_multiple(res);
+        }
+        outcome_from_multiple(super::mobile_and_wasm_dialogs::wasm::pick_files_async(&self).await)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    async fn resolve_save_file_wasm(self) -> DialogOutcome {
+        if let Some(path) = super::test_hooks::take_save() {
+            return DialogOutcome::Picked(path);
+        }
+        if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
+            h.save_file(&self)
+        }) {
+            return outcome_from_single(res);
+        }
+        outcome_from_single(super::mobile_and_wasm_dialogs::wasm::save_file_async(&self).await)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    async fn resolve_pick_folder_wasm(self) -> DialogOutcome {
+        if let Some(path) = super::test_hooks::take_folder() {
+            return DialogOutcome::Picked(path);
+        }
+        if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
+            h.pick_folder(&self)
+        }) {
+            return outcome_from_single(res);
+        }
+        outcome_from_single(super::mobile_and_wasm_dialogs::wasm::pick_folder_async(&self).await)
+    }
+
+    /// Spawns a file-picker dialog and returns a queue-backed handle to poll on the UI thread.
+    pub fn pick_file_handle(self) -> FileDialogHandle<DialogOutcome> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            Self::spawn_handle(self.resolve_pick_file_wasm())
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let handle = FileDialogHandle::new();
+            let tx = handle.clone();
+            std::thread::spawn(move || {
+                tx.push(outcome_from_single(self.pick_file_result()));
+            });
+            handle
+        }
     }
 
     /// Spawns a multi-file-picker dialog and returns a queue-backed handle to poll on the UI thread (#127).
     pub fn pick_files_handle(self) -> FileDialogHandle<DialogOutcome> {
-        let handle = FileDialogHandle::new();
-        let tx = handle.clone();
-        std::thread::spawn(move || {
-            tx.push(outcome_from_multiple(self.pick_files_result()));
-        });
-        handle
+        #[cfg(target_arch = "wasm32")]
+        {
+            Self::spawn_handle(self.resolve_pick_files_wasm())
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let handle = FileDialogHandle::new();
+            let tx = handle.clone();
+            std::thread::spawn(move || {
+                tx.push(outcome_from_multiple(self.pick_files_result()));
+            });
+            handle
+        }
     }
 
     /// Spawns a save-file dialog and returns a queue-backed handle to poll on the UI thread.
     pub fn save_file_handle(self) -> FileDialogHandle<DialogOutcome> {
-        let handle = FileDialogHandle::new();
-        let tx = handle.clone();
-        std::thread::spawn(move || {
-            tx.push(outcome_from_single(self.save_file_result()));
-        });
-        handle
+        #[cfg(target_arch = "wasm32")]
+        {
+            Self::spawn_handle(self.resolve_save_file_wasm())
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let handle = FileDialogHandle::new();
+            let tx = handle.clone();
+            std::thread::spawn(move || {
+                tx.push(outcome_from_single(self.save_file_result()));
+            });
+            handle
+        }
     }
 
     /// Spawns a folder-picker dialog and returns a queue-backed handle to poll on the UI thread.
     pub fn pick_folder_handle(self) -> FileDialogHandle<DialogOutcome> {
-        let handle = FileDialogHandle::new();
-        let tx = handle.clone();
-        std::thread::spawn(move || {
-            tx.push(outcome_from_single(self.pick_folder_result()));
-        });
-        handle
+        #[cfg(target_arch = "wasm32")]
+        {
+            Self::spawn_handle(self.resolve_pick_folder_wasm())
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let handle = FileDialogHandle::new();
+            let tx = handle.clone();
+            std::thread::spawn(move || {
+                tx.push(outcome_from_single(self.pick_folder_result()));
+            });
+            handle
+        }
     }
 
     /// Spawns a file-picker dialog and marshals the [`DialogOutcome`] onto the UI event loop.
     pub fn pick_file_ui(self, id: impl Into<String>, sender: &crate::app::AppEventSender) {
-        let id = id.into();
-        let sender = sender.clone();
-        std::thread::spawn(move || {
-            let outcome = outcome_from_single(self.pick_file_result());
-            if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
-                let _ = sender.send(msg);
-            }
-        });
+        #[cfg(target_arch = "wasm32")]
+        {
+            Self::spawn_ui(id, sender, self.resolve_pick_file_wasm());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let id = id.into();
+            let sender = sender.clone();
+            std::thread::spawn(move || {
+                let outcome = outcome_from_single(self.pick_file_result());
+                if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
+                    let _ = sender.send(msg);
+                }
+            });
+        }
     }
 
     /// Spawns a multi-file-picker dialog and marshals the [`DialogOutcome`] onto the UI event loop (#127).
     pub fn pick_files_ui(self, id: impl Into<String>, sender: &crate::app::AppEventSender) {
-        let id = id.into();
-        let sender = sender.clone();
-        std::thread::spawn(move || {
-            let outcome = outcome_from_multiple(self.pick_files_result());
-            if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
-                let _ = sender.send(msg);
-            }
-        });
+        #[cfg(target_arch = "wasm32")]
+        {
+            Self::spawn_ui(id, sender, self.resolve_pick_files_wasm());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let id = id.into();
+            let sender = sender.clone();
+            std::thread::spawn(move || {
+                let outcome = outcome_from_multiple(self.pick_files_result());
+                if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
+                    let _ = sender.send(msg);
+                }
+            });
+        }
     }
 
     /// Spawns a save-file dialog and marshals the [`DialogOutcome`] onto the UI event loop.
     pub fn save_file_ui(self, id: impl Into<String>, sender: &crate::app::AppEventSender) {
-        let id = id.into();
-        let sender = sender.clone();
-        std::thread::spawn(move || {
-            let outcome = outcome_from_single(self.save_file_result());
-            if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
-                let _ = sender.send(msg);
-            }
-        });
+        #[cfg(target_arch = "wasm32")]
+        {
+            Self::spawn_ui(id, sender, self.resolve_save_file_wasm());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let id = id.into();
+            let sender = sender.clone();
+            std::thread::spawn(move || {
+                let outcome = outcome_from_single(self.save_file_result());
+                if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
+                    let _ = sender.send(msg);
+                }
+            });
+        }
     }
 
     /// Spawns a folder-picker dialog and marshals the [`DialogOutcome`] onto the UI event loop.
     pub fn pick_folder_ui(self, id: impl Into<String>, sender: &crate::app::AppEventSender) {
-        let id = id.into();
-        let sender = sender.clone();
-        std::thread::spawn(move || {
-            let outcome = outcome_from_single(self.pick_folder_result());
-            if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
-                let _ = sender.send(msg);
-            }
-        });
+        #[cfg(target_arch = "wasm32")]
+        {
+            Self::spawn_ui(id, sender, self.resolve_pick_folder_wasm());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let id = id.into();
+            let sender = sender.clone();
+            std::thread::spawn(move || {
+                let outcome = outcome_from_single(self.pick_folder_result());
+                if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
+                    let _ = sender.send(msg);
+                }
+            });
+        }
     }
 }
 
