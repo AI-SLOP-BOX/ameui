@@ -10,8 +10,14 @@ pub(super) struct CanvasTextSystem {
 
 impl CanvasTextSystem {
     pub(super) fn new() -> Self {
+        let mut font_system = FontSystem::new();
+        if cfg!(target_arch = "wasm32") || font_system.db().is_empty() {
+            font_system.db_mut().load_font_data(
+                include_bytes!("../../tests/fixtures/fonts/FiraMono-Medium.ttf").to_vec(),
+            );
+        }
         Self {
-            font_system: FontSystem::new(),
+            font_system,
             swash_cache: SwashCache::new(),
             loaded_fonts: 0,
             parley_font_cx: parley::FontContext::default(),
