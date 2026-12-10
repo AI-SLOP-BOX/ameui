@@ -111,7 +111,25 @@ impl Clipboard {
                 Err(error) => Err(error.to_string()),
             }
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        #[cfg(target_os = "ios")]
+        {
+            use objc2_foundation::NSString;
+            use objc2_ui_kit::UIPasteboard;
+            let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
+            let html_type = NSString::from_str("public.html");
+            let Some(data) = (unsafe { pasteboard.dataForPasteboardType(&html_type) }) else {
+                return Ok(None);
+            };
+            let html = String::from_utf8(data.bytes().to_vec())
+                .map_err(|error| format!("clipboard HTML decode failed: {error}"))?;
+            Ok(Some(html))
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "windows",
+            target_os = "linux"
+        )))]
         {
             Err("system HTML clipboard is unavailable on this platform".to_owned())
         }
@@ -127,7 +145,23 @@ impl Clipboard {
                 .html(html, None)
                 .map_err(|error| error.to_string())
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        #[cfg(target_os = "ios")]
+        {
+            use objc2_foundation::{NSData, NSString};
+            use objc2_ui_kit::UIPasteboard;
+            let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
+            let data = NSData::from_vec(html.into_bytes());
+            unsafe {
+                pasteboard.setData_forPasteboardType(&data, &NSString::from_str("public.html"))
+            };
+            Ok(())
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "windows",
+            target_os = "linux"
+        )))]
         {
             let _ = html;
             Err("system HTML clipboard is unavailable on this platform".to_owned())
