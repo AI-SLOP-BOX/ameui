@@ -305,7 +305,7 @@ fn compile_file_inner(
         sandbox_root.as_deref(),
     )?;
     compile_with_edition_and_translations(
-        path.display().to_string(),
+        display_path_without_verbatim(path),
         &expanded.text,
         edition,
         external.as_ref(),
