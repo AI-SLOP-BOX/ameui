@@ -146,3 +146,46 @@ fn req673_canvas_a11y_button_dispatches_action_invoked() {
     assert!(fired);
     assert_eq!(harness.app().invoked, vec!["mixer.mute.7"]);
 }
+
+#[test]
+fn canvas_dynamic_tooltip_uses_standard_delay_and_tracks_pointer() {
+    struct TipApp;
+    impl crate::app::App for TipApp {
+        fn view(&mut self) -> View {
+            View::Canvas("timeline".to_owned()).frame(Some(300), Some(150))
+        }
+        fn canvas_tooltip(&self, canvas_id: &str, x: f64, y: f64) -> Option<String> {
+            if canvas_id == "timeline" && (10.0..=80.0).contains(&x) && (10.0..=80.0).contains(&y) {
+                Some(format!("Keyframe @ {x:.0},{y:.0}"))
+            } else {
+                None
+            }
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        TipApp,
+        Viewport {
+            width: 400,
+            height: 300,
+        },
+    )
+    .unwrap();
+    assert!(harness.move_pointer(40.0, 40.0).unwrap());
+    assert!(
+        harness.tooltip_deadline().is_some(),
+        "dynamic canvas tooltip should schedule standard delay"
+    );
+    harness
+        .advance_time_by(std::time::Duration::from_millis(600))
+        .unwrap();
+    assert!(
+        harness.renderer().painted_tooltip_rect().is_some(),
+        "dynamic canvas tooltip bubble should paint after delay"
+    );
+
+    // Move outside active region -> tooltip clears
+    harness.move_pointer(200.0, 40.0).unwrap();
+    harness.draw_current().unwrap();
+    assert!(harness.renderer().painted_tooltip_rect().is_none());
+}
