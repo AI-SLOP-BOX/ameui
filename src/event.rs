@@ -337,6 +337,12 @@ pub enum AmeEvent {
         width: u32,
         height: u32,
     },
+    /// Emitted when a window's DPI / scale factor changes (#128).
+    /// `window_key` is `None` for the primary window and `Some(key)` for secondary windows.
+    ScaleFactorChanged {
+        window_key: Option<String>,
+        scale_factor: f64,
+    },
     PointerMoved {
         x: f64,
         y: f64,
