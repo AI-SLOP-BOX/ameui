@@ -146,11 +146,9 @@ impl<A: App> UiTestHarness<A> {
                 placeholder: Some(value),
                 ..
             } = &node.kind
-            {
-                if value == placeholder {
+                && value == placeholder {
                     return Some(node.id);
                 }
-            }
             node.children
                 .iter()
                 .find_map(|child| find_palette(child, placeholder))
@@ -204,9 +202,17 @@ impl<A: App> UiTestHarness<A> {
         Ok(moved)
     }
 
-    /// Re-render the headless view at a new logical-to-physical scale.
+    /// Re-render the headless view at a new logical-to-physical scale,
+    /// delivering `AmeEvent::ScaleFactorChanged` and `App::on_scale_factor_changed` (#128).
     pub fn set_scale_factor(&mut self, scale_factor: f32) -> Result<(), UiTestError> {
-        self.scale_factor = scale_factor.max(0.1);
+        let clamped = scale_factor.max(0.1);
+        self.scale_factor = clamped;
+        let scale_f64 = f64::from(clamped);
+        self.app.on_event(&crate::event::AmeEvent::ScaleFactorChanged {
+            window_key: None,
+            scale_factor: scale_f64,
+        });
+        let _ = self.app.on_scale_factor_changed(None, scale_f64);
         self.refresh()
     }
 
