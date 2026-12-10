@@ -394,7 +394,8 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                 parsed.output_format = match value.as_str() {
                     "json" => "json",
                     "summary" => "summary",
-                    _ => return Err("--output must be `json` or `summary`".into()),
+                    "quiet" => "quiet",
+                    _ => return Err("--output must be `json`, `summary`, or `quiet`".into()),
                 }
             }
             _ => return Err(usage()),
