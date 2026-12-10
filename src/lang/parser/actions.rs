@@ -499,6 +499,9 @@ impl Parser {
                     break;
                 }
                 self.advance();
+                if self.at_symbol(')') {
+                    break;
+                }
             }
         }
         self.expect_symbol(')')?;
@@ -574,6 +577,9 @@ impl Parser {
                     break;
                 }
                 self.advance();
+                if self.at_symbol(')') {
+                    break;
+                }
             }
         }
         self.expect_symbol(')')?;
