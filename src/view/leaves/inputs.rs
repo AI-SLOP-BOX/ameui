@@ -106,6 +106,11 @@ pub(super) fn try_build_input_leaf(
             )
         }
         View::Button(mut button) => {
+            if button.press_handling != ButtonPressHandling::Both {
+                actions
+                    .button_press_handling
+                    .insert(id, button.press_handling);
+            }
             if let Some(action) = button.on_press.take() {
                 actions.actions.insert(id, action);
             }
@@ -176,6 +181,9 @@ pub(super) fn try_build_input_leaf(
             if let Some(action) = field.on_submit.take() {
                 actions.text_submissions.insert(id, action);
             }
+            if let Some(action) = field.on_submit_value.take() {
+                actions.text_submission_values.insert(id, action);
+            }
             if let Some(action) = field.on_focus_change.take() {
                 actions.text_focus_changes.insert(id, action);
             }
@@ -194,6 +202,7 @@ pub(super) fn try_build_input_leaf(
                     select_stem: field.select_stem,
                     scrub: field.scrub,
                     leading_icon: field.leading_icon,
+                    autofocus: field.autofocus,
                 },
                 Vec::new(),
             )
