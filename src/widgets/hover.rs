@@ -81,7 +81,86 @@ impl WidgetRenderer {
         self.hovered_rating_values.clear();
         self.machines.hover.clear();
         self.tooltip_warmup = None;
+        self.dynamic_canvas_tooltip = None;
         self.pointer_position = None;
+    }
+
+    pub fn set_dynamic_canvas_tooltip(
+        &mut self,
+        canvas_id: &str,
+        text: Option<String>,
+        x: f64,
+        y: f64,
+    ) {
+        let cleaned = text.and_then(|t| {
+            let trimmed = t.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_owned())
+            }
+        });
+        match cleaned {
+            Some(text) => {
+                let mut identity = crate::view::NodePath::default();
+                identity.segments.push(crate::view::NodePathSegment::Key(
+                    crate::view::StableKey::String(format!(
+                        "__ame_canvas_tooltip__{canvas_id}:{text}"
+                    )),
+                ));
+                let rect = [x as f32 - 8.0, y as f32 - 8.0, 16.0, 16.0];
+                let changed = self.dynamic_canvas_tooltip.as_ref().is_none_or(|prev| {
+                    prev.canvas_id != canvas_id || prev.text != text || prev.rect != rect
+                });
+                self.dynamic_canvas_tooltip = Some(DynamicCanvasTooltip {
+                    canvas_id: canvas_id.to_owned(),
+                    text,
+                    rect,
+                    identity,
+                });
+                if changed {
+                    self.invalidate_paint_cache();
+                }
+            }
+            None => {
+                if let Some(prev) = self.dynamic_canvas_tooltip.take()
+                    && self.machines.hover.shown_target() == Some(&prev.identity)
+                {
+                    self.invalidate_paint_cache();
+                }
+            }
+        }
+    }
+
+    pub fn sync_canvas_tooltip_for_point(
+        &mut self,
+        x: f64,
+        y: f64,
+        query: impl FnOnce(&str, f64, f64) -> Option<String>,
+    ) {
+        if self.pointer_blocked_by_overlay(x, y) {
+            self.set_dynamic_canvas_tooltip("", None, x, y);
+            return;
+        }
+        let hit = self
+            .canvas_bounds
+            .iter()
+            .rev()
+            .find(|(_, b)| {
+                x >= f64::from(b.clip_x)
+                    && y >= f64::from(b.clip_y)
+                    && x < f64::from(b.clip_x + b.clip_width)
+                    && y < f64::from(b.clip_y + b.clip_height)
+            })
+            .cloned();
+        if let Some((canvas_id, bounds)) = hit {
+            let local_x = x - f64::from(bounds.x);
+            let local_y = y - f64::from(bounds.y);
+            let text = query(&canvas_id, local_x, local_y);
+            self.set_dynamic_canvas_tooltip(&canvas_id, text, x, y);
+        } else {
+            self.set_dynamic_canvas_tooltip("", None, x, y);
+        }
     }
 
     /// Updates persistent hover state using a structural node identity.
@@ -253,6 +332,25 @@ impl WidgetRenderer {
                         rect: [bounds.x, bounds.y, bounds.width, bounds.height],
                         delay: crate::hover_machine::TOOLTIP_DELAY,
                     })
+                })
+            })
+            .or_else(|| {
+                if blocked {
+                    return None;
+                }
+                let tip = self.dynamic_canvas_tooltip.as_ref()?;
+                let bounds = self.canvas_bounds(&tip.canvas_id)?;
+                if x < f64::from(bounds.clip_x)
+                    || y < f64::from(bounds.clip_y)
+                    || x >= f64::from(bounds.clip_x + bounds.clip_width)
+                    || y >= f64::from(bounds.clip_y + bounds.clip_height)
+                {
+                    return None;
+                }
+                Some(TooltipHover {
+                    identity: tip.identity.clone(),
+                    rect: tip.rect,
+                    delay: crate::hover_machine::TOOLTIP_DELAY,
                 })
             })
             .or_else(|| {
