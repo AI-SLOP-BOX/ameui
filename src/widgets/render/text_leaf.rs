@@ -138,6 +138,7 @@ impl WidgetRenderer {
                         value: text.clone(),
                         multiline: false,
                         editable: false,
+                        autofocus: false,
                         password: false,
                         allow_reveal: false,
                         font_size: theme.body_font_size,
@@ -197,6 +198,29 @@ impl WidgetRenderer {
                     | ViewKind::TextWeighted { decoration, .. } => decoration.clone(),
                     _ => None,
                 };
+                let (text_overflow, max_lines) = match &node.kind {
+                    ViewKind::TextSized {
+                        text_overflow,
+                        max_lines,
+                        ..
+                    }
+                    | ViewKind::TextWeighted {
+                        text_overflow,
+                        max_lines,
+                        ..
+                    } => (*text_overflow, *max_lines),
+                    _ => (None, None),
+                };
+                let single_line_overflow = text_overflow
+                    .filter(|o| *o != crate::view::TextOverflow::Visible)
+                    .filter(|o| {
+                        max_lines == Some(1)
+                            || matches!(
+                                o,
+                                crate::view::TextOverflow::StartEllipsis
+                                    | crate::view::TextOverflow::CenterEllipsis
+                            )
+                    });
                 if let Some(decoration) = decoration {
                     let paint = paint_from_decoration(&decoration);
                     self.draw_text_with_paint(
@@ -222,10 +246,54 @@ impl WidgetRenderer {
                         TextWeight::Semibold => TextSpanStyle::Semibold,
                         TextWeight::Bold => TextSpanStyle::Strong,
                     };
+                    let fitted_text = single_line_overflow.map(|overflow| {
+                        self.fit_text_with_overflow(
+                            text,
+                            (bounds.size.width - 2.0).max(1.0),
+                            font_size,
+                            overflow,
+                        )
+                    });
+                    let wrap = if fitted_text.is_some() || max_lines == Some(1) {
+                        Wrap::None
+                    } else {
+                        Wrap::WordOrGlyph
+                    };
+                    let ellipsize = if fitted_text.is_some()
+                        || matches!(
+                            text_overflow,
+                            Some(
+                                crate::view::TextOverflow::Visible
+                                    | crate::view::TextOverflow::Clip
+                            )
+                        ) {
+                        None
+                    } else {
+                        Some(Ellipsize::End(match max_lines {
+                            Some(n) => EllipsizeHeightLimit::Lines(n as usize),
+                            None => EllipsizeHeightLimit::Height(
+                                bounds.size.height * self.scale_factor,
+                            ),
+                        }))
+                    };
+                    let clip = text_overflow == Some(crate::view::TextOverflow::Clip);
+                    if clip {
+                        let rect = vello::kurbo::Rect::new(
+                            f64::from(x),
+                            f64::from(y),
+                            f64::from(x + bounds.size.width),
+                            f64::from(y + bounds.size.height),
+                        );
+                        scene.push_clip_layer(
+                            vello::peniko::Fill::NonZero,
+                            vello::kurbo::Affine::IDENTITY,
+                            &rect,
+                        );
+                    }
                     self.draw_styled_text_with_scroll(
                         scene,
                         &[TextSpan {
-                            text: text.clone(),
+                            text: fitted_text.unwrap_or_else(|| text.clone()),
                             style,
                             role: None,
                             target: None,
@@ -249,14 +317,15 @@ impl WidgetRenderer {
                         bounds.size.height,
                         font_size,
                         color,
-                        Wrap::WordOrGlyph,
+                        wrap,
                         Scroll::default(),
                         None,
-                        Some(Ellipsize::End(EllipsizeHeightLimit::Height(
-                            bounds.size.height * self.scale_factor,
-                        ))),
+                        ellipsize,
                         text_line_height,
                     );
+                    if clip {
+                        scene.pop_layer();
+                    }
                 } else if table_cell {
                     // REQ-478: a Table cell is a fixed-height row carved out of
                     // the panel width. Ellipsize the label into that clamped
@@ -281,7 +350,86 @@ impl WidgetRenderer {
                         text_line_height,
                         Wrap::None,
                     );
+                } else if let Some(overflow) = single_line_overflow {
+                    let fitted = self.fit_text_with_overflow(
+                        text,
+                        (bounds.size.width - 2.0).max(1.0),
+                        font_size,
+                        overflow,
+                    );
+                    self.draw_text_with_line_height(
+                        scene,
+                        &fitted,
+                        x + 1.0,
+                        y + cell_y_offset,
+                        bounds.size.width,
+                        bounds.size.height,
+                        font_size,
+                        color,
+                        text_line_height,
+                        Wrap::None,
+                    );
+                } else if !selectable
+                    && (text_overflow == Some(crate::view::TextOverflow::Ellipsis)
+                        || (max_lines.is_some()
+                            && !matches!(
+                                text_overflow,
+                                Some(
+                                    crate::view::TextOverflow::Visible
+                                        | crate::view::TextOverflow::Clip
+                                )
+                            )))
+                {
+                    self.draw_styled_text_with_scroll(
+                        scene,
+                        &[TextSpan {
+                            text: text.clone(),
+                            style: TextSpanStyle::Plain,
+                            role: None,
+                            target: None,
+                            letter_spacing: None,
+                            letter_spacing_milli: None,
+                            font_family: None,
+                            font_scale_per_mille: None,
+                            font_feature: None,
+                            color: None,
+                        }],
+                        x + 1.0,
+                        y + cell_y_offset,
+                        bounds.size.width,
+                        bounds.size.height,
+                        font_size,
+                        color,
+                        if max_lines == Some(1) {
+                            Wrap::None
+                        } else {
+                            Wrap::WordOrGlyph
+                        },
+                        Scroll::default(),
+                        None,
+                        Some(Ellipsize::End(match max_lines {
+                            Some(n) => EllipsizeHeightLimit::Lines(n as usize),
+                            None => EllipsizeHeightLimit::Height(
+                                bounds.size.height * self.scale_factor,
+                            ),
+                        })),
+                        text_line_height,
+                    );
                 } else {
+                    let clip = text_overflow == Some(crate::view::TextOverflow::Clip);
+                    if clip {
+                        let rect = vello::kurbo::Rect::new(
+                            f64::from(x),
+                            f64::from(y),
+                            f64::from(x + bounds.size.width),
+                            f64::from(y + bounds.size.height),
+                        );
+                        scene.push_clip_layer(
+                            vello::peniko::Fill::NonZero,
+                            vello::kurbo::Affine::IDENTITY,
+                            &rect,
+                        );
+                    }
                     self.draw_text_with_line_height(
                         scene,
                         text,
@@ -292,12 +440,15 @@ impl WidgetRenderer {
                         font_size,
                         color,
                         text_line_height,
-                        if selectable || bounds.size.width <= font_size * 4.0 {
+                        if selectable || max_lines == Some(1) || bounds.size.width <= font_size * 4.0 {
                             Wrap::None
                         } else {
                             Wrap::WordOrGlyph
                         },
                     );
+                    if clip {
+                        scene.pop_layer();
+                    }
                 }
                 if table_cell && self.focused_button.as_ref() == Some(&node.identity) {
                     paint_table_cell_focus_ring(
