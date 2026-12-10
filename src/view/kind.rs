@@ -473,6 +473,10 @@ pub enum ViewKind {
         line_height: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         decoration: Option<TextDecoration>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text_overflow: Option<TextOverflow>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_lines: Option<u32>,
     },
     TextWeighted {
         text: String,
@@ -483,6 +487,10 @@ pub enum ViewKind {
         line_height: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         decoration: Option<TextDecoration>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text_overflow: Option<TextOverflow>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_lines: Option<u32>,
     },
     /// Backup history / saved-search ledger pane. Paints a header band and
     /// ordered row slots for composed children; row actions come from the
@@ -764,6 +772,8 @@ pub enum ViewKind {
         scrub: Option<crate::view::DragValueScrub>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         leading_icon: Option<String>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        autofocus: bool,
     },
     TextArea {
         value: String,
@@ -787,7 +797,6 @@ pub use lottie_view::*;
 #[path = "level_meter_view.rs"]
 mod level_meter_view;
 pub use level_meter_view::*;
-
 /// Controls when a `ScrollView` or `HorizontalScrollView` paints its scrollbar (#113).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
