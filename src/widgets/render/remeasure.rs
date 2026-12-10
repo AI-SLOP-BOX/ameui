@@ -44,14 +44,27 @@ impl WidgetRenderer {
                 ViewKind::TextWeighted { size, .. } => *size as f32,
                 _ => self.theme.body_font_size,
             };
-            let (width, height) = if matches!(node.kind, ViewKind::SelectableText(_)) {
+            let max_lines = match &node.kind {
+                ViewKind::TextSized { max_lines, .. }
+                | ViewKind::TextWeighted { max_lines, .. } => *max_lines,
+                _ => None,
+            };
+            let line_height = match &node.kind {
+                ViewKind::TextSized { line_height, .. }
+                | ViewKind::TextWeighted { line_height, .. } => line_height.map(|h| h as f32),
+                _ => None,
+            };
+            let (width, mut height) = if matches!(node.kind, ViewKind::SelectableText(_)) {
                 self.measure_text(text, font_size)
+            } else if max_lines == Some(1) {
+                self.measure_text_wrapped_weighted_with_line_height(
+                    text,
+                    font_size,
+                    f32::MAX,
+                    text_weight(&node.kind),
+                    line_height,
+                )
             } else {
-                let line_height = match &node.kind {
-                    ViewKind::TextSized { line_height, .. }
-                    | ViewKind::TextWeighted { line_height, .. } => line_height.map(|h| h as f32),
-                    _ => None,
-                };
                 self.measure_text_wrapped_weighted_with_line_height(
                     text,
                     font_size,
@@ -60,6 +73,10 @@ impl WidgetRenderer {
                     line_height,
                 )
             };
+            if let Some(lines) = max_lines {
+                let line_h = line_height.unwrap_or(font_size * 1.35);
+                height = height.min(lines as f32 * line_h);
+            }
             let layout_node = *self
                 .layout_nodes
                 .get(&node.id)
@@ -176,17 +193,27 @@ impl WidgetRenderer {
             // REQ-478: Table cells keep a single line and ellipsize to the
             // clamped grid track. Re-shaping them into a taller wrapped block
             // would push the text past the fixed row height.
+            let max_lines = match &node.kind {
+                ViewKind::TextSized { max_lines, .. }
+                | ViewKind::TextWeighted { max_lines, .. } => *max_lines,
+                _ => None,
+            };
             if !self.table_cell_paths.contains(&node.identity)
                 && !matches!(node.kind, ViewKind::SelectableText(_))
+                && max_lines != Some(1)
                 && available_width + 0.5 < intrinsic_width
             {
-                let (width, height) = self.measure_text_wrapped_weighted_with_line_height(
+                let (width, mut height) = self.measure_text_wrapped_weighted_with_line_height(
                     text,
                     font_size,
                     available_width,
                     weight,
                     line_height,
                 );
+                if let Some(lines) = max_lines {
+                    let line_h = line_height.unwrap_or(font_size * 1.35);
+                    height = height.min(lines as f32 * line_h);
+                }
                 layout.upsert(
                     Some(layout_node),
                     FlexStyle {
