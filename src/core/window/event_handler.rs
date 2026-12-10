@@ -175,9 +175,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         self.widgets.set_accessibility_enabled(false);
         self.pointer_position = None;
         self.pointer_gestures.active_touch = None;
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         if self.touch_gestures.clear() {
-            for gesture in AndroidTouchGestures::phase_events(crate::event::TouchPhase::Cancelled) {
+            for gesture in TwoFingerTouchGestures::phase_events(crate::event::TouchPhase::Cancelled) {
                 self.app.on_event(&gesture);
             }
         }
@@ -276,9 +276,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         }
 
         let mut finish_touch_after_dispatch = false;
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         let mut mobile_gesture_events = Vec::new();
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         let touch_is_multi = if let WindowEvent::Touch(touch) = &event {
             let logical_x = touch.location.x / scale_factor;
             let logical_y = touch.location.y / scale_factor;
@@ -308,7 +308,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         } else {
             false
         };
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let touch_is_multi = false;
         let touch_event = match &event {
             WindowEvent::Touch(touch) => {
@@ -416,7 +416,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             _ => None,
         };
 
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         if !mobile_gesture_events.is_empty() {
             for gesture in &mobile_gesture_events {
                 self.app.on_event(gesture);
