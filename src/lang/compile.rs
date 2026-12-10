@@ -188,7 +188,7 @@ pub fn compile_with_edition(
     // there instead (REQ-385).
     #[cfg(target_arch = "wasm32")]
     {
-        return parser::parse_with_edition(source_name, source, edition);
+        parser::parse_with_edition(source_name, source, edition)
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -317,7 +317,6 @@ fn compile_file_inner(
         diagnostic
     })
 }
-
 
 #[path = "compile_translations.rs"]
 mod compile_translations;

@@ -93,7 +93,6 @@ mod high_contrast_tests {
     }
 }
 
-
 /// Escape a string for safe interpolation inside an AppleScript `"..."` literal.
 /// Escapes backslashes before quotes so trailing `\` cannot break out of quotes,
 /// and neutralizes control characters.
@@ -122,7 +121,7 @@ pub(crate) mod dialog_channel;
 pub use dialog_channel::{DialogOutcome, FileDialogHandle};
 mod mobile_and_wasm_dialogs;
 pub use mobile_and_wasm_dialogs::{
-    clear_platform_dialog_handler, set_platform_dialog_handler, PlatformDialogHandler,
+    PlatformDialogHandler, clear_platform_dialog_handler, set_platform_dialog_handler,
 };
 #[cfg(target_os = "android")]
 pub use mobile_and_wasm_dialogs::{

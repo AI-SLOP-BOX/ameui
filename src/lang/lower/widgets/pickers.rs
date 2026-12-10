@@ -121,7 +121,9 @@ pub(super) fn lower_pickers(
             action,
         } => {
             let Some(value) = numeric_value(states.get(binding)) else {
-                return Err(format!("ValueSlider binding `{binding}` must be Float or Int"));
+                return Err(format!(
+                    "ValueSlider binding `{binding}` must be Float or Int"
+                ));
             };
             if !value.is_finite() || value < *min || value > *max {
                 return Err(format!(
@@ -130,7 +132,11 @@ pub(super) fn lower_pickers(
             }
             // Derive the percentage from the declared range so non-zero minima still read correctly.
             let span = max - min;
-            let ratio = if span > 0.0 { ((value - min) / span).clamp(0.0, 1.0) } else { 0.0 };
+            let ratio = if span > 0.0 {
+                ((value - min) / span).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             let percent = (ratio * 100.0).round() as u32;
             let decimals = usize::from(*precision);
             let value_text = format!("{value:.decimals$}");
@@ -174,7 +180,9 @@ pub(super) fn lower_pickers(
             precision,
         } => {
             let Some(value) = numeric_value(states.get(binding)) else {
-                return Err(format!("DragValue binding `{binding}` must be Float or Int"));
+                return Err(format!(
+                    "DragValue binding `{binding}` must be Float or Int"
+                ));
             };
             if !value.is_finite() || value < *min || value > *max {
                 return Err(format!(
@@ -251,10 +259,14 @@ pub(super) fn lower_pickers(
         } => {
             let (lo, hi) = (*min, *max);
             let Some(x) = numeric_value(states.get(x_binding)) else {
-                return Err(format!("2D widget x binding `{x_binding}` must be Float or Int"));
+                return Err(format!(
+                    "2D widget x binding `{x_binding}` must be Float or Int"
+                ));
             };
             let Some(y) = numeric_value(states.get(y_binding)) else {
-                return Err(format!("2D widget y binding `{y_binding}` must be Float or Int"));
+                return Err(format!(
+                    "2D widget y binding `{y_binding}` must be Float or Int"
+                ));
             };
             if !x.is_finite() || !y.is_finite() {
                 return Err("2D widget bindings must be finite".to_owned());

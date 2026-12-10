@@ -50,9 +50,7 @@ pub(super) fn run_build(args: impl Iterator<Item = String>) -> Result<(), String
                     .next()
                     .ok_or_else(|| "--target requires rust or bytecode".to_owned())?;
                 if value != "rust" && value != "bytecode" {
-                    return Err(format!(
-                        "unknown --target `{value}`; use rust or bytecode"
-                    ));
+                    return Err(format!("unknown --target `{value}`; use rust or bytecode"));
                 }
                 if target.is_some() {
                     return Err("duplicate --target flag".to_owned());
@@ -130,13 +128,11 @@ pub(super) fn run_build(args: impl Iterator<Item = String>) -> Result<(), String
                 dir.display()
             )
         })?;
-        ame_ui::lang::emit_rust_app_skeleton(&runtime, dir)
-            .map_err(|error| error.to_string())?;
+        ame_ui::lang::emit_rust_app_skeleton(&runtime, dir).map_err(|error| error.to_string())?;
         eprintln!("wrote emit-app skeleton to {}", dir.display());
         return Ok(());
     }
-    let code =
-        ame_ui::lang::emit_static_view_rust(&runtime).map_err(|error| error.to_string())?;
+    let code = ame_ui::lang::emit_static_view_rust(&runtime).map_err(|error| error.to_string())?;
     match output_path {
         Some(path) => {
             fs::write(&path, code).map_err(|error| format!("{path}: {error}"))?;
@@ -254,8 +250,7 @@ pub(super) fn run_export_assets(
     for (filename, bytes) in &assets {
         let dest = safe_asset_destination(&output_dir, filename)?;
         if let Some(parent) = dest.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|error| format!("{}: {error}", parent.display()))?;
+            fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
         }
         fs::write(&dest, bytes).map_err(|error| format!("{}: {error}", dest.display()))?;
         println!("Exported {} ({} bytes)", dest.display(), bytes.len());

@@ -102,11 +102,7 @@ impl WidgetRenderer {
             } => Some(self.drag_marker_end_resize(states, &target, marker_index, start_time, x)),
             TimelineDragMode::ResizeLoopStart { current_end } => {
                 let time = self.timeline_time_at(states, &target, x);
-                Some(self.timeline_region_drag(
-                    &target,
-                    true,
-                    (time.min(current_end), current_end),
-                ))
+                Some(self.timeline_region_drag(&target, true, (time.min(current_end), current_end)))
             }
             TimelineDragMode::ResizeLoopEnd { current_start } => {
                 let time = self.timeline_time_at(states, &target, x);

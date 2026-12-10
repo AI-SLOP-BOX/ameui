@@ -79,7 +79,7 @@ impl Parser {
             self.advance();
             if self.at_symbol('?') {
                 return Err(
-                    self.error_here("`Action?` is not valid; Action parameters cannot be optional"),
+                    self.error_here("`Action?` is not valid; Action parameters cannot be optional")
                 );
             }
             return Ok((AmeType::Action, None));

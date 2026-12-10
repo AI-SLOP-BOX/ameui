@@ -20,7 +20,7 @@ pub(super) fn compile_with_edition_and_translations(
     }
     #[cfg(target_arch = "wasm32")]
     {
-        return parser::parse_with_edition_and_translations(source_name, source, edition, external);
+        parser::parse_with_edition_and_translations(source_name, source, edition, external)
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -135,13 +135,14 @@ pub(super) fn load_external_translations(
                 message: format!("failed to read locale `{path_str}`: {error}"),
                 related: Vec::new(),
             })?;
-            let parsed: serde_json::Value = serde_json::from_str(&raw).map_err(|error| Diagnostic {
-                source: path_str.clone(),
-                line: 1,
-                column: 1,
-                message: format!("invalid JSON in `{path_str}`: {error}"),
-                related: Vec::new(),
-            })?;
+            let parsed: serde_json::Value =
+                serde_json::from_str(&raw).map_err(|error| Diagnostic {
+                    source: path_str.clone(),
+                    line: 1,
+                    column: 1,
+                    message: format!("invalid JSON in `{path_str}`: {error}"),
+                    related: Vec::new(),
+                })?;
             let Some(obj) = parsed.as_object() else {
                 return Err(Diagnostic {
                     source: path_str.clone(),

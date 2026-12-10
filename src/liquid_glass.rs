@@ -21,7 +21,7 @@
 //! fails closed (no refraction / no bezel), never NaN or infinity.
 //!
 //! Residual (honest): the dedicated refraction GPU pass, mip selection, HDR/SDR
-//! + color-space handling, GPU/VRAM cost measurement and the REQ-273 backdrop /
+//! and color-space handling, GPU/VRAM cost measurement and the REQ-273 backdrop /
 //! REQ-362 shape-fusion hookup all live in the renderer and are still pending.
 //! This module pins only the finite math those call sites will consume.
 

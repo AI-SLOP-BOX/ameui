@@ -85,6 +85,7 @@ pub(crate) fn spec_from_config(config: &WindowConfig) -> CsdSpec {
 /// actually active, the button is primary/left, no interactive widget was hit,
 /// and the point is not in a rounded-corner cutout.
 #[inline]
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn should_start_drag(
     csd_active: bool,
     spec: CsdSpec,
@@ -234,7 +235,8 @@ pub(crate) fn apply_native_csd(
             if spec.shadow.is_some() {
                 let extend_ptr = GetProcAddress(dwm, c"DwmExtendFrameIntoClientArea".as_ptr());
                 if !extend_ptr.is_null() {
-                    type DwmExtendFn = unsafe extern "system" fn(*mut c_void, *const Margins) -> i32;
+                    type DwmExtendFn =
+                        unsafe extern "system" fn(*mut c_void, *const Margins) -> i32;
                     let extend: DwmExtendFn = core::mem::transmute(extend_ptr);
                     let margins = Margins {
                         cx_left_width: 1,
@@ -300,8 +302,10 @@ mod tests {
 
     #[test]
     fn invalid_config_falls_back_to_safe_defaults_without_panicking() {
-        let mut config = WindowConfig::default();
-        config.csd_corner_radius = f32::INFINITY;
+        let config = WindowConfig {
+            csd_corner_radius: f32::INFINITY,
+            ..Default::default()
+        };
         let spec = validated_spec_or_default(&config);
         assert_eq!(spec.corner_radius, DEFAULT_CSD_CORNER_RADIUS);
         assert_eq!(spec.shadow.map(|shadow| shadow.blur), Some(16.0));

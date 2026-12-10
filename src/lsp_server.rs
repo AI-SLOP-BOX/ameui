@@ -12,8 +12,8 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use crate::lang::{Diagnostic, SymbolOccurrence, compile};
-use crate::lsp_features::{Position, Range, TextChange};
 use crate::lsp_features::IncrementalDocument;
+use crate::lsp_features::{Position, Range, TextChange};
 
 #[path = "lsp_server/handlers.rs"]
 mod handlers;
@@ -230,12 +230,12 @@ impl LspServer {
                 changes.push(TextChange::full(text));
             }
         }
-        if !changes.is_empty() {
-            if let Err(_err) = state.doc.apply_changes(version, changes.clone()) {
-                // Fall back to full text if the last change carries full text.
-                if let Some(TextChange::Full(full)) = changes.last() {
-                    let _ = state.doc.replace_full(version, full.clone());
-                }
+        if !changes.is_empty()
+            && let Err(_err) = state.doc.apply_changes(version, changes.clone())
+        {
+            // Fall back to full text if the last change carries full text.
+            if let Some(TextChange::Full(full)) = changes.last() {
+                let _ = state.doc.replace_full(version, full.clone());
             }
         }
         self.validate_and_publish(uri, writer)
@@ -249,11 +249,11 @@ impl LspServer {
         else {
             return Ok(());
         };
-        if let Some(text) = params.get("text").and_then(Value::as_str) {
-            if let Some(state) = self.documents.get_mut(uri) {
-                let next_ver = state.doc.version() + 1;
-                let _ = state.doc.replace_full(next_ver, text.to_owned());
-            }
+        if let Some(text) = params.get("text").and_then(Value::as_str)
+            && let Some(state) = self.documents.get_mut(uri)
+        {
+            let next_ver = state.doc.version() + 1;
+            let _ = state.doc.replace_full(next_ver, text.to_owned());
         }
         self.validate_and_publish(uri, writer)
     }
@@ -500,12 +500,11 @@ pub(crate) fn read_message<R: BufRead>(reader: &mut R) -> io::Result<Option<Valu
         if trimmed.is_empty() {
             break;
         }
-        if let Some((name, value)) = trimmed.split_once(':') {
-            if name.trim().eq_ignore_ascii_case("Content-Length") {
-                if let Ok(len) = value.trim().parse::<usize>() {
-                    content_length = Some(len);
-                }
-            }
+        if let Some((name, value)) = trimmed.split_once(':')
+            && name.trim().eq_ignore_ascii_case("Content-Length")
+            && let Ok(len) = value.trim().parse::<usize>()
+        {
+            content_length = Some(len);
         }
     }
     let Some(len) = content_length else {
@@ -537,12 +536,7 @@ fn write_response<W: Write>(writer: &mut W, id: Value, result: Value) -> io::Res
     )
 }
 
-fn write_error<W: Write>(
-    writer: &mut W,
-    id: Value,
-    code: i64,
-    message: &str,
-) -> io::Result<()> {
+fn write_error<W: Write>(writer: &mut W, id: Value, code: i64, message: &str) -> io::Result<()> {
     write_message(
         writer,
         &json!({
@@ -556,11 +550,7 @@ fn write_error<W: Write>(
     )
 }
 
-fn write_notification<W: Write>(
-    writer: &mut W,
-    method: &str,
-    params: Value,
-) -> io::Result<()> {
+fn write_notification<W: Write>(writer: &mut W, method: &str, params: Value) -> io::Result<()> {
     write_message(
         writer,
         &json!({

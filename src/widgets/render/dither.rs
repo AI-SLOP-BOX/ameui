@@ -41,11 +41,11 @@ pub(crate) fn dither_gradient_samples(samples: &[f32], width: u32, strength: f32
 /// RGBA8 gradient buffer in place. Alpha is left untouched so compositing is
 /// unaffected. `strength == 0` (or non-finite) is a true no-op.
 pub(crate) fn dither_rgba_gradient(pixels: &mut [u8], width: u32, strength: f32) {
-    if !(strength > 0.0) || strength.is_nan() || width == 0 {
+    if strength.is_nan() || strength <= 0.0 || width == 0 {
         return;
     }
     let width = width.max(1);
-    for (index, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+    for (index, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let index = index as u32;
         let x = index % width;
         let y = index / width;
@@ -185,8 +185,10 @@ mod tests {
         dither_rgba_gradient(&mut pixels, width, 1.0);
         assert_eq!(pixels.len(), before.len());
         let changed = pixels
-            .chunks_exact(4)
-            .zip(before.chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(before.as_chunks::<4>().0.iter())
             .filter(|(after, before)| after[..3] != before[..3])
             .count();
         assert!(
@@ -194,7 +196,7 @@ mod tests {
             "RGB dither must perturb many pixels, got {changed}"
         );
         assert!(
-            pixels.chunks_exact(4).all(|p| p[3] == 200),
+            pixels.as_chunks::<4>().0.iter().all(|p| p[3] == 200),
             "alpha must never be dithered"
         );
 

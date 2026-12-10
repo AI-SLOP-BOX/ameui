@@ -114,11 +114,11 @@ impl BidiRun {
 pub fn runs_from_levels(levels: &[u8]) -> Vec<BidiRun> {
     let mut runs: Vec<BidiRun> = Vec::new();
     for (byte, &level) in levels.iter().enumerate() {
-        if let Some(last) = runs.last_mut() {
-            if last.level == level {
-                last.byte_end = byte + 1;
-                continue;
-            }
+        if let Some(last) = runs.last_mut()
+            && last.level == level
+        {
+            last.byte_end = byte + 1;
+            continue;
         }
         runs.push(BidiRun::new(level, byte, byte + 1));
     }
@@ -244,7 +244,11 @@ impl BidiMap {
                 invpos[cell] = position;
             }
         }
-        Self { n, visual_cells, invpos }
+        Self {
+            n,
+            visual_cells,
+            invpos,
+        }
     }
 
     fn with_cells(mut visual_cells: Vec<usize>, n: usize) -> Self {
@@ -495,11 +499,11 @@ pub fn selection_boundaries_in(
     spans.sort_unstable();
     let mut visual_spans: Vec<(usize, usize)> = Vec::new();
     for (s, e) in spans {
-        if let Some(last) = visual_spans.last_mut() {
-            if s <= last.1 {
-                last.1 = last.1.max(e);
-                continue;
-            }
+        if let Some(last) = visual_spans.last_mut()
+            && s <= last.1
+        {
+            last.1 = last.1.max(e);
+            continue;
         }
         visual_spans.push((s, e));
     }

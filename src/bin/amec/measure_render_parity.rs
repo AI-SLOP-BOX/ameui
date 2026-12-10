@@ -89,7 +89,11 @@ pub(super) fn probe_render_parity(
 
     let img_w = cpu_img.width().min(gpu_img.width());
     let img_h = cpu_img.height().min(gpu_img.height());
-    let scale = if report.scale_factor.is_finite() && report.scale_factor > 0.0 { f64::from(report.scale_factor) } else { 1.0 };
+    let scale = if report.scale_factor.is_finite() && report.scale_factor > 0.0 {
+        f64::from(report.scale_factor)
+    } else {
+        1.0
+    };
 
     let mut nodes_checked = 0usize;
     let mut blank_in_gpu = Vec::new();
@@ -103,7 +107,14 @@ pub(super) fn probe_render_parity(
         };
         if !matches!(
             node.kind.as_str(),
-            "text" | "text_sized" | "text_weighted" | "caption" | "title" | "button" | "selectable_text" | "markdown"
+            "text"
+                | "text_sized"
+                | "text_weighted"
+                | "caption"
+                | "title"
+                | "button"
+                | "selectable_text"
+                | "markdown"
         ) {
             continue;
         }

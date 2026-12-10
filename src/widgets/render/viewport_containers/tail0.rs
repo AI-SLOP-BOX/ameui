@@ -23,10 +23,9 @@ impl WidgetRenderer {
                     .children
                     .first()
                     .ok_or_else(|| "split pane is missing its first pane".to_owned())?;
-                let first_node = *self
-                    .layout_nodes
-                    .get(&first.id)
-                    .ok_or_else(|| format!("missing layout node for split pane child {:?}", first.id))?;
+                let first_node = *self.layout_nodes.get(&first.id).ok_or_else(|| {
+                    format!("missing layout node for split pane child {:?}", first.id)
+                })?;
                 let first_bounds = layout.layout(first_node)?;
                 if !self.preserve_interaction_metadata
                     && let ViewKind::SplitPane { ratio, .. } = &node.kind
@@ -56,10 +55,9 @@ impl WidgetRenderer {
                     });
                 }
                 for child in &node.children {
-                    let child_node = *self
-                        .layout_nodes
-                        .get(&child.id)
-                        .ok_or_else(|| format!("missing layout node for split pane child {:?}", child.id))?;
+                    let child_node = *self.layout_nodes.get(&child.id).ok_or_else(|| {
+                        format!("missing layout node for split pane child {:?}", child.id)
+                    })?;
                     let child_bounds = layout.layout(child_node)?;
                     let clip = ClipBounds {
                         x: x + child_bounds.location.x,
@@ -96,7 +94,12 @@ impl WidgetRenderer {
                     let cy = f64::from(y + bounds.size.height * 0.5);
                     let half_h = (f64::from(bounds.size.height) * 0.12).clamp(8.0, 16.0);
                     (
-                        Rect::new(cx - 0.5, f64::from(y), cx + 0.5, f64::from(y + bounds.size.height)),
+                        Rect::new(
+                            cx - 0.5,
+                            f64::from(y),
+                            cx + 0.5,
+                            f64::from(y + bounds.size.height),
+                        ),
                         RoundedRect::new(cx - 1.5, cy - half_h, cx + 1.5, cy + half_h, 1.5),
                     )
                 } else {
@@ -104,17 +107,32 @@ impl WidgetRenderer {
                     let cy = f64::from(y + first_bounds.location.y + first_bounds.size.height);
                     let half_w = (f64::from(bounds.size.width) * 0.12).clamp(8.0, 16.0);
                     (
-                        Rect::new(f64::from(x), cy - 0.5, f64::from(x + bounds.size.width), cy + 0.5),
+                        Rect::new(
+                            f64::from(x),
+                            cy - 0.5,
+                            f64::from(x + bounds.size.width),
+                            cy + 0.5,
+                        ),
                         RoundedRect::new(cx - half_w, cy - 1.5, cx + half_w, cy + 1.5, 1.5),
                     )
                 };
-                let divider_color = if focused { theme.accent } else { theme.surface_border };
+                let divider_color = if focused {
+                    theme.accent
+                } else {
+                    theme.surface_border
+                };
                 let handle_color = if focused {
                     theme.accent
                 } else {
                     theme.secondary_text.with_alpha(0.45)
                 };
-                scene.fill(Fill::NonZero, Affine::IDENTITY, divider_color, None, &divider);
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    divider_color,
+                    None,
+                    &divider,
+                );
                 scene.fill(Fill::NonZero, Affine::IDENTITY, handle_color, None, &handle);
                 Ok(true)
             }
@@ -126,7 +144,9 @@ impl WidgetRenderer {
                     // scratch blurred crop only holds what lies behind).
                     self.backdrop_blur_bounds.push(super::BackdropBlurBounds {
                         id: node.id,
-                        radius: ((*radius as f32 * self.quality_tier().blur_radius_scale()).round() as u32).max(1),
+                        radius: ((*radius as f32 * self.quality_tier().blur_radius_scale()).round()
+                            as u32)
+                            .max(1),
                         x,
                         y,
                         width: bounds.size.width,
@@ -153,7 +173,8 @@ impl WidgetRenderer {
                     let scale_x = f64::from(bounds.size.width) / f64::from(image.width);
                     let scale_y = f64::from(bounds.size.height) / f64::from(image.height);
                     scene.draw_image(
-                        &vello::peniko::ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
+                        &vello::peniko::ImageBrush::new(image)
+                            .with_quality(vello::peniko::ImageQuality::Medium),
                         Affine::translate((f64::from(x), f64::from(y)))
                             * Affine::scale_non_uniform(scale_x, scale_y),
                     );
@@ -185,24 +206,23 @@ impl WidgetRenderer {
                         && px <= x + bounds.size.width
                         && py <= y + bounds.size.height
                     {
-                        let spec_r = (bounds.size.width.max(bounds.size.height) * 0.45).clamp(64.0, 220.0);
-                        let spec = vello::peniko::Gradient::new_radial((px, py), spec_r).with_stops([
-                            (0.0, vello::peniko::Color::from_rgba8(255, 255, 255, 42)),
-                            (0.55, vello::peniko::Color::from_rgba8(255, 255, 255, 14)),
-                            (1.0, vello::peniko::Color::from_rgba8(255, 255, 255, 0)),
-                        ]);
+                        let spec_r =
+                            (bounds.size.width.max(bounds.size.height) * 0.45).clamp(64.0, 220.0);
+                        let spec = vello::peniko::Gradient::new_radial((px, py), spec_r)
+                            .with_stops([
+                                (0.0, vello::peniko::Color::from_rgba8(255, 255, 255, 42)),
+                                (0.55, vello::peniko::Color::from_rgba8(255, 255, 255, 14)),
+                                (1.0, vello::peniko::Color::from_rgba8(255, 255, 255, 0)),
+                            ]);
                         scene.fill(Fill::NonZero, Affine::IDENTITY, &spec, None, &rect);
                     }
                 }
-                let rim = vello::peniko::Gradient::new_linear(
-                    (x, y),
-                    (x, y + bounds.size.height),
-                )
-                .with_stops([
-                    (0.0, vello::peniko::Color::from_rgba8(255, 255, 255, 72)),
-                    (0.35, theme.surface_border),
-                    (1.0, vello::peniko::Color::from_rgba8(255, 255, 255, 24)),
-                ]);
+                let rim = vello::peniko::Gradient::new_linear((x, y), (x, y + bounds.size.height))
+                    .with_stops([
+                        (0.0, vello::peniko::Color::from_rgba8(255, 255, 255, 72)),
+                        (0.35, theme.surface_border),
+                        (1.0, vello::peniko::Color::from_rgba8(255, 255, 255, 24)),
+                    ]);
                 scene.stroke(
                     &vello::kurbo::Stroke::new(1.0),
                     Affine::IDENTITY,
@@ -511,8 +531,7 @@ impl WidgetRenderer {
                     .as_secs_f64();
                 let amplitude = finite_or_zero(f64::from(*amplitude_rad));
                 let frequency = finite_or_zero(f64::from(*frequency_hz));
-                let theta =
-                    amplitude * (2.0 * std::f64::consts::PI * frequency * elapsed).sin();
+                let theta = amplitude * (2.0 * std::f64::consts::PI * frequency * elapsed).sin();
                 let cx = f64::from(x + bounds.size.width * 0.5);
                 let cy = f64::from(y + bounds.size.height * 0.5);
                 let transform = vello::kurbo::Affine::translate((cx, cy))

@@ -27,13 +27,16 @@ impl PreviewApp {
         while let Ok(reloaded) = self.receiver.try_recv() {
             let reloaded = reloaded.and_then(|mut runtime| {
                 runtime.restore_preview_bindings(&self.runtime);
-                let [width, height] = super::VIEWPORT_DIMENSIONS.map(|name| self.runtime.state(name));
+                let [width, height] =
+                    super::VIEWPORT_DIMENSIONS.map(|name| self.runtime.state(name));
                 if let [Some(Value::Float(width)), Some(Value::Float(height))] = [width, height] {
                     runtime.set_viewport_dimensions([*width, *height]);
                 }
                 runtime.frame_metrics_output = self.frame_metrics_output;
                 runtime.layout_inspector_output = self.layout_inspector_output;
-                runtime.cached_view_tree_arc().map_err(|error| error.to_string())?;
+                runtime
+                    .cached_view_tree_arc()
+                    .map_err(|error| error.to_string())?;
                 Ok(runtime)
             });
             match reloaded {

@@ -2,11 +2,11 @@ use std::{num::NonZeroUsize, sync::Arc};
 
 use vello::{AaConfig, Renderer, RendererOptions, Scene, peniko::Color, util::RenderSurface};
 
+use crate::color::canvas_format_needs_tone_map as needs_tone_map;
 pub use crate::color::{
     CanvasTexturePlan, ZERO_COPY_UNSUPPORTED_REASON, canvas_format_is_supported,
     canvas_format_needs_tone_map, canvas_texture_plan, canvas_texture_plan_with_direct,
 };
-use crate::color::canvas_format_needs_tone_map as needs_tone_map;
 
 #[path = "engine_hdr.rs"]
 mod engine_hdr;
@@ -39,7 +39,10 @@ impl Drop for Engine {
 
 fn create_pipeline_cache(
     device: &vello::wgpu::Device,
-) -> (Option<vello::wgpu::PipelineCache>, Option<std::path::PathBuf>) {
+) -> (
+    Option<vello::wgpu::PipelineCache>,
+    Option<std::path::PathBuf>,
+) {
     if !device
         .features()
         .contains(vello::wgpu::Features::PIPELINE_CACHE)
@@ -116,10 +119,11 @@ impl Engine {
             height,
             background,
         )?;
-        self.last_render_passes.push(crate::gpu_profile::GpuPass::from_duration(
-            "vello_render",
-            vello_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
-        ));
+        self.last_render_passes
+            .push(crate::gpu_profile::GpuPass::from_duration(
+                "vello_render",
+                vello_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+            ));
 
         let present_started = crate::wasm_time::Instant::now();
         let frame = match surface.surface.get_current_texture() {
@@ -152,7 +156,10 @@ impl Engine {
                 .create_command_encoder(&vello::wgpu::CommandEncoderDescriptor {
                     label: Some("ame-ui surface blit"),
                 });
-        let timer_slot = self.gpu_timer.as_mut().and_then(|t| t.begin_encode(&mut encoder));
+        let timer_slot = self
+            .gpu_timer
+            .as_mut()
+            .and_then(|t| t.begin_encode(&mut encoder));
         surface.blitter.copy(
             &device.device,
             &mut encoder,
@@ -169,10 +176,11 @@ impl Engine {
             timer.submit_readback(slot);
         }
         device.queue.present(frame);
-        self.last_render_passes.push(crate::gpu_profile::GpuPass::from_duration(
-            "surface_blit_present",
-            present_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
-        ));
+        self.last_render_passes
+            .push(crate::gpu_profile::GpuPass::from_duration(
+                "surface_blit_present",
+                present_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+            ));
         Ok(true)
     }
 
@@ -185,7 +193,9 @@ impl Engine {
     pub fn last_timing_source(&self) -> &'static str {
         self.gpu_timer
             .as_ref()
-            .map_or(crate::gpu_profile::GPU_TIMING_SOURCE_HOST, |t| t.timing_source())
+            .map_or(crate::gpu_profile::GPU_TIMING_SOURCE_HOST, |t| {
+                t.timing_source()
+            })
     }
 
     /// Reconfigures a surface after wgpu reports it was lost. A lost surface
@@ -235,7 +245,8 @@ impl Engine {
         height: u32,
         background: Color,
     ) -> Result<(), RenderError> {
-        static KEEPALIVE: std::sync::OnceLock<vello::peniko::ImageData> = std::sync::OnceLock::new();
+        static KEEPALIVE: std::sync::OnceLock<vello::peniko::ImageData> =
+            std::sync::OnceLock::new();
         let mut keepalive_scene;
         let active_scene = if scene.encoding().resources.patches.is_empty() {
             let img = KEEPALIVE.get_or_init(|| vello::peniko::ImageData {
@@ -358,11 +369,9 @@ impl Engine {
         if !needs_tone_map(texture.format()) {
             return Ok(None);
         }
-        let queue = Arc::clone(
-            self.queue
-                .as_ref()
-                .ok_or_else(|| "HDR canvas texture needs a queue; construct a CanvasContext first".to_owned())?,
-        );
+        let queue = Arc::clone(self.queue.as_ref().ok_or_else(|| {
+            "HDR canvas texture needs a queue; construct a CanvasContext first".to_owned()
+        })?);
         let device = &self.device;
         let pipeline = self
             .hdr_tone_map
@@ -416,12 +425,34 @@ mod hdr_overlay_gpu_tests {
         };
         let device = &context.devices[device_id].device;
         let queue = &context.devices[device_id].queue;
-        let tex = |label, format, usage| device.create_texture(&TextureDescriptor {
-            label: Some(label), size: Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
-            mip_level_count: 1, sample_count: 1, dimension: TextureDimension::D2, format, usage, view_formats: &[],
-        });
-        let hdr = tex("hdr overlay test source", TextureFormat::Rgba16Float, TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_SRC);
-        let target = tex("hdr overlay test target", TextureFormat::Rgba8Unorm, TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC | TextureUsages::STORAGE_BINDING);
+        let tex = |label, format, usage| {
+            device.create_texture(&TextureDescriptor {
+                label: Some(label),
+                size: Extent3d {
+                    width: 64,
+                    height: 64,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: TextureDimension::D2,
+                format,
+                usage,
+                view_formats: &[],
+            })
+        };
+        let hdr = tex(
+            "hdr overlay test source",
+            TextureFormat::Rgba16Float,
+            TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_SRC,
+        );
+        let target = tex(
+            "hdr overlay test target",
+            TextureFormat::Rgba8Unorm,
+            TextureUsages::RENDER_ATTACHMENT
+                | TextureUsages::COPY_SRC
+                | TextureUsages::STORAGE_BINDING,
+        );
         let view = target.create_view(&TextureViewDescriptor::default());
         let mut engine = Engine::new(device).expect("engine");
         engine.queue_hdr_layer(crate::core::hdr_overlay::HdrOverlayLayer {
@@ -431,7 +462,15 @@ mod hdr_overlay_gpu_tests {
             scissor: None,
         });
         engine
-            .render_to_texture(device, queue, &Scene::new(), &view, 64, 64, vello::peniko::Color::WHITE)
+            .render_to_texture(
+                device,
+                queue,
+                &Scene::new(),
+                &view,
+                64,
+                64,
+                vello::peniko::Color::WHITE,
+            )
             .expect("direct HDR composite must not fail");
     }
 }

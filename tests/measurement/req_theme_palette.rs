@@ -124,7 +124,10 @@ fn fixture_pure_gray_and_pure_black_fail_the_tint_check() {
 fn dark_background_is_tinted_near_black_linear_void() {
     let theme = Theme::dark();
     let [r, g, b] = rgb8(theme.background);
-    assert!(is_tinted_neutral(theme.background), "bg must be tinted: {r},{g},{b}");
+    assert!(
+        is_tinted_neutral(theme.background),
+        "bg must be tinted: {r},{g},{b}"
+    );
     assert!(b > r, "blue must exceed red in the shell: {r},{g},{b}");
     assert!(r > 0, "shell must never be pure #000");
     assert_eq!([r, g, b], [8, 9, 10], "Linear Canvas/Void is #08090a");
@@ -144,9 +147,16 @@ fn dark_accent_is_linear_lavender_blue_family() {
         rgb8(accent)
     );
     assert_ne!(accent, LOUD_BLUE, "the rejected #0a84ff must not ship");
-    assert_eq!(rgb8(accent), [46, 49, 56], "smoked frosted-glass accent is #2e3138");
+    assert_eq!(
+        rgb8(accent),
+        [46, 49, 56],
+        "smoked frosted-glass accent is #2e3138"
+    );
     let text_contrast = contrast_ratio(rgb_f32(accent), rgb_f32(theme.accent_text));
-    assert!(text_contrast >= 4.5, "accent_text must meet AA on dark accent: {text_contrast:.2}");
+    assert!(
+        text_contrast >= 4.5,
+        "accent_text must meet AA on dark accent: {text_contrast:.2}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -186,7 +196,10 @@ fn dark_radii_are_in_linear_and_design_v4_band() {
         "input radius out of band: {}",
         theme.input_radius
     );
-    assert!(theme.panel_radius > theme.control_radius, "shell leads controls");
+    assert!(
+        theme.panel_radius > theme.control_radius,
+        "shell leads controls"
+    );
     assert_eq!(theme.control_radius, theme.input_radius);
 }
 
@@ -215,20 +228,30 @@ fn dark_accent_states_are_harmonized() {
         ("pressed", theme.accent_pressed),
         ("focus", theme.focus_ring),
     ] {
-        assert!(is_tinted_neutral(state), "{name} must stay a cool-tinted neutral");
+        assert!(
+            is_tinted_neutral(state),
+            "{name} must stay a cool-tinted neutral"
+        );
         assert!(
             chroma(state) < LOUD_CHROMA_THRESHOLD,
             "{name} must stay below the loud-blue chroma ceiling"
         );
     }
     let [r, g, b, a] = theme.selection.to_rgba8().to_u8_array();
-    assert_eq!([r, g, b], rgb8(theme.focus_ring), "selection matches focus_ring neutral");
+    assert_eq!(
+        [r, g, b],
+        rgb8(theme.focus_ring),
+        "selection matches focus_ring neutral"
+    );
     assert!(a > 0 && a < 255, "selection must be translucent: {a}");
 
     let rest = relative_luminance(rgb_f32(theme.accent));
     let hover = relative_luminance(rgb_f32(theme.accent_hover));
     let pressed = relative_luminance(rgb_f32(theme.accent_pressed));
-    assert!(rest < hover && hover < pressed, "{rest} < {hover} < {pressed}");
+    assert!(
+        rest < hover && hover < pressed,
+        "{rest} < {hover} < {pressed}"
+    );
 }
 
 // Supporting Linear neutrals are tinted and ordered by brightness.
@@ -249,7 +272,10 @@ fn dark_linear_surface_ladder_is_tinted_and_hierarchical() {
     let bg = relative_luminance(rgb_f32(theme.background));
     let surface = relative_luminance(rgb_f32(theme.surface));
     let border = relative_luminance(rgb_f32(theme.surface_border));
-    assert!(bg < surface && surface < border, "{bg} < {surface} < {border}");
+    assert!(
+        bg < surface && surface < border,
+        "{bg} < {surface} < {border}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -265,14 +291,21 @@ fn light_accent_is_the_single_shared_linear_brand_hue() {
         "light accent must be a cool-tinted frosted-glass neutral: {:?}",
         rgb8(light.accent)
     );
-    assert_eq!(rgb8(light.accent), [238, 240, 243], "frosted-glass accent is #eef0f3");
+    assert_eq!(
+        rgb8(light.accent),
+        [238, 240, 243],
+        "frosted-glass accent is #eef0f3"
+    );
     assert_ne!(
         rgb8(light.accent),
         [0, 102, 220],
         "the old loud #0066dc must not ship in light mode"
     );
     let text_contrast = contrast_ratio(rgb_f32(light.accent), rgb_f32(light.accent_text));
-    assert!(text_contrast >= 4.5, "accent_text must meet AA on light accent: {text_contrast:.2}");
+    assert!(
+        text_contrast >= 4.5,
+        "accent_text must meet AA on light accent: {text_contrast:.2}"
+    );
 
     // Fixture sanity: #0066dc is too saturated and ~17° off the brand hue, so
     // it is rejected by both the restraint and hue-family checks below.
@@ -298,11 +331,7 @@ fn light_background_is_near_white_inverse_canvas() {
         "inverse-canvas must be near-white: {r},{g},{b}"
     );
     assert!(b >= r, "faint cool tint, never a warm gray: {r},{g},{b}");
-    assert_ne!(
-        [r, g, b],
-        [246, 246, 248],
-        "not the old flat gray #f6f6f8"
-    );
+    assert_ne!([r, g, b], [246, 246, 248], "not the old flat gray #f6f6f8");
     // Inverse tokens: the canvas sits brighter than the recessed card surface.
     let bg = relative_luminance(rgb_f32(theme.background));
     let surface = relative_luminance(rgb_f32(theme.surface));
@@ -337,18 +366,28 @@ fn light_accent_states_are_harmonized_with_dark() {
         ("pressed", light.accent_pressed),
         ("focus", light.focus_ring),
     ] {
-        assert!(is_tinted_neutral(state), "{name} must stay a cool-tinted neutral");
+        assert!(
+            is_tinted_neutral(state),
+            "{name} must stay a cool-tinted neutral"
+        );
         assert!(
             chroma(state) < LOUD_CHROMA_THRESHOLD,
             "{name} must stay below the loud-blue chroma ceiling"
         );
     }
     let [r, g, b, a] = light.selection.to_rgba8().to_u8_array();
-    assert_eq!([r, g, b], rgb8(light.focus_ring), "selection matches focus_ring neutral");
+    assert_eq!(
+        [r, g, b],
+        rgb8(light.focus_ring),
+        "selection matches focus_ring neutral"
+    );
     assert!(a > 0 && a < 255, "selection must be translucent: {a}");
 
     let pressed = relative_luminance(rgb_f32(light.accent_pressed));
     let hover = relative_luminance(rgb_f32(light.accent_hover));
     let rest = relative_luminance(rgb_f32(light.accent));
-    assert!(pressed < hover && hover < rest, "{pressed} < {hover} < {rest}");
+    assert!(
+        pressed < hover && hover < rest,
+        "{pressed} < {hover} < {rest}"
+    );
 }

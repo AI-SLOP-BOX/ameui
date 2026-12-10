@@ -170,7 +170,11 @@ impl From<DragValueView> for View {
             match step {
                 Some(step) => {
                     let snapped = min + ((clamped - min) / step).round() * step;
-                    if snapped.is_finite() { snapped.clamp(min, max) } else { clamped }
+                    if snapped.is_finite() {
+                        snapped.clamp(min, max)
+                    } else {
+                        clamped
+                    }
                 }
                 None => clamped,
             }

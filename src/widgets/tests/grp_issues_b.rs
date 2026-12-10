@@ -26,7 +26,10 @@ fn scaled_pickers_hit_test_and_drag_through_paint_transform() {
         .draw(
             &mut Scene::new(),
             &tree,
-            crate::app::Viewport { width: 500, height: 800 },
+            crate::app::Viewport {
+                width: 500,
+                height: 800,
+            },
             &mut states,
             &Theme::light(),
             1.0,
@@ -41,14 +44,22 @@ fn scaled_pickers_hit_test_and_drag_through_paint_transform() {
         f64::from(gb.y + gb.height * 0.5),
     );
     let mid_screen = gb.paint_transform * mid_local;
-    assert!(renderer.click_gradient_track(mid_screen.x, mid_screen.y).is_some());
+    assert!(
+        renderer
+            .click_gradient_track(mid_screen.x, mid_screen.y)
+            .is_some()
+    );
 
     // CurveEditor: click_curve_canvas maps scaled coords
     let cb = renderer.curve_editor_bounds[0].clone();
     assert_ne!(cb.paint_transform, vello::kurbo::Affine::IDENTITY);
     let (px, py, pw, ph) = renderer.curve_plot(&cb);
     let curve_pt = cb.paint_transform * vello::kurbo::Point::new(px + pw * 0.25, py + ph * 0.25);
-    assert!(renderer.click_curve_canvas(curve_pt.x, curve_pt.y).is_some());
+    assert!(
+        renderer
+            .click_curve_canvas(curve_pt.x, curve_pt.y)
+            .is_some()
+    );
 
     // FontPicker: click_font_picker maps scaled coords
     let fb = renderer.font_picker_bounds[0].clone();
@@ -68,12 +79,17 @@ fn scaled_scroll_view_scrolls_and_drags_scrollbar_through_paint_transform() {
     let items: Vec<View> = (0..20)
         .map(|i| View::Text(format!("Item {i}")).frame(Some(200), Some(30)))
         .collect();
-    let tree = View::ScrollView { height: 150, follow_bottom: false, scroll_to: None, children: items }
-        .frame(Some(200), Some(150))
-        .scale(0.5)
-        .build()
-        .unwrap()
-        .tree;
+    let tree = View::ScrollView {
+        height: 150,
+        follow_bottom: false,
+        scroll_to: None,
+        children: items,
+    }
+    .frame(Some(200), Some(150))
+    .scale(0.5)
+    .build()
+    .unwrap()
+    .tree;
     let ctx = StateContext::default();
     let mut states = ctx.view_state_store();
     let mut renderer = WidgetRenderer::new();
@@ -81,7 +97,10 @@ fn scaled_scroll_view_scrolls_and_drags_scrollbar_through_paint_transform() {
         .draw(
             &mut Scene::new(),
             &tree,
-            crate::app::Viewport { width: 400, height: 400 },
+            crate::app::Viewport {
+                width: 400,
+                height: 400,
+            },
             &mut states,
             &Theme::light(),
             1.0,
@@ -141,7 +160,10 @@ app TodoProbe {
     let vlist = find_vlist(&tree.root).expect("VirtualList exists");
     match &vlist.kind {
         crate::view::ViewKind::VirtualList { grid, .. } => {
-            assert!(grid.is_none(), "ForEach without grid options must not default to AdaptiveGrid");
+            assert!(
+                grid.is_none(),
+                "ForEach without grid options must not default to AdaptiveGrid"
+            );
         }
         _ => unreachable!(),
     }
@@ -154,7 +176,10 @@ app TodoProbe {
         .draw(
             &mut Scene::new(),
             &tree,
-            crate::app::Viewport { width: 520, height: 420 },
+            crate::app::Viewport {
+                width: 520,
+                height: 420,
+            },
             &mut states,
             &Theme::light(),
             1.0,
@@ -165,17 +190,19 @@ app TodoProbe {
         .iter()
         .find(|n| n.kind == "Badge")
         .expect("Badge in inspector_nodes");
-    assert!(badge.width >= 24.0, "Badge width {} must not be squished", badge.width);
+    assert!(
+        badge.width >= 24.0,
+        "Badge width {} must not be squished",
+        badge.width
+    );
 }
 
 #[test]
 fn checked_checkbox_dims_label_and_draws_strikethrough() {
-    let tree = crate::view::View::Checkbox(
-        crate::view::CheckboxView::new("Done item", true),
-    )
-    .build()
-    .expect("checkbox builds")
-    .tree;
+    let tree = crate::view::View::Checkbox(crate::view::CheckboxView::new("Done item", true))
+        .build()
+        .expect("checkbox builds")
+        .tree;
     let ctx = StateContext::default();
     let mut states = ctx.view_state_store();
     let mut renderer = WidgetRenderer::new();
@@ -184,12 +211,18 @@ fn checked_checkbox_dims_label_and_draws_strikethrough() {
         .draw(
             &mut scene,
             &tree,
-            crate::app::Viewport { width: 320, height: 60 },
+            crate::app::Viewport {
+                width: 320,
+                height: 60,
+            },
             &mut states,
             &Theme::dark(),
             1.0,
         )
         .expect("draw succeeds");
     assert!(!scene.encoding().is_empty());
-    assert_eq!(Theme::dark().input_border, vello::peniko::Color::from_rgb8(116, 122, 134));
+    assert_eq!(
+        Theme::dark().input_border,
+        vello::peniko::Color::from_rgb8(116, 122, 134)
+    );
 }

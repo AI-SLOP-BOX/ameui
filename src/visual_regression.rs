@@ -117,7 +117,10 @@ impl CaseDigest {
             return None;
         }
         let mut bytes = [0u8; 16];
-        for (slot, pair) in bytes.iter_mut().zip(text.as_bytes().chunks_exact(2)) {
+        for (slot, pair) in bytes
+            .iter_mut()
+            .zip(text.as_bytes().as_chunks::<2>().0.iter())
+        {
             let hi = (pair[0] as char).to_digit(16)?;
             let lo = (pair[1] as char).to_digit(16)?;
             *slot = ((hi << 4) | lo) as u8;
@@ -370,7 +373,7 @@ pub fn compare_snapshots_cpu(
     let incompatible = width == 0
         || expected.is_empty()
         || expected.len() != actual.len()
-        || expected.len() % 4 != 0
+        || !expected.len().is_multiple_of(4)
         || expected_size.is_empty()
         || expected_size != actual_size;
     if incompatible {
@@ -392,8 +395,10 @@ pub fn compare_snapshots_cpu(
     let mut max_y = 0_u32;
 
     for (pixel_index, (old, new)) in expected
-        .chunks_exact(4)
-        .zip(actual.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(actual.as_chunks::<4>().0.iter())
         .enumerate()
     {
         let mut pixel_changed = false;
@@ -421,14 +426,8 @@ pub fn compare_snapshots_cpu(
         }
     }
 
-    let bbox = (changed > 0).then(|| {
-        PixelRect::new(
-            min_x,
-            min_y,
-            max_x - min_x + 1,
-            max_y - min_y + 1,
-        )
-    });
+    let bbox =
+        (changed > 0).then(|| PixelRect::new(min_x, min_y, max_x - min_x + 1, max_y - min_y + 1));
     VisualDiff {
         expected_size,
         actual_size,
@@ -478,7 +477,10 @@ mod tests {
 
         assert_eq!(baseline.to_hex().len(), 32);
         assert_eq!(CaseDigest::from_hex(&baseline.to_hex()), Some(baseline));
-        assert_eq!(CaseDigest::from_hex(&format!("0x{}", baseline.to_hex())), Some(baseline));
+        assert_eq!(
+            CaseDigest::from_hex(&format!("0x{}", baseline.to_hex())),
+            Some(baseline)
+        );
         assert_eq!(CaseDigest::from_hex("deadbeef"), None);
         assert_eq!(CaseDigest::from_hex(&"zz".repeat(16)), None);
         assert_eq!(baseline.bit_distance(baseline), 0);
@@ -499,8 +501,14 @@ mod tests {
         ];
         for (label, changed) in variants {
             let digest = case_digest(&changed);
-            assert_ne!(digest, baseline, "{label} change must alter the case digest");
-            assert!(digest.bit_distance(baseline) > 0, "{label}: zero bit distance");
+            assert_ne!(
+                digest, baseline,
+                "{label} change must alter the case digest"
+            );
+            assert!(
+                digest.bit_distance(baseline) > 0,
+                "{label}: zero bit distance"
+            );
         }
 
         // Distinct sizes/themes must never share a baseline key.
@@ -578,7 +586,10 @@ mod tests {
 
         let dead_zone = Tolerance::new(2, 0, false);
         let quiet = compare_snapshots_cpu(&baseline, &drift, 2, &dead_zone);
-        assert!(quiet.is_clean(), "delta within the dead zone must not count");
+        assert!(
+            quiet.is_clean(),
+            "delta within the dead zone must not count"
+        );
         assert_eq!(quiet.changed_pixels, 0);
         assert_eq!(quiet.max_channel_delta, 2);
 
@@ -589,7 +600,7 @@ mod tests {
 
         // Alpha-only changes vanish when the alpha lane is ignored.
         let mut alpha_base = solid(2, 2, 50);
-        for pixel in alpha_base.chunks_exact_mut(4) {
+        for pixel in alpha_base.as_chunks_mut::<4>().0 {
             pixel[3] = 255;
         }
         let mut alpha = alpha_base.clone();
@@ -597,7 +608,10 @@ mod tests {
         let no_alpha = Tolerance::new(0, 0, true);
         let ignored = compare_snapshots_cpu(&alpha_base, &alpha, 2, &no_alpha);
         assert!(ignored.is_clean());
-        assert_eq!(ignored.max_channel_delta, 0, "ignored channels must not skew max delta");
+        assert_eq!(
+            ignored.max_channel_delta, 0,
+            "ignored channels must not skew max delta"
+        );
         let counted = compare_snapshots_cpu(&alpha_base, &alpha, 2, &Tolerance::exact());
         assert_eq!(counted.changed_pixels, 1);
         assert_eq!(counted.max_channel_delta, 255);

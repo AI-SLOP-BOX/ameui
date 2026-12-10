@@ -256,7 +256,7 @@ fn is_valid_identifier(name: &str) -> bool {
     bytes
         .next()
         .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_')
-        && bytes.all(|byte| is_ident_byte(byte))
+        && bytes.all(is_ident_byte)
 }
 
 // ---------------------------------------------------------------------------
@@ -590,7 +590,6 @@ impl CompletionEngine {
         pool
     }
 }
-
 
 // REQ-572: rename + incremental sync split for the 800-line budget.
 #[path = "lsp_features_more.rs"]

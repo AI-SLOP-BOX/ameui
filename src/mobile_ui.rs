@@ -144,7 +144,11 @@ impl DrawerState {
     pub fn new(anchor: DrawerAnchor, width_dp: f32) -> Self {
         Self {
             anchor,
-            width_dp: if width_dp.is_finite() { width_dp.clamp(160.0, 420.0) } else { 280.0 },
+            width_dp: if width_dp.is_finite() {
+                width_dp.clamp(160.0, 420.0)
+            } else {
+                280.0
+            },
             open: false,
             drag_offset_dp: None,
         }
@@ -165,9 +169,17 @@ impl DrawerState {
 
     /// Update swipe progress (`delta_x_dp` positive = rightward).
     pub fn update_swipe(&mut self, delta_x_dp: f32) {
-        let max_w = if self.width_dp.is_finite() { self.width_dp.max(0.0) } else { 280.0 };
+        let max_w = if self.width_dp.is_finite() {
+            self.width_dp.max(0.0)
+        } else {
+            280.0
+        };
         let base = if self.open { max_w } else { 0.0 };
-        let delta = if delta_x_dp.is_finite() { delta_x_dp } else { 0.0 };
+        let delta = if delta_x_dp.is_finite() {
+            delta_x_dp
+        } else {
+            0.0
+        };
         let signed = match self.anchor {
             DrawerAnchor::Start => delta,
             DrawerAnchor::End => -delta,
@@ -184,9 +196,19 @@ impl DrawerState {
     }
 
     pub fn visible_width_dp(&self) -> f32 {
-        let max_w = if self.width_dp.is_finite() { self.width_dp.max(0.0) } else { 280.0 };
-        let raw = self.drag_offset_dp.unwrap_or(if self.open { max_w } else { 0.0 });
-        if raw.is_finite() { raw.clamp(0.0, max_w) } else { 0.0 }
+        let max_w = if self.width_dp.is_finite() {
+            self.width_dp.max(0.0)
+        } else {
+            280.0
+        };
+        let raw = self
+            .drag_offset_dp
+            .unwrap_or(if self.open { max_w } else { 0.0 });
+        if raw.is_finite() {
+            raw.clamp(0.0, max_w)
+        } else {
+            0.0
+        }
     }
 }
 
@@ -201,8 +223,7 @@ pub fn drawer_view(
     if visible_w <= 0.5 {
         return content;
     }
-    let panel = View::Card(vec![drawer_panel])
-        .frame(Some(visible_w.round() as u32), None);
+    let panel = View::Card(vec![drawer_panel]).frame(Some(visible_w.round() as u32), None);
     let scrim = View::from(
         View::Button(
             ButtonView::new("Close drawer")
@@ -270,12 +291,16 @@ where
                 .on_press(move |_| {
                     (cb.borrow_mut())(id.clone());
                 });
-            btn = if is_selected { btn.primary() } else { btn.ghost() };
+            btn = if is_selected {
+                btn.primary()
+            } else {
+                btn.ghost()
+            };
             if let Some(badge) = &item.badge {
                 btn = btn.tooltip(format!("{} ({badge})", item.label));
             }
-            let button_view = View::Button(btn)
-                .frame(Some(MIN_TOUCH_TARGET_DP), Some(MIN_TOUCH_TARGET_DP));
+            let button_view =
+                View::Button(btn).frame(Some(MIN_TOUCH_TARGET_DP), Some(MIN_TOUCH_TARGET_DP));
             if let Some(badge) = &item.badge {
                 View::HStack(vec![
                     button_view,
@@ -393,15 +418,27 @@ impl Default for SwipeActionsState {
 
 impl SwipeActionsState {
     pub fn update_swipe(&mut self, delta_x_dp: f32) {
-        let max_r = if self.max_reveal_dp.is_finite() { self.max_reveal_dp.max(0.0) } else { 96.0 };
+        let max_r = if self.max_reveal_dp.is_finite() {
+            self.max_reveal_dp.max(0.0)
+        } else {
+            96.0
+        };
         let base = if self.revealed { -max_r } else { 0.0 };
-        let delta = if delta_x_dp.is_finite() { delta_x_dp } else { 0.0 };
+        let delta = if delta_x_dp.is_finite() {
+            delta_x_dp
+        } else {
+            0.0
+        };
         self.offset_dp = (base + delta).clamp(-max_r, 0.0);
     }
 
     pub fn end_swipe(&mut self) -> bool {
         self.revealed = self.offset_dp.abs() >= self.max_reveal_dp * 0.45;
-        self.offset_dp = if self.revealed { -self.max_reveal_dp } else { 0.0 };
+        self.offset_dp = if self.revealed {
+            -self.max_reveal_dp
+        } else {
+            0.0
+        };
         self.revealed
     }
 }
@@ -485,8 +522,14 @@ mod tests {
             },
         )
         .expect("drawer harness builds");
-        assert!(serde_json::to_string(harness.tree()).unwrap().contains("Navigation"));
-        let scrim_id = harness.find_button("Close drawer").expect("scrim button exists");
+        assert!(
+            serde_json::to_string(harness.tree())
+                .unwrap()
+                .contains("Navigation")
+        );
+        let scrim_id = harness
+            .find_button("Close drawer")
+            .expect("scrim button exists");
         harness
             .click_button(scrim_id)
             .expect("scrim dismiss clicks");
@@ -548,9 +591,14 @@ mod tests {
         impl App for SwipeApp {
             fn view(&mut self) -> View {
                 let deleted = Rc::clone(&self.deleted);
-                swipe_actions_view(&self.swipe, View::Text("Track 1".into()), "Delete", move || {
-                    *deleted.borrow_mut() = true;
-                })
+                swipe_actions_view(
+                    &self.swipe,
+                    View::Text("Track 1".into()),
+                    "Delete",
+                    move || {
+                        *deleted.borrow_mut() = true;
+                    },
+                )
             }
         }
         let deleted = Rc::new(RefCell::new(false));

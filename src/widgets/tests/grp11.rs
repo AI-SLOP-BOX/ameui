@@ -323,7 +323,10 @@ app LongTokenProbe {
         .find_button("Inspect")
         .expect("Inspect button exists");
     let [_, _, bw, bh] = harness.layout_bounds(button).expect("button bounds");
-    assert!(bw >= 50.0 && bh >= 24.0, "Button must not be squished: {bw}x{bh}");
+    assert!(
+        bw >= 50.0 && bh >= 24.0,
+        "Button must not be squished: {bw}x{bh}"
+    );
     assert!(
         harness.layout_overflows().is_empty(),
         "no layout overflows expected: {:?}",
@@ -357,13 +360,16 @@ app ClipProbe {
     )
     .expect("harness builds");
     fn find_outer_card(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
-        if matches!(node.kind, crate::view::ViewKind::CardStyled { radius: Some(r), .. } if (r - 24.0).abs() < 0.1) {
+        if matches!(node.kind, crate::view::ViewKind::CardStyled { radius: Some(r), .. } if (r - 24.0).abs() < 0.1)
+        {
             return Some(node.id);
         }
         node.children.iter().find_map(find_outer_card)
     }
     let outer_card = find_outer_card(&harness.tree().root).expect("outer rounded surface exists");
-    let [cx, cy, cw, ch] = harness.layout_bounds(outer_card).expect("outer card bounds");
+    let [cx, cy, cw, ch] = harness
+        .layout_bounds(outer_card)
+        .expect("outer card bounds");
     let image = harness.capture_snapshot().expect("snapshot captures");
     // Corner pixel (cx + 1, cy + 1) lies outside radius=24 arc and must not be red.
     let corner = image.get_pixel(cx as u32 + 1, cy as u32 + 1).0;
@@ -420,7 +426,10 @@ app ConcentricRadiusProbe {
             }
         }
     }
-    assert!(ox < image.width() && oy < image.height(), "outer black surface must be rendered");
+    assert!(
+        ox < image.width() && oy < image.height(),
+        "outer black surface must be rendered"
+    );
     // Child card starts at (ox + 20, oy + 20). With radius: 12 preserved,
     // its top-left corner pixel must remain outer black (not 0px red).
     let corner = image.get_pixel(ox + 20, oy + 20).0;
@@ -576,8 +585,7 @@ fn req670_dump_layout_json_round_trips_measurement_report() {
     )
     .expect("harness builds");
     let json = harness.dump_layout_json().expect("dump_layout_json");
-    let parsed: serde_json::Value =
-        serde_json::from_str(&json).expect("deserializes as JSON");
+    let parsed: serde_json::Value = serde_json::from_str(&json).expect("deserializes as JSON");
     assert_eq!(parsed["viewport"], serde_json::json!([480, 240]));
     assert_eq!(parsed["overflows"], serde_json::json!([]));
     assert!(!parsed["nodes"].as_array().unwrap().is_empty());

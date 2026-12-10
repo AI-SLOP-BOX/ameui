@@ -32,7 +32,11 @@ impl WidgetRenderer {
         let max_offset = (content_width - bounds.size.width).max(0.0);
         let current_motion = motion.get();
         let current_offset = finite_scroll_offset(current_motion.offset, max_offset);
-        let overscroll = if current_motion.overscroll.is_finite() { current_motion.overscroll } else { 0.0 };
+        let overscroll = if current_motion.overscroll.is_finite() {
+            current_motion.overscroll
+        } else {
+            0.0
+        };
         let paint_offset = current_offset + overscroll;
         if current_offset != current_motion.offset {
             motion.set(ScrollMotion {
@@ -510,7 +514,11 @@ impl WidgetRenderer {
                 let max_offset = (content_height - bounds.size.height).max(0.0);
                 let current_motion = motion.get();
                 let current_offset = finite_scroll_offset(current_motion.offset, max_offset);
-                let overscroll = if current_motion.overscroll.is_finite() { current_motion.overscroll } else { 0.0 };
+                let overscroll = if current_motion.overscroll.is_finite() {
+                    current_motion.overscroll
+                } else {
+                    0.0
+                };
                 let paint_offset = current_offset + overscroll;
                 if current_offset != current_motion.offset {
                     motion.set(ScrollMotion {

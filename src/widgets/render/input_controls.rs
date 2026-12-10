@@ -28,21 +28,19 @@ impl WidgetRenderer {
                 indeterminate,
                 disabled,
                 ..
-            } => {
-                self.paint_checkbox_control(
-                    scene,
-                    node,
-                    bounds,
-                    x,
-                    y,
-                    label,
-                    checked,
-                    indeterminate,
-                    disabled,
-                    states,
-                    theme,
-                )
-            }
+            } => self.paint_checkbox_control(
+                scene,
+                node,
+                bounds,
+                x,
+                y,
+                label,
+                checked,
+                indeterminate,
+                disabled,
+                states,
+                theme,
+            ),
             ViewKind::Switch {
                 label,
                 checked,
@@ -56,19 +54,17 @@ impl WidgetRenderer {
             }
             | ViewKind::TextArea {
                 value, placeholder, ..
-            } => {
-                self.paint_text_input_control(
-                    scene,
-                    node,
-                    bounds,
-                    x,
-                    y,
-                    value,
-                    placeholder,
-                    states,
-                    theme,
-                )
-            }
+            } => self.paint_text_input_control(
+                scene,
+                node,
+                bounds,
+                x,
+                y,
+                value,
+                placeholder,
+                states,
+                theme,
+            ),
             _ => Ok(false),
         }
     }

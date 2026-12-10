@@ -27,11 +27,12 @@ impl<A: App> UiTestHarness<A> {
         use crate::core::engine::Engine;
         use vello::util::RenderContext;
 
-        if let Some(cache) = &self.snapshot_cache {
-            if cache.viewport == self.viewport && cache.scale_factor == self.scale_factor {
-                self.snapshot_cache_hits = self.snapshot_cache_hits.saturating_add(1);
-                return Ok(cache.image.clone());
-            }
+        if let Some(cache) = &self.snapshot_cache
+            && cache.viewport == self.viewport
+            && cache.scale_factor == self.scale_factor
+        {
+            self.snapshot_cache_hits = self.snapshot_cache_hits.saturating_add(1);
+            return Ok(cache.image.clone());
         }
         self.snapshot_cache = None;
         self.rebuild()?;
@@ -57,15 +58,21 @@ impl<A: App> UiTestHarness<A> {
         let queue = &context.devices[device_id].queue;
         // Same GPU decoration path the native window installs, so headless
         // real-pixel frames exercise the production paint path too.
-        self.renderer.set_gpu_text_decoration(Some(std::sync::Arc::new(
-            crate::core::text_decoration_gpu::GpuDecorationHook::new(device, queue),
-        )));
+        #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
+        self.renderer
+            .set_gpu_text_decoration(Some(std::sync::Arc::new(
+                crate::core::text_decoration_gpu::GpuDecorationHook::new(device, queue),
+            )));
         let mut engine =
             Engine::new(device).map_err(|error| UiTestError::Render(error.to_string()))?;
         let mut scene = vello::Scene::new();
         let mut record_ms = 0.0f64;
         {
-            let scale = if self.scale_factor.is_finite() && self.scale_factor > 0.0 { self.scale_factor } else { 1.0 };
+            let scale = if self.scale_factor.is_finite() && self.scale_factor > 0.0 {
+                self.scale_factor
+            } else {
+                1.0
+            };
             // Backdrop-blur capture pass (REQ-273): like the native path,
             // paint behind the frosted panels first, render the scratch
             // scene offscreen, and register blurred panel images for the

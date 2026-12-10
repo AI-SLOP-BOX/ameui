@@ -190,7 +190,11 @@ fn placeholders_substitute_with_escaping_and_report_unknown() {
     );
     assert!(
         template
-            .substitute_with(|n| if n == "name" { Some("Ame".into()) } else { None })
+            .substitute_with(|n| if n == "name" {
+                Some("Ame".into())
+            } else {
+                None
+            })
             .is_err()
     );
     assert_eq!(

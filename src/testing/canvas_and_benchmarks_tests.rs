@@ -79,7 +79,14 @@ fn req674_canvas_pointer_scroll_drag_and_req675_bounds() {
         .expect("bounds delivered via with_bounds");
     assert!(bounds.width >= 199.0 && bounds.height >= 119.0);
     let scrolled = harness
-        .canvas_scroll("eq", 30.0, 40.0, 0.0, -12.0, crate::event::KeyModifiers::default())
+        .canvas_scroll(
+            "eq",
+            30.0,
+            40.0,
+            0.0,
+            -12.0,
+            crate::event::KeyModifiers::default(),
+        )
         .expect("canvas_scroll succeeds");
     assert!(scrolled);
     assert_eq!(harness.app().scroll_sum, -12.0);
@@ -129,19 +136,43 @@ fn req673_canvas_a11y_button_dispatches_action_invoked() {
     let mods = crate::event::KeyModifiers::default();
     // Click outside the declared button: no action dispatched.
     harness
-        .canvas_pointer("mixer", crate::app::CanvasPointerPhase::Down, 120.0, 20.0, mods)
+        .canvas_pointer(
+            "mixer",
+            crate::app::CanvasPointerPhase::Down,
+            120.0,
+            20.0,
+            mods,
+        )
         .unwrap();
     harness
-        .canvas_pointer("mixer", crate::app::CanvasPointerPhase::Up, 120.0, 20.0, mods)
+        .canvas_pointer(
+            "mixer",
+            crate::app::CanvasPointerPhase::Up,
+            120.0,
+            20.0,
+            mods,
+        )
         .unwrap();
     assert!(harness.app().invoked.is_empty());
 
     // Click inside the declared button: ActionInvoked("mixer.mute.7") dispatched.
     harness
-        .canvas_pointer("mixer", crate::app::CanvasPointerPhase::Down, 25.0, 20.0, mods)
+        .canvas_pointer(
+            "mixer",
+            crate::app::CanvasPointerPhase::Down,
+            25.0,
+            20.0,
+            mods,
+        )
         .unwrap();
     let fired = harness
-        .canvas_pointer("mixer", crate::app::CanvasPointerPhase::Up, 25.0, 20.0, mods)
+        .canvas_pointer(
+            "mixer",
+            crate::app::CanvasPointerPhase::Up,
+            25.0,
+            20.0,
+            mods,
+        )
         .unwrap();
     assert!(fired);
     assert_eq!(harness.app().invoked, vec!["mixer.mute.7"]);

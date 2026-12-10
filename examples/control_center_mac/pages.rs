@@ -3,9 +3,9 @@
 use ame_ui::view::{CrossAlignment, Spacer, StackAxis, Text, TextWeight, View};
 
 use super::super::theme::{
-    BLUE, CHIP, CHIP_SIZE, GLYPH_SIZE, HAIRLINE, INNER_W, INK, PILL, PILL_GLASS, PURPLE,
-    TILE_RADIUS, TRACK_BG, TRACK_FILL, bluetooth_glyph, moon_stars_glyph, speaker_glyph,
-    sun_glyph, wifi_glyph,
+    BLUE, CHIP, CHIP_SIZE, GLYPH_SIZE, HAIRLINE, INK, INNER_W, PILL, PILL_GLASS, PURPLE,
+    TILE_RADIUS, TRACK_BG, TRACK_FILL, bluetooth_glyph, moon_stars_glyph, speaker_glyph, sun_glyph,
+    wifi_glyph,
 };
 use super::{CcPage, CcState, actionable, bold, caption, chip_sized, stack, surface};
 
@@ -73,8 +73,15 @@ fn toggle_badge(id: &'static str, label: &str, active: bool, accent: &str) -> Vi
 }
 
 fn detail_card(children: Vec<View>) -> View {
-    surface(children, Some(PILL_GLASS), Some(HAIRLINE), TILE_RADIUS, 16, 12)
-        .frame(Some(INNER_W), None)
+    surface(
+        children,
+        Some(PILL_GLASS),
+        Some(HAIRLINE),
+        TILE_RADIUS,
+        16,
+        12,
+    )
+    .frame(Some(INNER_W), None)
 }
 
 fn detail_row(title: &str, subtitle: &str, action_id: Option<&'static str>, active: bool) -> View {
@@ -101,8 +108,8 @@ fn detail_row(title: &str, subtitle: &str, action_id: Option<&'static str>, acti
             .align(CrossAlignment::Center),
         ],
     );
-    let card = surface(vec![row], Some(PILL), Some(HAIRLINE), 22.0, 14, 0)
-        .frame(Some(INNER_W - 32), None);
+    let card =
+        surface(vec![row], Some(PILL), Some(HAIRLINE), 22.0, 14, 0).frame(Some(INNER_W - 32), None);
     match action_id {
         Some(id) => actionable(id, title, card),
         None => card,
@@ -112,7 +119,9 @@ fn detail_row(title: &str, subtitle: &str, action_id: Option<&'static str>, acti
 fn detail_slider(id: &'static str, title: &str, value: f32, icon: String) -> View {
     let track_w = INNER_W - 32 - 24 - 12 - 56;
     let ratio = value.clamp(0.0, 1.0);
-    let filled = ((track_w as f32 * ratio).round() as u32).min(track_w).max(10);
+    let filled = ((track_w as f32 * ratio).round() as u32)
+        .min(track_w)
+        .max(10);
     let pct = format!("{}%", (ratio * 100.0).round() as u32);
     let bg = surface(vec![], Some(TRACK_BG), None, 5.0, 0, 0).frame(Some(track_w), Some(10));
     let fg = stack(
@@ -178,7 +187,11 @@ pub fn detail_view(state: &CcState, page: CcPage) -> View {
                                     .font_size(17)
                                     .weight(TextWeight::Bold),
                                 caption(
-                                    if state.wifi { "現在のネットワーク" } else { "タップして有効化" },
+                                    if state.wifi {
+                                        "現在のネットワーク"
+                                    } else {
+                                        "タップして有効化"
+                                    },
                                     12,
                                 ),
                             ],
@@ -200,7 +213,12 @@ pub fn detail_view(state: &CcState, page: CcPage) -> View {
         CcPage::BluetoothDetail => vec![
             page_header(
                 "Bluetooth",
-                Some(toggle_badge("cc.toggle.bluetooth", "Bluetooth", state.bluetooth, BLUE)),
+                Some(toggle_badge(
+                    "cc.toggle.bluetooth",
+                    "Bluetooth",
+                    state.bluetooth,
+                    BLUE,
+                )),
             ),
             detail_card(vec![stack(
                 StackAxis::Horizontal,
@@ -211,7 +229,14 @@ pub fn detail_view(state: &CcState, page: CcPage) -> View {
                         StackAxis::Vertical,
                         2,
                         vec![
-                            bold(if state.bluetooth { "検出可能・オン" } else { "オフ" }, 17),
+                            bold(
+                                if state.bluetooth {
+                                    "検出可能・オン"
+                                } else {
+                                    "オフ"
+                                },
+                                17,
+                            ),
                             caption("rfkill / blueutil 連動", 12),
                         ],
                     )
@@ -222,7 +247,11 @@ pub fn detail_view(state: &CcState, page: CcPage) -> View {
                 bold("接続・切り替え", 14),
                 detail_row(
                     "Bluetooth 電源",
-                    if state.bluetooth { "現在有効" } else { "現在無効" },
+                    if state.bluetooth {
+                        "現在有効"
+                    } else {
+                        "現在無効"
+                    },
                     Some("cc.toggle.bluetooth"),
                     state.bluetooth,
                 ),
@@ -233,7 +262,12 @@ pub fn detail_view(state: &CcState, page: CcPage) -> View {
             detail_slider("cc.brightness", "明るさ", state.brightness, sun_glyph(24)),
             detail_card(vec![
                 bold("設定", 14),
-                detail_row("ダークモード", "システム外観テーマ", Some("cc.dark"), state.dark_mode),
+                detail_row(
+                    "ダークモード",
+                    "システム外観テーマ",
+                    Some("cc.dark"),
+                    state.dark_mode,
+                ),
             ]),
         ],
         CcPage::SoundDetail => vec![
@@ -241,13 +275,23 @@ pub fn detail_view(state: &CcState, page: CcPage) -> View {
             detail_slider("cc.volume", "出力音量", state.volume, speaker_glyph(24)),
             detail_card(vec![
                 bold("出力先", 14),
-                detail_row("内蔵スピーカー", "デフォルトオーディオ出力", Some("cc.output"), true),
+                detail_row(
+                    "内蔵スピーカー",
+                    "デフォルトオーディオ出力",
+                    Some("cc.output"),
+                    true,
+                ),
             ]),
         ],
         CcPage::FocusDetail => vec![
             page_header(
                 "集中モード",
-                Some(toggle_badge("cc.toggle.focus", "集中モード", state.focus, PURPLE)),
+                Some(toggle_badge(
+                    "cc.toggle.focus",
+                    "集中モード",
+                    state.focus,
+                    PURPLE,
+                )),
             ),
             detail_card(vec![stack(
                 StackAxis::Horizontal,
@@ -258,7 +302,14 @@ pub fn detail_view(state: &CcState, page: CcPage) -> View {
                         StackAxis::Vertical,
                         2,
                         vec![
-                            bold(if state.focus { "おやすみモード オン" } else { "集中モード オフ" }, 17),
+                            bold(
+                                if state.focus {
+                                    "おやすみモード オン"
+                                } else {
+                                    "集中モード オフ"
+                                },
+                                17,
+                            ),
                             caption("通知抑制 (DND)", 12),
                         ],
                     )

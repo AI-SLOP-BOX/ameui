@@ -143,7 +143,11 @@ impl WidgetRenderer {
         } else {
             return None;
         };
-        if !bounds.value.is_finite() || !bounds.step.is_finite() || !bounds.min.is_finite() || !bounds.max.is_finite() {
+        if !bounds.value.is_finite()
+            || !bounds.step.is_finite()
+            || !bounds.min.is_finite()
+            || !bounds.max.is_finite()
+        {
             return None;
         }
         let (lo, hi) = (bounds.min.min(bounds.max), bounds.min.max(bounds.max));

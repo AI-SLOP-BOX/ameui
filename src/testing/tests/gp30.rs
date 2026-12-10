@@ -21,7 +21,10 @@ app Req542Compact {
     .expect("REQ-542 repro compiles");
     UiTestHarness::new(
         runtime,
-        crate::app::Viewport { width: 480, height: 320 },
+        crate::app::Viewport {
+            width: 480,
+            height: 320,
+        },
     )
     .expect("harness builds")
 }

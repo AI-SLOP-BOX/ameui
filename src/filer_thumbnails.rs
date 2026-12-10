@@ -53,7 +53,10 @@ pub struct ThumbSpec {
 
 impl Default for ThumbSpec {
     fn default() -> Self {
-        Self { max_px: DEFAULT_MAX_PX, quality: 80 }
+        Self {
+            max_px: DEFAULT_MAX_PX,
+            quality: 80,
+        }
     }
 }
 
@@ -159,7 +162,10 @@ pub fn thumbnail_for_image(path: &Path, spec: &ThumbSpec) -> Option<Vec<u8>> {
         _ => CompressionType::Best,
     };
     let mut bytes = Vec::with_capacity(
-        (target_w as usize).saturating_mul(target_h as usize).saturating_mul(4).saturating_add(256),
+        (target_w as usize)
+            .saturating_mul(target_h as usize)
+            .saturating_mul(4)
+            .saturating_add(256),
     );
     PngEncoder::new_with_quality(&mut bytes, compression, PngFilter::Adaptive)
         .write_image(rgba.as_raw(), target_w, target_h, ExtendedColorType::Rgba8)
@@ -300,7 +306,9 @@ pub fn fill_thumb_store_with_kinds(
 
         // Revision 0 is part of the id; hosts bump it when the underlying file
         // changes and call this again to replace the entry.
-        let Ok(key) = AssetKey::new(thumb_key(path, 0), 0) else { continue };
+        let Ok(key) = AssetKey::new(thumb_key(path, 0), 0) else {
+            continue;
+        };
         store.insert(key, Ok(data));
         inserted += 1;
     }

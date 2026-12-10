@@ -28,9 +28,10 @@ const MAX_PRECISION: usize = 12;
 ///
 /// The log mapping is base-independent (`ln` ratios cancel the base), which is
 /// why [`ValueScale::Log`] carries no base field.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum ValueScale {
     /// `value = min + t * (max - min)`.
+    #[default]
     Linear,
     /// `value = min * (max / min).powf(t)`. Requires `min > 0`; an invalid
     /// (non-positive) log domain falls back to a linear mapping so callers
@@ -50,27 +51,16 @@ impl ValueScale {
     }
 }
 
-impl Default for ValueScale {
-    fn default() -> Self {
-        ValueScale::Linear
-    }
-}
-
 /// Strategy used by [`UnitSpec::format`] to render the numeric part.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Formatter {
     /// Fixed-point with the spec's precision, e.g. `1000.00 Hz`.
+    #[default]
     Fixed,
     /// Scientific notation, e.g. `1.00e3 Hz`.
     Scientific,
     /// Fixed-point with thousands grouping, e.g. `12,345.67 Hz`.
     Grouped,
-}
-
-impl Default for Formatter {
-    fn default() -> Self {
-        Formatter::Fixed
-    }
 }
 
 /// Display metadata shared by every view of one value: unit symbol, decimal
@@ -317,7 +307,7 @@ impl Default for NumericValue {
 pub fn normalize(value: f64, min: f64, max: f64, scale: ValueScale) -> f64 {
     let (min, max) = ordered(min, max);
     let value = if value.is_finite() { value } else { min };
-    if !(max > min) {
+    if max <= min || min.is_nan() || max.is_nan() {
         return 0.0;
     }
     match scale {
@@ -345,7 +335,7 @@ pub fn normalize(value: f64, min: f64, max: f64, scale: ValueScale) -> f64 {
 pub fn denormalize(t: f64, min: f64, max: f64, scale: ValueScale) -> f64 {
     let (min, max) = ordered(min, max);
     let t = clamp01(t);
-    if !(max > min) {
+    if max <= min || min.is_nan() || max.is_nan() {
         return min;
     }
     let value = match scale {

@@ -86,14 +86,13 @@ pub(crate) fn physical_shortcut_key(code: &str) -> Option<String> {
         } else {
             return None;
         }
-    } else if let Some(rest) = code.strip_prefix("Digit") {
+    } else {
+        let rest = code.strip_prefix("Digit")?;
         if rest.len() == 1 && rest.chars().all(|c| c.is_ascii_digit()) {
             rest.to_owned()
         } else {
             return None;
         }
-    } else {
-        return None;
     };
     Some(key)
 }
@@ -102,6 +101,7 @@ pub(crate) fn physical_shortcut_key(code: &str) -> Option<String> {
 /// part of an in-flight conversion (notably the Enter that confirms it), so
 /// no `Key` event is emitted — otherwise the commit also submits the form.
 /// A physical `code` is preferred for the reported shortcut key.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn dom_key_composed(
     key: &str,
     code: Option<&str>,
@@ -116,8 +116,18 @@ pub(crate) fn dom_key_composed(
     if is_composing {
         return None;
     }
-    let shortcut_key = code.and_then(physical_shortcut_key).unwrap_or_else(|| key.to_owned());
-    Some(dom_key(&shortcut_key, pressed, repeat, shift, ctrl, alt, meta))
+    let shortcut_key = code
+        .and_then(physical_shortcut_key)
+        .unwrap_or_else(|| key.to_owned());
+    Some(dom_key(
+        &shortcut_key,
+        pressed,
+        repeat,
+        shift,
+        ctrl,
+        alt,
+        meta,
+    ))
 }
 
 /// Converts DOM client coordinates to logical canvas coordinates using the
@@ -219,15 +229,51 @@ mod ime_key_tests {
 
     #[test]
     fn composing_enter_is_not_a_shortcut() {
-        assert!(dom_key_composed("Enter", Some("Enter"), true, true, false, false, false, false, false).is_none());
-        assert!(dom_key_composed("Enter", Some("Enter"), false, true, false, false, false, false, false).is_some());
+        assert!(
+            dom_key_composed(
+                "Enter",
+                Some("Enter"),
+                true,
+                true,
+                false,
+                false,
+                false,
+                false,
+                false
+            )
+            .is_none()
+        );
+        assert!(
+            dom_key_composed(
+                "Enter",
+                Some("Enter"),
+                false,
+                true,
+                false,
+                false,
+                false,
+                false,
+                false
+            )
+            .is_some()
+        );
     }
 
     #[test]
     fn shortcut_key_uses_physical_code_on_non_latin_layout() {
         // Japanese layout reports key="゚" (or similar) for the Z position.
-        let event = dom_key_composed("゚", Some("KeyZ"), false, true, false, false, true, false, false)
-            .expect("key event");
+        let event = dom_key_composed(
+            "゚",
+            Some("KeyZ"),
+            false,
+            true,
+            false,
+            false,
+            true,
+            false,
+            false,
+        )
+        .expect("key event");
         match event {
             AmeEvent::Key { key, modifiers, .. } => {
                 assert_eq!(key, "z");

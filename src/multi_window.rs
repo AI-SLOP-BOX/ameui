@@ -54,9 +54,10 @@ impl std::fmt::Display for WindowId {
 }
 
 /// The role a window plays in its parent/child relationship.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum WindowKind {
     /// A regular window (root or child); never blocks focus.
+    #[default]
     Normal,
     /// Blocks its owner's subtree while it is live; grabs focus on creation.
     Modal,
@@ -67,12 +68,6 @@ pub enum WindowKind {
 impl WindowKind {
     pub fn is_modal(self) -> bool {
         matches!(self, Self::Modal)
-    }
-}
-
-impl Default for WindowKind {
-    fn default() -> Self {
-        Self::Normal
     }
 }
 
@@ -247,10 +242,10 @@ impl WindowGraph {
         kind: WindowKind,
         parent: Option<WindowId>,
     ) -> Result<WindowId, WindowError> {
-        if let Some(p) = parent {
-            if !self.contains(p) {
-                return Err(WindowError::UnknownParent);
-            }
+        if let Some(p) = parent
+            && !self.contains(p)
+        {
+            return Err(WindowError::UnknownParent);
         }
         let id = WindowId(self.next_id);
         self.next_id += 1;
@@ -317,7 +312,8 @@ impl WindowGraph {
         if let Some(node) = self.nodes.get_mut(&id) {
             node.parent = new_parent;
         }
-        let preferred = old_focus.and_then(|focus| self.nodes.get(&focus).and_then(|node| node.parent));
+        let preferred =
+            old_focus.and_then(|focus| self.nodes.get(&focus).and_then(|node| node.parent));
         self.focused = self.choose_focus(old_focus, preferred);
         Ok(())
     }
@@ -361,10 +357,10 @@ impl WindowGraph {
     /// focus, else walk up from a preferred ancestor, else take the newest live
     /// modal, else clear focus (a root modal being the last one closed).
     fn choose_focus(&self, old: Option<WindowId>, preferred: Option<WindowId>) -> Option<WindowId> {
-        if let Some(focus) = old {
-            if self.focus_valid(focus) {
-                return Some(focus);
-            }
+        if let Some(focus) = old
+            && self.focus_valid(focus)
+        {
+            return Some(focus);
         }
         let mut cursor = preferred;
         for _ in 0..=self.nodes.len() {

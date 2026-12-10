@@ -45,13 +45,12 @@ pub(crate) struct GpuGlyphCache {
 
 impl GpuGlyphCache {
     fn face(&mut self, font_system: &FontSystem, id: fontdb::ID) -> Option<&GpuFace> {
-        if !self.faces.contains_key(&id) {
-            let loaded = font_system.db().with_face_data(id, |data, index| GpuFace {
+        self.faces.entry(id).or_insert_with(|| {
+            font_system.db().with_face_data(id, |data, index| GpuFace {
                 outline: outline_capable(data, index),
                 data: FontData::new(Blob::new(Arc::new(data.to_vec())), index),
-            });
-            self.faces.insert(id, loaded);
-        }
+            })
+        });
         self.faces.get(&id).and_then(Option::as_ref)
     }
 
@@ -398,7 +397,12 @@ app EmojiGpuProbe {
             for py in (b[1] as u32)..((b[1] + b[3]) as u32).min(img.height()) {
                 for px in (b[0] as u32)..((b[0] + b[2]) as u32).min(img.width()) {
                     let p = img.get_pixel(px, py).0;
-                    if p[0].abs_diff(bg[0]).max(p[1].abs_diff(bg[1])).max(p[2].abs_diff(bg[2])) > 16 {
+                    if p[0]
+                        .abs_diff(bg[0])
+                        .max(p[1].abs_diff(bg[1]))
+                        .max(p[2].abs_diff(bg[2]))
+                        > 16
+                    {
                         ink += 1;
                     }
                 }

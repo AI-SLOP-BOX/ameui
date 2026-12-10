@@ -42,7 +42,7 @@ fn external_host_can_paint_glass_and_path_morph() {
         assert_eq!(scene.encoding().draw_tags.len(), 0);
         paint_effect(&mut scene, bounds, effect);
         assert!(
-            scene.encoding().draw_tags.len() > 0,
+            !scene.encoding().draw_tags.is_empty(),
             "{} emitted no scene ops from an external caller",
             effect.kind_name()
         );

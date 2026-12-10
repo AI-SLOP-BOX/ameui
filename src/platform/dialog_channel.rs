@@ -201,9 +201,9 @@ impl NativeFileDialog {
         if let Some(path) = super::test_hooks::take_file() {
             return DialogOutcome::Picked(path);
         }
-        if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
-            h.pick_file(&self)
-        }) {
+        if let Some(res) =
+            super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.pick_file(&self))
+        {
             return outcome_from_single(res);
         }
         outcome_from_single(super::mobile_and_wasm_dialogs::wasm::pick_file_async(&self).await)
@@ -214,9 +214,9 @@ impl NativeFileDialog {
         if let Some(path) = super::test_hooks::take_file() {
             return DialogOutcome::PickedMultiple(vec![path]);
         }
-        if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
-            h.pick_files(&self)
-        }) {
+        if let Some(res) =
+            super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.pick_files(&self))
+        {
             return outcome_from_multiple(res);
         }
         outcome_from_multiple(super::mobile_and_wasm_dialogs::wasm::pick_files_async(&self).await)
@@ -227,9 +227,9 @@ impl NativeFileDialog {
         if let Some(path) = super::test_hooks::take_save() {
             return DialogOutcome::Picked(path);
         }
-        if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
-            h.save_file(&self)
-        }) {
+        if let Some(res) =
+            super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.save_file(&self))
+        {
             return outcome_from_single(res);
         }
         outcome_from_single(super::mobile_and_wasm_dialogs::wasm::save_file_async(&self).await)
@@ -240,9 +240,9 @@ impl NativeFileDialog {
         if let Some(path) = super::test_hooks::take_folder() {
             return DialogOutcome::Picked(path);
         }
-        if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
-            h.pick_folder(&self)
-        }) {
+        if let Some(res) =
+            super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.pick_folder(&self))
+        {
             return outcome_from_single(res);
         }
         outcome_from_single(super::mobile_and_wasm_dialogs::wasm::pick_folder_async(&self).await)

@@ -16,15 +16,28 @@ fn composite_gpu_texture_selects_direct_sdr_scales_scissor_and_rejects_degenerat
 
     let bad_tex = device.create_texture(&TextureDescriptor {
         label: Some("bad"),
-        size: Extent3d { width: 16, height: 16, depth_or_array_layers: 1 },
-        mip_level_count: 1, sample_count: 1, dimension: TextureDimension::D2,
+        size: Extent3d {
+            width: 16,
+            height: 16,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
         format: TextureFormat::R8Unorm,
         usage: TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
     });
     let bad_bounds = CanvasBounds {
-        x: 0.0, y: 0.0, width: 0.0, height: 16.0,
-        clip_x: 0.0, clip_y: 0.0, clip_width: 16.0, clip_height: 16.0, scale_factor: 1.0,
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+        height: 16.0,
+        clip_x: 0.0,
+        clip_y: 0.0,
+        clip_width: 16.0,
+        clip_height: 16.0,
+        scale_factor: 1.0,
     };
     assert!(canvas.composite_gpu_texture(&bad_tex, bad_bounds).is_err());
 
@@ -34,27 +47,59 @@ fn composite_gpu_texture_selects_direct_sdr_scales_scissor_and_rejects_degenerat
     queue.write_texture(
         sdr_tex.as_image_copy(),
         &sdr_pixels,
-        TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
-        Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(w * 4),
+            rows_per_image: Some(h),
+        },
+        Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
     );
     let bounds = CanvasBounds {
-        x: 0.0, y: 0.0, width: 32.0, height: 32.0,
-        clip_x: 8.0, clip_y: 8.0, clip_width: 16.0, clip_height: 16.0,
+        x: 0.0,
+        y: 0.0,
+        width: 32.0,
+        height: 32.0,
+        clip_x: 8.0,
+        clip_y: 8.0,
+        clip_width: 16.0,
+        clip_height: 16.0,
         scale_factor: 2.0,
     };
-    canvas.composite_gpu_texture(&sdr_tex, bounds).expect("valid SDR composite");
+    canvas
+        .composite_gpu_texture(&sdr_tex, bounds)
+        .expect("valid SDR composite");
 
     let dst = device.create_texture(&TextureDescriptor {
         label: Some("canvas composite target"),
-        size: Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-        mip_level_count: 1, sample_count: 1, dimension: TextureDimension::D2,
+        size: Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
         format: TextureFormat::Rgba8Unorm,
-        usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC | TextureUsages::STORAGE_BINDING,
+        usage: TextureUsages::RENDER_ATTACHMENT
+            | TextureUsages::COPY_SRC
+            | TextureUsages::STORAGE_BINDING,
         view_formats: &[],
     });
     let dst_view = dst.create_view(&TextureViewDescriptor::default());
     engine
-        .render_to_texture(device, queue, &vello::Scene::new(), &dst_view, w, h, vello::peniko::Color::BLACK)
+        .render_to_texture(
+            device,
+            queue,
+            &vello::Scene::new(),
+            &dst_view,
+            w,
+            h,
+            vello::peniko::Color::BLACK,
+        )
         .expect("render_to_texture");
 
     let readback = device.create_buffer(&BufferDescriptor {
@@ -68,15 +113,25 @@ fn composite_gpu_texture_selects_direct_sdr_scales_scissor_and_rejects_degenerat
         dst.as_image_copy(),
         TexelCopyBufferInfo {
             buffer: &readback,
-            layout: TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
+            layout: TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(h),
+            },
         },
-        Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
     );
     queue.submit(Some(encoder.finish()));
 
     let slice = readback.slice(..);
     let (tx, rx) = std::sync::mpsc::channel();
-    slice.map_async(MapMode::Read, move |res| { let _ = tx.send(res); });
+    slice.map_async(MapMode::Read, move |res| {
+        let _ = tx.send(res);
+    });
     let _ = device.poll(PollType::wait_indefinitely());
     rx.recv().unwrap().unwrap();
     let data = slice.get_mapped_range().unwrap();
@@ -84,8 +139,16 @@ fn composite_gpu_texture_selects_direct_sdr_scales_scissor_and_rejects_degenerat
         let idx = ((y * w + x) * 4) as usize;
         [data[idx], data[idx + 1], data[idx + 2], data[idx + 3]]
     };
-    assert_eq!(pixel(24, 24), [180, 90, 45, 255], "scaled scissor [16..48] must show direct SDR pixel");
-    assert_eq!(pixel(4, 4), [0, 0, 0, 255], "outside scaled scissor must stay black");
+    assert_eq!(
+        pixel(24, 24),
+        [180, 90, 45, 255],
+        "scaled scissor [16..48] must show direct SDR pixel"
+    );
+    assert_eq!(
+        pixel(4, 4),
+        [0, 0, 0, 255],
+        "outside scaled scissor must stay black"
+    );
 }
 
 #[test]
@@ -103,8 +166,14 @@ fn texture_registration_and_composite_errors_queue_for_on_canvas_draw_error() {
 
     let bad_tex = device.create_texture(&TextureDescriptor {
         label: Some("bad"),
-        size: Extent3d { width: 16, height: 16, depth_or_array_layers: 1 },
-        mip_level_count: 1, sample_count: 1, dimension: TextureDimension::D2,
+        size: Extent3d {
+            width: 16,
+            height: 16,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
         format: TextureFormat::R8Unorm,
         usage: TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
@@ -116,14 +185,29 @@ fn texture_registration_and_composite_errors_queue_for_on_canvas_draw_error() {
     let wrong_size = canvas.create_render_target(32, 32, Some("wrong"), TextureUsages::COPY_SRC);
     assert!(canvas.replace_texture(&handle, wrong_size).is_err());
     let bad_bounds = CanvasBounds {
-        x: 0.0, y: 0.0, width: 0.0, height: 16.0,
-        clip_x: 0.0, clip_y: 0.0, clip_width: 16.0, clip_height: 16.0, scale_factor: 1.0,
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+        height: 16.0,
+        clip_x: 0.0,
+        clip_y: 0.0,
+        clip_width: 16.0,
+        clip_height: 16.0,
+        scale_factor: 1.0,
     };
     assert!(canvas.composite_gpu_texture(&bad_tex, bad_bounds).is_err());
-    assert!(canvas.composite_hdr_texture(&bad_tex, [0.0, 0.0, 16.0, 16.0]).is_err());
+    assert!(
+        canvas
+            .composite_hdr_texture(&bad_tex, [0.0, 0.0, 16.0, 16.0])
+            .is_err()
+    );
 
     let errors = canvas.take_errors();
-    assert_eq!(errors.len(), 5, "all 5 failing paths must queue into draw_errors: {errors:?}");
+    assert_eq!(
+        errors.len(),
+        5,
+        "all 5 failing paths must queue into draw_errors: {errors:?}"
+    );
 }
 
 #[test]

@@ -81,7 +81,9 @@ mod tests {
         // Other fields are untouched by the builder.
         assert_eq!(config, WindowConfig::default().locale("ja_JP.UTF-8"));
         assert_eq!(
-            WindowConfig::default().locale("fr-CA;q=0.9,en;q=0.8").locale,
+            WindowConfig::default()
+                .locale("fr-CA;q=0.9,en;q=0.8")
+                .locale,
             Some("fr-CA;q=0.9,en;q=0.8".to_owned())
         );
     }
@@ -97,7 +99,8 @@ mod tests {
         };
         let monitors = [(0, 0, 1920, 1080, 2.0)];
         assert!(
-            geom.clone().clamp_to_available_monitors(&monitors, 400.0, 300.0).is_none(),
+            geom.clamp_to_available_monitors(&monitors, 400.0, 300.0)
+                .is_none(),
             "off-screen geometry should return None so startup recenters"
         );
 
@@ -389,7 +392,11 @@ impl WindowGeometry {
     ) -> Option<Self> {
         let (rx, ry) = self.x.zip(self.y)?;
         for &(mx, my, mw, mh, scale) in monitors {
-            let s = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+            let s = if scale.is_finite() && scale > 0.0 {
+                scale
+            } else {
+                1.0
+            };
             let pw = (self.width * s).round().max(1.0) as i32;
             let ph = (self.height * s).round().max(1.0) as i32;
             let m_right = mx.saturating_add(mw as i32);
@@ -444,6 +451,7 @@ impl WindowGeometry {
         let res = (|| {
             file.write_all(&bytes)?;
             file.sync_all()?;
+            #[cfg_attr(target_arch = "wasm32", allow(clippy::drop_non_drop))]
             drop(file);
             crate::atomic_file::replace_file(&temporary, path)?;
             crate::atomic_file::sync_directory(parent)

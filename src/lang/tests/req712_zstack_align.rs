@@ -41,10 +41,10 @@ fn find_runs<'a>(
         .find_map(|child| find_runs(child, needle))
 }
 
-fn find_parent<'a>(
-    node: &'a crate::view::ViewNode,
+fn find_parent(
+    node: &crate::view::ViewNode,
     id: crate::view::ViewId,
-) -> Option<&'a crate::view::ViewNode> {
+) -> Option<&crate::view::ViewNode> {
     if node.children.iter().any(|child| child.id == id) {
         return Some(node);
     }

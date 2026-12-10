@@ -27,10 +27,14 @@ pub(crate) fn sync_secondary_ime_cursor_area<A: App + ?Sized>(
     state.window.set_ime_purpose(purpose);
     let scale = valid_scale_factor(state.window.scale_factor());
     let area = if text_focused {
-        state
-            .widgets
-            .ime_cursor_geometry()
-            .map(|(x, y, w, h)| (x * scale, y * scale, (w * scale).max(1.0), (h * scale).max(1.0)))
+        state.widgets.ime_cursor_geometry().map(|(x, y, w, h)| {
+            (
+                x * scale,
+                y * scale,
+                (w * scale).max(1.0),
+                (h * scale).max(1.0),
+            )
+        })
     } else if canvas_focused {
         super::super::secondary_canvas::ime_cursor_area(state, app, scale)
     } else {
@@ -187,8 +191,12 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
             ) {
             } else if key_name == "Named(Tab)" {
                 let scopes = super::super::secondary_canvas::secondary_focus_scopes(state);
-                state.widgets.move_focus_with_scopes(modifiers.shift, &scopes);
-                super::super::secondary_interactions::notify_secondary_text_focus_transitions(state);
+                state
+                    .widgets
+                    .move_focus_with_scopes(modifiers.shift, &scopes);
+                super::super::secondary_interactions::notify_secondary_text_focus_transitions(
+                    state,
+                );
             } else if key_name == "Named(Escape)" {
                 let cancelled = state.widgets.close_context_menu()
                     || state.widgets.close_select_menu()
@@ -196,12 +204,8 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
                 if !cancelled
                     && let Some(id) = state.widgets.active_overlay_dismiss_target()
                     && let Some(tree) = state.last_view_tree.as_ref()
-                    && let Some(action) = event::action_invoked(
-                        tree,
-                        id,
-                        event::ActionKind::OverlayDismiss,
-                        None,
-                    )
+                    && let Some(action) =
+                        event::action_invoked(tree, id, event::ActionKind::OverlayDismiss, None)
                 {
                     app.on_event(&action);
                 }

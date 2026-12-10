@@ -136,7 +136,7 @@ impl WidgetRenderer {
                 };
                 // Consume the vanished stash entry so it doesn't double-count
                 // on subsequent reinserts.
-                self.vanished_motion_tweens.remove(&identity);
+                self.vanished_motion_tweens.remove(identity);
                 let previous = previous.into_inner();
                 let dx = previous[0] - rect[0];
                 let dy = previous[1] - rect[1];

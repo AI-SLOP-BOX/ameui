@@ -55,20 +55,12 @@ fn finite_unit(v: f32) -> f32 {
 
 /// Clamp a length-like value into `0..`; a non-finite length is `0`.
 fn finite_len(v: f32) -> f32 {
-    if v.is_finite() {
-        v.max(0.0)
-    } else {
-        0.0
-    }
+    if v.is_finite() { v.max(0.0) } else { 0.0 }
 }
 
 /// Clamp a fraction into `0..=1`, mapping NaN to `0.0`.
 fn unit(t: f32) -> f32 {
-    if t.is_nan() {
-        0.0
-    } else {
-        t.clamp(0.0, 1.0)
-    }
+    if t.is_nan() { 0.0 } else { t.clamp(0.0, 1.0) }
 }
 
 /// Finite-safe weighted lerp: a non-finite operand fails closed to `0.0`.
@@ -455,7 +447,10 @@ impl TokenSet {
 
     /// Names of the locally declared tokens, in declaration order.
     pub fn names(&self) -> Vec<&str> {
-        self.tokens.iter().map(|token| token.name.as_str()).collect()
+        self.tokens
+            .iter()
+            .map(|token| token.name.as_str())
+            .collect()
     }
 
     /// The locally declared token with `name` (no inheritance/alias lookup).
@@ -601,11 +596,7 @@ impl PropertyTransition {
 
 impl Default for PropertyTransition {
     fn default() -> Self {
-        Self::new(
-            PropertyValue::Number(0.0),
-            PropertyValue::Number(1.0),
-            160,
-        )
+        Self::new(PropertyValue::Number(0.0), PropertyValue::Number(1.0), 160)
     }
 }
 

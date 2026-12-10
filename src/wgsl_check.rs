@@ -31,10 +31,7 @@ fn is_token_at(source: &str, i: usize, token: &str) -> bool {
     if !source[i..].starts_with(token) {
         return false;
     }
-    match source[i + token.len()..].chars().next() {
-        Some(c) if c.is_ascii_alphanumeric() || c == '_' => false,
-        _ => true,
-    }
+    !matches!(source[i + token.len()..].chars().next(), Some(c) if c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// Advance `i` past one UTF-8 code point, keeping it on a char boundary.
@@ -137,10 +134,7 @@ fn has_entry_point(source: &str) -> bool {
         while let Some(rel) = source[search..].find(attr) {
             let start = search + rel;
             let after = start + attr.len();
-            let name_ok = match source[after..].chars().next() {
-                Some(c) if c.is_ascii_alphanumeric() || c == '_' => false,
-                _ => true,
-            };
+            let name_ok = !matches!(source[after..].chars().next(), Some(c) if c.is_ascii_alphanumeric() || c == '_');
             if name_ok && entry_attr_leads_to_fn(source, after) {
                 return true;
             }

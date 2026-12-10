@@ -1,6 +1,5 @@
 use super::*;
 
-
 #[test]
 fn component_action_parameter_wires_the_call_sites_action() {
     let source = r#"
@@ -60,7 +59,9 @@ app ActionParamUnknown {
     let error = compile("action_param_unknown.ame", source)
         .expect_err("an Action argument must name a declared or host action");
     assert!(
-        error.to_string().contains("unknown action `no_such_action`"),
+        error
+            .to_string()
+            .contains("unknown action `no_such_action`"),
         "diagnostic must point at the unknown action name; got {error}"
     );
 }
@@ -83,7 +84,9 @@ app ActionParamValue {
     let error = compile("action_param_value.ame", source)
         .expect_err("an Action argument must be a bare action name");
     assert!(
-        error.to_string().contains("expects Action: pass an action name"),
+        error
+            .to_string()
+            .contains("expects Action: pass an action name"),
         "diagnostic must reject expression-valued Action arguments; got {error}"
     );
 }
@@ -118,8 +121,7 @@ app ActionState {
   }
 }
 "#;
-    let error =
-        compile("action_state.ame", state_source).expect_err("Action is not a state type");
+    let error = compile("action_state.ame", state_source).expect_err("Action is not a state type");
     assert!(
         error.to_string().contains("unknown state type `Action`"),
         "diagnostic must reject Action state declarations; got {error}"

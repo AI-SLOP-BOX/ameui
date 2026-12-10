@@ -173,9 +173,9 @@ impl<A: App> AmeApplication<A> {
             && let Some(budget) = coalescing
         {
             let now = Instant::now();
-            let elapsed = self
-                .canvas_move_window_start
-                .map_or(0.0, |started| now.saturating_duration_since(started).as_secs_f64() * 1000.0);
+            let elapsed = self.canvas_move_window_start.map_or(0.0, |started| {
+                now.saturating_duration_since(started).as_secs_f64() * 1000.0
+            });
             if self.canvas_move_window_start.is_none() {
                 self.canvas_move_window_start = Some(now);
             }
@@ -236,8 +236,21 @@ impl<A: App> AmeApplication<A> {
             },
             bounds,
         );
-        if !consumed && phase == crate::app::CanvasPointerPhase::Up && button == Some(crate::event::PointerButton::Primary) && let Some(action_id) = crate::app::canvas_button_action_at(&self.app.canvas_accessibility_items(&canvas_id), local_x, local_y) {
-            self.app.on_event(&AmeEvent::ActionInvoked { target: crate::view::ViewId(0), action_id, value: None }); }
+        if !consumed
+            && phase == crate::app::CanvasPointerPhase::Up
+            && button == Some(crate::event::PointerButton::Primary)
+            && let Some(action_id) = crate::app::canvas_button_action_at(
+                &self.app.canvas_accessibility_items(&canvas_id),
+                local_x,
+                local_y,
+            )
+        {
+            self.app.on_event(&AmeEvent::ActionInvoked {
+                target: crate::view::ViewId(0),
+                action_id,
+                value: None,
+            });
+        }
         if phase == crate::app::CanvasPointerPhase::Down {
             if consumed {
                 if self.canvas_pointer_focus.as_deref() != Some(canvas_id.as_str()) {
@@ -296,22 +309,23 @@ impl<A: App> AmeApplication<A> {
     /// canvas cursor wins inside a canvas slot, otherwise a named custom
     /// cursor under the pointer, otherwise widget icons and the default apply.
     pub(crate) fn cursor_for_pointer(&mut self, x: f64, y: f64) -> winit::window::Cursor {
-        let canvas = self.widgets.canvas_at(x, y).and_then(|(canvas_id, bounds)| {
-            self.app.canvas_cursor_spec(
-                canvas_id,
-                x - f64::from(bounds.x),
-                y - f64::from(bounds.y),
-            )
-        });
+        let canvas = self
+            .widgets
+            .canvas_at(x, y)
+            .and_then(|(canvas_id, bounds)| {
+                self.app.canvas_cursor_spec(
+                    canvas_id,
+                    x - f64::from(bounds.x),
+                    y - f64::from(bounds.y),
+                )
+            });
         let widget_named =
             crate::widgets::named_cursor_at(&self.widgets.cursor_bounds, x as f32, y as f32);
         let widget_icon = self.widgets.cursor_icon_at(x, y);
-        let choice = crate::app::choose_cursor(
-            canvas,
-            widget_named.as_deref(),
-            widget_icon,
-            |name| self.custom_cursors.contains_key(name),
-        );
+        let choice =
+            crate::app::choose_cursor(canvas, widget_named.as_deref(), widget_icon, |name| {
+                self.custom_cursors.contains_key(name)
+            });
         match choice {
             crate::app::CursorChoice::Icon(icon) => winit::window::Cursor::Icon(icon),
             crate::app::CursorChoice::Named(name) => self

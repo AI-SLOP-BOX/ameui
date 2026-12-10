@@ -39,9 +39,7 @@ pub const DEFAULT_BENCH_TOLERANCE_RATIO: f64 = 0.10;
 /// Clamp a value into a closed interval, mapping any non-finite input to
 /// `low`. Keeps every stored field finite and within its documented range.
 fn clamp_finite(value: f64, low: f64, high: f64) -> f64 {
-    if !value.is_finite() {
-        low
-    } else if value < low {
+    if !value.is_finite() || value < low {
         low
     } else if value > high {
         high

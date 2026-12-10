@@ -106,7 +106,7 @@ impl CoordSpace {
         if min > max {
             std::mem::swap(&mut min, &mut max);
         }
-        if !(max > min) {
+        if max <= min {
             max = min + 1.0;
         }
         Self {
@@ -354,7 +354,7 @@ impl<T> CanvasItem<T> {
 
 /// Items whose value span intersects `range`, in original draw order.
 /// Point items (`start == end`) are kept when they fall inside the range.
-pub fn visible_items<'a, T: Span>(items: &'a [T], range: ValueRange) -> Vec<&'a T> {
+pub fn visible_items<T: Span>(items: &[T], range: ValueRange) -> Vec<&T> {
     items
         .iter()
         .filter(|item| {
@@ -413,7 +413,7 @@ pub fn ruler_ticks(space: &CoordSpace, view: ViewportTransform, target_px: f64) 
     };
     let raw_step = (target / view.width_px) * view.window_width;
     let step = nice_step(raw_step);
-    if !(step > 0.0) {
+    if step.is_nan() || step <= 0.0 {
         return Vec::new();
     }
     let end_t = view.window_start + view.window_width;
@@ -449,7 +449,6 @@ fn nice_step(raw: f64) -> f64 {
     };
     magnitude * factor
 }
-
 
 #[cfg(test)]
 mod tests;

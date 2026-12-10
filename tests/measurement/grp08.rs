@@ -29,7 +29,7 @@ app SemanticExportProbe {
 
     // 2x scale factor: the declared 140x44 logical frame becomes 280x88
     // physical pixels in the exported JSON.
-    let exported = semantic_tree(&harness.tree(), 2.0);
+    let exported = semantic_tree(harness.tree(), 2.0);
     let nodes = exported
         .as_array()
         .unwrap_or_else(|| panic!("semantic tree must be a JSON array, got {exported}"));

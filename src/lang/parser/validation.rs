@@ -198,7 +198,8 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::Align { child, .. }
         | Widget::TextWeight { child, .. }
         | Widget::TextContrast { child, .. }
-        | Widget::LineHeight { child, .. } | Widget::Decorate { child, .. } => vec![child],
+        | Widget::LineHeight { child, .. }
+        | Widget::Decorate { child, .. } => vec![child],
         Widget::Dialog { base, content, .. } => vec![base, content],
         Widget::If {
             then_widget,
@@ -279,8 +280,8 @@ pub(crate) fn localization_references(template: &str) -> Vec<&str> {
     let mut remainder = template;
     while let Some(start) = remainder.find('{') {
         let after_open = &remainder[start + 1..];
-        if after_open.starts_with('{') {
-            remainder = &after_open[1..];
+        if let Some(stripped) = after_open.strip_prefix('{') {
+            remainder = stripped;
             continue;
         }
         let Some(end) = after_open.find('}') else {
@@ -297,7 +298,6 @@ pub(crate) fn localization_references(template: &str) -> Vec<&str> {
 }
 
 pub(crate) use super::reader::widget_templates;
-
 
 #[path = "validation_checks.rs"]
 mod validation_checks;

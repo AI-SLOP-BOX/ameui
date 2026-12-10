@@ -28,7 +28,10 @@ fn chord_id_encoding_is_stable_and_distinct() {
     assert_eq!(LINUX_HOTKEY_CHORD_ID, expected);
 
     // The high half carries modifiers; the low half carries the keycode.
-    assert_eq!(chord.chord_id() & 0xFFFF, u32::from(X11_SPACE_KEYCODE_FALLBACK));
+    assert_eq!(
+        chord.chord_id() & 0xFFFF,
+        u32::from(X11_SPACE_KEYCODE_FALLBACK)
+    );
     assert_eq!(chord.chord_id() >> 16, u32::from(MOD_CONTROL));
 
     // Same keycode + a different modifier => different id.
@@ -82,12 +85,24 @@ fn control_space_modifier_mask_is_exact() {
 fn matches_chord_accepts_only_control_space() {
     let chord = linux_chord();
 
-    assert!(matches_chord(X11_SPACE_KEYCODE_FALLBACK, MOD_CONTROL, &chord));
+    assert!(matches_chord(
+        X11_SPACE_KEYCODE_FALLBACK,
+        MOD_CONTROL,
+        &chord
+    ));
 
     // No modifier, wrong modifier, or an added modifier => no fire.
     assert!(!matches_chord(X11_SPACE_KEYCODE_FALLBACK, 0, &chord));
-    assert!(!matches_chord(X11_SPACE_KEYCODE_FALLBACK, MOD_OPTION, &chord));
-    assert!(!matches_chord(X11_SPACE_KEYCODE_FALLBACK, MOD_COMMAND, &chord));
+    assert!(!matches_chord(
+        X11_SPACE_KEYCODE_FALLBACK,
+        MOD_OPTION,
+        &chord
+    ));
+    assert!(!matches_chord(
+        X11_SPACE_KEYCODE_FALLBACK,
+        MOD_COMMAND,
+        &chord
+    ));
     assert!(!matches_chord(
         X11_SPACE_KEYCODE_FALLBACK,
         MOD_CONTROL | MOD_SHIFT,

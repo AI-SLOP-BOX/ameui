@@ -26,12 +26,7 @@ static GLOBAL: OnceLock<WindowManager> = OnceLock::new();
 /// window is larger than the monitor it collapses to `(0, 0)`. This is the
 /// pure half of [`center_position_in`], kept public so hosts and tests can
 /// verify the math without touching a GUI.
-pub fn center_position(
-    window_w: u32,
-    window_h: u32,
-    monitor_w: u32,
-    monitor_h: u32,
-) -> (i32, i32) {
+pub fn center_position(window_w: u32, window_h: u32, monitor_w: u32, monitor_h: u32) -> (i32, i32) {
     center_position_in(0, 0, monitor_w, monitor_h, window_w, window_h)
 }
 
@@ -74,22 +69,29 @@ pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
             true
         }
         WindowCommand::Center { .. } => {
-            let Some(monitor) = window.current_monitor().or_else(|| window.primary_monitor()) else {
+            let Some(monitor) = window
+                .current_monitor()
+                .or_else(|| window.primary_monitor())
+            else {
                 return false;
             };
             let origin = monitor.position();
             let area = monitor.size();
             let outer = window.outer_size();
             let (x, y) = center_position_in(
-                origin.x, origin.y, area.width, area.height, outer.width, outer.height,
+                origin.x,
+                origin.y,
+                area.width,
+                area.height,
+                outer.width,
+                outer.height,
             );
             window.set_outer_position(PhysicalPosition::new(x, y));
             true
         }
         WindowCommand::SetFullscreen { fullscreen, .. } => {
-            window.set_fullscreen(
-                fullscreen.then_some(winit::window::Fullscreen::Borderless(None)),
-            );
+            window
+                .set_fullscreen(fullscreen.then_some(winit::window::Fullscreen::Borderless(None)));
             true
         }
         WindowCommand::SetMaximized { maximized, .. } => {
@@ -190,21 +192,43 @@ pub enum TaskbarProgressState {
 #[derive(Clone)]
 pub enum WindowCommand {
     Open(String),
-    OpenModalChild { parent: String, key: String },
-    OpenAtPhysical { key: String, x: i32, y: i32 },
+    OpenModalChild {
+        parent: String,
+        key: String,
+    },
+    OpenAtPhysical {
+        key: String,
+        x: i32,
+        y: i32,
+    },
     /// Move an already-open window to an explicit physical desktop position.
     /// Unlike `OpenAtPhysical`, this never opens or focuses a window.
-    MoveToPhysical { key: String, x: i32, y: i32 },
+    MoveToPhysical {
+        key: String,
+        x: i32,
+        y: i32,
+    },
     /// Recenter an already-open window on the monitor it is currently on.
     /// The event-loop side queries the real outer size and monitor work area,
     /// so client-side decoration insets and scale factors are handled there.
-    Center { key: String },
+    Center {
+        key: String,
+    },
     /// Toggle borderless fullscreen on an open window.
-    SetFullscreen { key: String, fullscreen: bool },
+    SetFullscreen {
+        key: String,
+        fullscreen: bool,
+    },
     /// Maximize or restore an open window.
-    SetMaximized { key: String, maximized: bool },
+    SetMaximized {
+        key: String,
+        maximized: bool,
+    },
     /// Minimize or restore an open window.
-    SetMinimized { key: String, minimized: bool },
+    SetMinimized {
+        key: String,
+        minimized: bool,
+    },
     /// Update or clear the window/dock icon on an open window.
     SetIcon {
         key: String,
@@ -217,9 +241,15 @@ pub enum WindowCommand {
         state: TaskbarProgressState,
     },
     /// Toggle runtime always-on-top window level (`REQ-665`).
-    SetAlwaysOnTop { key: String, always_on_top: bool },
+    SetAlwaysOnTop {
+        key: String,
+        always_on_top: bool,
+    },
     Close(String),
-    SendMessage { key: String, message: String },
+    SendMessage {
+        key: String,
+        message: String,
+    },
     InvalidateCanvas(String),
     RefreshNativeMenus,
 }
@@ -391,7 +421,9 @@ impl WindowManager {
         if key.trim().is_empty() {
             return false;
         }
-        let clamped = fraction.filter(|f| f.is_finite()).map(|f| f.clamp(0.0, 1.0));
+        let clamped = fraction
+            .filter(|f| f.is_finite())
+            .map(|f| f.clamp(0.0, 1.0));
         (self.send)(WindowCommand::SetProgress {
             key,
             fraction: clamped,
@@ -405,11 +437,7 @@ impl WindowManager {
     }
 
     /// Toggle always-on-top window level for a named window (`REQ-665`).
-    pub fn set_window_always_on_top(
-        &self,
-        key: impl Into<String>,
-        always_on_top: bool,
-    ) -> bool {
+    pub fn set_window_always_on_top(&self, key: impl Into<String>, always_on_top: bool) -> bool {
         let key = key.into();
         if key.trim().is_empty() {
             return false;
@@ -500,7 +528,6 @@ impl WindowManager {
         registry.focused_key = key.filter(|key| registry.open_keys.binary_search(key).is_ok());
     }
 }
-
 
 #[cfg(test)]
 #[path = "window_manager_tests.rs"]

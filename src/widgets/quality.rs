@@ -104,24 +104,24 @@ impl AdaptiveQuality {
                 .overrun_streak
                 .saturating_add(1)
                 .min(DEGRADE_CONSECUTIVE);
-            if self.overrun_streak >= DEGRADE_CONSECUTIVE {
-                if let Some(next) = self.tier.degrade() {
-                    self.tier = next;
-                    self.overrun_streak = 0;
-                    self.good_streak = 0;
-                    return Some(next);
-                }
+            if self.overrun_streak >= DEGRADE_CONSECUTIVE
+                && let Some(next) = self.tier.degrade()
+            {
+                self.tier = next;
+                self.overrun_streak = 0;
+                self.good_streak = 0;
+                return Some(next);
             }
         } else if frame_ms <= budget_ms * GOOD_FRAME_RATIO {
             self.overrun_streak = 0;
             self.good_streak = self.good_streak.saturating_add(1).min(UPGRADE_CONSECUTIVE);
-            if self.good_streak >= UPGRADE_CONSECUTIVE {
-                if let Some(next) = self.tier.upgrade() {
-                    self.tier = next;
-                    self.overrun_streak = 0;
-                    self.good_streak = 0;
-                    return Some(next);
-                }
+            if self.good_streak >= UPGRADE_CONSECUTIVE
+                && let Some(next) = self.tier.upgrade()
+            {
+                self.tier = next;
+                self.overrun_streak = 0;
+                self.good_streak = 0;
+                return Some(next);
             }
         } else {
             // Within budget but not comfortably so: neutral. Break both

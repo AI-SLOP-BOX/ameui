@@ -1,9 +1,9 @@
-use std::sync::Arc;
 use ame_ui::{
     app::{self, App, State, WindowConfig},
     event::AmeEvent,
     view::View,
 };
+use std::sync::Arc;
 
 #[path = "main_persistence.rs"]
 mod persistence;
@@ -170,11 +170,7 @@ impl App for TodoApp {
         let todos_for_redo = self.todos.clone();
         let writer_for_undo = self.writer.handle();
         let writer_for_redo = self.writer.handle();
-        let undo_label_text = self
-            .undo_history
-            .get()
-            .undo_label()
-            .map(str::to_owned);
+        let undo_label_text = self.undo_history.get().undo_label().map(str::to_owned);
         let can_redo = self.undo_history.get().redo_len() > 0;
         let editing_id = self.editing_id.get();
         let editing_for_rows = self.editing_id.clone();

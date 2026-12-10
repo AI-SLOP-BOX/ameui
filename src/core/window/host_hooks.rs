@@ -85,7 +85,11 @@ impl<A: App> AmeApplication<A> {
 }
 
 impl<A: App> AmeApplication<A> {
-    pub(super) fn handle_runtime_user_event(&mut self, event_loop: &ActiveEventLoop, event: RuntimeEvent) {
+    pub(super) fn handle_runtime_user_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        event: RuntimeEvent,
+    ) {
         self.canvas_only_redraw = false;
         match event {
             RuntimeEvent::AppMessage(message) => {
@@ -133,7 +137,9 @@ impl<A: App> AmeApplication<A> {
                 let (changed_states, requires_full_rebuild) =
                     self.state_context.take_pending_changes();
                 let Some(_) = self.last_view_tree.as_deref() else {
-                    if let Some(window) = &self.window { window.request_redraw(); }
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
                     return;
                 };
                 let relevant = requires_full_rebuild
@@ -154,7 +160,9 @@ impl<A: App> AmeApplication<A> {
             RuntimeEvent::AssetReady(key) => {
                 self.canvas_only_redraw = false;
                 self.widgets.invalidate_asset(&key);
-                if let Some(window) = &self.window { window.request_redraw(); }
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
             }
             RuntimeEvent::TaskUpdated(task_id) => {
                 // Let the app read the final status/progress snapshot before
@@ -170,7 +178,17 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             RuntimeEvent::Accessibility(event) => {
-                if self.window.as_ref().is_some_and(|w| w.id() == event.window_id) { self.handle_accessibility_runtime_event(event); } else { let _ = self.multi_window.handle_accessibility_event(event, &mut self.app); }
+                if self
+                    .window
+                    .as_ref()
+                    .is_some_and(|w| w.id() == event.window_id)
+                {
+                    self.handle_accessibility_runtime_event(event);
+                } else {
+                    let _ = self
+                        .multi_window
+                        .handle_accessibility_event(event, &mut self.app);
+                }
             }
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             RuntimeEvent::NativeMenuAction(id) => {
@@ -180,7 +198,9 @@ impl<A: App> AmeApplication<A> {
                     self.app.on_native_menu_action(&id);
                 }
                 if self.app.exit_requested() {
-                    if let Some(window) = &self.window { persist_window_geometry(window, &self.app.window_config()); }
+                    if let Some(window) = &self.window {
+                        persist_window_geometry(window, &self.app.window_config());
+                    }
                     event_loop.exit();
                     return;
                 }

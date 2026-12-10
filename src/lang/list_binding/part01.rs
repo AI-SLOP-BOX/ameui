@@ -51,10 +51,9 @@ impl<'a> RuntimeLookup<'a> {
             }
             if let super::Widget::ComponentCall { name: child, .. } = widget
                 && visiting.insert(child.as_str())
+                && let Some(def) = self.components.get(child)
             {
-                if let Some(def) = self.components.get(child) {
-                    stack.push(&def.body);
-                }
+                stack.push(&def.body);
             }
             for child in parser::validation_children(widget) {
                 stack.push(child);
@@ -75,7 +74,8 @@ impl<'a> RuntimeLookup<'a> {
     }
 
     pub fn translation_entry(&self, key: &str) -> Option<&super::TranslationEntry> {
-        self.translation_entry_with_locale(key).map(|(entry, _)| entry)
+        self.translation_entry_with_locale(key)
+            .map(|(entry, _)| entry)
     }
 
     pub fn translation_entry_with_locale(
@@ -88,10 +88,8 @@ impl<'a> RuntimeLookup<'a> {
                 Value::String(locale) => locale.as_str(),
                 _ => return None,
             }
-        } else if let Some(literal) = self.translation_literal_locale {
-            literal
         } else {
-            return None;
+            self.translation_literal_locale?
         };
         self.translations
             .get(locale)

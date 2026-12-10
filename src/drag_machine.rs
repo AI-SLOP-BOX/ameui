@@ -57,6 +57,7 @@ impl DragMachine {
 
     /// Records pointer-down on the given DragSource and starts `Pending`.
     /// Mirrors the old `begin_pointer_drag` assignment.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn begin(
         &mut self,
         source_id: ViewId,

@@ -2,7 +2,7 @@ use super::*;
 use crate::app::{App, Viewport};
 use crate::docking::DockAction;
 use crate::event::{ActionValue, AmeEvent};
-use crate::lang::{compile, Value, IMPLICIT_BINDING_ACTION_PREFIX};
+use crate::lang::{IMPLICIT_BINDING_ACTION_PREFIX, Value, compile};
 use crate::testing::UiTestHarness;
 use crate::view::{ViewKind, ViewNode};
 
@@ -71,19 +71,30 @@ fn find_split(node: &ViewNode) -> Option<(crate::view::ViewId, String, f32)> {
 }
 
 fn label_present(report: &crate::testing::HeadlessMeasurementReport, label: &str) -> bool {
-    report.nodes.iter().any(|node| node.label.as_deref() == Some(label))
+    report
+        .nodes
+        .iter()
+        .any(|node| node.label.as_deref() == Some(label))
 }
 
 fn find_drag_source(node: &ViewNode, payload: &str) -> Option<crate::view::ViewId> {
     (matches!(&node.kind, ViewKind::DragSource { payload: value, .. } if value == payload))
         .then_some(node.id)
-        .or_else(|| node.children.iter().find_map(|child| find_drag_source(child, payload)))
+        .or_else(|| {
+            node.children
+                .iter()
+                .find_map(|child| find_drag_source(child, payload))
+        })
 }
 
 fn find_drop_target(node: &ViewNode, suffix: &str) -> Option<crate::view::ViewId> {
     (matches!(&node.kind, ViewKind::DropTarget { action_id, .. } if action_id.ends_with(suffix)))
         .then_some(node.id)
-        .or_else(|| node.children.iter().find_map(|child| find_drop_target(child, suffix)))
+        .or_else(|| {
+            node.children
+                .iter()
+                .find_map(|child| find_drop_target(child, suffix))
+        })
 }
 
 fn saved_layout(harness: &UiTestHarness<crate::lang::AmeRuntime>) -> DockLayout {
@@ -104,7 +115,9 @@ fn dock_workspace_parses_and_lowers_inline_topology_into_split_and_tabs() {
     )
     .unwrap();
     let scene = harness.find_button("Scene").expect("scene tab button");
-    let inspector = harness.find_button("Inspector").expect("inspector tab button");
+    let inspector = harness
+        .find_button("Inspector")
+        .expect("inspector tab button");
     assert!(harness.find_button("Effects").is_some());
     let scene_bounds = harness.layout_metrics(scene).unwrap().bounds;
     let inspector_bounds = harness.layout_metrics(inspector).unwrap().bounds;
@@ -112,7 +125,8 @@ fn dock_workspace_parses_and_lowers_inline_topology_into_split_and_tabs() {
         scene_bounds[0] + scene_bounds[2] <= inspector_bounds[0] + 1.0,
         "inline split did not place Scene left of Inspector: {scene_bounds:?} {inspector_bounds:?}"
     );
-    let (_, action_id, ratio) = find_split(&harness.tree().root).expect("split pane in lowered view");
+    let (_, action_id, ratio) =
+        find_split(&harness.tree().root).expect("split pane in lowered view");
     assert!(action_id.starts_with(IMPLICIT_BINDING_ACTION_PREFIX));
     assert!((ratio - 0.6).abs() < 1e-6);
 }
@@ -279,7 +293,10 @@ fn headless_edge_drop_creates_a_real_split_in_serialized_state() {
             "{edge} drop produced {root:?}, expected {expected_axis:?}"
         );
         assert!(layout.contains_panel("scene"), "{edge} drop lost the panel");
-        assert!(layout.validate().is_ok(), "{edge} drop produced an invalid layout");
+        assert!(
+            layout.validate().is_ok(),
+            "{edge} drop produced an invalid layout"
+        );
     }
 }
 
@@ -287,10 +304,16 @@ fn headless_edge_drop_creates_a_real_split_in_serialized_state() {
 fn saved_layout_binding_swap_rebuilds_topology() {
     let mut harness = UiTestHarness::new(
         compile("dock_swap.ame", SAVED).unwrap(),
-        Viewport { width: 720, height: 420 },
+        Viewport {
+            width: 720,
+            height: 420,
+        },
     )
     .unwrap();
-    assert!(matches!(saved_layout(&harness).root(), DockNode::Tabs { .. }));
+    assert!(matches!(
+        saved_layout(&harness).root(),
+        DockNode::Tabs { .. }
+    ));
 
     let split = r#"{"version":1,"root":{"type":"split","id":"root","axis":"horizontal","ratio":0.5,"first":{"type":"tabs","id":"scene_tabs","panels":["scene"],"active":"scene"},"second":{"type":"tabs","id":"inspector_tabs","panels":["inspector"],"active":"inspector"}}}"#;
     harness
@@ -309,7 +332,10 @@ fn saved_layout_binding_swap_rebuilds_topology() {
 fn inline_dock_tabs_are_draggable_and_groups_accept_dock_drops() {
     let mut harness = UiTestHarness::new(
         compile("dock_inline_drag.ame", INLINE).unwrap(),
-        Viewport { width: 720, height: 420 },
+        Viewport {
+            width: 720,
+            height: 420,
+        },
     )
     .unwrap();
     let source = find_drag_source(&harness.tree().root, "ame.dock.panel.scene")
@@ -341,7 +367,10 @@ fn duplicate_dock_node_ids_are_reported_before_the_view_is_built() {
     let source = INLINE.replace("id: \"side\"", "id: \"root\"");
     let runtime = compile("dock_duplicate.ame", &source).unwrap();
     let error = runtime.view_tree().unwrap_err();
-    assert!(error.message.contains("duplicate docking node ID"), "{error}");
+    assert!(
+        error.message.contains("duplicate docking node ID"),
+        "{error}"
+    );
 }
 
 fn resolved_pane(id: &str) -> ResolvedPane {

@@ -1,8 +1,8 @@
 //! REQ-539 integration tests: declarative media arguments driven by live
 //! `.ame` bindings. Kept in their own file so `media.rs` stays small.
 
-use crate::view::ViewKind;
 use crate::lang::Value;
+use crate::view::ViewKind;
 
 fn compile_view(source: &str) -> crate::view::ViewTree {
     crate::lang::compile("media_dynamic.ame", source)
@@ -117,7 +117,10 @@ app LiveMedia {
     .expect("compiles");
     let before = runtime.view_tree().expect("initial tree");
     let ViewKind::Lottie { spec } = &before.root.children[0].kind else {
-        panic!("expected Lottie kind, got {:?}", before.root.children[0].kind);
+        panic!(
+            "expected Lottie kind, got {:?}",
+            before.root.children[0].kind
+        );
     };
     assert_eq!(spec.progress, 0.2);
     let ViewKind::LevelMeter { spec: meter } = &before.root.children[1].kind else {
@@ -139,7 +142,10 @@ app LiveMedia {
         .expect("update clock");
     let after = runtime.view_tree().expect("rebuilt tree");
     let ViewKind::Lottie { spec } = &after.root.children[0].kind else {
-        panic!("expected Lottie kind, got {:?}", after.root.children[0].kind);
+        panic!(
+            "expected Lottie kind, got {:?}",
+            after.root.children[0].kind
+        );
     };
     assert_eq!(spec.progress, 0.85, "live value flows into rebuilt spec");
     let ViewKind::LevelMeter { spec: meter } = &after.root.children[1].kind else {

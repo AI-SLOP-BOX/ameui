@@ -182,7 +182,8 @@ fn canvas_gestures_follow_the_last_touch_position_without_a_pointer() {
     let bounds = lay_out_single_canvas(&mut app, "scene");
     // Touch-first platforms never report a mouse pointer position; the
     // last touch location is the gesture anchor instead.
-    app.pointer_gestures.last_touch_position = Some((f64::from(bounds.x) + 9.0, f64::from(bounds.y) + 14.0));
+    app.pointer_gestures.last_touch_position =
+        Some((f64::from(bounds.x) + 9.0, f64::from(bounds.y) + 14.0));
     assert!(app.dispatch_canvas_gesture(&AmeEvent::Pinch {
         delta: 0.25,
         phase: crate::event::TouchPhase::Moved,
@@ -532,20 +533,23 @@ fn backspace_in_focused_text_field_deletes_character_through_event_dispatch() {
         context.clone(),
         context.view_state_store(),
     );
-    let built = crate::view::View::TextField(
-        crate::view::TextFieldView::new("abc", "Name"),
-    )
-    .build()
-    .unwrap();
+    let built = crate::view::View::TextField(crate::view::TextFieldView::new("abc", "Name"))
+        .build()
+        .unwrap();
     let mut scene = vello::Scene::new();
-    app.widgets.draw(
-        &mut scene,
-        &built.tree,
-        Viewport { width: 320, height: 120 },
-        &mut app.view_state,
-        &crate::theme::Theme::light(),
-        1.0,
-    ).unwrap();
+    app.widgets
+        .draw(
+            &mut scene,
+            &built.tree,
+            Viewport {
+                width: 320,
+                height: 120,
+            },
+            &mut app.view_state,
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .unwrap();
     app.last_view_tree = Some(std::sync::Arc::new(built.tree));
     assert!(app.widgets.move_focus(false));
     assert!(!app.widgets.palette_focused() && !app.widgets.searchable_select_open());
@@ -565,12 +569,11 @@ fn disabled_slider_ignores_increment_and_decrement_actions() {
         context.clone(),
         context.view_state_store(),
     );
-    let tree = crate::view::View::Slider(
-        crate::view::SliderView::new(5.0, 0.0, 10.0).disabled(true),
-    )
-    .build()
-    .unwrap()
-    .tree;
+    let tree =
+        crate::view::View::Slider(crate::view::SliderView::new(5.0, 0.0, 10.0).disabled(true))
+            .build()
+            .unwrap()
+            .tree;
     let slider_id = tree.root.id;
     app.last_view_tree = Some(std::sync::Arc::new(tree));
     app.handle_accessibility_action(accesskit::ActionRequest {
@@ -578,7 +581,10 @@ fn disabled_slider_ignores_increment_and_decrement_actions() {
         target: accesskit::NodeId(slider_id.0),
         data: None,
     });
-    assert!(app.app.events.is_empty(), "disabled slider must ignore Increment");
+    assert!(
+        app.app.events.is_empty(),
+        "disabled slider must ignore Increment"
+    );
 }
 
 #[test]
@@ -761,7 +767,9 @@ fn secondary_canvas_collects_accessibility_items_for_laid_out_slots() {
         .build()
         .unwrap()
         .tree;
-    let update = app.widgets.accessibility_tree_update(&tree, "Secondary", &collected);
+    let update = app
+        .widgets
+        .accessibility_tree_update(&tree, "Secondary", &collected);
     assert!(!app.widgets.canvas_item_a11y_targets.is_empty());
     assert!(update.nodes.iter().any(|(_, n)| n.label() == Some("Play")));
 }

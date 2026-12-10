@@ -499,7 +499,10 @@ mod tests {
         let value = serde_json::to_value(&profile).expect("profile serializes");
 
         assert_eq!(value["frame_index"].as_u64(), Some(42));
-        assert_eq!(value["timing_source"].as_str(), Some(GPU_TIMING_SOURCE_HOST));
+        assert_eq!(
+            value["timing_source"].as_str(),
+            Some(GPU_TIMING_SOURCE_HOST)
+        );
         assert_eq!(value["passes"].as_array().unwrap().len(), 5);
         assert_eq!(value["passes"][3]["name"].as_str(), Some("ui"));
         assert_eq!(value["passes"][3]["start_ns"].as_u64(), Some(10_000_000));

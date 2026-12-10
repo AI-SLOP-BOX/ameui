@@ -130,9 +130,8 @@ pub(super) fn lower_inputs(
                 .read_only(read_only.unwrap_or(false))
                 .select_stem(select_stem.unwrap_or(false));
             if let Some(submit_action) = submit_action {
-                field = field.submit_action_id(
-                    resolve_action_id(states, submit_action).into_owned(),
-                );
+                field =
+                    field.submit_action_id(resolve_action_id(states, submit_action).into_owned());
             }
             if let Some(ms) = debounce_ms {
                 field = field.with_debounce_ms(*ms);
@@ -185,9 +184,7 @@ pub(super) fn lower_inputs(
                 .change_action_id(resolve_action_id(states, action))
                 .read_only(read_only.unwrap_or(false));
             if let Some(submit_action) = submit_action {
-                area = area.submit_action_id(
-                    resolve_action_id(states, submit_action).into_owned(),
-                );
+                area = area.submit_action_id(resolve_action_id(states, submit_action).into_owned());
             }
             View::TextArea(area)
         }

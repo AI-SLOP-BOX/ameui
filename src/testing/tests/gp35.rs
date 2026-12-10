@@ -9,7 +9,10 @@ fn harness() -> UiTestHarness<crate::lang::AmeRuntime> {
     .expect("canvas modifier example compiles");
     UiTestHarness::new(
         runtime,
-        crate::app::Viewport { width: 640, height: 360 },
+        crate::app::Viewport {
+            width: 640,
+            height: 360,
+        },
     )
     .expect("harness builds")
 }
@@ -67,12 +70,10 @@ fn pointer_lock_marker_is_hit_testable_after_paint() {
         })
         .expect("canvas node exists");
     let [x, y, width, height] = harness.layout_bounds(canvas).expect("canvas bounds");
-    assert!(harness
-        .renderer
-        .pointer_lock_marker_at(
-            f64::from(x) + f64::from(width) * 0.5,
-            f64::from(y) + f64::from(height) * 0.5
-        ));
+    assert!(harness.renderer.pointer_lock_marker_at(
+        f64::from(x) + f64::from(width) * 0.5,
+        f64::from(y) + f64::from(height) * 0.5
+    ));
     assert!(!harness.renderer.pointer_lock_marker_at(-10.0, -10.0));
 }
 
@@ -127,7 +128,11 @@ fn click_checkbox_toggles_state_and_invoke_action_plus_texts_work() {
     assert!(harness.app().checked);
     assert!(harness.texts().iter().any(|t| t == "checked=true menu=0"));
 
-    assert!(harness.invoke_action("menu_ping", None).expect("invoke menu action"));
+    assert!(
+        harness
+            .invoke_action("menu_ping", None)
+            .expect("invoke menu action")
+    );
     assert_eq!(harness.app().menu_count, 1);
     assert!(harness.texts().iter().any(|t| t == "checked=true menu=1"));
 }
@@ -241,16 +246,35 @@ fn button_press_handling_controls_local_and_action_dispatch() {
     let action = harness.find_button("Action").unwrap();
 
     assert!(harness.click_button(both).unwrap());
-    assert_eq!((local_hits.get(), harness.app().clicked_events, harness.app().action_events), (1, 1, 1));
+    assert_eq!(
+        (
+            local_hits.get(),
+            harness.app().clicked_events,
+            harness.app().action_events
+        ),
+        (1, 1, 1)
+    );
 
     assert!(harness.click_button(local).unwrap());
-    assert_eq!((local_hits.get(), harness.app().clicked_events, harness.app().action_events), (2, 1, 1));
+    assert_eq!(
+        (
+            local_hits.get(),
+            harness.app().clicked_events,
+            harness.app().action_events
+        ),
+        (2, 1, 1)
+    );
 
     assert!(harness.click_button(action).unwrap());
-    assert_eq!((local_hits.get(), harness.app().clicked_events, harness.app().action_events), (2, 2, 2));
+    assert_eq!(
+        (
+            local_hits.get(),
+            harness.app().clicked_events,
+            harness.app().action_events
+        ),
+        (2, 2, 2)
+    );
 }
-
-
 
 struct Issue129App {
     value: std::rc::Rc<std::cell::RefCell<String>>,
@@ -343,8 +367,14 @@ fn issue_130_text_overflow_and_max_lines_bound_layout_and_render() {
     let h2 = harness.layout_bounds(stack_children[1]).expect("b1")[3];
     let h_weighted = harness.layout_bounds(stack_children[2]).expect("b2")[3];
     let h_full = harness.layout_bounds(stack_children[4]).expect("b4")[3];
-    assert!(h1 > 0.0 && h1 < h2 && h2 < h_full, "heights: h1={h1} h2={h2} h_full={h_full}");
-    assert!((h_weighted - h1).abs() < 2.0, "weighted single-line h={h_weighted} vs h1={h1}");
+    assert!(
+        h1 > 0.0 && h1 < h2 && h2 < h_full,
+        "heights: h1={h1} h2={h2} h_full={h_full}"
+    );
+    assert!(
+        (h_weighted - h1).abs() < 2.0,
+        "weighted single-line h={h_weighted} vs h1={h1}"
+    );
 
     let frame = harness.capture_snapshot().expect("render");
     assert!(frame.as_raw().iter().any(|&b| b != 0));

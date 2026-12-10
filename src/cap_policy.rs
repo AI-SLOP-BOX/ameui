@@ -37,14 +37,12 @@ pub const MAX_SVG_SOURCE_BYTES: usize = 4 * 1024 * 1024;
 /// force a full traversal before the cap is applied.
 pub fn clamp_paste_text(text: &str) -> (&str, bool) {
     let mut end = 0usize;
-    let mut chars = 0usize;
-    for (index, character) in text.char_indices() {
+    for (chars, (index, character)) in text.char_indices().enumerate() {
         let next_end = index + character.len_utf8();
         if next_end > MAX_PASTE_BYTES || chars >= MAX_PASTE_CHARS {
             break;
         }
         end = next_end;
-        chars += 1;
     }
     let clipped = end != text.len();
     (&text[..end], clipped)

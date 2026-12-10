@@ -11,10 +11,10 @@ pub fn render_template_depth(
     while let Some(start) = remainder.find('{') {
         append_literal_template(&mut output, &remainder[..start])?;
         let after_open = &remainder[start + 1..];
-        if after_open.starts_with('{') {
+        if let Some(stripped) = after_open.strip_prefix('{') {
             // `{{` renders as a literal `{` and never expands a binding.
             append_bounded_template(&mut output, "{", MAX_RUNTIME_STRING_BYTES)?;
-            remainder = &after_open[1..];
+            remainder = stripped;
             continue;
         }
         remainder = after_open;

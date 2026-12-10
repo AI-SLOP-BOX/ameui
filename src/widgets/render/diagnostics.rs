@@ -39,7 +39,10 @@ impl WidgetRenderer {
             return None;
         }
         let attrs = ui_font_attrs_with(self.font_family.as_deref());
-        let mut buffer = Buffer::new(&mut self.font_system, Metrics::new(font_size, font_size * 1.35));
+        let mut buffer = Buffer::new(
+            &mut self.font_system,
+            Metrics::new(font_size, font_size * 1.35),
+        );
         buffer.set_size(Some((width * scale).max(1.0)), Some(height * scale));
         buffer.set_wrap(Wrap::WordOrGlyph);
         buffer.set_text(text, &attrs, Shaping::Advanced, None);
@@ -52,7 +55,9 @@ impl WidgetRenderer {
             |sample_x, sample_y, run_width, run_height, sample_color| {
                 let [_, _, _, alpha] = sample_color.as_rgba();
                 let weight_i = f64::from(alpha);
-                if weight_i <= 0.0 { return; }
+                if weight_i <= 0.0 {
+                    return;
+                }
                 weight += weight_i;
                 let left = f64::from(sample_x);
                 let right = left + f64::from(run_width);
@@ -121,7 +126,10 @@ impl WidgetRenderer {
                     let combined = format!("{live}{preedit}");
                     if *password
                         && !is_focused
-                            .then(|| self.focused_field().map(|f| f.editor.get().password_revealed))
+                            .then(|| {
+                                self.focused_field()
+                                    .map(|f| f.editor.get().password_revealed)
+                            })
                             .flatten()
                             .unwrap_or(false)
                     {
@@ -186,7 +194,10 @@ impl WidgetRenderer {
             &mut self.font_system,
             Metrics::new(font_size, font_size * 1.35),
         );
-        buffer.set_size(Some((layout_width * scale).max(1.0)), Some(bounds[3] * scale));
+        buffer.set_size(
+            Some((layout_width * scale).max(1.0)),
+            Some(bounds[3] * scale),
+        );
         buffer.set_wrap(Wrap::WordOrGlyph);
         buffer.set_text(&text, &attrs, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.font_system, true);

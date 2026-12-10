@@ -63,28 +63,24 @@ pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
     let out_dir = out_dir.ok_or_else(|| format!("--out-dir is required\n{}", usage()))?;
     let scenario = match scenario_path {
         Some(path) => {
-            let text = std::fs::read_to_string(&path)
-                .map_err(|error| format!("{}: {error}", path))?;
+            let text =
+                std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path))?;
             RecordScenario::parse(&text)?
         }
         None => RecordScenario { steps: Vec::new() },
     };
     let last_ms = scenario.steps.last().map_or(0, RecordStep::at_ms);
     let frame_count = frames.unwrap_or_else(|| {
-        (last_ms * u64::from(fps) / 1000).saturating_add(1).min(10_000) as usize
+        (last_ms * u64::from(fps) / 1000)
+            .saturating_add(1)
+            .min(10_000) as usize
     });
     if frame_count == 0 || frame_count > 10_000 {
         return Err("--frames must be between 1 and 10000".to_owned());
     }
     let runtime = crate::compile_headless(path)?;
-    let mut harness = UiTestHarness::new(
-        runtime,
-        Viewport {
-            width,
-            height,
-        },
-    )
-    .map_err(|error| error.to_string())?;
+    let mut harness = UiTestHarness::new(runtime, Viewport { width, height })
+        .map_err(|error| error.to_string())?;
     harness.set_transparent_background(transparent);
     std::fs::create_dir_all(&out_dir).map_err(|error| format!("{out_dir}: {error}"))?;
     let step_duration = Duration::from_micros(1_000_000 / u64::from(fps));
@@ -93,7 +89,11 @@ pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
     for frame in 0..frame_count {
         let elapsed_ms = (u64::try_from(frame).unwrap_or(0) * 1000) / u64::from(fps);
         while next_step < scenario.steps.len() && scenario.steps[next_step].at_ms() <= elapsed_ms {
-            apply_step(&mut harness, &scenario.steps[next_step], Viewport { width, height })?;
+            apply_step(
+                &mut harness,
+                &scenario.steps[next_step],
+                Viewport { width, height },
+            )?;
             next_step += 1;
         }
         if frame > 0 {

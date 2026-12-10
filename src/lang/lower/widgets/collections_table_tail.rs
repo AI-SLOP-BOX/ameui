@@ -85,11 +85,7 @@ pub(super) fn assemble_table_view(
                 [header_id.clone(), body_id.clone()],
                 false,
                 View::VStack(vec![
-                    View::horizontal_scroll_view_synced(
-                        viewport_width,
-                        header_id,
-                        vec![header],
-                    ),
+                    View::horizontal_scroll_view_synced(viewport_width, header_id, vec![header]),
                     View::horizontal_scroll_view_synced(
                         viewport_width,
                         body_id,
@@ -107,5 +103,3 @@ pub(super) fn assemble_table_view(
         "Table".to_owned(),
     )
 }
-
-

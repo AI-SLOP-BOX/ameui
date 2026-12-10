@@ -63,7 +63,7 @@ impl WidgetRenderer {
                 );
                 // REQ-430: the pure press-scale math drives a presentation-only
                 // transform of the button body; hit bounds stay at full size.
-                let body_transform = press_transform(*press_scale, pressed.get(), x, y, &bounds);
+                let body_transform = press_transform(*press_scale, pressed.get(), x, y, bounds);
                 let locked = *disabled || *loading;
                 let focused = !locked && self.focused_button.as_ref() == Some(&node.identity);
                 if focused {
@@ -91,8 +91,20 @@ impl WidgetRenderer {
                             corner_radius + 2.0,
                         );
                         let fc = theme.focus_ring.to_rgba8();
-                        scene.stroke(&vello::kurbo::Stroke::new(3.0), Affine::IDENTITY, Color::from_rgba8(fc.r, fc.g, fc.b, 80), None, &ring);
-                        scene.stroke(&vello::kurbo::Stroke::new(1.5), Affine::IDENTITY, theme.focus_ring, None, &rect);
+                        scene.stroke(
+                            &vello::kurbo::Stroke::new(3.0),
+                            Affine::IDENTITY,
+                            Color::from_rgba8(fc.r, fc.g, fc.b, 80),
+                            None,
+                            &ring,
+                        );
+                        scene.stroke(
+                            &vello::kurbo::Stroke::new(1.5),
+                            Affine::IDENTITY,
+                            theme.focus_ring,
+                            None,
+                            &rect,
+                        );
                     }
                 }
                 let mut fill = if *disabled {
@@ -197,7 +209,8 @@ impl WidgetRenderer {
                     let is_primary_like = matches!(tone, ButtonTone::Primary)
                         || (selection_group.is_some() && *selected);
                     if !*disabled && is_primary_like {
-                        let btn_shadow = crate::view::SoftShadowSpec::new([0.0, 1.5], 4.0, 22, 8.0, 10);
+                        let btn_shadow =
+                            crate::view::SoftShadowSpec::new([0.0, 1.5], 4.0, 22, 8.0, 10);
                         shadow_paint::paint_soft_shadow(
                             scene,
                             &btn_shadow,
@@ -234,33 +247,41 @@ impl WidgetRenderer {
                         }
                     };
                     if let Some(border) = border_color {
-                        scene.stroke(&vello::kurbo::Stroke::new(1.0), body_transform, border, None, &rect);
+                        scene.stroke(
+                            &vello::kurbo::Stroke::new(1.0),
+                            body_transform,
+                            border,
+                            None,
+                            &rect,
+                        );
                     }
                     // REQ-430: pointer-as-light-source reveal. The falloff
                     // comes from the shared pure glow math; no layout changes.
-                    if hovered.get() && !locked && node.children.is_empty() {
-                        if let Some((pointer_x, pointer_y)) = self.pointer_position {
-                            let cx = f64::from(x) + f64::from(bounds.size.width) * 0.5;
-                            let cy = f64::from(y) + f64::from(bounds.size.height) * 0.5;
-                            let glow_spec = crate::micro_interaction::PointerGlow::new(120.0, 0.16);
-                            let alpha = glow_spec.intensity_at(
-                                crate::micro_interaction::Point::new(
-                                    pointer_x as f32,
-                                    pointer_y as f32,
-                                ),
-                                crate::micro_interaction::Point::new(cx as f32, cy as f32),
+                    if hovered.get()
+                        && !locked
+                        && node.children.is_empty()
+                        && let Some((pointer_x, pointer_y)) = self.pointer_position
+                    {
+                        let cx = f64::from(x) + f64::from(bounds.size.width) * 0.5;
+                        let cy = f64::from(y) + f64::from(bounds.size.height) * 0.5;
+                        let glow_spec = crate::micro_interaction::PointerGlow::new(120.0, 0.16);
+                        let alpha = glow_spec.intensity_at(
+                            crate::micro_interaction::Point::new(
+                                pointer_x as f32,
+                                pointer_y as f32,
+                            ),
+                            crate::micro_interaction::Point::new(cx as f32, cy as f32),
+                        );
+                        if alpha > 0.0 {
+                            let rgba = fill.to_rgba8();
+                            let (r, g, b) = (rgba.r, rgba.g, rgba.b);
+                            let glow = Color::from_rgba8(
+                                r,
+                                g,
+                                b,
+                                (alpha * 255.0).round().clamp(0.0, 255.0) as u8,
                             );
-                            if alpha > 0.0 {
-                                let rgba = fill.to_rgba8();
-                                let (r, g, b) = (rgba.r, rgba.g, rgba.b);
-                                let glow = Color::from_rgba8(
-                                    r,
-                                    g,
-                                    b,
-                                    (alpha * 255.0).round().clamp(0.0, 255.0) as u8,
-                                );
-                                scene.fill(Fill::NonZero, body_transform, glow, None, &rect);
-                            }
+                            scene.fill(Fill::NonZero, body_transform, glow, None, &rect);
                         }
                     }
                 }
@@ -319,9 +340,7 @@ impl WidgetRenderer {
                 );
                 let preview_label = fitted_label.as_str();
                 let (text_width, text_height) = self.measure_text(preview_label, font_size);
-                let label_color = if *loading {
-                    theme.disabled_text
-                } else if *disabled {
+                let label_color = if *loading || *disabled {
                     theme.disabled_text
                 } else {
                     match tone {
@@ -351,7 +370,7 @@ impl WidgetRenderer {
                     let circumference = std::f64::consts::TAU * radius;
                     let stroke = vello::kurbo::Stroke::new(2.5).with_dashes(
                         f64::from(elapsed * 60.0),
-                        &[circumference * 0.22, circumference * 0.78],
+                        [circumference * 0.22, circumference * 0.78],
                     );
                     scene.stroke(
                         &stroke,
@@ -415,7 +434,11 @@ impl WidgetRenderer {
                             Some(crate::svg::SvgVectorOrRaster::Raster(image)) => {
                                 let transform = Affine::translate((ix, iy))
                                     * Affine::scale(1.0 / f64::from(self.scale_factor));
-                                scene.draw_image(&ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium), transform);
+                                scene.draw_image(
+                                    &ImageBrush::new(image)
+                                        .with_quality(vello::peniko::ImageQuality::Medium),
+                                    transform,
+                                );
                             }
                             None => {}
                         }
@@ -497,12 +520,10 @@ mod button_tooltip_tests {
 
     #[test]
     fn button_tooltip_still_paints_after_sharing_the_bubble_helper() {
-        let tree = View::Button(
-            crate::view::ButtonView::new("Target").tooltip("Button hint"),
-        )
-        .build()
-        .expect("button tree builds")
-        .tree;
+        let tree = View::Button(crate::view::ButtonView::new("Target").tooltip("Button hint"))
+            .build()
+            .expect("button tree builds")
+            .tree;
         let context = StateContext::default();
         let mut states = context.view_state_store();
         let mut renderer = WidgetRenderer::new();
@@ -527,16 +548,27 @@ mod button_tooltip_tests {
             .expect("button tooltip bound")
             .identity
             .clone();
-        assert_eq!(renderer.painted_tooltip_rect(), None, "not shown before hover");
-        renderer.machines.hover = crate::hover_machine::HoverMachine::Shown {
-            target: identity,
-        };
+        assert_eq!(
+            renderer.painted_tooltip_rect(),
+            None,
+            "not shown before hover"
+        );
+        renderer.machines.hover = crate::hover_machine::HoverMachine::Shown { target: identity };
         renderer.invalidate_paint_cache();
         let mut scene = Scene::new();
         renderer
-            .draw(&mut scene, &tree, viewport, &mut states, &Theme::light(), 1.0)
+            .draw(
+                &mut scene,
+                &tree,
+                viewport,
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
             .expect("hovered frame draws");
-        let rect = renderer.painted_tooltip_rect().expect("bubble rect retained");
+        let rect = renderer
+            .painted_tooltip_rect()
+            .expect("bubble rect retained");
         assert!(rect[0] >= 4.0 && rect[1] >= 4.0 && rect[2] <= 476.0 && rect[3] <= 196.0);
         assert!(
             !scene.encoding().draw_tags.is_empty(),
@@ -575,9 +607,7 @@ pub(crate) fn press_transform(
     }
     let cx = f64::from(x + bounds.size.width * 0.5);
     let cy = f64::from(y + bounds.size.height * 0.5);
-    Affine::translate((cx, cy))
-        * Affine::scale(f64::from(scale))
-        * Affine::translate((-cx, -cy))
+    Affine::translate((cx, cy)) * Affine::scale(f64::from(scale)) * Affine::translate((-cx, -cy))
 }
 
 #[cfg(test)]
@@ -588,13 +618,19 @@ mod press_scale_tests {
     fn pressed_button_uses_the_configured_scale_about_its_centre() {
         let bounds = crate::layout::LayoutBox {
             location: taffy::Point { x: 0.0, y: 0.0 },
-            size: taffy::Size { width: 100.0, height: 40.0 },
+            size: taffy::Size {
+                width: 100.0,
+                height: 40.0,
+            },
         };
         let pressed = press_transform(Some(0.97), true, 0.0, 0.0, &bounds);
         let rest = press_transform(Some(0.97), false, 0.0, 0.0, &bounds);
         assert_eq!(rest, vello::kurbo::Affine::IDENTITY);
-        assert!((pressed * vello::kurbo::Point::new(50.0, 20.0)
-            - vello::kurbo::Point::new(50.0, 20.0)).length() < 1e-6);
+        assert!(
+            (pressed * vello::kurbo::Point::new(50.0, 20.0) - vello::kurbo::Point::new(50.0, 20.0))
+                .length()
+                < 1e-6
+        );
         let scaled = pressed * vello::kurbo::Point::new(100.0, 20.0);
         assert!((scaled.y - 20.0).abs() < 1e-6);
         assert!(scaled.x < 100.0, "pressed body shrinks: {scaled:?}");
@@ -604,7 +640,10 @@ mod press_scale_tests {
     fn no_config_or_non_finite_scale_is_a_noop() {
         let bounds = crate::layout::LayoutBox {
             location: taffy::Point { x: 0.0, y: 0.0 },
-            size: taffy::Size { width: 100.0, height: 40.0 },
+            size: taffy::Size {
+                width: 100.0,
+                height: 40.0,
+            },
         };
         assert_eq!(
             press_transform(None, true, 0.0, 0.0, &bounds),
@@ -634,7 +673,10 @@ mod press_scale_tests {
             .draw(
                 &mut Scene::new(),
                 &tree,
-                crate::app::Viewport { width: 200, height: 48 },
+                crate::app::Viewport {
+                    width: 200,
+                    height: 48,
+                },
                 &mut states,
                 &Theme::dark(),
                 2.0,

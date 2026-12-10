@@ -23,7 +23,8 @@ impl Parser {
                     let option = self.take_ident("ScrollView option")?;
                     self.expect_symbol(':')?;
                     if option == "scrollbar" {
-                        let mode = self.take_ident("scrollbar visibility (`auto`, `always`, or `never`)")?;
+                        let mode =
+                            self.take_ident("scrollbar visibility (`auto`, `always`, or `never`)")?;
                         scrollbar = match mode.as_str() {
                             "auto" => crate::view::ScrollbarVisibility::Auto,
                             "always" => crate::view::ScrollbarVisibility::Always,
@@ -99,7 +100,9 @@ impl Parser {
                         let opt = self.take_ident("HorizontalScrollView option")?;
                         self.expect_symbol(':')?;
                         if opt == "scrollbar" {
-                            let mode = self.take_ident("scrollbar visibility (`auto`, `always`, or `never`)")?;
+                            let mode = self.take_ident(
+                                "scrollbar visibility (`auto`, `always`, or `never`)",
+                            )?;
                             scrollbar = match mode.as_str() {
                                 "auto" => crate::view::ScrollbarVisibility::Auto,
                                 "always" => crate::view::ScrollbarVisibility::Always,
@@ -135,7 +138,12 @@ impl Parser {
                     0
                 };
                 let children = self.parse_widget_block_children()?;
-                Ok(Widget::HorizontalScrollView { width, scroll_binding, scrollbar, children })
+                Ok(Widget::HorizontalScrollView {
+                    width,
+                    scroll_binding,
+                    scrollbar,
+                    children,
+                })
             }
             "slot" if self.component_slot_allowed => Ok(Widget::Slot),
             "slot" => Err(self.error_at(

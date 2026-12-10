@@ -2,18 +2,15 @@ use std::{collections::HashMap, sync::Arc};
 
 use accesskit_winit::{Adapter as AccessKitAdapter, Event as AccessKitEvent};
 use vello::util::{RenderContext, RenderSurface};
-use winit::{
-    event_loop::EventLoopProxy,
-    window::Window,
-};
+use winit::{event_loop::EventLoopProxy, window::Window};
 
-use crate::core::engine::Engine;
-use super::{interaction_state, multi_window_host, native_hotkey, PointerDispatchProfile};
-#[cfg(target_os = "macos")]
-use super::native_stylus;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 use super::TwoFingerTouchGestures;
+#[cfg(target_os = "macos")]
+use super::native_stylus;
+use super::{PointerDispatchProfile, interaction_state, multi_window_host, native_hotkey};
 use crate::app::{App, CanvasContext, FrameMetrics, Viewport, WindowConfig};
+use crate::core::engine::Engine;
 use crate::event::{AmeEvent, KeyModifiers};
 use crate::state::{StateContext, ViewStateStore};
 use crate::view::ActionRegistry;
@@ -47,7 +44,9 @@ pub(crate) enum RuntimeEvent {
     /// Linux (X11 `XGrabKey`); other targets never construct it, but the
     /// variant stays available for the shared handler.
     #[allow(dead_code)]
-    GlobalHotkey { chord_id: u32 },
+    GlobalHotkey {
+        chord_id: u32,
+    },
     WindowCommand(crate::app::WindowCommand),
 }
 

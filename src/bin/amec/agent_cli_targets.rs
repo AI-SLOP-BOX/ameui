@@ -88,10 +88,10 @@ fn intrinsic_size(node: &ViewNode, mut rect: Rect) -> Rect {
                 rect.height = *height as f32;
             }
         }
-        ViewKind::TextSized { size, .. } | ViewKind::TextWeighted { size, .. } => {
-            if rect.height == 0.0 {
-                rect.height = *size as f32;
-            }
+        ViewKind::TextSized { size, .. } | ViewKind::TextWeighted { size, .. }
+            if rect.height == 0.0 =>
+        {
+            rect.height = *size as f32;
         }
         _ => {}
     }
@@ -351,7 +351,14 @@ pub(crate) fn collect_targets_with_bounds(
         1.0
     };
     let mut targets = Vec::new();
-    walk_targets(&tree.root, scale, Rect::ZERO, source, &mut bounds_lookup, &mut targets);
+    walk_targets(
+        &tree.root,
+        scale,
+        Rect::ZERO,
+        source,
+        &mut bounds_lookup,
+        &mut targets,
+    );
     targets
 }
 

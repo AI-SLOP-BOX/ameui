@@ -235,7 +235,11 @@ impl DesignTheme {
 
     /// All shipped presets, in a stable order useful for enumeration/baselines.
     pub const fn all() -> [Self; 3] {
-        [Self::spotlight_dark(), Self::raycast_dark(), Self::high_contrast()]
+        [
+            Self::spotlight_dark(),
+            Self::raycast_dark(),
+            Self::high_contrast(),
+        ]
     }
 
     /// Sanitize every field and fold density into concrete geometry tokens.

@@ -24,7 +24,8 @@ pub(super) fn lower_containers(
             // Resolve the real caller content through the shared slot model,
             // then expose its accessible name on the built view node without
             // changing the tree shape or structural identities.
-            let resolved = crate::lang::parser::component_slots::resolve_slot_use("slot", Some(slot))?;
+            let resolved =
+                crate::lang::parser::component_slots::resolve_slot_use("slot", Some(slot))?;
             match resolved.get(crate::lang::parser::component_slots::CHILDREN_SLOT) {
                 Some(exposed) if !exposed.a11y_name.is_empty() => {
                     if matches!(lowered, View::Accessible { .. }) {
@@ -107,7 +108,9 @@ pub(super) fn lower_containers(
             second,
         } => {
             let Some(ratio) = numeric_value(states.get(binding)) else {
-                return Err(format!("SplitPane ratio binding `{binding}` must be Float or Int"));
+                return Err(format!(
+                    "SplitPane ratio binding `{binding}` must be Float or Int"
+                ));
             };
             // Sanitize the value handed to the view tree; the bound `Float`
             // itself stays exactly as the host wrote it (REQ-474).
@@ -295,14 +298,12 @@ app ZoomLodDsl {{
     /// + lowering into the real renderer `ViewKind::ZoomLod`.
     #[test]
     fn named_branches_lower_to_zoom_lod_with_two_slots() {
-        let src = app(
-            r#"
+        let src = app(r#"
 ZoomLod(min_scale: 0.5, max_scale: 2.0) {
   detail: Card { Text("fine-detail") }
   simplified: Card { Text("placeholder") }
 }
-"#,
-        );
+"#);
         let runtime = crate::lang::compile("zoom_lod_named.ame", &src).expect("compiles");
         let tree = runtime.view_tree().expect("lowers");
         let node = find_zoom_lod(&tree.root).expect("ZoomLod node exists");
@@ -325,14 +326,12 @@ ZoomLod(min_scale: 0.5, max_scale: 2.0) {
     /// no `(...)` clause is present.
     #[test]
     fn positional_children_and_default_band_lower() {
-        let src = app(
-            r#"
+        let src = app(r#"
 ZoomLod {
   Card { Text("slot-zero") }
   Card { Text("slot-one") }
 }
-"#,
-        );
+"#);
         let runtime = crate::lang::compile("zoom_lod_positional.ame", &src).expect("compiles");
         let tree = runtime.view_tree().expect("lowers");
         let node = find_zoom_lod(&tree.root).expect("ZoomLod node exists");
@@ -355,8 +354,8 @@ ZoomLod {
     #[test]
     fn zoom_lod_rejects_invalid_bounds() {
         for (min, max) in [
-            ("2.0", "0.5"), // min > max
-            ("1.0", "1.0"), // min == max is not a band
+            ("2.0", "0.5"),  // min > max
+            ("1.0", "1.0"),  // min == max is not a band
             ("-0.5", "2.0"), // negative floor
         ] {
             let src = app(&format!(
@@ -380,13 +379,11 @@ ZoomLod(min_scale: {min}, max_scale: {max}) {{
     /// Both branch slots are mandatory; a lone child is a DSL error.
     #[test]
     fn zoom_lod_requires_both_branches() {
-        let src = app(
-            r#"
+        let src = app(r#"
 ZoomLod {
   detail: Text("only-detail")
 }
-"#,
-        );
+"#);
         let error = crate::lang::compile("zoom_lod_one_child.ame", &src)
             .expect_err("a missing branch must be rejected");
         assert!(error.message.contains("simplified"), "{}", error.message);

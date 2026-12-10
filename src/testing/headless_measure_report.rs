@@ -1,5 +1,5 @@
-use crate::wasm_time::Instant;
 use super::*;
+use crate::wasm_time::Instant;
 
 impl<A: App> UiTestHarness<A> {
     /// Produce machine-readable geometry and clipping diagnostics without a
@@ -243,7 +243,8 @@ impl<A: App> UiTestHarness<A> {
     /// suitable for `amec verify-dump` (REQ-670).
     pub fn dump_layout_json(&mut self) -> Result<String, UiTestError> {
         let report = self.measurement_report()?;
-        serde_json::to_string_pretty(&report)
-            .map_err(|error| UiTestError::Layout(format!("failed to serialize layout dump: {error}")))
+        serde_json::to_string_pretty(&report).map_err(|error| {
+            UiTestError::Layout(format!("failed to serialize layout dump: {error}"))
+        })
     }
 }

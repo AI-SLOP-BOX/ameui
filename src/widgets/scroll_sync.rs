@@ -28,14 +28,14 @@ pub(crate) struct SyncGroup {
 /// validation.
 pub(crate) fn scroll_id_of(node: &ViewNode) -> Option<&str> {
     match &node.kind {
-        ViewKind::HorizontalScrollView {
-            id: Some(id), ..
-        }
+        ViewKind::HorizontalScrollView { id: Some(id), .. }
         | ViewKind::HorizontalVirtualList {
-            source_id: Some(id), ..
+            source_id: Some(id),
+            ..
         }
         | ViewKind::VirtualList {
-            source_id: Some(id), ..
+            source_id: Some(id),
+            ..
         } => Some(id.as_str()),
         _ => None,
     }
@@ -164,9 +164,11 @@ impl WidgetRenderer {
         }) {
             for member in &group.members {
                 if !self.scroll_bounds.iter().any(|b| &b.identity == member) {
-                    self.pending_sync_offsets
-                        .entry(member.clone())
-                        .or_insert((src_off, src_ext, group.proportional));
+                    self.pending_sync_offsets.entry(member.clone()).or_insert((
+                        src_off,
+                        src_ext,
+                        group.proportional,
+                    ));
                 }
             }
         }
@@ -211,8 +213,7 @@ impl WidgetRenderer {
         for group in &self.sync_groups {
             if group.members.iter().any(|m| m == source) {
                 for member in &group.members {
-                    if member != source
-                        && !self.scroll_bounds.iter().any(|b| &b.identity == member)
+                    if member != source && !self.scroll_bounds.iter().any(|b| &b.identity == member)
                     {
                         self.pending_sync_offsets.insert(
                             member.clone(),
@@ -330,9 +331,7 @@ mod tests {
         let mut renderer = WidgetRenderer::default();
         let (header, row) = (path(0), path(1));
         let mut store = StateContext::default().view_state_store();
-        let header_motion = store
-            .state_for(&header, ScrollMotion::default())
-            .unwrap();
+        let header_motion = store.state_for(&header, ScrollMotion::default()).unwrap();
         let row_motion = store.state_for(&row, ScrollMotion::default()).unwrap();
         // The scroll handler moved the source to 120 before sync runs.
         header_motion.set(ScrollMotion {

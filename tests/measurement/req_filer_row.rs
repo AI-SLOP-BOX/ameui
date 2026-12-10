@@ -44,7 +44,11 @@ impl Rig {
         let device_id = pollster::block_on(context.device(None)).expect("wgpu adapter available");
         let engine = ame_ui::core::engine::Engine::new(&context.devices[device_id].device)
             .expect("engine builds");
-        Self { context, device_id, engine }
+        Self {
+            context,
+            device_id,
+            engine,
+        }
     }
 
     fn render(&mut self, scene: &Scene) -> image::RgbaImage {
@@ -53,7 +57,11 @@ impl Rig {
         let queue = &self.context.devices[self.device_id].queue;
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("REQ-FILER-ROW frame"),
-            size: wgpu::Extent3d { width: FRAME_W, height: FRAME_H, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: FRAME_W,
+                height: FRAME_H,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -63,7 +71,15 @@ impl Rig {
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         self.engine
-            .render_to_texture(device, queue, scene, &view, FRAME_W, FRAME_H, Color::TRANSPARENT)
+            .render_to_texture(
+                device,
+                queue,
+                scene,
+                &view,
+                FRAME_W,
+                FRAME_H,
+                Color::TRANSPARENT,
+            )
             .expect("frame renders");
         readback(device, queue, &texture)
     }
@@ -77,8 +93,8 @@ fn readback(
 ) -> image::RgbaImage {
     use vello::wgpu;
     let row_bytes = FRAME_W * 4;
-    let padded = row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
-        * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let padded =
+        row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("REQ-FILER-ROW readback"),
         size: u64::from(padded) * u64::from(FRAME_H),
@@ -103,7 +119,11 @@ fn readback(
                 rows_per_image: Some(FRAME_H),
             },
         },
-        wgpu::Extent3d { width: FRAME_W, height: FRAME_H, depth_or_array_layers: 1 },
+        wgpu::Extent3d {
+            width: FRAME_W,
+            height: FRAME_H,
+            depth_or_array_layers: 1,
+        },
     );
     queue.submit([encoder.finish()]);
     let slice = buffer.slice(..);
@@ -111,8 +131,13 @@ fn readback(
     slice.map_async(wgpu::MapMode::Read, move |result| {
         let _ = sender.send(result);
     });
-    device.poll(wgpu::PollType::wait_indefinitely()).expect("poll works");
-    receiver.recv().expect("map callback arrived").expect("map works");
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("poll works");
+    receiver
+        .recv()
+        .expect("map callback arrived")
+        .expect("map works");
     let mapped = slice.get_mapped_range().expect("map range works");
     let mut pixels = Vec::with_capacity((FRAME_W * FRAME_H * 4) as usize);
     for y in 0..FRAME_H as usize {
@@ -172,7 +197,13 @@ fn selected_row_differs_from_unselected_and_is_confined() {
     let mut rig = Rig::new();
     let (theme, metrics) = (Theme::light(), FilerRowMetrics::standard());
     let unselected = render_row(&mut rig, ROW, Some(&full_row()), &theme, &metrics);
-    let selected = render_row(&mut rig, ROW, Some(&full_row().selected(true)), &theme, &metrics);
+    let selected = render_row(
+        &mut rig,
+        ROW,
+        Some(&full_row().selected(true)),
+        &theme,
+        &metrics,
+    );
     let d = diff(&unselected, &selected);
     assert!(
         d.changed_pixels >= 300,
@@ -192,7 +223,13 @@ fn selected_row_differs_from_unselected_and_is_confined() {
 fn focus_ring_changes_pixels_without_flooding() {
     let mut rig = Rig::new();
     let (theme, metrics) = (Theme::light(), FilerRowMetrics::standard());
-    let plain = render_row(&mut rig, ROW, Some(&full_row().selected(true)), &theme, &metrics);
+    let plain = render_row(
+        &mut rig,
+        ROW,
+        Some(&full_row().selected(true)),
+        &theme,
+        &metrics,
+    );
     let focused = render_row(
         &mut rig,
         ROW,
@@ -202,8 +239,16 @@ fn focus_ring_changes_pixels_without_flooding() {
     );
     let d = diff(&plain, &focused);
     let area = ((ROW.x1 - ROW.x0) * (ROW.y1 - ROW.y0)) as u64;
-    assert!(d.changed_pixels >= 100, "focus ring must move pixels: {}", d.changed_pixels);
-    assert!(d.changed_pixels < area / 2, "focus must be a ring, not a flood: {}", d.changed_pixels);
+    assert!(
+        d.changed_pixels >= 100,
+        "focus ring must move pixels: {}",
+        d.changed_pixels
+    );
+    assert!(
+        d.changed_pixels < area / 2,
+        "focus must be a ring, not a flood: {}",
+        d.changed_pixels
+    );
 }
 
 /// PIN: the kind glyph, name and subtitle produce real ink. Comparing against a
@@ -213,21 +258,49 @@ fn glyph_name_and_subtitle_ink_is_present() {
     let mut rig = Rig::new();
     let (theme, metrics) = (Theme::light(), FilerRowMetrics::standard());
     let inked = render_row(&mut rig, ROW, Some(&full_row()), &theme, &metrics);
-    let empty = FilerRow::new("").subtitle("").kind_glyph(' ').size_label("").modified_label("");
+    let empty = FilerRow::new("")
+        .subtitle("")
+        .kind_glyph(' ')
+        .size_label("")
+        .modified_label("");
     let blank = render_row(&mut rig, ROW, Some(&empty), &theme, &metrics);
-    assert!(diff(&blank, &inked).changed_pixels >= 250, "labelled row must differ from empty");
-    assert!(ink(&inked, 60, 22, 300, 42) > 30, "primary name ink missing");
+    assert!(
+        diff(&blank, &inked).changed_pixels >= 250,
+        "labelled row must differ from empty"
+    );
+    assert!(
+        ink(&inked, 60, 22, 300, 42) > 30,
+        "primary name ink missing"
+    );
     assert!(ink(&inked, 60, 42, 300, 60) > 30, "subtitle ink missing");
-    let space = render_row(&mut rig, ROW, Some(&full_row().kind_glyph(' ')), &theme, &metrics);
+    let space = render_row(
+        &mut rig,
+        ROW,
+        Some(&full_row().kind_glyph(' ')),
+        &theme,
+        &metrics,
+    );
     assert!(
         changed_in(&inked, &space, [26, 24, 60, 60]) >= 20,
         "kind glyph must paint ink inside the accent tile"
     );
-    let slot = render_row(&mut rig, ROW, Some(&full_row().has_thumbnail(true)), &theme, &metrics);
+    let slot = render_row(
+        &mut rig,
+        ROW,
+        Some(&full_row().has_thumbnail(true)),
+        &theme,
+        &metrics,
+    );
     let tile_diff = diff(&inked, &slot);
-    assert!(tile_diff.changed_pixels >= 100, "thumbnail slot must differ from glyph tile");
+    assert!(
+        tile_diff.changed_pixels >= 100,
+        "thumbnail slot must differ from glyph tile"
+    );
     let b = tile_diff.bounds.expect("tile swap paints pixels");
-    assert!(b[0] >= 20 && b[0] + b[2] <= 64, "slot must stay inside the tile: {b:?}");
+    assert!(
+        b[0] >= 20 && b[0] + b[2] <= 64,
+        "slot must stay inside the tile: {b:?}"
+    );
 }
 
 /// PIN: presets are distinct row heights and map from theme density.
@@ -269,6 +342,10 @@ fn hostile_rects_are_noops() {
         let mut scene = Scene::new();
         paint_filer_row(&mut scene, rect, &row, &theme, &metrics);
         let frame = rig.render(&scene);
-        assert_eq!(diff(&baseline, &frame).changed_pixels, 0, "hostile rect {rect:?} is a no-op");
+        assert_eq!(
+            diff(&baseline, &frame).changed_pixels,
+            0,
+            "hostile rect {rect:?} is a no-op"
+        );
     }
 }

@@ -42,5 +42,8 @@ fn plain_card_uses_quiet_hover_default() {
         .iter()
         .find(|node| matches!(node.kind, ViewKind::Card))
         .expect("plain card node");
-    assert!(matches!(card.kind, ViewKind::Card), "no hover override on plain Card");
+    assert!(
+        matches!(card.kind, ViewKind::Card),
+        "no hover override on plain Card"
+    );
 }
