@@ -1,6 +1,28 @@
 use super::*;
 
+/// Controls which press paths fire when a button is activated (#131).
+///
+/// By default ([`ButtonPressHandling::Both`]), clicking a button invokes its
+/// local `on_press` closure **and** delivers `AmeEvent::ButtonClicked` plus
+/// `AmeEvent::ActionInvoked` (when `action_id` is set). Use `LocalOnly` or
+/// `ActionOnly` to suppress double-delivery when both paths are attached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ButtonPressHandling {
+    /// Invoke `on_press`, `AmeEvent::ButtonClicked`, and `AmeEvent::ActionInvoked`.
+    #[default]
+    Both,
+    /// Invoke only the local `on_press` closure; suppress `ButtonClicked` and `ActionInvoked`.
+    LocalOnly,
+    /// Deliver `AmeEvent::ButtonClicked` / `ActionInvoked` only; suppress `on_press`.
+    ActionOnly,
+}
+
 /// A Rust button declaration. Its callback stays outside the shared UI tree.
+///
+/// Note: by default a button with both `on_press` and `action_id` fires all
+/// three paths (`on_press`, `AmeEvent::ButtonClicked`, and
+/// `AmeEvent::ActionInvoked`). Call [`Self::press_handling`] to opt into
+/// `LocalOnly` or `ActionOnly`.
 pub struct ButtonView {
     pub(crate) label: String,
     pub(crate) icon_name: Option<String>,
@@ -20,6 +42,7 @@ pub struct ButtonView {
     pub(crate) swatch_color: Option<String>,
     /// Scale applied to the button body while pressed (e.g. `0.97`).
     pub(crate) press_scale: Option<f32>,
+    pub(crate) press_handling: ButtonPressHandling,
     pub(crate) on_press: Option<Box<dyn FnMut(PressEvent)>>,
 }
 
@@ -387,6 +410,7 @@ impl ButtonView {
             sort_descending_binding: None,
             swatch_color: None,
             press_scale: None,
+            press_handling: ButtonPressHandling::Both,
             on_press: None,
         }
     }
@@ -394,6 +418,13 @@ impl ButtonView {
     /// Sink the button to `min_scale` while pressed (`1.0` at rest).
     pub fn press_scale(mut self, min_scale: f32) -> Self {
         self.press_scale = Some(min_scale);
+        self
+    }
+
+    /// Configure whether activation fires `on_press`, `ActionInvoked`/`ButtonClicked`,
+    /// or both (#131). Defaults to [`ButtonPressHandling::Both`].
+    pub fn press_handling(mut self, mode: ButtonPressHandling) -> Self {
+        self.press_handling = mode;
         self
     }
 
