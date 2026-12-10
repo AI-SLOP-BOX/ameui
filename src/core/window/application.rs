@@ -120,8 +120,8 @@ impl<A: App> AmeApplication<A> {
             engine: None,
             pointer_position: None,
             pointer_gestures: interaction_state::PointerGestureMachine::default(),
-            #[cfg(target_os = "android")]
-            touch_gestures: AndroidTouchGestures::default(),
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            touch_gestures: TwoFingerTouchGestures::default(),
             ime_enabled: false,
             ime_composing: false,
             modifiers: KeyModifiers::default(),
