@@ -249,8 +249,8 @@ impl WidgetRenderer {
         // indicator glide.
         self.caret_motion_is_active()
             || self.tab_indicator_motion_is_active()
-            || self.presence_records_active()
-            || self.reentry_records_active()
+            || (!self.reduced_motion
+                && (self.presence_records_active() || self.reentry_records_active()))
             || !self.global_toasts.is_empty()
             || (!self.reduced_motion && (self.active_animated_images || self.active_time_animations.get()))
             || self
