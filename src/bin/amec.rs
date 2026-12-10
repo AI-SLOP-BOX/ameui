@@ -270,6 +270,9 @@ fn run() -> Result<(), String> {
                     scale = raw
                         .parse::<f32>()
                         .map_err(|e| format!("bad --scale: {e}"))?;
+                    if !scale.is_finite() || scale <= 0.0 {
+                        return Err("--scale must be a finite positive number".to_owned());
+                    }
                 } else {
                     rest.push(flag.to_owned());
                 }
