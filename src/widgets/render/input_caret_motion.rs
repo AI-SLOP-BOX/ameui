@@ -56,6 +56,13 @@ impl WidgetRenderer {
             value: value.to_owned(),
             multiline,
             editable: !disabled && !read_only,
+            autofocus: matches!(
+                &node.kind,
+                ViewKind::TextField {
+                    autofocus: true,
+                    ..
+                }
+            ),
             password,
             allow_reveal: password
                 && matches!(
