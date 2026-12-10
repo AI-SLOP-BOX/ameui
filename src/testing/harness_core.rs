@@ -473,6 +473,85 @@ impl<A: App> UiTestHarness<A> {
         Ok(accepted)
     }
 
+    /// Invoke an action by `action_id` (#132). Resolves the real target `ViewId`
+    /// from the current tree when present (or `ViewId(0)` for menu-only actions
+    /// with no widget node in the tree), delivers `AmeEvent::ActionInvoked`,
+    /// and rebuilds the view tree.
+    pub fn invoke_action(
+        &mut self,
+        action_id: &str,
+        value: Option<crate::event::ActionValue>,
+    ) -> Result<bool, UiTestError> {
+        fn find_target(tree: &crate::view::ViewTree, node: &crate::view::ViewNode, action_id: &str) -> Option<ViewId> {
+            let id = node.id;
+            let matches = tree.button_action_id(id) == Some(action_id)
+                || tree.overlay_dismiss_action_id(id) == Some(action_id)
+                || tree.checkbox_action_id(id) == Some(action_id)
+                || tree.stepper_action_id(id) == Some(action_id)
+                || tree.timeline_action_id(id) == Some(action_id)
+                || tree.pagination_action_id(id) == Some(action_id)
+                || tree.date_action_id(id) == Some(action_id)
+                || tree.color_action_id(id) == Some(action_id)
+                || tree.slider_action_id(id) == Some(action_id)
+                || tree.select_action_id(id) == Some(action_id)
+                || tree.curve_editor_action_id(id) == Some(action_id)
+                || tree.gradient_picker_action_id(id) == Some(action_id)
+                || tree.font_picker_action_id(id) == Some(action_id)
+                || tree.command_palette_action_id(id) == Some(action_id)
+                || tree.split_pane_action_id(id) == Some(action_id)
+                || tree.text_change_action_id(id) == Some(action_id)
+                || tree.text_submit_action_id(id) == Some(action_id);
+            if matches {
+                return Some(id);
+            }
+            node.children
+                .iter()
+                .find_map(|child| find_target(tree, child, action_id))
+        }
+        let target = find_target(&self.tree, &self.tree.root, action_id).unwrap_or(ViewId(0));
+        self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+            target,
+            action_id: action_id.to_owned(),
+            value,
+        });
+        self.rebuild()?;
+        Ok(true)
+    }
+
+    /// Collect visible text strings from the current view tree in preorder (#132).
+    pub fn texts(&self) -> Vec<String> {
+        fn collect(node: &crate::view::ViewNode, out: &mut Vec<String>) {
+            match &node.kind {
+                crate::view::ViewKind::Text(text)
+                | crate::view::ViewKind::SelectableText(text)
+                | crate::view::ViewKind::Title(text)
+                | crate::view::ViewKind::Caption(text)
+                | crate::view::ViewKind::TextSized { text, .. }
+                | crate::view::ViewKind::TextWeighted { text, .. } => {
+                    if !text.is_empty() {
+                        out.push(text.clone());
+                    }
+                }
+                crate::view::ViewKind::Markdown { spans } => {
+                    let joined: String = spans.iter().map(|span| span.text.as_str()).collect();
+                    if !joined.is_empty() {
+                        out.push(joined);
+                    }
+                }
+                crate::view::ViewKind::Button { label, .. } if !label.is_empty() => {
+                    out.push(label.clone());
+                }
+                _ => {}
+            }
+            for child in &node.children {
+                collect(child, out);
+            }
+        }
+        let mut out = Vec::new();
+        collect(&self.tree.root, &mut out);
+        out
+    }
+
     /// Move keyboard focus forward or backward in widget tree order.
     pub fn tab(&mut self, reverse: bool) -> bool {
         let moved = self.renderer.move_focus(reverse);

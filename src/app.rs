@@ -34,6 +34,8 @@ mod canvas_vector_text;
 #[cfg(test)]
 mod canvas_text_tests;
 mod config;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub(crate) use config::native_menu_accelerator;
 pub(crate) mod gpu_ready;
 mod locale;
 pub mod pointer_lock;

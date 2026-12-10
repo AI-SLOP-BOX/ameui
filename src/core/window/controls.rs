@@ -88,12 +88,17 @@ impl<A: App> AmeApplication<A> {
                             None
                         }
                     });
-                self.actions.invoke(id, PressEvent { x, y });
-                self.app.on_event(&AmeEvent::ButtonClicked(id));
-                if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
-                    event::action_invoked(tree, id, event::ActionKind::ButtonPress, action_value)
-                }) {
-                    self.app.on_event(&action);
+                let handling = self.actions.press_handling(id);
+                if handling != crate::view::ButtonPressHandling::ActionOnly {
+                    self.actions.invoke(id, PressEvent { x, y });
+                }
+                if handling != crate::view::ButtonPressHandling::LocalOnly {
+                    self.app.on_event(&AmeEvent::ButtonClicked(id));
+                    if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+                        event::action_invoked(tree, id, event::ActionKind::ButtonPress, action_value)
+                    }) {
+                        self.app.on_event(&action);
+                    }
                 }
             }
             Some(crate::view::ViewKind::Switch { disabled: true, .. }) => {}
@@ -341,8 +346,8 @@ impl<A: App> AmeApplication<A> {
                     )
                 })
         };
-        if let Some((x, y, width, height)) = area {
-            if self.last_ime_cursor_area != Some((x, y, width, height)) {
+        if let Some((x, y, width, height)) = area
+            && self.last_ime_cursor_area != Some((x, y, width, height)) {
                 super::event_handler::trace_ime_cursor_area(x, y, width, height);
                 window.set_ime_cursor_area(
                     PhysicalPosition::new(x, y),
@@ -350,7 +355,6 @@ impl<A: App> AmeApplication<A> {
                 );
                 self.last_ime_cursor_area = Some((x, y, width, height));
             }
-        }
     }
 }
 
@@ -473,8 +477,8 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             crate::view::ViewKind::Pagination { page, total_pages, .. } => {
-                let next = (page as i64 + step_i as i64).clamp(1, i64::from(total_pages.max(1)));
-                if next != page as i64 {
+                let next = (page + step_i as i64).clamp(1, total_pages.max(1));
+                if next != page {
                     self.notify_pagination_change(id, next);
                 }
             }

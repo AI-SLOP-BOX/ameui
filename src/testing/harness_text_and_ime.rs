@@ -365,23 +365,69 @@ impl<A: App> UiTestHarness<A> {
         if target != pressed {
             return Ok(None);
         }
-        self.actions
-            .invoke(target, crate::view::PressEvent { x, y });
-        self.app
-            .on_event(&crate::event::AmeEvent::ButtonClicked(target));
-        let action_value = self.tree.node(target).and_then(|node| match &node.kind {
-            crate::view::ViewKind::Button { action_value, .. } => {
-                action_value.clone().map(crate::event::ActionValue::Text)
+        match self.tree.node(target).map(|node| &node.kind) {
+            Some(crate::view::ViewKind::Switch { disabled: true, .. }) => return Ok(None),
+            Some(crate::view::ViewKind::Switch { checked, .. }) => {
+                let next = !*checked;
+                self.actions.invoke_checkbox_change(target, next);
+                self.app.on_event(&crate::event::AmeEvent::CheckboxChanged {
+                    target,
+                    checked: next,
+                });
+                if let Some(action) = crate::event::action_invoked(
+                    &self.tree,
+                    target,
+                    crate::event::ActionKind::CheckboxChange,
+                    Some(crate::event::ActionValue::Checked(next)),
+                ) {
+                    self.app.on_event(&action);
+                }
             }
-            _ => None,
-        });
-        if let Some(action) = crate::event::action_invoked(
-            &self.tree,
-            target,
-            crate::event::ActionKind::ButtonPress,
-            action_value,
-        ) {
-            self.app.on_event(&action);
+            Some(crate::view::ViewKind::Checkbox {
+                checked,
+                indeterminate,
+                ..
+            }) => {
+                let next = if *indeterminate { true } else { !*checked };
+                self.actions.invoke_checkbox_change(target, next);
+                self.app.on_event(&crate::event::AmeEvent::CheckboxChanged {
+                    target,
+                    checked: next,
+                });
+                if let Some(action) = crate::event::action_invoked(
+                    &self.tree,
+                    target,
+                    crate::event::ActionKind::CheckboxChange,
+                    Some(crate::event::ActionValue::Checked(next)),
+                ) {
+                    self.app.on_event(&action);
+                }
+            }
+            _ => {
+                let handling = self.actions.press_handling(target);
+                if handling != crate::view::ButtonPressHandling::ActionOnly {
+                    self.actions
+                        .invoke(target, crate::view::PressEvent { x, y });
+                }
+                if handling != crate::view::ButtonPressHandling::LocalOnly {
+                    self.app
+                        .on_event(&crate::event::AmeEvent::ButtonClicked(target));
+                    let action_value = self.tree.node(target).and_then(|node| match &node.kind {
+                        crate::view::ViewKind::Button { action_value, .. } => {
+                            action_value.clone().map(crate::event::ActionValue::Text)
+                        }
+                        _ => None,
+                    });
+                    if let Some(action) = crate::event::action_invoked(
+                        &self.tree,
+                        target,
+                        crate::event::ActionKind::ButtonPress,
+                        action_value,
+                    ) {
+                        self.app.on_event(&action);
+                    }
+                }
+            }
         }
         self.rebuild()?;
         Ok(Some(target))
@@ -411,12 +457,22 @@ impl<A: App> UiTestHarness<A> {
         Ok(changed)
     }
 
-    /// Click the center of a button identified from the current tree.
+    /// Click the visible (clip-intersected) center of a button identified from
+    /// the current tree (#126).
     pub fn click_button(&mut self, id: ViewId) -> Result<bool, UiTestError> {
-        let Some([x, y, width, height]) = self.button_bounds(id) else {
+        let Some((x, y)) = self.renderer.button_visible_center(id) else {
             return Ok(false);
         };
-        Ok(self.click(f64::from(x + width * 0.5), f64::from(y + height * 0.5))? == Some(id))
+        Ok(self.click(x, y)? == Some(id))
+    }
+
+    /// Click the visible (clip-intersected) center of a checkbox or switch
+    /// identified from the current tree (#126).
+    pub fn click_checkbox(&mut self, id: ViewId) -> Result<bool, UiTestError> {
+        let Some((x, y)) = self.renderer.button_visible_center(id) else {
+            return Ok(false);
+        };
+        Ok(self.click(x, y)? == Some(id))
     }
 
     /// Drag a slider with Shift-style fine (0.1x) sensitivity (REQ-400).

@@ -2,6 +2,9 @@
 /// The first touch still drives the existing widget pointer path; these events
 /// are an additional app-level stream for canvases and other custom surfaces.
 #[cfg(target_os = "android")]
+use crate::event::AmeEvent;
+
+#[cfg(target_os = "android")]
 #[derive(Default)]
 pub(crate) struct AndroidTouchGestures {
     pub(crate) points: std::collections::BTreeMap<u64, (f64, f64)>,

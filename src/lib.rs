@@ -519,8 +519,10 @@ pub use platform::{
     NativeMessageDialog,
 };
 pub use theme::Theme;
-pub use widgets::effect_dispatch;
+pub use ::image::RgbaImage;
+pub use widgets::{effect_dispatch, render_canvas_offscreen, render_scene_offscreen, save_png_rgba};
 pub use view::{
+    ButtonPressHandling,
     AnimationSpec, AppHeroLauncher, Breadcrumb, BreadcrumbItem, Easing, HeroAction, HeroLink,
     MenuBar, MenuBarItem, MenuBarMenu, OpacityView, ScrollbarVisibility, TableColumn, TextContrast, TextOverflow,
     TextRole, TextWeight, TreeNode, TreeView, View,

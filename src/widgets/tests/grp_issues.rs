@@ -131,6 +131,8 @@ fn text_explicit_line_height_and_font_profile_apply_to_layout_measurement() {
         size: 16,
         line_height: Some(40),
         decoration: None,
+        text_overflow: None,
+        max_lines: None,
         role: crate::view::TextRole::Body,
     })
     .expect("text metrics");

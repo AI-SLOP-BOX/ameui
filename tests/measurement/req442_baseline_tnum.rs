@@ -20,6 +20,8 @@ impl App for BaselineProbe {
                     role: ame_ui::view::TextRole::Body,
                     line_height: None,
                     decoration: None,
+                    text_overflow: None,
+                    max_lines: None,
                 },
                 View::TextSized {
                     text: "fps".to_owned(),
@@ -27,6 +29,8 @@ impl App for BaselineProbe {
                     role: ame_ui::view::TextRole::Caption,
                     line_height: None,
                     decoration: None,
+                    text_overflow: None,
+                    max_lines: None,
                 },
             ],
         }

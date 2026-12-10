@@ -147,11 +147,13 @@ pub struct TextFieldView {
     pub(crate) submit_action_id: Option<String>,
     pub(crate) on_change: Option<Box<dyn FnMut(String)>>,
     pub(crate) on_submit: Option<Box<dyn FnMut()>>,
+    pub(crate) on_submit_value: Option<Box<dyn FnMut(String)>>,
     pub(crate) on_focus_change: Option<Box<dyn FnMut(bool)>>,
     pub(crate) debounce_ms: Option<u32>,
     pub(crate) disabled: bool,
     pub(crate) read_only: bool,
     pub(crate) select_stem: bool,
+    pub(crate) autofocus: bool,
     /// REQ-542: when present, this field is also a compact numeric scrub box.
     pub(crate) scrub: Option<DragValueScrub>,
     /// Leading icon rendered inside the field, left-aligned with the text.
@@ -179,11 +181,13 @@ impl TextFieldView {
             submit_action_id: None,
             on_change: None,
             on_submit: None,
+            on_submit_value: None,
             on_focus_change: None,
             debounce_ms: None,
             disabled: false,
             read_only: false,
             select_stem: false,
+            autofocus: false,
             scrub: None,
             leading_icon: None,
         }
@@ -246,8 +250,20 @@ impl TextFieldView {
         self
     }
 
+    /// Requests initial keyboard focus when this field mounts.
+    pub fn autofocus(mut self, enabled: bool) -> Self {
+        self.autofocus = enabled;
+        self
+    }
+
     pub fn on_submit(mut self, action: impl FnMut() + 'static) -> Self {
         self.on_submit = Some(Box::new(action));
+        self
+    }
+
+    /// Runs `action` with the field's current text when submitted (Enter).
+    pub fn on_submit_value(mut self, action: impl FnMut(String) + 'static) -> Self {
+        self.on_submit_value = Some(Box::new(action));
         self
     }
 

@@ -142,11 +142,10 @@ fn render_painted_svg_with_context(
             .as_ref()
             .and_then(|ctx| ctx.tree.node(node.id))
             .map(|node| &node.kind);
-        if let Some(kind) = kind {
-            if paint_kind(&mut svg, kind, x, y, w, h, ctx.as_ref(), node) {
+        if let Some(kind) = kind
+            && paint_kind(&mut svg, kind, x, y, w, h, ctx.as_ref(), node) {
                 continue;
             }
-        }
         let _ = writeln!(
             svg,
             "  <rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{h:.1}\" fill=\"none\" stroke=\"#9AA5B1\" stroke-width=\"0.5\" stroke-dasharray=\"4 3\" opacity=\"0.9\"/>"
@@ -165,6 +164,7 @@ fn render_painted_svg_with_context(
     svg
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_kind(
     svg: &mut String,
     kind: &ame_ui::view::ViewKind,
@@ -196,11 +196,12 @@ fn paint_kind(
                 }
                 _ => ("none", None, 0.0),
             };
+            let escaped_fill = escape_xml(fill);
             let _ = writeln!(
                 svg,
-                "  <rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{h:.1}\" rx=\"{rx:.1}\" fill=\"{fill}\"{stroke}/>",
+                "  <rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{h:.1}\" rx=\"{rx:.1}\" fill=\"{escaped_fill}\"{stroke}/>",
                 stroke = match stroke {
-                    Some(color) => format!(" stroke=\"{color}\" stroke-width=\"1\""),
+                    Some(color) => format!(" stroke=\"{}\" stroke-width=\"1\"", escape_xml(color)),
                     None => String::new(),
                 },
             );
@@ -331,5 +332,30 @@ mod tests {
     fn empty_label_skips_text_element() {
         let svg = render_painted_svg_with_context(&[node("")], 640, 480, None);
         assert!(!svg.contains("<text"));
+    }
+
+    #[test]
+    fn card_styled_escapes_fill_and_stroke_attributes() {
+        let mut svg = String::new();
+        let kind = ame_ui::view::ViewKind::CardStyled {
+            padding: None,
+            spacing: None,
+            hover_color: None,
+            hover_border_color: None,
+            hover_duration_ms: None,
+            hover_easing: None,
+            hover_elevation: None,
+            hover_strength: None,
+            hover_scale: None,
+            background_color: Some("red\" onclick=\"alert(1)".to_owned()),
+            border_color: Some("blue<bad>".to_owned()),
+            radius: Some(4.0),
+            border: Some(true),
+            corner_smoothing: None,
+            shadows: None,
+        };
+        assert!(paint_kind(&mut svg, &kind, 0.0, 0.0, 100.0, 50.0, None, &node("Card")));
+        assert!(svg.contains("fill=\"red&quot; onclick=&quot;alert(1)\""));
+        assert!(svg.contains("stroke=\"blue&lt;bad&gt;\""));
     }
 }

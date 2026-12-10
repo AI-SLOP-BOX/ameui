@@ -22,7 +22,7 @@ pub struct NativeMenuItem {
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(crate) fn native_menu_accelerator(
     shortcut: &crate::event::Shortcut,
-) -> Result<muda::accelerator::KeyAccelerator, String> {
+) -> Result<muda::accelerator::Accelerator, String> {
     let mut modifiers = Vec::with_capacity(4);
     if shortcut.modifiers.control {
         modifiers.push("ctrl");

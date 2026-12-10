@@ -58,7 +58,7 @@ impl<A: App> AmeApplication<A> {
 
         fn append_items(
             submenu: &Submenu,
-            items: &[NativeMenuItem],
+            items: &[crate::app::NativeMenuItem],
             ids: &mut HashSet<String>,
         ) -> Result<(), String> {
             for item in items {
@@ -94,7 +94,7 @@ impl<A: App> AmeApplication<A> {
                 let accel = item
                     .shortcut
                     .as_ref()
-                    .and_then(|s| crate::app::config::native_menu_accelerator(s).ok());
+                    .and_then(|s| crate::app::native_menu_accelerator(s).ok());
                 if let Some(checked) = item.checked {
                     let check = CheckMenuItem::with_id(
                         &item.id,

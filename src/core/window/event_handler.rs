@@ -461,15 +461,29 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             _ => {}
         }
 
-        if matches!(event, WindowEvent::ScaleFactorChanged { .. })
-            && let Some(window) = self.window.clone()
+        if let WindowEvent::ScaleFactorChanged {
+            scale_factor: new_scale,
+            ..
+        } = &event
         {
-            let size = window.inner_size();
-            self.pending_surface_size =
-                Some(PhysicalSize::new(size.width.max(1), size.height.max(1)));
-            self.last_ime_cursor_area = None;
-            self.sync_ime_cursor_area(&window);
-            window.request_redraw();
+            let new_scale = *new_scale;
+            if let Some(window) = self.window.clone() {
+                let size = window.inner_size();
+                self.pending_surface_size =
+                    Some(PhysicalSize::new(size.width.max(1), size.height.max(1)));
+                self.last_ime_cursor_area = None;
+                self.sync_ime_cursor_area(&window);
+                window.request_redraw();
+            }
+            self.app.on_event(&AmeEvent::ScaleFactorChanged {
+                window_key: None,
+                scale_factor: new_scale,
+            });
+            if self.app.on_scale_factor_changed(None, new_scale)
+                && let Some(window) = &self.window
+            {
+                window.request_redraw();
+            }
         }
 
         if let Some(physical_event) = touch_event.or_else(|| {

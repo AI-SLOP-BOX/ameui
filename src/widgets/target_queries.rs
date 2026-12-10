@@ -254,6 +254,19 @@ impl WidgetRenderer {
             .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
     }
 
+    /// Returns the clip-intersected visible center of a button/checkbox/switch
+    /// from the most recent layout (#126).
+    pub fn button_visible_center(&self, id: ViewId) -> Option<(f64, f64)> {
+        let bounds = self.button_bounds.iter().find(|bounds| bounds.id == id)?;
+        visible_interaction_center(
+            bounds.x,
+            bounds.y,
+            bounds.width,
+            bounds.height,
+            &bounds.clips,
+        )
+    }
+
     /// Returns the focused built-in button and its logical-pixel rectangle.
     /// Focused button identity, if any (test diagnostics).
     #[doc(hidden)]

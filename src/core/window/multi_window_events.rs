@@ -162,7 +162,7 @@ impl MultiWindowHost {
                 }
                 return true;
             }
-            WindowEvent::ScaleFactorChanged { .. } => {
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 if let Some(state) = self.secondary.get_mut(&key) {
                     let size = state.window.inner_size();
                     state.pending_surface_size =
@@ -170,6 +170,11 @@ impl MultiWindowHost {
                     state.last_ime_cursor_area = None;
                     state.widgets.invalidate_paint_cache();
                     state.window.request_redraw();
+                    app.on_event(&AmeEvent::ScaleFactorChanged {
+                        window_key: Some(key.clone()),
+                        scale_factor: *scale_factor,
+                    });
+                    let _ = app.on_scale_factor_changed(Some(&key), *scale_factor);
                 }
                 return true;
             }

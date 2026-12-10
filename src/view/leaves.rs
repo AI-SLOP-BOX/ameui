@@ -168,12 +168,12 @@ pub(super) fn build_leaves(
         }
         View::Title(text) => (ViewKind::Title(text), Vec::new()),
         View::Caption(text) => (ViewKind::Caption(text), Vec::new()),
-        View::TextSized { text, size, role, line_height, decoration } => (
-            ViewKind::TextSized { text, size, role, line_height, decoration },
+        View::TextSized { text, size, role, line_height, decoration, text_overflow, max_lines } => (
+            ViewKind::TextSized { text, size, role, line_height, decoration, text_overflow, max_lines },
             Vec::new(),
         ),
-        View::TextWeighted { text, size, role, weight, line_height, decoration } => (
-            ViewKind::TextWeighted { text, size, role, weight, line_height, decoration },
+        View::TextWeighted { text, size, role, weight, line_height, decoration, text_overflow, max_lines } => (
+            ViewKind::TextWeighted { text, size, role, weight, line_height, decoration, text_overflow, max_lines },
             Vec::new(),
         ),
         View::ProgressBar(value) => (ViewKind::ProgressBar { value }, Vec::new()),
