@@ -1,4 +1,7 @@
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Component, Path, PathBuf},
+};
 
 use super::{build_profile, bundle, compile_headless, usage};
 
@@ -9,7 +12,12 @@ pub(super) fn run_bundle(args: impl Iterator<Item = String>) -> Result<(), Strin
     let mut iter = remaining.into_iter();
     while let Some(item) = iter.next() {
         match item.as_str() {
-            "--out" => out_dir = iter.next(),
+            "--out" => {
+                let dir = iter
+                    .next()
+                    .ok_or_else(|| "--out requires a directory path".to_owned())?;
+                out_dir = Some(dir);
+            }
             other if other.ends_with(".ame") && source_path.is_none() => {
                 source_path = Some(other.to_owned())
             }
@@ -37,10 +45,32 @@ pub(super) fn run_build(args: impl Iterator<Item = String>) -> Result<(), String
     let mut iter = remaining.into_iter();
     while let Some(item) = iter.next() {
         match item.as_str() {
-            "--target" => {}
-            "rust" | "bytecode" if target.is_none() => target = Some(item),
-            "--output" | "-o" => output_path = iter.next(),
-            "--emit-app" => emit_app_dir = iter.next(),
+            "--target" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--target requires rust or bytecode".to_owned())?;
+                if value != "rust" && value != "bytecode" {
+                    return Err(format!(
+                        "unknown --target `{value}`; use rust or bytecode"
+                    ));
+                }
+                if target.is_some() {
+                    return Err("duplicate --target flag".to_owned());
+                }
+                target = Some(value);
+            }
+            "--output" | "-o" => {
+                let path = iter
+                    .next()
+                    .ok_or_else(|| format!("{item} requires an output file path"))?;
+                output_path = Some(path);
+            }
+            "--emit-app" => {
+                let dir = iter
+                    .next()
+                    .ok_or_else(|| "--emit-app requires a directory path".to_owned())?;
+                emit_app_dir = Some(dir);
+            }
             "--minimal" if !minimal => minimal = true,
             "--platform" => {
                 let value = iter
@@ -120,12 +150,25 @@ pub(super) fn run_build(args: impl Iterator<Item = String>) -> Result<(), String
 pub(super) fn run_codegen(path: String, args: impl Iterator<Item = String>) -> Result<(), String> {
     let mut target: Option<String> = None;
     let mut source_path: Option<String> = None;
-    let mut remaining: Vec<_> = args.collect();
-    remaining.push(path);
-    for item in remaining {
+    let mut remaining = vec![path];
+    remaining.extend(args);
+    let mut iter = remaining.into_iter();
+    while let Some(item) = iter.next() {
         match item.as_str() {
-            "--target" => {}
-            "typescript" | "python" if target.is_none() => target = Some(item),
+            "--target" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--target requires typescript or python".to_owned())?;
+                if value != "typescript" && value != "python" {
+                    return Err(format!(
+                        "unknown codegen target `{value}`; use typescript or python"
+                    ));
+                }
+                if target.is_some() {
+                    return Err("duplicate --target flag".to_owned());
+                }
+                target = Some(value);
+            }
             other if other.ends_with(".ame") && source_path.is_none() => {
                 source_path = Some(other.to_owned())
             }
@@ -152,14 +195,35 @@ pub(super) fn run_codegen(path: String, args: impl Iterator<Item = String>) -> R
     Ok(())
 }
 
+fn safe_asset_destination(output_dir: &Path, filename: &str) -> Result<PathBuf, String> {
+    let rel = Path::new(filename);
+    if rel.as_os_str().is_empty() || rel.is_absolute() {
+        return Err(format!("invalid asset path `{filename}`"));
+    }
+    let mut clean = PathBuf::new();
+    for component in rel.components() {
+        match component {
+            Component::Normal(part) => clean.push(part),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(format!("asset path `{filename}` escapes output directory"));
+            }
+        }
+    }
+    if clean.as_os_str().is_empty() {
+        return Err(format!("invalid asset path `{filename}`"));
+    }
+    Ok(output_dir.join(clean))
+}
+
 pub(super) fn run_export_assets(
     path: String,
     args: impl Iterator<Item = String>,
 ) -> Result<(), String> {
     let mut output_dir = PathBuf::from("assets");
     let mut source_path: Option<String> = None;
-    let mut remaining: Vec<_> = args.collect();
-    remaining.push(path);
+    let mut remaining = vec![path];
+    remaining.extend(args);
     let mut iter = remaining.into_iter();
     while let Some(item) = iter.next() {
         match item.as_str() {
@@ -188,7 +252,11 @@ pub(super) fn run_export_assets(
     fs::create_dir_all(&output_dir)
         .map_err(|error| format!("{}: {error}", output_dir.display()))?;
     for (filename, bytes) in &assets {
-        let dest = output_dir.join(filename);
+        let dest = safe_asset_destination(&output_dir, filename)?;
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("{}: {error}", parent.display()))?;
+        }
         fs::write(&dest, bytes).map_err(|error| format!("{}: {error}", dest.display()))?;
         println!("Exported {} ({} bytes)", dest.display(), bytes.len());
     }
@@ -202,13 +270,18 @@ pub(super) fn run_export_assets(
 
 pub(super) fn run_pack(path: String, args: impl Iterator<Item = String>) -> Result<(), String> {
     let mut out_path: Option<String> = None;
-    let mut remaining: Vec<_> = args.collect();
-    remaining.push(path);
+    let mut remaining = vec![path];
+    remaining.extend(args);
     let mut source_path: Option<String> = None;
     let mut iter = remaining.into_iter();
     while let Some(item) = iter.next() {
         match item.as_str() {
-            "-o" | "--output" => out_path = iter.next(),
+            "-o" | "--output" => {
+                let path = iter
+                    .next()
+                    .ok_or_else(|| format!("{item} requires an output file path"))?;
+                out_path = Some(path);
+            }
             other if source_path.is_none() => source_path = Some(other.to_owned()),
             other => return Err(format!("unexpected pack argument `{other}`")),
         }
@@ -224,4 +297,58 @@ pub(super) fn run_pack(path: String, args: impl Iterator<Item = String>) -> Resu
     fs::write(&dest, &blob).map_err(|e| format!("{dest}: {e}"))?;
     println!("packed {} bytes -> {dest}", blob.len());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_rejects_missing_output_and_emit_app_values() {
+        let err = run_build(
+            ["app.ame", "--target", "rust", "-o"]
+                .into_iter()
+                .map(str::to_owned),
+        )
+        .expect_err("missing -o value must error");
+        assert!(err.contains("requires an output file path"));
+
+        let err = run_build(
+            ["app.ame", "--target", "rust", "--emit-app"]
+                .into_iter()
+                .map(str::to_owned),
+        )
+        .expect_err("missing --emit-app value must error");
+        assert!(err.contains("requires a directory path"));
+
+        let err = run_build(
+            ["app.ame", "--target", "wasm"]
+                .into_iter()
+                .map(str::to_owned),
+        )
+        .expect_err("unknown --target must error");
+        assert!(err.contains("unknown --target"));
+    }
+
+    #[test]
+    fn bundle_and_pack_reject_missing_flag_values() {
+        let err = run_bundle(["app.ame", "--out"].into_iter().map(str::to_owned))
+            .expect_err("missing --out value must error");
+        assert!(err.contains("--out requires a directory path"));
+
+        let err = run_pack("app.ame".to_owned(), ["-o".to_owned()].into_iter())
+            .expect_err("missing -o value must error");
+        assert!(err.contains("requires an output file path"));
+    }
+
+    #[test]
+    fn safe_asset_destination_blocks_traversal_and_allows_nested_paths() {
+        let root = Path::new("/tmp/assets");
+        assert!(safe_asset_destination(root, "../secret.png").is_err());
+        assert!(safe_asset_destination(root, "/etc/passwd").is_err());
+        assert_eq!(
+            safe_asset_destination(root, "icons/logo.png").unwrap(),
+            PathBuf::from("/tmp/assets/icons/logo.png")
+        );
+    }
 }
