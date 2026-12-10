@@ -248,8 +248,8 @@ impl<A: App> UiTestHarness<A> {
                 self.draw_current()?;
                 return Ok(true);
             }
-            if let Some(id) = self.renderer.active_overlay_dismiss_target() {
-                if let Some(crate::view::ViewKind::Overlay {
+            if let Some(id) = self.renderer.active_overlay_dismiss_target()
+                && let Some(crate::view::ViewKind::Overlay {
                     dismiss_action_id: Some(action_id),
                 }) = self.tree.node(id).map(|n| &n.kind)
                 {
@@ -263,7 +263,6 @@ impl<A: App> UiTestHarness<A> {
                     self.rebuild()?;
                     return Ok(true);
                 }
-            }
         }
         if !self.renderer.focused_text_editable()
             && self.app.has_global_shortcuts()
@@ -375,6 +374,9 @@ impl<A: App> UiTestHarness<A> {
             );
         }
         let hit_test_started = Instant::now();
+        self.renderer.sync_canvas_tooltip_for_point(x, y, |canvas_id, lx, ly| {
+            self.app.canvas_tooltip(canvas_id, lx, ly)
+        });
         let changed = self.renderer.update_hover(x, y);
         let hit_test_ms = hit_test_started.elapsed().as_secs_f64() * 1000.0;
         let hover_actions = self.renderer.take_hover_actions();
