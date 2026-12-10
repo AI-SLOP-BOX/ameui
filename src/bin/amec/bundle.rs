@@ -60,10 +60,8 @@ pub fn run(source_path: &str, out_dir: &str) -> Result<(), String> {
 }
 
 /// Extract the set of imported module *file names* from `import "…";` lines.
-/// A simple string scan is sufficient here; `compile_file` above is the
-/// authoritative import resolver, this only records the names for the
-/// manifest. Results are sorted for determinism.
-
+/// `compile_file` above is the authoritative import resolver; this only records
+/// and copies the referenced files for the bundle.
 fn copy_imports_recursive(
     entry_dir: &Path,
     file_path: &Path,
@@ -103,47 +101,55 @@ fn copy_imports_recursive(
     Ok(())
 }
 
+fn strip_line_comment(line: &str) -> &str {
+    let mut in_string = false;
+    let mut escaped = false;
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_string = false;
+            }
+        } else if b == b'"' {
+            in_string = true;
+        } else if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            return &line[..i];
+        }
+        i += 1;
+    }
+    line
+}
+
 fn raw_import_paths(source: &str) -> Vec<String> {
     let mut paths = Vec::new();
     for line in source.lines() {
-        let line = line.trim();
-        let Some(rest) = line.strip_prefix("import ") else {
+        let line = strip_line_comment(line).trim();
+        let Some(rest) = line.strip_prefix("import") else {
             continue;
         };
-        let Some(path) = rest.strip_suffix(';') else {
+        if !rest.starts_with(char::is_whitespace) {
+            continue;
+        }
+        let Some(path) = rest.trim().strip_suffix(';') else {
             continue;
         };
-        let path = path.trim().trim_matches('"');
-        if !path.is_empty() {
-            paths.push(path.to_owned());
+        let path = path.trim();
+        if path.starts_with('"') && path.ends_with('"') && path.len() >= 2 {
+            let inner = &path[1..path.len() - 1];
+            if !inner.is_empty() {
+                paths.push(inner.to_owned());
+            }
         }
     }
     paths
 }
 
-#[allow(dead_code)]
-fn imported_module_names(source: &str) -> Vec<String> {
-    let mut names = BTreeSet::new();
-    for line in source.lines() {
-        let line = line.trim();
-        let Some(rest) = line.strip_prefix("import ") else {
-            continue;
-        };
-        let Some(path) = rest.strip_suffix(';') else {
-            continue;
-        };
-        let path = path.trim().trim_matches('"');
-        if path.is_empty() {
-            continue;
-        }
-        let file_name = Path::new(path)
-            .file_name()
-            .and_then(|part| part.to_str())
-            .unwrap_or(path);
-        names.insert(file_name.to_owned());
-    }
-    names.into_iter().collect()
-}
 pub(crate) fn extract_measure_translation_sources(args: &[String]) -> (ExternalTranslationSources, bool) {
     let mut sources = ExternalTranslationSources::default();
     let mut strict_locales = false;
@@ -166,4 +172,23 @@ pub(crate) fn extract_measure_translation_sources(args: &[String]) -> (ExternalT
         }
     }
     (sources, strict_locales)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn raw_import_paths_handles_trailing_comments_and_whitespace() {
+        let src = r#"
+            import   "theme.ame" ; // trailing comment
+            import "sub/components.ame";
+            // import "commented_out.ame";
+            import "has_//_in_name.ame";
+        "#;
+        assert_eq!(
+            raw_import_paths(src),
+            vec!["theme.ame", "sub/components.ame", "has_//_in_name.ame"]
+        );
+    }
 }
