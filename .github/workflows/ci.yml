@@ -244,8 +244,21 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+          components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
 
       - name: Check mobile library target
         run: cargo check --locked --lib --target ${{ matrix.target }}
+
+      - name: Check mobile targets
+        if: matrix.target != 'wasm32-unknown-unknown'
+        run: |
+          cargo check --locked --tests --target ${{ matrix.target }}
+          cargo test --locked --lib core::window::touch::tests
+          cargo test --locked --lib platform::native_dialogs_and_safe_area::tests
+          cargo test --locked --lib platform::native_dialogs_and_safe_area::safe_area_tests
+
+      - name: Check iOS simulator tooling
+        if: matrix.target == 'aarch64-apple-ios'
+        run: xcrun simctl list devices available >/dev/null

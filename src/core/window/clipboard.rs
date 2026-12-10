@@ -42,17 +42,17 @@ impl ClipboardAccess for SystemClipboard {
     }
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "android"))]
 pub(crate) struct SystemClipboard(crate::clipboard::Clipboard);
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "android"))]
 impl SystemClipboard {
     pub(crate) fn new() -> Result<Self, String> {
         crate::clipboard::Clipboard::new().map(Self)
     }
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "android"))]
 impl ClipboardAccess for SystemClipboard {
     fn get_text(&mut self) -> Result<Option<String>, String> {
         self.0.read_text()
@@ -74,6 +74,7 @@ impl ClipboardAccess for SystemClipboard {
 #[cfg(not(any(
     target_os = "macos",
     target_os = "ios",
+    target_os = "android",
     target_os = "windows",
     target_os = "linux"
 )))]
@@ -82,6 +83,7 @@ pub(crate) struct SystemClipboard;
 #[cfg(not(any(
     target_os = "macos",
     target_os = "ios",
+    target_os = "android",
     target_os = "windows",
     target_os = "linux"
 )))]
@@ -94,6 +96,7 @@ impl SystemClipboard {
 #[cfg(not(any(
     target_os = "macos",
     target_os = "ios",
+    target_os = "android",
     target_os = "windows",
     target_os = "linux"
 )))]

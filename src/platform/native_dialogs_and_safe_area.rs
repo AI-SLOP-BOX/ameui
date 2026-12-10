@@ -239,6 +239,61 @@ pub fn safe_area_insets() -> crate::view::EdgeInsets {
     }
 }
 
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn android_safe_area_from_content_rect(
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+    win_w: i32,
+    win_h: i32,
+    density_dpi: Option<u32>,
+) -> Option<crate::view::EdgeInsets> {
+    if win_w <= 0 || win_h <= 0 {
+        return None;
+    }
+    let density = density_dpi
+        .map(|dpi| {
+            let d = dpi as f32 / 160.0;
+            if d.is_finite() && d > 0.0 { d } else { 1.0 }
+        })
+        .unwrap_or(1.0);
+    let to_logical = |px: i32| -> u32 {
+        if px <= 0 {
+            0
+        } else {
+            (px as f32 / density).ceil() as u32
+        }
+    };
+    Some(crate::view::EdgeInsets {
+        top: to_logical(top),
+        right: to_logical(win_w - right),
+        bottom: to_logical(win_h - bottom),
+        left: to_logical(left),
+    })
+}
+
+#[cfg(any(target_os = "ios", test))]
+pub(crate) fn ios_safe_area_from_points(
+    top: f64,
+    right: f64,
+    bottom: f64,
+    left: f64,
+    scale: f64,
+) -> crate::view::EdgeInsets {
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    crate::view::EdgeInsets {
+        top: (top / scale).ceil().max(0.0) as u32,
+        right: (right / scale).ceil().max(0.0) as u32,
+        bottom: (bottom / scale).ceil().max(0.0) as u32,
+        left: (left / scale).ceil().max(0.0) as u32,
+    }
+}
+
 #[cfg(target_os = "android")]
 pub(crate) mod android {
     use crate::view::EdgeInsets;
@@ -250,36 +305,25 @@ pub(crate) mod android {
         let _ = ANDROID_APP.set(app);
     }
 
+    pub(crate) fn android_app() -> Option<&'static crate::app::AndroidApp> {
+        ANDROID_APP.get()
+    }
+
     pub(crate) fn content_rect_safe_area_insets() -> Option<EdgeInsets> {
         let app = ANDROID_APP.get()?;
         let window = app.native_window()?;
         let rect = app.content_rect();
         let win_w = window.width();
         let win_h = window.height();
-        if win_w <= 0 || win_h <= 0 {
-            return None;
-        }
-        let density = app
-            .config()
-            .density()
-            .map(|dpi| {
-                let d = dpi as f32 / 160.0;
-                if d.is_finite() && d > 0.0 { d } else { 1.0 }
-            })
-            .unwrap_or(1.0);
-        let to_logical = |px: i32| -> u32 {
-            if px <= 0 {
-                0
-            } else {
-                (px as f32 / density).ceil() as u32
-            }
-        };
-        Some(EdgeInsets {
-            top: to_logical(rect.top),
-            right: to_logical(win_w - rect.right),
-            bottom: to_logical(win_h - rect.bottom),
-            left: to_logical(rect.left),
-        })
+        super::android_safe_area_from_content_rect(
+            rect.left,
+            rect.top,
+            rect.right,
+            rect.bottom,
+            win_w,
+            win_h,
+            app.config().density(),
+        )
     }
 }
 
@@ -307,17 +351,13 @@ pub(crate) mod ios {
         let key_window = unsafe { application.keyWindow() }?;
         let insets = key_window.safeAreaInsets();
         let scale = key_window.screen().scale();
-        let scale = if scale.is_finite() && scale > 0.0 {
-            scale
-        } else {
-            1.0
-        };
-        Some(EdgeInsets {
-            top: (insets.top / scale).ceil().max(0.0) as u32,
-            right: (insets.right / scale).ceil().max(0.0) as u32,
-            bottom: (insets.bottom / scale).ceil().max(0.0) as u32,
-            left: (insets.left / scale).ceil().max(0.0) as u32,
-        })
+        Some(super::ios_safe_area_from_points(
+            insets.top,
+            insets.right,
+            insets.bottom,
+            insets.left,
+            scale,
+        ))
     }
 }
 
@@ -638,5 +678,37 @@ mod safe_area_tests {
             }
         );
         safe_area_test_hooks::set_safe_area_insets(None);
+    }
+
+    #[test]
+    fn mobile_safe_area_math_scales_and_clamps_android_and_ios() {
+        // Android xxhdpi (480 dpi -> 3.0x): 120px top bar = 40dp, 96px nav bar = 32dp
+        let android = android_safe_area_from_content_rect(0, 120, 1080, 2304, 1080, 2400, Some(480))
+            .expect("valid window dimensions");
+        assert_eq!(
+            android,
+            crate::view::EdgeInsets {
+                top: 40,
+                right: 0,
+                bottom: 32,
+                left: 0,
+            }
+        );
+        assert!(android_safe_area_from_content_rect(0, 0, 0, 0, 0, 100, None).is_none());
+
+        // iOS 3x Retina scale & invalid scale fallback
+        let ios = ios_safe_area_from_points(141.0, 0.0, 102.0, -4.0, 3.0);
+        assert_eq!(
+            ios,
+            crate::view::EdgeInsets {
+                top: 47,
+                right: 0,
+                bottom: 34,
+                left: 0,
+            }
+        );
+        let ios_fallback = ios_safe_area_from_points(44.0, 0.0, 34.0, 0.0, 0.0);
+        assert_eq!(ios_fallback.top, 44);
+        assert_eq!(ios_fallback.bottom, 34);
     }
 }
