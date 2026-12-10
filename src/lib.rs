@@ -515,8 +515,9 @@ pub use clipboard::{Clipboard, ClipboardImage};
 pub use event::{KeyModifiers, Shortcut, StylusPointerPhase};
 pub use font::{FontFaceSpec, FontProfile, FontRegistrationError, FontRegistry, FontScript};
 pub use platform::{
-    DialogOutcome, FileDialogFilter, FileDialogHandle, MessageDialogButtons, MessageDialogLevel, NativeFileDialog,
-    NativeMessageDialog,
+    clear_platform_dialog_handler, set_platform_dialog_handler, DialogOutcome, FileDialogFilter,
+    FileDialogHandle, MessageDialogButtons, MessageDialogLevel, NativeFileDialog,
+    NativeMessageDialog, PlatformDialogHandler,
 };
 pub use theme::Theme;
 pub use ::image::RgbaImage;
