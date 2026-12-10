@@ -67,6 +67,7 @@ pub struct CanvasContext<'a> {
     texture_draws: Cell<usize>,
     texture_bytes_referenced: Cell<usize>,
     draw_errors: Vec<String>,
+    dynamic_tooltip: std::cell::RefCell<Option<Option<String>>>,
 }
 
 impl<'a> CanvasContext<'a> {
@@ -109,6 +110,7 @@ impl<'a> CanvasContext<'a> {
             texture_draws: Cell::new(0),
             texture_bytes_referenced: Cell::new(0),
             draw_errors: Vec::new(),
+            dynamic_tooltip: std::cell::RefCell::new(None),
         }
     }
 
@@ -116,6 +118,17 @@ impl<'a> CanvasContext<'a> {
     /// accent and surface colors instead of hard-coding RGB values.
     pub fn theme(&self) -> &crate::theme::Theme {
         self.theme
+    }
+
+    /// Sets or clears a dynamic native tooltip for this canvas slot during
+    /// rendering (REQ-724). Passing `Some(text)` schedules AmeUI's standard
+    /// delayed tooltip near the pointer; passing `None` clears it.
+    pub fn set_tooltip(&self, text: Option<&str>) {
+        *self.dynamic_tooltip.borrow_mut() = Some(text.map(str::to_owned));
+    }
+
+    pub(crate) fn take_tooltip(&self) -> Option<Option<String>> {
+        self.dynamic_tooltip.borrow_mut().take()
     }
 
     /// Measures a single-line text run in logical pixels at this canvas slot's
@@ -132,6 +145,18 @@ impl<'a> CanvasContext<'a> {
         let scale = f64::from(bounds.scale_factor).max(0.1) as f32;
         let (width_px, height_px) = measure_canvas_text(text, (font_size * scale).max(1.0), family);
         (width_px as f32 / scale, height_px as f32 / scale)
+    }
+
+    /// Measures a single-line text run in logical pixels without requiring a
+    /// `CanvasBounds` (assuming a 1.0 logical scale).
+    pub fn measure_text_unscaled(
+        &self,
+        text: &str,
+        font_size: f32,
+        family: Option<&str>,
+    ) -> (f32, f32) {
+        let (width_px, height_px) = measure_canvas_text(text, font_size.max(1.0), family);
+        (width_px as f32, height_px as f32)
     }
 
     /// Elides `text` with a trailing `…` so it fits `max_width` logical
@@ -210,6 +235,53 @@ impl<'a> CanvasContext<'a> {
         let transform =
             vello::kurbo::Affine::translate((x, y)) * vello::kurbo::Affine::scale(1.0 / scale);
         scene.draw_image(&vello::peniko::ImageBrush::new(image), transform);
+    }
+
+    /// Draws a single-line text run at `(x, y)` in logical canvas coordinates,
+    /// constrained to `max_width` when provided. When `ellipsis` is `true`,
+    /// overflowing text is elided with `…`; otherwise it is clipped at
+    /// character boundaries and clipped to `max_width` so mixed CJK/ASCII
+    /// strings never overflow the specified width.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_text_clipped(
+        &self,
+        scene: &mut vello::Scene,
+        bounds: &CanvasBounds,
+        text: &str,
+        x: f64,
+        y: f64,
+        font_size: f32,
+        color: vello::peniko::Color,
+        family: Option<&str>,
+        max_width: Option<f32>,
+        ellipsis: bool,
+    ) {
+        let Some(max_w) = max_width else {
+            self.draw_text(scene, bounds, text, x, y, font_size, color, family);
+            return;
+        };
+        if !max_w.is_finite() || max_w <= 0.0 {
+            return;
+        }
+        let overflow = if ellipsis {
+            crate::view::TextOverflow::Ellipsis
+        } else {
+            crate::view::TextOverflow::Clip
+        };
+        let fitted = self.elide_text_with_overflow(text, max_w, font_size, bounds, family, overflow);
+        if fitted.is_empty() {
+            return;
+        }
+        let line_height = f64::from(self.measure_text(&fitted, font_size, bounds, family).1)
+            .max(f64::from(font_size) * 1.5);
+        let clip_rect = vello::kurbo::Rect::new(x, y, x + f64::from(max_w), y + line_height);
+        scene.push_clip_layer(
+            vello::peniko::Fill::NonZero,
+            vello::kurbo::Affine::IDENTITY,
+            &clip_rect,
+        );
+        self.draw_text(scene, bounds, &fitted, x, y, font_size, color, family);
+        scene.pop_layer();
     }
 
     /// Draws a single-line text run inside a logical rectangle: the text is
