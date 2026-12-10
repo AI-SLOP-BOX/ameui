@@ -24,7 +24,8 @@ impl PlatformWindowHandle {
             return Self::Unsupported;
         };
         match handle.as_raw() {
-            RawWindowHandle::Xlib(h) => Self::X11Window(h.window as u64),
+            #[allow(clippy::useless_conversion)]
+            RawWindowHandle::Xlib(h) => Self::X11Window(u64::from(h.window)),
             RawWindowHandle::Xcb(h) => Self::X11Window(u64::from(h.window.get())),
             RawWindowHandle::Wayland(h) => Self::WaylandSurface(h.surface.as_ptr() as usize),
             RawWindowHandle::AppKit(h) => Self::MacOSNSView(h.ns_view.as_ptr() as usize),
