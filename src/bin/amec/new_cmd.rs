@@ -57,8 +57,10 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
     let ame_ui_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .canonicalize()
         .map_err(|error| format!("could not locate Ame UI source: {error}"))?;
-    let ame_ui_path = serde_json::to_string(&ame_ui_path.to_string_lossy().replace('\\', "/"))
-        .map_err(|error| error.to_string())?;
+    let ame_ui_path = serde_json::to_string(
+        &strip_windows_verbatim_prefix(&ame_ui_path).replace('\\', "/"),
+    )
+    .map_err(|error| error.to_string())?;
 
     let files = [
         (
@@ -206,5 +208,39 @@ pub(super) fn format_file(path: &str, check_only: bool) -> Result<(), String> {
         fs::write(path, formatted).map_err(|error| format!("{path}: {error}"))?;
         println!("{path}: formatted");
         Ok(())
+    }
+}
+
+fn strip_windows_verbatim_prefix(path: &std::path::Path) -> String {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
+        rest.to_owned()
+    } else {
+        text.into_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_windows_verbatim_prefix;
+    use std::path::Path;
+
+    #[test]
+    fn strip_windows_verbatim_prefix_handles_drive_and_unc_paths() {
+        assert_eq!(
+            strip_windows_verbatim_prefix(Path::new(r"\\?\C:\src\ameui")).replace('\\', "/"),
+            "C:/src/ameui"
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(Path::new(r"\\?\UNC\server\share\ameui"))
+                .replace('\\', "/"),
+            "//server/share/ameui"
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(Path::new("/tmp/ameui")),
+            "/tmp/ameui"
+        );
     }
 }
