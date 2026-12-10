@@ -319,10 +319,10 @@ ZStack {
     )
     .expect("harness builds");
     fn find_text(node: &crate::view::ViewNode, text: &str) -> Option<crate::view::ViewId> {
-        if let crate::view::ViewKind::Text(value) = &node.kind {
-            if value == text {
-                return Some(node.id);
-            }
+        if let crate::view::ViewKind::Text(value) = &node.kind
+            && value == text
+        {
+            return Some(node.id);
         }
         node.children.iter().find_map(|c| find_text(c, text))
     }
@@ -331,10 +331,9 @@ ZStack {
             background_color: Some(color),
             ..
         } = &node.kind
+            && color == "#06090f"
         {
-            if color == "#06090f" {
-                return Some(node.id);
-            }
+            return Some(node.id);
         }
         node.children.iter().find_map(find_scrim)
     }
@@ -397,10 +396,10 @@ ZStack {
         node.children.iter().find_map(|c| find(c, pred))
     }
     fn find_text_in(node: &crate::view::ViewNode, text: &str) -> Option<crate::view::ViewId> {
-        if let crate::view::ViewKind::Text(v) = &node.kind {
-            if v == text {
-                return Some(node.id);
-            }
+        if let crate::view::ViewKind::Text(v) = &node.kind
+            && v == text
+        {
+            return Some(node.id);
         }
         node.children.iter().find_map(|c| find_text_in(c, text))
     }
@@ -752,7 +751,7 @@ app AccOverlap {
     })
     .expect("body button exists");
     let card = find(&harness.tree().root, |k| {
-        matches!(k, crate::view::ViewKind::Card { .. })
+        matches!(k, crate::view::ViewKind::Card)
     })
     .expect("card exists");
     let [ax, ay, aw, ah] = harness.layout_bounds(accordion).expect("accordion bounds");

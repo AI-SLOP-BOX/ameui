@@ -10,6 +10,7 @@
 //! - `Pointer ─PointerUp(inside target)→ Idle` — release activates the button.
 //! - `Pointer ─PointerUp(elsewhere/cancel)→ Idle` — press cancels.
 //! - `Keyboard ─KeyboardUp→ Idle` — release activates.
+//!
 //! Any other event in a given state is a no-op.
 //!
 //! The machine is self-contained — it does not know about hover, bounds or

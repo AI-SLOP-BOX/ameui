@@ -15,9 +15,7 @@ pub(crate) fn collect_table_focus_paths(
             .accessibility
             .as_ref()
             .is_some_and(|properties| properties.name.as_deref() == Some("Table"));
-    if inside_table
-        && let ViewKind::VirtualList { row_height, .. } = node.kind
-    {
+    if inside_table && let ViewKind::VirtualList { row_height, .. } = node.kind {
         virtual_lists.insert(node.identity.clone());
         for row in &node.children {
             collect_table_text_cells(row, cells, f64::from(row_height) as f32, row_heights);

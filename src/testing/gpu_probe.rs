@@ -14,7 +14,8 @@ pub struct GpuProbeReport {
 /// Probes the host's headless `wgpu` GPU adapter and, when available, renders a
 /// 16x16 offscreen Vello scene to verify the GPU compute pipeline end-to-end.
 pub fn probe_headless_wgpu() -> GpuProbeReport {
-    let instance = vello::wgpu::Instance::new(vello::wgpu::InstanceDescriptor::new_without_display_handle());
+    let instance =
+        vello::wgpu::Instance::new(vello::wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster::block_on(instance.request_adapter(
         &vello::wgpu::RequestAdapterOptions {
             power_preference: vello::wgpu::PowerPreference::HighPerformance,
@@ -36,9 +37,8 @@ pub fn probe_headless_wgpu() -> GpuProbeReport {
     let backend = Some(format!("{:?}", info.backend));
     let device_type = Some(format!("{:?}", info.device_type));
 
-    let device_res = pollster::block_on(adapter.request_device(
-        &vello::wgpu::DeviceDescriptor::default(),
-    ));
+    let device_res =
+        pollster::block_on(adapter.request_device(&vello::wgpu::DeviceDescriptor::default()));
     let Ok((device, queue)) = device_res else {
         return GpuProbeReport {
             adapter_available: true,
@@ -81,7 +81,8 @@ pub fn probe_headless_wgpu() -> GpuProbeReport {
         sample_count: 1,
         dimension: vello::wgpu::TextureDimension::D2,
         format: vello::wgpu::TextureFormat::Rgba8Unorm,
-        usage: vello::wgpu::TextureUsages::STORAGE_BINDING | vello::wgpu::TextureUsages::TEXTURE_BINDING,
+        usage: vello::wgpu::TextureUsages::STORAGE_BINDING
+            | vello::wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
     });
     let view = texture.create_view(&vello::wgpu::TextureViewDescriptor::default());

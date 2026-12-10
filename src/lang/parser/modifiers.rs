@@ -1,7 +1,6 @@
 #[path = "modifiers_effects.rs"]
 mod modifiers_effects;
 
-
 pub(super) fn supports_text_decoration(widget: &Widget) -> bool {
     matches!(
         widget,
@@ -116,14 +115,23 @@ impl Parser {
                     ));
                 }
                 match &mut widget {
-                    Widget::Button { tooltip, .. } if tooltip.is_none() && shortcut.is_none() && delay_ms.is_none() => {
+                    Widget::Button { tooltip, .. }
+                        if tooltip.is_none() && shortcut.is_none() && delay_ms.is_none() =>
+                    {
                         *tooltip = Some(text);
                     }
-                    Widget::Button { tooltip, .. } if tooltip.is_some() && shortcut.is_none() && delay_ms.is_none() => {
+                    Widget::Button { tooltip, .. }
+                        if tooltip.is_some() && shortcut.is_none() && delay_ms.is_none() =>
+                    {
                         return Err(self.error_at(line, column, "button tooltip is repeated"));
                     }
                     other => {
-                        *other = Widget::Tooltip { text, shortcut, delay_ms, child: Box::new(other.clone()) };
+                        *other = Widget::Tooltip {
+                            text,
+                            shortcut,
+                            delay_ms,
+                            child: Box::new(other.clone()),
+                        };
                     }
                 }
                 continue;

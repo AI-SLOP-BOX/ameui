@@ -143,9 +143,10 @@ fn render_painted_svg_with_context(
             .and_then(|ctx| ctx.tree.node(node.id))
             .map(|node| &node.kind);
         if let Some(kind) = kind
-            && paint_kind(&mut svg, kind, x, y, w, h, ctx.as_ref(), node) {
-                continue;
-            }
+            && paint_kind(&mut svg, kind, x, y, w, h, ctx.as_ref(), node)
+        {
+            continue;
+        }
         let _ = writeln!(
             svg,
             "  <rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{h:.1}\" fill=\"none\" stroke=\"#9AA5B1\" stroke-width=\"0.5\" stroke-dasharray=\"4 3\" opacity=\"0.9\"/>"
@@ -354,7 +355,16 @@ mod tests {
             corner_smoothing: None,
             shadows: None,
         };
-        assert!(paint_kind(&mut svg, &kind, 0.0, 0.0, 100.0, 50.0, None, &node("Card")));
+        assert!(paint_kind(
+            &mut svg,
+            &kind,
+            0.0,
+            0.0,
+            100.0,
+            50.0,
+            None,
+            &node("Card")
+        ));
         assert!(svg.contains("fill=\"red&quot; onclick=&quot;alert(1)\""));
         assert!(svg.contains("stroke=\"blue&lt;bad&gt;\""));
     }

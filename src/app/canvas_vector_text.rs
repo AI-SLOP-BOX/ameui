@@ -91,7 +91,12 @@ fn build_parley_layout(
 impl CanvasContext<'_> {
     /// Measures vector text in logical pixels using the exact same Parley
     /// layout configuration as [`Self::draw_vector_text_in_rect`].
-    pub fn measure_vector_text(&self, text: &str, max_width: Option<f32>, style: &CanvasTextStyle<'_>) -> (f32, f32) {
+    pub fn measure_vector_text(
+        &self,
+        text: &str,
+        max_width: Option<f32>,
+        style: &CanvasTextStyle<'_>,
+    ) -> (f32, f32) {
         let Some(layout) = build_parley_layout(text, max_width, style) else {
             return (0.0, 0.0);
         };
@@ -100,6 +105,7 @@ impl CanvasContext<'_> {
 
     /// Draws crisp resolution-independent vector glyphs directly into `scene`
     /// within the logical rect `(x, y, width, height)`.
+    #[allow(clippy::too_many_arguments)]
     pub fn draw_vector_text_in_rect(
         &self,
         scene: &mut vello::Scene,
@@ -138,7 +144,7 @@ impl CanvasContext<'_> {
                     let gy = run_y - glyph.y;
                     run_x += glyph.advance;
                     vello::Glyph {
-                        id: glyph.id as u32,
+                        id: glyph.id,
                         x: gx,
                         y: gy,
                     }
@@ -187,7 +193,7 @@ mod tests {
                         .map(|g| {
                             glyph_count += 1;
                             let out = vello::Glyph {
-                                id: g.id as u32,
+                                id: g.id,
                                 x: rx + g.x,
                                 y: ry - g.y,
                             };

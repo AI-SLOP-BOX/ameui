@@ -45,8 +45,8 @@ fn collect_template_placeholders(template: &str, out: &mut std::collections::BTr
     let mut remainder = template;
     while let Some(start) = remainder.find('{') {
         let after_open = &remainder[start + 1..];
-        if after_open.starts_with('{') {
-            remainder = &after_open[1..];
+        if let Some(stripped) = after_open.strip_prefix('{') {
+            remainder = stripped;
             continue;
         }
         let Some(end) = after_open.find('}') else {

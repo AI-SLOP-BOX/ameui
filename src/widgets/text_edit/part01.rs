@@ -486,7 +486,10 @@ impl WidgetRenderer {
             return self.text_area_cursor_index_at(field, x, y);
         }
         let editor = field.editor.get();
-        let icon = self.leading_icon_by_identity.get(&field.identity).map(String::as_str);
+        let icon = self
+            .leading_icon_by_identity
+            .get(&field.identity)
+            .map(String::as_str);
         let text_x = (x as f32
             - crate::view::text_field_text_x(field.x, editor.horizontal_scroll, icon))
         .max(0.0);

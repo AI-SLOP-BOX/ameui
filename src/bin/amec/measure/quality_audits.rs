@@ -1,6 +1,4 @@
-use ame_ui::testing::{
-    HeadlessMeasurementReport, UiTestHarness, audit_text_contrast,
-};
+use ame_ui::testing::{HeadlessMeasurementReport, UiTestHarness, audit_text_contrast};
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct QualityAuditOptions {
@@ -246,7 +244,10 @@ pub(crate) fn evaluate_frame(
         }));
     }
 
-    let has_scroll = report.nodes.iter().any(|n| matches!(n.kind.as_str(), "scroll_view" | "virtual_list"));
+    let has_scroll = report
+        .nodes
+        .iter()
+        .any(|n| matches!(n.kind.as_str(), "scroll_view" | "virtual_list"));
     if opts.sweep_scroll || (opts.probe_production && has_scroll) {
         let scroll_centers = report
             .nodes
@@ -263,7 +264,10 @@ pub(crate) fn evaluate_frame(
         let mut sweep_missing_glyphs = 0u64;
         for (cx, cy) in scroll_centers {
             for _ in 0..8 {
-                if !harness.scroll_at(cx, cy, 0.0, -240.0, true).unwrap_or(false) {
+                if !harness
+                    .scroll_at(cx, cy, 0.0, -240.0, true)
+                    .unwrap_or(false)
+                {
                     break;
                 }
                 steps_swept += 1;
@@ -415,10 +419,7 @@ pub(crate) fn evaluate_frame(
     let failed_kinds = assertions
         .iter()
         .filter(|assertion| {
-            assertion
-                .get("passed")
-                .and_then(serde_json::Value::as_bool)
-                == Some(false)
+            assertion.get("passed").and_then(serde_json::Value::as_bool) == Some(false)
         })
         .filter_map(|assertion| {
             assertion

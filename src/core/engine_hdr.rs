@@ -230,10 +230,9 @@ impl HdrToneMap {
                 },
             ],
         });
-        let mut encoder =
-            device.create_command_encoder(&CommandEncoderDescriptor {
-                label: Some("ame hdr canvas tone-map"),
-            });
+        let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor {
+            label: Some("ame hdr canvas tone-map"),
+        });
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("ame hdr canvas tone-map pass"),
@@ -278,14 +277,8 @@ mod tests {
             None,
         )
         .expect("Rgba16Float is the HDR path");
-        validate_canvas_texture_spec(
-            Fmt::Rgba8Unorm,
-            64,
-            32,
-            copy_src,
-            Some((64, 32)),
-        )
-        .expect("matching size is accepted");
+        validate_canvas_texture_spec(Fmt::Rgba8Unorm, 64, 32, copy_src, Some((64, 32)))
+            .expect("matching size is accepted");
     }
 
     #[test]
@@ -304,27 +297,16 @@ mod tests {
             .expect_err("HDR tone-map needs TEXTURE_BINDING");
         assert!(error.contains("TEXTURE_BINDING"), "{error}");
 
-        let error = validate_canvas_texture_spec(
-            Fmt::Rgba8Unorm,
-            4,
-            4,
-            Usage::TEXTURE_BINDING,
-            None,
-        )
-        .expect_err("Vello atlas copy needs COPY_SRC");
+        let error =
+            validate_canvas_texture_spec(Fmt::Rgba8Unorm, 4, 4, Usage::TEXTURE_BINDING, None)
+                .expect_err("Vello atlas copy needs COPY_SRC");
         assert!(error.contains("COPY_SRC"), "{error}");
     }
 
     #[test]
     fn zero_size_and_size_change_are_rejected() {
-        let error = validate_canvas_texture_spec(
-            Fmt::Rgba8Unorm,
-            0,
-            4,
-            Usage::COPY_SRC,
-            None,
-        )
-        .expect_err("zero width must be rejected");
+        let error = validate_canvas_texture_spec(Fmt::Rgba8Unorm, 0, 4, Usage::COPY_SRC, None)
+            .expect_err("zero width must be rejected");
         assert!(error.contains("non-zero"), "{error}");
 
         let error = validate_canvas_texture_spec(
@@ -350,13 +332,17 @@ mod tests {
                     .map(|entry| (entry.name.as_str(), entry.stage))
                     .collect();
                 assert!(
-                    stages.iter().any(|(name, stage)| *name == "vs_main"
-                        && *stage == naga::ShaderStage::Vertex),
+                    stages
+                        .iter()
+                        .any(|(name, stage)| *name == "vs_main"
+                            && *stage == naga::ShaderStage::Vertex),
                     "missing vertex entry point: {stages:?}"
                 );
                 assert!(
-                    stages.iter().any(|(name, stage)| *name == "fs_main"
-                        && *stage == naga::ShaderStage::Fragment),
+                    stages
+                        .iter()
+                        .any(|(name, stage)| *name == "fs_main"
+                            && *stage == naga::ShaderStage::Fragment),
                     "missing fragment entry point: {stages:?}"
                 );
             }

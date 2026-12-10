@@ -56,7 +56,9 @@ impl WidgetRenderer {
             .position(|item| !item.disabled && !item.separator)
             .unwrap_or(0);
         self.open_context_menu = Some(OpenContextMenu {
-            identity: crate::view::NodePath { segments: Vec::new() },
+            identity: crate::view::NodePath {
+                segments: Vec::new(),
+            },
             target_id,
             height: items.len() as f32 * 32.0 + 12.0,
             items,
@@ -128,9 +130,13 @@ impl WidgetRenderer {
             return false;
         };
         let target = if first {
-            open.items.iter().position(|item| !item.disabled && !item.separator)
+            open.items
+                .iter()
+                .position(|item| !item.disabled && !item.separator)
         } else {
-            open.items.iter().rposition(|item| !item.disabled && !item.separator)
+            open.items
+                .iter()
+                .rposition(|item| !item.disabled && !item.separator)
         };
         let Some(idx) = target else {
             return false;
@@ -263,7 +269,11 @@ impl WidgetRenderer {
             let row_height = 32.0_f64 * scale;
             // The search box sits above the rows; clicking it keeps the menu
             // open so typing can continue.
-            let search_height = if bounds.searchable { 36.0_f64 * scale } else { 0.0 };
+            let search_height = if bounds.searchable {
+                36.0_f64 * scale
+            } else {
+                0.0
+            };
             let menu_left = f64::from(bounds.menu_x);
             let menu_right = f64::from(bounds.menu_x + bounds.menu_width);
             let in_search = bounds.searchable
@@ -279,8 +289,7 @@ impl WidgetRenderer {
                 return (true, None);
             }
             if in_menu {
-                let row =
-                    bounds.menu_start + ((y - top - search_height) / row_height) as usize;
+                let row = bounds.menu_start + ((y - top - search_height) / row_height) as usize;
                 let option_index = bounds.menu_filtered.get(row).copied();
                 self.close_select_menu();
                 self.focused_text_field = None;

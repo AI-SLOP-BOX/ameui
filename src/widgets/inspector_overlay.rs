@@ -541,7 +541,6 @@ impl WidgetRenderer {
             true
         }
     }
-
 }
 
 #[cfg(test)]

@@ -1,9 +1,9 @@
 #[path = "event_handler_dispatch.rs"]
 mod event_handler_dispatch;
-#[path = "event_handler_scroll.rs"]
-mod event_handler_scroll;
 #[path = "event_handler_pressure.rs"]
 mod event_handler_pressure;
+#[path = "event_handler_scroll.rs"]
+mod event_handler_scroll;
 pub(crate) use event_handler_pressure::normalize_touch_pressure;
 
 #[path = "event_handler_trace.rs"]
@@ -33,11 +33,11 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             self.canvas_redraw_due = canvas_interval.map(|interval| now + interval);
         }
         let caret_tick = if !render_paused && self.widgets.has_text_focus() {
-            Some(
-                *self
-                    .caret_blink_due
-                    .get_or_insert(now + Duration::from_millis(crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2)),
-            )
+            Some(*self.caret_blink_due.get_or_insert(
+                now + Duration::from_millis(
+                    crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2,
+                ),
+            ))
         } else {
             self.caret_blink_due = None;
             None
@@ -55,7 +55,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         let debounce_due = self.debounce_due;
         if self.widgets.activate_hover_exits_if_due(now) {
             self.notify_hover_actions();
-            if let Some(window) = &self.window { window.request_redraw(); }
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
         }
         let deadline = [
             self.resize_redraw_due,
@@ -87,7 +89,11 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 }
                 if self.caret_blink_due.is_some_and(|caret| caret <= now) {
                     self.widgets.toggle_caret_visibility();
-                    self.caret_blink_due = Some(now + Duration::from_millis(crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2));
+                    self.caret_blink_due = Some(
+                        now + Duration::from_millis(
+                            crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2,
+                        ),
+                    );
                 }
                 if self.canvas_redraw_due.is_some_and(|canvas| canvas <= now)
                     && let Some(interval) = canvas_interval
@@ -103,7 +109,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 }
                 self.widgets.activate_tooltip_if_due(now);
                 event_loop.set_control_flow(ControlFlow::Wait);
-                if let Some(window) = &self.window { window.request_redraw(); }
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
             } else {
                 set_wait_until(event_loop, deadline);
             }
@@ -152,7 +160,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 && let Some(proxy) = self.event_loop_proxy.clone()
             {
                 let manager = crate::app::WindowManager::new(move |command| {
-                    proxy.send_event(RuntimeEvent::WindowCommand(command)).is_ok()
+                    proxy
+                        .send_event(RuntimeEvent::WindowCommand(command))
+                        .is_ok()
                 });
                 self.multi_window.set_manager(manager.clone());
                 self.app.on_window_manager_ready(manager);
@@ -177,7 +187,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         self.pointer_gestures.active_touch = None;
         #[cfg(any(target_os = "android", target_os = "ios"))]
         if self.touch_gestures.clear() {
-            for gesture in TwoFingerTouchGestures::phase_events(crate::event::TouchPhase::Cancelled) {
+            for gesture in TwoFingerTouchGestures::phase_events(crate::event::TouchPhase::Cancelled)
+            {
                 self.app.on_event(&gesture);
             }
         }
@@ -242,8 +253,15 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         ) && self.widgets.has_text_focus()
         {
             self.widgets.reset_caret_blink();
-            self.caret_blink_due = Some(Instant::now() + Duration::from_millis(crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2));
-            if let Some(window) = &self.window { window.request_redraw(); }
+            self.caret_blink_due = Some(
+                Instant::now()
+                    + Duration::from_millis(
+                        crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2,
+                    ),
+            );
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
         }
         let scale_factor = self
             .window
@@ -345,7 +363,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     }
                     winit::event::TouchPhase::Moved => {
                         if let Some(active) = self
-                            .pointer_gestures.active_touch
+                            .pointer_gestures
+                            .active_touch
                             .as_mut()
                             .filter(|active| active.pointer_id == touch.id)
                         {
@@ -376,7 +395,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     }
                     winit::event::TouchPhase::Ended | winit::event::TouchPhase::Cancelled => {
                         let active = self
-                            .pointer_gestures.active_touch
+                            .pointer_gestures
+                            .active_touch
                             .as_mut()
                             .filter(|active| active.pointer_id == touch.id);
                         if let Some(active) = active {
@@ -421,7 +441,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             for gesture in &mobile_gesture_events {
                 self.app.on_event(gesture);
             }
-            if let Some(window) = &self.window { window.request_redraw(); }
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
         }
 
         match &event {
@@ -490,7 +512,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             event::translate_with_modifiers(
                 &event,
                 self.pointer_position,
-                self.ime_composing || self.app.captures_keyboard_input()
+                self.ime_composing
+                    || self.app.captures_keyboard_input()
                     || (!self.widgets.focused_text_editable() && self.app.has_global_shortcuts()),
                 self.modifiers,
             )
@@ -510,11 +533,21 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             let stop_scroll_only = self.consume_scroll_stop_event(&ame_event);
             if !stop_scroll_only {
                 let app_started = Instant::now();
-                if !matches!(ame_event, AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. }) {
+                if !matches!(
+                    ame_event,
+                    AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. }
+                ) {
                     self.app.on_event(&ame_event);
                 }
-                if matches!(ame_event, AmeEvent::PointerUp { button: crate::event::PointerButton::Primary, .. }) {
-                    self.pending_input_releases.record_app_event(app_started.elapsed().as_secs_f64() * 1000.0);
+                if matches!(
+                    ame_event,
+                    AmeEvent::PointerUp {
+                        button: crate::event::PointerButton::Primary,
+                        ..
+                    }
+                ) {
+                    self.pending_input_releases
+                        .record_app_event(app_started.elapsed().as_secs_f64() * 1000.0);
                 }
                 if !self.pre_dispatch_primary_input(&ame_event) {
                     let dispatch_started = self.profile_pointer_dispatch.then(Instant::now);
@@ -533,13 +566,20 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     }
                     self.multi_window.request_redraw_all();
                 }
-                if matches!(ame_event, AmeEvent::Key { .. } | AmeEvent::TextInput(_) | AmeEvent::ImeCommit(_) | AmeEvent::ImePreedit { .. })
-                    && let Some(window) = &self.window
+                if matches!(
+                    ame_event,
+                    AmeEvent::Key { .. }
+                        | AmeEvent::TextInput(_)
+                        | AmeEvent::ImeCommit(_)
+                        | AmeEvent::ImePreedit { .. }
+                ) && let Some(window) = &self.window
                 {
                     window.request_redraw();
                 }
                 if self.app.exit_requested() {
-                    if let Some(window) = &self.window { persist_window_geometry(window, &self.app.window_config()); }
+                    if let Some(window) = &self.window {
+                        persist_window_geometry(window, &self.app.window_config());
+                    }
                     event_loop.exit();
                     return;
                 }

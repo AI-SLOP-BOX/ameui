@@ -65,11 +65,7 @@ impl App for E2eProbeApp {
         Some(Duration::from_millis(50))
     }
 
-    fn on_gpu_ready(
-        &mut self,
-        _device: Arc<vello::wgpu::Device>,
-        _queue: Arc<vello::wgpu::Queue>,
-    ) {
+    fn on_gpu_ready(&mut self, _device: Arc<vello::wgpu::Device>, _queue: Arc<vello::wgpu::Queue>) {
         self.probe.gpu_ready.store(true, Ordering::SeqCst);
     }
 
@@ -184,10 +180,11 @@ fn main() {
     let gpu_ready = probe.gpu_ready.load(Ordering::SeqCst);
     let frames = probe.frames.load(Ordering::SeqCst);
     let events = probe.events.load(Ordering::SeqCst);
-    println!(
-        "E2E_PROBE_OK gpu_ready={gpu_ready} frames={frames} events={events}"
+    println!("E2E_PROBE_OK gpu_ready={gpu_ready} frames={frames} events={events}");
+    assert!(
+        gpu_ready,
+        "wgpu/vello GPU did not initialize on live surface"
     );
-    assert!(gpu_ready, "wgpu/vello GPU did not initialize on live surface");
     assert!(frames >= 1, "no GPU frames were rendered on live surface");
     if require_input {
         assert!(

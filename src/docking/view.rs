@@ -105,12 +105,7 @@ pub fn dock_binding_action_view(
             return Err(DockError::MissingPanelView(panel));
         }
     }
-    build_binding_node(
-        &layout.root,
-        &mut panels,
-        active_bindings,
-        ratio_bindings,
-    )
+    build_binding_node(&layout.root, &mut panels, active_bindings, ratio_bindings)
 }
 
 /// Inline (non-serialized) dock groups emit the same `Drop` payload as the
@@ -181,7 +176,8 @@ fn build_binding_node(
         } => {
             let first = build_binding_node(first, panels, active_bindings, ratio_bindings)?;
             let second = build_binding_node(second, panels, active_bindings, ratio_bindings)?;
-            let mut view = SplitPaneView::new(*axis, super::clamp_dock_ratio(*ratio), first, second);
+            let mut view =
+                SplitPaneView::new(*axis, super::clamp_dock_ratio(*ratio), first, second);
             if let Some(binding) = ratio_bindings.get(id) {
                 view = view.action_id(binding_action_id(binding));
             }

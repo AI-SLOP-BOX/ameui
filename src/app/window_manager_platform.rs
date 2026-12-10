@@ -160,6 +160,8 @@ impl super::WindowManager {
             .filter(|(_, v)| v.parent_key == parent_key)
             .map(|(id, _)| *id)
             .collect();
-        ids.into_iter().filter_map(|id| reg.views.remove(&id)).collect()
+        ids.into_iter()
+            .filter_map(|id| reg.views.remove(&id))
+            .collect()
     }
 }

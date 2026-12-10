@@ -67,7 +67,6 @@ impl WidgetRenderer {
     pub fn font_attrs(&self) -> Attrs<'_> {
         ui_font_attrs_with(self.font_family.as_deref())
     }
-
 }
 
 pub(super) fn prune_unrenderable_colrv1_emoji_faces(font_system: &mut FontSystem) {

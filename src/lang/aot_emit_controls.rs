@@ -199,7 +199,8 @@ impl super::StaticViewEmitter {
                 track_thickness,
                 height,
             } => {
-                let mut expr = format!("ame_ui::view::SliderView::new({value:?}, {min:?}, {max:?})");
+                let mut expr =
+                    format!("ame_ui::view::SliderView::new({value:?}, {min:?}, {max:?})");
                 if *disabled {
                     expr.push_str(".disabled(true)");
                 }

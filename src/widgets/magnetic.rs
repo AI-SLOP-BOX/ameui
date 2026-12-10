@@ -7,6 +7,7 @@ impl WidgetRenderer {
     /// Snap a dragged point to the edges/centers of cards painted in the most
     /// recent frame, and return the alignment guide segments that fired.
     /// `threshold` is in logical pixels on both axes.
+    #[allow(clippy::type_complexity)]
     pub fn snap_drag_point(
         &self,
         x: f32,

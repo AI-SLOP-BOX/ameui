@@ -3,10 +3,7 @@
 
 use super::*;
 
-pub(super) fn parse_transition(
-    parser: &mut Parser,
-    widget: Widget,
-) -> Result<Widget, Diagnostic> {
+pub(super) fn parse_transition(parser: &mut Parser, widget: Widget) -> Result<Widget, Diagnostic> {
     parser.expect_symbol('(')?;
     let kind = parser.take_ident("transition curve")?;
     parser.expect_symbol('(')?;

@@ -310,12 +310,7 @@ pub(super) fn measure_frame(
         captured_image = Some(image);
     }
     let (quality_json, quality_passed, failed_quality_assertions) =
-        quality_audits::evaluate_frame(
-        harness,
-        &report,
-        captured_image.as_ref(),
-        quality_options,
-    );
+        quality_audits::evaluate_frame(harness, &report, captured_image.as_ref(), quality_options);
     *regression_failed |= !quality_passed;
     Ok(serde_json::json!({
         "report": report,

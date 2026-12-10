@@ -457,11 +457,7 @@ impl Resolution {
 ///
 /// The returned snapshot equals the input, so pending deep links, menu
 /// selections and host handles all survive an unsupported-OS path unchanged.
-pub fn resolve_with_state(
-    os: OsKind,
-    capability: Capability,
-    state: &SessionState,
-) -> Resolution {
+pub fn resolve_with_state(os: OsKind, capability: Capability, state: &SessionState) -> Resolution {
     let supported = support(os, capability);
     Resolution {
         os,
@@ -479,12 +475,12 @@ mod tests {
     #[test]
     fn linux_native_menu_gap_names_the_missing_feature() {
         assert!(!support(OsKind::Linux, Capability::NativeMenu));
-        assert_eq!(support(OsKind::MacOS, Capability::NativeMenu), true);
-        assert_eq!(support(OsKind::Windows, Capability::NativeMenu), true);
+        assert!(support(OsKind::MacOS, Capability::NativeMenu));
+        assert!(support(OsKind::Windows, Capability::NativeMenu));
 
         // Dynamic tray IS supported on Linux, so it must not appear as a gap.
         let gaps = diagnose_gaps(
-            &[Capability::DynamicTray, Capability::NativeMenu],
+            [Capability::DynamicTray, Capability::NativeMenu],
             OsKind::Linux,
         );
         assert_eq!(gaps.len(), 1, "{gaps:?}");
@@ -507,12 +503,12 @@ mod tests {
             assert_eq!(fallback_for(os, Capability::DynamicTray), None, "{os}");
             // A supported feature must never be diagnosed as a gap.
             assert!(
-                diagnose_gaps(&[Capability::DynamicTray], os).is_empty(),
+                diagnose_gaps([Capability::DynamicTray], os).is_empty(),
                 "{os}"
             );
         }
         assert!(!support(OsKind::Web, Capability::DynamicTray));
-        let gaps = diagnose_gaps(&[Capability::DynamicTray], OsKind::Web);
+        let gaps = diagnose_gaps([Capability::DynamicTray], OsKind::Web);
         assert_eq!(gaps.len(), 1);
         assert_eq!(gaps[0].fallback, Fallback::InAppStatus);
         assert!(gaps[0].message().contains("dynamic-tray"));
@@ -528,7 +524,7 @@ mod tests {
             fallback_for(OsKind::Web, Capability::DeepLinks),
             Some(Fallback::UrlParameter)
         );
-        let gaps = diagnose_gaps(&[Capability::DeepLinks], OsKind::Web);
+        let gaps = diagnose_gaps([Capability::DeepLinks], OsKind::Web);
         assert_eq!(gaps.len(), 1);
         assert!(gaps[0].message().contains("deep-links"));
 
@@ -552,7 +548,11 @@ mod tests {
         drop(resolution);
         assert_eq!(state.token_strong_count(), 2);
         drop(state);
-        assert_eq!(Arc::strong_count(&handle), 1, "fallback dropped a host handle");
+        assert_eq!(
+            Arc::strong_count(&handle),
+            1,
+            "fallback dropped a host handle"
+        );
     }
 
     #[test]
@@ -561,7 +561,11 @@ mod tests {
         for os in OsKind::ALL {
             for capability in Capability::ALL {
                 let resolution = resolve_with_state(os, capability, &state);
-                assert_eq!(resolution.supported, support(os, capability), "{os}/{capability}");
+                assert_eq!(
+                    resolution.supported,
+                    support(os, capability),
+                    "{os}/{capability}"
+                );
                 assert_eq!(
                     resolution.fallback.is_some(),
                     !resolution.supported,
@@ -593,8 +597,8 @@ mod tests {
 
     #[test]
     fn diagnose_gaps_is_deterministic_deduplicated_and_canonical_ordered() {
-        assert!(diagnose_gaps(&[], OsKind::Other).is_empty());
-        assert!(diagnose_gaps(&[Capability::NativeMenu], OsKind::Windows).is_empty());
+        assert!(diagnose_gaps([], OsKind::Other).is_empty());
+        assert!(diagnose_gaps([Capability::NativeMenu], OsKind::Windows).is_empty());
 
         let required = [
             Capability::GlobalHotkey,
@@ -602,7 +606,7 @@ mod tests {
             Capability::DeepLinks,
             Capability::NativeMenu,
         ];
-        let gaps = diagnose_gaps(&required, OsKind::Other);
+        let gaps = diagnose_gaps(required, OsKind::Other);
         assert_eq!(
             gaps.iter().map(|gap| gap.capability).collect::<Vec<_>>(),
             vec![
@@ -611,7 +615,7 @@ mod tests {
                 Capability::GlobalHotkey,
             ]
         );
-        assert_eq!(gaps, diagnose_gaps(&required, OsKind::Other));
+        assert_eq!(gaps, diagnose_gaps(required, OsKind::Other));
         for gap in &gaps {
             assert_eq!(gap.fallback, fallback_for(gap.os, gap.capability).unwrap());
             assert!(gap.message().contains(gap.feature()));
@@ -627,10 +631,16 @@ mod tests {
             Capability::NativeMenu,
             Capability::DeepLinks,
         ]);
-        assert_eq!(set.to_vec(), vec![Capability::NativeMenu, Capability::DeepLinks]);
+        assert_eq!(
+            set.to_vec(),
+            vec![Capability::NativeMenu, Capability::DeepLinks]
+        );
         assert!(set.contains_cap(Capability::NativeMenu));
         assert!(!set.contains_cap(Capability::DynamicTray));
-        assert_eq!(set.without(Capability::NativeMenu.flag()).to_vec(), vec![Capability::DeepLinks]);
+        assert_eq!(
+            set.without(Capability::NativeMenu.flag()).to_vec(),
+            vec![Capability::DeepLinks]
+        );
 
         for capability in Capability::ALL {
             assert_eq!(capability.flag().bits().count_ones(), 1);

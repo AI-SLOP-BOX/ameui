@@ -1,8 +1,6 @@
 use super::*;
 use crate::view::{LottieSpec as SpecAlias, ViewKind};
-use crate::widgets::draw_pipeline::media_dispatch::{
-    MediaAdapter, declarative_media_adapters,
-};
+use crate::widgets::draw_pipeline::media_dispatch::{MediaAdapter, declarative_media_adapters};
 
 fn compile_view(source: &str) -> crate::view::ViewTree {
     crate::lang::compile("media_probe.ame", source)

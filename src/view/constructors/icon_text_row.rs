@@ -8,6 +8,7 @@ use super::*;
 
 /// The leading glyph of an [`IconTextRow`]: either a name from Ame's built-in
 /// SVG set or a caller-supplied SVG [`View`].
+#[allow(clippy::large_enum_variant)]
 pub enum IconTextRowIcon {
     /// A name understood by [`crate::icons::svg`], e.g. `"wifi"`.
     Name(String),
@@ -145,10 +146,7 @@ impl From<IconTextRowView> for View {
 /// let view: ame_ui::View = row.into();
 /// ```
 #[allow(non_snake_case)]
-pub fn IconTextRow(
-    icon: impl Into<IconTextRowIcon>,
-    title: impl Into<String>,
-) -> IconTextRowView {
+pub fn IconTextRow(icon: impl Into<IconTextRowIcon>, title: impl Into<String>) -> IconTextRowView {
     IconTextRowView {
         icon: icon.into(),
         title: title.into(),

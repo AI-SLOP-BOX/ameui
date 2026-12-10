@@ -113,9 +113,7 @@ impl<A: App> AmeApplication<A> {
         let begins = self.shortcut_sequences.begins_sequence(&stroke);
         if let Some(action) = self.shortcut_sequences.feed(stroke) {
             self.app.on_event(&AmeEvent::ActionInvoked {
-                target: crate::view::ViewId(
-                    crate::shortcut_sequence::SHORTCUT_SEQUENCE_TARGET,
-                ),
+                target: crate::view::ViewId(crate::shortcut_sequence::SHORTCUT_SEQUENCE_TARGET),
                 action_id: action,
                 value: None,
             });
@@ -279,7 +277,9 @@ impl<A: App> AmeApplication<A> {
                     crate::platform::DesktopPlatform::current(),
                 ) {
                     self.notify_selection_action(target, value);
-                } else if self.widgets.scroll_page(&mut self.view_state, key == "Named(PageUp)")
+                } else if self
+                    .widgets
+                    .scroll_page(&mut self.view_state, key == "Named(PageUp)")
                     && let Some(window) = &self.window
                 {
                     window.request_redraw();
@@ -388,9 +388,12 @@ impl<A: App> AmeApplication<A> {
                         window.request_redraw();
                     }
                 } else if let Some((id, value)) = self.widgets.move_focused_select(
-                    if matches!(key.as_str(), "Named(ArrowLeft)" | "Named(ArrowUp)") { -1 } else { 1 },
-                )
-                {
+                    if matches!(key.as_str(), "Named(ArrowLeft)" | "Named(ArrowUp)") {
+                        -1
+                    } else {
+                        1
+                    },
+                ) {
                     self.notify_select_change(id, value);
                 } else if let Some((id, value)) = self
                     .widgets
@@ -414,19 +417,30 @@ impl<A: App> AmeApplication<A> {
                     .adjust_focused_split_pane(direction, modifiers.shift)
                 {
                     self.notify_split_pane_change(id, ratio);
-                } else if let Some((id, value)) = self.widgets.adjust_focused_stepper(direction as i32) {
+                } else if let Some((id, value)) =
+                    self.widgets.adjust_focused_stepper(direction as i32)
+                {
                     self.notify_stepper_change(id, value);
-                    if let Some(window) = &self.window { window.request_redraw(); }
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
                 } else if matches!(key.as_str(), "Named(ArrowUp)" | "Named(ArrowDown)")
-                    && let Some((id, family)) = self.widgets.adjust_focused_font_picker(direction as i32)
+                    && let Some((id, family)) =
+                        self.widgets.adjust_focused_font_picker(direction as i32)
                 {
                     self.notify_font_change(id, family);
-                    if let Some(window) = &self.window { window.request_redraw(); }
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
                 } else if matches!(key.as_str(), "Named(ArrowLeft)" | "Named(ArrowRight)")
-                    && let Some((id, css)) = self.widgets.adjust_focused_gradient_picker(direction as i32, modifiers.shift)
+                    && let Some((id, css)) = self
+                        .widgets
+                        .adjust_focused_gradient_picker(direction as i32, modifiers.shift)
                 {
                     self.notify_gradient_change(id, css);
-                    if let Some(window) = &self.window { window.request_redraw(); }
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
                 } else if let Some((id, json)) = {
                     let (dx, dy) = match key.as_str() {
                         "Named(ArrowLeft)" => (-1, 0),
@@ -435,10 +449,13 @@ impl<A: App> AmeApplication<A> {
                         "Named(ArrowDown)" => (0, 1),
                         _ => (0, 0),
                     };
-                    self.widgets.adjust_focused_curve_editor(dx, dy, modifiers.shift)
+                    self.widgets
+                        .adjust_focused_curve_editor(dx, dy, modifiers.shift)
                 } {
                     self.notify_curve_change(id, json);
-                    if let Some(window) = &self.window { window.request_redraw(); }
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
                 } else if let Some((id, color)) = {
                     let (dx, dy) = match key.as_str() {
                         "Named(ArrowLeft)" => (-1, 0),
@@ -467,7 +484,9 @@ impl<A: App> AmeApplication<A> {
                         _ => (0, 0),
                     };
                     let scopes = self.declared_focus_scopes();
-                    let moved = self.widgets.move_focus_direction_with_scopes(dx, dy, &scopes);
+                    let moved = self
+                        .widgets
+                        .move_focus_direction_with_scopes(dx, dy, &scopes);
                     let scrolled = !moved
                         && dy != 0
                         && self.widgets.scroll_focused_virtual_neighbor(
@@ -527,12 +546,16 @@ impl<A: App> AmeApplication<A> {
                     && let Some((id, value)) = self.widgets.edit_key(key, *modifiers)
                 {
                     if host_undo {
-                        self.app.on_text_edit_commit(crate::app::TextEditUndoRecord {
-                            view_id: id,
-                            previous_value: prev_text.unwrap_or_default(),
-                            new_value: value.clone(),
-                            can_merge: matches!(key.as_str(), "Named(Backspace)" | "Named(Delete)"),
-                        });
+                        self.app
+                            .on_text_edit_commit(crate::app::TextEditUndoRecord {
+                                view_id: id,
+                                previous_value: prev_text.unwrap_or_default(),
+                                new_value: value.clone(),
+                                can_merge: matches!(
+                                    key.as_str(),
+                                    "Named(Backspace)" | "Named(Delete)"
+                                ),
+                            });
                     }
                     self.notify_text_change(id, value);
                 }

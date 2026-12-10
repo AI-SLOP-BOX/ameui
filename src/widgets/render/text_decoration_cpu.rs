@@ -46,11 +46,7 @@ pub(crate) fn apply(
                 for sx in -radius..=radius {
                     let nx = x as i32 + sx;
                     let ny = y as i32 + sy;
-                    if nx < 0
-                        || ny < 0
-                        || nx >= raster_width as i32
-                        || ny >= raster_height as i32
-                    {
+                    if nx < 0 || ny < 0 || nx >= raster_width as i32 || ny >= raster_height as i32 {
                         continue;
                     }
                     let target = ((ny as u32 * raster_width + nx as u32) * 4) as usize;

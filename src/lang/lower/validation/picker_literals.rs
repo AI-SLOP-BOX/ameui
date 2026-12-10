@@ -21,7 +21,7 @@ fn is_ambiguous_gradient_css(css: &str) -> bool {
         return false;
     }
     stops_text.split(',').any(|stop| {
-        let mut fields = stop.trim().split_whitespace();
+        let mut fields = stop.split_whitespace();
         let (Some(color), Some(position), None) = (fields.next(), fields.next(), fields.next())
         else {
             return false;

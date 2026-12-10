@@ -484,8 +484,16 @@ mod tests {
 
         let big = ContextMenuRequest::new(10.0, 10.0).place(Size::new(2000.0, 2000.0), viewport);
         assert_eq!(big.rect, Rect::new(0.0, 0.0, 2000.0, 2000.0));
-        assert_close(big.rect.left(), viewport.left(), "oversized menu pinned to left");
-        assert_close(big.rect.top(), viewport.top(), "oversized menu pinned to top");
+        assert_close(
+            big.rect.left(),
+            viewport.left(),
+            "oversized menu pinned to left",
+        );
+        assert_close(
+            big.rect.top(),
+            viewport.top(),
+            "oversized menu pinned to top",
+        );
     }
 
     // PIN (REQ-532 / badge): a single item shows no badge; a multi-selection
@@ -608,8 +616,8 @@ mod wider_side_tests {
 
         // Neither side fits: prefer the wider one instead of flipping into the
         // narrower gap (the old code flipped here and clamped onto the cursor).
-        let neither = ContextMenuRequest::new(400.0, 100.0)
-            .place(Size::new(450.0, 200.0), viewport);
+        let neither =
+            ContextMenuRequest::new(400.0, 100.0).place(Size::new(450.0, 200.0), viewport);
         assert!(!neither.flipped_x);
     }
 }

@@ -2,7 +2,6 @@ use super::*;
 #[path = "containers_effects_tail.rs"]
 mod containers_effects_tail;
 
-
 /// Clamp the value fed to a lowered `View::SplitPane` divider.
 ///
 /// A corrupted config file or an animation mid-frame can hand a host-owned
@@ -72,9 +71,16 @@ pub(super) fn validate_containers_effects(
                 )?;
             }
         }
-        Widget::HorizontalScrollView { width, scroll_binding, scrollbar: _, children } => {
+        Widget::HorizontalScrollView {
+            width,
+            scroll_binding,
+            scrollbar: _,
+            children,
+        } => {
             if *width > 32768 {
-                return Err("HorizontalScrollView width must be between 1 and 32768 (or 0/fill)".to_owned());
+                return Err(
+                    "HorizontalScrollView width must be between 1 and 32768 (or 0/fill)".to_owned(),
+                );
             }
             if let Some(binding) = scroll_binding
                 && state_types.get(binding) != Some(&AmeType::Int)
@@ -200,18 +206,20 @@ pub(super) fn validate_containers_effects(
             second,
             ..
         } => {
-            validate_numeric_control_value_path(
-                binding,
-                "SplitPane",
-                state_types,
-                bindings,
-            )?;
+            validate_numeric_control_value_path(binding, "SplitPane", state_types, bindings)?;
             if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!(
                     "SplitPane requires a declared host action `{action}`"
                 ));
             }
-            register_host_action_type(action, AmeType::Float, "SplitPane", host_action_types, state_types, component_stack)?;
+            register_host_action_type(
+                action,
+                AmeType::Float,
+                "SplitPane",
+                host_action_types,
+                state_types,
+                component_stack,
+            )?;
             for child in [first.as_ref(), second.as_ref()] {
                 validate_widget(
                     child,
@@ -238,7 +246,14 @@ pub(super) fn validate_containers_effects(
                     "MultiSplit requires a declared host action `{action}`"
                 ));
             }
-            register_host_action_type(action, AmeType::Float, "MultiSplit", host_action_types, state_types, component_stack)?;
+            register_host_action_type(
+                action,
+                AmeType::Float,
+                "MultiSplit",
+                host_action_types,
+                state_types,
+                component_stack,
+            )?;
             if children.len() < 2 || children.len() != ratio_bindings.len() + 1 {
                 return Err(format!(
                     "MultiSplit requires at least two panes and one divider ratio per divider (got {} panes and {} ratios)",
@@ -408,18 +423,20 @@ pub(super) fn validate_containers_effects(
                 collection_types,
             )?;
         }
-        _ => return containers_effects_tail::validate_containers_effects_tail(
-            widget,
-            state_types,
-            actions,
-            host_actions,
-            host_action_types,
-            bindings,
-            components,
-            component_stack,
-            records,
-            collection_types,
-        ),
+        _ => {
+            return containers_effects_tail::validate_containers_effects_tail(
+                widget,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            );
+        }
     }
     Ok(true)
 }

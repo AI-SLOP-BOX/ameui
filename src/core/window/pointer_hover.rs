@@ -29,6 +29,7 @@ impl<A: App> AmeApplication<A> {
             .or(self.pointer_gestures.last_touch_position)
     }
 
+    #[allow(clippy::type_complexity)]
     pub(crate) fn update_canvas_hover(
         &mut self,
         next: Option<(

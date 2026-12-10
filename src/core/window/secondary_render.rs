@@ -30,7 +30,9 @@ impl MultiWindowHost {
         );
         let viewport = Viewport { width, height };
         let adaptation = app.accessibility_adaptation();
-        state.widgets.set_presence_enabled(adaptation.exit_retention);
+        state
+            .widgets
+            .set_presence_enabled(adaptation.exit_retention);
         state.widgets.set_reduced_motion(adaptation.reduced_motion);
         state
             .widgets
@@ -90,11 +92,10 @@ impl MultiWindowHost {
             && let Some(adapter) = state.accesskit_adapter.as_mut()
         {
             let canvas_items = super::secondary_canvas::collect_a11y_items(&state.widgets, app);
-            let update = state.widgets.accessibility_tree_update(
-                &built.tree,
-                &config.title,
-                &canvas_items,
-            );
+            let update =
+                state
+                    .widgets
+                    .accessibility_tree_update(&built.tree, &config.title, &canvas_items);
             adapter.update_if_active(|| update);
         }
         state.last_view_tree = Some(Arc::new(built.tree));
@@ -102,9 +103,12 @@ impl MultiWindowHost {
         super::events::sync_secondary_ime_cursor_area(state, app);
         let mut physical_scene = Scene::new();
         physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
-        if let Err(RenderError::SurfaceLost) =
-            engine.render(context, &mut state.surface, &physical_scene, theme.background)
-        {
+        if let Err(RenderError::SurfaceLost) = engine.render(
+            context,
+            &mut state.surface,
+            &physical_scene,
+            theme.background,
+        ) {
             engine.recover_surface(context, &mut state.surface);
             state.window.request_redraw();
         }

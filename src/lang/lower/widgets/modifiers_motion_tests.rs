@@ -39,6 +39,7 @@ Card {{ Text("probe") }}
 
 #[test]
 fn each_motion_modifier_lowers_to_a_non_empty_view_tree() {
+    #[allow(clippy::type_complexity)]
     let cases: &[(&str, fn(&ViewKind) -> bool)] = &[
         (".tilt()", |kind| matches!(kind, ViewKind::Tilt { .. })),
         (".orbit()", |kind| matches!(kind, ViewKind::Orbit { .. })),
@@ -56,7 +57,9 @@ fn each_motion_modifier_lowers_to_a_non_empty_view_tree() {
         (".height_reveal()", |kind| {
             matches!(kind, ViewKind::HeightReveal { .. })
         }),
-        (".minimize()", |kind| matches!(kind, ViewKind::Minimize { .. })),
+        (".minimize()", |kind| {
+            matches!(kind, ViewKind::Minimize { .. })
+        }),
         (".rolling_number(value: 1999)", |kind| {
             matches!(kind, ViewKind::RollingNumber { .. })
         }),
@@ -84,10 +87,10 @@ fn each_motion_modifier_lowers_to_a_non_empty_view_tree() {
 #[test]
 fn pointer_lighting_enabled_flag_survives_lowering() {
     let tree = lower_probe(".pointer_lighting(false)");
-    assert!(contains(
-        &tree.root,
-        &|kind: &ViewKind| matches!(kind, ViewKind::PointerLighting { enabled: false })
-    ));
+    assert!(contains(&tree.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::PointerLighting { enabled: false }
+    )));
 }
 
 #[test]
@@ -110,8 +113,10 @@ Text("probe").tooltip("Help text", shortcut: "Ctrl+H", delay: 250)
         crate::dsl_runtime_parity::DeclarationKind::Tooltip,
     )
     .expect("tooltip marker survives");
-    let tooltip = crate::widget_markers::decode::<crate::widget_markers::TooltipMarkerSpec>(&capability.detail)
-        .expect("typed tooltip marker");
+    let tooltip = crate::widget_markers::decode::<crate::widget_markers::TooltipMarkerSpec>(
+        &capability.detail,
+    )
+    .expect("typed tooltip marker");
     assert_eq!(tooltip.text, "Help text");
     assert_eq!(
         capability.role,
@@ -152,7 +157,10 @@ fn motion_catalog_demo_lowers_every_declared_modifier() {
     let source = include_str!("../../../../examples/motion_catalog.ame");
     let runtime = crate::lang::compile("motion_catalog.ame", source).expect("demo compiles");
     let tree = runtime.view_tree().expect("demo lowers");
-    assert!(!tree.root.children.is_empty(), "demo produced an empty tree");
+    assert!(
+        !tree.root.children.is_empty(),
+        "demo produced an empty tree"
+    );
     let expected: &[fn(&ViewKind) -> bool] = &[
         |kind| matches!(kind, ViewKind::Tilt { .. }),
         |kind| matches!(kind, ViewKind::MotionBlur { .. }),

@@ -161,6 +161,7 @@ pub struct TimelineView {
     pub(crate) on_pan: Option<Box<dyn FnMut(f64)>>,
     pub(crate) on_navigation: Option<Box<dyn FnMut(f32, f64)>>,
     pub(crate) on_marker_move: Option<Box<dyn FnMut(usize, f64)>>,
+    #[allow(clippy::type_complexity)]
     pub(crate) on_marker_range_change: Option<Box<dyn FnMut(usize, f64, f64)>>,
     pub(crate) on_marker_add: Option<Box<dyn FnMut(f64)>>,
     pub(crate) on_marker_delete: Option<Box<dyn FnMut(usize)>>,
@@ -398,10 +399,7 @@ impl TimelineView {
 
     /// Receives ranged marker updates `(index, start, end)` when a ranged
     /// marker's band or end-edge handle is dragged (#112).
-    pub fn on_marker_range_change(
-        mut self,
-        action: impl FnMut(usize, f64, f64) + 'static,
-    ) -> Self {
+    pub fn on_marker_range_change(mut self, action: impl FnMut(usize, f64, f64) + 'static) -> Self {
         self.on_marker_range_change = Some(Box::new(action));
         self
     }

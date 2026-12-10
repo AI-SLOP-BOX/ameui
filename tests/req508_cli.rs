@@ -5,7 +5,7 @@
 //! wiring or the emitted profile values are removed.
 
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Output},
 };
 
@@ -51,7 +51,7 @@ fn assert_success(output: &Output, label: &str) {
     );
 }
 
-fn read_manifest(dir: &PathBuf, file_name: &str) -> Value {
+fn read_manifest(dir: &Path, file_name: &str) -> Value {
     let text = std::fs::read_to_string(dir.join(file_name))
         .unwrap_or_else(|error| panic!("{file_name} was not written: {error}"));
     serde_json::from_str(&text)

@@ -186,7 +186,6 @@ impl MotionPolicy {
     }
 }
 
-
 /// Continuity helper for interruptions / reversals.
 ///
 /// Installing a new target on a running motion normally throws away the

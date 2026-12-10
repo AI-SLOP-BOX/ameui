@@ -45,10 +45,7 @@ pub fn word_range_at(text: &str, byte_offset: usize) -> (usize, usize) {
         idx -= 1;
     }
     if idx == text.len() && idx > 0 {
-        idx = text[..idx]
-            .char_indices()
-            .next_back()
-            .map_or(0, |(i, _)| i);
+        idx = text[..idx].char_indices().next_back().map_or(0, |(i, _)| i);
     }
     let is_word = |c: char| c.is_alphanumeric() || c == '_';
     let Some(ch) = text[idx..].chars().next() else {
@@ -101,8 +98,14 @@ mod tests {
             end_xy: [100.0, 24.0],
             hit_radius: 14.0,
         };
-        assert_eq!(handles.hit_test(42.0, 26.0), Some(TouchSelectionHandle::Start));
-        assert_eq!(handles.hit_test(98.0, 22.0), Some(TouchSelectionHandle::End));
+        assert_eq!(
+            handles.hit_test(42.0, 26.0),
+            Some(TouchSelectionHandle::Start)
+        );
+        assert_eq!(
+            handles.hit_test(98.0, 22.0),
+            Some(TouchSelectionHandle::End)
+        );
         assert_eq!(handles.hit_test(200.0, 24.0), None);
 
         assert_eq!(

@@ -190,9 +190,7 @@ pub(super) fn try_parse_layout_assertion(
         "--visual-center-tolerance" => {
             parsed.visual_center_tolerance = parse_tol(value, "visual center")?
         }
-        "--stationary-tolerance" => {
-            parsed.stationary_tolerance = parse_tol(value, "stationary")?
-        }
+        "--stationary-tolerance" => parsed.stationary_tolerance = parse_tol(value, "stationary")?,
         "--motion-tolerance" => parsed.motion_tolerance = parse_tol(value, "motion")?,
         "--settled-tolerance" => parsed.settled_tolerance = parse_tol(value, "settled")?,
         _ => return Ok(false),

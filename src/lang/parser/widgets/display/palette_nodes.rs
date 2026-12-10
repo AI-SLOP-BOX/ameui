@@ -22,7 +22,8 @@ impl Parser {
                     let mut category = None;
                     while self.at_symbol(',') {
                         self.advance();
-                        let opt = self.take_ident("command option (`hint`, `disabled`, or `category`)")?;
+                        let opt =
+                            self.take_ident("command option (`hint`, `disabled`, or `category`)")?;
                         self.expect_symbol(':')?;
                         match opt.as_str() {
                             "hint" => {
@@ -44,9 +45,9 @@ impl Parser {
                                 category = Some(self.take_string("command category")?);
                             }
                             other => {
-                                return Err(self.error_here(format!(
-                                    "unknown Command option `{other}`"
-                                )));
+                                return Err(
+                                    self.error_here(format!("unknown Command option `{other}`"))
+                                );
                             }
                         }
                     }
@@ -128,7 +129,9 @@ impl Parser {
                             }
                             "index" => {
                                 if index_name.is_some() {
-                                    return Err(self.error_here("duplicate `index` option in ForEach"));
+                                    return Err(
+                                        self.error_here("duplicate `index` option in ForEach")
+                                    );
                                 }
                                 index_name = Some(self.take_ident("index binding name")?);
                             }

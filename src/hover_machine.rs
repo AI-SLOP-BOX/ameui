@@ -13,25 +13,25 @@
 //! `clear` fires on leave-window. `step`/`activate_if_due` return `true`
 //! when the machine changed state so callers can mark redraw.
 
-use std::time::Duration;
 use crate::wasm_time::Instant;
+use std::time::Duration;
 
 use crate::view::NodePath;
 
 /// Tooltip display delay (500 ms), the historical constant.
 pub(crate) const TOOLTIP_DELAY: Duration = Duration::from_millis(500);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) enum HoverMachine {
+    #[default]
     Idle,
-    Hovering { target: NodePath, since: Instant },
-    Shown { target: NodePath },
-}
-
-impl Default for HoverMachine {
-    fn default() -> Self {
-        Self::Idle
-    }
+    Hovering {
+        target: NodePath,
+        since: Instant,
+    },
+    Shown {
+        target: NodePath,
+    },
 }
 
 impl HoverMachine {
@@ -209,7 +209,7 @@ mod tests {
         // Leave clears the tooltip.
         assert!(m.step(None, t0 + TOOLTIP_DELAY));
         assert_eq!(m.shown_target(), None);
-        assert_eq!(m.is_idle(), true);
+        assert!(m.is_idle());
     }
 
     #[test]

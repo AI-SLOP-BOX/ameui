@@ -53,11 +53,19 @@ impl CardApp {
     }
     /// No explicit tokens: both colours fall back to the opaque theme surface.
     fn fallback() -> Self {
-        Self { fill: None, border: None, show_card: true }
+        Self {
+            fill: None,
+            border: None,
+            show_card: true,
+        }
     }
     /// Bare checkerboard, used to measure the unchanged backdrop mean.
     fn raw() -> Self {
-        Self { fill: None, border: None, show_card: false }
+        Self {
+            fill: None,
+            border: None,
+            show_card: false,
+        }
     }
 }
 
@@ -119,8 +127,14 @@ impl App for CardApp {
 }
 
 fn capture(app: CardApp) -> (UiTestHarness<CardApp>, RgbaImage) {
-    let mut h = UiTestHarness::new(app, Viewport { width: WIDTH, height: HEIGHT })
-        .expect("harness builds");
+    let mut h = UiTestHarness::new(
+        app,
+        Viewport {
+            width: WIDTH,
+            height: HEIGHT,
+        },
+    )
+    .expect("harness builds");
     let frame = h.capture_snapshot().expect("offscreen frame renders");
     (h, frame)
 }
@@ -139,12 +153,22 @@ fn bounds_px(h: &UiTestHarness<CardApp>, id: ViewId) -> [u32; 4] {
     let b = h.layout_metrics(id).expect("node has layout bounds").bounds;
     let x0 = b[0].floor().max(0.0) as u32;
     let y0 = b[1].floor().max(0.0) as u32;
-    [x0, y0, x0 + b[2].ceil().max(1.0) as u32, y0 + b[3].ceil().max(1.0) as u32]
+    [
+        x0,
+        y0,
+        x0 + b[2].ceil().max(1.0) as u32,
+        y0 + b[3].ceil().max(1.0) as u32,
+    ]
 }
 
 /// Interior rectangle, clear of the 1px rim and the rounded corners.
 fn interior(panel: [u32; 4], pad: u32) -> [u32; 4] {
-    [panel[0] + pad, panel[1] + pad, panel[2] - pad, panel[3] - pad]
+    [
+        panel[0] + pad,
+        panel[1] + pad,
+        panel[2] - pad,
+        panel[3] - pad,
+    ]
 }
 
 /// The 1px top rim band, away from the corners.
@@ -237,9 +261,19 @@ fn opaque_fill_hides_backdrop_translucent_fill_retains_it() {
     );
 
     assert_eq!(o_energy, 0, "opaque fill must be flat: {o_energy}");
-    assert_eq!(distinct_colours(&opaque, inside), 1, "opaque fill must be one colour");
-    assert!(t_energy >= 1_000, "translucent fill must retain checkerboard edges: {t_energy}");
-    assert!(distinct_colours(&translucent, inside) >= 2, "translucent region must not be flat");
+    assert_eq!(
+        distinct_colours(&opaque, inside),
+        1,
+        "opaque fill must be one colour"
+    );
+    assert!(
+        t_energy >= 1_000,
+        "translucent fill must retain checkerboard edges: {t_energy}"
+    );
+    assert!(
+        distinct_colours(&translucent, inside) >= 2,
+        "translucent region must not be flat"
+    );
     assert!(
         (o_mean[0] - t_mean[0]).abs() > 20.0,
         "50% alpha must visibly shift the mean colour: opaque={o_mean:?} translucent={t_mean:?}"
@@ -309,11 +343,24 @@ fn eight_digit_border_blends_instead_of_painting_opaque() {
          translucent mean={t_mean:?} energy={t_energy}"
     );
 
-    assert!(changed_in(&opaque, &translucent, band) >= 20, "border alpha must repaint the rim");
+    assert!(
+        changed_in(&opaque, &translucent, band) >= 20,
+        "border alpha must repaint the rim"
+    );
     assert_eq!(o_energy, 0, "opaque rim must be flat: {o_energy}");
-    assert!(t_energy > 0, "translucent rim must retain backdrop structure: {t_energy}");
-    assert_eq!(distinct_colours(&opaque, band), 1, "opaque rim is one colour");
-    assert!(distinct_colours(&translucent, band) >= 2, "translucent rim blends the checkerboard");
+    assert!(
+        t_energy > 0,
+        "translucent rim must retain backdrop structure: {t_energy}"
+    );
+    assert_eq!(
+        distinct_colours(&opaque, band),
+        1,
+        "opaque rim is one colour"
+    );
+    assert!(
+        distinct_colours(&translucent, band) >= 2,
+        "translucent rim blends the checkerboard"
+    );
 }
 
 /// PIN (4): 7-digit, 9-digit, non-hex, empty and malformed-prefix tokens all
@@ -323,7 +370,11 @@ fn hostile_colour_tokens_fall_back_to_opaque_without_panic() {
     let (h_fallback, fallback) = capture(CardApp::fallback());
     let inside = interior(bounds_px(&h_fallback, card_id(&h_fallback)), 16);
     let f_mean = mean_rgb(&fallback, inside);
-    assert_eq!(edge_energy(&fallback, inside), 0, "fallback surface must be opaque");
+    assert_eq!(
+        edge_energy(&fallback, inside),
+        0,
+        "fallback surface must be opaque"
+    );
 
     for bad in ["#1122338", "#112233800", "#11223g", "", "##112233", "#"] {
         let (_, frame) = capture(CardApp::solid(bad, bad));
@@ -334,7 +385,11 @@ fn hostile_colour_tokens_fall_back_to_opaque_without_panic() {
             0,
             "hostile token {bad:?} must equal the opaque fallback"
         );
-        assert_eq!(edge_energy(&frame, inside), 0, "hostile token {bad:?} must stay opaque");
+        assert_eq!(
+            edge_energy(&frame, inside),
+            0,
+            "hostile token {bad:?} must stay opaque"
+        );
     }
 }
 
@@ -346,5 +401,8 @@ fn full_alpha_eight_digit_equals_six_digit() {
     let (_, full) = capture(CardApp::solid("#101820ff", "#101820ff"));
     let changed = changed_in(&six, &full, [0, 0, WIDTH, HEIGHT]);
     eprintln!("#101820 vs #101820ff changed pixels = {changed}");
-    assert_eq!(changed, 0, "full-alpha 8-digit must match the 6-digit opaque paint");
+    assert_eq!(
+        changed, 0,
+        "full-alpha 8-digit must match the 6-digit opaque paint"
+    );
 }

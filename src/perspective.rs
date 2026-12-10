@@ -127,13 +127,13 @@ impl Mat4 {
     /// `self * rhs` (apply `rhs` first, then `self`).
     pub fn mul(&self, rhs: &Mat4) -> Mat4 {
         let mut out = [[0.0_f64; 4]; 4];
-        for i in 0..4 {
-            for j in 0..4 {
+        for (i, out_row) in out.iter_mut().enumerate() {
+            for (j, cell) in out_row.iter_mut().enumerate() {
                 let mut sum = 0.0;
-                for k in 0..4 {
-                    sum += self.0[i][k] * rhs.0[k][j];
+                for (k, rhs_row) in rhs.0.iter().enumerate() {
+                    sum += self.0[i][k] * rhs_row[j];
                 }
-                out[i][j] = sum;
+                *cell = sum;
             }
         }
         Mat4(out)
@@ -191,9 +191,9 @@ impl Mat4 {
     /// Transform a homogeneous 4-vector.
     pub fn apply4(&self, p: [f64; 4]) -> [f64; 4] {
         let mut r = [0.0_f64; 4];
-        for i in 0..4 {
-            for k in 0..4 {
-                r[i] += self.0[i][k] * p[k];
+        for (dst, row) in r.iter_mut().zip(self.0.iter()) {
+            for (&a, &b) in row.iter().zip(p.iter()) {
+                *dst += a * b;
             }
         }
         r

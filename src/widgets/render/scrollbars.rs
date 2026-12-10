@@ -17,7 +17,11 @@ pub(crate) fn scrollbar_paint_spec_with(
     let opacity = match visibility {
         crate::view::ScrollbarVisibility::Never => 0.0,
         crate::view::ScrollbarVisibility::Always => {
-            if hovered { 0.9 } else { 0.55 }
+            if hovered {
+                0.9
+            } else {
+                0.55
+            }
         }
         crate::view::ScrollbarVisibility::Auto => {
             if hovered {
@@ -54,7 +58,10 @@ impl WidgetRenderer {
         thumb_width: f32,
         visibility: crate::view::ScrollbarVisibility,
     ) {
-        let hovered = self.active_scrollbar.as_ref().is_some_and(|active| active.horizontal)
+        let hovered = self
+            .active_scrollbar
+            .as_ref()
+            .is_some_and(|active| active.horizontal)
             || self.pointer_position.is_some_and(|(px, py)| {
                 px >= f64::from(thumb_left - 4.0)
                     && px <= f64::from(thumb_left + thumb_width + 4.0)
@@ -91,7 +98,10 @@ impl WidgetRenderer {
         thumb_height: f32,
         visibility: crate::view::ScrollbarVisibility,
     ) {
-        let hovered = self.active_scrollbar.as_ref().is_some_and(|active| !active.horizontal)
+        let hovered = self
+            .active_scrollbar
+            .as_ref()
+            .is_some_and(|active| !active.horizontal)
             || self.pointer_position.is_some_and(|(px, py)| {
                 px >= f64::from(thumb_right - 14.0)
                     && px <= f64::from(thumb_right + 4.0)
@@ -124,12 +134,12 @@ impl WidgetRenderer {
         layout: &crate::layout::LayoutTree,
         node: &ViewNode,
     ) -> Vec<crate::caret_scroll::AnchorRow> {
-        let items: &[ViewNode] = if node.children.len() == 1 && !node.children[0].children.is_empty()
-        {
-            &node.children[0].children
-        } else {
-            &node.children
-        };
+        let items: &[ViewNode] =
+            if node.children.len() == 1 && !node.children[0].children.is_empty() {
+                &node.children[0].children
+            } else {
+                &node.children
+            };
         let mut boxes = Vec::with_capacity(items.len());
         for child in items {
             if let Some(&layout_node) = self.layout_nodes.get(&child.id)
@@ -146,7 +156,10 @@ impl WidgetRenderer {
             } else {
                 height.max(0.0)
             };
-            rows.push(crate::caret_scroll::AnchorRow::new(key.clone(), f64::from(span)));
+            rows.push(crate::caret_scroll::AnchorRow::new(
+                key.clone(),
+                f64::from(span),
+            ));
         }
         rows
     }
@@ -182,7 +195,8 @@ impl WidgetRenderer {
             self.scroll_anchors.remove(scroll_id);
             return;
         }
-        if let Some(anchor) = crate::caret_scroll::ScrollAnchor::capture(rows, f64::from(current_offset))
+        if let Some(anchor) =
+            crate::caret_scroll::ScrollAnchor::capture(rows, f64::from(current_offset))
         {
             self.scroll_anchors
                 .insert(scroll_id.clone(), (anchor, current_offset));

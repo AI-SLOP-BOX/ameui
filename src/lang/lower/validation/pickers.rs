@@ -28,7 +28,11 @@ pub(crate) fn clamp_slider_value(value: f64, min: f64, max: f64) -> f32 {
     let value = value as f32;
     if !value.is_finite() {
         let mid = ((f64::from(lo) + f64::from(hi)) * 0.5) as f32;
-        return if mid.is_finite() { mid.clamp(lo, hi) } else { lo };
+        return if mid.is_finite() {
+            mid.clamp(lo, hi)
+        } else {
+            lo
+        };
     }
     value.clamp(lo, hi)
 }
@@ -110,7 +114,14 @@ pub(super) fn validate_pickers(
                 return Err(format!("Slider requires a declared host action `{action}`"));
             }
             if !is_implicit_binding_action(action) {
-                register_host_action_type(action, AmeType::Float, "Slider", host_action_types, state_types, component_stack)?;
+                register_host_action_type(
+                    action,
+                    AmeType::Float,
+                    "Slider",
+                    host_action_types,
+                    state_types,
+                    component_stack,
+                )?;
             }
         }
         Widget::ValueSlider {
@@ -121,12 +132,7 @@ pub(super) fn validate_pickers(
             precision,
             action,
         } => {
-            validate_numeric_control_value_path(
-                binding,
-                "ValueSlider",
-                state_types,
-                bindings,
-            )?;
+            validate_numeric_control_value_path(binding, "ValueSlider", state_types, bindings)?;
             if !min.is_finite()
                 || !max.is_finite()
                 || min >= max
@@ -169,12 +175,7 @@ pub(super) fn validate_pickers(
             precision,
             ..
         } => {
-            validate_numeric_control_value_path(
-                binding,
-                "DragValue",
-                state_types,
-                bindings,
-            )?;
+            validate_numeric_control_value_path(binding, "DragValue", state_types, bindings)?;
             if !min.is_finite()
                 || !max.is_finite()
                 || min >= max
@@ -211,7 +212,14 @@ pub(super) fn validate_pickers(
             {
                 return Err("DragValue precision expression must be Int 0..=6".to_owned());
             }
-            register_host_action_type(action, AmeType::Float, "DragValue", host_action_types, state_types, component_stack)?;
+            register_host_action_type(
+                action,
+                AmeType::Float,
+                "DragValue",
+                host_action_types,
+                state_types,
+                component_stack,
+            )?;
         }
         Widget::Knob { .. } => knob_args::validate_knob(
             widget,
@@ -252,22 +260,19 @@ pub(super) fn validate_pickers(
             action,
             ..
         } => {
-            validate_numeric_control_value_path(
-                x_binding,
-                "Vec2Pad",
-                state_types,
-                bindings,
-            )?;
-            validate_numeric_control_value_path(
-                y_binding,
-                "Vec2Pad",
-                state_types,
-                bindings,
-            )?;
+            validate_numeric_control_value_path(x_binding, "Vec2Pad", state_types, bindings)?;
+            validate_numeric_control_value_path(y_binding, "Vec2Pad", state_types, bindings)?;
             if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!("2D widget requires a declared action `{action}`"));
             }
-            register_host_action_type(action, AmeType::Float, "Vec2Pad", host_action_types, state_types, component_stack)?;
+            register_host_action_type(
+                action,
+                AmeType::Float,
+                "Vec2Pad",
+                host_action_types,
+                state_types,
+                component_stack,
+            )?;
         }
         Widget::UnitPicker {
             value_binding,
@@ -461,7 +466,14 @@ pub(super) fn validate_pickers(
             if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!("Tabs requires a declared action `{action}`"));
             }
-            register_host_action_type(action, AmeType::String, "Tabs", host_action_types, state_types, component_stack)?;
+            register_host_action_type(
+                action,
+                AmeType::String,
+                "Tabs",
+                host_action_types,
+                state_types,
+                component_stack,
+            )?;
             for tab in tabs {
                 validate_template(&tab.label, state_types)?;
                 validate_widget(
@@ -500,7 +512,14 @@ pub(super) fn validate_pickers(
                 return Err(format!("Select requires a declared host action `{action}`"));
             }
             if !is_implicit_binding_action(action) {
-                register_host_action_type(action, AmeType::String, "Select", host_action_types, state_types, component_stack)?;
+                register_host_action_type(
+                    action,
+                    AmeType::String,
+                    "Select",
+                    host_action_types,
+                    state_types,
+                    component_stack,
+                )?;
             }
             if options
                 .iter()
@@ -520,7 +539,14 @@ pub(super) fn validate_pickers(
             if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!("CurveEditor requires a declared action `{action}`"));
             }
-            register_host_action_type(action, AmeType::String, "CurveEditor", host_action_types, state_types, component_stack)?;
+            register_host_action_type(
+                action,
+                AmeType::String,
+                "CurveEditor",
+                host_action_types,
+                state_types,
+                component_stack,
+            )?;
         }
         Widget::GradientPicker { binding, action } => {
             validate_control_value_path(
@@ -555,7 +581,14 @@ pub(super) fn validate_pickers(
             if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!("FontPicker requires a declared action `{action}`"));
             }
-            register_host_action_type(action, AmeType::String, "FontPicker", host_action_types, state_types, component_stack)?;
+            register_host_action_type(
+                action,
+                AmeType::String,
+                "FontPicker",
+                host_action_types,
+                state_types,
+                component_stack,
+            )?;
         }
         Widget::Diff { old, new, mode: _ } => match (old, new) {
             (DiffSource::Template(old), DiffSource::Template(new)) => {

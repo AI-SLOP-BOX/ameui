@@ -14,7 +14,9 @@ pub(super) fn validate_kind_details_tail(node: &ViewNode) -> Result<(), String> 
         } if *width > 32768
             || scroll_to.is_some_and(|offset| !(-1..=9_007_199_254_740_991).contains(&offset)) =>
         {
-            return Err("horizontal scroll view width or command is outside the supported range".to_owned());
+            return Err(
+                "horizontal scroll view width or command is outside the supported range".to_owned(),
+            );
         }
         ViewKind::MaxWidth { width } if *width == 0 => {
             return Err("maximum width must be greater than zero".to_owned());
@@ -320,9 +322,10 @@ pub(super) fn validate_kind_details_tail(node: &ViewNode) -> Result<(), String> 
         {
             return Err("text area action IDs must not be empty".to_owned());
         }
-        ViewKind::Timeline { interaction_actions, .. }
-            if interaction_actions.values().any(String::is_empty) =>
-        {
+        ViewKind::Timeline {
+            interaction_actions,
+            ..
+        } if interaction_actions.values().any(String::is_empty) => {
             return Err("timeline interaction action IDs must not be empty".to_owned());
         }
         _ => {}
@@ -338,8 +341,7 @@ pub(super) fn context_menu_item_valid(item: &crate::view::ContextMenuItem) -> bo
         return false;
     }
     if !item.submenu.is_empty() {
-        return item.submenu.len() <= 64
-            && item.submenu.iter().all(context_menu_item_valid);
+        return item.submenu.len() <= 64 && item.submenu.iter().all(context_menu_item_valid);
     }
     !item.action_id.trim().is_empty() && item.action_id.chars().count() <= 256
 }

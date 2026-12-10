@@ -74,9 +74,7 @@ pub struct HdrOverlayLayer {
 
 /// Pure geometry check used before a layer reaches the GPU.
 pub fn layer_rect_is_valid(rect: [f32; 4]) -> bool {
-    rect.iter().all(|value| value.is_finite())
-        && rect[2] > 0.0
-        && rect[3] > 0.0
+    rect.iter().all(|value| value.is_finite()) && rect[2] > 0.0 && rect[3] > 0.0
 }
 
 /// Lazily created pipeline for direct HDR-to-target compositing.
@@ -179,7 +177,12 @@ impl HdrOverlay {
             mipmap_filter: MipmapFilterMode::Linear,
             ..Default::default()
         });
-        Self { pipeline, direct_pipeline, sampler, bind_layout }
+        Self {
+            pipeline,
+            direct_pipeline,
+            sampler,
+            bind_layout,
+        }
     }
 
     /// Composite all queued layers onto `target` in submission order.
@@ -242,13 +245,26 @@ impl HdrOverlay {
                     label: Some("ame hdr overlay layer"),
                     layout: &self.bind_layout,
                     entries: &[
-                        BindGroupEntry { binding: 0, resource: BindingResource::Sampler(&self.sampler) },
-                        BindGroupEntry { binding: 1, resource: BindingResource::TextureView(&view) },
+                        BindGroupEntry {
+                            binding: 0,
+                            resource: BindingResource::Sampler(&self.sampler),
+                        },
+                        BindGroupEntry {
+                            binding: 1,
+                            resource: BindingResource::TextureView(&view),
+                        },
                     ],
                 });
                 pass.set_bind_group(0, &bind, &[]);
                 pass.set_scissor_rect(sx, sy, sw, sh);
-                pass.set_viewport(layer.rect[0], layer.rect[1], layer.rect[2], layer.rect[3], 0.0, 1.0);
+                pass.set_viewport(
+                    layer.rect[0],
+                    layer.rect[1],
+                    layer.rect[2],
+                    layer.rect[3],
+                    0.0,
+                    1.0,
+                );
                 pass.draw(0..3, 0..1);
             }
         }
@@ -264,17 +280,29 @@ mod tests {
     fn hdr_overlay_wgsl_parses_with_naga() {
         match naga::front::wgsl::parse_str(HDR_OVERLAY_WGSL) {
             Ok(module) => {
-                let stages: Vec<_> = module.entry_points.iter()
+                let stages: Vec<_> = module
+                    .entry_points
+                    .iter()
                     .map(|entry| (entry.name.as_str(), entry.stage))
                     .collect();
-                assert!(stages.iter().any(|(name, stage)| *name == "vs_main"
-                    && *stage == naga::ShaderStage::Vertex));
-                assert!(stages.iter().any(|(name, stage)| *name == "fs_main"
-                    && *stage == naga::ShaderStage::Fragment));
-                assert!(stages.iter().any(|(name, stage)| *name == "fs_direct"
-                    && *stage == naga::ShaderStage::Fragment));
+                assert!(
+                    stages
+                        .iter()
+                        .any(|(name, stage)| *name == "vs_main"
+                            && *stage == naga::ShaderStage::Vertex)
+                );
+                assert!(stages.iter().any(
+                    |(name, stage)| *name == "fs_main" && *stage == naga::ShaderStage::Fragment
+                ));
+                assert!(
+                    stages.iter().any(|(name, stage)| *name == "fs_direct"
+                        && *stage == naga::ShaderStage::Fragment)
+                );
             }
-            Err(error) => panic!("HDR overlay WGSL must parse:\n{}", error.emit_to_string(HDR_OVERLAY_WGSL)),
+            Err(error) => panic!(
+                "HDR overlay WGSL must parse:\n{}",
+                error.emit_to_string(HDR_OVERLAY_WGSL)
+            ),
         }
     }
 
@@ -297,7 +325,11 @@ mod tests {
         let (w, h) = (64u32, 64u32);
         let src_tex = device.create_texture(&TextureDescriptor {
             label: Some("direct sdr source"),
-            size: Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            size: Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: TextureDimension::D2,
@@ -305,30 +337,52 @@ mod tests {
             usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let src_pixels = vec![200u8, 100, 50, 255].repeat((w * h) as usize);
+        let src_pixels = [200u8, 100, 50, 255].repeat((w * h) as usize);
         queue.write_texture(
             src_tex.as_image_copy(),
             &src_pixels,
-            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
-            Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(h),
+            },
+            Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
         );
 
         let dst_tex = device.create_texture(&TextureDescriptor {
             label: Some("direct sdr target"),
-            size: Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            size: Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: TextureDimension::D2,
             format: TextureFormat::Rgba8Unorm,
-            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC | TextureUsages::COPY_DST,
+            usage: TextureUsages::RENDER_ATTACHMENT
+                | TextureUsages::COPY_SRC
+                | TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let bg_pixels = vec![10u8, 20, 30, 255].repeat((w * h) as usize);
+        let bg_pixels = [10u8, 20, 30, 255].repeat((w * h) as usize);
         queue.write_texture(
             dst_tex.as_image_copy(),
             &bg_pixels,
-            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
-            Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(h),
+            },
+            Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
         );
 
         let dst_view = dst_tex.create_view(&TextureViewDescriptor::default());
@@ -357,15 +411,25 @@ mod tests {
             dst_tex.as_image_copy(),
             TexelCopyBufferInfo {
                 buffer: &readback,
-                layout: TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
+                layout: TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(w * 4),
+                    rows_per_image: Some(h),
+                },
             },
-            Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
         );
         queue.submit(Some(encoder.finish()));
 
         let slice = readback.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(MapMode::Read, move |res| { let _ = tx.send(res); });
+        slice.map_async(MapMode::Read, move |res| {
+            let _ = tx.send(res);
+        });
         let _ = device.poll(PollType::wait_indefinitely());
         rx.recv().unwrap().unwrap();
         let data = slice.get_mapped_range().unwrap();
@@ -373,7 +437,15 @@ mod tests {
             let idx = ((y * w + x) * 4) as usize;
             [data[idx], data[idx + 1], data[idx + 2], data[idx + 3]]
         };
-        assert_eq!(pixel(24, 24), [200, 100, 50, 255], "inside scissor must preserve exact SDR RGB");
-        assert_eq!(pixel(4, 4), [10, 20, 30, 255], "outside scissor must remain untouched");
+        assert_eq!(
+            pixel(24, 24),
+            [200, 100, 50, 255],
+            "inside scissor must preserve exact SDR RGB"
+        );
+        assert_eq!(
+            pixel(4, 4),
+            [10, 20, 30, 255],
+            "outside scissor must remain untouched"
+        );
     }
 }

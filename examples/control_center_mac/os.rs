@@ -71,19 +71,39 @@ pub fn command_for(action: &str, value: &str) -> Option<OsCommand> {
         }
         "cc.brightness" => {
             let fraction = clamp_fraction(value.parse::<f32>().unwrap_or(0.0));
-            ("brightness", program_for("brightness"), brightness_args(fraction))
+            (
+                "brightness",
+                program_for("brightness"),
+                brightness_args(fraction),
+            )
         }
-        "cc.toggle.wifi" => ("wifi", program_for("wifi"), bool_args("wifi", value == "true")),
-        "cc.toggle.bluetooth" => {
-            ("bluetooth", program_for("bluetooth"), bool_args("bluetooth", value == "true"))
-        }
-        "cc.toggle.focus" => ("focus", program_for("focus"), bool_args("focus", value == "true")),
-        "cc.media.play" | "cc.music.play" => {
-            ("media", program_for("media"), bool_args("media", value == "true"))
-        }
+        "cc.toggle.wifi" => (
+            "wifi",
+            program_for("wifi"),
+            bool_args("wifi", value == "true"),
+        ),
+        "cc.toggle.bluetooth" => (
+            "bluetooth",
+            program_for("bluetooth"),
+            bool_args("bluetooth", value == "true"),
+        ),
+        "cc.toggle.focus" => (
+            "focus",
+            program_for("focus"),
+            bool_args("focus", value == "true"),
+        ),
+        "cc.media.play" | "cc.music.play" => (
+            "media",
+            program_for("media"),
+            bool_args("media", value == "true"),
+        ),
         "cc.media.prev" => ("media_prev", program_for("media"), step_args(false)),
         "cc.media.next" => ("media_next", program_for("media"), step_args(true)),
-        "cc.dark" => ("dark", program_for("dark"), bool_args("dark", value == "true")),
+        "cc.dark" => (
+            "dark",
+            program_for("dark"),
+            bool_args("dark", value == "true"),
+        ),
         _ => return None,
     };
     let preview = if program.is_empty() || args.is_empty() {
@@ -91,7 +111,11 @@ pub fn command_for(action: &str, value: &str) -> Option<OsCommand> {
     } else {
         format!("{program} {}", args.join(" "))
     };
-    Some(OsCommand { operation, value: value.to_owned(), preview })
+    Some(OsCommand {
+        operation,
+        value: value.to_owned(),
+        preview,
+    })
 }
 
 /// Read the machine's REAL active Wi-Fi SSID. Never returns a hardcoded or
@@ -114,12 +138,11 @@ pub fn active_ssid() -> Option<String> {
         ];
         if let Some(output) = run_capture_timeout("nmcli", &nmcli_args, TIMEOUT) {
             for line in output.lines() {
-                if let Some((flag, ssid)) = line.split_once(':') {
-                    if flag.trim() == "yes" {
-                        if let Some(name) = clean_ssid(ssid) {
-                            return Some(name);
-                        }
-                    }
+                if let Some((flag, ssid)) = line.split_once(':')
+                    && flag.trim() == "yes"
+                    && let Some(name) = clean_ssid(ssid)
+                {
+                    return Some(name);
                 }
             }
         }
@@ -202,20 +225,41 @@ fn clean_ssid(raw: &str) -> Option<String> {
 pub fn describe() -> String {
     let tools = tool_list()
         .iter()
-        .map(|tool| format!("{}={}", tool, if tool_available(tool) { "yes" } else { "no" }))
-        .collect::<Vec<_>>()
-        .join(" ");
-    let mappings = ["cc.volume", "cc.brightness", "cc.toggle.wifi", "cc.toggle.bluetooth",
-                    "cc.toggle.focus", "cc.media.play"]
-        .iter()
-        .filter_map(|action| command_for(action, "0.50"))
-        .map(|cmd| {
-            let ready = if cmd.preview.contains("unsupported") { "no" } else { "yes" };
-            format!("{}={}:{}", cmd.operation, cmd.value, ready)
+        .map(|tool| {
+            format!(
+                "{}={}",
+                tool,
+                if tool_available(tool) { "yes" } else { "no" }
+            )
         })
         .collect::<Vec<_>>()
-        .join(",");
-    format!("target={} tools[{}] mappings[{}]", std::env::consts::OS, tools, mappings)
+        .join(" ");
+    let mappings = [
+        "cc.volume",
+        "cc.brightness",
+        "cc.toggle.wifi",
+        "cc.toggle.bluetooth",
+        "cc.toggle.focus",
+        "cc.media.play",
+    ]
+    .iter()
+    .filter_map(|action| command_for(action, "0.50"))
+    .map(|cmd| {
+        let ready = if cmd.preview.contains("unsupported") {
+            "no"
+        } else {
+            "yes"
+        };
+        format!("{}={}:{}", cmd.operation, cmd.value, ready)
+    })
+    .collect::<Vec<_>>()
+    .join(",");
+    format!(
+        "target={} tools[{}] mappings[{}]",
+        std::env::consts::OS,
+        tools,
+        mappings
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -234,22 +278,25 @@ pub fn read_volume() -> Option<f32> {
     #[cfg(target_os = "linux")]
     {
         let pactl_args = ["get-sink-volume".to_owned(), "@DEFAULT_SINK@".to_owned()];
-        if let Some(output) = run_capture_timeout("pactl", &pactl_args, TIMEOUT) {
-            if let Some(value) = parse_percent(&output) {
-                return Some(value);
-            }
+        if let Some(output) = run_capture_timeout("pactl", &pactl_args, TIMEOUT)
+            && let Some(value) = parse_percent(&output)
+        {
+            return Some(value);
         }
         let wpctl_args = ["get-volume".to_owned(), "@DEFAULT_AUDIO_SINK@".to_owned()];
-        if let Some(output) = run_capture_timeout("wpctl", &wpctl_args, TIMEOUT) {
-            if let Some(value) = parse_labeled_float(&output, "Volume") {
-                return Some(clamp_fraction(value));
-            }
+        if let Some(output) = run_capture_timeout("wpctl", &wpctl_args, TIMEOUT)
+            && let Some(value) = parse_labeled_float(&output, "Volume")
+        {
+            return Some(clamp_fraction(value));
         }
         None
     }
     #[cfg(target_os = "macos")]
     {
-        let args = ["-e".to_owned(), "output volume of (get volume settings)".to_owned()];
+        let args = [
+            "-e".to_owned(),
+            "output volume of (get volume settings)".to_owned(),
+        ];
         let output = run_capture_timeout("osascript", &args, TIMEOUT)?;
         let level: f32 = output.trim().parse().ok()?;
         Some(clamp_fraction(level / 100.0))
@@ -275,10 +322,10 @@ pub fn read_brightness() -> Option<f32> {
         // carries the Brightness line. Read the full dump first, then fall
         // back to an explicit output for real multi-monitor X servers.
         let plain = run_capture_timeout("xrandr", &["--verbose".to_owned()], TIMEOUT);
-        if let Some(text) = plain {
-            if let Some(value) = parse_labeled_float(&text, "Brightness") {
-                return Some(clamp_fraction(value));
-            }
+        if let Some(text) = plain
+            && let Some(value) = parse_labeled_float(&text, "Brightness")
+        {
+            return Some(clamp_fraction(value));
         }
         let output_name = first_connected_output().ok()?;
         let args = ["--verbose".to_owned(), "--output".to_owned(), output_name];
@@ -405,12 +452,22 @@ pub fn set_wifi(enabled: bool) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         let state = if enabled { "on" } else { "off" };
-        run("nmcli", &["radio".to_owned(), "wifi".to_owned(), state.to_owned()])
+        run(
+            "nmcli",
+            &["radio".to_owned(), "wifi".to_owned(), state.to_owned()],
+        )
     }
     #[cfg(target_os = "macos")]
     {
         let state = if enabled { "on" } else { "off" };
-        run("networksetup", &["-setairportpower".to_owned(), "en0".to_owned(), state.to_owned()])
+        run(
+            "networksetup",
+            &[
+                "-setairportpower".to_owned(),
+                "en0".to_owned(),
+                state.to_owned(),
+            ],
+        )
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
@@ -511,7 +568,6 @@ pub fn set_media_playing(playing: bool) -> Result<(), String> {
     }
 }
 
-
 /// Read Wi-Fi radio state (`Some(true)` = on, `Some(false)` = off).
 pub fn read_wifi() -> Option<bool> {
     const TIMEOUT: Duration = Duration::from_millis(900);
@@ -519,13 +575,29 @@ pub fn read_wifi() -> Option<bool> {
     {
         let out = run_capture_timeout("nmcli", &["radio".into(), "wifi".into()], TIMEOUT)?;
         let v = out.trim().to_ascii_lowercase();
-        if v == "enabled" { Some(true) } else if v == "disabled" { Some(false) } else { None }
+        if v == "enabled" {
+            Some(true)
+        } else if v == "disabled" {
+            Some(false)
+        } else {
+            None
+        }
     }
     #[cfg(target_os = "macos")]
     {
-        let out = run_capture_timeout("networksetup", &["-getairportpower".into(), "en0".into()], TIMEOUT)?;
+        let out = run_capture_timeout(
+            "networksetup",
+            &["-getairportpower".into(), "en0".into()],
+            TIMEOUT,
+        )?;
         let lower = out.to_ascii_lowercase();
-        if lower.contains("on") { Some(true) } else if lower.contains("off") { Some(false) } else { None }
+        if lower.contains("on") {
+            Some(true)
+        } else if lower.contains("off") {
+            Some(false)
+        } else {
+            None
+        }
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
@@ -570,20 +642,35 @@ pub fn read_focus() -> Option<bool> {
     #[cfg(target_os = "linux")]
     {
         let args = [
-            "call".into(), "--session".into(), "--dest".into(),
-            "org.freedesktop.Notifications".into(), "--object-path".into(),
-            "/org/freedesktop/Notifications".into(), "--method".into(),
+            "call".into(),
+            "--session".into(),
+            "--dest".into(),
+            "org.freedesktop.Notifications".into(),
+            "--object-path".into(),
+            "/org/freedesktop/Notifications".into(),
+            "--method".into(),
             "org.freedesktop.DBus.Properties.Get".into(),
-            "org.freedesktop.Notifications".into(), "DoNotDisturb".into(),
+            "org.freedesktop.Notifications".into(),
+            "DoNotDisturb".into(),
         ];
         let out = run_capture_timeout("gdbus", &args, TIMEOUT)?;
-        if out.contains("true") { Some(true) } else if out.contains("false") { Some(false) } else { None }
+        if out.contains("true") {
+            Some(true)
+        } else if out.contains("false") {
+            Some(false)
+        } else {
+            None
+        }
     }
     #[cfg(target_os = "macos")]
     {
         let out = run_capture_timeout(
             "defaults",
-            &["read".into(), "com.apple.notificationcenterui".into(), "doNotDisturb".into()],
+            &[
+                "read".into(),
+                "com.apple.notificationcenterui".into(),
+                "doNotDisturb".into(),
+            ],
             TIMEOUT,
         )?;
         match out.trim() {
@@ -606,15 +693,29 @@ pub fn read_dark_mode() -> Option<bool> {
     {
         let out = run_capture_timeout(
             "gsettings",
-            &["get".into(), "org.gnome.desktop.interface".into(), "color-scheme".into()],
+            &[
+                "get".into(),
+                "org.gnome.desktop.interface".into(),
+                "color-scheme".into(),
+            ],
             TIMEOUT,
         )?;
         let lower = out.to_ascii_lowercase();
-        if lower.contains("prefer-dark") { Some(true) } else if lower.contains("default") || lower.contains("prefer-light") { Some(false) } else { None }
+        if lower.contains("prefer-dark") {
+            Some(true)
+        } else if lower.contains("default") || lower.contains("prefer-light") {
+            Some(false)
+        } else {
+            None
+        }
     }
     #[cfg(target_os = "macos")]
     {
-        let out = run_capture_timeout("defaults", &["read".into(), "-g".into(), "AppleInterfaceStyle".into()], TIMEOUT);
+        let out = run_capture_timeout(
+            "defaults",
+            &["read".into(), "-g".into(), "AppleInterfaceStyle".into()],
+            TIMEOUT,
+        );
         Some(out.is_some_and(|s| s.to_ascii_lowercase().contains("dark")))
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -634,7 +735,13 @@ pub fn set_media_step(next: bool) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         let action = if next { "next track" } else { "previous track" };
-        run("osascript", &["-e".to_owned(), format!("tell application "Music" to {action}")])
+        run(
+            "osascript",
+            &[
+                "-e".to_owned(),
+                format!("tell application "Music" to {action}"),
+            ],
+        )
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
@@ -648,12 +755,28 @@ pub fn set_dark_mode(enabled: bool) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         let scheme = if enabled { "prefer-dark" } else { "default" };
-        run("gsettings", &["set".into(), "org.gnome.desktop.interface".into(), "color-scheme".into(), scheme.into()])
+        run(
+            "gsettings",
+            &[
+                "set".into(),
+                "org.gnome.desktop.interface".into(),
+                "color-scheme".into(),
+                scheme.into(),
+            ],
+        )
     }
     #[cfg(target_os = "macos")]
     {
         let flag = if enabled { "true" } else { "false" };
-        run("osascript", &["-e".into(), format!("tell application \"System Events\" to tell appearance preferences to set dark mode to {flag}")])
+        run(
+            "osascript",
+            &[
+                "-e".into(),
+                format!(
+                    "tell application \"System Events\" to tell appearance preferences to set dark mode to {flag}"
+                ),
+            ],
+        )
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
@@ -703,7 +826,11 @@ fn volume_args(fraction: f32) -> Vec<String> {
     #[cfg(target_os = "linux")]
     {
         let percent = (fraction * 100.0).round() as u32;
-        vec!["set-sink-volume".to_owned(), "@DEFAULT_SINK@".to_owned(), format!("{percent}%")]
+        vec![
+            "set-sink-volume".to_owned(),
+            "@DEFAULT_SINK@".to_owned(),
+            format!("{percent}%"),
+        ]
     }
     #[cfg(target_os = "macos")]
     {
@@ -740,7 +867,6 @@ fn brightness_args(fraction: f32) -> Vec<String> {
     }
 }
 
-
 fn step_args(next: bool) -> Vec<String> {
     #[cfg(target_os = "linux")]
     {
@@ -748,7 +874,13 @@ fn step_args(next: bool) -> Vec<String> {
     }
     #[cfg(target_os = "macos")]
     {
-        vec!["-e".to_owned(), format!("tell application \"Music\" to {}", if next { "next track" } else { "previous track" })]
+        vec![
+            "-e".to_owned(),
+            format!(
+                "tell application \"Music\" to {}",
+                if next { "next track" } else { "previous track" }
+            ),
+        ]
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
@@ -761,18 +893,35 @@ fn bool_args(operation: &str, enabled: bool) -> Vec<String> {
     #[cfg(target_os = "linux")]
     {
         match operation {
-            "wifi" => vec!["radio".to_owned(), "wifi".to_owned(), if enabled { "on" } else { "off" }.to_owned()],
-            "bluetooth" => vec![if enabled { "unblock" } else { "block" }.to_owned(), "bluetooth".to_owned()],
+            "wifi" => vec![
+                "radio".to_owned(),
+                "wifi".to_owned(),
+                if enabled { "on" } else { "off" }.to_owned(),
+            ],
+            "bluetooth" => vec![
+                if enabled { "unblock" } else { "block" }.to_owned(),
+                "bluetooth".to_owned(),
+            ],
             "focus" => vec![
-                "call".to_owned(), "--session".to_owned(), "--dest".to_owned(),
-                "org.freedesktop.Notifications".to_owned(), "--object-path".to_owned(),
-                "/org/freedesktop/Notifications".to_owned(), "--method".to_owned(),
+                "call".to_owned(),
+                "--session".to_owned(),
+                "--dest".to_owned(),
+                "org.freedesktop.Notifications".to_owned(),
+                "--object-path".to_owned(),
+                "/org/freedesktop/Notifications".to_owned(),
+                "--method".to_owned(),
                 "org.freedesktop.DBus.Properties.Set".to_owned(),
-                "org.freedesktop.Notifications".to_owned(), "DoNotDisturb".to_owned(),
+                "org.freedesktop.Notifications".to_owned(),
+                "DoNotDisturb".to_owned(),
                 format!("<{enabled}>"),
             ],
             "media" => vec![if enabled { "play" } else { "pause" }.to_owned()],
-            "dark" => vec!["set".into(), "org.gnome.desktop.interface".into(), "color-scheme".into(), if enabled { "prefer-dark" } else { "default" }.into()],
+            "dark" => vec![
+                "set".into(),
+                "org.gnome.desktop.interface".into(),
+                "color-scheme".into(),
+                if enabled { "prefer-dark" } else { "default" }.into(),
+            ],
             _ => Vec::new(),
         }
     }
@@ -780,19 +929,31 @@ fn bool_args(operation: &str, enabled: bool) -> Vec<String> {
     {
         match operation {
             "wifi" => vec![
-                "-setairportpower".to_owned(), "en0".to_owned(),
+                "-setairportpower".to_owned(),
+                "en0".to_owned(),
                 if enabled { "on" } else { "off" }.to_owned(),
             ],
             "bluetooth" => vec!["-p".to_owned(), if enabled { "1" } else { "0" }.to_owned()],
             "focus" => vec![
-                "write".to_owned(), "com.apple.notificationcenterui".to_owned(),
-                "doNotDisturb".to_owned(), "-bool".to_owned(), enabled.to_string(),
+                "write".to_owned(),
+                "com.apple.notificationcenterui".to_owned(),
+                "doNotDisturb".to_owned(),
+                "-bool".to_owned(),
+                enabled.to_string(),
             ],
             "media" => vec![
                 "-e".to_owned(),
-                format!("tell application \"iTunes\" to {}", if enabled { "play" } else { "pause" }),
+                format!(
+                    "tell application \"iTunes\" to {}",
+                    if enabled { "play" } else { "pause" }
+                ),
             ],
-            "dark" => vec!["-e".to_owned(), format!("tell application \"System Events\" to tell appearance preferences to set dark mode to {enabled}")],
+            "dark" => vec![
+                "-e".to_owned(),
+                format!(
+                    "tell application \"System Events\" to tell appearance preferences to set dark mode to {enabled}"
+                ),
+            ],
             _ => Vec::new(),
         }
     }
@@ -810,7 +971,11 @@ fn run(program: &str, args: &[String]) -> Result<(), String> {
         Ok(output) => {
             let stderr = String::from_utf8_lossy(&output.stderr);
             let stdout = String::from_utf8_lossy(&output.stdout);
-            let detail = if stderr.trim().is_empty() { &stdout } else { &stderr };
+            let detail = if stderr.trim().is_empty() {
+                &stdout
+            } else {
+                &stderr
+            };
             Err(format!("{shown} -> {}", one_line(detail)))
         }
         Err(error) => Err(format!("{shown} -> {program} not available: {error}")),
@@ -818,7 +983,10 @@ fn run(program: &str, args: &[String]) -> Result<(), String> {
 }
 
 fn one_line(text: &str) -> String {
-    text.trim().chars().take(240).collect::<String>()
+    text.trim()
+        .chars()
+        .take(240)
+        .collect::<String>()
         .replace(['\n', '\r'], " ")
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -839,11 +1007,27 @@ fn tool_available(name: &str) -> bool {
 fn tool_list() -> &'static [&'static str] {
     #[cfg(target_os = "linux")]
     {
-        &["pactl", "wpctl", "xrandr", "nmcli", "iwgetid", "rfkill", "gdbus", "playerctl"]
+        &[
+            "pactl",
+            "wpctl",
+            "xrandr",
+            "nmcli",
+            "iwgetid",
+            "rfkill",
+            "gdbus",
+            "playerctl",
+        ]
     }
     #[cfg(target_os = "macos")]
     {
-        &["osascript", "networksetup", "defaults", "killall", "blueutil", "brightness"]
+        &[
+            "osascript",
+            "networksetup",
+            "defaults",
+            "killall",
+            "blueutil",
+            "brightness",
+        ]
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
@@ -853,7 +1037,9 @@ fn tool_list() -> &'static [&'static str] {
 
 #[cfg(target_os = "linux")]
 fn first_connected_output() -> Result<String, String> {
-    let output = Command::new("xrandr").arg("--query").output()
+    let output = Command::new("xrandr")
+        .arg("--query")
+        .output()
         .map_err(|error| format!("xrandr --query -> spawn failed: {error}"))?;
     if !output.status.success() {
         return Err(format!(
@@ -864,10 +1050,10 @@ fn first_connected_output() -> Result<String, String> {
     let text = String::from_utf8_lossy(&output.stdout);
     for line in text.lines() {
         let mut fields = line.split_whitespace();
-        if let (Some(name), Some(state)) = (fields.next(), fields.next()) {
-            if state == "connected" {
-                return Ok(name.to_owned());
-            }
+        if let (Some(name), Some(state)) = (fields.next(), fields.next())
+            && state == "connected"
+        {
+            return Ok(name.to_owned());
         }
     }
     Err("xrandr --query -> no connected output".to_owned())

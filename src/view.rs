@@ -632,7 +632,6 @@ mod tree;
 
 pub use multi_split::{MultiSplitPaneError, multi_split_pane, multi_split_pane_with_action};
 
-
 #[path = "view/builder.rs"]
 pub(crate) mod builder;
 #[path = "view/builder_motion.rs"]
@@ -651,21 +650,27 @@ pub use controls::*;
 pub use diff::*;
 #[path = "view/text_decoration.rs"]
 mod text_decoration;
-pub use text_decoration::*;
 pub use kind::*;
 pub use navigation::*;
 pub use paths::*;
 pub use registry::*;
 pub use spec::*;
+pub use text_decoration::*;
 pub use timeline::*;
 pub use widgets::*;
 
-mod constructors; mod controls; mod diff; mod kind;
-#[path = "view/macros.rs"] mod macros;
-#[path = "view/modifiers.rs"] mod modifiers;
+mod constructors;
+mod controls;
+mod diff;
+mod kind;
+#[path = "view/macros.rs"]
+mod macros;
+#[path = "view/modifiers.rs"]
+mod modifiers;
 mod navigation;
 mod paths;
-#[path = "view/table_column.rs"] mod table_column;
+#[path = "view/table_column.rs"]
+mod table_column;
 pub use table_column::*;
 pub(crate) mod registry;
 mod spec;

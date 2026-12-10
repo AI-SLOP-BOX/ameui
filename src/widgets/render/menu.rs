@@ -42,7 +42,11 @@ impl WidgetRenderer {
         let menu_width = trig_w.min((viewport_width - 16.0).max(1.0));
         let menu_x = trig_x.clamp(8.0, (viewport_width - menu_width - 8.0).max(8.0));
         let row_height = 32.0_f32 * menu_scale;
-        let search_height = if select.searchable { 36.0 * menu_scale } else { 0.0 };
+        let search_height = if select.searchable {
+            36.0 * menu_scale
+        } else {
+            0.0
+        };
         let gap = 4.0 * menu_scale;
         let filtered =
             crate::widgets::select_filtered_indices(&select.options, &self.select_search_query);
@@ -96,7 +100,15 @@ impl WidgetRenderer {
             8.0,
         );
         let menu_shadow = crate::view::SoftShadowSpec::new([0.0, 4.0], 12.0, 36, 24.0, 18);
-        shadow_paint::paint_soft_shadow(scene, &menu_shadow, menu_x, top, menu_width, bottom - top, 8.0);
+        shadow_paint::paint_soft_shadow(
+            scene,
+            &menu_shadow,
+            menu_x,
+            top,
+            menu_width,
+            bottom - top,
+            8.0,
+        );
         scene.fill(Fill::NonZero, Affine::IDENTITY, theme.surface, None, &menu);
         scene.stroke(
             &vello::kurbo::Stroke::new(1.0),
@@ -371,7 +383,13 @@ impl WidgetRenderer {
                     f64::from(row_y + 16.5),
                     0.5,
                 );
-                scene.fill(Fill::NonZero, Affine::IDENTITY, theme.surface_border, None, &sep);
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    theme.surface_border,
+                    None,
+                    &sep,
+                );
                 continue;
             }
             if index == open.selected && !item.disabled {

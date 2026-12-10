@@ -88,12 +88,7 @@ pub(super) fn validate_components_and_loops(
                 let actual = if parameter.ty == AmeType::Action {
                     match expression {
                         Expr::Variable(action_name) => {
-                            if known_action(
-                                action_name,
-                                actions,
-                                host_actions,
-                                state_types,
-                            ) {
+                            if known_action(action_name, actions, host_actions, state_types) {
                                 AmeType::Action
                             } else {
                                 return Err(format!(

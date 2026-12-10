@@ -1,11 +1,11 @@
 use super::*;
 
+#[path = "menu/curve_and_gradient.rs"]
+mod curve_and_gradient;
 #[path = "menu/part01.rs"]
 mod part01;
 #[path = "menu/part02.rs"]
 mod part02;
-#[path = "menu/curve_and_gradient.rs"]
-mod curve_and_gradient;
 
 /// Outcome of a pointer-down inside (or outside) command palette bounds.
 #[derive(Debug, Clone, PartialEq)]
@@ -75,13 +75,15 @@ impl WidgetRenderer {
         };
         let current = state.get();
         let filtered = palette_filter(&target.commands, &current.query, &current.recent);
-        let preview_height = if palette_preview_text(&target.commands, &filtered, current.selected).is_some() {
-            PALETTE_PREVIEW_ROW_HEIGHT
-        } else {
-            0.0
-        };
+        let preview_height =
+            if palette_preview_text(&target.commands, &filtered, current.selected).is_some() {
+                PALETTE_PREVIEW_ROW_HEIGHT
+            } else {
+                0.0
+            };
         let rows_area = target.height - PALETTE_QUERY_ROW_HEIGHT - 12.0 - preview_height;
-        let visible_rows = ((rows_area / PALETTE_ROW_HEIGHT).floor() as usize).min(PALETTE_MAX_ROWS);
+        let visible_rows =
+            ((rows_area / PALETTE_ROW_HEIGHT).floor() as usize).min(PALETTE_MAX_ROWS);
         let selected_clamped = current.selected.min(filtered.len().saturating_sub(1));
         let scroll_offset = if visible_rows == 0 || selected_clamped < visible_rows {
             0
@@ -94,7 +96,8 @@ impl WidgetRenderer {
             && row < visible_rows
             && let Some(&command_index) = filtered.get(scroll_offset + row)
             && let Some(command) = target.commands.get(command_index)
-        && !command.disabled {
+            && !command.disabled
+        {
             self.active_palette = Some(target.identity.clone());
             self.palette_preedit.clear();
             self.record_palette_use(states, &target.identity, &command.id);
@@ -159,11 +162,9 @@ impl WidgetRenderer {
             self.invalidate_paint_cache();
             return true;
         }
-        let Some((last_idx, _)) = unicode_segmentation::UnicodeSegmentation::grapheme_indices(
-            next.query.as_str(),
-            true,
-        )
-        .next_back()
+        let Some((last_idx, _)) =
+            unicode_segmentation::UnicodeSegmentation::grapheme_indices(next.query.as_str(), true)
+                .next_back()
         else {
             return false;
         };

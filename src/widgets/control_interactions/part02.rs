@@ -73,7 +73,8 @@ impl WidgetRenderer {
         let position = local_x - f64::from(bounds.x) - 8.0;
         let fraction = self.slider_scrub.update(position, 0.0) as f32;
         let target = (f64::from(bounds.min)
-            + (f64::from(bounds.max) - f64::from(bounds.min)) * f64::from(fraction)) as f32;
+            + (f64::from(bounds.max) - f64::from(bounds.min)) * f64::from(fraction))
+            as f32;
         // REQ-400: Shift scales pointer scrub sensitivity to 0.1x, moving
         // one tenth of the way from the current value toward the target.
         let value = if self.slider_fine_scrub {
@@ -220,21 +221,38 @@ impl WidgetRenderer {
         let Some(focused) = self.focused_button.as_ref() else {
             return false;
         };
-        let Some(bounds) = self.gradient_picker_bounds.iter().find(|b| &b.identity == focused) else {
+        let Some(bounds) = self
+            .gradient_picker_bounds
+            .iter()
+            .find(|b| &b.identity == focused)
+        else {
             return false;
         };
         if bounds.stops.is_empty() {
             return false;
         }
-        let cur = self.gradient_selected_stop.get(focused).copied().unwrap_or(0).min(bounds.stops.len() - 1);
+        let cur = self
+            .gradient_selected_stop
+            .get(focused)
+            .copied()
+            .unwrap_or(0)
+            .min(bounds.stops.len() - 1);
         let next = (cur as i32 + delta).rem_euclid(bounds.stops.len() as i32) as usize;
         self.gradient_selected_stop.insert(focused.clone(), next);
         true
     }
 
-    pub fn adjust_focused_gradient_picker(&mut self, delta: i32, fine: bool) -> Option<(ViewId, String)> {
+    pub fn adjust_focused_gradient_picker(
+        &mut self,
+        delta: i32,
+        fine: bool,
+    ) -> Option<(ViewId, String)> {
         let focused = self.focused_button.clone()?;
-        let idx = self.gradient_selected_stop.get(&focused).copied().unwrap_or(0);
+        let idx = self
+            .gradient_selected_stop
+            .get(&focused)
+            .copied()
+            .unwrap_or(0);
         let bounds = self
             .gradient_picker_bounds
             .iter_mut()
@@ -244,7 +262,8 @@ impl WidgetRenderer {
         }
         let idx = idx.min(bounds.stops.len() - 1);
         let step = if fine { 1.0 } else { 5.0 };
-        bounds.stops[idx].position = (bounds.stops[idx].position + delta as f32 * step).clamp(0.0, 100.0);
+        bounds.stops[idx].position =
+            (bounds.stops[idx].position + delta as f32 * step).clamp(0.0, 100.0);
         let css = crate::view::format_gradient_css(bounds.angle, &bounds.stops);
         let id = bounds.id;
         self.invalidate_paint_cache();
@@ -255,21 +274,39 @@ impl WidgetRenderer {
         let Some(focused) = self.focused_button.as_ref() else {
             return false;
         };
-        let Some(bounds) = self.curve_editor_bounds.iter().find(|b| &b.identity == focused) else {
+        let Some(bounds) = self
+            .curve_editor_bounds
+            .iter()
+            .find(|b| &b.identity == focused)
+        else {
             return false;
         };
         if bounds.points.is_empty() {
             return false;
         }
-        let cur = self.curve_selected_point.get(focused).copied().unwrap_or(0).min(bounds.points.len() - 1);
+        let cur = self
+            .curve_selected_point
+            .get(focused)
+            .copied()
+            .unwrap_or(0)
+            .min(bounds.points.len() - 1);
         let next = (cur as i32 + delta).rem_euclid(bounds.points.len() as i32) as usize;
         self.curve_selected_point.insert(focused.clone(), next);
         true
     }
 
-    pub fn adjust_focused_curve_editor(&mut self, dx: i32, dy: i32, fine: bool) -> Option<(ViewId, String)> {
+    pub fn adjust_focused_curve_editor(
+        &mut self,
+        dx: i32,
+        dy: i32,
+        fine: bool,
+    ) -> Option<(ViewId, String)> {
         let focused = self.focused_button.clone()?;
-        let idx = self.curve_selected_point.get(&focused).copied().unwrap_or(0);
+        let idx = self
+            .curve_selected_point
+            .get(&focused)
+            .copied()
+            .unwrap_or(0);
         let bounds = self
             .curve_editor_bounds
             .iter_mut()
@@ -304,9 +341,22 @@ mod control_regression_tests {
             .tree;
         let mut scene = vello::Scene::new();
         renderer
-            .draw(&mut scene, &dp_tree, crate::app::Viewport { width: 320, height: 320 }, &mut store, &crate::theme::Theme::light(), 1.0)
+            .draw(
+                &mut scene,
+                &dp_tree,
+                crate::app::Viewport {
+                    width: 320,
+                    height: 320,
+                },
+                &mut store,
+                &crate::theme::Theme::light(),
+                1.0,
+            )
             .unwrap();
-        let dp = renderer.date_picker_bounds.first().expect("date picker bounds");
+        let dp = renderer
+            .date_picker_bounds
+            .first()
+            .expect("date picker bounds");
         let below_y = f64::from(dp.grid_y + 22.0 + 6.0 * 30.0 + 10.0);
         let inside_x = f64::from(dp.origin_x + 10.0);
         assert!(matches!(
@@ -314,7 +364,9 @@ mod control_regression_tests {
             DatePickOutcome::Missed
         ));
 
-        let dv_id = NodePath { segments: vec![crate::view::NodePathSegment::Slot(1)] };
+        let dv_id = NodePath {
+            segments: vec![crate::view::NodePathSegment::Slot(1)],
+        };
         renderer.slider_bounds.push(SliderBounds {
             id: ViewId(2),
             identity: dv_id,

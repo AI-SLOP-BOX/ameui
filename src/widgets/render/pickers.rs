@@ -90,7 +90,13 @@ impl WidgetRenderer {
                     &track,
                 );
                 if !*disabled {
-                    scene.stroke(&vello::kurbo::Stroke::new(0.75), Affine::IDENTITY, theme.surface_border, None, &track);
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(0.75),
+                        Affine::IDENTITY,
+                        theme.surface_border,
+                        None,
+                        &track,
+                    );
                 }
                 if fraction > 0.0 {
                     let active = RoundedRect::new(
@@ -130,7 +136,13 @@ impl WidgetRenderer {
                         f64::from(center_y + thumb_radius + 1.0),
                         f64::from(thumb_radius),
                     );
-                    scene.fill(Fill::NonZero, Affine::IDENTITY, Color::from_rgba8(0, 0, 0, 52), None, &thumb_shadow);
+                    scene.fill(
+                        Fill::NonZero,
+                        Affine::IDENTITY,
+                        Color::from_rgba8(0, 0, 0, 52),
+                        None,
+                        &thumb_shadow,
+                    );
                 }
                 let custom_thumb = thumb_color.as_deref().and_then(parse_slider_hex_color);
                 scene.fill(
@@ -145,7 +157,13 @@ impl WidgetRenderer {
                     &thumb,
                 );
                 if !*disabled && custom_thumb.is_none() {
-                    scene.stroke(&vello::kurbo::Stroke::new(2.0), Affine::IDENTITY, theme.accent, None, &thumb);
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(2.0),
+                        Affine::IDENTITY,
+                        theme.accent,
+                        None,
+                        &thumb,
+                    );
                 }
                 if !self.preserve_interaction_metadata {
                     self.slider_bounds.push(SliderBounds {
@@ -247,14 +265,31 @@ impl WidgetRenderer {
                 }
                 let _ = angle;
                 if self.focused_button.as_ref() == Some(&node.identity) {
-                    let ring = RoundedRect::new(f64::from(x + 1.0), f64::from(y + 1.0), f64::from(x + width - 1.0), f64::from(y + height - 1.0), 6.0);
-                    scene.stroke(&vello::kurbo::Stroke::new(1.5), Affine::IDENTITY, theme.focus_ring, None, &ring);
+                    let ring = RoundedRect::new(
+                        f64::from(x + 1.0),
+                        f64::from(y + 1.0),
+                        f64::from(x + width - 1.0),
+                        f64::from(y + height - 1.0),
+                        6.0,
+                    );
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.5),
+                        Affine::IDENTITY,
+                        theme.focus_ring,
+                        None,
+                        &ring,
+                    );
                 }
                 if !self.preserve_interaction_metadata {
                     self.focus_order.push(FocusTarget {
-                        id: node.id, identity: node.identity.clone(),
-                        is_text_field: false, is_slider: false, is_split_pane: false,
-                        is_drag_source: false, is_pagination: false, is_timeline: false,
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        is_text_field: false,
+                        is_slider: false,
+                        is_split_pane: false,
+                        is_drag_source: false,
+                        is_pagination: false,
+                        is_timeline: false,
                     });
                     self.gradient_picker_bounds.push(GradientPickerBounds {
                         id: node.id,
@@ -450,14 +485,31 @@ impl WidgetRenderer {
                     pill_x += pill_w + gap;
                 }
                 if self.focused_button.as_ref() == Some(&node.identity) {
-                    let ring = RoundedRect::new(f64::from(x + 1.0), f64::from(y + 1.0), f64::from(x + width - 1.0), f64::from(y + height - 1.0), 8.0);
-                    scene.stroke(&vello::kurbo::Stroke::new(1.5), Affine::IDENTITY, theme.focus_ring, None, &ring);
+                    let ring = RoundedRect::new(
+                        f64::from(x + 1.0),
+                        f64::from(y + 1.0),
+                        f64::from(x + width - 1.0),
+                        f64::from(y + height - 1.0),
+                        8.0,
+                    );
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.5),
+                        Affine::IDENTITY,
+                        theme.focus_ring,
+                        None,
+                        &ring,
+                    );
                 }
                 if !self.preserve_interaction_metadata {
                     self.focus_order.push(FocusTarget {
-                        id: node.id, identity: node.identity.clone(),
-                        is_text_field: false, is_slider: false, is_split_pane: false,
-                        is_drag_source: false, is_pagination: false, is_timeline: false,
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        is_text_field: false,
+                        is_slider: false,
+                        is_split_pane: false,
+                        is_drag_source: false,
+                        is_pagination: false,
+                        is_timeline: false,
                     });
                     self.curve_editor_bounds.push(CurveEditorBounds {
                         id: node.id,
@@ -567,14 +619,31 @@ impl WidgetRenderer {
                     }
                 }
                 if self.focused_button.as_ref() == Some(&node.identity) {
-                    let ring = RoundedRect::new(f64::from(x + 1.0), f64::from(y + 1.0), f64::from(x + width - 1.0), f64::from(y + bounds.size.height - 1.0), 6.0);
-                    scene.stroke(&vello::kurbo::Stroke::new(1.5), Affine::IDENTITY, theme.focus_ring, None, &ring);
+                    let ring = RoundedRect::new(
+                        f64::from(x + 1.0),
+                        f64::from(y + 1.0),
+                        f64::from(x + width - 1.0),
+                        f64::from(y + bounds.size.height - 1.0),
+                        6.0,
+                    );
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.5),
+                        Affine::IDENTITY,
+                        theme.focus_ring,
+                        None,
+                        &ring,
+                    );
                 }
                 if !self.preserve_interaction_metadata {
                     self.focus_order.push(FocusTarget {
-                        id: node.id, identity: node.identity.clone(),
-                        is_text_field: false, is_slider: false, is_split_pane: false,
-                        is_drag_source: false, is_pagination: false, is_timeline: false,
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        is_text_field: false,
+                        is_slider: false,
+                        is_split_pane: false,
+                        is_drag_source: false,
+                        is_pagination: false,
+                        is_timeline: false,
                     });
                     self.font_picker_bounds.push(FontPickerBounds {
                         id: node.id,

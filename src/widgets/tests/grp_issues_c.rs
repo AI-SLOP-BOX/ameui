@@ -103,11 +103,15 @@ fn issue_107_108_110_platform_handle_native_menu_and_dialog_channel() {
     assert_eq!(sub.submenu.len(), 1);
 
     let q: FileDialogHandle<DialogOutcome> = FileDialogHandle::new();
-    q.push(DialogOutcome::Picked(std::path::PathBuf::from("/tmp/a.ame")));
+    q.push(DialogOutcome::Picked(std::path::PathBuf::from(
+        "/tmp/a.ame",
+    )));
     q.push(DialogOutcome::Cancelled);
     assert_eq!(
         q.try_take(),
-        Some(DialogOutcome::Picked(std::path::PathBuf::from("/tmp/a.ame")))
+        Some(DialogOutcome::Picked(std::path::PathBuf::from(
+            "/tmp/a.ame"
+        )))
     );
     assert_eq!(q.try_take(), Some(DialogOutcome::Cancelled));
     assert!(q.is_empty());
@@ -256,7 +260,7 @@ fn issue_111_canvas_revision_and_invalidate() {
     renderer
         .draw_with_assets_and_canvas(
             &mut Scene::new(),
-            &tree,
+            tree,
             viewport,
             &mut states,
             &theme,
@@ -273,7 +277,7 @@ fn issue_111_canvas_revision_and_invalidate() {
     renderer
         .draw_with_assets_and_canvas(
             &mut Scene::new(),
-            &tree,
+            tree,
             viewport,
             &mut states,
             &theme,
@@ -291,7 +295,7 @@ fn issue_111_canvas_revision_and_invalidate() {
     renderer
         .draw_with_assets_and_canvas(
             &mut Scene::new(),
-            &tree,
+            tree,
             viewport,
             &mut states,
             &theme,
@@ -309,7 +313,7 @@ fn issue_111_canvas_revision_and_invalidate() {
     renderer
         .draw_with_assets_and_canvas(
             &mut Scene::new(),
-            &tree,
+            tree,
             viewport,
             &mut states,
             &theme,
@@ -343,10 +347,10 @@ app TimelineRanges {
     let tree = runtime.view_tree().expect("view tree");
     let mut found_marker = false;
     if let ViewKind::Timeline { markers, .. } = &tree.root.kind {
-            assert_eq!(markers.len(), 1);
-            assert_eq!(markers[0].time, 2.0);
-            assert_eq!(markers[0].end, Some(6.0));
-            assert_eq!(markers[0].color.as_deref(), Some("#38BDF8"));
+        assert_eq!(markers.len(), 1);
+        assert_eq!(markers[0].time, 2.0);
+        assert_eq!(markers[0].end, Some(6.0));
+        assert_eq!(markers[0].color.as_deref(), Some("#38BDF8"));
         found_marker = true;
     }
     assert!(found_marker);
@@ -364,7 +368,14 @@ app TimelineRanges {
         height: 240,
     };
     renderer
-        .draw(&mut Scene::new(), tl_tree, viewport, &mut states, &Theme::dark(), 1.0)
+        .draw(
+            &mut Scene::new(),
+            tl_tree,
+            viewport,
+            &mut states,
+            &Theme::dark(),
+            1.0,
+        )
         .expect("draw tl");
     let tb = &renderer.timeline_bounds[0];
     let end_x = f64::from(tb.x + tb.header_indent) + (6.0 - 0.0) * 60.0;
@@ -536,8 +547,7 @@ app AotParity {
 }
 "#;
     let runtime = crate::lang::compile("aot_parity.ame", src).expect("compile");
-    let emitted = crate::lang::emit_static_view_rust(&runtime)
-        .expect("emit aot");
+    let emitted = crate::lang::emit_static_view_rust(&runtime).expect("emit aot");
     assert!(emitted.contains(".with_hint(\"Cmd+R\")"));
     assert!(emitted.contains(".with_disabled(true)"));
     assert!(emitted.contains(".with_category(\"File\")"));
@@ -571,17 +581,15 @@ fn context_menu_submenu_updates_menu_height_immediately() {
         crate::view::ViewId(7),
         20.0,
         20.0,
-        vec![
-            ContextMenuItem::submenu(
-                "More",
-                vec![
-                    ContextMenuItem::new("s1", "Sub 1"),
-                    ContextMenuItem::new("s2", "Sub 2"),
-                    ContextMenuItem::new("s3", "Sub 3"),
-                    ContextMenuItem::new("s4", "Sub 4"),
-                ],
-            ),
-        ],
+        vec![ContextMenuItem::submenu(
+            "More",
+            vec![
+                ContextMenuItem::new("s1", "Sub 1"),
+                ContextMenuItem::new("s2", "Sub 2"),
+                ContextMenuItem::new("s3", "Sub 3"),
+                ContextMenuItem::new("s4", "Sub 4"),
+            ],
+        ),],
     ));
     let (consumed, act) = renderer.activate_context_menu_at(40.0, 32.0);
     assert!(consumed && act.is_none());
@@ -637,10 +645,18 @@ fn full_bleed_harness_recomputes_layout_and_scrollview_button_bounds() {
         }
     }
 
-    let mut harness =
-        UiTestHarness::new(ToggleScrollApp::default(), Viewport { width: 400, height: 320 }).unwrap();
+    let mut harness = UiTestHarness::new(
+        ToggleScrollApp::default(),
+        Viewport {
+            width: 400,
+            height: 320,
+        },
+    )
+    .unwrap();
     let btn_id = harness.find_button("Freeze").expect("Freeze button id");
-    let initial_btn = harness.layout_bounds(btn_id).expect("initial button bounds");
+    let initial_btn = harness
+        .layout_bounds(btn_id)
+        .expect("initial button bounds");
     assert!(
         initial_btn[1] > 40.0,
         "button should lay out below card, got {initial_btn:?}"
@@ -649,7 +665,9 @@ fn full_bleed_harness_recomputes_layout_and_scrollview_button_bounds() {
     assert!(harness.click_button(btn_id).unwrap());
     assert_eq!(harness.app().clicks, 1);
 
-    let btn_id_after = harness.find_button("Freeze").expect("Freeze button id after");
+    let btn_id_after = harness
+        .find_button("Freeze")
+        .expect("Freeze button id after");
     let collapsed_btn = harness
         .layout_bounds(btn_id_after)
         .expect("collapsed button bounds");
@@ -671,14 +689,25 @@ fn draw_with_layout_reuse_true_replans_when_tree_changes() {
     let context = StateContext::default();
     let mut states = context.view_state_store();
     let theme = Theme::dark();
-    let viewport = Viewport { width: 360, height: 240 };
+    let viewport = Viewport {
+        width: 360,
+        height: 240,
+    };
 
     let built_a = View::VStack(vec![View::Text("One".to_owned())])
-    .build()
-    .unwrap();
+        .build()
+        .unwrap();
     let mut scene = Scene::new();
     renderer
-        .draw_with_layout_reuse(&mut scene, &built_a.tree, viewport, &mut states, &theme, 1.0, true)
+        .draw_with_layout_reuse(
+            &mut scene,
+            &built_a.tree,
+            viewport,
+            &mut states,
+            &theme,
+            1.0,
+            true,
+        )
         .unwrap();
 
     // Introducing a brand-new node identity under reuse=true must replan instead of erroring.
@@ -690,7 +719,15 @@ fn draw_with_layout_reuse_true_replans_when_tree_changes() {
     .unwrap();
     let mut scene2 = Scene::new();
     renderer
-        .draw_with_layout_reuse(&mut scene2, &built_b.tree, viewport, &mut states, &theme, 1.0, true)
+        .draw_with_layout_reuse(
+            &mut scene2,
+            &built_b.tree,
+            viewport,
+            &mut states,
+            &theme,
+            1.0,
+            true,
+        )
         .unwrap();
     assert!(!scene2.encoding().is_empty());
 }
@@ -703,7 +740,10 @@ fn virtual_list_scrollbar_visibility_always_and_never() {
     let context = StateContext::default();
     let mut states = context.view_state_store();
     let theme = Theme::dark();
-    let viewport = Viewport { width: 320, height: 200 };
+    let viewport = Viewport {
+        width: 320,
+        height: 200,
+    };
 
     let rows_always: Vec<(crate::view::StableKey, View)> = (0..12)
         .map(|i| {
@@ -779,7 +819,10 @@ fn horizontal_scroll_view_scroll_to_x_and_dsl_binding_parity() {
     let context = StateContext::default();
     let mut states = context.view_state_store();
     let theme = Theme::dark();
-    let viewport = Viewport { width: 320, height: 160 };
+    let viewport = Viewport {
+        width: 320,
+        height: 160,
+    };
 
     let wide_row = View::HStack(
         (0..10)
@@ -806,7 +849,11 @@ fn horizontal_scroll_view_scroll_to_x_and_dsl_binding_parity() {
         .unwrap();
     let offsets = renderer.horizontal_scroll_offsets();
     assert_eq!(offsets.len(), 1);
-    assert!((offsets[0].1 - 90.0).abs() < 0.5, "expected offset 90, got {:?}", offsets);
+    assert!(
+        (offsets[0].1 - 90.0).abs() < 0.5,
+        "expected offset 90, got {:?}",
+        offsets
+    );
     assert!(offsets[0].2 > 90.0);
 
     // `-1` scrolls to the right edge (`max_offset`) and clamps cleanly.
@@ -916,7 +963,10 @@ app DockPositional {{
         .unwrap();
     let updated_json = serde_json::to_string(&layout).unwrap();
     runtime
-        .set_binding("layout_state", crate::lang::Value::String(updated_json.clone()))
+        .set_binding(
+            "layout_state",
+            crate::lang::Value::String(updated_json.clone()),
+        )
         .unwrap();
     let tree2 = runtime.view_tree().unwrap();
     assert!(!serde_json::to_string(&tree2).unwrap().is_empty());

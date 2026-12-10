@@ -137,7 +137,6 @@ impl CanvasFingerprint {
     }
 }
 
-
 /// Infinite-canvas 2-D transform: `screen = world * scale + translation`.
 /// Both directions stay finite-safe and are exact inverses up to float rounding.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -197,7 +196,13 @@ impl ZoomTransform {
     /// scale outside `[min, max]` leaves the transform untouched and returns
     /// `false`; an out-of-range finite target is clamped and returns `true`.
     pub fn zoom_at(&mut self, anchor: Point, target_scale: f64, min: f64, max: f64) -> bool {
-        if !anchor.is_finite() || !target_scale.is_finite() || !(min > 0.0) || !(max >= min) {
+        if !anchor.is_finite()
+            || !target_scale.is_finite()
+            || min.is_nan()
+            || min <= 0.0
+            || max.is_nan()
+            || max < min
+        {
             return false;
         }
         let clamped = target_scale.clamp(min, max);

@@ -264,10 +264,10 @@ mod part02;
 // Pure compile-time bridges to the DSL front-end models. Declared here so
 // both the import expander (compile.rs) and the slot lowering (lower/) can
 // reach them without widening their module surface.
-#[path = "module_graph.rs"]
-pub(crate) mod module_graph;
 #[path = "component_slots.rs"]
 pub(crate) mod component_slots;
+#[path = "module_graph.rs"]
+pub(crate) mod module_graph;
 
 #[cfg(test)]
 pub(super) fn parse(source_name: String, source: &str) -> Result<AmeRuntime, Diagnostic> {
@@ -347,7 +347,10 @@ mod dock_keyword_tests {
     #[test]
     fn declarative_dock_keywords_are_reserved_builtin_names() {
         for name in ["DockWorkspace", "DockSplit", "DockTabs", "DockPane"] {
-            assert!(reserved_widget_name(name), "{name} must be a reserved widget");
+            assert!(
+                reserved_widget_name(name),
+                "{name} must be a reserved widget"
+            );
         }
         assert!(!reserved_widget_name("DockWorkspaceView"));
     }

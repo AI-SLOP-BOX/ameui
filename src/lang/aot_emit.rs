@@ -126,7 +126,8 @@ impl StaticViewEmitter {
             }
             crate::view::ViewKind::Ledger { title, .. } => {
                 self.output.push_str("ame_ui::view::View::Card(vec![");
-                self.output.push_str(&format!("ame_ui::view::Title({title:?}), "));
+                self.output
+                    .push_str(&format!("ame_ui::view::Title({title:?}), "));
                 self.emit_children(node)?;
                 self.output.push_str("])");
             }
@@ -164,7 +165,11 @@ impl StaticViewEmitter {
                     .push_str(&format!("ame_ui::view::View::FontPicker({expr})"));
             }
             crate::view::ViewKind::Diff { rows, mode } => {
-                let rows_lit = rows.iter().map(format_diff_row).collect::<Vec<_>>().join(", ");
+                let rows_lit = rows
+                    .iter()
+                    .map(format_diff_row)
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 self.output.push_str(&format!(
                     "ame_ui::view::View::Diff(ame_ui::view::DiffView::new(vec![{rows_lit}]).mode(ame_ui::view::DiffMode::{mode:?}))"
                 ));
@@ -184,9 +189,8 @@ impl StaticViewEmitter {
                     })
                     .collect::<Vec<_>>()
                     .join(", ");
-                let mut expr = format!(
-                    "ame_ui::view::GradientPickerView::new(vec![{st}]).angle({angle:?})"
-                );
+                let mut expr =
+                    format!("ame_ui::view::GradientPickerView::new(vec![{st}]).angle({angle:?})");
                 if let Some(id) = action_id {
                     expr.push_str(&format!(".action_id({id:?})"));
                 }
@@ -196,12 +200,7 @@ impl StaticViewEmitter {
             crate::view::ViewKind::CurveEditor { points, action_id } => {
                 let pts = points
                     .iter()
-                    .map(|p| {
-                        format!(
-                            "ame_ui::view::CurvePoint {{ x: {:?}, y: {:?} }}",
-                            p.x, p.y
-                        )
-                    })
+                    .map(|p| format!("ame_ui::view::CurvePoint {{ x: {:?}, y: {:?} }}", p.x, p.y))
                     .collect::<Vec<_>>()
                     .join(", ");
                 let mut expr = format!("ame_ui::view::CurveEditorView::new(vec![{pts}])");

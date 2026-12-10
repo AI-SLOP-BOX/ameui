@@ -235,10 +235,10 @@ app DiffViewSideBySide {
     }
     let diff_id = find_diff(&harness.tree().root).expect("diff node");
     let diff_node = {
-        fn find<'a>(
-            node: &'a crate::view::ViewNode,
+        fn find(
+            node: &crate::view::ViewNode,
             id: crate::view::ViewId,
-        ) -> Option<&'a crate::view::ViewNode> {
+        ) -> Option<&crate::view::ViewNode> {
             if node.id == id {
                 return Some(node);
             }

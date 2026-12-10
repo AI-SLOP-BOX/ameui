@@ -689,8 +689,8 @@ app TextExpressionSize {
         node.children.iter().find_map(find_sized)
     }
     let tree = runtime.view_tree().expect("the view tree must lower");
-    let (text, size) = find_sized(&tree.root)
-        .expect("the sized expression text must lower to a TextSized view");
+    let (text, size) =
+        find_sized(&tree.root).expect("the sized expression text must lower to a TextSized view");
     assert_eq!(text, "こんにちは");
     assert_eq!(size, 13);
 }

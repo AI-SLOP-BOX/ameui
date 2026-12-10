@@ -101,7 +101,10 @@ pub(super) fn hud_frame_timing(
 
 /// Gate the whole HUD payload on the inspect flag. Disabled mode must produce
 /// `null` (absent) rather than a zeroed/empty metadata object.
-pub(super) fn hud_or_null(enabled: bool, build: impl FnOnce() -> serde_json::Value) -> serde_json::Value {
+pub(super) fn hud_or_null(
+    enabled: bool,
+    build: impl FnOnce() -> serde_json::Value,
+) -> serde_json::Value {
     if enabled {
         build()
     } else {

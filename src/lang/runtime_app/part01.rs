@@ -39,7 +39,12 @@ impl crate::app::App for AmeRuntime {
         let Some([top, right, bottom, left]) = self.window.safe_area else {
             return crate::view::EdgeInsets::default();
         };
-        crate::view::EdgeInsets { top, right, bottom, left }
+        crate::view::EdgeInsets {
+            top,
+            right,
+            bottom,
+            left,
+        }
     }
 
     fn on_close_requested(&mut self) -> bool {
@@ -389,8 +394,7 @@ impl crate::app::App for AmeRuntime {
                 let next = match (current, expected_type) {
                     (Some(Value::Float(current)), _) => Value::Float(current + delta),
                     (Some(Value::Int(current)), _) => {
-                        let rounded =
-                            (delta.round() as i64).clamp(i64::MIN as i64, i64::MAX as i64);
+                        let rounded = (delta.round() as i64).clamp(i64::MIN, i64::MAX);
                         Value::Int(current.saturating_add(rounded))
                     }
                     (Some(_), _) | (None, _) => return,

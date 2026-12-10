@@ -79,6 +79,7 @@ impl<'a> CanvasContext<'a> {
         theme: &'a crate::theme::Theme,
         app_fonts: &[&[u8]],
     ) -> Self {
+        #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
         Self::with_arcs(
             Arc::new(device.clone()),
             Arc::new(queue.clone()),
@@ -268,7 +269,8 @@ impl<'a> CanvasContext<'a> {
         } else {
             crate::view::TextOverflow::Clip
         };
-        let fitted = self.elide_text_with_overflow(text, max_w, font_size, bounds, family, overflow);
+        let fitted =
+            self.elide_text_with_overflow(text, max_w, font_size, bounds, family, overflow);
         if fitted.is_empty() {
             return;
         }
@@ -379,7 +381,6 @@ impl<'a> CanvasContext<'a> {
             &rect,
         );
     }
-
 }
 
 #[path = "canvas_gpu.rs"]

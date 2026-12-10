@@ -1,6 +1,6 @@
 use super::*;
-use crate::layout::LayoutBox;
 use crate::dirty_region::{DirtyRect, DirtyRegion, should_repaint, track_dirty, union_dirty};
+use crate::layout::LayoutBox;
 
 impl WidgetRenderer {
     /// Computes the coalesced dirty region between the previous frame and the
@@ -45,10 +45,17 @@ impl WidgetRenderer {
                 f64::from(new_b[2]),
                 f64::from(new_b[3]),
             );
-            let old_rect = self.prev_dirty_frame_bounds.get(identity).map_or_else(
-                DirtyRect::default,
-                |&b| DirtyRect::new(f64::from(b[0]), f64::from(b[1]), f64::from(b[2]), f64::from(b[3])),
-            );
+            let old_rect =
+                self.prev_dirty_frame_bounds
+                    .get(identity)
+                    .map_or_else(DirtyRect::default, |&b| {
+                        DirtyRect::new(
+                            f64::from(b[0]),
+                            f64::from(b[1]),
+                            f64::from(b[2]),
+                            f64::from(b[3]),
+                        )
+                    });
             region = union_dirty(region, track_dirty(old_rect, new_rect));
         }
         for (identity, &old_b) in &self.prev_dirty_frame_bounds {
@@ -101,7 +108,10 @@ impl WidgetRenderer {
     }
 
     /// True when `bounds` lies completely outside `last_dirty_region`.
-    pub(crate) fn prune_stale_layout_nodes(&mut self, layout: &mut LayoutTree) -> Result<(), String> {
+    pub(crate) fn prune_stale_layout_nodes(
+        &mut self,
+        layout: &mut LayoutTree,
+    ) -> Result<(), String> {
         let generation = self.layout_walk_generation;
         let removed_paths: Vec<_> = self
             .retained_layout_nodes
@@ -170,8 +180,14 @@ app DirtyProbe {
 }
 "#;
         let runtime = compile("dirty_probe.ame", src).expect("compiles");
-        let mut harness =
-            UiTestHarness::new(runtime, Viewport { width: 320, height: 160 }).expect("harness");
+        let mut harness = UiTestHarness::new(
+            runtime,
+            Viewport {
+                width: 320,
+                height: 160,
+            },
+        )
+        .expect("harness");
         // First frame transitions from empty -> populated bounds.
         assert!(harness.renderer().frame_needs_repaint());
 

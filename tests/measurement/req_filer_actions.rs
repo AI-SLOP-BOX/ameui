@@ -47,7 +47,10 @@ impl App for ActionJsonApp {
 
 #[test]
 fn json_contract_exposes_action_fields() {
-    let app = ActionJsonApp { last_action: String::new(), pending_op: "none" };
+    let app = ActionJsonApp {
+        last_action: String::new(),
+        pending_op: "none",
+    };
     let json = app.state_json("filer").expect("filer binding");
     assert_eq!(json["last_action"], "");
     assert_eq!(json["pending_op"], "none");
@@ -56,7 +59,10 @@ fn json_contract_exposes_action_fields() {
 
 #[test]
 fn json_contract_reflects_updated_action_state() {
-    let mut app = ActionJsonApp { last_action: String::new(), pending_op: "none" };
+    let mut app = ActionJsonApp {
+        last_action: String::new(),
+        pending_op: "none",
+    };
     app.last_action = "Renamed a.txt -> renamed.txt".to_owned();
     app.pending_op = "rename";
     let json = app.state_json("filer").expect("filer binding");
@@ -71,7 +77,13 @@ fn json_contract_reflects_updated_action_state() {
 
 #[test]
 fn file_operation_key_strings_are_stable() {
-    let named = ["Named(F2)", "Named(Delete)", "Named(Enter)", "Named(Escape)", "Named(Backspace)"];
+    let named = [
+        "Named(F2)",
+        "Named(Delete)",
+        "Named(Enter)",
+        "Named(Escape)",
+        "Named(Backspace)",
+    ];
     for key in named {
         let event = AmeEvent::Key {
             key: key.to_owned(),
@@ -80,7 +92,12 @@ fn file_operation_key_strings_are_stable() {
             modifiers: KeyModifiers::default(),
         };
         match event {
-            AmeEvent::Key { key: delivered, pressed, modifiers, .. } => {
+            AmeEvent::Key {
+                key: delivered,
+                pressed,
+                modifiers,
+                ..
+            } => {
                 assert_eq!(delivered, key);
                 assert!(pressed);
                 assert!(modifiers.is_empty());
@@ -107,11 +124,15 @@ fn file_operation_key_strings_are_stable() {
         key: "N".to_owned(),
         pressed: true,
         repeat: false,
-        modifiers: KeyModifiers { control: true, shift: true, ..Default::default() },
+        modifiers: KeyModifiers {
+            control: true,
+            shift: true,
+            ..Default::default()
+        },
     };
     match new_folder {
         AmeEvent::Key { key, modifiers, .. } => {
-            assert_eq!(key.eq_ignore_ascii_case("n"), true);
+            assert!(key.eq_ignore_ascii_case("n"));
             assert!(modifiers.control && modifiers.shift);
         }
         _ => panic!("expected a Key event"),
@@ -138,7 +159,11 @@ impl Rig {
         let device_id = pollster::block_on(context.device(None)).expect("wgpu adapter available");
         let engine = ame_ui::core::engine::Engine::new(&context.devices[device_id].device)
             .expect("engine builds");
-        Self { context, device_id, engine }
+        Self {
+            context,
+            device_id,
+            engine,
+        }
     }
 
     fn render(&mut self, scene: &Scene) -> image::RgbaImage {
@@ -147,7 +172,11 @@ impl Rig {
         let queue = &self.context.devices[self.device_id].queue;
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("REQ-FILER-ACTIONS frame"),
-            size: wgpu::Extent3d { width: FRAME_W, height: FRAME_H, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: FRAME_W,
+                height: FRAME_H,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -157,7 +186,15 @@ impl Rig {
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         self.engine
-            .render_to_texture(device, queue, scene, &view, FRAME_W, FRAME_H, Color::TRANSPARENT)
+            .render_to_texture(
+                device,
+                queue,
+                scene,
+                &view,
+                FRAME_W,
+                FRAME_H,
+                Color::TRANSPARENT,
+            )
             .expect("frame renders");
         readback(device, queue, &texture)
     }
@@ -170,8 +207,8 @@ fn readback(
 ) -> image::RgbaImage {
     use vello::wgpu;
     let row_bytes = FRAME_W * 4;
-    let padded = row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
-        * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let padded =
+        row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("REQ-FILER-ACTIONS readback"),
         size: u64::from(padded) * u64::from(FRAME_H),
@@ -196,7 +233,11 @@ fn readback(
                 rows_per_image: Some(FRAME_H),
             },
         },
-        wgpu::Extent3d { width: FRAME_W, height: FRAME_H, depth_or_array_layers: 1 },
+        wgpu::Extent3d {
+            width: FRAME_W,
+            height: FRAME_H,
+            depth_or_array_layers: 1,
+        },
     );
     queue.submit([encoder.finish()]);
     let slice = buffer.slice(..);
@@ -204,8 +245,13 @@ fn readback(
     slice.map_async(wgpu::MapMode::Read, move |result| {
         let _ = sender.send(result);
     });
-    device.poll(wgpu::PollType::wait_indefinitely()).expect("poll works");
-    receiver.recv().expect("map callback arrived").expect("map works");
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("poll works");
+    receiver
+        .recv()
+        .expect("map callback arrived")
+        .expect("map works");
     let mapped = slice.get_mapped_range().expect("map range works");
     let mut pixels = Vec::with_capacity((FRAME_W * FRAME_H * 4) as usize);
     for y in 0..FRAME_H as usize {
@@ -224,7 +270,13 @@ fn render_name(rig: &mut Rig, name: &str) -> image::RgbaImage {
         .size_label("12 B")
         .modified_label("Nov 23, 09:12");
     let mut scene = Scene::new();
-    paint_filer_row(&mut scene, ROW, &row, &Theme::light(), &FilerRowMetrics::standard());
+    paint_filer_row(
+        &mut scene,
+        ROW,
+        &row,
+        &Theme::light(),
+        &FilerRowMetrics::standard(),
+    );
     rig.render(&scene)
 }
 
@@ -249,8 +301,14 @@ fn rename_changes_visible_row_state_after_repaint() {
         diff.changed_pixels
     );
     let bounds = diff.bounds.expect("rename paints pixels");
-    assert!(bounds[0] >= 13 && bounds[1] >= 17, "rename escaped the row: {bounds:?}");
-    assert!(bounds[0] + bounds[2] <= 371 && bounds[1] + bounds[3] <= 67, "rename escaped the row: {bounds:?}");
+    assert!(
+        bounds[0] >= 13 && bounds[1] >= 17,
+        "rename escaped the row: {bounds:?}"
+    );
+    assert!(
+        bounds[0] + bounds[2] <= 371 && bounds[1] + bounds[3] <= 67,
+        "rename escaped the row: {bounds:?}"
+    );
 }
 
 /// PIN: after the rename repaint the new name has real ink in the primary name
@@ -260,8 +318,14 @@ fn renamed_row_has_ink_in_the_name_band() {
     let mut rig = Rig::new();
     let before = render_name(&mut rig, "a.txt");
     let after = render_name(&mut rig, "renamed.txt");
-    assert!(ink(&after, 60, 22, 300, 42) > 30, "new name ink missing after repaint");
-    assert!(ink(&after, 60, 42, 300, 60) > 30, "subtitle ink missing after repaint");
+    assert!(
+        ink(&after, 60, 22, 300, 42) > 30,
+        "new name ink missing after repaint"
+    );
+    assert!(
+        ink(&after, 60, 42, 300, 60) > 30,
+        "subtitle ink missing after repaint"
+    );
     // The longer name paints more ink than the short one in the name band.
     assert!(
         ink(&after, 60, 22, 300, 42) > ink(&before, 60, 22, 300, 42),

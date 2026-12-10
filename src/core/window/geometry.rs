@@ -9,8 +9,8 @@ use winit::{
     window::{Window, WindowAttributes, WindowLevel},
 };
 
-use crate::core::engine::Engine;
 use crate::app::WindowConfig;
+use crate::core::engine::Engine;
 use crate::wasm_time::Instant;
 
 pub(crate) fn render_failure_frame(

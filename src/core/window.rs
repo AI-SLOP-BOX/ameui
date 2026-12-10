@@ -131,18 +131,18 @@ pub(crate) fn find_tree_disclosure_for_focus(
 #[cfg(any(test, target_os = "macos", target_os = "windows", target_os = "linux"))]
 pub(crate) use tray_sync::validate_system_tray_config;
 
-#[path = "window/host_hooks.rs"]
-mod host_hooks;
-#[path = "window/event_dispatch_context_menu.rs"]
-mod event_dispatch_context_menu;
-#[path = "window/multi_window_host.rs"]
-pub(crate) mod multi_window_host;
-#[path = "window/occlusion.rs"]
-mod occlusion;
 #[path = "window/canvas_a11y.rs"]
 mod canvas_a11y;
 #[path = "window/canvas_dnd.rs"]
 mod canvas_dnd;
+#[path = "window/event_dispatch_context_menu.rs"]
+mod event_dispatch_context_menu;
+#[path = "window/host_hooks.rs"]
+mod host_hooks;
+#[path = "window/multi_window_host.rs"]
+pub(crate) mod multi_window_host;
+#[path = "window/occlusion.rs"]
+mod occlusion;
 
 /// Starts the native winit event loop and displays the first Vello frame.
 pub fn run<A: App + 'static>(app: A) -> Result<(), winit::error::EventLoopError> {
@@ -231,11 +231,11 @@ use tray_handlers::install_tray_handlers;
 pub(crate) use pointer_lock_device::ame_device_event_handler;
 
 #[cfg(test)]
-#[path = "window/tests.rs"]
-mod tests;
-#[cfg(test)]
 #[path = "window/pointer_lock_tests.rs"]
 mod pointer_lock_tests;
+#[cfg(test)]
+#[path = "window/tests.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "window/wait_until_tests.rs"]

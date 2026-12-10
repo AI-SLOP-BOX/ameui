@@ -21,10 +21,7 @@ app SliderStyle {
 "##;
 
 /// Finds the slider whose `height` option is present (`styled`) or absent.
-fn find_slider<'a>(
-    node: &'a crate::view::ViewNode,
-    styled: bool,
-) -> Option<&'a crate::view::ViewNode> {
+fn find_slider(node: &crate::view::ViewNode, styled: bool) -> Option<&crate::view::ViewNode> {
     if matches!(
         &node.kind,
         crate::view::ViewKind::Slider { height, .. } if height.is_some() == styled

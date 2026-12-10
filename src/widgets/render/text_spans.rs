@@ -77,9 +77,7 @@ pub(super) fn attrs_for_span<'a>(
         .unwrap_or(0.0)
         * scale_factor;
     let role_font_size = span.role.map(|role| match role {
-        TextRole::Title => {
-            theme.map_or(font_size, |theme| theme.title_font_size * scale_factor)
-        }
+        TextRole::Title => theme.map_or(font_size, |theme| theme.title_font_size * scale_factor),
         TextRole::Caption => {
             theme.map_or(font_size, |theme| theme.caption_font_size * scale_factor)
         }

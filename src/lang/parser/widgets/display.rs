@@ -10,12 +10,12 @@ pub(crate) struct ButtonOptions {
     pub icon_name: Option<String>,
 }
 
+#[path = "display/palette_nodes.rs"]
+mod palette_nodes;
 #[path = "display/part01.rs"]
 mod part01;
 #[path = "display/part02.rs"]
 mod part02;
-#[path = "display/palette_nodes.rs"]
-mod palette_nodes;
 #[path = "display/part03.rs"]
 mod part03;
 #[path = "display/part04.rs"]

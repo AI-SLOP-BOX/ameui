@@ -15,6 +15,7 @@ use crate::view::StackAxis;
 
 /// A declaration with all binding expressions resolved to literal values.
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum ResolvedDockNode {
     Pane(ResolvedPane),
     Tabs {
@@ -88,10 +89,7 @@ impl ResolvedDockNode {
                 used.insert(id.clone());
             }
             Self::Split {
-                id,
-                first,
-                second,
-                ..
+                id, first, second, ..
             } => {
                 used.insert(id.clone());
                 first.reserve_ids(used);
@@ -114,10 +112,7 @@ pub(crate) fn build_dock_layout(node: &ResolvedDockNode) -> Result<DockLayout, D
     build_node(node, &mut used).and_then(DockLayout::from_root)
 }
 
-fn build_node(
-    node: &ResolvedDockNode,
-    used: &mut HashSet<String>,
-) -> Result<DockNode, DockError> {
+fn build_node(node: &ResolvedDockNode, used: &mut HashSet<String>) -> Result<DockNode, DockError> {
     match node {
         ResolvedDockNode::Pane(pane) => Ok(DockNode::Tabs {
             id: ResolvedDockNode::group_id_for(&pane.id, used),
@@ -204,7 +199,11 @@ pub(super) fn lower_dock_workspace(
                     "DockWorkspace layout `{binding}` must be a String (serialized DockLayout JSON)"
                 ));
             }
-            None => return Err(format!("DockWorkspace layout binding `{binding}` is not declared")),
+            None => {
+                return Err(format!(
+                    "DockWorkspace layout binding `{binding}` is not declared"
+                ));
+            }
         },
         None => None,
     };
@@ -232,6 +231,7 @@ pub(super) fn lower_dock_workspace(
     Ok(Some(view))
 }
 
+#[allow(clippy::only_used_in_recursion)]
 fn resolve_node(
     node: &DockNodeDecl,
     states: &dyn StateLookup,
@@ -339,7 +339,9 @@ fn collect_panels(
         panels: &mut HashMap<String, crate::docking::DockPanel>,
     ) -> Result<(), String> {
         match node {
-            ResolvedDockNode::Pane(pane) => insert(pane, states, components, component_stack, panels),
+            ResolvedDockNode::Pane(pane) => {
+                insert(pane, states, components, component_stack, panels)
+            }
             ResolvedDockNode::Tabs { panes, .. } => {
                 for pane in panes {
                     insert(pane, states, components, component_stack, panels)?;

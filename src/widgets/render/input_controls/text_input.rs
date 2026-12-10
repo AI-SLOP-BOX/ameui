@@ -107,8 +107,7 @@ impl WidgetRenderer {
         let visible_secret = password && editor_value.password_revealed;
         let masked = password && !visible_secret;
         let (display_value, caret_index) = if masked {
-            let prefix =
-                &raw_display_value[..clamp_boundary(&raw_display_value, raw_caret)];
+            let prefix = &raw_display_value[..clamp_boundary(&raw_display_value, raw_caret)];
             let masked = crate::widgets::mask_password_value(&raw_display_value);
             (masked, "•".repeat(prefix.graphemes(true).count()).len())
         } else {
@@ -121,7 +120,13 @@ impl WidgetRenderer {
         // REQ: leading icon occupies the same rounded field as the
         // text; reserve its slot for paint, caret and hit mapping.
         let icon_reserve = super::leading_icon::paint_leading_icon(
-            self, scene, node, x, y, bounds.size.height, theme,
+            self,
+            scene,
+            node,
+            x,
+            y,
+            bounds.size.height,
+            theme,
         );
         let text_x = x + 12.0 + icon_reserve;
         let content_width = (bounds.size.width - 24.0 - icon_reserve).max(1.0);
@@ -183,8 +188,7 @@ impl WidgetRenderer {
             0.0
         };
         if multiline && focused {
-            let caret_top =
-                caret_layout.map_or(caret_line as f32 * editor_line_height, |p| p.1);
+            let caret_top = caret_layout.map_or(caret_line as f32 * editor_line_height, |p| p.1);
             let viewport_height = (bounds.size.height - 24.0).max(1.0);
             if caret_top < vertical_scroll {
                 vertical_scroll = caret_top.max(0.0);
@@ -242,8 +246,7 @@ impl WidgetRenderer {
                     let from_x = match state.caret_paint_motion.as_ref() {
                         Some(current) => {
                             let elapsed =
-                                now.saturating_duration_since(current.started).as_millis()
-                                    as u64;
+                                now.saturating_duration_since(current.started).as_millis() as u64;
                             current.motion.sample(elapsed)
                         }
                         None => caret_x,
@@ -263,11 +266,10 @@ impl WidgetRenderer {
                     .caret_paint_motion
                     .as_ref()
                     .expect("caret paint motion initialized above");
-                let elapsed =
-                    now.saturating_duration_since(current.started).as_millis() as u64;
+                let elapsed = now.saturating_duration_since(current.started).as_millis() as u64;
                 sampled = current.motion.sample(elapsed);
-                settled_now = current.motion.is_settled(elapsed)
-                    || sampled.to_bits() == caret_x.to_bits();
+                settled_now =
+                    current.motion.is_settled(elapsed) || sampled.to_bits() == caret_x.to_bits();
             });
             // Persist landing so the pump knows when to stop.
             let settled_changed = editor.with(|state| {
@@ -311,13 +313,12 @@ impl WidgetRenderer {
         // Keep the single-line caret, selection and composition underline
         // centered on the same theme-sized line box as the rendered text.
         let single_line_top = y + (bounds.size.height - editor_line_height) * 0.5;
-        if focused
-            && (selection_start != selection_end || editor_value.block_selection.is_some())
-        {
+        if focused && (selection_start != selection_end || editor_value.block_selection.is_some()) {
             if multiline {
-                let ranges = editor_value.block_selection.clone().unwrap_or_else(|| {
-                    std::iter::once(selection_start..selection_end).collect()
-                });
+                let ranges = editor_value
+                    .block_selection
+                    .clone()
+                    .unwrap_or_else(|| std::iter::once(selection_start..selection_end).collect());
                 for range in ranges.into_iter().filter(|range| range.start < range.end) {
                     for (start_x, line_top, span_width, line_height) in self
                         .text_area_selection_spans(
@@ -372,7 +373,7 @@ impl WidgetRenderer {
                 // prefix measure painted RTL selections on the wrong
                 // side of the line for mixed-direction content.
                 let spans = self.text_field_selection_spans(
-                    &value,
+                    value,
                     selection_start,
                     selection_end,
                     editor_font_size,
@@ -516,9 +517,7 @@ impl WidgetRenderer {
             let caret_x = painted_caret_x;
             // `single_line_top` already includes `y` (see above).
             let caret_y = if multiline {
-                y + 12.0
-                    + caret_layout
-                        .map_or(caret_line as f32 * editor_line_height, |p| p.1)
+                y + 12.0 + caret_layout.map_or(caret_line as f32 * editor_line_height, |p| p.1)
                     - vertical_scroll
             } else {
                 single_line_top
@@ -538,7 +537,19 @@ impl WidgetRenderer {
             );
         }
         scene.pop_layer();
-        self.register_text_input_metadata(node, value, multiline, disabled, read_only, password, editor_font_size, editor, x, y, bounds);
+        self.register_text_input_metadata(
+            node,
+            value,
+            multiline,
+            disabled,
+            read_only,
+            password,
+            editor_font_size,
+            editor,
+            x,
+            y,
+            bounds,
+        );
         Ok(true)
     }
 }

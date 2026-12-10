@@ -496,11 +496,7 @@ impl Parser {
     /// two unlabelled children in the block work too (slot 0 = detailed, slot 1
     /// = simplified). Bounds default to the shared renderer constants and must
     /// be finite with `0 <= min_scale < max_scale`.
-    fn parse_zoom_lod_widget(
-        &mut self,
-        line: usize,
-        column: usize,
-    ) -> Result<Widget, Diagnostic> {
+    fn parse_zoom_lod_widget(&mut self, line: usize, column: usize) -> Result<Widget, Diagnostic> {
         use crate::widgets::zoom_lod::{DEFAULT_MAX_SCALE, DEFAULT_MIN_SCALE};
         let mut min_scale = f64::from(DEFAULT_MIN_SCALE);
         let mut max_scale = f64::from(DEFAULT_MAX_SCALE);
@@ -603,10 +599,10 @@ impl Parser {
             }
         }
         self.expect_symbol('}')?;
-        let detailed_child = detailed
-            .ok_or_else(|| self.error_here("ZoomLod requires a detailed child"))?;
-        let simple_child = simple
-            .ok_or_else(|| self.error_here("ZoomLod requires a simplified child"))?;
+        let detailed_child =
+            detailed.ok_or_else(|| self.error_here("ZoomLod requires a detailed child"))?;
+        let simple_child =
+            simple.ok_or_else(|| self.error_here("ZoomLod requires a simplified child"))?;
         Ok(Widget::ZoomLod {
             min_scale,
             max_scale,

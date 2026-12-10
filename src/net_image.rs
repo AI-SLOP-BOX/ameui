@@ -505,6 +505,5 @@ impl NetImagePhase {
     }
 }
 
-
 #[cfg(test)]
 mod tests;

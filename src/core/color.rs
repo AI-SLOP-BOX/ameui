@@ -78,8 +78,7 @@ pub enum CanvasTexturePlan {
 }
 
 /// Zero-copy reason used by the public rejection path and by docs/tests.
-pub const ZERO_COPY_UNSUPPORTED_REASON: &str =
-    "Vello 0.11 has an Rgba8Unorm-only image atlas and no external texture \
+pub const ZERO_COPY_UNSUPPORTED_REASON: &str = "Vello 0.11 has an Rgba8Unorm-only image atlas and no external texture \
      reference API; HDR canvas textures need a GPU tone-map into SDR staging";
 
 /// Decide how a texture reaches the frame when the host opts into the direct
@@ -99,10 +98,7 @@ pub fn canvas_texture_plan_with_direct(
 /// Decide how a texture of `format` reaches Vello. `zero_copy` is an explicit
 /// host request; when true this always reports [`CanvasTexturePlan::Unsupported`]
 /// rather than quietly falling back to a copy.
-pub fn canvas_texture_plan(
-    format: wgpu::TextureFormat,
-    zero_copy: bool,
-) -> CanvasTexturePlan {
+pub fn canvas_texture_plan(format: wgpu::TextureFormat, zero_copy: bool) -> CanvasTexturePlan {
     if zero_copy {
         return CanvasTexturePlan::Unsupported(ZERO_COPY_UNSUPPORTED_REASON);
     }
@@ -167,12 +163,8 @@ mod tests {
 
     #[test]
     fn canvas_format_policy_accepts_sdr_and_hdr_only() {
-        assert!(canvas_format_is_supported(
-            wgpu::TextureFormat::Rgba8Unorm
-        ));
-        assert!(canvas_format_is_supported(
-            wgpu::TextureFormat::Rgba16Float
-        ));
+        assert!(canvas_format_is_supported(wgpu::TextureFormat::Rgba8Unorm));
+        assert!(canvas_format_is_supported(wgpu::TextureFormat::Rgba16Float));
         for unsupported in [
             wgpu::TextureFormat::Rgba8Uint,
             wgpu::TextureFormat::Rgba8UnormSrgb,

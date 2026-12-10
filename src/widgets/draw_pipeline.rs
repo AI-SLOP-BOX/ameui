@@ -1,16 +1,16 @@
 use super::*;
 
 // Live-paint dispatch and frame-stage modules; declaring them here keeps `widgets.rs` untouched.
-#[path = "render/effect_dispatch.rs"]
-pub mod effect_dispatch;
-#[path = "render/media_dispatch.rs"]
-pub mod media_dispatch;
 #[path = "render/anim_active_override.rs"]
 mod anim_active_override;
 #[path = "draw_frame_prep.rs"]
 mod draw_frame_prep;
 #[path = "draw_post_paint.rs"]
 mod draw_post_paint;
+#[path = "render/effect_dispatch.rs"]
+pub mod effect_dispatch;
+#[path = "render/media_dispatch.rs"]
+pub mod media_dispatch;
 
 impl WidgetRenderer {
     /// Layout and paint the current view tree into the frame's Vello scene.
@@ -140,22 +140,23 @@ impl WidgetRenderer {
         // and identity overrides skip the helper entirely and keep the
         // existing frame byte-for-byte.
         if let Some(paint_override) = self.active_paint_override
-            && !paint_override.is_identity() {
-                return anim_active_override::paint_override_pass(
-                    self,
-                    scene,
-                    tree,
-                    viewport,
-                    states,
-                    theme,
-                    scale_factor,
-                    reuse_layout,
-                    assets,
-                    state_context,
-                    canvas,
-                    paint_override,
-                );
-            }
+            && !paint_override.is_identity()
+        {
+            return anim_active_override::paint_override_pass(
+                self,
+                scene,
+                tree,
+                viewport,
+                states,
+                theme,
+                scale_factor,
+                reuse_layout,
+                assets,
+                state_context,
+                canvas,
+                paint_override,
+            );
+        }
         // Vanished subtree roots are detected before any work happens so the
         // presence ghost can be painted once per frame until it fades out.
         self.prune_presence_records();
@@ -188,7 +189,8 @@ impl WidgetRenderer {
         // Recomputed while painting the visible tree so removed/offscreen GIFs
         // stop requesting frames instead of keeping the window awake forever.
         self.active_animated_images = false;
-        let reuse_layout = reuse_layout && tree_unchanged && !virtual_range_changed && !animation_active;
+        let reuse_layout =
+            reuse_layout && tree_unchanged && !virtual_range_changed && !animation_active;
         if virtual_range_changed {
             self.invalidate_paint_cache();
         }

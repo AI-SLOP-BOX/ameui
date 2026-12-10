@@ -14,7 +14,12 @@ impl<A: App> AmeApplication<A> {
     }
 
     /// Queries whether the canvas slot at window-local `(x, y)` accepts `payload`.
-    pub(crate) fn accepts_canvas_drop_at(&mut self, x: f64, y: f64, payload: &TypedPayload) -> bool {
+    pub(crate) fn accepts_canvas_drop_at(
+        &mut self,
+        x: f64,
+        y: f64,
+        payload: &TypedPayload,
+    ) -> bool {
         let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) else {
             return false;
         };
@@ -33,7 +38,10 @@ impl<A: App> AmeApplication<A> {
         let canvas_id = canvas_id.to_owned();
         let lx = x - f64::from(bounds.x);
         let ly = y - f64::from(bounds.y);
-        if !self.app.accepts_canvas_payload(&canvas_id, lx, ly, &payload) {
+        if !self
+            .app
+            .accepts_canvas_payload(&canvas_id, lx, ly, &payload)
+        {
             return false;
         }
         let handled = self.app.on_canvas_drop(&canvas_id, lx, ly, payload);

@@ -55,7 +55,6 @@ impl WidgetRenderer {
         self.selection_hit_index.invalidate();
     }
 
-
     pub(crate) fn cursor_icon_at(&mut self, x: f64, y: f64) -> winit::window::CursorIcon {
         if let Some(identity) = &self.active_split_pane
             && let Some(index) = self.split_pane_identity_index.index_of(
@@ -201,12 +200,14 @@ impl WidgetRenderer {
             .iter()
             .rev()
             .any(|bounds| contains_pagination(bounds, x, y));
-        if button_hovered || select_hovered || selection_hovered || stepper_hovered || pagination_hovered {
+        if button_hovered
+            || select_hovered
+            || selection_hovered
+            || stepper_hovered
+            || pagination_hovered
+        {
             return winit::window::CursorIcon::Pointer;
         }
         winit::window::CursorIcon::Default
     }
-
-
-
 }

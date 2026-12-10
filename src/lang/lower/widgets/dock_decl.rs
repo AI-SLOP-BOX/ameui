@@ -21,6 +21,7 @@ pub(crate) struct DockWorkspaceDecl {
 
 /// A declared node of the docking tree.
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum DockNodeDecl {
     /// A pane that owns a single generated tab group.
     Pane(DockPaneDecl),

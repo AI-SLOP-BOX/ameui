@@ -48,7 +48,12 @@ pub(crate) fn apply_alpha_mask_to_rgba(
         *mask
     };
     let profile = alpha_profile(&effective);
-    for (pixel, alpha) in pixels[..needed].chunks_exact_mut(4).zip(profile) {
+    for (pixel, alpha) in pixels[..needed]
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(profile)
+    {
         let scaled = f32::from(pixel[3]) * alpha;
         pixel[3] = scaled.round().clamp(0.0, 255.0) as u8;
     }

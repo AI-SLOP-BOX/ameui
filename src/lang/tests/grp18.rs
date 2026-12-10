@@ -399,7 +399,9 @@ app ImeUnderlineProbe {
     let cx = f64::from(metrics.bounds[0] + 20.0);
     let cy = f64::from(metrics.bounds[1] + metrics.bounds[3] * 0.5);
     harness.click_at(cx, cy).expect("focus tf");
-    harness.ime_preedit("ら".to_owned(), Some((0, "ら".len()))).expect("preedit");
+    harness
+        .ime_preedit("ら".to_owned(), Some((0, "ら".len())))
+        .expect("preedit");
     let img = harness.capture_snapshot().expect("snapshot");
 
     // Inspect pixels inside the TextField interior (excluding border 2px)
@@ -432,7 +434,10 @@ app ImeUnderlineProbe {
         "tf_bounds={:?} glyph_box={:?} underline_box={:?}",
         metrics.bounds, glyph_box, underline_box
     );
-    assert!(underline_box[2] > underline_box[0], "underline must be painted");
+    assert!(
+        underline_box[2] > underline_box[0],
+        "underline must be painted"
+    );
     assert!(glyph_box[2] > glyph_box[0], "preedit glyph must be painted");
     // Underline must horizontally span under the glyph and sit below its top, within 4px of its bottom
     assert!(
@@ -493,8 +498,12 @@ app ImeMultiProbe {
     }
     let (mut tf_id, mut ta_id) = (None, None);
     find_all(&harness.tree().root, &mut tf_id, &mut ta_id);
-    let tf_metrics = harness.layout_metrics(tf_id.expect("tf")).expect("tf metrics");
-    let ta_metrics = harness.layout_metrics(ta_id.expect("ta")).expect("ta metrics");
+    let tf_metrics = harness
+        .layout_metrics(tf_id.expect("tf"))
+        .expect("tf metrics");
+    let ta_metrics = harness
+        .layout_metrics(ta_id.expect("ta"))
+        .expect("ta metrics");
 
     // 1. Single-line TextField with committed prefix "あいう" + preedit "ら"
     harness
@@ -508,8 +517,12 @@ app ImeMultiProbe {
         .expect("preedit tf");
     let img = harness.capture_snapshot().expect("snapshot tf");
     let mut underline_x = (u32::MAX, 0u32);
-    for py in (tf_metrics.bounds[1] as u32 + 4)..(tf_metrics.bounds[1] + tf_metrics.bounds[3] - 3.0) as u32 {
-        for px in (tf_metrics.bounds[0] as u32 + 4)..(tf_metrics.bounds[0] + tf_metrics.bounds[2] - 4.0) as u32 {
+    for py in (tf_metrics.bounds[1] as u32 + 4)
+        ..(tf_metrics.bounds[1] + tf_metrics.bounds[3] - 3.0) as u32
+    {
+        for px in (tf_metrics.bounds[0] as u32 + 4)
+            ..(tf_metrics.bounds[0] + tf_metrics.bounds[2] - 4.0) as u32
+        {
             let [r, _, b, _] = img.get_pixel(px, py).0;
             if b > r.saturating_add(40) && b > 140 {
                 underline_x.0 = underline_x.0.min(px);
@@ -535,8 +548,12 @@ app ImeMultiProbe {
         .expect("preedit ta");
     let img = harness.capture_snapshot().expect("snapshot ta");
     let mut ta_underline_y = (u32::MAX, 0u32);
-    for py in (ta_metrics.bounds[1] as u32 + 4)..(ta_metrics.bounds[1] + ta_metrics.bounds[3] - 4.0) as u32 {
-        for px in (ta_metrics.bounds[0] as u32 + 4)..(ta_metrics.bounds[0] + ta_metrics.bounds[2] - 4.0) as u32 {
+    for py in (ta_metrics.bounds[1] as u32 + 4)
+        ..(ta_metrics.bounds[1] + ta_metrics.bounds[3] - 4.0) as u32
+    {
+        for px in (ta_metrics.bounds[0] as u32 + 4)
+            ..(ta_metrics.bounds[0] + ta_metrics.bounds[2] - 4.0) as u32
+        {
             let [r, _, b, _] = img.get_pixel(px, py).0;
             if b > r.saturating_add(40) && b > 140 {
                 ta_underline_y.0 = ta_underline_y.0.min(py);

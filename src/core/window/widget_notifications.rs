@@ -74,10 +74,16 @@ impl<A: App> AmeApplication<A> {
         self.dispatch_timeline_action(id, event::TimelineInput::SelectionChange { start, end });
     }
 
-    pub(super) fn dispatch_timeline_action(&mut self, id: crate::view::ViewId, input: event::TimelineInput) {
-        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
-            event::timeline_action_invoked(tree, id, input)
-        }) {
+    pub(super) fn dispatch_timeline_action(
+        &mut self,
+        id: crate::view::ViewId,
+        input: event::TimelineInput,
+    ) {
+        if let Some(action) = self
+            .last_view_tree
+            .as_ref()
+            .and_then(|tree| event::timeline_action_invoked(tree, id, input))
+        {
             self.app.on_event(&action);
         }
     }
@@ -249,7 +255,8 @@ impl<A: App> AmeApplication<A> {
 
     pub(crate) fn submit_text(&mut self, id: crate::view::ViewId) {
         let value = self.widgets.focused_text_value();
-        self.actions.invoke_text_submit_with_value(id, value.clone());
+        self.actions
+            .invoke_text_submit_with_value(id, value.clone());
         self.dispatch_text_action(id, event::ActionKind::TextSubmit, value);
     }
 }

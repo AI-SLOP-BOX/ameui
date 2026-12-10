@@ -57,10 +57,7 @@ enum Workspace {
 
 impl MotionStudio {
     pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
-        let ui = compile(
-            "motion_studio.ame",
-            include_str!("motion_studio.ame"),
-        )?;
+        let ui = compile("motion_studio.ame", include_str!("motion_studio.ame"))?;
         let mut app = Self {
             ui,
             screen: Screen::Home,

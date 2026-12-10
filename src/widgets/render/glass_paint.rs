@@ -158,14 +158,10 @@ fn surface_sdf(surface: &GlassSurface, x: f32, y: f32) -> f32 {
     let cy = finite(surface.center[1], 0.5);
     let hw = finite(surface.half_size[0], 0.0).max(0.0);
     let hh = finite(surface.half_size[1], 0.0).max(0.0);
-    let r = finite(surface.corner_radius, 0.0)
-        .max(0.0)
-        .min(hw.min(hh));
+    let r = finite(surface.corner_radius, 0.0).max(0.0).min(hw.min(hh));
     let dx = (x - cx).abs() - (hw - r);
     let dy = (y - cy).abs() - (hh - r);
-    (dx.max(0.0) * dx.max(0.0) + dy.max(0.0) * dy.max(0.0)).sqrt()
-        + dx.max(dy).min(0.0)
-        - r
+    (dx.max(0.0) * dx.max(0.0) + dy.max(0.0) * dy.max(0.0)).sqrt() + dx.max(dy).min(0.0) - r
 }
 
 /// Antialiased coverage from a UV-space signed distance. `feather` is the
@@ -188,8 +184,16 @@ fn sample_backdrop(pixels: &[u8], width: u32, height: u32, uv: Vec2) -> [f32; 4]
     if width == 0 || height == 0 || pixels.len() < needed {
         return [0.0; 4];
     }
-    let u = if uv.x.is_finite() { uv.x.clamp(0.0, 1.0) } else { 0.0 };
-    let v = if uv.y.is_finite() { uv.y.clamp(0.0, 1.0) } else { 0.0 };
+    let u = if uv.x.is_finite() {
+        uv.x.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let v = if uv.y.is_finite() {
+        uv.y.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let x = u * (width - 1) as f32;
     let y = v * (height - 1) as f32;
     let x0 = (x.floor() as u32).min(width - 1);
@@ -220,7 +224,7 @@ pub fn blur_backdrop(pixels: &[u8], width: u32, height: u32, radius: u32) -> Vec
         return Vec::new();
     }
     let r = radius.min(8);
-    let count = (2 * r + 1) as u32;
+    let count = 2 * r + 1;
     let (w, h) = (width as usize, height as usize);
     let mut tmp = vec![0u8; needed];
     let mut out = vec![0u8; needed];
@@ -269,7 +273,9 @@ fn apply_fade(pixels: &mut [u8], width: u32, height: u32, spec: &GlassPaint) {
     }
     let bounds_of = |center: f32, half: f32, extent: u32| {
         let lo = ((center - half) * extent as f32).floor().max(0.0) as u32;
-        let hi = ((center + half) * extent as f32).ceil().max(lo as f32 + 1.0) as u32;
+        let hi = ((center + half) * extent as f32)
+            .ceil()
+            .max(lo as f32 + 1.0) as u32;
         (lo.min(extent), hi.min(extent))
     };
     let (x0, x1) = bounds_of(spec.surface.center[0], spec.surface.half_size[0], width);
@@ -446,18 +452,15 @@ mod tests {
         assert!(surface_sdf(&s, 0.5, 0.5) < 0.0, "center is inside");
         assert!(surface_sdf(&s, 0.0, 0.0) > 0.0, "corner is outside");
         assert!(surface_sdf(&s, 0.5, 0.2).abs() < 0.02, "near top edge");
-        let n = liquid_glass::normal_from_sdf(
-            |x, y| surface_sdf(&s, x, y),
-            0.5,
-            0.19,
-            1.0 / 96.0,
-        );
+        let n = liquid_glass::normal_from_sdf(|x, y| surface_sdf(&s, x, y), 0.5, 0.19, 1.0 / 96.0);
         assert!(n.y < -0.9, "top-edge normal points toward -y: {n:?}");
     }
 
     #[test]
     fn bilinear_sample_and_blur_are_finite_safe() {
-        let px = [0u8, 0, 0, 255, 100, 100, 100, 255, 50, 150, 200, 255, 200, 250, 20, 255];
+        let px = [
+            0u8, 0, 0, 255, 100, 100, 100, 255, 50, 150, 200, 255, 200, 250, 20, 255,
+        ];
         let mid = sample_backdrop(&px, 2, 2, Vec2::new(0.5, 0.5));
         for (c, expected) in [87.5, 125.0, 80.0, 255.0].into_iter().enumerate() {
             assert!((mid[c] - expected).abs() < 1e-3, "channel {c}: {}", mid[c]);
@@ -476,11 +479,16 @@ mod tests {
         let plain = rasterize_plain_blur(&spec);
         assert_ne!(glass, plain, "liquid-glass sampling must change pixels");
         let changed = glass
-            .chunks_exact(4)
-            .zip(plain.chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(plain.as_chunks::<4>().0.iter())
             .filter(|(a, b)| a.iter().zip(*b).any(|(x, y)| x.abs_diff(*y) > 8))
             .count();
-        assert!(changed > 500, "expected widespread refraction, got {changed}");
+        assert!(
+            changed > 500,
+            "expected widespread refraction, got {changed}"
+        );
 
         let mut flat = spec.clone();
         flat.params.thickness = 0.0;

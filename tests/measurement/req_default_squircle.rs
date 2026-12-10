@@ -60,8 +60,7 @@ impl App for CircularControlApp {
     fn view(&mut self) -> View {
         // Explicit radius + smoothing 0.0 reproduces the old circular corner
         // with the same colors and size as the plain Card above.
-        View::card_smoothed(vec![], Some(RADIUS as f32), 0.0)
-            .frame(Some(FRAME.0), Some(FRAME.1))
+        View::card_smoothed(vec![], Some(RADIUS as f32), 0.0).frame(Some(FRAME.0), Some(FRAME.1))
     }
 }
 
@@ -224,7 +223,8 @@ fn default_card_corner_is_smoothed_vs_circular_control() {
 #[test]
 fn explicit_corner_smoothing_still_overrides_default() {
     let mut plain = UiTestHarness::new(PlainCardApp, VIEW).expect("plain harness builds");
-    let mut explicit = UiTestHarness::new(ExplicitSmoothApp, VIEW).expect("explicit harness builds");
+    let mut explicit =
+        UiTestHarness::new(ExplicitSmoothApp, VIEW).expect("explicit harness builds");
 
     assert_eq!(
         control_options(&explicit.tree().root),

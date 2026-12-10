@@ -28,14 +28,19 @@ pub fn run(source_path: &str, out_dir: &str) -> Result<(), String> {
     // of all imported `.ame` modules preserving their relative paths.
     let app_dest = out.join("app.ame");
     fs::write(&app_dest, &source).map_err(|error| format!("{}: {error}", app_dest.display()))?;
-    let entry_canonical = fs::canonicalize(source_path)
-        .map_err(|error| format!("{source_path}: {error}"))?;
-    let entry_dir = entry_canonical
-        .parent()
-        .unwrap_or_else(|| Path::new("."));
+    let entry_canonical =
+        fs::canonicalize(source_path).map_err(|error| format!("{source_path}: {error}"))?;
+    let entry_dir = entry_canonical.parent().unwrap_or_else(|| Path::new("."));
     let mut visited = BTreeSet::new();
     let mut copied_imports = BTreeSet::new();
-    copy_imports_recursive(entry_dir, &entry_canonical, &source, out, &mut visited, &mut copied_imports)?;
+    copy_imports_recursive(
+        entry_dir,
+        &entry_canonical,
+        &source,
+        out,
+        &mut visited,
+        &mut copied_imports,
+    )?;
 
     // 2. Deterministic manifest: sorted, de-duplicated imported module paths.
     let manifest = serde_json::json!({
@@ -93,8 +98,7 @@ fn copy_imports_recursive(
         }
         let mod_src = fs::read_to_string(&canonical)
             .map_err(|error| format!("{}: {error}", canonical.display()))?;
-        fs::write(&dest, &mod_src)
-            .map_err(|error| format!("{}: {error}", dest.display()))?;
+        fs::write(&dest, &mod_src).map_err(|error| format!("{}: {error}", dest.display()))?;
         copied.insert(rel_str);
         copy_imports_recursive(entry_dir, &canonical, &mod_src, out_dir, visited, copied)?;
     }
@@ -150,18 +154,24 @@ fn raw_import_paths(source: &str) -> Vec<String> {
     paths
 }
 
-pub(crate) fn extract_measure_translation_sources(args: &[String]) -> (ExternalTranslationSources, bool) {
+pub(crate) fn extract_measure_translation_sources(
+    args: &[String],
+) -> (ExternalTranslationSources, bool) {
     let mut sources = ExternalTranslationSources::default();
     let mut strict_locales = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--translations" if i + 1 < args.len() => {
-                sources.ame_files.push(std::path::PathBuf::from(&args[i + 1]));
+                sources
+                    .ame_files
+                    .push(std::path::PathBuf::from(&args[i + 1]));
                 i += 2;
             }
             "--locales" if i + 1 < args.len() => {
-                sources.locales_dirs.push(std::path::PathBuf::from(&args[i + 1]));
+                sources
+                    .locales_dirs
+                    .push(std::path::PathBuf::from(&args[i + 1]));
                 i += 2;
             }
             "--strict-locales" => {

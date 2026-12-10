@@ -70,10 +70,7 @@ pub(super) fn try_parse_interaction(
             let expected: [f64; 4] = values
                 .try_into()
                 .map_err(|_| "IME cursor area must be X,Y,WIDTH,HEIGHT")?;
-            if !expected.iter().all(|v| v.is_finite())
-                || expected[2] <= 0.0
-                || expected[3] <= 0.0
-            {
+            if !expected.iter().all(|v| v.is_finite()) || expected[2] <= 0.0 || expected[3] <= 0.0 {
                 return Err(
                     "IME cursor area must have finite coordinates and positive size".into(),
                 );
@@ -131,9 +128,9 @@ pub(super) fn try_parse_interaction(
             });
         }
         "--key-press" => {
-            let (field, key_spec) = value
-                .split_once('=')
-                .ok_or("key press must be written `FIELD_PLACEHOLDER=KEY` (for example `Notes=Primary+A`)")?;
+            let (field, key_spec) = value.split_once('=').ok_or(
+                "key press must be written `FIELD_PLACEHOLDER=KEY` (for example `Notes=Primary+A`)",
+            )?;
             if field.is_empty() {
                 return Err("key press field placeholder cannot be empty".into());
             }

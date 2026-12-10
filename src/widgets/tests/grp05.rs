@@ -717,7 +717,10 @@ fn disabled_stepper_is_excluded_from_tab_focus_order() {
         .draw(
             &mut Scene::new(),
             &tree,
-            crate::app::Viewport { width: 320, height: 200 },
+            crate::app::Viewport {
+                width: 320,
+                height: 200,
+            },
             &mut states,
             &Theme::light(),
             1.0,
@@ -743,7 +746,10 @@ fn super_key_edits_line_start_backspace_and_document_up_down() {
         .draw(
             &mut Scene::new(),
             &tree,
-            crate::app::Viewport { width: 320, height: 140 },
+            crate::app::Viewport {
+                width: 320,
+                height: 140,
+            },
             &mut states,
             &Theme::light(),
             1.0,
@@ -754,7 +760,10 @@ fn super_key_edits_line_start_backspace_and_document_up_down() {
         f64::from(bounds.x + bounds.width - 10.0),
         f64::from(bounds.y + bounds.height - 10.0),
     );
-    let super_mod = KeyModifiers { super_key: true, ..Default::default() };
+    let super_mod = KeyModifiers {
+        super_key: true,
+        ..Default::default()
+    };
     let (_, after_bs) = renderer
         .edit_key("Named(Backspace)", super_mod)
         .expect("super+backspace deletes to line start");

@@ -366,10 +366,11 @@ impl WidgetRenderer {
                     Some(TooltipHover {
                         identity: marker.identity.clone(),
                         rect: [bounds.x, bounds.y, bounds.width, bounds.height],
-                        delay: marker.delay_ms.map_or(
-                            crate::hover_machine::TOOLTIP_DELAY,
-                            |ms| Duration::from_millis(u64::from(ms)),
-                        ),
+                        delay: marker
+                            .delay_ms
+                            .map_or(crate::hover_machine::TOOLTIP_DELAY, |ms| {
+                                Duration::from_millis(u64::from(ms))
+                            }),
                     })
                 })
             });
@@ -385,10 +386,9 @@ impl WidgetRenderer {
         let delay = if warm.is_some() {
             Duration::ZERO
         } else {
-            tooltip_hover.as_ref().map_or(
-                crate::hover_machine::TOOLTIP_DELAY,
-                |hover| hover.delay,
-            )
+            tooltip_hover
+                .as_ref()
+                .map_or(crate::hover_machine::TOOLTIP_DELAY, |hover| hover.delay)
         };
         changed |= self.machines.hover.step_with_delay(
             tooltip_hover.as_ref().map(|hover| hover.identity.clone()),

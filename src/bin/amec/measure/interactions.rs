@@ -40,7 +40,9 @@ pub(super) fn run_measure_interactions(
     for interaction in interactions {
         match interaction {
             MeasureInteraction::AppMessage(message) => {
-                harness.send_app_message(message).map_err(|e| e.to_string())?;
+                harness
+                    .send_app_message(message)
+                    .map_err(|e| e.to_string())?;
             }
             MeasureInteraction::Action(action) => {
                 let started = std::time::Instant::now();
@@ -52,7 +54,8 @@ pub(super) fn run_measure_interactions(
                 let started = std::time::Instant::now();
                 harness.refresh().map_err(|error| error.to_string())?;
                 let rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(dispatch_ms + rebuild_ms);
+                *ctx.headless_frame_max_ms =
+                    ctx.headless_frame_max_ms.max(dispatch_ms + rebuild_ms);
                 ctx.action_timings.push(serde_json::json!({
                     "action": action,
                     "viewport": [viewport.width, viewport.height],
@@ -77,13 +80,14 @@ pub(super) fn run_measure_interactions(
                         .click_interactive(target)
                         .map_err(|error| error.to_string())?
                     {
-                        return Err(format!("interactive target `{label}` could not be activated"));
+                        return Err(format!(
+                            "interactive target `{label}` could not be activated"
+                        ));
                     }
                     Some(target)
                 };
                 let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                *ctx.headless_frame_max_ms =
-                    ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
+                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
                 if ctx
                     .max_click_dispatch_ms
                     .is_some_and(|budget| dispatch_and_rebuild_ms > budget)
@@ -109,8 +113,7 @@ pub(super) fn run_measure_interactions(
                     ));
                 }
                 let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                *ctx.headless_frame_max_ms =
-                    ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
+                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
                 ctx.type_timings.push(serde_json::json!({
                     "field": field,
                     "inserted_characters": text.chars().count(),
@@ -133,8 +136,7 @@ pub(super) fn run_measure_interactions(
                     return Err(format!("text input `{field}` did not handle key `{key}`"));
                 }
                 let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                *ctx.headless_frame_max_ms =
-                    ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
+                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
                 ctx.key_press_timings.push(serde_json::json!({
                     "field": field,
                     "key": key,
@@ -150,8 +152,7 @@ pub(super) fn run_measure_interactions(
                     .tab_and_rebuild(*reverse)
                     .map_err(|error| error.to_string())?;
                 let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                *ctx.headless_frame_max_ms =
-                    ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
+                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
                 ctx.focus_timings.push(serde_json::json!({
                     "direction": if *reverse { "previous" } else { "next" },
                     "focus_changed": changed,
@@ -167,8 +168,7 @@ pub(super) fn run_measure_interactions(
                     .move_pointer(*x, *y)
                     .map_err(|error| error.to_string())?;
                 let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                *ctx.headless_frame_max_ms =
-                    ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
+                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
                 ctx.pointer_timings.push(serde_json::json!({
                     "position": [x, y],
                     "hover_changed": hover_changed,
@@ -220,8 +220,7 @@ pub(super) fn run_measure_interactions(
                     .set_scale_factor(*scale_factor)
                     .map_err(|error| error.to_string())?;
                 let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                *ctx.headless_frame_max_ms =
-                    ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
+                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
                 let timing = serde_json::json!({
                     "from": previous_scale,
                     "to": scale_factor,
@@ -238,8 +237,7 @@ pub(super) fn run_measure_interactions(
                     .on_event(&ame_ui::event::AmeEvent::SystemThemeChanged { dark: *dark });
                 harness.refresh().map_err(|error| error.to_string())?;
                 let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                *ctx.headless_frame_max_ms =
-                    ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
+                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
                 ctx.system_theme_timings.push(serde_json::json!({
                     "theme": if *dark { "dark" } else { "light" },
                     "viewport": [viewport.width, viewport.height],
@@ -253,8 +251,7 @@ pub(super) fn run_measure_interactions(
                     .set_window_focused(*focused)
                     .map_err(|error| error.to_string())?;
                 let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                *ctx.headless_frame_max_ms =
-                    ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
+                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
                 ctx.window_focus_timings.push(serde_json::json!({
                     "focused": focused,
                     "changed": changed,
@@ -323,8 +320,7 @@ pub(super) fn run_measure_interactions(
                     .drop_file(path, x, y)
                     .map_err(|error| error.to_string())?;
                 let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                *ctx.headless_frame_max_ms =
-                    ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
+                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
                 ctx.file_drop_timings.push(serde_json::json!({
                     "path": path,
                     "position": [x, y],
@@ -371,8 +367,7 @@ pub(super) fn run_measure_interactions(
                     .pinch_gesture_at(x, y, delta)
                     .map_err(|error| error.to_string())?;
                 let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                *ctx.headless_frame_max_ms =
-                    ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
+                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
                 ctx.gesture_timings.push(serde_json::json!({
                     "kind": "pinch",
                     "scale": scale,

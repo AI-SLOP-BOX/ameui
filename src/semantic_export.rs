@@ -132,10 +132,10 @@ fn intrinsic_size(node: &ViewNode, mut geometry: Geometry) -> Geometry {
                 geometry.width = *width as f32;
             }
         }
-        ViewKind::TextSized { size, .. } | ViewKind::TextWeighted { size, .. } => {
-            if geometry.height == 0.0 {
-                geometry.height = *size as f32;
-            }
+        ViewKind::TextSized { size, .. } | ViewKind::TextWeighted { size, .. }
+            if geometry.height == 0.0 =>
+        {
+            geometry.height = *size as f32;
         }
         _ => {}
     }
@@ -319,8 +319,7 @@ fn describe(node: &ViewNode, geometry: Geometry, scale: f32) -> Option<Value> {
                     label = descendant;
                 } else if let Some(icon) = icon_name.as_deref().filter(|s| !s.trim().is_empty()) {
                     label = icon.to_owned();
-                } else if let Some(action) = action_id.as_deref().filter(|s| !s.trim().is_empty())
-                {
+                } else if let Some(action) = action_id.as_deref().filter(|s| !s.trim().is_empty()) {
                     label = action.to_owned();
                 }
             }
@@ -328,8 +327,7 @@ fn describe(node: &ViewNode, geometry: Geometry, scale: f32) -> Option<Value> {
                 let descendant = collect_descendant_text(node);
                 if !descendant.is_empty() {
                     label = descendant;
-                } else if let Some(action) = action_id.as_deref().filter(|s| !s.trim().is_empty())
-                {
+                } else if let Some(action) = action_id.as_deref().filter(|s| !s.trim().is_empty()) {
                     label = action.to_owned();
                 }
             }
@@ -569,9 +567,7 @@ app SecureMaskBase {
     #[test]
     fn declarative_media_are_exported_as_named_nodes() {
         let lottie = View::lottie(
-            crate::view::LottieSpec::new(
-                r#"{"fr":30,"ip":0,"op":2,"w":10,"h":10,"layers":[]}"#,
-            ),
+            crate::view::LottieSpec::new(r#"{"fr":30,"ip":0,"op":2,"w":10,"h":10,"layers":[]}"#),
             View::Text("Animation".to_owned()),
         )
         .build()

@@ -1,7 +1,7 @@
 use super::super::engine::Engine;
+use super::*;
 use crate::theme::Theme;
 use vello::wgpu;
-use super::*;
 
 impl<A: App> AmeApplication<A> {
     pub(crate) fn handle_context_menu_key(&mut self, key: &str) -> bool {
@@ -95,7 +95,12 @@ impl<A: App> AmeApplication<A> {
                 if handling != crate::view::ButtonPressHandling::LocalOnly {
                     self.app.on_event(&AmeEvent::ButtonClicked(id));
                     if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
-                        event::action_invoked(tree, id, event::ActionKind::ButtonPress, action_value)
+                        event::action_invoked(
+                            tree,
+                            id,
+                            event::ActionKind::ButtonPress,
+                            action_value,
+                        )
                     }) {
                         self.app.on_event(&action);
                     }
@@ -287,7 +292,9 @@ impl<A: App> AmeApplication<A> {
                 "none"
             };
             if std::env::var_os("AME_DEBUG_KEYS").is_some() {
-                eprintln!("AME_IME_ALLOW: {focused} text={text_focused} canvas={canvas_focused} palette={palette_focused} select={select_focused}");
+                eprintln!(
+                    "AME_IME_ALLOW: {focused} text={text_focused} canvas={canvas_focused} palette={palette_focused} select={select_focused}"
+                );
             }
             super::event_handler::trace_ime_allowed(focused, source);
             window.set_ime_allowed(focused);
@@ -305,9 +312,14 @@ impl<A: App> AmeApplication<A> {
         ));
         let scale = valid_scale_factor(window.scale_factor());
         let area: Option<(f64, f64, f64, f64)> = if text_focused {
-            self.widgets
-                .ime_cursor_geometry()
-                .map(|(x, y, w, h)| (x * scale, y * scale, (w * scale).max(1.0), (h * scale).max(1.0)))
+            self.widgets.ime_cursor_geometry().map(|(x, y, w, h)| {
+                (
+                    x * scale,
+                    y * scale,
+                    (w * scale).max(1.0),
+                    (h * scale).max(1.0),
+                )
+            })
         } else if canvas_focused {
             self.canvas_pointer_focus.as_ref().and_then(|canvas_id| {
                 self.widgets.canvas_bounds(canvas_id).and_then(|bounds| {
@@ -347,14 +359,15 @@ impl<A: App> AmeApplication<A> {
                 })
         };
         if let Some((x, y, width, height)) = area
-            && self.last_ime_cursor_area != Some((x, y, width, height)) {
-                super::event_handler::trace_ime_cursor_area(x, y, width, height);
-                window.set_ime_cursor_area(
-                    PhysicalPosition::new(x, y),
-                    PhysicalSize::new(width, height),
-                );
-                self.last_ime_cursor_area = Some((x, y, width, height));
-            }
+            && self.last_ime_cursor_area != Some((x, y, width, height))
+        {
+            super::event_handler::trace_ime_cursor_area(x, y, width, height);
+            window.set_ime_cursor_area(
+                PhysicalPosition::new(x, y),
+                PhysicalSize::new(width, height),
+            );
+            self.last_ime_cursor_area = Some((x, y, width, height));
+        }
     }
 }
 
@@ -460,7 +473,13 @@ impl<A: App> AmeApplication<A> {
         let dir = if increment { 1.0_f32 } else { -1.0_f32 };
         let step_i = if increment { 1 } else { -1 };
         match kind {
-            crate::view::ViewKind::Slider { value, min, max, disabled, .. } if !disabled => {
+            crate::view::ViewKind::Slider {
+                value,
+                min,
+                max,
+                disabled,
+                ..
+            } if !disabled => {
                 if value.is_finite() && min.is_finite() && max.is_finite() {
                     let (lo, hi) = (min.min(max), min.max(max));
                     let step = ((hi - lo) / 100.0).max(f32::EPSILON);
@@ -469,14 +488,23 @@ impl<A: App> AmeApplication<A> {
                     self.notify_slider_release(id, next);
                 }
             }
-            crate::view::ViewKind::Stepper { value, step, min, max, disabled, .. } if !disabled => {
+            crate::view::ViewKind::Stepper {
+                value,
+                step,
+                min,
+                max,
+                disabled,
+                ..
+            } if !disabled => {
                 if value.is_finite() && step.is_finite() && min.is_finite() && max.is_finite() {
                     let (lo, hi) = (min.min(max), min.max(max));
                     let next = (value + dir * step).clamp(lo, hi);
                     self.notify_stepper_change(id, next);
                 }
             }
-            crate::view::ViewKind::Pagination { page, total_pages, .. } => {
+            crate::view::ViewKind::Pagination {
+                page, total_pages, ..
+            } => {
                 let next = (page + step_i as i64).clamp(1, total_pages.max(1));
                 if next != page {
                     self.notify_pagination_change(id, next);
@@ -490,7 +518,9 @@ impl<A: App> AmeApplication<A> {
                     self.notify_font_change(id, families[next].clone());
                 }
             }
-            crate::view::ViewKind::GradientPicker { angle, mut stops, .. } if !stops.is_empty() => {
+            crate::view::ViewKind::GradientPicker {
+                angle, mut stops, ..
+            } if !stops.is_empty() => {
                 stops[0].position = (stops[0].position + dir * 5.0).clamp(0.0, 100.0);
                 self.notify_gradient_change(id, crate::view::format_gradient_css(angle, &stops));
             }

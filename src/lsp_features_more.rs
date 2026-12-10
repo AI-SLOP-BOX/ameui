@@ -272,7 +272,10 @@ mod dock_completion_tests {
     #[test]
     fn declarative_dock_keywords_are_offered_by_lsp_completion() {
         for name in ["DockWorkspace", "DockSplit", "DockTabs", "DockPane"] {
-            assert!(WIDGETS.contains(&name), "{name} must be offered by LSP completion");
+            assert!(
+                WIDGETS.contains(&name),
+                "{name} must be offered by LSP completion"
+            );
         }
     }
 }

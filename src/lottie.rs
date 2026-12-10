@@ -31,8 +31,8 @@ mod parser;
 mod tests;
 mod tracks;
 
-pub use tracks::{Keyframe, Lerp, LottieError, Rgba, Track, Transform, Vec2};
 use tracks::finite_or;
+pub use tracks::{Keyframe, Lerp, LottieError, Rgba, Track, Transform, Vec2};
 
 /// One layer's state at a single evaluated frame.
 #[derive(Debug, Clone, PartialEq)]

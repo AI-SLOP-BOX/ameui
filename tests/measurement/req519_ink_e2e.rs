@@ -276,7 +276,7 @@ fn req519_ids_never_reused_or_duplicated_across_edits() {
     };
     assert_eq!(deduped_len, 6, "no duplicate stroke ids");
     assert!(
-        !ids.contains(&original_ids.last().expect("ids exist")),
+        !ids.contains(original_ids.last().expect("ids exist")),
         "undone id gone"
     );
     assert!(!canvas.can_redo(), "a new commit clears the redo branch");

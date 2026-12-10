@@ -41,12 +41,13 @@ pub(crate) fn compute_beats_domain_ticks(
     for (next_beat, next_num, next_den) in segments {
         let seg_end = next_beat.min(end_limit);
         if seg_end > cur_beat - 1e-6 {
-            let beats_per_measure =
-                (f64::from(cur_num) * (4.0 / f64::from(cur_den))).max(0.125);
+            let beats_per_measure = (f64::from(cur_num) * (4.0 / f64::from(cur_den))).max(0.125);
             let (_major_step, minor_step) =
                 timeline_beat_domain_steps(zoom, min_major_px, cur_num, cur_den);
             let mut m_start = cur_beat;
-            while m_start < seg_end - 1e-6 || (m_start - seg_end).abs() <= 1e-6 && m_start == cur_beat {
+            while m_start < seg_end - 1e-6
+                || (m_start - seg_end).abs() <= 1e-6 && m_start == cur_beat
+            {
                 if m_start > end_limit + 1e-6 {
                     break;
                 }
@@ -83,6 +84,41 @@ pub(crate) fn compute_beats_domain_ticks(
         cur_den = next_den;
     }
     ticks
+}
+
+pub(super) fn parse_marker_color(hex: Option<&str>, fallback: Color) -> Color {
+    let Some(raw) = hex.and_then(|s| s.strip_prefix('#')) else {
+        return fallback;
+    };
+    let bytes = raw.as_bytes();
+    if bytes.len() == 6 {
+        let Ok(r) = u8::from_str_radix(&raw[0..2], 16) else {
+            return fallback;
+        };
+        let Ok(g) = u8::from_str_radix(&raw[2..4], 16) else {
+            return fallback;
+        };
+        let Ok(b) = u8::from_str_radix(&raw[4..6], 16) else {
+            return fallback;
+        };
+        Color::from_rgb8(r, g, b)
+    } else if bytes.len() == 8 {
+        let Ok(r) = u8::from_str_radix(&raw[0..2], 16) else {
+            return fallback;
+        };
+        let Ok(g) = u8::from_str_radix(&raw[2..4], 16) else {
+            return fallback;
+        };
+        let Ok(b) = u8::from_str_radix(&raw[4..6], 16) else {
+            return fallback;
+        };
+        let Ok(a) = u8::from_str_radix(&raw[6..8], 16) else {
+            return fallback;
+        };
+        Color::from_rgba8(r, g, b, a)
+    } else {
+        fallback
+    }
 }
 
 #[cfg(test)]
@@ -122,27 +158,10 @@ mod time_signature_map_tests {
             ]
         );
         // Minor step in 7/8 segment (beat 16..19.5) should include eighth-note ticks (0.5 beat step).
-        assert!(ticks.iter().any(|t| !t.is_major && (t.beat - 16.5).abs() < 1e-6));
-    }
-}
-
-pub(super) fn parse_marker_color(hex: Option<&str>, fallback: Color) -> Color {
-    let Some(raw) = hex.and_then(|s| s.strip_prefix('#')) else {
-        return fallback;
-    };
-    let bytes = raw.as_bytes();
-    if bytes.len() == 6 {
-        let Ok(r) = u8::from_str_radix(&raw[0..2], 16) else { return fallback; };
-        let Ok(g) = u8::from_str_radix(&raw[2..4], 16) else { return fallback; };
-        let Ok(b) = u8::from_str_radix(&raw[4..6], 16) else { return fallback; };
-        Color::from_rgb8(r, g, b)
-    } else if bytes.len() == 8 {
-        let Ok(r) = u8::from_str_radix(&raw[0..2], 16) else { return fallback; };
-        let Ok(g) = u8::from_str_radix(&raw[2..4], 16) else { return fallback; };
-        let Ok(b) = u8::from_str_radix(&raw[4..6], 16) else { return fallback; };
-        let Ok(a) = u8::from_str_radix(&raw[6..8], 16) else { return fallback; };
-        Color::from_rgba8(r, g, b, a)
-    } else {
-        fallback
+        assert!(
+            ticks
+                .iter()
+                .any(|t| !t.is_major && (t.beat - 16.5).abs() < 1e-6)
+        );
     }
 }

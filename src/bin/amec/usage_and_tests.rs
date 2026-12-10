@@ -76,7 +76,6 @@ Budgets:
         .to_owned()
 }
 
-
 #[cfg(test)]
 mod main_thread_tests {
     use super::super::runs_native_window;

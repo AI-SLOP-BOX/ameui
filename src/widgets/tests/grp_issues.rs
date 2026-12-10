@@ -4,8 +4,16 @@ use super::*;
 fn disabled_timeline_ignores_wheel_and_upsert_preserves_explicit_shrink_zero() {
     let mut renderer = WidgetRenderer::new();
     let row = View::HStack(vec![
-        View::Skeleton { width: 200, height: 200, radius: 4 },
-        View::Skeleton { width: 200, height: 200, radius: 4 },
+        View::Skeleton {
+            width: 200,
+            height: 200,
+            radius: 4,
+        },
+        View::Skeleton {
+            width: 200,
+            height: 200,
+            radius: 4,
+        },
     ])
     .build()
     .unwrap();
@@ -57,7 +65,12 @@ fn disabled_timeline_ignores_wheel_and_upsert_preserves_explicit_shrink_zero() {
 #[test]
 fn virtual_grid_resolves_columns_with_spacing() {
     let items: Vec<(crate::view::StableKey, View)> = (0..12)
-        .map(|i| (crate::view::StableKey::from(i as u64), View::Text(format!("Item {i}"))))
+        .map(|i| {
+            (
+                crate::view::StableKey::from(i as u64),
+                View::Text(format!("Item {i}")),
+            )
+        })
         .collect();
     let vlist = View::VirtualList {
         height: 300,
@@ -97,8 +110,18 @@ fn virtual_grid_resolves_columns_with_spacing() {
             1.0,
         )
         .unwrap();
-    let x0 = renderer.layout_tree.layout(renderer.layout_nodes[&item0_id]).unwrap().location.x;
-    let x1 = renderer.layout_tree.layout(renderer.layout_nodes[&item1_id]).unwrap().location.x;
+    let x0 = renderer
+        .layout_tree
+        .layout(renderer.layout_nodes[&item0_id])
+        .unwrap()
+        .location
+        .x;
+    let x1 = renderer
+        .layout_tree
+        .layout(renderer.layout_nodes[&item1_id])
+        .unwrap()
+        .location
+        .x;
     assert!(
         x1 > x0 + 100.0,
         "expected multi-column grid placing item1 beside item0, got x0={x0} x1={x1}"
@@ -108,7 +131,12 @@ fn virtual_grid_resolves_columns_with_spacing() {
         .get(&vlist.tree.root.identity)
         .expect("virtual content node");
     // 100 items / 5 cols (1000px viewport) = 20 rows -> 20*40 + 19*12 = 1028 with spacing
-    let content_h = renderer.layout_tree.layout(content_node).unwrap().size.height;
+    let content_h = renderer
+        .layout_tree
+        .layout(content_node)
+        .unwrap()
+        .size
+        .height;
     assert!(
         (content_h - 1028.0).abs() < 1.0,
         "expected spacing included in grid content height (1028.0), got {content_h}"
@@ -118,24 +146,35 @@ fn virtual_grid_resolves_columns_with_spacing() {
 #[test]
 fn text_explicit_line_height_and_font_profile_apply_to_layout_measurement() {
     let mut renderer = WidgetRenderer::new();
-    let (_, h_default) =
-        renderer.measure_text_wrapped_weighted_with_line_height("Hello", 16.0, 200.0, crate::view::TextWeight::Regular, None);
-    let (_, h_tall) =
-        renderer.measure_text_wrapped_weighted_with_line_height("Hello", 16.0, 200.0, crate::view::TextWeight::Regular, Some(40.0));
+    let (_, h_default) = renderer.measure_text_wrapped_weighted_with_line_height(
+        "Hello",
+        16.0,
+        200.0,
+        crate::view::TextWeight::Regular,
+        None,
+    );
+    let (_, h_tall) = renderer.measure_text_wrapped_weighted_with_line_height(
+        "Hello",
+        16.0,
+        200.0,
+        crate::view::TextWeight::Regular,
+        Some(40.0),
+    );
     assert!(
         (h_tall - 40.0).abs() < 0.5 && h_tall > h_default,
         "expected explicit line_height 40.0, got h_tall={h_tall} h_default={h_default}"
     );
-    let metrics = crate::widgets::baseline::text_layout_metrics(&crate::view::ViewKind::TextSized {
-        text: "Hello".to_owned(),
-        size: 16,
-        line_height: Some(40),
-        decoration: None,
-        text_overflow: None,
-        max_lines: None,
-        role: crate::view::TextRole::Body,
-    })
-    .expect("text metrics");
+    let metrics =
+        crate::widgets::baseline::text_layout_metrics(&crate::view::ViewKind::TextSized {
+            text: "Hello".to_owned(),
+            size: 16,
+            line_height: Some(40),
+            decoration: None,
+            text_overflow: None,
+            max_lines: None,
+            role: crate::view::TextRole::Body,
+        })
+        .expect("text metrics");
     assert_eq!(metrics, (16.0, 40.0));
 }
 
@@ -171,7 +210,10 @@ fn a11y_and_focus_cover_stepper_pickers_and_pagination() {
         .draw(
             &mut Scene::new(),
             &tree,
-            crate::app::Viewport { width: 400, height: 800 },
+            crate::app::Viewport {
+                width: 400,
+                height: 800,
+            },
             &mut states,
             &Theme::light(),
             1.0,
@@ -204,18 +246,23 @@ fn a11y_and_focus_cover_stepper_pickers_and_pagination() {
 
     // Tab to GradientPicker & CurveEditor and verify keyboard adjustment
     assert!(renderer.move_focus(false));
-    let (gid, gcss) = renderer.adjust_focused_gradient_picker(1, false).expect("gradient adjusts");
+    let (gid, gcss) = renderer
+        .adjust_focused_gradient_picker(1, false)
+        .expect("gradient adjusts");
     assert_eq!(gid, grad_id);
     assert!(gcss.contains("5%"));
 
     assert!(renderer.move_focus(false));
-    let (cid, cjson) = renderer.adjust_focused_curve_editor(1, 0, false).expect("curve adjusts");
+    let (cid, cjson) = renderer
+        .adjust_focused_curve_editor(1, 0, false)
+        .expect("curve adjusts");
     assert_eq!(cid, curve_id);
     assert!(cjson.contains("0.05"));
 }
 
 #[test]
-fn variable_height_virtual_list_paint_uses_measured_row_heights_and_cache_sig_distinguishes_features() {
+fn variable_height_virtual_list_paint_uses_measured_row_heights_and_cache_sig_distinguishes_features()
+ {
     // #62: markdown_cache_signature separates font_feature & font_scale_per_mille
     let plain = [TextSpan {
         text: "12345".to_owned(),
@@ -242,7 +289,12 @@ fn variable_height_virtual_list_paint_uses_measured_row_heights_and_cache_sig_di
 
     // #60: variable_height VirtualList paint computes max_offset from virtual_row_heights
     let items: Vec<(crate::view::StableKey, View)> = (0..10)
-        .map(|i| (crate::view::StableKey::from(i as u64), View::Text(format!("Row {i}"))))
+        .map(|i| {
+            (
+                crate::view::StableKey::from(i as u64),
+                View::Text(format!("Row {i}")),
+            )
+        })
         .collect();
     let vlist = View::VirtualList {
         height: 200,
@@ -270,7 +322,10 @@ fn variable_height_virtual_list_paint_uses_measured_row_heights_and_cache_sig_di
         .draw(
             &mut Scene::new(),
             &vlist.tree,
-            crate::app::Viewport { width: 400, height: 300 },
+            crate::app::Viewport {
+                width: 400,
+                height: 300,
+            },
             &mut states,
             &Theme::light(),
             1.0,
@@ -285,14 +340,21 @@ fn variable_height_virtual_list_paint_uses_measured_row_heights_and_cache_sig_di
 
     // #61: sync_scroll_source records pending sync offsets for unmounted peers
     let mut r2 = WidgetRenderer::new();
-    let header_id = crate::view::NodePath { segments: vec![crate::view::NodePathSegment::Slot(1)] };
-    let row200_id = crate::view::NodePath { segments: vec![crate::view::NodePathSegment::Slot(200)] };
+    let header_id = crate::view::NodePath {
+        segments: vec![crate::view::NodePathSegment::Slot(1)],
+    };
+    let row200_id = crate::view::NodePath {
+        segments: vec![crate::view::NodePathSegment::Slot(200)],
+    };
     r2.sync_groups.push(crate::widgets::scroll_sync::SyncGroup {
         members: vec![header_id.clone(), row200_id.clone()],
         proportional: false,
     });
     r2.sync_scroll_source(&header_id, 250.0, 600.0);
-    assert_eq!(r2.pending_sync_offsets.get(&row200_id), Some(&(250.0, 600.0, false)));
+    assert_eq!(
+        r2.pending_sync_offsets.get(&row200_id),
+        Some(&(250.0, 600.0, false))
+    );
 }
 
 #[test]
@@ -301,34 +363,103 @@ fn time_animations_prevent_stale_scene_cache_and_notification_center_replays() {
     let mut states = ctx.view_state_store();
 
     // #68: Skeleton marks active_time_animations -> has_active_animations() is true
-    let skel = View::Skeleton { width: 120, height: 24, radius: 4 }.build().unwrap().tree;
+    let skel = View::Skeleton {
+        width: 120,
+        height: 24,
+        radius: 4,
+    }
+    .build()
+    .unwrap()
+    .tree;
     let mut renderer = WidgetRenderer::new();
-    renderer.draw(&mut Scene::new(), &skel, crate::app::Viewport { width: 200, height: 100 }, &mut states, &Theme::light(), 1.0).unwrap();
-    assert!(renderer.has_active_animations(), "Skeleton shimmer must keep animations active");
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &skel,
+            crate::app::Viewport {
+                width: 200,
+                height: 100,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .unwrap();
+    assert!(
+        renderer.has_active_animations(),
+        "Skeleton shimmer must keep animations active"
+    );
 
     // #68: loading Button marks active_time_animations
-    let btn = View::Button(crate::view::ButtonView::new("Load").loading(true)).build().unwrap().tree;
+    let btn = View::Button(crate::view::ButtonView::new("Load").loading(true))
+        .build()
+        .unwrap()
+        .tree;
     let mut r_btn = WidgetRenderer::new();
-    r_btn.draw(&mut Scene::new(), &btn, crate::app::Viewport { width: 200, height: 100 }, &mut states, &Theme::light(), 1.0).unwrap();
-    assert!(r_btn.has_active_animations(), "loading button spinner must keep animations active");
+    r_btn
+        .draw(
+            &mut Scene::new(),
+            &btn,
+            crate::app::Viewport {
+                width: 200,
+                height: 100,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .unwrap();
+    assert!(
+        r_btn.has_active_animations(),
+        "loading button spinner must keep animations active"
+    );
 
     // #66: notification center pill still paints on cached-frame replay
     let plain = View::Text("Hello".to_owned()).build().unwrap().tree;
     let mut r_notif = WidgetRenderer::new();
-    r_notif.notification_history.push_back(crate::widgets::toast_overlay::NotificationInboxEntry {
-        id: 1,
-        tone: crate::notification::ToastTone::Info,
-        message: "Saved".to_owned(),
-        priority: crate::notification::ToastPriority::Normal,
-        created_at: std::time::Instant::now(),
-        acknowledged: false,
-        retry_action: None,
-        cancel_action: None,
-    });
-    r_notif.draw(&mut Scene::new(), &plain, crate::app::Viewport { width: 400, height: 300 }, &mut states, &Theme::light(), 1.0).unwrap();
+    r_notif
+        .notification_history
+        .push_back(crate::widgets::toast_overlay::NotificationInboxEntry {
+            id: 1,
+            tone: crate::notification::ToastTone::Info,
+            message: "Saved".to_owned(),
+            priority: crate::notification::ToastPriority::Normal,
+            created_at: std::time::Instant::now(),
+            acknowledged: false,
+            retry_action: None,
+            cancel_action: None,
+        });
+    r_notif
+        .draw(
+            &mut Scene::new(),
+            &plain,
+            crate::app::Viewport {
+                width: 400,
+                height: 300,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .unwrap();
     let mut replay_scene = Scene::new();
-    r_notif.draw(&mut replay_scene, &plain, crate::app::Viewport { width: 400, height: 300 }, &mut states, &Theme::light(), 1.0).unwrap();
-    assert!(r_notif.notification_toggle_bounds.is_some(), "notification toggle bounds must remain painted on fast path");
+    r_notif
+        .draw(
+            &mut replay_scene,
+            &plain,
+            crate::app::Viewport {
+                width: 400,
+                height: 300,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .unwrap();
+    assert!(
+        r_notif.notification_toggle_bounds.is_some(),
+        "notification toggle bounds must remain painted on fast path"
+    );
 
     // #67: PaintEffect inside ScrollView records scrolled & clipped bounds
     let scrolled = View::ScrollView {
@@ -347,13 +478,34 @@ fn time_animations_prevent_stale_scene_cache_and_notification_center_replays() {
                 child: Box::new(View::Text("Card".to_owned())),
             },
         ],
-    }.build().unwrap().tree;
+    }
+    .build()
+    .unwrap()
+    .tree;
     let effect_path = scrolled.root.children[1].identity.clone();
     let mut r_eff = WidgetRenderer::new();
     let mut states_eff = ctx.view_state_store();
-    r_eff.draw(&mut Scene::new(), &scrolled, crate::app::Viewport { width: 300, height: 200 }, &mut states_eff, &Theme::light(), 1.0).unwrap();
-    let recorded = r_eff.painted_effect_media_bounds.get(&effect_path).expect("painted effect bounds recorded");
-    assert!(!recorded.1.is_empty(), "effect inside ScrollView must record active clip");
+    r_eff
+        .draw(
+            &mut Scene::new(),
+            &scrolled,
+            crate::app::Viewport {
+                width: 300,
+                height: 200,
+            },
+            &mut states_eff,
+            &Theme::light(),
+            1.0,
+        )
+        .unwrap();
+    let recorded = r_eff
+        .painted_effect_media_bounds
+        .get(&effect_path)
+        .expect("painted effect bounds recorded");
+    assert!(
+        !recorded.1.is_empty(),
+        "effect inside ScrollView must record active clip"
+    );
 }
 
 #[test]
@@ -365,9 +517,15 @@ fn drop_target_falls_through_rejecting_top_and_canvas_ids_do_not_collide() {
 
     // #69: rejecting top DropTarget falls through to accepting target beneath
     let mut r = WidgetRenderer::new();
-    let src = crate::view::NodePath { segments: vec![crate::view::NodePathSegment::Slot(1)] };
-    let bot = crate::view::NodePath { segments: vec![crate::view::NodePathSegment::Slot(2)] };
-    let top = crate::view::NodePath { segments: vec![crate::view::NodePathSegment::Slot(3)] };
+    let src = crate::view::NodePath {
+        segments: vec![crate::view::NodePathSegment::Slot(1)],
+    };
+    let bot = crate::view::NodePath {
+        segments: vec![crate::view::NodePathSegment::Slot(2)],
+    };
+    let top = crate::view::NodePath {
+        segments: vec![crate::view::NodePathSegment::Slot(3)],
+    };
     r.drag_source_bounds.push(crate::widgets::DragSourceBounds {
         id: ViewId(1),
         identity: src,
@@ -436,8 +594,14 @@ fn theming_runtime_and_menu_fixes_batch_g() {
     custom.focus_ring = vello::peniko::Color::from_rgb8(0xFF, 0x00, 0x00);
     let adapted = custom.adapt_light_to_dark();
     assert_eq!(adapted.background, Theme::dark().background);
-    assert_eq!(adapted.accent, vello::peniko::Color::from_rgb8(0xE9, 0x82, 0x45));
-    assert_eq!(adapted.focus_ring, vello::peniko::Color::from_rgb8(0xFF, 0x00, 0x00));
+    assert_eq!(
+        adapted.accent,
+        vello::peniko::Color::from_rgb8(0xE9, 0x82, 0x45)
+    );
+    assert_eq!(
+        adapted.focus_ring,
+        vello::peniko::Color::from_rgb8(0xFF, 0x00, 0x00)
+    );
     assert_eq!(adapted.body_font_size, 20.0);
     assert_eq!(adapted.density, crate::theme::UiDensity::Compact);
 
@@ -459,7 +623,10 @@ fn theming_runtime_and_menu_fixes_batch_g() {
     .build()
     .unwrap()
     .tree;
-    assert_eq!(knob_tree.slider_action_id(knob_tree.root.id), Some("changed"));
+    assert_eq!(
+        knob_tree.slider_action_id(knob_tree.root.id),
+        Some("changed")
+    );
 
     // #76: Accordion(expanded:) prop change updates state even after initial frame
     let ctx = StateContext::default();
@@ -474,7 +641,10 @@ fn theming_runtime_and_menu_fixes_batch_g() {
     .unwrap()
     .tree;
     r_acc.prepare_accordions(&acc_closed.root, &mut states);
-    assert_eq!(r_acc.accordion_expanded.get(&acc_closed.root.identity), Some(&false));
+    assert_eq!(
+        r_acc.accordion_expanded.get(&acc_closed.root.identity),
+        Some(&false)
+    );
     let acc_open = View::Accordion(crate::view::AccordionView {
         header: "Details".to_owned(),
         body: Box::new(View::Text("secret".to_owned())),
@@ -484,11 +654,16 @@ fn theming_runtime_and_menu_fixes_batch_g() {
     .unwrap()
     .tree;
     r_acc.prepare_accordions(&acc_open.root, &mut states);
-    assert_eq!(r_acc.accordion_expanded.get(&acc_open.root.identity), Some(&true));
+    assert_eq!(
+        r_acc.accordion_expanded.get(&acc_open.root.identity),
+        Some(&true)
+    );
 
     // #81: Select dropdown clamps menu_x to viewport width & honors paint_transform
     let mut r_menu = WidgetRenderer::new();
-    let sel_id = crate::view::NodePath { segments: vec![crate::view::NodePathSegment::Slot(1)] };
+    let sel_id = crate::view::NodePath {
+        segments: vec![crate::view::NodePathSegment::Slot(1)],
+    };
     r_menu.select_bounds.push(crate::widgets::SelectBounds {
         id: ViewId(10),
         identity: sel_id.clone(),
@@ -519,10 +694,14 @@ fn theming_runtime_and_menu_fixes_batch_g() {
     assert!(r_menu.toggle_focused_select());
     assert_eq!(r_menu.select_menu_cursor, 0);
     r_menu.draw_open_select_menu(&mut Scene::new(), &Theme::light(), 800.0, 600.0);
-    assert!(r_menu.select_bounds[0].menu_x + r_menu.select_bounds[0].menu_width <= 800.0 - 8.0 + 0.01);
+    assert!(
+        r_menu.select_bounds[0].menu_x + r_menu.select_bounds[0].menu_width <= 800.0 - 8.0 + 0.01
+    );
 
     // #83: focus_trap_scope prioritizes open_context_menu over open_select & active_palette
-    let ctx_id = crate::view::NodePath { segments: vec![crate::view::NodePathSegment::Slot(9)] };
+    let ctx_id = crate::view::NodePath {
+        segments: vec![crate::view::NodePathSegment::Slot(9)],
+    };
     r_menu.open_context_menu = Some(crate::widgets::OpenContextMenu {
         identity: ctx_id.clone(),
         target_id: crate::view::ViewId(0),
@@ -553,7 +732,10 @@ app CustomThemeAmec {
     let blob = crate::lang::emit_bytecode_amec(&rt).expect("emits .amec");
     let doc = crate::lang::decode_bytecode_amec(&blob).expect("decodes .amec");
     let decoded_theme = doc.header.theme_tokens.expect("theme_tokens present");
-    assert_eq!(decoded_theme.accent, vello::peniko::Color::from_rgb8(0xE9, 0x82, 0x45));
+    assert_eq!(
+        decoded_theme.accent,
+        vello::peniko::Color::from_rgb8(0xE9, 0x82, 0x45)
+    );
     assert_eq!(decoded_theme.panel_radius, 4.0);
     assert_eq!(decoded_theme.caption_font_size, 11.0);
 
@@ -592,11 +774,16 @@ app TreeExpandProbe {
     let updated = tree_rt.set_expansion("rows", true).expect("set_expansion");
     assert_eq!(updated, 2);
     let after = tree_rt.view_tree().expect("rebuilt tree");
-    assert!(count_texts(&after.root) > before_count, "expanded child row must become visible");
+    assert!(
+        count_texts(&after.root) > before_count,
+        "expanded child row must become visible"
+    );
 
     // #82: keyboard-opened Select initializes cursor to selected option and commits on Enter
     let mut r = WidgetRenderer::new();
-    let sel_id = crate::view::NodePath { segments: vec![crate::view::NodePathSegment::Slot(5)] };
+    let sel_id = crate::view::NodePath {
+        segments: vec![crate::view::NodePathSegment::Slot(5)],
+    };
     r.select_bounds.push(crate::widgets::SelectBounds {
         id: ViewId(50),
         identity: sel_id.clone(),
@@ -665,8 +852,11 @@ app LazyHListFilterProbe {
             crate::lang::Value::Record(m)
         })
         .collect();
-    rt.set_virtual_list_window("items", 0, 9, rows).expect("set_virtual_list_window");
-    let _tree = rt.view_tree().expect("lowering filtered lazy horizontal list must not panic");
+    rt.set_virtual_list_window("items", 0, 9, rows)
+        .expect("set_virtual_list_window");
+    let _tree = rt
+        .view_tree()
+        .expect("lowering filtered lazy horizontal list must not panic");
 }
 
 #[test]
@@ -703,7 +893,10 @@ fn decode_amec_rejects_zero_child_accordion_and_oversized_text_raster_does_not_p
         .draw(
             &mut Scene::new(),
             &big_text,
-            crate::app::Viewport { width: 16384, height: 16384 },
+            crate::app::Viewport {
+                width: 16384,
+                height: 16384,
+            },
             &mut states,
             &Theme::light(),
             2.0,

@@ -70,9 +70,9 @@ impl NativeFileDialog {
         if let Some(path) = test_hooks::take_file() {
             return Ok(Some(path));
         }
-        if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
-            h.pick_file(self)
-        }) {
+        if let Some(res) =
+            super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.pick_file(self))
+        {
             return res;
         }
         #[cfg(target_os = "linux")]
@@ -222,9 +222,9 @@ impl NativeFileDialog {
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         {
-            if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
-                h.pick_file(self)
-            }) {
+            if let Some(res) =
+                super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.pick_file(self))
+            {
                 return res;
             }
             #[cfg(target_os = "android")]
@@ -233,7 +233,7 @@ impl NativeFileDialog {
                     self,
                     super::mobile_and_wasm_dialogs::AndroidDialogKind::PickFile,
                 )?;
-                return super::mobile_and_wasm_dialogs::android::outcome_to_single(outcome);
+                super::mobile_and_wasm_dialogs::android::outcome_to_single(outcome)
             }
             #[cfg(target_os = "ios")]
             {
@@ -241,7 +241,7 @@ impl NativeFileDialog {
             }
             #[cfg(target_arch = "wasm32")]
             {
-                return Err("synchronous file picker is not supported on wasm32; use pick_file_async, pick_file_handle, or pick_file_ui".to_owned());
+                Err("synchronous file picker is not supported on wasm32; use pick_file_async, pick_file_handle, or pick_file_ui".to_owned())
             }
             #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
             {
@@ -254,9 +254,9 @@ impl NativeFileDialog {
         if let Some(path) = test_hooks::take_file() {
             return Ok(vec![path]);
         }
-        if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
-            h.pick_files(self)
-        }) {
+        if let Some(res) =
+            super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.pick_files(self))
+        {
             return res;
         }
         #[cfg(target_os = "linux")]
@@ -373,9 +373,9 @@ impl NativeFileDialog {
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         {
-            if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
-                h.pick_files(self)
-            }) {
+            if let Some(res) =
+                super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.pick_files(self))
+            {
                 return res;
             }
             #[cfg(target_os = "android")]
@@ -384,7 +384,7 @@ impl NativeFileDialog {
                     self,
                     super::mobile_and_wasm_dialogs::AndroidDialogKind::PickFiles,
                 )?;
-                return super::mobile_and_wasm_dialogs::android::outcome_to_multiple(outcome);
+                super::mobile_and_wasm_dialogs::android::outcome_to_multiple(outcome)
             }
             #[cfg(target_os = "ios")]
             {
@@ -392,7 +392,7 @@ impl NativeFileDialog {
             }
             #[cfg(target_arch = "wasm32")]
             {
-                return Err("synchronous multi-file picker is not supported on wasm32; use pick_files_handle or pick_files_ui".to_owned());
+                Err("synchronous multi-file picker is not supported on wasm32; use pick_files_handle or pick_files_ui".to_owned())
             }
             #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
             {
@@ -402,9 +402,9 @@ impl NativeFileDialog {
     }
 
     pub(crate) fn pick_folder_result(&self) -> Result<Option<PathBuf>, String> {
-        if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
-            h.pick_folder(self)
-        }) {
+        if let Some(res) =
+            super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.pick_folder(self))
+        {
             return res;
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
@@ -423,7 +423,7 @@ impl NativeFileDialog {
                     self,
                     super::mobile_and_wasm_dialogs::AndroidDialogKind::PickFolder,
                 )?;
-                return super::mobile_and_wasm_dialogs::android::outcome_to_single(outcome);
+                super::mobile_and_wasm_dialogs::android::outcome_to_single(outcome)
             }
             #[cfg(target_os = "ios")]
             {
@@ -431,7 +431,7 @@ impl NativeFileDialog {
             }
             #[cfg(target_arch = "wasm32")]
             {
-                return Err("synchronous folder picker is not supported on wasm32; use pick_folder_async, pick_folder_handle, or pick_folder_ui".to_owned());
+                Err("synchronous folder picker is not supported on wasm32; use pick_folder_async, pick_folder_handle, or pick_folder_ui".to_owned())
             }
             #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
             {
@@ -445,9 +445,9 @@ impl NativeFileDialog {
     }
 
     pub(crate) fn save_file_result(&self) -> Result<Option<PathBuf>, String> {
-        if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
-            h.save_file(self)
-        }) {
+        if let Some(res) =
+            super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.save_file(self))
+        {
             return res;
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
@@ -455,9 +455,9 @@ impl NativeFileDialog {
             if let Some(path) = test_hooks::take_save() {
                 return Ok(Some(path));
             }
-            if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
-                h.save_file(self)
-            }) {
+            if let Some(res) =
+                super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.save_file(self))
+            {
                 return res;
             }
             #[cfg(target_os = "android")]
@@ -466,7 +466,7 @@ impl NativeFileDialog {
                     self,
                     super::mobile_and_wasm_dialogs::AndroidDialogKind::SaveFile,
                 )?;
-                return super::mobile_and_wasm_dialogs::android::outcome_to_single(outcome);
+                super::mobile_and_wasm_dialogs::android::outcome_to_single(outcome)
             }
             #[cfg(target_os = "ios")]
             {
@@ -474,7 +474,7 @@ impl NativeFileDialog {
             }
             #[cfg(target_arch = "wasm32")]
             {
-                return super::mobile_and_wasm_dialogs::wasm::save_file_prompt(self);
+                super::mobile_and_wasm_dialogs::wasm::save_file_prompt(self)
             }
             #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))]
             {

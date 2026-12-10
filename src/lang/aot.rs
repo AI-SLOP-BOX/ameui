@@ -28,7 +28,9 @@ use super::*;
 /// equivalent. Returns the function source, or a diagnostic naming the
 /// first unsupported node kind.
 #[cfg(test)]
-pub(crate) fn emit_static_view_tree_for_test(tree: &crate::view::ViewTree) -> Result<String, Diagnostic> {
+pub(crate) fn emit_static_view_tree_for_test(
+    tree: &crate::view::ViewTree,
+) -> Result<String, Diagnostic> {
     let mut emitter = aot_emit::StaticViewEmitter::default();
     emitter.emit_node(&tree.root)?;
     Ok(emitter.output)
@@ -90,15 +92,19 @@ pub fn emit_rust_app_skeleton(
         .unwrap_or_else(|_| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")));
     let ame_ui_path = ame_ui_root.display().to_string().replace('\\', "/");
     let rendered_title = runtime.rendered_window_title();
-    let title = rendered_title
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"");
+    let title = rendered_title.replace('\\', "\\\\").replace('"', "\\\"");
     let locale = runtime
         .window
         .locale
         .as_deref()
         .map(|value| value.replace('\\', "\\\\").replace('"', "\\\""));
-    let finite_dim = |v: f64, fallback: f64| if v.is_finite() && v > 0.0 { v } else { fallback };
+    let finite_dim = |v: f64, fallback: f64| {
+        if v.is_finite() && v > 0.0 {
+            v
+        } else {
+            fallback
+        }
+    };
     let width = finite_dim(runtime.window.width, 280.0);
     let height = finite_dim(runtime.window.height, 220.0);
     let min_width = finite_dim(runtime.window.min_width, 200.0);
@@ -133,7 +139,9 @@ pub fn emit_rust_app_skeleton(
     main_rs.push_str("            default_cursor: None,\n");
     main_rs.push_str("            placement: ame_ui::app::WindowPlacement::Current,\n");
     if let Some(locale) = &locale {
-        main_rs.push_str(&format!("            locale: Some(\"{locale}\".to_owned()),\n"));
+        main_rs.push_str(&format!(
+            "            locale: Some(\"{locale}\".to_owned()),\n"
+        ));
     } else {
         main_rs.push_str("            locale: None,\n");
     }
@@ -382,7 +390,9 @@ pub fn decode_bytecode_amec(blob: &[u8]) -> Result<AmecDocument, Diagnostic> {
             .as_str()
             .unwrap_or("light")
             .to_owned(),
-        theme_tokens: header.get("theme_tokens").and_then(crate::theme::Theme::from_json),
+        theme_tokens: header
+            .get("theme_tokens")
+            .and_then(crate::theme::Theme::from_json),
     };
     let tree: crate::view::ViewTree = serde_json::from_slice(&blob[body_start + header_len..])
         .map_err(|error| Diagnostic {
@@ -409,10 +419,8 @@ pub fn decode_bytecode_amec(blob: &[u8]) -> Result<AmecDocument, Diagnostic> {
     Ok(AmecDocument { header, tree })
 }
 
-
 mod pack;
-use pack::{diag, opt_bool, opt_f32, opt_string, opt_text_decoration, opt_u32};
 pub use pack::{
-    AMEP_MAGIC, AMEP_VERSION, PackedAmecBundle, decode_packed_amec, emit_packed_amec,
-    run_amec_blob,
+    AMEP_MAGIC, AMEP_VERSION, PackedAmecBundle, decode_packed_amec, emit_packed_amec, run_amec_blob,
 };
+use pack::{diag, opt_bool, opt_f32, opt_string, opt_text_decoration, opt_u32};

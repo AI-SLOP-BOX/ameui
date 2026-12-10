@@ -235,7 +235,7 @@ fn ruler_stays_in_sync_with_content_after_zoom_and_pan() {
         );
     }
     let spacing = ticks[1].screen_x - ticks[0].screen_x;
-    assert!(spacing >= 120.0 - 1.0e-6 && spacing <= 240.0 + 1.0e-6);
+    assert!((120.0 - 1.0e-6..=240.0 + 1.0e-6).contains(&spacing));
 }
 
 /// PIN: axis kinds keep their distinct semantics and all host inputs are

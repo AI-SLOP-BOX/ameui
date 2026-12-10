@@ -90,7 +90,11 @@ impl WidgetRenderer {
             }
             if motion_changed {
                 if motion.offset != previous_offset {
-                    scrolled_sources.push((bounds.identity.clone(), motion.offset, bounds.max_offset));
+                    scrolled_sources.push((
+                        bounds.identity.clone(),
+                        motion.offset,
+                        bounds.max_offset,
+                    ));
                 }
                 bounds.motion.set(motion);
                 changed = true;
@@ -176,7 +180,10 @@ impl WidgetRenderer {
         let (display, caret) = if masked {
             let prefix = &raw_display[..clamp_boundary(&raw_display, raw_caret)];
             let masked_value = crate::widgets::mask_password_value(&raw_display);
-            (masked_value, "•".repeat(prefix.graphemes(true).count()).len())
+            (
+                masked_value,
+                "•".repeat(prefix.graphemes(true).count()).len(),
+            )
         } else {
             let caret = clamp_boundary(&raw_display, raw_caret);
             (raw_display, caret)
@@ -247,8 +254,7 @@ impl WidgetRenderer {
         };
         let y = field.y
             + if field.multiline {
-                12.0 + multiline_position
-                    .map_or(line as f32 * line_height, |position| position.1)
+                12.0 + multiline_position.map_or(line as f32 * line_height, |position| position.1)
                     - field.editor.get().vertical_scroll
             } else {
                 (field.height - line_height) * 0.5

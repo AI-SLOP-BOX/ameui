@@ -61,7 +61,9 @@ impl NativeMessageDialog {
 
     /// Synchronously prompts the user with the message box. Returns true if confirmed (Ok/Yes), false otherwise.
     pub fn show(&self) -> bool {
-        if let Some(handled) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.show_message(self)) {
+        if let Some(handled) =
+            super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.show_message(self))
+        {
             return handled;
         }
         #[cfg(target_os = "macos")]
@@ -145,7 +147,8 @@ impl NativeMessageDialog {
                 MessageDialogLevel::Warning => cmd.arg("--warning"),
                 MessageDialogLevel::Error => cmd.arg("--error"),
             };
-            cmd.arg("--no-markup").arg(format!("--text={}", self.message));
+            cmd.arg("--no-markup")
+                .arg(format!("--text={}", self.message));
             if let Some(title) = &self.title {
                 cmd.arg(format!("--title={title}"));
             }
@@ -550,13 +553,12 @@ pub fn detect_os_high_contrast_uncached() -> bool {
             .map(std::path::PathBuf::from)
             .or_else(|| home.as_ref().map(|h| h.join(".config")));
         if let Some(dir) = xdg_config {
-            if let Ok(contents) = std::fs::read_to_string(dir.join("gtk-3.0/settings.ini")) {
-                if parse_gtk_settings_bool(&contents, "gtk-application-prefer-dark-theme")
+            if let Ok(contents) = std::fs::read_to_string(dir.join("gtk-3.0/settings.ini"))
+                && parse_gtk_settings_bool(&contents, "gtk-application-prefer-dark-theme")
                     .unwrap_or(false)
-                    && contents.contains("HighContrast")
-                {
-                    return true;
-                }
+                && contents.contains("HighContrast")
+            {
+                return true;
             }
             // Plain settings.ini string used by many setups.
             for candidate in [
@@ -584,10 +586,9 @@ pub fn detect_os_high_contrast_uncached() -> bool {
                         } else {
                             None
                         }
-                    }) {
-                        if line.contains("highcontrast") || line.contains("high-contrast") {
-                            return true;
-                        }
+                    }) && (line.contains("highcontrast") || line.contains("high-contrast"))
+                    {
+                        return true;
                     }
                     // KDE Plasma stores contrast as an integer in kdeglobals
                     // (1 = normal, 4 = maximum contrast).
@@ -614,7 +615,7 @@ pub fn detect_os_high_contrast_uncached() -> bool {
                 return true;
             }
         }
-        return false;
+        false
     }
     #[cfg(target_os = "windows")]
     {
@@ -671,8 +672,14 @@ mod safe_area_tests {
 
     #[test]
     fn desktop_platforms_maintain_consistent_primary_modifier_and_font_defaults() {
-        let mac = KeyModifiers { super_key: true, ..Default::default() };
-        let win_lin = KeyModifiers { control: true, ..Default::default() };
+        let mac = KeyModifiers {
+            super_key: true,
+            ..Default::default()
+        };
+        let win_lin = KeyModifiers {
+            control: true,
+            ..Default::default()
+        };
         assert!(DesktopPlatform::MacOs.is_primary_modifier(mac));
         assert!(!DesktopPlatform::MacOs.is_primary_modifier(win_lin));
         for p in [DesktopPlatform::Windows, DesktopPlatform::Linux] {
@@ -718,8 +725,9 @@ mod safe_area_tests {
     #[test]
     fn mobile_safe_area_math_scales_and_clamps_android_and_ios() {
         // Android xxhdpi (480 dpi -> 3.0x): 120px top bar = 40dp, 96px nav bar = 32dp
-        let android = android_safe_area_from_content_rect(0, 120, 1080, 2304, 1080, 2400, Some(480))
-            .expect("valid window dimensions");
+        let android =
+            android_safe_area_from_content_rect(0, 120, 1080, 2304, 1080, 2400, Some(480))
+                .expect("valid window dimensions");
         assert_eq!(
             android,
             crate::view::EdgeInsets {

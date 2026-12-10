@@ -43,9 +43,7 @@ impl TextRasterizer {
     fn new() -> Self {
         let mut font_system = FontSystem::new();
         // Guarantees glyph coverage even on hosts with no usable font database.
-        font_system
-            .db_mut()
-            .load_font_data(FALLBACK_FONT.to_vec());
+        font_system.db_mut().load_font_data(FALLBACK_FONT.to_vec());
         Self {
             font_system,
             swash_cache: SwashCache::new(),
@@ -125,7 +123,12 @@ pub(super) fn rasterize_label(
             buffer.set_size(Some(width as f32), Some(height as f32));
             buffer.set_wrap(Wrap::None);
             let face = Attrs::new().family(Family::Name(LABEL_FONT));
-            buffer.set_rich_text([(text.as_str(), face)], &Attrs::new(), Shaping::Advanced, None);
+            buffer.set_rich_text(
+                [(text.as_str(), face)],
+                &Attrs::new(),
+                Shaping::Advanced,
+                None,
+            );
 
             if u64::from(width).saturating_mul(u64::from(height)) > 16 * 1024 * 1024 {
                 return None;
@@ -151,7 +154,8 @@ pub(super) fn rasterize_label(
                             {
                                 continue;
                             }
-                            let offset = (target_y as usize * width as usize + target_x as usize) * 4;
+                            let offset =
+                                (target_y as usize * width as usize + target_x as usize) * 4;
                             if a >= pixels[offset + 3] {
                                 pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
                             }
@@ -159,7 +163,7 @@ pub(super) fn rasterize_label(
                     }
                 },
             );
-            if pixels.chunks_exact(4).all(|pixel| pixel[3] == 0) {
+            if pixels.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0) {
                 None
             } else {
                 Some(LabelRaster {

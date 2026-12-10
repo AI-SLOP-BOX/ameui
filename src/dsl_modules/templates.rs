@@ -21,7 +21,9 @@ impl Default for Delimiters {
 impl Delimiters {
     pub fn new(open: char, close: char) -> Result<Self, TemplateError> {
         if open == close {
-            return Err(TemplateError("open and close delimiters must differ".into()));
+            return Err(TemplateError(
+                "open and close delimiters must differ".into(),
+            ));
         }
         Ok(Self { open, close })
     }
@@ -149,7 +151,9 @@ fn parse_template(source: &str, delimiters: Delimiters) -> Result<Vec<Segment>, 
                 end += 1;
             }
             if end == chars.len() {
-                return Err(TemplateError(format!("unclosed placeholder at char {index}")));
+                return Err(TemplateError(format!(
+                    "unclosed placeholder at char {index}"
+                )));
             }
             let name: String = chars[index + 1..end].iter().collect();
             if name.is_empty() {

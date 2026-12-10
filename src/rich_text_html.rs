@@ -329,7 +329,7 @@ fn split_tag(raw: &str) -> (&str, &str) {
     }
 }
 
-fn attribute<'a>(attributes: &'a str, name: &str) -> Result<String, String> {
+fn attribute(attributes: &str, name: &str) -> Result<String, String> {
     let needle = name.to_ascii_lowercase();
     let mut rest = attributes;
     while !rest.trim().is_empty() {
@@ -534,7 +534,9 @@ mod tests {
         assert!(spans_from_html("<a href=\"javascript:alert(1)\">x</a>").is_err());
         assert!(spans_from_html("<a href=\"  JaVaScRiPt:alert(1)\">x</a>").is_err());
         assert!(spans_from_html("<a href=\"java&#x09;script:alert(1)\">x</a>").is_err());
-        assert!(spans_from_html("<a href=\"data:text/html,<script>alert(1)</script>\">x</a>").is_err());
+        assert!(
+            spans_from_html("<a href=\"data:text/html,<script>alert(1)</script>\">x</a>").is_err()
+        );
         assert!(spans_from_html("<a href=\"vbscript:msgbox(1)\">x</a>").is_err());
 
         // Safe schemes and relative URLs still parse.

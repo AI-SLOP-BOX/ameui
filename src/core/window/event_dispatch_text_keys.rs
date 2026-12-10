@@ -117,17 +117,11 @@ impl<A: App> AmeApplication<A> {
                 }
                 cancelled |= self.widgets.cancel_pointer_drag();
                 if !cancelled {
-                    if self.widgets.close_context_menu() {
-                        cancelled = true;
-                    } else if self.widgets.close_select_menu() {
-                        cancelled = true;
-                    } else if self.widgets.clear_palette_query(&mut self.view_state) {
-                        cancelled = true;
-                    } else if self.widgets.close_notification_center() {
-                        cancelled = true;
-                    } else if self.widgets.clear_inspector_selection() {
-                        cancelled = true;
-                    }
+                    cancelled = self.widgets.close_context_menu()
+                        || self.widgets.close_select_menu()
+                        || self.widgets.clear_palette_query(&mut self.view_state)
+                        || self.widgets.close_notification_center()
+                        || self.widgets.clear_inspector_selection();
                 }
                 if cancelled {
                     self.widgets.cancel_button_press();
@@ -141,9 +135,7 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             AmeEvent::Key {
-                key,
-                pressed: true,
-                ..
+                key, pressed: true, ..
             } if self.widgets.palette_focused()
                 && !self.ime_composing
                 && matches!(
@@ -171,9 +163,7 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             AmeEvent::Key {
-                key,
-                pressed: true,
-                ..
+                key, pressed: true, ..
             } if key == "Named(Backspace)"
                 && !self.ime_composing
                 && (self.widgets.palette_focused() || self.widgets.searchable_select_open()) =>
@@ -194,9 +184,7 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             AmeEvent::Key {
-                key,
-                pressed: true,
-                ..
+                key, pressed: true, ..
             } if self.widgets.context_menu_open() => {
                 if self.handle_context_menu_key(key)
                     && let Some(window) = &self.window
@@ -205,9 +193,7 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             AmeEvent::Key {
-                key,
-                pressed: true,
-                ..
+                key, pressed: true, ..
             } if self.app.show_layout_inspector_overlay()
                 && !self.ime_composing
                 && !self.widgets.has_text_focus()
@@ -295,7 +281,9 @@ impl<A: App> AmeApplication<A> {
                 let scopes = self.declared_focus_scopes();
                 if !self.ime_composing
                     && !self.widgets.keyboard_drag_active()
-                    && self.widgets.move_focus_with_scopes(modifiers.shift, &scopes)
+                    && self
+                        .widgets
+                        .move_focus_with_scopes(modifiers.shift, &scopes)
                 {
                     self.notify_text_focus_transitions();
                     self.text_selection.selecting_text = false;

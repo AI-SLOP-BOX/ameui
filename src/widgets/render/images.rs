@@ -27,7 +27,11 @@ impl WidgetRenderer {
                 if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
                     return Ok(());
                 }
-                let scale = if self.scale_factor.is_finite() && self.scale_factor > 0.0 { self.scale_factor } else { 1.0 };
+                let scale = if self.scale_factor.is_finite() && self.scale_factor > 0.0 {
+                    self.scale_factor
+                } else {
+                    1.0
+                };
                 let clipped =
                     bounds.size.width < *width as f32 || bounds.size.height < *height as f32;
                 let draw_w = (*width as f32).min(bounds.size.width).max(1.0);
@@ -54,7 +58,11 @@ impl WidgetRenderer {
                     crate::svg::SvgVectorOrRaster::Raster(image) => {
                         let transform = Affine::translate((f64::from(x), f64::from(y)))
                             * Affine::scale(1.0 / f64::from(scale));
-                        scene.draw_image(&ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium), transform);
+                        scene.draw_image(
+                            &ImageBrush::new(image)
+                                .with_quality(vello::peniko::ImageQuality::Medium),
+                            transform,
+                        );
                     }
                 };
                 if clipped {
@@ -80,7 +88,11 @@ impl WidgetRenderer {
                 if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
                     return Ok(());
                 }
-                let scale = if self.scale_factor.is_finite() && self.scale_factor > 0.0 { self.scale_factor } else { 1.0 };
+                let scale = if self.scale_factor.is_finite() && self.scale_factor > 0.0 {
+                    self.scale_factor
+                } else {
+                    1.0
+                };
                 let clipped =
                     bounds.size.width < *width as f32 || bounds.size.height < *height as f32;
                 let draw_w = (*width as f32).min(bounds.size.width).max(1.0);
@@ -110,10 +122,16 @@ impl WidgetRenderer {
                         f64::from(y + bounds.size.height),
                     );
                     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
-                    scene.draw_image(&ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium), transform);
+                    scene.draw_image(
+                        &ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
+                        transform,
+                    );
                     scene.pop_layer();
                 } else {
-                    scene.draw_image(&ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium), transform);
+                    scene.draw_image(
+                        &ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
+                        transform,
+                    );
                 }
             }
             ViewKind::AssetImage {
@@ -134,13 +152,15 @@ impl WidgetRenderer {
                     id: asset_id.clone(),
                     revision: *revision,
                 };
-                let scale = if self.scale_factor.is_finite() && self.scale_factor > 0.0 { self.scale_factor } else { 1.0 };
+                let scale = if self.scale_factor.is_finite() && self.scale_factor > 0.0 {
+                    self.scale_factor
+                } else {
+                    1.0
+                };
                 match assets.get(&key) {
                     Some(Ok(asset)) => {
-                        let pixel_width =
-                            ((draw_w * scale).ceil() as u32).max(1);
-                        let pixel_height =
-                            ((draw_h * scale).ceil() as u32).max(1);
+                        let pixel_width = ((draw_w * scale).ceil() as u32).max(1);
+                        let pixel_height = ((draw_h * scale).ceil() as u32).max(1);
                         let render_key = AssetRenderKey {
                             asset: key,
                             width: pixel_width,
@@ -181,10 +201,18 @@ impl WidgetRenderer {
                                             Affine::IDENTITY,
                                             &clip_rect,
                                         );
-                                        scene.draw_image(&ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium), transform);
+                                        scene.draw_image(
+                                            &ImageBrush::new(image)
+                                                .with_quality(vello::peniko::ImageQuality::Medium),
+                                            transform,
+                                        );
                                         scene.pop_layer();
                                     } else {
-                                        scene.draw_image(&ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium), transform);
+                                        scene.draw_image(
+                                            &ImageBrush::new(image)
+                                                .with_quality(vello::peniko::ImageQuality::Medium),
+                                            transform,
+                                        );
                                     }
                                     return Ok(());
                                 }
@@ -212,10 +240,18 @@ impl WidgetRenderer {
                                     f64::from(y + bounds.size.height),
                                 );
                                 scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
-                                scene.draw_image(&ImageBrush::new(image.clone()).with_quality(vello::peniko::ImageQuality::Medium), transform);
+                                scene.draw_image(
+                                    &ImageBrush::new(image.clone())
+                                        .with_quality(vello::peniko::ImageQuality::Medium),
+                                    transform,
+                                );
                                 scene.pop_layer();
                             } else {
-                                scene.draw_image(&ImageBrush::new(image.clone()).with_quality(vello::peniko::ImageQuality::Medium), transform);
+                                scene.draw_image(
+                                    &ImageBrush::new(image.clone())
+                                        .with_quality(vello::peniko::ImageQuality::Medium),
+                                    transform,
+                                );
                             }
                         } else {
                             if !self.asset_decode_in_flight.contains(&render_key)
@@ -266,9 +302,7 @@ impl WidgetRenderer {
                             }
                         }
                     }
-                    Some(Err(_)) => {
-                        paint_asset_error(scene, x, y, draw_w, draw_h, theme)
-                    }
+                    Some(Err(_)) => paint_asset_error(scene, x, y, draw_w, draw_h, theme),
                     None => {
                         if self.requested_assets.insert(key.clone()) {
                             self.pending_asset_requests.push(key);

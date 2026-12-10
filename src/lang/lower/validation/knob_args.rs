@@ -6,6 +6,7 @@
 
 use super::*;
 
+#[allow(clippy::ptr_arg)]
 pub(crate) fn validate_knob(
     widget: &Widget,
     state_types: &HashMap<String, AmeType>,
@@ -57,7 +58,14 @@ pub(crate) fn validate_knob(
     if !known_action(action, actions, host_actions, state_types) {
         return Err(format!("Knob requires a declared action `{action}`"));
     }
-    register_host_action_type(action, AmeType::Float, "Knob", host_action_types, state_types, component_stack)?;
+    register_host_action_type(
+        action,
+        AmeType::Float,
+        "Knob",
+        host_action_types,
+        state_types,
+        component_stack,
+    )?;
     Ok(())
 }
 

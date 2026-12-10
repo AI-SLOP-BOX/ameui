@@ -56,7 +56,9 @@ pub(super) fn validate_context_menu_nodes(
             } => {
                 let ty = check_expression(condition, state_types)?;
                 if ty != AmeType::Bool {
-                    return Err(format!("ContextMenu `If` condition expects Bool, got {ty:?}"));
+                    return Err(format!(
+                        "ContextMenu `If` condition expects Bool, got {ty:?}"
+                    ));
                 }
                 validate_context_menu_nodes(
                     then_items,
@@ -128,13 +130,17 @@ pub(super) fn validate_command_palette_nodes(
                     return Err(format!("Command `{id}` IDs must contain 1–256 characters"));
                 }
                 if label.trim().is_empty() || label.chars().count() > 1024 {
-                    return Err(format!("Command `{id}` labels must contain 1–1024 characters"));
+                    return Err(format!(
+                        "Command `{id}` labels must contain 1–1024 characters"
+                    ));
                 }
                 validate_template(id, state_types)?;
                 validate_template(label, state_types)?;
                 if let Some(h) = hint {
                     if h.trim().is_empty() || h.chars().count() > 256 {
-                        return Err(format!("Command `{id}` hints must contain 1–256 characters"));
+                        return Err(format!(
+                            "Command `{id}` hints must contain 1–256 characters"
+                        ));
                     }
                     validate_template(h, state_types)?;
                 }
@@ -158,7 +164,9 @@ pub(super) fn validate_command_palette_nodes(
             } => {
                 let ty = check_expression(condition, state_types)?;
                 if ty != AmeType::Bool {
-                    return Err(format!("CommandPalette `If` condition expects Bool, got {ty:?}"));
+                    return Err(format!(
+                        "CommandPalette `If` condition expects Bool, got {ty:?}"
+                    ));
                 }
                 validate_command_palette_nodes(
                     then_items,
