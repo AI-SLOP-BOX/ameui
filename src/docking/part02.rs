@@ -201,6 +201,15 @@ pub(crate) fn apply_host_action(
             layout.apply_action(action.clone()).ok()?;
             Some(action)
         }
+        "maximize" => {
+            let panel = value.and_then(|v| match v {
+                ActionValue::Text(s) => Some(s.clone()),
+                _ => None,
+            })?;
+            let action = DockAction::ToggleMaximizePanel { panel };
+            layout.apply_action(action.clone()).ok()?;
+            Some(action)
+        }
         "open" => {
             let panel = value.and_then(|v| match v {
                 ActionValue::Text(s) => Some(s.clone()),
