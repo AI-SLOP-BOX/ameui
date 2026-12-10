@@ -154,7 +154,7 @@ impl<A: App> AmeApplication<A> {
             };
             // SAFETY: `window` remains owned by the application for at least as
             // long as the attached menu, and its HWND came from winit.
-            unsafe { menu.init_for_hwnd(handle.hwnd.get() as isize) }
+            unsafe { menu.init_for_hwnd(handle.hwnd.get()) }
                 .map_err(|error| format!("failed to attach native menu: {error}"))?;
         }
         self.last_native_menus = groups;
