@@ -88,6 +88,7 @@ impl WidgetRenderer {
     pub(crate) fn clear_standby_resources(&mut self) {
         self.backdrop_blur_images.clear();
         self.liquid_glass_backdrops.clear();
+        self.glass_swell_springs.clear();
         self.cached_scene = Scene::new();
         self.scene_cache_valid = false;
         self.node_scene_cache.clear();
