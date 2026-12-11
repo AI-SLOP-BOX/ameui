@@ -92,9 +92,8 @@ impl TabIndicatorMotion {
 /// Stable per-row key. Sibling buttons share every identity segment but their
 /// own last one, so the parent path identifies the tab row even when the
 /// tab buttons themselves are rebuilt with fresh `ViewId`s.
-fn tab_group_key(identity: &crate::view::NodePath) -> String {
-    let parent = &identity.segments[..identity.segments.len().saturating_sub(1)];
-    format!("{parent:?}")
+fn tab_group_key(identity: &crate::view::NodePath) -> &[crate::view::NodePathSegment] {
+    &identity.segments[..identity.segments.len().saturating_sub(1)]
 }
 
 impl WidgetRenderer {
@@ -110,7 +109,12 @@ impl WidgetRenderer {
         if self.preserve_interaction_metadata {
             return;
         }
-        let mut candidates: HashMap<String, Vec<&ButtonBounds>> = HashMap::new();
+        if self.button_bounds.len() < 2 {
+            self.tab_indicator_motions.clear();
+            return;
+        }
+        let mut candidates: HashMap<&[crate::view::NodePathSegment], Vec<&ButtonBounds>> =
+            HashMap::new();
         for bounds in &self.button_bounds {
             if bounds.disabled || bounds.action_value.as_deref().is_none_or(str::is_empty) {
                 continue;
@@ -145,7 +149,7 @@ impl WidgetRenderer {
             else {
                 continue;
             };
-            live.insert(key.clone());
+            live.insert(key);
 
             let target_x = selected.x;
             let target_width = selected.width;
@@ -165,15 +169,22 @@ impl WidgetRenderer {
                 TAB_INDICATOR_DURATION_MS
             };
 
-            let motion = self.tab_indicator_motions.entry(key).or_insert_with(|| {
-                TabIndicatorMotion::settled(
-                    target_x,
-                    target_width,
-                    target_y,
-                    target_key.clone(),
-                    duration_ms,
-                )
-            });
+            if !self.tab_indicator_motions.contains_key(key) {
+                self.tab_indicator_motions.insert(
+                    key.to_vec(),
+                    TabIndicatorMotion::settled(
+                        target_x,
+                        target_width,
+                        target_y,
+                        target_key.clone(),
+                        duration_ms,
+                    ),
+                );
+            }
+            let motion = self
+                .tab_indicator_motions
+                .get_mut(key)
+                .expect("inserted above");
             let retarget = motion.target_key != target_key
                 || motion.x.position().to_bits() != target_x.to_bits()
                 || motion.width.position().to_bits() != target_width.to_bits()
@@ -248,7 +259,7 @@ impl WidgetRenderer {
             }
         }
         self.tab_indicator_motions
-            .retain(|key, _| live.contains(key));
+            .retain(|key, _| live.contains(key.as_slice()));
     }
 
     /// Rect of the tab indicator belonging to the row that contains `id`,
@@ -258,7 +269,7 @@ impl WidgetRenderer {
         let bounds = self.button_bounds.iter().find(|bounds| bounds.id == id)?;
         let motion = self
             .tab_indicator_motions
-            .get(&tab_group_key(&bounds.identity))?;
+            .get(tab_group_key(&bounds.identity))?;
         Some(motion.sample(self.animation_now()))
     }
 
