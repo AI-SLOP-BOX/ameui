@@ -27,7 +27,8 @@ impl ViewTree {
         self.validate_version().map_err(|error| error.to_string())?;
         let previous = previous.filter(|tree| tree.version == self.version);
         let mut same = previous.is_some();
-        let mut pending = vec![(&self.root, previous.map(|tree| &tree.root), 0usize)];
+        let mut pending = Vec::with_capacity(64);
+        pending.push((&self.root, previous.map(|tree| &tree.root), 0usize));
         let mut node_count = 0usize;
         while let Some((node, old_node, depth)) = pending.pop() {
             if depth > super::MAX_VIEW_TREE_DEPTH {
@@ -55,18 +56,20 @@ impl ViewTree {
                     super::MAX_VIEW_TREE_NODES
                 ));
             }
-            if let Some(old_node) = old_node {
-                if node.id != old_node.id
-                    || node.identity != old_node.identity
-                    || node.dependencies != old_node.dependencies
-                    || node.kind != old_node.kind
-                    || node.accessibility != old_node.accessibility
-                    || node.children.len() != old_node.children.len()
-                {
+            if same {
+                if let Some(old_node) = old_node {
+                    if node.id != old_node.id
+                        || node.identity != old_node.identity
+                        || node.dependencies != old_node.dependencies
+                        || node.kind != old_node.kind
+                        || node.accessibility != old_node.accessibility
+                        || node.children.len() != old_node.children.len()
+                    {
+                        same = false;
+                    }
+                } else {
                     same = false;
                 }
-            } else {
-                same = false;
             }
             pending.extend(node.children.iter().enumerate().map(|(index, child)| {
                 (
