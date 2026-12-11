@@ -9,23 +9,24 @@ impl WidgetRenderer {
     ) -> Arc<HashSet<AssetKey>> {
         if !tree_unchanged {
             self.active_asset_keys = Arc::new(tree.asset_keys());
+            let active_assets = &self.active_asset_keys;
+            self.asset_images
+                .retain(|key, _| active_assets.contains(&key.asset));
+            self.asset_image_order
+                .retain(|key| active_assets.contains(&key.asset));
+            self.asset_decode_failures
+                .retain(|key| active_assets.contains(&key.asset));
+            self.requested_assets
+                .retain(|key| active_assets.contains(key));
+            self.pending_asset_requests
+                .retain(|key| active_assets.contains(key));
+            self.asset_image_bytes = self
+                .asset_images
+                .keys()
+                .map(|key| key.width as usize * key.height as usize * 4)
+                .sum();
         }
         let active_assets = Arc::clone(&self.active_asset_keys);
-        self.asset_images
-            .retain(|key, _| active_assets.contains(&key.asset));
-        self.asset_image_order
-            .retain(|key| active_assets.contains(&key.asset));
-        self.asset_decode_failures
-            .retain(|key| active_assets.contains(&key.asset));
-        self.requested_assets
-            .retain(|key| active_assets.contains(key));
-        self.pending_asset_requests
-            .retain(|key| active_assets.contains(key));
-        self.asset_image_bytes = self
-            .asset_images
-            .keys()
-            .map(|key| key.width as usize * key.height as usize * 4)
-            .sum();
         let mut asset_drained = false;
         while let Ok((key, result)) = self.asset_decode_receiver.try_recv() {
             asset_drained = true;

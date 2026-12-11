@@ -87,7 +87,8 @@ impl WidgetRenderer {
                     _ => (theme.body_font_size, theme.text),
                 };
                 let selectable = matches!(node.kind, ViewKind::SelectableText(_));
-                let is_table_cell_text = self.table_cell_paths.contains(&node.identity);
+                let is_table_cell_text = !self.table_cell_paths.is_empty()
+                    && self.table_cell_paths.contains(&node.identity);
                 let table_cell = is_table_cell_text
                     && self
                         .active_scroll_paths

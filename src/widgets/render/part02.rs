@@ -27,11 +27,46 @@ impl WidgetRenderer {
         parent_y: f32,
         canvas: &mut dyn crate::app::CanvasSlotDispatch,
     ) -> Result<(), String> {
-        let layout_node = *self
-            .layout_nodes
-            .get(&node.id)
-            .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
-        let bounds = layout.layout(layout_node)?;
+        self.paint_node_uncached_with_bounds(
+            scene,
+            layout,
+            node,
+            None,
+            states,
+            theme,
+            assets,
+            state_context,
+            parent_x,
+            parent_y,
+            canvas,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn paint_node_uncached_with_bounds(
+        &mut self,
+        scene: &mut Scene,
+        layout: &LayoutTree,
+        node: &ViewNode,
+        cached_bounds: Option<crate::layout::LayoutBox>,
+        states: &mut ViewStateStore,
+        theme: &Theme,
+        assets: &AssetStore,
+        state_context: &StateContext,
+        parent_x: f32,
+        parent_y: f32,
+        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+    ) -> Result<(), String> {
+        let bounds = match cached_bounds {
+            Some(bounds) => bounds,
+            None => {
+                let layout_node = *self
+                    .layout_nodes
+                    .get(&node.id)
+                    .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
+                layout.layout(layout_node)?
+            }
+        };
         // Taffy reports each node's location relative to its parent. Convert
         // once here so paint coordinates and pointer hit regions share the
         // same viewport-space origin.
