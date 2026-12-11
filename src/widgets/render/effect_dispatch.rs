@@ -244,7 +244,13 @@ pub fn paint_effect(scene: &mut Scene, bounds: Rect, effect: &ViewPaintEffect) {
     paint_effect_at(scene, bounds, effect, 0.25, None);
 }
 
-fn paint_border_beam(scene: &mut Scene, bounds: Rect, spec: BorderBeamPaint, phase: f32) {
+fn paint_border_beam(
+    scene: &mut Scene,
+    bounds: Rect,
+    spec: BorderBeamPaint,
+    phase: f32,
+    hovered: bool,
+) {
     if bounds.width() <= 0.0
         || bounds.height() <= 0.0
         || !bounds.width().is_finite()
@@ -261,7 +267,7 @@ fn paint_border_beam(scene: &mut Scene, bounds: Rect, spec: BorderBeamPaint, pha
     scene.stroke(
         &vello::kurbo::Stroke::new((thickness * 0.5).max(0.75)),
         vello::kurbo::Affine::IDENTITY,
-        vello::peniko::Color::from_rgba8(255, 255, 255, 34),
+        vello::peniko::Color::from_rgba8(255, 255, 255, if hovered { 54 } else { 34 }),
         None,
         &rect,
     );
@@ -272,11 +278,16 @@ fn paint_border_beam(scene: &mut Scene, bounds: Rect, spec: BorderBeamPaint, pha
     let end_angle = start_angle + std::f32::consts::TAU;
     let [r0, g0, b0] = spec.color_from;
     let [r1, g1, b1] = spec.color_to;
+    let (g0_a, g1_a) = if hovered {
+        (132u8, 118u8)
+    } else {
+        (80u8, 72u8)
+    };
 
     let glow = vello::peniko::Gradient::new_sweep((cx, cy), start_angle, end_angle).with_stops([
         (0.0, vello::peniko::Color::from_rgba8(r0, g0, b0, 0)),
-        (0.14, vello::peniko::Color::from_rgba8(r0, g0, b0, 80)),
-        (0.30, vello::peniko::Color::from_rgba8(r1, g1, b1, 72)),
+        (0.14, vello::peniko::Color::from_rgba8(r0, g0, b0, g0_a)),
+        (0.30, vello::peniko::Color::from_rgba8(r1, g1, b1, g1_a)),
         (0.45, vello::peniko::Color::from_rgba8(r1, g1, b1, 0)),
         (1.0, vello::peniko::Color::from_rgba8(r1, g1, b1, 0)),
     ]);
@@ -382,6 +393,13 @@ fn paint_aurora(
         );
     }
     scene.pop_layer();
+    scene.stroke(
+        &vello::kurbo::Stroke::new(1.0),
+        vello::kurbo::Affine::IDENTITY,
+        vello::peniko::Color::from_rgba8(255, 255, 255, 28),
+        None,
+        &clip_rect,
+    );
 }
 
 fn paint_effect_at(
@@ -404,7 +422,9 @@ fn paint_effect_at(
                 path_morph_paint::paint_path_morph(scene, &morph, spec.trim.as_ref(), &style);
             }
         }
-        ViewPaintEffect::BorderBeam(spec) => paint_border_beam(scene, bounds, *spec, phase),
+        ViewPaintEffect::BorderBeam(spec) => {
+            paint_border_beam(scene, bounds, *spec, phase, pointer_uv.is_some())
+        }
         ViewPaintEffect::Aurora(spec) => paint_aurora(scene, bounds, *spec, phase, pointer_uv),
     }
 }
@@ -624,42 +644,44 @@ impl WidgetRenderer {
         out
     }
 
-    /// Paint every `ViewKind::PaintEffect` declared by `tree` on top of an
-    /// already-painted view tree. This is the automatic hook used by the normal
-    /// draw path; it is a safe no-op for trees with no declarative effects.
-    pub fn paint_declarative_effects(&mut self, scene: &mut Scene, tree: &ViewTree) {
-        if self.backdrop_skip_pass {
-            return;
-        }
-        let mut effects = collect_declarative_effects(tree);
-        if effects.is_empty() {
-            self.glass_swell_springs.clear();
-            return;
-        }
+    fn effect_elapsed_ms(&self) -> f32 {
         static EFFECT_EPOCH: std::sync::OnceLock<crate::wasm_time::Instant> =
             std::sync::OnceLock::new();
         let epoch = *EFFECT_EPOCH.get_or_init(crate::wasm_time::Instant::now);
+        self.animation_now()
+            .saturating_duration_since(epoch)
+            .as_secs_f32()
+            * 1000.0
+    }
+
+    /// Paint background-layer declarative effects (`Aurora`, `LiquidGlass`)
+    /// behind their child subtree so foreground text and controls remain crisp.
+    pub(crate) fn paint_declarative_effect_background(
+        &mut self,
+        scene: &mut Scene,
+        target: &crate::view::NodePath,
+        spec: &crate::view::PaintEffectSpec,
+        bounds: Rect,
+    ) {
+        if self.backdrop_skip_pass
+            || bounds.width() <= 0.0
+            || bounds.height() <= 0.0
+            || !bounds.width().is_finite()
+            || !bounds.height().is_finite()
+        {
+            return;
+        }
         let now = self.animation_now();
-        let elapsed_ms = now.saturating_duration_since(epoch).as_secs_f32() * 1000.0;
         let pointer = self.pointer_position;
-        let mut live_glass = std::collections::HashSet::new();
-
-        for request in &mut effects {
-            let bounds = self
-                .painted_effect_media_bounds
-                .get(&request.target)
-                .map(|(rect, _, _)| *rect)
-                .or_else(|| self.effect_bounds(tree, &request.target));
-
-            if let ViewPaintEffect::LiquidGlass(glass_spec) = &mut request.effect {
-                live_glass.insert(request.target.clone());
-                if let Some((pixels, w, h)) = self.liquid_glass_backdrops.get(&request.target) {
+        match spec.to_view_paint_effect() {
+            ViewPaintEffect::LiquidGlass(mut glass_spec) => {
+                if let Some((pixels, w, h)) = self.liquid_glass_backdrops.get(target) {
                     glass_spec.backdrop = pixels.clone();
                     glass_spec.width = *w;
                     glass_spec.height = *h;
                 }
                 let mut target_swell = 0.0_f32;
-                if let (Some((px, py)), Some(bounds)) = (pointer, bounds) {
+                if let Some((px, py)) = pointer {
                     let near = bounds.inflate(48.0, 48.0);
                     if near.contains(vello::kurbo::Point::new(px, py)) {
                         let cx = (bounds.x0 + bounds.x1) * 0.5;
@@ -679,7 +701,7 @@ impl WidgetRenderer {
                 }
                 let (spring, last_step) = self
                     .glass_swell_springs
-                    .entry(request.target.clone())
+                    .entry(target.clone())
                     .or_insert_with(|| (crate::liquid_glass::GlassLensSpring::default(), now));
                 if self.reduced_motion {
                     spring.value = target_swell;
@@ -699,12 +721,66 @@ impl WidgetRenderer {
                     }
                 }
                 glass_spec.swell = (glass_spec.swell + spring.value.max(0.0)).clamp(0.0, 1.5);
+                glass_paint::paint_glass(scene, &glass_spec, bounds);
             }
+            ViewPaintEffect::Aurora(aurora) => {
+                let elapsed_ms = self.effect_elapsed_ms();
+                let phase = if self.reduced_motion || aurora.duration_ms == 0 {
+                    0.25
+                } else {
+                    self.active_time_animations.set(true);
+                    self.followup_redraw_requested = true;
+                    (elapsed_ms / aurora.duration_ms as f32).rem_euclid(1.0)
+                };
+                let pointer_uv = pointer.and_then(|(px, py)| {
+                    if bounds
+                        .inflate(64.0, 64.0)
+                        .contains(vello::kurbo::Point::new(px, py))
+                    {
+                        Some([
+                            ((px - bounds.x0) / bounds.width().max(1.0)) as f32,
+                            ((py - bounds.y0) / bounds.height().max(1.0)) as f32,
+                        ])
+                    } else {
+                        None
+                    }
+                });
+                paint_aurora(scene, bounds, aurora, phase, pointer_uv);
+            }
+            _ => {}
         }
+    }
+
+    /// Paint overlay `ViewKind::PaintEffect` declarations (`BorderBeam`,
+    /// `PathMorph`, `ShapeEffects`, `GpuEffect`) on top of an already-painted
+    /// view tree. Background effects (`Aurora`, `LiquidGlass`) paint before
+    /// their children in `paint_node_uncached`.
+    pub fn paint_declarative_effects(&mut self, scene: &mut Scene, tree: &ViewTree) {
+        if self.backdrop_skip_pass {
+            return;
+        }
+        let effects = collect_declarative_effects(tree);
+        if effects.is_empty() {
+            self.glass_swell_springs.clear();
+            return;
+        }
+        let elapsed_ms = self.effect_elapsed_ms();
+        let pointer = self.pointer_position;
+        let live_glass: std::collections::HashSet<_> = effects
+            .iter()
+            .filter(|request| matches!(request.effect, ViewPaintEffect::LiquidGlass(_)))
+            .map(|request| request.target.clone())
+            .collect();
         self.glass_swell_springs
             .retain(|path, _| live_glass.contains(path));
 
         for request in &effects {
+            if matches!(
+                request.effect,
+                ViewPaintEffect::LiquidGlass(_) | ViewPaintEffect::Aurora(_)
+            ) {
+                continue;
+            }
             let entry = self
                 .painted_effect_media_bounds
                 .get(&request.target)
@@ -728,19 +804,9 @@ impl WidgetRenderer {
                         self.followup_redraw_requested = true;
                         (elapsed_ms / beam.duration_ms as f32).rem_euclid(1.0)
                     };
-                    (p, None)
-                }
-                ViewPaintEffect::Aurora(aurora) => {
-                    let p = if self.reduced_motion || aurora.duration_ms == 0 {
-                        0.25
-                    } else {
-                        self.active_time_animations.set(true);
-                        self.followup_redraw_requested = true;
-                        (elapsed_ms / aurora.duration_ms as f32).rem_euclid(1.0)
-                    };
                     let uv = pointer.and_then(|(px, py)| {
                         if bounds
-                            .inflate(64.0, 64.0)
+                            .inflate(32.0, 32.0)
                             .contains(vello::kurbo::Point::new(px, py))
                         {
                             Some([
