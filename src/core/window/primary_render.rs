@@ -87,7 +87,8 @@ impl<A: App> AmeApplication<A> {
         let tree_build_ms = tree_start.elapsed().as_secs_f64() * 1000.0;
         let node_count = count_view_nodes(&built.tree.root);
         let assets = self.app.asset_store();
-        let tree_has_blur = tree_contains_backdrop_blur(&built.tree.root);
+        let tree_has_blur = tree_contains_backdrop_blur(&built.tree.root)
+            || tree_contains_liquid_glass(&built.tree.root);
         if tree_has_blur
             && let (Some(surface), Some(engine)) = (self.surface.as_ref(), self.engine.as_mut())
         {
@@ -360,6 +361,15 @@ impl<A: App> AmeApplication<A> {
 fn tree_contains_backdrop_blur(node: &crate::view::ViewNode) -> bool {
     matches!(node.kind, crate::view::ViewKind::BackdropBlur { .. })
         || node.children.iter().any(tree_contains_backdrop_blur)
+}
+
+fn tree_contains_liquid_glass(node: &crate::view::ViewNode) -> bool {
+    matches!(
+        node.kind,
+        crate::view::ViewKind::PaintEffect {
+            spec: crate::view::PaintEffectSpec::LiquidGlass { .. }
+        }
+    ) || node.children.iter().any(tree_contains_liquid_glass)
 }
 
 fn count_view_nodes(node: &crate::view::ViewNode) -> usize {
