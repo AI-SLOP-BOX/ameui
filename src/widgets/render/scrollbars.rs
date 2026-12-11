@@ -145,19 +145,19 @@ impl WidgetRenderer {
             if let Some(&layout_node) = self.layout_nodes.get(&child.id)
                 && let Ok(b) = layout.layout(layout_node)
             {
-                boxes.push((format!("{:?}", child.identity), b.location.y, b.size.height));
+                boxes.push((&child.identity, b.location.y, b.size.height));
             }
         }
         let mut rows = Vec::with_capacity(boxes.len());
         for i in 0..boxes.len() {
-            let (ref key, y_start, height) = boxes[i];
+            let (identity, y_start, height) = boxes[i];
             let span = if let Some((_, next_y, _)) = boxes.get(i + 1) {
                 (*next_y - y_start).max(height).max(0.0)
             } else {
                 height.max(0.0)
             };
             rows.push(crate::caret_scroll::AnchorRow::new(
-                key.clone(),
+                format!("{identity:?}"),
                 f64::from(span),
             ));
         }
