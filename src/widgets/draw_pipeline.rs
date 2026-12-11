@@ -318,8 +318,10 @@ impl WidgetRenderer {
             prologue_done = Some(Instant::now());
         }
         self.preserve_interaction_metadata = asset_only_frame;
-        self.requested_assets
-            .retain(|key| active_assets.contains(key));
+        if !tree_unchanged && !self.requested_assets.is_empty() {
+            self.requested_assets
+                .retain(|key| active_assets.contains(key));
+        }
         let mut tail_started: Option<Instant> = None;
         if !asset_only_frame {
             self.invalidate_frame_interaction_metadata();

@@ -93,10 +93,12 @@ impl WidgetRenderer {
                 // produces a non-identity affine for the wrapped child only;
                 // unmarked trees skip this branch entirely.
                 let mut transformable_affine = None;
-                if let Some((spec, seed)) = crate::dsl_runtime_parity::transformable_marker(
-                    node,
-                    [x, y, bounds.size.width, bounds.size.height],
-                ) {
+                if matches!(&node.kind, ViewKind::Cursor { .. })
+                    && let Some((spec, seed)) = crate::dsl_runtime_parity::transformable_marker(
+                        node,
+                        [x, y, bounds.size.width, bounds.size.height],
+                    )
+                {
                     let marker_bounds = [x, y, bounds.size.width, bounds.size.height];
                     let state = self.sync_transform_marker(
                         node.id,
@@ -117,7 +119,11 @@ impl WidgetRenderer {
                     }
                 }
                 let (concentric_context, card_clip_shape) =
-                    self.paint_card_surface(scene, node, bounds, x, y, theme);
+                    if matches!(&node.kind, ViewKind::Card | ViewKind::CardStyled { .. }) {
+                        self.paint_card_surface(scene, node, bounds, x, y, theme)
+                    } else {
+                        (None, None)
+                    };
                 // REQ-199/203: Cards bound their subtree to the rounded
                 // surface; children that exceed the declared box — and any
                 // siblings that would collide with them — are clipped in the
@@ -192,7 +198,14 @@ impl WidgetRenderer {
                         self.concentric_parents.pop();
                     }
                 }
-                self.paint_stack_overlays(scene, node, bounds, x, y, theme);
+                if matches!(
+                    &node.kind,
+                    ViewKind::Tooltip { .. }
+                        | ViewKind::DragSource { .. }
+                        | ViewKind::DropTarget { .. }
+                ) {
+                    self.paint_stack_overlays(scene, node, bounds, x, y, theme);
+                }
                 Ok(true)
             }
             _ => Ok(false),
