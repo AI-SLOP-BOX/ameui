@@ -102,7 +102,7 @@ impl NodeMedia {
 /// Parse a declaration into the evaluator's own frame model. Fail-closed: the
 /// builder validates specs, but a tree deserialized from older wire data must
 /// still degrade to a no-op rather than panic.
-fn lottie_paint(spec: &LottieSpec) -> Option<LottiePaint> {
+pub(crate) fn lottie_paint(spec: &LottieSpec) -> Option<LottiePaint> {
     let view = LottieView::from_json(&spec.document).ok()?;
     let frame = if let Some(frame) = spec.frame {
         view.clamp_frame(frame)
@@ -118,7 +118,7 @@ fn lottie_paint(spec: &LottieSpec) -> Option<LottiePaint> {
 
 /// Build the meter payload (the evaluator constructs the real geometry once it
 /// knows the node's scene-space bounds).
-fn level_meter_paint(spec: &LevelMeterSpec) -> LevelMeterPaint {
+pub(crate) fn level_meter_paint(spec: &LevelMeterSpec) -> LevelMeterPaint {
     let mut levels = spec.levels.clone();
     levels.resize(spec.channels.max(1), 0.0);
     LevelMeterPaint {
