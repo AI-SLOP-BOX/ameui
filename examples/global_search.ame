@@ -66,7 +66,7 @@ app GlobalSearchExample {
           }
           VStack(spacing: 2) {
             Caption("Results")
-            VirtualList(hits, hit, key: id, height: 480, row_height: 56, overscan: 4) {
+            VirtualList(hits, hit, key: id, height: 480, row_height: 64, overscan: 4) {
               HStack(spacing: 12) {
                 VStack(spacing: 2) {
                   Text("{hit.name}")
@@ -89,7 +89,7 @@ app GlobalSearchExample {
               }
             }
           }
-        }
+        }.frame(width: 240)
       }
     }
   }
