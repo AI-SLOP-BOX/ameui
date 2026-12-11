@@ -157,12 +157,6 @@ impl WidgetRenderer {
                 paint_override,
             );
         }
-        // Vanished subtree roots are detected before any work happens so the
-        // presence ghost can be painted once per frame until it fades out.
-        self.prune_presence_records();
-        self.detect_presence_residues(tree);
-        self.reconcile_reentry_records(tree);
-
         // Renderer entry points are public and can receive trees without going
         // through the app runtime. Validate changed snapshots before recursive
         // layout/paint walks; the bounded iterative comparison also protects
@@ -170,6 +164,15 @@ impl WidgetRenderer {
         let (tree_unchanged, _) = tree.compare_with_limits(self.last_painted_tree.as_ref())?;
         if !tree_unchanged {
             tree.validate()?;
+            self.tree_generation = self.tree_generation.wrapping_add(1);
+        }
+
+        // Vanished subtree roots are detected before any work happens so the
+        // presence ghost can be painted once per frame until it fades out.
+        self.prune_presence_records();
+        if !tree_unchanged {
+            self.detect_presence_residues(tree);
+            self.reconcile_reentry_records(tree);
         }
         if !self.layout_tree_valid {
             self.layout_tree = LayoutTree::new();
@@ -184,7 +187,20 @@ impl WidgetRenderer {
             reuse_layout = false;
             self.invalidate_paint_cache();
         }
-        let virtual_range_changed = self.prepare_virtual_ranges(&tree.root, states)?;
+        if !self.tree_metadata_valid || !tree_unchanged {
+            self.tree_has_canvas = tree_contains_canvas(&tree.root);
+            self.tree_has_virtual_lists = tree_contains_virtual_list(&tree.root);
+            self.tree_has_accordions = tree_contains_accordion(&tree.root);
+            self.cached_declarative_effects = effect_dispatch::collect_declarative_effects(tree);
+            self.cached_declarative_media = media_dispatch::collect_declarative_media(tree);
+            self.tree_metadata_valid = true;
+        }
+        let virtual_range_changed =
+            if self.tree_has_virtual_lists || !self.virtual_ranges.is_empty() {
+                self.prepare_virtual_ranges(&tree.root, states)?
+            } else {
+                false
+            };
         let animation_active = self.has_active_animations();
         // Recomputed while painting the visible tree so removed/offscreen GIFs
         // stop requesting frames instead of keeping the window awake forever.
@@ -203,7 +219,7 @@ impl WidgetRenderer {
             && !virtual_range_changed
             && self.last_painted_scale_bits == Some(scale_bits)
             && self.last_painted_theme == Some(*theme);
-        let has_custom_canvas = tree_contains_canvas(&tree.root);
+        let has_custom_canvas = self.tree_has_canvas;
         let all_canvases_clean = !has_custom_canvas
             || (!self.canvas_by_id.is_empty()
                 && self
@@ -241,10 +257,13 @@ impl WidgetRenderer {
         if !tree_unchanged {
             self.retain_text_caches_for_tree(tree);
         }
-        let profile = std::env::var_os("AME_UI_PROFILE").is_some();
-        let prev_accordions = self.accordion_expanded.clone();
-        self.prepare_accordions(&tree.root, states);
-        let accordion_changed = self.accordion_expanded != prev_accordions;
+        static UI_PROFILE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let profile = *UI_PROFILE.get_or_init(|| std::env::var_os("AME_UI_PROFILE").is_some());
+        let accordion_changed = if self.tree_has_accordions {
+            self.prepare_accordions(&tree.root, states)
+        } else {
+            false
+        };
         let mut reuse_layout = reuse_layout
             && tree_unchanged
             && !virtual_range_changed
@@ -415,7 +434,11 @@ impl WidgetRenderer {
         let profile_layout = Instant::now();
         let shell_box = layout.layout(shell)?;
         let top_offset = if self.full_bleed { 0.0 } else { 28.0 };
-        self.update_layout_motion(&layout, tree, shell_box, top_offset)?;
+        if reuse_layout && !viewport_changed && !self.previous_layout_bounds.is_empty() {
+            self.prune_vanished_motion_tweens();
+        } else {
+            self.update_layout_motion(&layout, tree, shell_box, top_offset)?;
+        }
         if !reuse_layout {
             self.prune_stale_layout_nodes(&mut layout)?;
         }
@@ -478,8 +501,10 @@ impl WidgetRenderer {
             tail_started = Some(Instant::now());
         }
         // Paint into `widget_scene` so declarative effects ride along in the cached frame.
-        self.paint_declarative_effects(&mut widget_scene, tree);
-        self.paint_declarative_media(&mut widget_scene, tree);
+        let cached_effects = std::mem::take(&mut self.cached_declarative_effects);
+        self.paint_declarative_effects_slice(&mut widget_scene, tree, &cached_effects);
+        self.cached_declarative_effects = cached_effects;
+        self.paint_declarative_media_slice(&mut widget_scene, tree, &self.cached_declarative_media);
         // Toasts paint on top of the widget tree (window-resident overlay).
         // REQ-382: exit-animation ghosts (`exit_retention`) draw on top of the
         // widget scene too so a closing modal's fading copy stays z-ordered
@@ -534,4 +559,16 @@ impl WidgetRenderer {
         self.reconcile_post_paint_focus(viewport_changed);
         Ok(())
     }
+}
+
+fn tree_contains_virtual_list(node: &ViewNode) -> bool {
+    matches!(
+        node.kind,
+        ViewKind::VirtualList { .. } | ViewKind::HorizontalVirtualList { .. }
+    ) || node.children.iter().any(tree_contains_virtual_list)
+}
+
+fn tree_contains_accordion(node: &ViewNode) -> bool {
+    matches!(node.kind, ViewKind::Accordion { .. })
+        || node.children.iter().any(tree_contains_accordion)
 }
