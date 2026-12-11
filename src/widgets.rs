@@ -307,6 +307,10 @@ pub struct WidgetRenderer {
     backdrop_blur_bounds: Vec<BackdropBlurBounds>,
     backdrop_blur_images: std::collections::HashMap<ViewId, vello::peniko::ImageData>,
     liquid_glass_backdrops: std::collections::HashMap<crate::view::NodePath, (Vec<u8>, u32, u32)>,
+    glass_swell_springs: std::collections::HashMap<
+        crate::view::NodePath,
+        (crate::liquid_glass::GlassLensSpring, Instant),
+    >,
     backdrop_skip_pass: bool,
     /// Live-draw presentation override; `None` keeps frames unchanged.
     active_paint_override: Option<anim_paint::PaintOverride>,
