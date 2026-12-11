@@ -384,7 +384,13 @@ impl WidgetRenderer {
     /// `None` once the fade completes (or if this identity was never
     /// re-entered) — the caller paints fully opaque.
     pub(crate) fn reentry_alpha(&mut self, identity: &crate::view::NodePath) -> Option<f32> {
-        if std::env::var_os("AME_REENTRY_DEBUG").is_some() {
+        if self.reentry_records.is_empty() {
+            return None;
+        }
+        static REENTRY_DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let reentry_debug =
+            *REENTRY_DEBUG.get_or_init(|| std::env::var_os("AME_REENTRY_DEBUG").is_some());
+        if reentry_debug {
             eprintln!(
                 "reentry_alpha called for {:?}; records={}; now={}",
                 identity,
@@ -397,8 +403,7 @@ impl WidgetRenderer {
         let now = self.animation_now();
         let record = self.reentry_records.get_mut(identity)?;
         let elapsed = now.saturating_duration_since(record.started);
-        static REENTRY_DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *REENTRY_DEBUG.get_or_init(|| std::env::var_os("AME_REENTRY_DEBUG").is_some()) {
+        if reentry_debug {
             eprintln!(
                 "  elapsed={}ms duration={}ms",
                 elapsed.as_millis(),
