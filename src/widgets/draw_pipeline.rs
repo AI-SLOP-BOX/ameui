@@ -187,14 +187,11 @@ impl WidgetRenderer {
             reuse_layout = false;
             self.invalidate_paint_cache();
         }
-        if !self.tree_metadata_valid || !tree_unchanged {
-            self.tree_has_canvas = tree_contains_canvas(&tree.root);
-            self.tree_has_virtual_lists = tree_contains_virtual_list(&tree.root);
-            self.tree_has_accordions = tree_contains_accordion(&tree.root);
-            self.cached_declarative_effects = effect_dispatch::collect_declarative_effects(tree);
-            self.cached_declarative_media = media_dispatch::collect_declarative_media(tree);
-            self.tree_metadata_valid = true;
-        }
+        let precollected_assets = if !self.tree_metadata_valid || !tree_unchanged {
+            self.collect_tree_metadata(tree, !tree_unchanged)
+        } else {
+            None
+        };
         let virtual_range_changed =
             if self.tree_has_virtual_lists || !self.virtual_ranges.is_empty() {
                 self.prepare_virtual_ranges(&tree.root, states)?
@@ -208,7 +205,8 @@ impl WidgetRenderer {
         if virtual_range_changed {
             self.invalidate_paint_cache();
         }
-        let active_assets = self.sync_active_assets(tree, tree_unchanged, scale_factor);
+        let active_assets =
+            self.sync_active_assets(tree, tree_unchanged, scale_factor, precollected_assets);
         self.theme = *theme;
         self.scale_factor = usable_scale_factor(scale_factor);
         let scale_bits = self.scale_factor.to_bits();
@@ -555,16 +553,4 @@ impl WidgetRenderer {
         self.reconcile_post_paint_focus(viewport_changed);
         Ok(())
     }
-}
-
-fn tree_contains_virtual_list(node: &ViewNode) -> bool {
-    matches!(
-        node.kind,
-        ViewKind::VirtualList { .. } | ViewKind::HorizontalVirtualList { .. }
-    ) || node.children.iter().any(tree_contains_virtual_list)
-}
-
-fn tree_contains_accordion(node: &ViewNode) -> bool {
-    matches!(node.kind, ViewKind::Accordion { .. })
-        || node.children.iter().any(tree_contains_accordion)
 }

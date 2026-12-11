@@ -92,13 +92,85 @@ impl WidgetRenderer {
         } else {
             (x, y)
         };
+        let tracking_milli = crate::view::tracking_for_font_size(font_size);
+        let ellipsize = Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+            height * self.scale_factor,
+        )));
+        if !self.gpu_glyph_text && self.font_profile.is_none() {
+            let scale_factor = self.scale_factor;
+            let snapped_x = snap_to_physical_pixel(x, scale_factor);
+            let snapped_y = snap_to_physical_pixel(y, scale_factor);
+            let scaled_font_size = (font_size * scale_factor).round().max(1.0);
+            let physical_line_height = scaled_font_size * 1.35;
+            let rgba = color.to_rgba8();
+            let raster_width = (width * scale_factor).ceil().max(1.0) as u32;
+            let raster_height = (height * scale_factor).ceil().max(physical_line_height) as u32;
+            let wrap_key = match wrap {
+                Wrap::None => 0,
+                Wrap::Glyph => 1,
+                Wrap::Word => 2,
+                Wrap::WordOrGlyph => 3,
+            };
+            let signature = text_spans::build_plain_text_cache_signature(
+                text,
+                Some(tracking_milli),
+                self.font_family.as_deref(),
+                ellipsize,
+            );
+            let scroll = Scroll::default();
+            let image_key_ref = TextImageKeyRef {
+                text: &signature,
+                font_size: scaled_font_size as u32,
+                width: raster_width,
+                height: raster_height,
+                color: [rgba.r, rgba.g, rgba.b, rgba.a],
+                wrap: wrap_key,
+                scroll_line: scroll.line,
+                scroll_vertical: scroll.vertical.to_bits(),
+                scroll_horizontal: scroll.horizontal.to_bits(),
+            };
+            if let Some(image) = self
+                .text_images
+                .get(&image_key_ref as &dyn TextImageKeyLookup)
+                .cloned()
+            {
+                self.text_image_clock = self.text_image_clock.wrapping_add(1);
+                if let Some(used_at) = self
+                    .text_image_recency
+                    .get_mut(&image_key_ref as &dyn TextImageKeyLookup)
+                {
+                    *used_at = self.text_image_clock;
+                } else {
+                    self.text_image_recency.insert(
+                        TextImageKey {
+                            text: signature,
+                            font_size: scaled_font_size as u32,
+                            width: raster_width,
+                            height: raster_height,
+                            color: [rgba.r, rgba.g, rgba.b, rgba.a],
+                            wrap: wrap_key,
+                            scroll_line: scroll.line,
+                            scroll_vertical: scroll.vertical.to_bits(),
+                            scroll_horizontal: scroll.horizontal.to_bits(),
+                        },
+                        self.text_image_clock,
+                    );
+                }
+                scene.draw_image(
+                    &ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
+                    Affine::translate((f64::from(snapped_x), f64::from(snapped_y)))
+                        * Affine::scale(1.0 / f64::from(scale_factor)),
+                );
+                return;
+            }
+        }
         let spans = [TextSpan {
             text: text.to_owned(),
             style: TextSpanStyle::Plain,
             role: None,
             target: None,
             letter_spacing: None,
-            letter_spacing_milli: Some(crate::view::tracking_for_font_size(font_size)),
+            letter_spacing_milli: Some(tracking_milli),
             font_family: None,
             font_scale_per_mille: None,
             font_feature: None,
@@ -375,6 +447,63 @@ impl WidgetRenderer {
             Wrap::Word => 2,
             Wrap::WordOrGlyph => 3,
         };
+        let allow_cpu_image_cache = !self.gpu_glyph_text
+            || paint.is_some_and(|paint| paint.is_active())
+            || spans.iter().any(|s| {
+                matches!(
+                    s.style,
+                    TextSpanStyle::Underline
+                        | TextSpanStyle::EmphasisUnderline
+                        | TextSpanStyle::Link
+                )
+            });
+        if allow_cpu_image_cache {
+            let image_key_ref = TextImageKeyRef {
+                text: &signature,
+                font_size: scaled_font_size as u32,
+                width: raster_width,
+                height: raster_height,
+                color: [rgba.r, rgba.g, rgba.b, rgba.a],
+                wrap: wrap_key,
+                scroll_line: scroll.line,
+                scroll_vertical: scroll.vertical.to_bits(),
+                scroll_horizontal: scroll.horizontal.to_bits(),
+            };
+            if let Some(image) = self
+                .text_images
+                .get(&image_key_ref as &dyn TextImageKeyLookup)
+                .cloned()
+            {
+                self.text_image_clock = self.text_image_clock.wrapping_add(1);
+                if let Some(used_at) = self
+                    .text_image_recency
+                    .get_mut(&image_key_ref as &dyn TextImageKeyLookup)
+                {
+                    *used_at = self.text_image_clock;
+                } else {
+                    self.text_image_recency.insert(
+                        TextImageKey {
+                            text: signature,
+                            font_size: scaled_font_size as u32,
+                            width: raster_width,
+                            height: raster_height,
+                            color: [rgba.r, rgba.g, rgba.b, rgba.a],
+                            wrap: wrap_key,
+                            scroll_line: scroll.line,
+                            scroll_vertical: scroll.vertical.to_bits(),
+                            scroll_horizontal: scroll.horizontal.to_bits(),
+                        },
+                        self.text_image_clock,
+                    );
+                }
+                scene.draw_image(
+                    &ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
+                    Affine::translate((f64::from(x), f64::from(y)))
+                        * Affine::scale(1.0 / f64::from(scale_factor)),
+                );
+                return;
+            }
+        }
         let image_key = TextImageKey {
             text: signature.clone(),
             font_size: scaled_font_size as u32,
@@ -386,31 +515,6 @@ impl WidgetRenderer {
             scroll_vertical: scroll.vertical.to_bits(),
             scroll_horizontal: scroll.horizontal.to_bits(),
         };
-        let allow_cpu_image_cache = !self.gpu_glyph_text
-            || paint.is_some_and(|paint| paint.is_active())
-            || spans.iter().any(|s| {
-                matches!(
-                    s.style,
-                    TextSpanStyle::Underline
-                        | TextSpanStyle::EmphasisUnderline
-                        | TextSpanStyle::Link
-                )
-            });
-        if allow_cpu_image_cache && let Some(image) = self.text_images.get(&image_key).cloned() {
-            self.text_image_clock = self.text_image_clock.wrapping_add(1);
-            if let Some(used_at) = self.text_image_recency.get_mut(&image_key) {
-                *used_at = self.text_image_clock;
-            } else {
-                self.text_image_recency
-                    .insert(image_key.clone(), self.text_image_clock);
-            }
-            scene.draw_image(
-                &ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
-                Affine::translate((f64::from(x), f64::from(y)))
-                    * Affine::scale(1.0 / f64::from(scale_factor)),
-            );
-            return;
-        }
         let wrap_tag: u32 = match wrap {
             Wrap::None => 1,
             Wrap::Word => 2,

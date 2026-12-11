@@ -137,10 +137,6 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
     }
 }
 
-pub(crate) fn tree_contains_canvas(node: &ViewNode) -> bool {
-    matches!(node.kind, ViewKind::Canvas { .. }) || node.children.iter().any(tree_contains_canvas)
-}
-
 pub(crate) fn inspector_node_label(node: &crate::view::ViewNode) -> String {
     let markdown_label = match &node.kind {
         crate::view::ViewKind::Markdown { spans } => Some(markdown_plain_text(spans)),

@@ -170,6 +170,74 @@ pub(super) struct TextImageKey {
     pub(super) scroll_horizontal: u32,
 }
 
+pub(super) trait TextImageKeyLookup {
+    fn as_parts(&self) -> (&str, u32, u32, u32, [u8; 4], u8, usize, u32, u32);
+}
+
+pub(super) struct TextImageKeyRef<'a> {
+    pub(super) text: &'a str,
+    pub(super) font_size: u32,
+    pub(super) width: u32,
+    pub(super) height: u32,
+    pub(super) color: [u8; 4],
+    pub(super) wrap: u8,
+    pub(super) scroll_line: usize,
+    pub(super) scroll_vertical: u32,
+    pub(super) scroll_horizontal: u32,
+}
+
+impl TextImageKeyLookup for TextImageKey {
+    fn as_parts(&self) -> (&str, u32, u32, u32, [u8; 4], u8, usize, u32, u32) {
+        (
+            &self.text,
+            self.font_size,
+            self.width,
+            self.height,
+            self.color,
+            self.wrap,
+            self.scroll_line,
+            self.scroll_vertical,
+            self.scroll_horizontal,
+        )
+    }
+}
+
+impl TextImageKeyLookup for TextImageKeyRef<'_> {
+    fn as_parts(&self) -> (&str, u32, u32, u32, [u8; 4], u8, usize, u32, u32) {
+        (
+            self.text,
+            self.font_size,
+            self.width,
+            self.height,
+            self.color,
+            self.wrap,
+            self.scroll_line,
+            self.scroll_vertical,
+            self.scroll_horizontal,
+        )
+    }
+}
+
+impl<'a> std::borrow::Borrow<dyn TextImageKeyLookup + 'a> for TextImageKey {
+    fn borrow(&self) -> &(dyn TextImageKeyLookup + 'a) {
+        self
+    }
+}
+
+impl PartialEq for dyn TextImageKeyLookup + '_ {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_parts() == other.as_parts()
+    }
+}
+
+impl Eq for dyn TextImageKeyLookup + '_ {}
+
+impl std::hash::Hash for dyn TextImageKeyLookup + '_ {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.as_parts().hash(state);
+    }
+}
+
 pub(super) fn markdown_plain_text(spans: &[TextSpan]) -> String {
     spans.iter().map(|span| span.text.as_str()).collect()
 }

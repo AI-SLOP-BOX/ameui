@@ -5,6 +5,28 @@ use cosmic_text::{
     UnderlineStyle, Weight,
 };
 
+pub(super) fn build_plain_text_cache_signature(
+    text: &str,
+    letter_spacing_milli: Option<i16>,
+    font_family: Option<&str>,
+    ellipsize: Option<Ellipsize>,
+) -> String {
+    use std::fmt::Write as _;
+    let mut signature = String::with_capacity(text.len() + 48);
+    signature.push_str(text);
+    if let Some(milli) = letter_spacing_milli {
+        let _ = write!(signature, "|milli:{milli},");
+    }
+    if let Some(font) = font_family {
+        signature.push_str("|font:");
+        signature.push_str(font);
+    }
+    if let Some(ellipsize) = ellipsize {
+        let _ = write!(signature, "|ellipsize:{ellipsize:?}");
+    }
+    signature
+}
+
 pub(super) fn build_text_cache_signature(
     spans: &[TextSpan],
     font_family: Option<&str>,
