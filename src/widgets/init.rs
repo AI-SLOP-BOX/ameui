@@ -256,6 +256,7 @@ impl Default for WidgetRenderer {
             layout_root: None,
             cached_scene: Scene::new(),
             scene_cache_valid: false,
+            prologue_cache_valid: false,
             last_painted_tree: None,
             last_painted_viewport: None,
             last_painted_scale_bits: None,
