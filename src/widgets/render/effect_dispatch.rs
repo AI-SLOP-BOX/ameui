@@ -760,6 +760,18 @@ impl WidgetRenderer {
             return;
         }
         let effects = collect_declarative_effects(tree);
+        self.paint_declarative_effects_slice(scene, tree, &effects);
+    }
+
+    pub(crate) fn paint_declarative_effects_slice(
+        &mut self,
+        scene: &mut Scene,
+        tree: &ViewTree,
+        effects: &[NodeEffect],
+    ) {
+        if self.backdrop_skip_pass {
+            return;
+        }
         if effects.is_empty() {
             self.glass_swell_springs.clear();
             return;
@@ -774,7 +786,7 @@ impl WidgetRenderer {
         self.glass_swell_springs
             .retain(|path, _| live_glass.contains(path));
 
-        for request in &effects {
+        for request in effects {
             if matches!(
                 request.effect,
                 ViewPaintEffect::LiquidGlass(_) | ViewPaintEffect::Aurora(_)
