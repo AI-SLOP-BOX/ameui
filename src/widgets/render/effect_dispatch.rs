@@ -53,6 +53,10 @@ pub enum EffectAdapter {
     ShapeEffects,
     /// `path_morph_paint::paint_path_morph` (trimmed morphed polyline).
     PathMorph,
+    /// Animated sweeping border beam around a rounded rectangle.
+    BorderBeam,
+    /// Animated multi-blob aurora mesh background with pointer reaction.
+    Aurora,
 }
 
 /// Self-contained path-morph paint request, kept separate from [`ShapeEffects`]
@@ -96,6 +100,50 @@ impl PathMorphPaint {
     }
 }
 
+/// Animated sweeping gradient border beam around a rounded rectangle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BorderBeamPaint {
+    pub color_from: [u8; 3],
+    pub color_to: [u8; 3],
+    pub duration_ms: u32,
+    pub radius: f32,
+    pub thickness: f32,
+}
+
+impl Default for BorderBeamPaint {
+    fn default() -> Self {
+        Self {
+            color_from: [56, 189, 248],
+            color_to: [168, 85, 247],
+            duration_ms: 4_000,
+            radius: 14.0,
+            thickness: 2.0,
+        }
+    }
+}
+
+/// Animated multi-blob aurora mesh background with optional pointer attraction.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AuroraPaint {
+    pub primary: [u8; 3],
+    pub secondary: [u8; 3],
+    pub accent: [u8; 3],
+    pub radius: f32,
+    pub duration_ms: u32,
+}
+
+impl Default for AuroraPaint {
+    fn default() -> Self {
+        Self {
+            primary: [56, 189, 248],
+            secondary: [129, 140, 248],
+            accent: [244, 114, 182],
+            radius: 16.0,
+            duration_ms: 9_000,
+        }
+    }
+}
+
 /// Renderer-facing effect payload attached to a node identity by the host.
 #[derive(Debug, Clone)]
 pub enum ViewPaintEffect {
@@ -107,6 +155,10 @@ pub enum ViewPaintEffect {
     ShapeEffects(ShapeEffects),
     /// A standalone trimmed path-morph stroke.
     PathMorph(PathMorphPaint),
+    /// Animated sweeping border beam.
+    BorderBeam(BorderBeamPaint),
+    /// Animated aurora mesh glow.
+    Aurora(AuroraPaint),
 }
 
 impl ViewPaintEffect {
@@ -117,6 +169,8 @@ impl ViewPaintEffect {
             Self::GpuEffect(_) => EffectAdapter::GpuEffect,
             Self::ShapeEffects(_) => EffectAdapter::ShapeEffects,
             Self::PathMorph(_) => EffectAdapter::PathMorph,
+            Self::BorderBeam(_) => EffectAdapter::BorderBeam,
+            Self::Aurora(_) => EffectAdapter::Aurora,
         }
     }
 
@@ -127,6 +181,8 @@ impl ViewPaintEffect {
             EffectAdapter::GpuEffect => "gpu_effect",
             EffectAdapter::ShapeEffects => "shape_effects",
             EffectAdapter::PathMorph => "path_morph",
+            EffectAdapter::BorderBeam => "border_beam",
+            EffectAdapter::Aurora => "aurora",
         }
     }
 }
@@ -185,6 +241,156 @@ pub fn declarative_effect_adapters(tree: &crate::view::ViewTree) -> Vec<EffectAd
 /// path. Each adapter keeps its own fail-closed behaviour, so a malformed spec
 /// or an empty / non-finite rect emits no scene operations at all.
 pub fn paint_effect(scene: &mut Scene, bounds: Rect, effect: &ViewPaintEffect) {
+    paint_effect_at(scene, bounds, effect, 0.25, None);
+}
+
+fn paint_border_beam(scene: &mut Scene, bounds: Rect, spec: BorderBeamPaint, phase: f32) {
+    if bounds.width() <= 0.0
+        || bounds.height() <= 0.0
+        || !bounds.width().is_finite()
+        || !bounds.height().is_finite()
+    {
+        return;
+    }
+    let max_r = (bounds.width().min(bounds.height()) * 0.5) as f32;
+    let r = f64::from(spec.radius.clamp(0.0, max_r));
+    let rect = vello::kurbo::RoundedRect::from_rect(bounds, r);
+    let thickness = f64::from(spec.thickness.clamp(0.5, 16.0));
+
+    // Subtle glass-like base hairline border.
+    scene.stroke(
+        &vello::kurbo::Stroke::new((thickness * 0.5).max(0.75)),
+        vello::kurbo::Affine::IDENTITY,
+        vello::peniko::Color::from_rgba8(255, 255, 255, 34),
+        None,
+        &rect,
+    );
+
+    let cx = (bounds.x0 + bounds.x1) * 0.5;
+    let cy = (bounds.y0 + bounds.y1) * 0.5;
+    let start_angle = phase.rem_euclid(1.0) * std::f32::consts::TAU;
+    let end_angle = start_angle + std::f32::consts::TAU;
+    let [r0, g0, b0] = spec.color_from;
+    let [r1, g1, b1] = spec.color_to;
+
+    let glow = vello::peniko::Gradient::new_sweep((cx, cy), start_angle, end_angle).with_stops([
+        (0.0, vello::peniko::Color::from_rgba8(r0, g0, b0, 0)),
+        (0.14, vello::peniko::Color::from_rgba8(r0, g0, b0, 80)),
+        (0.30, vello::peniko::Color::from_rgba8(r1, g1, b1, 72)),
+        (0.45, vello::peniko::Color::from_rgba8(r1, g1, b1, 0)),
+        (1.0, vello::peniko::Color::from_rgba8(r1, g1, b1, 0)),
+    ]);
+    scene.stroke(
+        &vello::kurbo::Stroke::new(thickness * 2.4),
+        vello::kurbo::Affine::IDENTITY,
+        &glow,
+        None,
+        &rect,
+    );
+
+    let core = vello::peniko::Gradient::new_sweep((cx, cy), start_angle, end_angle).with_stops([
+        (0.0, vello::peniko::Color::from_rgba8(r0, g0, b0, 0)),
+        (0.12, vello::peniko::Color::from_rgba8(r0, g0, b0, 245)),
+        (0.28, vello::peniko::Color::from_rgba8(r1, g1, b1, 245)),
+        (0.40, vello::peniko::Color::from_rgba8(r1, g1, b1, 0)),
+        (1.0, vello::peniko::Color::from_rgba8(r1, g1, b1, 0)),
+    ]);
+    scene.stroke(
+        &vello::kurbo::Stroke::new(thickness),
+        vello::kurbo::Affine::IDENTITY,
+        &core,
+        None,
+        &rect,
+    );
+}
+
+fn paint_aurora(
+    scene: &mut Scene,
+    bounds: Rect,
+    spec: AuroraPaint,
+    phase: f32,
+    pointer_uv: Option<[f32; 2]>,
+) {
+    if bounds.width() <= 0.0
+        || bounds.height() <= 0.0
+        || !bounds.width().is_finite()
+        || !bounds.height().is_finite()
+    {
+        return;
+    }
+    let max_r = (bounds.width().min(bounds.height()) * 0.5) as f32;
+    let r = f64::from(spec.radius.clamp(0.0, max_r));
+    let clip_rect = vello::kurbo::RoundedRect::from_rect(bounds, r);
+    scene.push_clip_layer(
+        vello::peniko::Fill::NonZero,
+        vello::kurbo::Affine::IDENTITY,
+        &clip_rect,
+    );
+
+    let w = bounds.width() as f32;
+    let h = bounds.height() as f32;
+    let theta = phase.rem_euclid(1.0) * std::f32::consts::TAU;
+    let base_radius = w.max(h) * 0.65;
+
+    let blobs = [
+        (
+            spec.primary,
+            0.28 + 0.16 * theta.cos(),
+            0.30 + 0.14 * theta.sin(),
+            96u8,
+        ),
+        (
+            spec.secondary,
+            0.72 + 0.16 * (theta + 2.1).cos(),
+            0.66 + 0.15 * (theta + 1.4).sin(),
+            88u8,
+        ),
+        {
+            let mut ax = 0.50 + 0.18 * (theta * 1.5 + 4.2).sin();
+            let mut ay = 0.45 + 0.16 * (theta * 1.3 + 2.9).cos();
+            if let Some([pu, pv]) = pointer_uv {
+                ax = ax * 0.65 + pu.clamp(0.0, 1.0) * 0.35;
+                ay = ay * 0.65 + pv.clamp(0.0, 1.0) * 0.35;
+            }
+            (spec.accent, ax, ay, 84u8)
+        },
+    ];
+
+    for (rgb, u, v, alpha) in blobs {
+        let bx = bounds.x0 as f32 + w * u;
+        let by = bounds.y0 as f32 + h * v;
+        let grad = vello::peniko::Gradient::new_radial((bx, by), base_radius).with_stops([
+            (
+                0.0,
+                vello::peniko::Color::from_rgba8(rgb[0], rgb[1], rgb[2], alpha),
+            ),
+            (
+                0.55,
+                vello::peniko::Color::from_rgba8(rgb[0], rgb[1], rgb[2], alpha / 3),
+            ),
+            (
+                1.0,
+                vello::peniko::Color::from_rgba8(rgb[0], rgb[1], rgb[2], 0),
+            ),
+        ]);
+        scene.fill(
+            vello::peniko::Fill::NonZero,
+            vello::kurbo::Affine::IDENTITY,
+            &grad,
+            None,
+            &clip_rect,
+        );
+    }
+    scene.pop_layer();
+}
+
+fn paint_effect_at(
+    scene: &mut Scene,
+    bounds: Rect,
+    effect: &ViewPaintEffect,
+    phase: f32,
+    pointer_uv: Option<[f32; 2]>,
+) {
     match effect {
         ViewPaintEffect::LiquidGlass(spec) => glass_paint::paint_glass(scene, spec, bounds),
         ViewPaintEffect::GpuEffect(kind) => gpu_effect_paint::paint_gpu_effect(scene, kind, bounds),
@@ -193,15 +399,13 @@ pub fn paint_effect(scene: &mut Scene, bounds: Rect, effect: &ViewPaintEffect) {
         }
         ViewPaintEffect::PathMorph(spec) => {
             if let Ok(morph) = PathMorph::new(&spec.from, &spec.to, spec.progress) {
-                // A declarative morph is authored in LOCAL path space (0,0 at
-                // the top-left of the node), so anchor it to the node's real
-                // layout rect like the other adapters — otherwise it is painted
-                // at the screen origin regardless of where the view lives.
                 let mut style = spec.style;
                 style.origin = (bounds.x0, bounds.y0);
                 path_morph_paint::paint_path_morph(scene, &morph, spec.trim.as_ref(), &style);
             }
         }
+        ViewPaintEffect::BorderBeam(spec) => paint_border_beam(scene, bounds, *spec, phase),
+        ViewPaintEffect::Aurora(spec) => paint_aurora(scene, bounds, *spec, phase, pointer_uv),
     }
 }
 
@@ -423,28 +627,39 @@ impl WidgetRenderer {
     /// Paint every `ViewKind::PaintEffect` declared by `tree` on top of an
     /// already-painted view tree. This is the automatic hook used by the normal
     /// draw path; it is a safe no-op for trees with no declarative effects.
-    pub fn paint_declarative_effects(&self, scene: &mut Scene, tree: &ViewTree) {
+    pub fn paint_declarative_effects(&mut self, scene: &mut Scene, tree: &ViewTree) {
         if self.backdrop_skip_pass {
             return;
         }
         let mut effects = collect_declarative_effects(tree);
         if effects.is_empty() {
+            self.glass_swell_springs.clear();
             return;
         }
+        static EFFECT_EPOCH: std::sync::OnceLock<crate::wasm_time::Instant> =
+            std::sync::OnceLock::new();
+        let epoch = *EFFECT_EPOCH.get_or_init(crate::wasm_time::Instant::now);
+        let now = self.animation_now();
+        let elapsed_ms = now.saturating_duration_since(epoch).as_secs_f32() * 1000.0;
+        let pointer = self.pointer_position;
+        let mut live_glass = std::collections::HashSet::new();
+
         for request in &mut effects {
+            let bounds = self
+                .painted_effect_media_bounds
+                .get(&request.target)
+                .map(|(rect, _, _)| *rect)
+                .or_else(|| self.effect_bounds(tree, &request.target));
+
             if let ViewPaintEffect::LiquidGlass(glass_spec) = &mut request.effect {
+                live_glass.insert(request.target.clone());
                 if let Some((pixels, w, h)) = self.liquid_glass_backdrops.get(&request.target) {
                     glass_spec.backdrop = pixels.clone();
                     glass_spec.width = *w;
                     glass_spec.height = *h;
                 }
-                if let Some((px, py)) = self.pointer_position
-                    && let Some(bounds) = self
-                        .painted_effect_media_bounds
-                        .get(&request.target)
-                        .map(|(rect, _, _)| *rect)
-                        .or_else(|| self.effect_bounds(tree, &request.target))
-                {
+                let mut target_swell = 0.0_f32;
+                if let (Some((px, py)), Some(bounds)) = (pointer, bounds) {
                     let near = bounds.inflate(48.0, 48.0);
                     if near.contains(vello::kurbo::Point::new(px, py)) {
                         let cx = (bounds.x0 + bounds.x1) * 0.5;
@@ -456,13 +671,118 @@ impl WidgetRenderer {
                             glass_spec.light_dir = Some([dx / len, dy / len]);
                         }
                         if bounds.contains(vello::kurbo::Point::new(px, py)) {
-                            glass_spec.swell = (glass_spec.swell + 0.25).min(1.5);
+                            target_swell = 0.45;
+                        } else {
+                            target_swell = 0.15;
                         }
                     }
                 }
+                let (spring, last_step) = self
+                    .glass_swell_springs
+                    .entry(request.target.clone())
+                    .or_insert_with(|| (crate::liquid_glass::GlassLensSpring::default(), now));
+                if self.reduced_motion {
+                    spring.value = target_swell;
+                    spring.velocity = 0.0;
+                    spring.target = target_swell;
+                    *last_step = now;
+                } else {
+                    spring.target = target_swell;
+                    let dt = now
+                        .saturating_duration_since(*last_step)
+                        .as_secs_f32()
+                        .clamp(1.0 / 120.0, 0.05);
+                    *last_step = now;
+                    if !spring.is_settled() {
+                        spring.step(dt);
+                        self.followup_redraw_requested = true;
+                    }
+                }
+                glass_spec.swell = (glass_spec.swell + spring.value.max(0.0)).clamp(0.0, 1.5);
             }
         }
-        self.paint_effect_overlays(scene, tree, &effects);
+        self.glass_swell_springs
+            .retain(|path, _| live_glass.contains(path));
+
+        for request in &effects {
+            let entry = self
+                .painted_effect_media_bounds
+                .get(&request.target)
+                .cloned();
+            let (bounds, clips, transform) = if let Some((b, c, t)) = entry {
+                (b, Some(c), t)
+            } else if let Some(b) = self.effect_bounds(tree, &request.target) {
+                (b, None, vello::kurbo::Affine::IDENTITY)
+            } else {
+                continue;
+            };
+            if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
+                continue;
+            }
+            let (phase, pointer_uv) = match &request.effect {
+                ViewPaintEffect::BorderBeam(beam) => {
+                    let p = if self.reduced_motion || beam.duration_ms == 0 {
+                        0.25
+                    } else {
+                        self.active_time_animations.set(true);
+                        self.followup_redraw_requested = true;
+                        (elapsed_ms / beam.duration_ms as f32).rem_euclid(1.0)
+                    };
+                    (p, None)
+                }
+                ViewPaintEffect::Aurora(aurora) => {
+                    let p = if self.reduced_motion || aurora.duration_ms == 0 {
+                        0.25
+                    } else {
+                        self.active_time_animations.set(true);
+                        self.followup_redraw_requested = true;
+                        (elapsed_ms / aurora.duration_ms as f32).rem_euclid(1.0)
+                    };
+                    let uv = pointer.and_then(|(px, py)| {
+                        if bounds
+                            .inflate(64.0, 64.0)
+                            .contains(vello::kurbo::Point::new(px, py))
+                        {
+                            Some([
+                                ((px - bounds.x0) / bounds.width().max(1.0)) as f32,
+                                ((py - bounds.y0) / bounds.height().max(1.0)) as f32,
+                            ])
+                        } else {
+                            None
+                        }
+                    });
+                    (p, uv)
+                }
+                _ => (0.25, None),
+            };
+            if let Some(ref clips) = clips {
+                for clip in clips {
+                    let clip_rect = Rect::new(
+                        f64::from(clip.x),
+                        f64::from(clip.y),
+                        f64::from(clip.x + clip.width),
+                        f64::from(clip.y + clip.height),
+                    );
+                    scene.push_clip_layer(
+                        vello::peniko::Fill::NonZero,
+                        vello::kurbo::Affine::IDENTITY,
+                        &clip_rect,
+                    );
+                }
+            }
+            if transform == vello::kurbo::Affine::IDENTITY {
+                paint_effect_at(scene, bounds, &request.effect, phase, pointer_uv);
+            } else {
+                let mut sub = Scene::new();
+                paint_effect_at(&mut sub, bounds, &request.effect, phase, pointer_uv);
+                scene.append(&sub, Some(transform));
+            }
+            if let Some(ref clips) = clips {
+                for _ in clips {
+                    scene.pop_layer();
+                }
+            }
+        }
     }
 
     /// Full draw entry point that paints the view tree and then applies the
@@ -820,6 +1140,52 @@ mod effect_pipeline_tests {
                 &[],
             )
             .expect("frame draws with live backdrop and pointer lighting");
+        assert!(!scene.encoding().draw_tags.is_empty());
+    }
+
+    #[test]
+    fn border_beam_and_aurora_paint_and_dispatch() {
+        let beam = ViewPaintEffect::BorderBeam(BorderBeamPaint::default());
+        let aurora = ViewPaintEffect::Aurora(AuroraPaint::default());
+        assert_eq!(beam.adapter(), EffectAdapter::BorderBeam);
+        assert_eq!(aurora.adapter(), EffectAdapter::Aurora);
+        assert_eq!(beam.kind_name(), "border_beam");
+        assert_eq!(aurora.kind_name(), "aurora");
+
+        let bounds = Rect::new(10.0, 10.0, 180.0, 90.0);
+        for effect in [beam, aurora] {
+            let mut scene = Scene::new();
+            paint_effect(&mut scene, bounds, &effect);
+            assert!(!scene.encoding().draw_tags.is_empty());
+        }
+
+        let tree = View::Text("Neon".to_owned())
+            .neon_glass_card("#38bdf8")
+            .build()
+            .expect("neon_glass_card builds")
+            .tree;
+        let adapters = declarative_effect_adapters(&tree);
+        assert_eq!(
+            adapters,
+            vec![EffectAdapter::BorderBeam, EffectAdapter::Glass]
+        );
+
+        let mut renderer = WidgetRenderer::new();
+        renderer.pointer_position = Some((20.0, 20.0));
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut scene = Scene::new();
+        renderer
+            .draw_with_effects(
+                &mut scene,
+                &tree,
+                viewport(),
+                &mut states,
+                &Theme::dark(),
+                1.0,
+                &[],
+            )
+            .expect("neon glass card draws");
         assert!(!scene.encoding().draw_tags.is_empty());
     }
 }
