@@ -75,12 +75,37 @@ pub struct UiTestHarness<A: App> {
     snapshot_cache: Option<SnapshotCacheEntry>,
     snapshot_cache_hits: u64,
     snapshot_renders: u64,
+    gpu_pipeline: Option<HarnessGpuPipeline>,
 }
 
 struct SnapshotCacheEntry {
     image: image::RgbaImage,
     viewport: Viewport,
     scale_factor: f32,
+}
+
+struct HarnessGpuPipeline {
+    context: vello::util::RenderContext,
+    device_id: usize,
+    engine: crate::core::engine::Engine,
+    #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
+    decoration_hook: std::sync::Arc<crate::core::text_decoration_gpu::GpuDecorationHook>,
+    offscreen_target: Option<OffscreenTarget>,
+}
+
+struct OffscreenTarget {
+    width: u32,
+    height: u32,
+    texture: vello::wgpu::Texture,
+    view: vello::wgpu::TextureView,
+}
+
+/// Per-frame timing breakdown from [`UiTestHarness::render_frame_no_readback`].
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct FrameTimingSample {
+    pub record_ms: f64,
+    pub gpu_ms: f64,
+    pub total_ms: f64,
 }
 
 mod canvas_and_benchmarks;
