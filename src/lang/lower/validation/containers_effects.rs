@@ -154,9 +154,51 @@ pub(super) fn validate_containers_effects(
                 );
             }
         }
-        Widget::Stack { children, .. }
-        | Widget::Wrap { children, .. }
-        | Widget::ZStack(children) => {
+        Widget::Stack {
+            spacing, children, ..
+        } => {
+            if *spacing > 16_384 {
+                return Err("Stack spacing must not exceed 16384 logical pixels".to_owned());
+            }
+            for child in children {
+                validate_widget(
+                    child,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+        }
+        Widget::Wrap {
+            item_spacing,
+            line_spacing,
+            children,
+        } => {
+            if *item_spacing > 16_384 || *line_spacing > 16_384 {
+                return Err("Wrap spacing must not exceed 16384 logical pixels".to_owned());
+            }
+            for child in children {
+                validate_widget(
+                    child,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+        }
+        Widget::ZStack(children) => {
             for child in children {
                 validate_widget(
                     child,

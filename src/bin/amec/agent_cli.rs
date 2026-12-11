@@ -166,7 +166,7 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
             return Err(message);
         }
     };
-    let runtime = match compile_file_with_translations(path, &sources) {
+    let mut runtime = match compile_file_with_translations(path, &sources) {
         Ok(runtime) => runtime,
         Err(diagnostic) => {
             if format == "json" {
@@ -180,6 +180,18 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
             return Err(diagnostic.to_string());
         }
     };
+    runtime.initialize_lazy_windows_for_headless();
+    if let Err(diagnostic) = runtime.view_tree() {
+        if format == "json" {
+            print_json(&json!({
+                "status": "error",
+                "format": "json",
+                "diagnostics": [diagnostic_json(&diagnostic, &source)],
+            }));
+            return Err(String::new());
+        }
+        return Err(diagnostic.to_string());
+    }
 
     let parity_issues = runtime.check_locale_parity();
     if strict_locales && !parity_issues.is_empty() {

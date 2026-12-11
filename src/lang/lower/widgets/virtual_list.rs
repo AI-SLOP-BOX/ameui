@@ -318,7 +318,7 @@ pub(super) fn lower_virtual_list(
                     requested_id,
                     rows,
                 )
-            } else {
+            } else if let Some(grid_spec) = grid_spec {
                 View::virtual_list_grid_windowed(
                     *height,
                     *row_height,
@@ -326,7 +326,17 @@ pub(super) fn lower_virtual_list(
                     total_count,
                     start_index,
                     requested_id,
-                    grid_spec.unwrap_or_default(),
+                    grid_spec,
+                    rows,
+                )
+            } else {
+                View::virtual_list_windowed(
+                    *height,
+                    *row_height,
+                    *overscan,
+                    total_count,
+                    start_index,
+                    requested_id,
                     rows,
                 )
             }
