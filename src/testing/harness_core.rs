@@ -54,6 +54,7 @@ impl<A: App> UiTestHarness<A> {
             snapshot_cache: None,
             snapshot_cache_hits: 0,
             snapshot_renders: 0,
+            gpu_pipeline: None,
         };
         harness.app.on_event(&crate::event::AmeEvent::Resized {
             width: viewport.width,

@@ -369,20 +369,25 @@ pub(crate) fn evaluate_frame(
 
     if let Some(frames) = opts.bench_frames {
         let mut samples_ms = Vec::with_capacity(frames);
+        let mut record_samples_ms = Vec::with_capacity(frames);
+        let mut gpu_samples_ms = Vec::with_capacity(frames);
         // Warm up GPU pipeline/surface once so frame latencies reflect steady-state redraws.
-        let mut bench_ok = harness.capture_snapshot().is_ok();
+        let mut bench_ok = harness.render_frame_no_readback().is_ok();
         if bench_ok {
             for _ in 0..frames {
                 harness.invalidate_for_benchmark_frame();
-                let started = std::time::Instant::now();
-                if harness.capture_snapshot().is_err() {
+                let Ok(sample) = harness.render_frame_no_readback() else {
                     bench_ok = false;
                     break;
-                }
-                samples_ms.push(started.elapsed().as_secs_f64() * 1000.0);
+                };
+                samples_ms.push(sample.total_ms);
+                record_samples_ms.push(sample.record_ms);
+                gpu_samples_ms.push(sample.gpu_ms);
             }
         }
         samples_ms.sort_by(f64::total_cmp);
+        record_samples_ms.sort_by(f64::total_cmp);
+        gpu_samples_ms.sort_by(f64::total_cmp);
         let p50_ms = percentile_ms(&samples_ms, 0.50);
         let p95_ms = percentile_ms(&samples_ms, 0.95);
         let max_ms = samples_ms.last().copied().unwrap_or(0.0);
@@ -408,7 +413,11 @@ pub(crate) fn evaluate_frame(
             entry["gpu_p50_ms"] = serde_json::json!(p50_ms);
             entry["gpu_p95_ms"] = serde_json::json!(p95_ms);
             entry["gpu_max_ms"] = serde_json::json!(max_ms);
-            entry["timing_scope"] = serde_json::json!("wgpu + Vello offscreen render + readback");
+            entry["record_p50_ms"] = serde_json::json!(percentile_ms(&record_samples_ms, 0.50));
+            entry["gpu_render_p50_ms"] = serde_json::json!(percentile_ms(&gpu_samples_ms, 0.50));
+            entry["timing_scope"] = serde_json::json!(
+                "wgpu + Vello offscreen render (persistent pipeline, no readback)"
+            );
         }
         assertions.push(entry);
     }
