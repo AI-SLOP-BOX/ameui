@@ -50,6 +50,38 @@ fn is_zero_f32(v: &f32) -> bool {
     *v == 0.0
 }
 
+fn default_beam_from() -> String {
+    "#38bdf8".to_owned()
+}
+
+fn default_beam_to() -> String {
+    "#a855f7".to_owned()
+}
+
+fn default_beam_duration() -> u32 {
+    4_000
+}
+
+fn default_beam_thickness() -> f32 {
+    2.0
+}
+
+fn default_aurora_primary() -> String {
+    "#38bdf8".to_owned()
+}
+
+fn default_aurora_secondary() -> String {
+    "#818cf8".to_owned()
+}
+
+fn default_aurora_accent() -> String {
+    "#f472b6".to_owned()
+}
+
+fn default_aurora_duration() -> u32 {
+    9_000
+}
+
 /// Parse `#RRGGBB` into RGB bytes. Invalid input degrades to a neutral panel
 /// color instead of failing a paint frame.
 pub(crate) fn parse_hex_rgb(text: &str) -> [u8; 3] {
@@ -162,6 +194,32 @@ pub enum PaintEffectSpec {
         /// Compact declaration string parsed by `parse_shape_effects_view`.
         decl: String,
     },
+    /// Animated dual-color gradient beam orbiting a rounded rectangle border.
+    BorderBeam {
+        #[serde(default = "default_beam_from")]
+        color_from: String,
+        #[serde(default = "default_beam_to")]
+        color_to: String,
+        #[serde(default = "default_beam_duration")]
+        duration_ms: u32,
+        #[serde(default = "default_radius")]
+        radius: f32,
+        #[serde(default = "default_beam_thickness")]
+        thickness: f32,
+    },
+    /// Animated multi-blob aurora mesh background with pointer attraction.
+    Aurora {
+        #[serde(default = "default_aurora_primary")]
+        primary: String,
+        #[serde(default = "default_aurora_secondary")]
+        secondary: String,
+        #[serde(default = "default_aurora_accent")]
+        accent: String,
+        #[serde(default = "default_radius")]
+        radius: f32,
+        #[serde(default = "default_aurora_duration")]
+        duration_ms: u32,
+    },
 }
 
 /// Fail-closed GPU payload for a spec that fails lazy validation: a zero-size
@@ -225,6 +283,36 @@ impl PaintEffectSpec {
                     .map(|_| ())
                     .map_err(|error| format!("shape effects: {error}"))
             }
+            Self::BorderBeam {
+                duration_ms,
+                radius,
+                thickness,
+                ..
+            } => {
+                if !(100..=30_000).contains(duration_ms) {
+                    return Err("border beam duration_ms must be in 100..=30000".to_owned());
+                }
+                if !radius.is_finite() || !(0.0..=128.0).contains(radius) {
+                    return Err("border beam radius must be in 0..=128".to_owned());
+                }
+                if !thickness.is_finite() || !(0.5..=16.0).contains(thickness) {
+                    return Err("border beam thickness must be in 0.5..=16".to_owned());
+                }
+                Ok(())
+            }
+            Self::Aurora {
+                radius,
+                duration_ms,
+                ..
+            } => {
+                if !radius.is_finite() || !(0.0..=128.0).contains(radius) {
+                    return Err("aurora radius must be in 0..=128".to_owned());
+                }
+                if !(500..=60_000).contains(duration_ms) {
+                    return Err("aurora duration_ms must be in 500..=60000".to_owned());
+                }
+                Ok(())
+            }
         }
     }
 
@@ -259,6 +347,8 @@ impl PaintEffectSpec {
                 EffectAdapter::GpuEffect
             }
             Self::Shape { .. } => EffectAdapter::ShapeEffects,
+            Self::BorderBeam { .. } => EffectAdapter::BorderBeam,
+            Self::Aurora { .. } => EffectAdapter::Aurora,
         }
     }
 
@@ -322,6 +412,50 @@ impl PaintEffectSpec {
                     .map(|view| view.lower())
                     .unwrap_or_else(|_| ShapeEffects::plain(Color::from_rgba8(0, 0, 0, 0)));
                 ViewPaintEffect::ShapeEffects(spec)
+            }
+            Self::BorderBeam {
+                color_from,
+                color_to,
+                duration_ms,
+                radius,
+                thickness,
+            } => {
+                use crate::widgets::effect_dispatch::BorderBeamPaint;
+                ViewPaintEffect::BorderBeam(BorderBeamPaint {
+                    color_from: parse_hex_rgb(color_from),
+                    color_to: parse_hex_rgb(color_to),
+                    duration_ms: (*duration_ms).clamp(100, 30_000),
+                    radius: if radius.is_finite() {
+                        radius.clamp(0.0, 128.0)
+                    } else {
+                        default_radius()
+                    },
+                    thickness: if thickness.is_finite() {
+                        thickness.clamp(0.5, 16.0)
+                    } else {
+                        default_beam_thickness()
+                    },
+                })
+            }
+            Self::Aurora {
+                primary,
+                secondary,
+                accent,
+                radius,
+                duration_ms,
+            } => {
+                use crate::widgets::effect_dispatch::AuroraPaint;
+                ViewPaintEffect::Aurora(AuroraPaint {
+                    primary: parse_hex_rgb(primary),
+                    secondary: parse_hex_rgb(secondary),
+                    accent: parse_hex_rgb(accent),
+                    radius: if radius.is_finite() {
+                        radius.clamp(0.0, 128.0)
+                    } else {
+                        default_radius()
+                    },
+                    duration_ms: (*duration_ms).clamp(500, 60_000),
+                })
             }
         }
     }
@@ -412,6 +546,70 @@ impl View {
     pub fn interactive_pill(self, color: impl Into<String>) -> Self {
         self.with_liquid_glass_lens(color, 0.35, Some([-0.7, -0.7]))
             .pointer_lighting(true)
+    }
+
+    /// Fluent animated sweeping border beam (Magic UI / Aceternity style).
+    pub fn with_border_beam(self) -> Self {
+        self.with_border_beam_colors(default_beam_from(), default_beam_to())
+    }
+
+    /// Fluent animated sweeping border beam with custom dual gradient colors.
+    pub fn with_border_beam_colors(
+        self,
+        color_from: impl Into<String>,
+        color_to: impl Into<String>,
+    ) -> Self {
+        Self::paint_effect(
+            PaintEffectSpec::BorderBeam {
+                color_from: color_from.into(),
+                color_to: color_to.into(),
+                duration_ms: default_beam_duration(),
+                radius: 14.0,
+                thickness: default_beam_thickness(),
+            },
+            self,
+        )
+    }
+
+    /// Fluent animated aurora mesh background with pointer attraction.
+    pub fn with_aurora(self) -> Self {
+        self.with_aurora_colors(
+            default_aurora_primary(),
+            default_aurora_secondary(),
+            default_aurora_accent(),
+        )
+    }
+
+    /// Fluent animated aurora mesh background with custom three-stop palette.
+    pub fn with_aurora_colors(
+        self,
+        primary: impl Into<String>,
+        secondary: impl Into<String>,
+        accent: impl Into<String>,
+    ) -> Self {
+        Self::paint_effect(
+            PaintEffectSpec::Aurora {
+                primary: primary.into(),
+                secondary: secondary.into(),
+                accent: accent.into(),
+                radius: 16.0,
+                duration_ms: default_aurora_duration(),
+            },
+            self,
+        )
+    }
+
+    /// Flagship cyber-glass card: liquid glass + rotating border beam + pointer lighting + 3D tilt.
+    pub fn neon_glass_card(self, color: impl Into<String>) -> Self {
+        self.with_liquid_glass(color)
+            .with_border_beam()
+            .pointer_lighting(true)
+            .tilt()
+    }
+
+    /// Flagship SaaS LP hero card: aurora mesh + pointer lighting + 3D tilt.
+    pub fn aurora_hero(self) -> Self {
+        self.with_aurora().pointer_lighting(true).tilt()
     }
 
     /// Convenience constructor for a path-morph declaration.
@@ -736,5 +934,39 @@ mod tests {
 
         let gooey = View::Text("Goo".to_owned()).with_gooey_glass(0.35);
         assert!(gooey.build().is_ok());
+
+        let neon = View::Text("Neon".to_owned()).neon_glass_card("#38bdf8");
+        assert!(neon.build().expect("neon builds").tree.validate().is_ok());
+
+        let aurora = View::Text("Aurora".to_owned()).aurora_hero();
+        assert!(
+            aurora
+                .build()
+                .expect("aurora builds")
+                .tree
+                .validate()
+                .is_ok()
+        );
+
+        let beam = PaintEffectSpec::BorderBeam {
+            color_from: "#38bdf8".to_owned(),
+            color_to: "#a855f7".to_owned(),
+            duration_ms: 4000,
+            radius: 14.0,
+            thickness: 2.0,
+        };
+        let mesh = PaintEffectSpec::Aurora {
+            primary: "#38bdf8".to_owned(),
+            secondary: "#818cf8".to_owned(),
+            accent: "#f472b6".to_owned(),
+            radius: 16.0,
+            duration_ms: 9000,
+        };
+        for spec in [beam, mesh] {
+            assert!(spec.validate().is_ok());
+            let json = serde_json::to_string(&spec).expect("serializes");
+            let back: PaintEffectSpec = serde_json::from_str(&json).expect("deserializes");
+            assert_eq!(spec, back);
+        }
     }
 }

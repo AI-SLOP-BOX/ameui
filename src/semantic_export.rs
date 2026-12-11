@@ -243,6 +243,8 @@ fn inferred_label(kind: &ViewKind) -> String {
             | crate::view::PaintEffectSpec::SdfGlass { .. } => "SDF effect".to_owned(),
             crate::view::PaintEffectSpec::Shader { .. } => "WGSL shader".to_owned(),
             crate::view::PaintEffectSpec::Shape { .. } => "Shape effects".to_owned(),
+            crate::view::PaintEffectSpec::BorderBeam { .. } => "Border beam".to_owned(),
+            crate::view::PaintEffectSpec::Aurora { .. } => "Aurora mesh".to_owned(),
         },
         ViewKind::Lottie { .. } => "Lottie animation".to_owned(),
         ViewKind::LevelMeter { spec } => {
