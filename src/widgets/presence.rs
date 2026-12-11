@@ -119,22 +119,22 @@ impl WidgetRenderer {
         if self.reduced_motion {
             return;
         }
-        let Some(previous) = self.last_painted_tree.clone() else {
+        let Some(previous) = self.last_painted_tree.as_ref() else {
             return;
         };
-        if !self.presence_enabled {
+        let exiled = if !self.presence_enabled {
             // Per-node presence (REQ-357 phase 3): retain ghosts only for
             // branches the app explicitly declared `AnimatedVisibility`.
-            let current_paths = {
-                let mut set = HashSet::new();
-                Self::collect_tree_paths(&current.root, &mut set);
-                set
-            };
             let mut markers = Vec::new();
             Self::collect_animated_visibility_roots(&previous.root, &mut markers);
             if markers.is_empty() {
                 return;
             }
+            let current_paths = {
+                let mut set = HashSet::new();
+                Self::collect_tree_paths(&current.root, &mut set);
+                set
+            };
             let vanished: HashSet<crate::view::NodePath> = markers
                 .into_iter()
                 .map(|node| &node.identity)
@@ -144,44 +144,26 @@ impl WidgetRenderer {
             if vanished.is_empty() {
                 return;
             }
-            const PRESENCE_DURATION: std::time::Duration = std::time::Duration::from_millis(220);
-            let now = self.animation_now();
-            for root in Self::exiled_root_subtrees(&previous.root, &vanished) {
-                let bounds = self
-                    .previous_layout_bounds
-                    .get(&root.identity)
-                    .copied()
-                    .unwrap_or([0.0, 0.0, 0.0, 0.0]);
-                if bounds[2] <= 0.0 || bounds[3] <= 0.0 {
-                    continue;
-                }
-                self.presence_records.push(PresenceRecord {
-                    subtree: root.clone(),
-                    bounds,
-                    started: now,
-                    duration: PRESENCE_DURATION,
-                    easing: crate::view::Easing::EaseOutCubic,
-                });
-                self.machines.exit_retention.begin(root.identity.clone());
+            Self::exiled_root_subtrees(&previous.root, &vanished)
+        } else {
+            let current_paths = {
+                let mut set = HashSet::new();
+                Self::collect_tree_paths(&current.root, &mut set);
+                set
+            };
+            let vanished: HashSet<crate::view::NodePath> = {
+                let mut set = HashSet::new();
+                Self::collect_tree_paths(&previous.root, &mut set);
+                set.difference(&current_paths).cloned().collect()
+            };
+            if vanished.is_empty() {
+                return;
             }
-            return;
-        }
-        let current_paths = {
-            let mut set = HashSet::new();
-            Self::collect_tree_paths(&current.root, &mut set);
-            set
+            Self::exiled_root_subtrees(&previous.root, &vanished)
         };
-        let vanished: HashSet<crate::view::NodePath> = {
-            let mut set = HashSet::new();
-            Self::collect_tree_paths(&previous.root, &mut set);
-            set.difference(&current_paths).cloned().collect()
-        };
-        if vanished.is_empty() {
-            return;
-        }
         const PRESENCE_DURATION: std::time::Duration = std::time::Duration::from_millis(220);
         let now = self.animation_now();
-        for root in Self::exiled_root_subtrees(&previous.root, &vanished) {
+        for root in exiled {
             // A vanished node at this path is always re-registered — it
             // may be replaced by a fresh ghost of a different kind sharing
             // the same parent slot (e.g. conditional branch switch).
@@ -415,7 +397,8 @@ impl WidgetRenderer {
         let now = self.animation_now();
         let record = self.reentry_records.get_mut(identity)?;
         let elapsed = now.saturating_duration_since(record.started);
-        if std::env::var_os("AME_REENTRY_DEBUG").is_some() {
+        static REENTRY_DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *REENTRY_DEBUG.get_or_init(|| std::env::var_os("AME_REENTRY_DEBUG").is_some()) {
             eprintln!(
                 "  elapsed={}ms duration={}ms",
                 elapsed.as_millis(),

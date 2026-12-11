@@ -8,7 +8,10 @@ impl WidgetRenderer {
             .map(|(node, _)| *node)
             .ok_or_else(|| format!("missing retained layout node for {:?}", node.identity))?;
         self.layout_nodes.insert(node.id, layout_node);
-        if matches!(node.kind, ViewKind::VirtualList { .. }) {
+        if matches!(
+            node.kind,
+            ViewKind::VirtualList { .. } | ViewKind::HorizontalVirtualList { .. }
+        ) {
             let range = self
                 .virtual_ranges
                 .get(&node.identity)

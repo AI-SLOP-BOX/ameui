@@ -80,11 +80,12 @@ impl WidgetRenderer {
         &mut self,
         node: &crate::view::ViewNode,
         states: &mut ViewStateStore,
-    ) {
+    ) -> bool {
         fn collect(
             node: &crate::view::ViewNode,
             target: &mut WidgetRenderer,
             states: &mut ViewStateStore,
+            changed: &mut bool,
         ) {
             if let crate::view::ViewKind::Accordion { expanded, .. } = &node.kind
                 && let Ok(state) = states.state_for(&node.identity, *expanded)
@@ -96,15 +97,22 @@ impl WidgetRenderer {
                 {
                     state.set(*expanded);
                 }
-                target
+                let value = state.get();
+                if target
                     .accordion_expanded
-                    .insert(node.identity.clone(), state.get());
+                    .insert(node.identity.clone(), value)
+                    != Some(value)
+                {
+                    *changed = true;
+                }
             }
             for child in &node.children {
-                collect(child, target, states);
+                collect(child, target, states, changed);
             }
         }
-        collect(node, self, states);
+        let mut changed = false;
+        collect(node, self, states, &mut changed);
+        changed
     }
 
     pub fn click_stepper(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {

@@ -92,6 +92,9 @@ impl WidgetRenderer {
         self.cached_scene = Scene::new();
         self.scene_cache_valid = false;
         self.prologue_cache_valid = false;
+        self.tree_metadata_valid = false;
+        self.cached_declarative_effects.clear();
+        self.cached_declarative_media.clear();
         self.node_scene_cache.clear();
         self.node_scene_recency.clear();
         self.canvas_scene_cache.clear();

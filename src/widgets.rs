@@ -503,6 +503,13 @@ pub struct WidgetRenderer {
     cached_scene: Scene,
     scene_cache_valid: bool,
     prologue_cache_valid: bool,
+    tree_generation: u64,
+    tree_metadata_valid: bool,
+    tree_has_canvas: bool,
+    tree_has_virtual_lists: bool,
+    tree_has_accordions: bool,
+    cached_declarative_effects: Vec<effect_dispatch::NodeEffect>,
+    cached_declarative_media: Vec<media_dispatch::NodeMedia>,
     last_painted_tree: Option<ViewTree>,
     last_painted_viewport: Option<Viewport>,
     /// Exit/presence retention state (REQ-357 phase 1); None when not enabled.
