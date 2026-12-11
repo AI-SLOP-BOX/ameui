@@ -121,11 +121,14 @@ pub(super) fn spec_from_arguments(
         let gradient = argument(arguments, "gradient").and_then(literal_string);
         let radius = number_argument(arguments, "radius", 12.0)? as f32;
         let blur_radius = number_argument(arguments, "blur_radius", 3.0)? as u32;
+        let swell = number_argument(arguments, "swell", 0.0)? as f32;
         let spec = PaintEffectSpec::LiquidGlass {
             color,
             gradient,
             radius,
             blur_radius,
+            swell,
+            light_dir: None,
         };
         spec.validate()?;
         Ok(spec)
@@ -326,6 +329,8 @@ app GlassProbe {
                 gradient: Some("#ffaa33".to_owned()),
                 radius: 16.0,
                 blur_radius: 3,
+                swell: 0.0,
+                light_dir: None,
             }
         );
         assert_eq!(tree.root.children.len(), 1);

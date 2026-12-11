@@ -42,6 +42,14 @@ fn default_stroke_width() -> f32 {
     2.0
 }
 
+fn default_swell() -> f32 {
+    0.0
+}
+
+fn is_zero_f32(v: &f32) -> bool {
+    *v == 0.0
+}
+
 /// Parse `#RRGGBB` into RGB bytes. Invalid input degrades to a neutral panel
 /// color instead of failing a paint frame.
 pub(crate) fn parse_hex_rgb(text: &str) -> [u8; 3] {
@@ -93,6 +101,12 @@ pub enum PaintEffectSpec {
         /// Frosting blur in raster pixels, clamped to `0..=16`.
         #[serde(default = "default_blur_radius")]
         blur_radius: u32,
+        /// Interactive spring lens swell (`0.0..=1.5`).
+        #[serde(default = "default_swell", skip_serializing_if = "is_zero_f32")]
+        swell: f32,
+        /// Optional pointer/light direction in UV space for directional rim glint.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        light_dir: Option<[f32; 2]>,
     },
     /// A standalone morphed polyline stroke between two SVG paths.
     PathMorph {
@@ -166,6 +180,8 @@ impl PaintEffectSpec {
             Self::LiquidGlass {
                 radius,
                 blur_radius,
+                swell,
+                light_dir,
                 ..
             } => {
                 if !radius.is_finite() || !(0.0..=128.0).contains(radius) {
@@ -173,6 +189,14 @@ impl PaintEffectSpec {
                 }
                 if *blur_radius > 16 {
                     return Err("paint effect glass blur_radius must be in 0..=16".to_owned());
+                }
+                if !swell.is_finite() || !(0.0..=1.5).contains(swell) {
+                    return Err("paint effect glass swell must be in 0..=1.5".to_owned());
+                }
+                if let Some([lx, ly]) = light_dir
+                    && (!lx.is_finite() || !ly.is_finite())
+                {
+                    return Err("paint effect glass light_dir must be finite".to_owned());
                 }
                 Ok(())
             }
@@ -251,6 +275,8 @@ impl PaintEffectSpec {
                 gradient,
                 radius,
                 blur_radius,
+                swell,
+                light_dir,
             } => {
                 let base = parse_hex_rgb(color);
                 let end = gradient.as_deref().map(parse_hex_rgb);
@@ -259,6 +285,12 @@ impl PaintEffectSpec {
                 spec.surface.corner_radius =
                     (radius.clamp(0.0, 128.0) / BACKDROP_SIZE as f32).min(0.5);
                 spec.blur_radius = (*blur_radius).min(16);
+                spec.swell = if swell.is_finite() {
+                    swell.clamp(0.0, 1.5)
+                } else {
+                    0.0
+                };
+                spec.light_dir = light_dir.filter(|[lx, ly]| lx.is_finite() && ly.is_finite());
                 ViewPaintEffect::LiquidGlass(spec)
             }
             Self::PathMorph {
@@ -314,9 +346,72 @@ impl View {
                 gradient: None,
                 radius: default_radius(),
                 blur_radius: default_blur_radius(),
+                swell: 0.0,
+                light_dir: None,
             },
             child,
         )
+    }
+
+    /// Fluent liquid-glass modifier with crisp directional rim specular.
+    pub fn with_liquid_glass(self, color: impl Into<String>) -> Self {
+        self.with_liquid_glass_lens(color, 0.0, Some([-0.7, -0.7]))
+    }
+
+    /// Fluent liquid-glass modifier with interactive lens `swell` (`0.0..=1.5`)
+    /// and optional directional rim `light_dir`.
+    pub fn with_liquid_glass_lens(
+        self,
+        color: impl Into<String>,
+        swell: f32,
+        light_dir: Option<[f32; 2]>,
+    ) -> Self {
+        Self::paint_effect(
+            PaintEffectSpec::LiquidGlass {
+                color: color.into(),
+                gradient: None,
+                radius: 14.0,
+                blur_radius: 4,
+                swell: if swell.is_finite() {
+                    swell.clamp(0.0, 1.5)
+                } else {
+                    0.0
+                },
+                light_dir,
+            },
+            self,
+        )
+    }
+
+    /// Fluent gooey twin-droplet SDF liquid-glass modifier (`smooth_union`).
+    pub fn with_gooey_glass(self, smoothness: f32) -> Self {
+        let k = if smoothness.is_finite() {
+            smoothness.clamp(0.05, 0.8)
+        } else {
+            0.3
+        };
+        let expr = format!("smooth_union(circle(-0.28, 0, 0.45), circle(0.28, 0, 0.45), {k:.3})");
+        Self::sdf_glass_effect(expr, self)
+    }
+
+    /// One-liner hero spotlight card: pointer lighting + 3D tilt + glow halo.
+    pub fn spotlight_card(self) -> Self {
+        self.pointer_lighting(true).tilt().glow()
+    }
+
+    /// One-liner flagship floating glass card: liquid glass + pointer lighting
+    /// + 3D tilt + gentle float motion.
+    pub fn hero_glass_card(self, color: impl Into<String>) -> Self {
+        self.with_liquid_glass(color)
+            .pointer_lighting(true)
+            .tilt()
+            .float()
+    }
+
+    /// One-liner tactile glass pill with swelled optics and pointer lighting.
+    pub fn interactive_pill(self, color: impl Into<String>) -> Self {
+        self.with_liquid_glass_lens(color, 0.35, Some([-0.7, -0.7]))
+            .pointer_lighting(true)
     }
 
     /// Convenience constructor for a path-morph declaration.
@@ -384,6 +479,8 @@ mod tests {
             gradient: Some("#ffaa33".to_owned()),
             radius: 16.0,
             blur_radius: 4,
+            swell: 0.0,
+            light_dir: None,
         }
     }
 
@@ -452,6 +549,8 @@ mod tests {
                 gradient: None,
                 radius: 200.0,
                 blur_radius: 0,
+                swell: 0.0,
+                light_dir: None,
             }
             .validate()
             .is_err()
@@ -621,5 +720,21 @@ mod tests {
                 EffectAdapter::ShapeEffects,
             ]
         );
+    }
+
+    #[test]
+    fn fluent_effect_presets_build_and_validate() {
+        let hero = View::Text("Hero".to_owned()).hero_glass_card("#b8c8dc");
+        assert!(hero.build().is_ok());
+
+        let spot = View::Text("Spot".to_owned()).spotlight_card();
+        assert!(spot.build().is_ok());
+
+        let pill = View::Text("Pill".to_owned()).interactive_pill("#88ccff");
+        let built = pill.build().expect("interactive pill builds");
+        assert!(built.tree.validate().is_ok());
+
+        let gooey = View::Text("Goo".to_owned()).with_gooey_glass(0.35);
+        assert!(gooey.build().is_ok());
     }
 }
