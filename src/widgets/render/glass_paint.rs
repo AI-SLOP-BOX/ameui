@@ -1,7 +1,7 @@
 //! REQ-364 renderer-side wiring — recorded RGBA8 backdrop -> liquid glass -> Vello.
 //!
 //! `crate::liquid_glass` is deliberately a pure-math slice: it tells a host
-//! *where* to sample a backdrop (refraction + chromatic aberration) and *how*
+//! *where* to sample a backdrop texture (refraction + chromatic aberration) and *how*
 //! strong the rim is (bezel / roughness), but never touches a texture. This
 //! module is the missing paint side: it owns a recorded RGBA8 scene buffer,
 //! feeds every pixel through [`liquid_glass::compose`], and uploads the result
@@ -85,6 +85,14 @@ pub struct GlassPaint {
     pub fade: f32,
     /// Bitmask of `crate::alpha_mask::edge` flags to fade; `0` disables it.
     pub fade_edges: u8,
+    /// Optional secondary glass droplet merged with `surface` via smooth-union.
+    pub secondary_surface: Option<GlassSurface>,
+    /// Gooey smooth-union radius in UV units when `secondary_surface` is `Some`.
+    pub merge_smoothness: f32,
+    /// Interactive spring swell (`0.0..=1.5`) boosting IOR, thickness, and rim.
+    pub swell: f32,
+    /// Optional pointer/light direction in UV space for directional rim glint.
+    pub light_dir: Option<[f32; 2]>,
 }
 
 impl GlassPaint {
@@ -100,6 +108,10 @@ impl GlassPaint {
             tint: [1.0, 1.0, 1.0],
             fade: 0.0,
             fade_edges: 0,
+            secondary_surface: None,
+            merge_smoothness: 0.06,
+            swell: 0.0,
+            light_dir: None,
         }
     }
 
@@ -148,6 +160,15 @@ fn bounds_valid(bounds: Rect) -> bool {
         && bounds.y0.is_finite()
 }
 
+/// Tight raster pixel bounding box for the visible glass region.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GlassRoi {
+    pub x0: u32,
+    pub y0: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
 /// Signed distance to a rounded rectangle, in UV units. Negative inside, zero
 /// at the boundary, positive outside; the gradient is the outward normal.
 fn surface_sdf(surface: &GlassSurface, x: f32, y: f32) -> f32 {
@@ -158,10 +179,69 @@ fn surface_sdf(surface: &GlassSurface, x: f32, y: f32) -> f32 {
     let cy = finite(surface.center[1], 0.5);
     let hw = finite(surface.half_size[0], 0.0).max(0.0);
     let hh = finite(surface.half_size[1], 0.0).max(0.0);
-    let r = finite(surface.corner_radius, 0.0).max(0.0).min(hw.min(hh));
-    let dx = (x - cx).abs() - (hw - r);
-    let dy = (y - cy).abs() - (hh - r);
-    (dx.max(0.0) * dx.max(0.0) + dy.max(0.0) * dy.max(0.0)).sqrt() + dx.max(dy).min(0.0) - r
+    let r = finite(surface.corner_radius, 0.0).max(0.0);
+    liquid_glass::sd_rounded_box(Vec2::new(x, y), Vec2::new(cx, cy), Vec2::new(hw, hh), r)
+}
+
+/// Combined SDF of `spec.surface` and optional gooey `spec.secondary_surface`.
+fn spec_sdf(spec: &GlassPaint, x: f32, y: f32) -> f32 {
+    let primary = surface_sdf(&spec.surface, x, y);
+    match spec.secondary_surface {
+        Some(ref sec) => {
+            let secondary = surface_sdf(sec, x, y);
+            liquid_glass::smin_poly(primary, secondary, spec.merge_smoothness)
+        }
+        None => primary,
+    }
+}
+
+/// Compute the tight raster ROI covering the visible glass lens + feather.
+pub fn visible_roi(spec: &GlassPaint, rw: u32, rh: u32, feather: f32) -> Option<GlassRoi> {
+    if rw == 0 || rh == 0 {
+        return None;
+    }
+    let finite = |v: f32, fallback: f32| if v.is_finite() { v } else { fallback };
+    let pad_uv = feather.max(0.0)
+        + if spec.secondary_surface.is_some() && spec.merge_smoothness.is_finite() {
+            spec.merge_smoothness.clamp(0.0, 0.5) * 0.5
+        } else {
+            0.0
+        };
+    let mut min_u = finite(spec.surface.center[0], 0.5)
+        - finite(spec.surface.half_size[0], 0.0).max(0.0)
+        - pad_uv;
+    let mut max_u = finite(spec.surface.center[0], 0.5)
+        + finite(spec.surface.half_size[0], 0.0).max(0.0)
+        + pad_uv;
+    let mut min_v = finite(spec.surface.center[1], 0.5)
+        - finite(spec.surface.half_size[1], 0.0).max(0.0)
+        - pad_uv;
+    let mut max_v = finite(spec.surface.center[1], 0.5)
+        + finite(spec.surface.half_size[1], 0.0).max(0.0)
+        + pad_uv;
+    if let Some(sec) = spec.secondary_surface {
+        min_u =
+            min_u.min(finite(sec.center[0], 0.5) - finite(sec.half_size[0], 0.0).max(0.0) - pad_uv);
+        max_u =
+            max_u.max(finite(sec.center[0], 0.5) + finite(sec.half_size[0], 0.0).max(0.0) + pad_uv);
+        min_v =
+            min_v.min(finite(sec.center[1], 0.5) - finite(sec.half_size[1], 0.0).max(0.0) - pad_uv);
+        max_v =
+            max_v.max(finite(sec.center[1], 0.5) + finite(sec.half_size[1], 0.0).max(0.0) + pad_uv);
+    }
+    let x0 = (min_u * rw as f32).floor().max(0.0) as u32;
+    let y0 = (min_v * rh as f32).floor().max(0.0) as u32;
+    let x1 = (max_u * rw as f32).ceil().min(rw as f32).max(0.0) as u32;
+    let y1 = (max_v * rh as f32).ceil().min(rh as f32).max(0.0) as u32;
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    Some(GlassRoi {
+        x0,
+        y0,
+        width: x1 - x0,
+        height: y1 - y0,
+    })
 }
 
 /// Antialiased coverage from a UV-space signed distance. `feather` is the
@@ -313,34 +393,35 @@ pub fn rasterize_glass(spec: &GlassPaint) -> Vec<u8> {
     if !buffer_valid(spec) {
         return pixels;
     }
-    let source = spec.source();
     let step = 1.0 / rw.max(rh) as f32;
     let feather = 1.5 * step;
-    for y in 0..rh {
-        for x in 0..rw {
+    let Some(roi) = visible_roi(spec, rw, rh, feather) else {
+        return pixels;
+    };
+    let source = spec.source();
+    let params = spec.params.swelled(spec.swell);
+    for y in roi.y0..roi.y0 + roi.height {
+        for x in roi.x0..roi.x0 + roi.width {
             let u = (x as f32 + 0.5) / rw as f32;
             let v = (y as f32 + 0.5) / rh as f32;
-            let distance = surface_sdf(&spec.surface, u, v);
+            let distance = spec_sdf(spec, u, v);
             let cov = coverage(distance, feather);
             if cov <= 0.0 {
                 continue;
             }
-            let normal = liquid_glass::normal_from_sdf(
-                |sx, sy| surface_sdf(&spec.surface, sx, sy),
-                u,
-                v,
-                step,
-            );
-            let sample = liquid_glass::compose(
-                Vec2::new(u, v),
-                Vec2::new(-normal.x, -normal.y),
-                distance.abs(),
-                &spec.params,
-            );
+            let normal = liquid_glass::normal_from_sdf(|sx, sy| spec_sdf(spec, sx, sy), u, v, step);
+            let inward = Vec2::new(-normal.x, -normal.y);
+            let sample = liquid_glass::compose(Vec2::new(u, v), inward, distance.abs(), &params);
             let r = sample_backdrop(&source, spec.width, spec.height, sample.rgb.r);
             let g = sample_backdrop(&source, spec.width, spec.height, sample.rgb.g);
             let b = sample_backdrop(&source, spec.width, spec.height, sample.rgb.b);
-            let rim = sample.bezel.highlight * 255.0;
+            let highlight = match spec.light_dir {
+                Some([lx, ly]) => {
+                    liquid_glass::directional_rim_highlight(normal, Vec2::new(lx, ly), sample.bezel)
+                }
+                None => sample.bezel.highlight,
+            };
+            let rim = highlight * 255.0;
             let idx = (y as usize * rw as usize + x as usize) * 4;
             for (c, tint) in spec.tint.iter().enumerate() {
                 let channel = [r[c], g[c], b[c]][c];
@@ -361,14 +442,17 @@ pub fn rasterize_plain_blur(spec: &GlassPaint) -> Vec<u8> {
     if !buffer_valid(spec) {
         return pixels;
     }
-    let source = spec.source();
     let step = 1.0 / rw.max(rh) as f32;
     let feather = 1.5 * step;
-    for y in 0..rh {
-        for x in 0..rw {
+    let Some(roi) = visible_roi(spec, rw, rh, feather) else {
+        return pixels;
+    };
+    let source = spec.source();
+    for y in roi.y0..roi.y0 + roi.height {
+        for x in roi.x0..roi.x0 + roi.width {
             let u = (x as f32 + 0.5) / rw as f32;
             let v = (y as f32 + 0.5) / rh as f32;
-            let distance = surface_sdf(&spec.surface, u, v);
+            let distance = spec_sdf(spec, u, v);
             let cov = coverage(distance, feather);
             if cov <= 0.0 {
                 continue;
@@ -383,6 +467,28 @@ pub fn rasterize_plain_blur(spec: &GlassPaint) -> Vec<u8> {
     }
     apply_fade(&mut pixels, rw, rh, spec);
     pixels
+}
+
+fn crop_roi(pixels: &[u8], rw: u32, roi: GlassRoi) -> Vec<u8> {
+    let mut out = vec![0u8; (roi.width as usize) * (roi.height as usize) * 4];
+    for y in 0..roi.height {
+        let src_start = ((roi.y0 + y) as usize * rw as usize + roi.x0 as usize) * 4;
+        let dst_start = (y as usize * roi.width as usize) * 4;
+        let len = roi.width as usize * 4;
+        out[dst_start..dst_start + len].copy_from_slice(&pixels[src_start..src_start + len]);
+    }
+    out
+}
+
+fn roi_bounds(bounds: Rect, rw: u32, rh: u32, roi: GlassRoi) -> Rect {
+    let sx = bounds.width() / f64::from(rw);
+    let sy = bounds.height() / f64::from(rh);
+    Rect::new(
+        bounds.x0 + f64::from(roi.x0) * sx,
+        bounds.y0 + f64::from(roi.y0) * sy,
+        bounds.x0 + f64::from(roi.x0 + roi.width) * sx,
+        bounds.y0 + f64::from(roi.y0 + roi.height) * sy,
+    )
 }
 
 // --- Vello paint ----------------------------------------------------------
@@ -412,7 +518,18 @@ pub fn paint_glass(scene: &mut Scene, spec: &GlassPaint, bounds: Rect) {
         return;
     }
     let (rw, rh) = raster_size(spec.width, spec.height);
-    draw_raster(scene, rasterize_glass(spec), rw, rh, bounds);
+    let feather = 1.5 / rw.max(rh) as f32;
+    let Some(roi) = visible_roi(spec, rw, rh, feather) else {
+        return;
+    };
+    let full = rasterize_glass(spec);
+    draw_raster(
+        scene,
+        crop_roi(&full, rw, roi),
+        roi.width,
+        roi.height,
+        roi_bounds(bounds, rw, rh, roi),
+    );
 }
 
 /// Paint the plain-blurred control into `scene` inside `bounds`. Shares every
@@ -422,7 +539,18 @@ pub fn paint_plain_blur(scene: &mut Scene, spec: &GlassPaint, bounds: Rect) {
         return;
     }
     let (rw, rh) = raster_size(spec.width, spec.height);
-    draw_raster(scene, rasterize_plain_blur(spec), rw, rh, bounds);
+    let feather = 1.5 / rw.max(rh) as f32;
+    let Some(roi) = visible_roi(spec, rw, rh, feather) else {
+        return;
+    };
+    let full = rasterize_plain_blur(spec);
+    draw_raster(
+        scene,
+        crop_roi(&full, rw, roi),
+        roi.width,
+        roi.height,
+        roi_bounds(bounds, rw, rh, roi),
+    );
 }
 
 #[cfg(test)]
@@ -510,5 +638,27 @@ mod tests {
         // A pixel near the panel's left rim loses alpha; the center stays opaque.
         assert!(alpha_at(&soft, 14, 48) < alpha_at(&crisp, 14, 48));
         assert_eq!(alpha_at(&soft, 48, 48), alpha_at(&crisp, 48, 48));
+    }
+
+    #[test]
+    fn visible_roi_bounds_small_lens_and_secondary_droplet() {
+        let mut spec = GlassPaint::new(stripes(96, 96), 96, 96);
+        let roi_single = visible_roi(&spec, 96, 96, 1.5 / 96.0).expect("non-empty ROI");
+        assert!(roi_single.width < 96 && roi_single.height < 96);
+
+        spec.secondary_surface = Some(GlassSurface {
+            center: [0.85, 0.5],
+            half_size: [0.08, 0.08],
+            corner_radius: 0.04,
+        });
+        let roi_merged = visible_roi(&spec, 96, 96, 1.5 / 96.0).expect("merged ROI");
+        assert!(roi_merged.width > roi_single.width);
+
+        let px = rasterize_glass(&spec);
+        let droplet_center_idx = ((48 * 96) + 81) * 4 + 3;
+        assert!(
+            px[droplet_center_idx] > 0,
+            "secondary droplet must be painted"
+        );
     }
 }
