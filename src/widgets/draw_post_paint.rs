@@ -26,29 +26,33 @@ impl WidgetRenderer {
                 }
             }
         }
-        let painted_cards = self
-            .card_bounds
-            .iter()
-            .map(|bounds| bounds.identity.clone())
-            .collect::<HashSet<_>>();
-        self.card_hover_tweens
-            .retain(|identity, _| painted_cards.contains(identity));
-        if self
-            .hovered_card
-            .as_ref()
-            .is_some_and(|identity| !painted_cards.contains(identity))
-        {
-            self.hovered_card = None;
+        if !self.card_hover_tweens.is_empty() || self.hovered_card.is_some() {
+            let painted_cards = self
+                .card_bounds
+                .iter()
+                .map(|bounds| &bounds.identity)
+                .collect::<HashSet<_>>();
+            self.card_hover_tweens
+                .retain(|identity, _| painted_cards.contains(identity));
+            if self
+                .hovered_card
+                .as_ref()
+                .is_some_and(|identity| !painted_cards.contains(identity))
+            {
+                self.hovered_card = None;
+            }
         }
         // Hover-action targets that disappeared from the painted tree keep
         // their exit deadline so a delayed exit action still fires once.
-        let painted_hover_actions = self
-            .hover_action_bounds
-            .iter()
-            .map(|bounds| bounds.identity.clone())
-            .collect::<HashSet<_>>();
-        self.active_hover_actions
-            .retain(|identity, _| painted_hover_actions.contains(identity));
+        if !self.active_hover_actions.is_empty() {
+            let painted_hover_actions = self
+                .hover_action_bounds
+                .iter()
+                .map(|bounds| &bounds.identity)
+                .collect::<HashSet<_>>();
+            self.active_hover_actions
+                .retain(|identity, _| painted_hover_actions.contains(identity));
+        }
         Ok(())
     }
 

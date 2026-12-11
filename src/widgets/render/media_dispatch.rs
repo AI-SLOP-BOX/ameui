@@ -343,8 +343,17 @@ impl WidgetRenderer {
     /// view tree. The normal draw path calls this automatically.
     pub fn paint_declarative_media(&self, scene: &mut Scene, tree: &ViewTree) {
         let media = collect_declarative_media(tree);
+        self.paint_declarative_media_slice(scene, tree, &media);
+    }
+
+    pub(crate) fn paint_declarative_media_slice(
+        &self,
+        scene: &mut Scene,
+        tree: &ViewTree,
+        media: &[NodeMedia],
+    ) {
         if !media.is_empty() {
-            self.paint_media_overlays(scene, tree, &media);
+            self.paint_media_overlays(scene, tree, media);
         }
     }
 
