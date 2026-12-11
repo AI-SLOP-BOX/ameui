@@ -398,8 +398,12 @@ impl WidgetRenderer {
             });
         if allow_cpu_image_cache && let Some(image) = self.text_images.get(&image_key).cloned() {
             self.text_image_clock = self.text_image_clock.wrapping_add(1);
-            self.text_image_recency
-                .insert(image_key.clone(), self.text_image_clock);
+            if let Some(used_at) = self.text_image_recency.get_mut(&image_key) {
+                *used_at = self.text_image_clock;
+            } else {
+                self.text_image_recency
+                    .insert(image_key.clone(), self.text_image_clock);
+            }
             scene.draw_image(
                 &ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
                 Affine::translate((f64::from(x), f64::from(y)))
