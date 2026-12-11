@@ -108,7 +108,10 @@ impl WidgetRenderer {
         let origin_y = shell_box.location.y + top_offset;
         let mut current = std::collections::HashMap::new();
         self.collect_layout_bounds(layout, &tree.root, origin_x, origin_y, &mut current)?;
-        if std::env::var_os("AME_LAYOUT_MOTION_DEBUG").is_some() {
+        static LAYOUT_MOTION_DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *LAYOUT_MOTION_DEBUG
+            .get_or_init(|| std::env::var_os("AME_LAYOUT_MOTION_DEBUG").is_some())
+        {
             for (identity, rect) in &current {
                 eprintln!("motion-current {identity:?} -> {rect:?}");
             }
@@ -202,6 +205,15 @@ impl WidgetRenderer {
         }
         self.previous_layout_bounds = current;
         Ok(())
+    }
+
+    pub(crate) fn prune_vanished_motion_tweens(&mut self) {
+        if !self.vanished_motion_tweens.is_empty() {
+            self.vanished_motion_tweens
+                .retain(|_, (_, _, vanished_at)| {
+                    vanished_at.elapsed() < std::time::Duration::from_millis(1_600)
+                });
+        }
     }
 
     /// Position offset for the current frame's interpolated paint rect, or

@@ -21,7 +21,8 @@ impl WidgetRenderer {
         parent_y: f32,
         canvas: &mut dyn crate::app::CanvasSlotDispatch,
     ) -> Result<(), String> {
-        if std::env::var_os("AME_REENTRY_TRACE").is_some() {
+        static REENTRY_TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *REENTRY_TRACE.get_or_init(|| std::env::var_os("AME_REENTRY_TRACE").is_some()) {
             eprintln!("paint_node trace {:?}", node.identity);
         }
         self.paint_depth += 1;
@@ -312,11 +313,12 @@ impl WidgetRenderer {
             .get(&node.id)
             .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
         let bounds = layout.layout(layout_node)?;
+        let tree_generation = self.tree_generation;
         let entry_matches = self
             .node_scene_cache
             .get(&node.identity)
             .is_some_and(|entry| {
-                entry.node == *node
+                (entry.tree_generation == tree_generation || entry.node == *node)
                     && entry.parent_origin == (parent_x.to_bits(), parent_y.to_bits())
                     // Cached scenes contain absolute paint coordinates. A
                     // resize can move a centered child without changing its
@@ -370,6 +372,7 @@ impl WidgetRenderer {
         self.node_scene_cache.insert(
             node.identity.clone(),
             NodeSceneCacheEntry {
+                tree_generation,
                 node: node.clone(),
                 parent_origin: (parent_x.to_bits(), parent_y.to_bits()),
                 layout_location: (bounds.location.x.to_bits(), bounds.location.y.to_bits()),
