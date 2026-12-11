@@ -247,9 +247,11 @@ impl WidgetRenderer {
         }
         // Keep caches only for canvases that existed in the previous paint;
         // dropped slots must not leak their recorded scenes.
-        let previous_canvas_ids: HashSet<String> = self.canvas_by_id.keys().cloned().collect();
-        self.canvas_scene_cache
-            .retain(|canvas_id, _| previous_canvas_ids.contains(canvas_id));
+        if !self.canvas_scene_cache.is_empty() {
+            let previous_canvas_ids: HashSet<String> = self.canvas_by_id.keys().cloned().collect();
+            self.canvas_scene_cache
+                .retain(|canvas_id, _| previous_canvas_ids.contains(canvas_id));
+        }
         self.canvas_bounds.clear();
         self.canvas_paint_transforms.clear();
         self.canvas_by_id.clear();
@@ -309,8 +311,6 @@ impl WidgetRenderer {
             self.cacheable_scene_paths
                 .retain(|path| !self.table_cell_paths.contains(path));
             self.node_scene_cache
-                .retain(|path, _| self.cacheable_scene_paths.contains(path));
-            self.node_scene_recency
                 .retain(|path, _| self.cacheable_scene_paths.contains(path));
             self.prologue_cache_valid = self.reentry_records.is_empty();
         }

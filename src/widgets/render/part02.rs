@@ -39,9 +39,12 @@ impl WidgetRenderer {
         // REQ-442: baseline-aligned rows lift smaller text leaves onto the
         // largest run's glyph baseline. The shift is paint-only (layout slots
         // stay where Taffy put them) so hit bounds and recorders follow it.
-        let y = parent_y
-            + bounds.location.y
-            + self.baseline_offsets.get(&node.id).copied().unwrap_or(0.0);
+        let baseline_shift = if self.baseline_offsets.is_empty() {
+            0.0
+        } else {
+            self.baseline_offsets.get(&node.id).copied().unwrap_or(0.0)
+        };
+        let y = parent_y + bounds.location.y + baseline_shift;
         // Nodes with zero layout size paint nothing and register no hit/focus
         // targets (hidden KeepAlive / Responsive branches are mounted but hidden).
         if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
@@ -169,9 +172,10 @@ impl WidgetRenderer {
             | ViewKind::AdaptiveGrid { .. }
             | ViewKind::DragSource { .. }
             | ViewKind::DropTarget { .. }
-            | ViewKind::GestureSurface { .. }
-            | ViewKind::Lottie { .. }
-            | ViewKind::LevelMeter { .. } => {
+            | ViewKind::GestureSurface { .. } => {
+                self.paint_stack_or_flow(scene, layout, node, &bounds, x, y, states, theme, assets, state_context, canvas)?;
+            }
+            ViewKind::Lottie { .. } | ViewKind::LevelMeter { .. } => {
                 self.painted_effect_media_bounds.insert(
                     node.identity.clone(),
                     (

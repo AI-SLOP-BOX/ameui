@@ -287,7 +287,6 @@ impl Default for WidgetRenderer {
             cacheable_scene_paths: HashSet::new(),
             active_asset_keys: Arc::new(HashSet::new()),
             node_scene_cache: HashMap::new(),
-            node_scene_recency: HashMap::new(),
             node_scene_clock: 0,
             #[cfg(test)]
             retained_scene_hits: 0,

@@ -37,9 +37,12 @@ impl WidgetRenderer {
                 node.identity
             ));
         }
-        let reentry = self
-            .layout_node_absolute(layout, node, parent_x, parent_y)
-            .and_then(|_| self.reentry_alpha(&node.identity));
+        let reentry = if self.reentry_records.is_empty() {
+            None
+        } else {
+            self.layout_node_absolute(layout, node, parent_x, parent_y)
+                .and_then(|_| self.reentry_alpha(&node.identity))
+        };
         if let Some(alpha) = reentry {
             let clip_bounds = self
                 .layout_node_absolute(layout, node, parent_x, parent_y)
@@ -86,7 +89,8 @@ impl WidgetRenderer {
         // Mirror the Scale view: paint the subtree in isolation under a
         // centered scale so every primitive (including text) stretches, and
         // keep paint_transform in sync so hit bounds follow the visual.
-        if let Some(factor) = self.sample_drag_release_stretch(&node.identity)
+        if self.drag_release_stretch.is_some()
+            && let Some(factor) = self.sample_drag_release_stretch(&node.identity)
             && let Some([bx, by, bw, bh]) =
                 self.layout_node_absolute(layout, node, parent_x, parent_y)
         {
@@ -314,32 +318,33 @@ impl WidgetRenderer {
             .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
         let bounds = layout.layout(layout_node)?;
         let tree_generation = self.tree_generation;
-        let entry_matches = self
-            .node_scene_cache
-            .get(&node.identity)
-            .is_some_and(|entry| {
-                (entry.tree_generation == tree_generation || entry.node == *node)
-                    && entry.parent_origin == (parent_x.to_bits(), parent_y.to_bits())
-                    // Cached scenes contain absolute paint coordinates. A
-                    // resize can move a centered child without changing its
-                    // parent origin or size, so its local layout position is
-                    // part of the cache identity too (notably for SVG leaves).
-                    && entry.layout_location
-                        == (bounds.location.x.to_bits(), bounds.location.y.to_bits())
-                    && entry.size == (bounds.size.width.to_bits(), bounds.size.height.to_bits())
-                    && entry.theme == *theme
-                    && entry.scale_bits == self.scale_factor.to_bits()
-            });
-        if entry_matches {
-            if self.node_outside_dirty_region(parent_x, parent_y, &bounds) {
+        let parent_origin = (parent_x.to_bits(), parent_y.to_bits());
+        let layout_location = (bounds.location.x.to_bits(), bounds.location.y.to_bits());
+        let size = (bounds.size.width.to_bits(), bounds.size.height.to_bits());
+        let scale_bits = self.scale_factor.to_bits();
+        let outside_dirty = self.node_outside_dirty_region(parent_x, parent_y, &bounds);
+        let next_clock = self.next_node_scene_clock();
+        if let Some(entry) = self.node_scene_cache.get_mut(&node.identity)
+            && (entry.tree_generation == tree_generation || entry.node == *node)
+            && entry.parent_origin == parent_origin
+            // Cached scenes contain absolute paint coordinates. A resize can
+            // move a centered child without changing its parent origin or size,
+            // so its local layout position is part of the cache identity too
+            // (notably for SVG leaves).
+            && entry.layout_location == layout_location
+            && entry.size == size
+            && entry.theme == *theme
+            && entry.scale_bits == scale_bits
+        {
+            entry.last_used = next_clock;
+            scene.append(&entry.scene, None);
+            if outside_dirty {
                 self.dirty_region_skipped_nodes += 1;
             }
             #[cfg(test)]
             {
                 self.retained_scene_hits += 1;
             }
-            self.touch_node_scene_cache(&node.identity);
-            scene.append(&self.node_scene_cache[&node.identity].scene, None);
             return Ok(());
         }
         let mut node_scene = Scene::new();
@@ -360,41 +365,40 @@ impl WidgetRenderer {
         if self.node_scene_cache.len() >= MAX_RETAINED_NODE_SCENES
             && !self.node_scene_cache.contains_key(&node.identity)
             && let Some(oldest_path) = self
-                .node_scene_recency
+                .node_scene_cache
                 .iter()
-                .min_by_key(|(_, last_used)| *last_used)
+                .min_by_key(|(_, entry)| entry.last_used)
                 .map(|(path, _)| path.clone())
         {
             self.node_scene_cache.remove(&oldest_path);
-            self.node_scene_recency.remove(&oldest_path);
         }
-        self.touch_node_scene_cache(&node.identity);
+        let last_used = self.next_node_scene_clock();
         self.node_scene_cache.insert(
             node.identity.clone(),
             NodeSceneCacheEntry {
+                last_used,
                 tree_generation,
                 node: node.clone(),
-                parent_origin: (parent_x.to_bits(), parent_y.to_bits()),
-                layout_location: (bounds.location.x.to_bits(), bounds.location.y.to_bits()),
-                size: (bounds.size.width.to_bits(), bounds.size.height.to_bits()),
+                parent_origin,
+                layout_location,
+                size,
                 theme: *theme,
-                scale_bits: self.scale_factor.to_bits(),
+                scale_bits,
                 scene: node_scene,
             },
         );
         Ok(())
     }
 
-    pub(crate) fn touch_node_scene_cache(&mut self, path: &crate::view::NodePath) {
+    pub(crate) fn next_node_scene_clock(&mut self) -> u64 {
         self.node_scene_clock = self.node_scene_clock.wrapping_add(1);
         if self.node_scene_clock == 0 {
-            // A wrap is practically unreachable, but resetting timestamps
-            // keeps ordering well-defined if the renderer lives that long.
-            self.node_scene_recency.clear();
+            for entry in self.node_scene_cache.values_mut() {
+                entry.last_used = 0;
+            }
             self.node_scene_clock = 1;
         }
-        self.node_scene_recency
-            .insert(path.clone(), self.node_scene_clock);
+        self.node_scene_clock
     }
 
     /// Absolute layout bounds for a node, same accumulation rule as the
