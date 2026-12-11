@@ -565,6 +565,8 @@ mod effect_pipeline_tests {
                 gradient: None,
                 radius: 16.0,
                 blur_radius: 3,
+                swell: 0.0,
+                light_dir: None,
             },
             View::Text("glass panel".to_owned()),
         )
