@@ -354,7 +354,7 @@ impl WidgetRenderer {
             canvas,
         )?;
         scene.append(&node_scene, None);
-        const MAX_RETAINED_NODE_SCENES: usize = 512;
+        const MAX_RETAINED_NODE_SCENES: usize = 2048;
         if self.node_scene_cache.len() >= MAX_RETAINED_NODE_SCENES
             && !self.node_scene_cache.contains_key(&node.identity)
             && let Some(oldest_path) = self

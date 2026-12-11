@@ -137,7 +137,7 @@ impl<A: App> AmeApplication<A> {
                 &mut self.view_state,
                 &theme,
                 scale_factor as f32,
-                false,
+                true,
                 &assets,
                 &self.state_context,
                 &mut dispatch,
