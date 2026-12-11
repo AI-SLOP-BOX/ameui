@@ -612,6 +612,14 @@ impl View {
         self.with_aurora().pointer_lighting(true).tilt()
     }
 
+    /// Glossy shimmering glass card: liquid glass + diagonal shimmer sweep + pointer lighting + 3D tilt.
+    pub fn shimmer_glass_card(self, color: impl Into<String>) -> Self {
+        self.with_liquid_glass(color)
+            .shimmer()
+            .pointer_lighting(true)
+            .tilt()
+    }
+
     /// Convenience constructor for a path-morph declaration.
     pub fn path_morph(
         from: impl Into<String>,
@@ -943,6 +951,16 @@ mod tests {
             aurora
                 .build()
                 .expect("aurora builds")
+                .tree
+                .validate()
+                .is_ok()
+        );
+
+        let shimmer_glass = View::Text("Shimmer".to_owned()).shimmer_glass_card("#38bdf8");
+        assert!(
+            shimmer_glass
+                .build()
+                .expect("shimmer_glass builds")
                 .tree
                 .validate()
                 .is_ok()
