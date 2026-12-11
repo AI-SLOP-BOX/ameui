@@ -37,6 +37,10 @@ pub(crate) struct TabIndicatorMotion {
     /// Vertical placement of the pill (from the row's bottom edge).
     y: f32,
     height: f32,
+    /// Interactive spring swell applied during tab-switch glides.
+    swell_spring: crate::liquid_glass::GlassLensSpring,
+    /// Timestamp of the last spring integration step.
+    last_step: Instant,
     /// Whether the last paint landed on `target_key`. Keeps native repaints
     /// alive through the settling frame, then stops.
     painted_settled: bool,
@@ -58,6 +62,8 @@ impl TabIndicatorMotion {
             target_key,
             y,
             height: TAB_INDICATOR_HEIGHT,
+            swell_spring: crate::liquid_glass::GlassLensSpring::default(),
+            last_step: Instant::now(),
             painted_settled: true,
         }
     }
@@ -181,6 +187,15 @@ impl WidgetRenderer {
                 x.retarget(current_x, target_x, 0, duration_ms);
                 let mut width = CaretMotion::new();
                 width.retarget(current_width, target_width, 0, duration_ms);
+                let mut swell_spring = crate::liquid_glass::GlassLensSpring {
+                    value: if duration_ms > 0 { 0.85 } else { 0.0 },
+                    velocity: if duration_ms > 0 { 1.8 } else { 0.0 },
+                    target: 0.0,
+                    ..Default::default()
+                };
+                if duration_ms == 0 {
+                    swell_spring.value = 0.0;
+                }
                 *motion = TabIndicatorMotion {
                     x,
                     width,
@@ -189,11 +204,23 @@ impl WidgetRenderer {
                     target_key,
                     y: target_y,
                     height: TAB_INDICATOR_HEIGHT,
+                    swell_spring,
+                    last_step: now,
                     painted_settled: false,
                 };
             }
+            let dt = now
+                .saturating_duration_since(motion.last_step)
+                .as_secs_f32()
+                .clamp(0.0, 0.05);
+            motion.last_step = now;
+            if motion.duration_ms > 0 && !motion.swell_spring.is_settled() {
+                motion.swell_spring.step(dt.max(1.0 / 120.0));
+            }
             let rect = motion.sample(now);
-            let settled = motion.is_settled(now) || rect[0].to_bits() == target_x.to_bits();
+            let spring_settled = motion.duration_ms == 0 || motion.swell_spring.is_settled();
+            let settled = (motion.is_settled(now) || rect[0].to_bits() == target_x.to_bits())
+                && spring_settled;
             motion.painted_settled = settled;
             if !settled {
                 self.followup_redraw_requested = true;
@@ -207,6 +234,18 @@ impl WidgetRenderer {
                 f64::from(rect[3] * 0.5),
             );
             scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &pill);
+            let glint = motion.swell_spring.value.clamp(0.0, 1.0);
+            if glint > 0.02 {
+                let sheen = RoundedRect::new(
+                    f64::from(rect[0] + 1.0),
+                    f64::from(rect[1]),
+                    f64::from((rect[0] + rect[2] - 1.0).max(rect[0] + 1.0)),
+                    f64::from(rect[1] + rect[3] * 0.5),
+                    f64::from(rect[3] * 0.25),
+                );
+                let spec_color = vello::peniko::Color::new([1.0, 1.0, 1.0, 0.45 * glint]);
+                scene.fill(Fill::NonZero, Affine::IDENTITY, spec_color, None, &sheen);
+            }
         }
         self.tab_indicator_motions
             .retain(|key, _| live.contains(key));
