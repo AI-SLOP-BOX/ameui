@@ -165,6 +165,45 @@ fn smoothstep(t: f32) -> f32 {
 /// A flat/degenerate or non-finite gradient yields [`Vec2::ZERO`] (no
 /// refraction) rather than NaN. When an SDF module already exposes a normal,
 /// feed its result straight into [`refract_offset`] / [`chromatic_sample`].
+/// Signed distance to an axis-aligned rounded box in UV space.
+///
+/// Negative inside, zero on the boundary, positive outside. Non-finite inputs
+/// fail closed to a positive distance so bad coordinates never count as inside.
+pub fn sd_rounded_box(point: Vec2, center: Vec2, half_size: Vec2, radius: f32) -> f32 {
+    if !point.is_finite() || !center.is_finite() || !half_size.is_finite() {
+        return 1.0;
+    }
+    let hx = half_size.x.max(0.0);
+    let hy = half_size.y.max(0.0);
+    let r = if radius.is_finite() {
+        radius.max(0.0).min(hx.min(hy))
+    } else {
+        0.0
+    };
+    let px = (point.x - center.x).abs() - (hx - r);
+    let py = (point.y - center.y).abs() - (hy - r);
+    let out_x = px.max(0.0);
+    let out_y = py.max(0.0);
+    (out_x * out_x + out_y * out_y).sqrt() + px.max(py).min(0.0) - r
+}
+
+/// Polynomial smooth-minimum (IQ's `smin`) for gooey droplet merging.
+///
+/// Blends two signed distances `a` and `b` smoothly over radius `smoothness`.
+/// When `smoothness <= 0.0` (or non-finite), falls back to exact `a.min(b)`.
+pub fn smin_poly(a: f32, b: f32, smoothness: f32) -> f32 {
+    if !a.is_finite() || !b.is_finite() {
+        return 1.0;
+    }
+    if !smoothness.is_finite() || smoothness <= 1e-6 {
+        return a.min(b);
+    }
+    let k = smoothness.clamp(1e-6, 0.5);
+    let h = (0.5 + 0.5 * (b - a) / k).clamp(0.0, 1.0);
+    let mix = b * (1.0 - h) + a * h;
+    mix - k * h * (1.0 - h)
+}
+
 pub fn normal_from_sdf<F>(field: F, x: f32, y: f32, step: f32) -> Vec2
 where
     F: Fn(f32, f32) -> f32,
@@ -301,6 +340,113 @@ impl Default for GlassParams {
             bezel_radius: 0.08,
             roughness: 0.2,
         }
+    }
+}
+
+impl GlassParams {
+    /// Modulate glass optics for an interactive spring `swell` (`0.0..=1.5`).
+    ///
+    /// At `0.0`, parameters are unchanged; positive swell thickens the lens,
+    /// increases IOR slightly, and widens the bezel rim—matching pointer-press
+    /// and drag lens inflation.
+    pub fn swelled(self, swell: f32) -> Self {
+        let k = if swell.is_finite() {
+            swell.clamp(0.0, 1.5)
+        } else {
+            0.0
+        };
+        Self {
+            ior: finite_ior(self.ior + 0.18 * k),
+            thickness: finite_magnitude(self.thickness * (1.0 + 0.45 * k), MAX_THICKNESS),
+            dispersion: finite_magnitude(self.dispersion * (1.0 + 0.25 * k), MAX_DISPERSION),
+            bezel_radius: finite_magnitude(self.bezel_radius * (1.0 + 0.3 * k), MAX_BEZEL_RADIUS),
+            roughness: finite_unit(self.roughness),
+        }
+    }
+}
+
+/// Directional specular glint along the glass rim toward `light_dir` (e.g.
+/// pointer direction or top-left key light), attenuated by `bezel.roughness`.
+pub fn directional_rim_highlight(normal: Vec2, light_dir: Vec2, bezel: BezelProfile) -> f32 {
+    let n = normal.normalized();
+    let l = light_dir.normalized();
+    if n == Vec2::ZERO || l == Vec2::ZERO {
+        return finite_unit(bezel.highlight);
+    }
+    let ndotl = (n.x * l.x + n.y * l.y).max(0.0);
+    let spec =
+        ndotl * ndotl * finite_unit(bezel.bezel) * (1.0 - 0.65 * finite_unit(bezel.roughness));
+    (finite_unit(bezel.highlight) + 0.45 * spec).clamp(0.0, 1.0)
+}
+
+/// Lightweight 1-D damped spring for interactive lens swell, droplet merge,
+/// and traveling tab-lens motion.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlassLensSpring {
+    pub value: f32,
+    pub velocity: f32,
+    pub target: f32,
+    pub stiffness: f32,
+    pub damping: f32,
+}
+
+impl Default for GlassLensSpring {
+    fn default() -> Self {
+        Self {
+            value: 0.0,
+            velocity: 0.0,
+            target: 0.0,
+            stiffness: 320.0,
+            damping: 24.0,
+        }
+    }
+}
+
+impl GlassLensSpring {
+    /// Advance the spring by `dt` seconds (clamped for stability).
+    pub fn step(&mut self, dt: f32) -> f32 {
+        let h = if dt.is_finite() {
+            dt.clamp(0.0, 0.05)
+        } else {
+            0.0
+        };
+        if h == 0.0 {
+            return self.value;
+        }
+        let target = if self.target.is_finite() {
+            self.target
+        } else {
+            0.0
+        };
+        let val = if self.value.is_finite() {
+            self.value
+        } else {
+            0.0
+        };
+        let vel = if self.velocity.is_finite() {
+            self.velocity
+        } else {
+            0.0
+        };
+        let k = if self.stiffness.is_finite() {
+            self.stiffness.clamp(1.0, 4000.0)
+        } else {
+            320.0
+        };
+        let c = if self.damping.is_finite() {
+            self.damping.clamp(0.1, 400.0)
+        } else {
+            24.0
+        };
+        let accel = (target - val) * k - vel * c;
+        self.velocity = vel + accel * h;
+        self.value = val + self.velocity * h;
+        self.value
+    }
+
+    /// True when the lens has effectively settled on `target`.
+    pub fn is_settled(&self) -> bool {
+        (self.value - self.target).abs() < 1e-3 && self.velocity.abs() < 1e-3
     }
 }
 
@@ -460,5 +606,47 @@ mod tests {
         for uv in [sample.rgb.r, sample.rgb.g, sample.rgb.b] {
             assert!(uv.is_finite() && (0.0..=1.0).contains(&uv.x));
         }
+    }
+
+    #[test]
+    fn pin_gooey_smin_and_rounded_box() {
+        let a = Vec2::new(0.4, 0.5);
+        let b = Vec2::new(0.6, 0.5);
+        let half = Vec2::new(0.08, 0.08);
+        let mid = Vec2::new(0.5, 0.5);
+        let d_a = sd_rounded_box(mid, a, half, 0.04);
+        let d_b = sd_rounded_box(mid, b, half, 0.04);
+        assert!(d_a > 0.0 && d_b > 0.0, "midpoint is outside both boxes");
+        let hard = smin_poly(d_a, d_b, 0.0);
+        let gooey = smin_poly(d_a, d_b, 0.08);
+        assert!(
+            gooey < hard,
+            "smooth-union neck must pull the bridge closer/inside: hard={hard}, gooey={gooey}"
+        );
+        assert!(smin_poly(f32::NAN, 0.1, 0.05).is_finite());
+    }
+
+    #[test]
+    fn pin_spring_swell_and_directional_rim() {
+        let base = GlassParams::default();
+        let swelled = base.swelled(1.0);
+        assert!(swelled.ior > base.ior);
+        assert!(swelled.thickness > base.thickness);
+        assert!(swelled.bezel_radius > base.bezel_radius);
+
+        let bezel = bezel_profile(0.0, 0.08, 0.1);
+        let lit = directional_rim_highlight(Vec2::new(1.0, 0.0), Vec2::new(1.0, 0.0), bezel);
+        let unlit = directional_rim_highlight(Vec2::new(-1.0, 0.0), Vec2::new(1.0, 0.0), bezel);
+        assert!(lit > unlit && lit <= 1.0);
+
+        let mut spring = GlassLensSpring {
+            target: 1.0,
+            ..Default::default()
+        };
+        for _ in 0..120 {
+            spring.step(1.0 / 60.0);
+        }
+        assert!((spring.value - 1.0).abs() < 0.01, "spring={}", spring.value);
+        assert!(spring.is_settled());
     }
 }
