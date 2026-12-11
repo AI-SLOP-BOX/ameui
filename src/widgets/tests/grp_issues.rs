@@ -474,6 +474,8 @@ fn time_animations_prevent_stale_scene_cache_and_notification_center_replays() {
                     gradient: None,
                     radius: 8.0,
                     blur_radius: 4,
+                    swell: 0.0,
+                    light_dir: None,
                 },
                 child: Box::new(View::Text("Card".to_owned())),
             },

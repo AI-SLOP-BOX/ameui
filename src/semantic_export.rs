@@ -549,6 +549,8 @@ app SecureMaskBase {
                 gradient: None,
                 radius: 12.0,
                 blur_radius: 3,
+                swell: 0.0,
+                light_dir: None,
             },
             View::Text("Glass panel".to_owned()),
         )
