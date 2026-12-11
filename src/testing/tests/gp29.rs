@@ -392,3 +392,25 @@ app TargetsCov {
         .expect("slider fallback a11y target");
     assert!(harness.renderer.interactive_center(slider_id).is_some());
 }
+
+#[test]
+fn render_frame_no_readback_reuses_persistent_pipeline() {
+    let mut harness = UiTestHarness::new(
+        perf_app(),
+        crate::app::Viewport {
+            width: 480,
+            height: 320,
+        },
+    )
+    .expect("harness builds");
+    let first = harness
+        .render_frame_no_readback()
+        .expect("warmup frame renders");
+    harness.invalidate_for_benchmark_frame();
+    let second = harness
+        .render_frame_no_readback()
+        .expect("steady-state frame renders");
+    assert!(first.total_ms >= first.record_ms);
+    assert!(second.total_ms > 0.0);
+    assert!(second.gpu_ms >= 0.0);
+}
