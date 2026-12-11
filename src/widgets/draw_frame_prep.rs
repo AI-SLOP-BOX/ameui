@@ -1,14 +1,81 @@
 use super::super::*;
 
 impl WidgetRenderer {
+    pub(super) fn collect_tree_metadata(
+        &mut self,
+        tree: &ViewTree,
+        collect_assets: bool,
+    ) -> Option<HashSet<AssetKey>> {
+        let mut has_canvas = false;
+        let mut has_virtual_lists = false;
+        let mut has_accordions = false;
+        let mut effects = Vec::new();
+        let mut media = Vec::new();
+        let mut asset_keys = collect_assets.then(HashSet::new);
+        let mut pending = Vec::with_capacity(64);
+        pending.push(&tree.root);
+        while let Some(node) = pending.pop() {
+            match &node.kind {
+                ViewKind::Canvas { .. } => has_canvas = true,
+                ViewKind::VirtualList { .. } | ViewKind::HorizontalVirtualList { .. } => {
+                    has_virtual_lists = true;
+                }
+                ViewKind::Accordion { .. } => has_accordions = true,
+                ViewKind::PaintEffect { spec } => {
+                    effects.push(effect_dispatch::NodeEffect::new(
+                        node.identity.clone(),
+                        spec.to_view_paint_effect(),
+                    ));
+                }
+                ViewKind::Lottie { spec } => {
+                    if let Some(paint) = media_dispatch::lottie_paint(spec) {
+                        media.push(media_dispatch::NodeMedia::new(
+                            node.identity.clone(),
+                            media_dispatch::ViewMedia::Lottie(paint),
+                        ));
+                    }
+                }
+                ViewKind::LevelMeter { spec } => {
+                    media.push(media_dispatch::NodeMedia::new(
+                        node.identity.clone(),
+                        media_dispatch::ViewMedia::LevelMeter(media_dispatch::level_meter_paint(
+                            spec,
+                        )),
+                    ));
+                }
+                ViewKind::AssetImage {
+                    asset_id, revision, ..
+                } => {
+                    if let Some(keys) = asset_keys.as_mut() {
+                        keys.insert(AssetKey {
+                            id: asset_id.clone(),
+                            revision: *revision,
+                        });
+                    }
+                }
+                _ => {}
+            }
+            pending.extend(node.children.iter().rev());
+        }
+        self.tree_has_canvas = has_canvas;
+        self.tree_has_virtual_lists = has_virtual_lists;
+        self.tree_has_accordions = has_accordions;
+        self.cached_declarative_effects = effects;
+        self.cached_declarative_media = media;
+        self.tree_metadata_valid = true;
+        asset_keys
+    }
+
     pub(super) fn sync_active_assets(
         &mut self,
         tree: &ViewTree,
         tree_unchanged: bool,
         scale_factor: f32,
+        precollected_assets: Option<HashSet<AssetKey>>,
     ) -> Arc<HashSet<AssetKey>> {
         if !tree_unchanged {
-            self.active_asset_keys = Arc::new(tree.asset_keys());
+            self.active_asset_keys =
+                Arc::new(precollected_assets.unwrap_or_else(|| tree.asset_keys()));
             let active_assets = &self.active_asset_keys;
             self.asset_images
                 .retain(|key, _| active_assets.contains(&key.asset));
