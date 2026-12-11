@@ -241,6 +241,9 @@ impl WidgetRenderer {
         if let ViewKind::DropTarget {
             accepts, preview, ..
         } = &node.kind
+            && (self.machines.drag.active_ref().is_some()
+                || self.external_file_drag.is_some()
+                || self.keyboard_drag.is_some())
         {
             let target_bounds = super::DropTargetBounds {
                 id: node.id,
