@@ -3,62 +3,31 @@ use crate::dirty_region::{DirtyRect, DirtyRegion, should_repaint, track_dirty, u
 use crate::layout::LayoutBox;
 
 impl WidgetRenderer {
-    /// Computes the coalesced dirty region between the previous frame and the
-    /// current retained `layout_tree` bounds using [`crate::dirty_region`].
-    pub(crate) fn collect_abs_bounds(
-        &self,
-        layout: &LayoutTree,
-        node: &crate::view::ViewNode,
-        parent_x: f32,
-        parent_y: f32,
-        out: &mut HashMap<crate::view::NodePath, [f32; 4]>,
-    ) {
-        if let Some(&layout_id) = self.layout_nodes.get(&node.id)
-            && let Ok(box_layout) = layout.layout(layout_id)
-        {
-            let abs_x = parent_x + box_layout.location.x;
-            let abs_y = parent_y + box_layout.location.y;
-            out.insert(
-                node.identity.clone(),
-                [abs_x, abs_y, box_layout.size.width, box_layout.size.height],
-            );
-            for child in &node.children {
-                self.collect_abs_bounds(layout, child, abs_x, abs_y, out);
-            }
-        }
-    }
-
-    pub(crate) fn update_dirty_region_from_layout(
-        &mut self,
-        layout: &LayoutTree,
-        root: &crate::view::ViewNode,
-        origin_x: f32,
-        origin_y: f32,
-    ) {
-        let mut current = HashMap::with_capacity(self.layout_nodes.len());
-        self.collect_abs_bounds(layout, root, origin_x, origin_y, &mut current);
+    pub(crate) fn compute_dirty_region_from_maps(
+        previous: &HashMap<crate::view::NodePath, [f32; 4]>,
+        current: &HashMap<crate::view::NodePath, [f32; 4]>,
+    ) -> DirtyRegion {
         let mut region = DirtyRegion::empty();
-        for (identity, &new_b) in &current {
+        for (identity, &new_b) in current {
             let new_rect = DirtyRect::new(
                 f64::from(new_b[0]),
                 f64::from(new_b[1]),
                 f64::from(new_b[2]),
                 f64::from(new_b[3]),
             );
-            let old_rect =
-                self.prev_dirty_frame_bounds
-                    .get(identity)
-                    .map_or_else(DirtyRect::default, |&b| {
-                        DirtyRect::new(
-                            f64::from(b[0]),
-                            f64::from(b[1]),
-                            f64::from(b[2]),
-                            f64::from(b[3]),
-                        )
-                    });
+            let old_rect = previous
+                .get(identity)
+                .map_or_else(DirtyRect::default, |&b| {
+                    DirtyRect::new(
+                        f64::from(b[0]),
+                        f64::from(b[1]),
+                        f64::from(b[2]),
+                        f64::from(b[3]),
+                    )
+                });
             region = union_dirty(region, track_dirty(old_rect, new_rect));
         }
-        for (identity, &old_b) in &self.prev_dirty_frame_bounds {
+        for (identity, &old_b) in previous {
             if !current.contains_key(identity) {
                 let old_rect = DirtyRect::new(
                     f64::from(old_b[0]),
@@ -69,8 +38,7 @@ impl WidgetRenderer {
                 region = union_dirty(region, track_dirty(old_rect, DirtyRect::default()));
             }
         }
-        self.last_dirty_region = region;
-        self.prev_dirty_frame_bounds = current;
+        region
     }
 
     /// Coalesced dirty region from the most recently painted frame.
