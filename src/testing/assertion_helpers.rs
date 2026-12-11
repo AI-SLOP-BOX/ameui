@@ -200,7 +200,7 @@ impl<A: App> UiTestHarness<A> {
                         &mut self.state,
                         &theme,
                         scale,
-                        false,
+                        true,
                         assets,
                         &self.state_context,
                         &mut dispatch,

@@ -502,6 +502,7 @@ pub struct WidgetRenderer {
     layout_root: Option<taffy::NodeId>,
     cached_scene: Scene,
     scene_cache_valid: bool,
+    prologue_cache_valid: bool,
     last_painted_tree: Option<ViewTree>,
     last_painted_viewport: Option<Viewport>,
     /// Exit/presence retention state (REQ-357 phase 1); None when not enabled.

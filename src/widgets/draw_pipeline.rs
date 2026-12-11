@@ -189,8 +189,6 @@ impl WidgetRenderer {
         // Recomputed while painting the visible tree so removed/offscreen GIFs
         // stop requesting frames instead of keeping the window awake forever.
         self.active_animated_images = false;
-        let reuse_layout =
-            reuse_layout && tree_unchanged && !virtual_range_changed && !animation_active;
         if virtual_range_changed {
             self.invalidate_paint_cache();
         }
@@ -206,18 +204,15 @@ impl WidgetRenderer {
             && self.last_painted_scale_bits == Some(scale_bits)
             && self.last_painted_theme == Some(*theme);
         let has_custom_canvas = tree_contains_canvas(&tree.root);
-        // Keep caches only for canvases that existed in the previous paint;
-        // dropped slots must not leak their recorded scenes.
-        let previous_canvas_ids: HashSet<String> = self.canvas_by_id.keys().cloned().collect();
-        self.canvas_scene_cache
-            .retain(|canvas_id, _| previous_canvas_ids.contains(canvas_id));
+        let all_canvases_clean = !has_custom_canvas
+            || (!self.canvas_by_id.is_empty()
+                && self
+                    .canvas_by_id
+                    .keys()
+                    .all(|canvas_id| !canvas.scene_dirty(canvas_id)));
         self.canvas_scenes_reused = 0;
         self.dirty_region_skipped_nodes = 0;
-        self.canvas_bounds.clear();
-        self.canvas_paint_transforms.clear();
-        self.canvas_by_id.clear();
-        self.canvas_hit_index.invalidate();
-        if !has_custom_canvas
+        if all_canvases_clean
             && !self.inspector_enabled
             && !self.accessibility_enabled
             && self.scene_cache_valid
@@ -234,47 +229,72 @@ impl WidgetRenderer {
             self.last_dirty_region = crate::dirty_region::DirtyRegion::empty();
             return Ok(());
         }
+        // Keep caches only for canvases that existed in the previous paint;
+        // dropped slots must not leak their recorded scenes.
+        let previous_canvas_ids: HashSet<String> = self.canvas_by_id.keys().cloned().collect();
+        self.canvas_scene_cache
+            .retain(|canvas_id, _| previous_canvas_ids.contains(canvas_id));
+        self.canvas_bounds.clear();
+        self.canvas_paint_transforms.clear();
+        self.canvas_by_id.clear();
+        self.canvas_hit_index.invalidate();
         if !tree_unchanged {
             self.retain_text_caches_for_tree(tree);
         }
         let profile = std::env::var_os("AME_UI_PROFILE").is_some();
+        let prev_accordions = self.accordion_expanded.clone();
         self.prepare_accordions(&tree.root, states);
+        let accordion_changed = self.accordion_expanded != prev_accordions;
+        let mut reuse_layout = reuse_layout
+            && tree_unchanged
+            && !virtual_range_changed
+            && !animation_active
+            && !accordion_changed
+            && self.last_painted_scale_bits == Some(scale_bits)
+            && self.last_painted_theme == Some(*theme);
         let mut prologue_done: Option<Instant> = None;
         let profile_start = Instant::now();
         self.active_time_animations.set(false);
         self.painted_effect_media_bounds.clear();
-        self.table_virtual_list_paths.clear();
-        self.table_cell_paths.clear();
-        self.table_cell_row_heights.clear();
-        render::collect_table_focus_paths(
-            &tree.root,
-            false,
-            &mut self.table_virtual_list_paths,
-            &mut self.table_cell_paths,
-            &mut self.table_cell_row_heights,
-        );
-        self.cacheable_scene_paths =
-            collect_cacheable_scene_paths(&tree.root, &self.virtual_ranges);
-        // Nodes re-entering from a presence ghost are animating paint-time
-        // opacity; their subtrees — and any ancestor that would replay that
-        // subtree from the scene cache — must be excluded from scene reuse
-        // until the fade settles.
-        if !self.reentry_records.is_empty() {
-            let reentry = self.reentry_records.keys().cloned().collect::<Vec<_>>();
-            self.cacheable_scene_paths.retain(|path| {
-                !reentry.iter().any(|reentry_path| {
-                    path.is_ancestor_of(reentry_path) || reentry_path.is_ancestor_of(path)
-                })
-            });
+        if !self.prologue_cache_valid
+            || !tree_unchanged
+            || virtual_range_changed
+            || !self.reentry_records.is_empty()
+        {
+            self.table_virtual_list_paths.clear();
+            self.table_cell_paths.clear();
+            self.table_cell_row_heights.clear();
+            render::collect_table_focus_paths(
+                &tree.root,
+                false,
+                &mut self.table_virtual_list_paths,
+                &mut self.table_cell_paths,
+                &mut self.table_cell_row_heights,
+            );
+            self.cacheable_scene_paths =
+                collect_cacheable_scene_paths(&tree.root, &self.virtual_ranges);
+            // Nodes re-entering from a presence ghost are animating paint-time
+            // opacity; their subtrees — and any ancestor that would replay that
+            // subtree from the scene cache — must be excluded from scene reuse
+            // until the fade settles.
+            if !self.reentry_records.is_empty() {
+                let reentry = self.reentry_records.keys().cloned().collect::<Vec<_>>();
+                self.cacheable_scene_paths.retain(|path| {
+                    !reentry.iter().any(|reentry_path| {
+                        path.is_ancestor_of(reentry_path) || reentry_path.is_ancestor_of(path)
+                    })
+                });
+            }
+            // Cell leaves register focus geometry during paint. Reusing their
+            // cached scene would skip the live cell-level focus metadata.
+            self.cacheable_scene_paths
+                .retain(|path| !self.table_cell_paths.contains(path));
+            self.node_scene_cache
+                .retain(|path, _| self.cacheable_scene_paths.contains(path));
+            self.node_scene_recency
+                .retain(|path, _| self.cacheable_scene_paths.contains(path));
+            self.prologue_cache_valid = self.reentry_records.is_empty();
         }
-        // Cell leaves register focus geometry during paint. Reusing their
-        // cached scene would skip the live cell-level focus metadata.
-        self.cacheable_scene_paths
-            .retain(|path| !self.table_cell_paths.contains(path));
-        self.node_scene_cache
-            .retain(|path, _| self.cacheable_scene_paths.contains(path));
-        self.node_scene_recency
-            .retain(|path, _| self.cacheable_scene_paths.contains(path));
         if profile {
             prologue_done = Some(Instant::now());
         }
@@ -306,11 +326,21 @@ impl WidgetRenderer {
             .map_or(available_width, |max_width| available_width.min(max_width));
         let wrap_chrome = if self.full_bleed { 0.0 } else { 48.0 };
         self.text_wrap_width = (content_width - wrap_chrome).max(1.0);
-        let content = if reuse_layout {
-            self.map_retained_layout_nodes(&tree.root)?;
-            if viewport_changed {
-                self.refresh_text_measurements(&mut layout, &tree.root)?;
+        let mapped_retained = if reuse_layout {
+            if self.map_retained_layout_nodes(&tree.root).is_ok() {
+                if viewport_changed {
+                    self.refresh_text_measurements(&mut layout, &tree.root)?;
+                }
+                true
+            } else {
+                self.layout_nodes.clear();
+                reuse_layout = false;
+                false
             }
+        } else {
+            false
+        };
+        let content = if mapped_retained {
             None
         } else {
             self.layout_walk_generation += 1;
@@ -389,12 +419,16 @@ impl WidgetRenderer {
         if !reuse_layout {
             self.prune_stale_layout_nodes(&mut layout)?;
         }
-        self.update_dirty_region_from_layout(
-            &layout,
-            &tree.root,
-            shell_box.location.x,
-            shell_box.location.y + top_offset,
-        );
+        if reuse_layout && !viewport_changed {
+            self.last_dirty_region = crate::dirty_region::DirtyRegion::empty();
+        } else {
+            self.update_dirty_region_from_layout(
+                &layout,
+                &tree.root,
+                shell_box.location.x,
+                shell_box.location.y + top_offset,
+            );
+        }
         let mut widget_scene = Scene::new();
         self.paint_node(
             &mut widget_scene,
@@ -458,7 +492,9 @@ impl WidgetRenderer {
         self.draw_row_reorder_indicator(scene);
         self.cached_scene = widget_scene;
         self.scene_cache_valid = true;
-        self.last_painted_tree = Some(tree.clone());
+        if !tree_unchanged {
+            self.last_painted_tree = Some(tree.clone());
+        }
         self.last_painted_viewport = Some(viewport);
         self.last_painted_scale_bits = Some(scale_bits);
         self.last_painted_theme = Some(*theme);
