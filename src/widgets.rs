@@ -559,7 +559,6 @@ pub struct WidgetRenderer {
     cacheable_scene_paths: HashSet<crate::view::NodePath>,
     active_asset_keys: Arc<HashSet<AssetKey>>,
     node_scene_cache: HashMap<crate::view::NodePath, NodeSceneCacheEntry>,
-    node_scene_recency: HashMap<crate::view::NodePath, u64>,
     node_scene_clock: u64,
     #[cfg(test)]
     retained_scene_hits: usize,

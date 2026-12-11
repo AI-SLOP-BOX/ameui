@@ -96,7 +96,6 @@ impl WidgetRenderer {
         self.cached_declarative_effects.clear();
         self.cached_declarative_media.clear();
         self.node_scene_cache.clear();
-        self.node_scene_recency.clear();
         self.canvas_scene_cache.clear();
         self.canvas_revision_cache.clear();
         self.last_painted_tree = None;
