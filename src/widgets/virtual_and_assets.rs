@@ -12,8 +12,6 @@ impl WidgetRenderer {
         }
         self.node_scene_cache
             .retain(|path, _| !dirty_paths.contains(path));
-        self.node_scene_recency
-            .retain(|path, _| !dirty_paths.contains(path));
         self.scene_cache_valid = false;
         self.asset_only_invalidation = true;
     }
@@ -74,8 +72,6 @@ impl WidgetRenderer {
             return false;
         }
         self.node_scene_cache
-            .retain(|path, _| !dirty.contains(path));
-        self.node_scene_recency
             .retain(|path, _| !dirty.contains(path));
         true
     }
