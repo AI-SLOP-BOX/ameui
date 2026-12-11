@@ -64,7 +64,7 @@ impl WidgetRenderer {
         self.text_buffer_recency
             .retain(|key, _| self.text_buffers.contains_key(key));
         self.text_measurements
-            .retain(|(text, _, _), _| active.contains(text));
+            .retain(|TextMeasureKey(text, _, _), _| active.contains(text));
         self.text_measurement_order
             .retain(|key| self.text_measurements.contains_key(key));
         self.text_measurement_cache_bytes = self
@@ -95,11 +95,15 @@ impl WidgetRenderer {
             self.text_buffer_recency.remove(&oldest);
         }
         self.text_buffer_clock = self.text_buffer_clock.wrapping_add(1);
-        self.text_buffer_recency
-            .insert(key.clone(), self.text_buffer_clock);
+        if let Some(used_at) = self.text_buffer_recency.get_mut(key) {
+            *used_at = self.text_buffer_clock;
+        } else {
+            self.text_buffer_recency
+                .insert(key.clone(), self.text_buffer_clock);
+        }
     }
 
-    pub(crate) fn cache_text_measurement(&mut self, key: (String, u32, u32), measured: (f32, f32)) {
+    pub(crate) fn cache_text_measurement(&mut self, key: TextMeasureKey, measured: (f32, f32)) {
         const TEXT_MEASUREMENT_CACHE_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         let entry_bytes = text_measurement_entry_bytes(&key);
         if entry_bytes > TEXT_MEASUREMENT_CACHE_LIMIT_BYTES {
