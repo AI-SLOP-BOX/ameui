@@ -435,7 +435,8 @@ impl<A: App> AmeApplication<A> {
         };
         widgets.set_backdrop_skip_pass(false);
         let blur_bounds = widgets.take_backdrop_blur_bounds();
-        if capture_result.is_ok() && !blur_bounds.is_empty() {
+        let glass_bounds = widgets.collect_liquid_glass_bounds(tree);
+        if capture_result.is_ok() && (!blur_bounds.is_empty() || !glass_bounds.is_empty()) {
             let scale = valid_scale_factor(scale_factor);
             let mut physical = vello::Scene::new();
             physical.append(&scratch, Some(vello::kurbo::Affine::scale(scale)));
@@ -451,14 +452,26 @@ impl<A: App> AmeApplication<A> {
                 physical_h,
                 theme.background,
             ) {
-                let images = crate::widgets::backdrop_blur::blur_panel_regions(
-                    image.as_raw(),
-                    physical_w,
-                    physical_h,
-                    &blur_bounds,
-                    scale as f32,
-                );
-                widgets.set_backdrop_blur_images(images);
+                if !blur_bounds.is_empty() {
+                    let images = crate::widgets::backdrop_blur::blur_panel_regions(
+                        image.as_raw(),
+                        physical_w,
+                        physical_h,
+                        &blur_bounds,
+                        scale as f32,
+                    );
+                    widgets.set_backdrop_blur_images(images);
+                }
+                if !glass_bounds.is_empty() {
+                    let backdrops = crate::widgets::effect_dispatch::crop_liquid_glass_backdrops(
+                        image.as_raw(),
+                        physical_w,
+                        physical_h,
+                        &glass_bounds,
+                        scale as f32,
+                    );
+                    widgets.set_liquid_glass_backdrops(backdrops);
+                }
             }
         }
         widgets.invalidate_paint_cache();

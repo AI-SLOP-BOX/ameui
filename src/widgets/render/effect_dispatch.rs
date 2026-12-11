@@ -205,6 +205,44 @@ pub fn paint_effect(scene: &mut Scene, bounds: Rect, effect: &ViewPaintEffect) {
     }
 }
 
+/// Crop physical RGBA8 backdrop sub-rectangles for each `LiquidGlass` node.
+pub(crate) fn crop_liquid_glass_backdrops(
+    raw: &[u8],
+    full_w: u32,
+    full_h: u32,
+    regions: &[(crate::view::NodePath, Rect)],
+    scale: f32,
+) -> std::collections::HashMap<crate::view::NodePath, (Vec<u8>, u32, u32)> {
+    let mut out = std::collections::HashMap::new();
+    let needed = (full_w as usize)
+        .saturating_mul(full_h as usize)
+        .saturating_mul(4);
+    if full_w == 0 || full_h == 0 || raw.len() < needed || !scale.is_finite() || scale <= 0.0 {
+        return out;
+    }
+    let s = f64::from(scale);
+    for (path, rect) in regions {
+        let x0 = (rect.x0 * s).floor().max(0.0) as u32;
+        let y0 = (rect.y0 * s).floor().max(0.0) as u32;
+        let x1 = ((rect.x1 * s).ceil() as u32).min(full_w);
+        let y1 = ((rect.y1 * s).ceil() as u32).min(full_h);
+        if x1 <= x0 || y1 <= y0 {
+            continue;
+        }
+        let rw = x1 - x0;
+        let rh = y1 - y0;
+        let mut buf = vec![0u8; (rw as usize) * (rh as usize) * 4];
+        for row in 0..rh {
+            let src = ((y0 + row) as usize * full_w as usize + x0 as usize) * 4;
+            let dst = (row as usize * rw as usize) * 4;
+            let len = rw as usize * 4;
+            buf[dst..dst + len].copy_from_slice(&raw[src..src + len]);
+        }
+        out.insert(path.clone(), (buf, rw, rh));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -351,14 +389,80 @@ impl WidgetRenderer {
         }
     }
 
+    /// Store cropped RGBA8 live backdrop captures for `PaintEffectSpec::LiquidGlass`.
+    pub(crate) fn set_liquid_glass_backdrops(
+        &mut self,
+        backdrops: std::collections::HashMap<crate::view::NodePath, (Vec<u8>, u32, u32)>,
+    ) {
+        self.liquid_glass_backdrops = backdrops;
+    }
+
+    /// Collect target node paths and logical layout rects for all
+    /// `PaintEffectSpec::LiquidGlass` nodes in `tree`.
+    pub(crate) fn collect_liquid_glass_bounds(
+        &self,
+        tree: &ViewTree,
+    ) -> Vec<(crate::view::NodePath, Rect)> {
+        let mut out = Vec::new();
+        for effect in collect_declarative_effects(tree) {
+            if matches!(effect.effect, ViewPaintEffect::LiquidGlass(_))
+                && let Some(bounds) = self
+                    .painted_effect_media_bounds
+                    .get(&effect.target)
+                    .map(|(rect, _, _)| *rect)
+                    .or_else(|| self.effect_bounds(tree, &effect.target))
+                && bounds.width() > 0.0
+                && bounds.height() > 0.0
+            {
+                out.push((effect.target, bounds));
+            }
+        }
+        out
+    }
+
     /// Paint every `ViewKind::PaintEffect` declared by `tree` on top of an
     /// already-painted view tree. This is the automatic hook used by the normal
     /// draw path; it is a safe no-op for trees with no declarative effects.
     pub fn paint_declarative_effects(&self, scene: &mut Scene, tree: &ViewTree) {
-        let effects = collect_declarative_effects(tree);
-        if !effects.is_empty() {
-            self.paint_effect_overlays(scene, tree, &effects);
+        if self.backdrop_skip_pass {
+            return;
         }
+        let mut effects = collect_declarative_effects(tree);
+        if effects.is_empty() {
+            return;
+        }
+        for request in &mut effects {
+            if let ViewPaintEffect::LiquidGlass(glass_spec) = &mut request.effect {
+                if let Some((pixels, w, h)) = self.liquid_glass_backdrops.get(&request.target) {
+                    glass_spec.backdrop = pixels.clone();
+                    glass_spec.width = *w;
+                    glass_spec.height = *h;
+                }
+                if let Some((px, py)) = self.pointer_position
+                    && let Some(bounds) = self
+                        .painted_effect_media_bounds
+                        .get(&request.target)
+                        .map(|(rect, _, _)| *rect)
+                        .or_else(|| self.effect_bounds(tree, &request.target))
+                {
+                    let near = bounds.inflate(48.0, 48.0);
+                    if near.contains(vello::kurbo::Point::new(px, py)) {
+                        let cx = (bounds.x0 + bounds.x1) * 0.5;
+                        let cy = (bounds.y0 + bounds.y1) * 0.5;
+                        let dx = (px - cx) as f32;
+                        let dy = (py - cy) as f32;
+                        let len = (dx * dx + dy * dy).sqrt();
+                        if len > 1e-3 {
+                            glass_spec.light_dir = Some([dx / len, dy / len]);
+                        }
+                        if bounds.contains(vello::kurbo::Point::new(px, py)) {
+                            glass_spec.swell = (glass_spec.swell + 0.25).min(1.5);
+                        }
+                    }
+                }
+            }
+        }
+        self.paint_effect_overlays(scene, tree, &effects);
     }
 
     /// Full draw entry point that paints the view tree and then applies the
@@ -682,5 +786,40 @@ mod effect_pipeline_tests {
             scene.encoding().draw_tags.len() > plain_scene.encoding().draw_tags.len(),
             "declarative GPU effect must add scene ops without host effects"
         );
+    }
+
+    #[test]
+    fn live_backdrop_capture_and_pointer_lighting_apply_to_glass() {
+        let tree = View::Text("glass".to_owned())
+            .with_liquid_glass("#3366ff")
+            .build()
+            .expect("tree builds")
+            .tree;
+        let target = tree.root.identity.clone();
+        let raw = vec![240u8; 64 * 64 * 4];
+        let regions = vec![(target.clone(), Rect::new(4.0, 4.0, 24.0, 20.0))];
+        let cropped = crop_liquid_glass_backdrops(&raw, 64, 64, &regions, 2.0);
+        let (buf, w, h) = cropped.get(&target).expect("cropped region");
+        assert_eq!((*w, *h), (40, 32));
+        assert_eq!(buf.len(), 40 * 32 * 4);
+
+        let mut renderer = WidgetRenderer::new();
+        renderer.set_liquid_glass_backdrops(cropped);
+        renderer.pointer_position = Some((18.0, 14.0));
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut scene = Scene::new();
+        renderer
+            .draw_with_effects(
+                &mut scene,
+                &tree,
+                viewport(),
+                &mut states,
+                &Theme::light(),
+                1.0,
+                &[],
+            )
+            .expect("frame draws with live backdrop and pointer lighting");
+        assert!(!scene.encoding().draw_tags.is_empty());
     }
 }
