@@ -112,7 +112,46 @@ pub(super) fn elastic_overscroll(displacement: f32, viewport_extent: f32) -> f32
         overscroll::RUBBER_BAND_RESISTANCE,
     )
 }
-pub(super) fn text_measurement_entry_bytes(key: &(String, u32, u32)) -> usize {
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct TextMeasureKey(pub(crate) String, pub(crate) u32, pub(crate) u32);
+
+pub(crate) trait MeasureKeyLookup {
+    fn as_parts(&self) -> (&str, u32, u32);
+}
+
+impl MeasureKeyLookup for TextMeasureKey {
+    fn as_parts(&self) -> (&str, u32, u32) {
+        (&self.0, self.1, self.2)
+    }
+}
+
+impl MeasureKeyLookup for (&str, u32, u32) {
+    fn as_parts(&self) -> (&str, u32, u32) {
+        (self.0, self.1, self.2)
+    }
+}
+
+impl<'a> std::borrow::Borrow<dyn MeasureKeyLookup + 'a> for TextMeasureKey {
+    fn borrow(&self) -> &(dyn MeasureKeyLookup + 'a) {
+        self
+    }
+}
+
+impl PartialEq for dyn MeasureKeyLookup + '_ {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_parts() == other.as_parts()
+    }
+}
+
+impl Eq for dyn MeasureKeyLookup + '_ {}
+
+impl std::hash::Hash for dyn MeasureKeyLookup + '_ {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.as_parts().hash(state);
+    }
+}
+
+pub(super) fn text_measurement_entry_bytes(key: &TextMeasureKey) -> usize {
     key.0
         .len()
         .saturating_add(std::mem::size_of::<(f32, f32)>())

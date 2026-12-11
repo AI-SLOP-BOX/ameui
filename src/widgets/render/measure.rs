@@ -315,12 +315,10 @@ impl WidgetRenderer {
         line_height: Option<f32>,
     ) -> (f32, f32) {
         let lh_key = line_height.map_or(0u32, |lh| lh.round().max(1.0) as u32);
-        let key = (
-            text.to_owned(),
-            font_size.round() as u32,
-            (lh_key << 4) | (weight as u32 & 0xF),
-        );
-        if let Some(size) = self.text_measurements.get(&key) {
+        let font_size_key = font_size.round() as u32;
+        let flags_key = (lh_key << 4) | (weight as u32 & 0xF);
+        let lookup: (&str, u32, u32) = (text, font_size_key, flags_key);
+        if let Some(size) = self.text_measurements.get(&lookup as &dyn MeasureKeyLookup) {
             return *size;
         }
         let font_family = self.font_family.clone();
@@ -395,7 +393,10 @@ impl WidgetRenderer {
         // (e.g. Title("Rows") clipped to "Ro…").
         let slack = intrinsic_width * 0.03 + 2.0;
         let size = (intrinsic_width + slack, height);
-        self.cache_text_measurement(key, size);
+        self.cache_text_measurement(
+            TextMeasureKey(text.to_owned(), font_size_key, flags_key),
+            size,
+        );
         size
     }
 
@@ -448,8 +449,9 @@ impl WidgetRenderer {
         let width_key = (f64::from(width).ceil().clamp(1.0, f64::from(u32::MAX))) as u32;
         let width_key =
             width_key.saturating_mul(4).saturating_add(weight as u32) ^ (lh_key.rotate_left(16));
-        let key = (text.to_owned(), font_size.round() as u32, width_key);
-        if let Some(size) = self.text_measurements.get(&key) {
+        let font_size_key = font_size.round() as u32;
+        let lookup: (&str, u32, u32) = (text, font_size_key, width_key);
+        if let Some(size) = self.text_measurements.get(&lookup as &dyn MeasureKeyLookup) {
             return *size;
         }
         let bound = super::kinsoku::kinsoku_bind(text);
@@ -487,7 +489,10 @@ impl WidgetRenderer {
         let effective_lh = line_height.unwrap_or(font_size * 1.35);
         let height = effective_lh.max(layout.height());
         let measured = (width, height);
-        self.cache_text_measurement(key, measured);
+        self.cache_text_measurement(
+            TextMeasureKey(text.to_owned(), font_size_key, width_key),
+            measured,
+        );
         measured
     }
 }

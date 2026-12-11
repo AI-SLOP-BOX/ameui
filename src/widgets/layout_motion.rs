@@ -99,6 +99,7 @@ impl WidgetRenderer {
         tree: &crate::view::ViewTree,
         shell_box: crate::layout::LayoutBox,
         top_offset: f32,
+        compute_dirty: bool,
     ) -> Result<(), String> {
         // Bounds are always collected: exit-presence ghost detection needs
         // them to fade a vanishing AnimatedVisibility subtree even when the
@@ -106,7 +107,7 @@ impl WidgetRenderer {
 
         let origin_x = shell_box.location.x;
         let origin_y = shell_box.location.y + top_offset;
-        let mut current = std::collections::HashMap::new();
+        let mut current = std::collections::HashMap::with_capacity(self.layout_nodes.len());
         self.collect_layout_bounds(layout, &tree.root, origin_x, origin_y, &mut current)?;
         static LAYOUT_MOTION_DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         if *LAYOUT_MOTION_DEBUG
@@ -202,6 +203,10 @@ impl WidgetRenderer {
                 .retain(|_, (_, _, vanished_at)| {
                     vanished_at.elapsed() < std::time::Duration::from_millis(1_600)
                 });
+        }
+        if compute_dirty {
+            self.last_dirty_region =
+                Self::compute_dirty_region_from_maps(&self.previous_layout_bounds, &current);
         }
         self.previous_layout_bounds = current;
         Ok(())

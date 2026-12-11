@@ -163,7 +163,6 @@ impl Default for WidgetRenderer {
             layout_motion_tweens: HashMap::new(),
             vanished_motion_tweens: HashMap::new(),
             previous_layout_bounds: HashMap::new(),
-            prev_dirty_frame_bounds: HashMap::new(),
             last_dirty_region: crate::dirty_region::DirtyRegion::default(),
             dirty_region_skipped_nodes: 0,
             adaptive_quality: quality::AdaptiveQuality::default(),

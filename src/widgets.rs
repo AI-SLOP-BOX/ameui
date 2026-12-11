@@ -394,12 +394,12 @@ pub struct WidgetRenderer {
     frame_tweens: HashMap<crate::view::NodePath, FrameTween>,
     layout_motion_tweens: HashMap<crate::view::NodePath, layout_motion::LayoutMotionTween>,
     /// Eased tab indicators keyed by lowered button identity (REQ-445).
-    tab_indicator_motions: HashMap<String, tab_indicator::TabIndicatorMotion>,
+    tab_indicator_motions:
+        HashMap<Vec<crate::view::NodePathSegment>, tab_indicator::TabIndicatorMotion>,
     /// Vanished-node layout tweens with a grace horizon (REQ-358).
     vanished_motion_tweens:
         HashMap<crate::view::NodePath, ([f32; 4], layout_motion::LayoutMotionTween, Instant)>,
     previous_layout_bounds: HashMap<crate::view::NodePath, [f32; 4]>,
-    prev_dirty_frame_bounds: HashMap<crate::view::NodePath, [f32; 4]>,
     last_dirty_region: crate::dirty_region::DirtyRegion,
     dirty_region_skipped_nodes: usize,
     adaptive_quality: quality::AdaptiveQuality,
@@ -449,8 +449,8 @@ pub struct WidgetRenderer {
     viewport_insets: crate::view::EdgeInsets,
     followup_redraw_requested: bool,
     text_wrap_width: f32,
-    text_measurements: HashMap<(String, u32, u32), (f32, f32)>,
-    text_measurement_order: VecDeque<(String, u32, u32)>,
+    text_measurements: HashMap<TextMeasureKey, (f32, f32)>,
+    text_measurement_order: VecDeque<TextMeasureKey>,
     text_measurement_cache_bytes: usize,
     text_buffers: HashMap<(String, u32), Buffer>,
     text_buffer_recency: HashMap<(String, u32), u64>,

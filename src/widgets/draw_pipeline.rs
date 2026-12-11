@@ -436,23 +436,17 @@ impl WidgetRenderer {
         let profile_layout = Instant::now();
         let shell_box = layout.layout(shell)?;
         let top_offset = if self.full_bleed { 0.0 } else { 28.0 };
+        let compute_dirty = !reuse_layout || viewport_changed;
         if reuse_layout && !viewport_changed && !self.previous_layout_bounds.is_empty() {
             self.prune_vanished_motion_tweens();
         } else {
-            self.update_layout_motion(&layout, tree, shell_box, top_offset)?;
+            self.update_layout_motion(&layout, tree, shell_box, top_offset, compute_dirty)?;
         }
         if !reuse_layout {
             self.prune_stale_layout_nodes(&mut layout)?;
         }
-        if reuse_layout && !viewport_changed {
+        if !compute_dirty {
             self.last_dirty_region = crate::dirty_region::DirtyRegion::empty();
-        } else {
-            self.update_dirty_region_from_layout(
-                &layout,
-                &tree.root,
-                shell_box.location.x,
-                shell_box.location.y + top_offset,
-            );
         }
         let mut widget_scene = Scene::new();
         self.paint_node(

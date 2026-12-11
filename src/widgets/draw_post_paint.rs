@@ -108,11 +108,13 @@ impl WidgetRenderer {
         }) {
             self.focused_text_field = None;
         }
-        self.autofocused_fields.retain(|path| {
-            self.text_field_bounds
-                .iter()
-                .any(|field| &field.identity == path && field.autofocus)
-        });
+        if !self.autofocused_fields.is_empty() {
+            self.autofocused_fields.retain(|path| {
+                self.text_field_bounds
+                    .iter()
+                    .any(|field| &field.identity == path && field.autofocus)
+            });
+        }
         if let Some(target) = self
             .text_field_bounds
             .iter()
