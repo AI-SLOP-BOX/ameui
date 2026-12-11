@@ -327,6 +327,7 @@ impl WidgetRenderer {
             && entry.theme == *theme
             && entry.scale_bits == scale_bits
         {
+            entry.tree_generation = tree_generation;
             if let Some(next) = self.node_scene_clock.checked_add(1) {
                 self.node_scene_clock = next;
                 entry.last_used = next;

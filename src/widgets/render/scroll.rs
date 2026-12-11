@@ -172,14 +172,9 @@ impl WidgetRenderer {
                 let motion = states
                     .state_for(&node.identity, ScrollMotion::default())
                     .map_err(|error| error.to_string())?;
-                let content_width = node
-                    .children
-                    .iter()
-                    .map(|child| self.content_right(layout, child, x))
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into_iter()
-                    .fold(x, f32::max)
-                    - x;
+                let content_width = node.children.iter().try_fold(x, |acc, child| {
+                    Ok::<_, String>(acc.max(self.content_right(layout, child, x)?))
+                })? - x;
                 let max_offset = (content_width - bounds.size.width).max(0.0);
                 let mut current_motion = motion.get();
                 if let Some((src_off, src_ext, proportional)) =
@@ -331,14 +326,9 @@ impl WidgetRenderer {
                 let motion = states
                     .state_for(&node.identity, ScrollMotion::default())
                     .map_err(|error| error.to_string())?;
-                let content_height = node
-                    .children
-                    .iter()
-                    .map(|child| self.content_bottom(layout, child, y))
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into_iter()
-                    .fold(y, f32::max)
-                    - y;
+                let content_height = node.children.iter().try_fold(y, |acc, child| {
+                    Ok::<_, String>(acc.max(self.content_bottom(layout, child, y)?))
+                })? - y;
                 let max_offset = (content_height - bounds.size.height).max(0.0);
                 let current_motion = motion.get();
                 let was_at_bottom = current_motion.offset + 1.0 >= current_motion.last_max_offset;
