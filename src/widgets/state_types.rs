@@ -272,6 +272,7 @@ impl AssetDecodePool {
 }
 
 pub(crate) struct NodeSceneCacheEntry {
+    pub(crate) last_used: u64,
     pub(crate) tree_generation: u64,
     pub(crate) node: ViewNode,
     pub(crate) parent_origin: (u32, u32),
