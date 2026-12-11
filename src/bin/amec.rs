@@ -13,6 +13,8 @@ mod build_cmd;
 mod build_profile;
 #[path = "amec/bundle.rs"]
 mod bundle;
+#[path = "amec/doctor.rs"]
+mod doctor;
 #[path = "amec/lsp.rs"]
 mod lsp;
 #[path = "amec/measure.rs"]
@@ -139,6 +141,7 @@ fn run() -> Result<(), String> {
     }
     match command.as_str() {
         "bundle" => return build_cmd::run_bundle(args),
+        "doctor" => return doctor::run(args.collect()),
         "build" => return build_cmd::run_build(args),
         "new" => return new_cmd::new_project(args.collect()),
         "lsp" => return lsp::run(args.collect()),

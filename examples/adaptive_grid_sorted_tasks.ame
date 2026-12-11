@@ -31,7 +31,7 @@ app AdaptiveGridSortedTasks {
                 sort_by: priority,
                 sort_order: descending,
                 height: 420,
-                row_height: 96,
+                row_height: 160,
                 overscan: 1,
                 min_item_width: 260,
                 max_columns: 3) {
