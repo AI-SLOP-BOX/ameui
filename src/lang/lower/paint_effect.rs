@@ -35,6 +35,8 @@ const BUILTIN_NAMES: &[&str] = &[
     "Sdf",
     "Shader",
     "ShapeEffects",
+    "BorderBeam",
+    "Aurora",
 ];
 
 /// Whether `name` is one of the reserved paint-effect declarations.
@@ -89,6 +91,8 @@ pub(super) fn spec_from_arguments(
                 "Sdf" => "sdf",
                 "Shader" => "shader",
                 "ShapeEffects" => "shape",
+                "BorderBeam" => "border_beam",
+                "Aurora" => "aurora",
                 _ => "glass",
             }
             .to_owned()
@@ -199,9 +203,51 @@ pub(super) fn spec_from_arguments(
         let spec = PaintEffectSpec::Shape { decl };
         spec.validate()?;
         Ok(spec)
+    } else if kind == "border_beam" || kind == "borderbeam" || kind == "beam" {
+        let color_from = argument(arguments, "color_from")
+            .or_else(|| argument(arguments, "from"))
+            .and_then(literal_string)
+            .unwrap_or_else(|| "#38bdf8".to_owned());
+        let color_to = argument(arguments, "color_to")
+            .or_else(|| argument(arguments, "to"))
+            .and_then(literal_string)
+            .unwrap_or_else(|| "#a855f7".to_owned());
+        let duration_ms = number_argument(arguments, "duration_ms", 4_000.0)? as u32;
+        let radius = number_argument(arguments, "radius", 14.0)? as f32;
+        let thickness = number_argument(arguments, "thickness", 2.0)? as f32;
+        let spec = PaintEffectSpec::BorderBeam {
+            color_from,
+            color_to,
+            duration_ms,
+            radius,
+            thickness,
+        };
+        spec.validate()?;
+        Ok(spec)
+    } else if kind == "aurora" || kind == "mesh" {
+        let primary = argument(arguments, "primary")
+            .and_then(literal_string)
+            .unwrap_or_else(|| "#38bdf8".to_owned());
+        let secondary = argument(arguments, "secondary")
+            .and_then(literal_string)
+            .unwrap_or_else(|| "#818cf8".to_owned());
+        let accent = argument(arguments, "accent")
+            .and_then(literal_string)
+            .unwrap_or_else(|| "#f472b6".to_owned());
+        let radius = number_argument(arguments, "radius", 16.0)? as f32;
+        let duration_ms = number_argument(arguments, "duration_ms", 9_000.0)? as u32;
+        let spec = PaintEffectSpec::Aurora {
+            primary,
+            secondary,
+            accent,
+            radius,
+            duration_ms,
+        };
+        spec.validate()?;
+        Ok(spec)
     } else {
         Err(format!(
-            "unknown paint effect kind `{kind}` (expected `glass`, `morph`, `sdf`, `sdf_glass`, `shader` or `shape`)"
+            "unknown paint effect kind `{kind}` (expected `glass`, `morph`, `sdf`, `sdf_glass`, `shader`, `shape`, `border_beam` or `aurora`)"
         ))
     }
 }
@@ -482,5 +528,25 @@ app AliasProbe {
             probe(r##"    Shader(wgsl: "not wgsl", entrypoint: "main") { Text("bad") }"##).is_err()
         );
         assert!(probe(r##"    ShapeEffects(decl: "unknown=1") { Text("bad") }"##).is_err());
+    }
+
+    #[test]
+    fn ame_border_beam_and_aurora_lower() {
+        let beam = probe(
+            r##"    BorderBeam(color_from: "#38bdf8", color_to: "#a855f7", duration_ms: 3000) { Text("Beam") }"##,
+        )
+        .expect("beam compiles");
+        assert_eq!(
+            declarative_effect_adapters(&beam),
+            vec![EffectAdapter::BorderBeam]
+        );
+        let aurora = probe(
+            r##"    Aurora(primary: "#38bdf8", secondary: "#818cf8", accent: "#f472b6") { Text("Mesh") }"##,
+        )
+        .expect("aurora compiles");
+        assert_eq!(
+            declarative_effect_adapters(&aurora),
+            vec![EffectAdapter::Aurora]
+        );
     }
 }
