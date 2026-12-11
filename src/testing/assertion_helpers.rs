@@ -87,9 +87,8 @@ impl<A: App> UiTestHarness<A> {
         readback: bool,
     ) -> Result<(Option<image::RgbaImage>, FrameTimingSample), UiTestError> {
         let frame_started = Instant::now();
-        self.rebuild()?;
-        self.renderer
-            .set_max_content_width(self.app.content_max_width());
+        self.sync_view_tree()?;
+        self.prepare_renderer_for_frame();
 
         let width = (self.viewport.width as f32 * self.scale_factor).ceil() as u32;
         let height = (self.viewport.height as f32 * self.scale_factor).ceil() as u32;

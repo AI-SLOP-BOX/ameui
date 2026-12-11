@@ -50,10 +50,7 @@ impl<A: App> UiTestHarness<A> {
         Ok(Some(id))
     }
 
-    /// Rebuild the view tree from the app (`try_shared_view_tree_arc` or
-    /// `view_with_state`) and re-run layout/paint (`REQ-656`).
-    pub fn rebuild(&mut self) -> Result<(), UiTestError> {
-        self.snapshot_cache = None;
+    pub(crate) fn sync_view_tree(&mut self) -> Result<(), UiTestError> {
         // Language-driven apps own their whole tree through the shared-view
         // contract; prefer it so headless measurement matches the native
         // window runtime exactly. The native window loop wraps the shared-arc
@@ -80,30 +77,18 @@ impl<A: App> UiTestHarness<A> {
             }
         };
         if let Some(tree) = shared {
-            // Unchanged Arcs are already validated; skip the O(nodes) walk.
+            // Unchanged Arcs are already validated and cloned into `self.tree`.
             let unchanged = self
                 .shared_tree
                 .as_ref()
                 .is_some_and(|previous| Arc::ptr_eq(previous, &tree));
-            let started = crate::wasm_time::Instant::now();
             if !unchanged {
                 tree.validate()
                     .map_err(|error| UiTestError::Layout(error.to_string()))?;
+                self.shared_tree = Some(Arc::clone(&tree));
+                self.tree = (*tree).clone();
             }
-            let validate_ms = started.elapsed().as_secs_f64() * 1000.0;
-            let started = crate::wasm_time::Instant::now();
-            self.shared_tree = Some(Arc::clone(&tree));
-            self.tree = (*tree).clone();
-            let clone_ms = started.elapsed().as_secs_f64() * 1000.0;
-            let started = crate::wasm_time::Instant::now();
-            let result = self.draw_current();
-            let draw_ms = started.elapsed().as_secs_f64() * 1000.0;
-            if std::env::var_os("AME_BENCH_STAGES").is_some() {
-                eprintln!(
-                    "stages: validate={validate_ms:.2} clone={clone_ms:.2} draw={draw_ms:.2}"
-                );
-            }
-            return result;
+            return Ok(());
         }
         // Mirror the same protection for the Rust-builder fallback path:
         // a view() panic should surface as a deterministic error, not an unwind.
@@ -130,11 +115,18 @@ impl<A: App> UiTestHarness<A> {
         .map_err(UiTestError::Build)?;
         self.tree = built.tree;
         self.actions = built.actions;
+        Ok(())
+    }
+
+    /// Rebuild the view tree from the app (`try_shared_view_tree_arc` or
+    /// `view_with_state`) and re-run layout/paint (`REQ-656`).
+    pub fn rebuild(&mut self) -> Result<(), UiTestError> {
+        self.snapshot_cache = None;
+        self.sync_view_tree()?;
         self.draw_current()
     }
 
-    pub(crate) fn draw_current(&mut self) -> Result<(), UiTestError> {
-        self.snapshot_cache = None;
+    pub(crate) fn prepare_renderer_for_frame(&mut self) {
         // Honour the host's declared accessibility adaptations in headless
         // measurement too, so `amec measure` and screenshot probes observe
         // the same reduced-motion behavior the native window runtime does.
@@ -161,6 +153,13 @@ impl<A: App> UiTestHarness<A> {
         {
             self.renderer.invalidate_paint_cache();
         }
+        self.renderer
+            .set_max_content_width(self.app.content_max_width());
+    }
+
+    pub(crate) fn draw_current(&mut self) -> Result<(), UiTestError> {
+        self.snapshot_cache = None;
+        self.prepare_renderer_for_frame();
         let theme = self.visible_theme();
         struct HeadlessA11yCanvasDispatch<'a, A: App> {
             app: &'a A,
