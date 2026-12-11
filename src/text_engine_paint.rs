@@ -126,12 +126,12 @@ fn split_span(span: &TextSpan, layout: &MixedLayout) -> Vec<TextSpan> {
 
 /// The integration point called by `draw_styled_text_with_scroll_and_paint`.
 /// Every paint run reaches `text_engine` through this function.
-pub(crate) fn script_aware_spans(spans: &[TextSpan]) -> Vec<TextSpan> {
+pub(crate) fn script_aware_spans(spans: &[TextSpan]) -> std::borrow::Cow<'_, [TextSpan]> {
     // One selected engine shapes the whole paragraph. Splitting mixed CJK and
     // Latin into separate spans gives each fragment its own baseline and line
     // box, which is the visible vertical drift in mixed text. `mixed_layout`
     // remains the measurement model; the paint path must not re-shape it.
-    spans.to_vec()
+    std::borrow::Cow::Borrowed(spans)
 }
 
 #[cfg(test)]
@@ -176,14 +176,15 @@ mod tests {
             ]
         );
 
-        let wired = script_aware_spans(&[plain(text)]);
+        let spans = [plain(text)];
+        let wired = script_aware_spans(&spans);
         let parts: Vec<&str> = wired.iter().map(|span| span.text.as_str()).collect();
         assert_eq!(
             parts,
             vec!["ab日本 cd"],
             "mixed text must not be split into per-script spans"
         );
-        for span in &wired {
+        for span in wired.iter() {
             assert_eq!(span.style, TextSpanStyle::Plain);
         }
     }

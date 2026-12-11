@@ -190,9 +190,6 @@ impl WidgetRenderer {
                 | ViewKind::TextWeighted { line_height, .. } => line_height.map(|h| h as f32),
                 _ => None,
             };
-            let intrinsic_width = self
-                .measure_text_weighted_with_line_height(text, font_size, weight, line_height)
-                .0;
             // REQ-478: Table cells keep a single line and ellipsize to the
             // clamped grid track. Re-shaping them into a taller wrapped block
             // would push the text past the fixed row height.
@@ -204,7 +201,15 @@ impl WidgetRenderer {
             if !self.table_cell_paths.contains(&node.identity)
                 && !matches!(node.kind, ViewKind::SelectableText(_))
                 && max_lines != Some(1)
-                && available_width + 0.5 < intrinsic_width
+                && available_width + 0.5
+                    < self
+                        .measure_text_weighted_with_line_height(
+                            text,
+                            font_size,
+                            weight,
+                            line_height,
+                        )
+                        .0
             {
                 let (width, mut height) = self.measure_text_wrapped_weighted_with_line_height(
                     text,

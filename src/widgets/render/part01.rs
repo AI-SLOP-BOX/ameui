@@ -161,7 +161,7 @@ impl WidgetRenderer {
     ) -> Result<(), String> {
         // Nodes with zero layout size paint nothing and register no hit/focus
         // targets (hidden KeepAlive / Responsive branches stay mounted but hidden).
-        if let Some(layout_node) = self.layout_nodes.get(&node.id).copied() {
+        let cached_bounds = if let Some(layout_node) = self.layout_nodes.get(&node.id).copied() {
             if layout.is_display_none(layout_node) {
                 return Ok(());
             }
@@ -169,9 +169,12 @@ impl WidgetRenderer {
                 Ok(box_bounds) if box_bounds.size.width <= 0.0 || box_bounds.size.height <= 0.0 => {
                     return Ok(());
                 }
-                _ => {}
+                Ok(box_bounds) => Some(box_bounds),
+                Err(_) => None,
             }
-        }
+        } else {
+            None
+        };
         // REQ-358 layout-move interpolation. The node paints at an eased
         // position between its laid-out back pinned position and where it
         // drew last frame. Layout stays final; only paint shifts.
@@ -189,20 +192,17 @@ impl WidgetRenderer {
             && !self.inspector_enabled
             && !matches!(node.kind, ViewKind::Canvas { .. })
             && let Some(viewport) = self.last_painted_viewport
+            && let Some(box_bounds) = cached_bounds
         {
             const CULL_MARGIN: f32 = 64.0;
-            if let Some(layout_node) = self.layout_nodes.get(&node.id)
-                && let Ok(box_bounds) = layout.layout(*layout_node)
-            {
-                let x = parent_x + box_bounds.location.x;
-                let y = parent_y + box_bounds.location.y;
-                let outside = x > viewport.width as f32 + CULL_MARGIN
-                    || y > viewport.height as f32 + CULL_MARGIN
-                    || x + box_bounds.size.width < -CULL_MARGIN
-                    || y + box_bounds.size.height < -CULL_MARGIN;
-                if outside {
-                    return Ok(());
-                }
+            let x = parent_x + box_bounds.location.x;
+            let y = parent_y + box_bounds.location.y;
+            let outside = x > viewport.width as f32 + CULL_MARGIN
+                || y > viewport.height as f32 + CULL_MARGIN
+                || x + box_bounds.size.width < -CULL_MARGIN
+                || y + box_bounds.size.height < -CULL_MARGIN;
+            if outside {
+                return Ok(());
             }
         }
         // REQ-463: a ZoomLOD container paints exactly one branch. When the
@@ -215,11 +215,8 @@ impl WidgetRenderer {
             max_scale,
         } = node.kind
         {
-            let layout_node = *self
-                .layout_nodes
-                .get(&node.id)
+            let bounds = cached_bounds
                 .ok_or_else(|| "missing computed layout node for ZoomLOD".to_owned())?;
-            let bounds = layout.layout(layout_node)?;
             let show_detail =
                 crate::widgets::zoom_lod::lod_allows(min_scale, max_scale, self.zoom_lod_scale);
             self.record_zoom_lod_branch(&node.identity, show_detail);
@@ -249,11 +246,8 @@ impl WidgetRenderer {
             has_regular,
         } = node.kind
         {
-            let layout_node = *self
-                .layout_nodes
-                .get(&node.id)
+            let bounds = cached_bounds
                 .ok_or_else(|| "missing computed layout node for Responsive".to_owned())?;
-            let bounds = layout.layout(layout_node)?;
             let selected = crate::view::responsive_selected_child_index(
                 breakpoint,
                 regular_breakpoint,
@@ -299,10 +293,11 @@ impl WidgetRenderer {
         {
             // Paint bypassing the scene cache entirely; the outer paint_node
             // wrapper still applies presence re-entry fades around this body.
-            return self.paint_node_uncached(
+            return self.paint_node_uncached_with_bounds(
                 scene,
                 layout,
                 node,
+                cached_bounds,
                 states,
                 theme,
                 assets,
@@ -312,18 +307,14 @@ impl WidgetRenderer {
                 canvas,
             );
         }
-        let layout_node = *self
-            .layout_nodes
-            .get(&node.id)
+        let bounds = cached_bounds
             .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
-        let bounds = layout.layout(layout_node)?;
         let tree_generation = self.tree_generation;
         let parent_origin = (parent_x.to_bits(), parent_y.to_bits());
         let layout_location = (bounds.location.x.to_bits(), bounds.location.y.to_bits());
         let size = (bounds.size.width.to_bits(), bounds.size.height.to_bits());
         let scale_bits = self.scale_factor.to_bits();
-        let outside_dirty = self.node_outside_dirty_region(parent_x, parent_y, &bounds);
-        let next_clock = self.next_node_scene_clock();
+        let mut clock_wrapped = false;
         if let Some(entry) = self.node_scene_cache.get_mut(&node.identity)
             && (entry.tree_generation == tree_generation || entry.node == *node)
             && entry.parent_origin == parent_origin
@@ -336,22 +327,34 @@ impl WidgetRenderer {
             && entry.theme == *theme
             && entry.scale_bits == scale_bits
         {
-            entry.last_used = next_clock;
+            if let Some(next) = self.node_scene_clock.checked_add(1) {
+                self.node_scene_clock = next;
+                entry.last_used = next;
+            } else {
+                clock_wrapped = true;
+            }
             scene.append(&entry.scene, None);
-            if outside_dirty {
+            if self.node_outside_dirty_region(parent_x, parent_y, &bounds) {
                 self.dirty_region_skipped_nodes += 1;
             }
             #[cfg(test)]
             {
                 self.retained_scene_hits += 1;
             }
+            if clock_wrapped {
+                let next = self.next_node_scene_clock();
+                if let Some(entry) = self.node_scene_cache.get_mut(&node.identity) {
+                    entry.last_used = next;
+                }
+            }
             return Ok(());
         }
         let mut node_scene = Scene::new();
-        self.paint_node_uncached(
+        self.paint_node_uncached_with_bounds(
             &mut node_scene,
             layout,
             node,
+            Some(bounds),
             states,
             theme,
             assets,
