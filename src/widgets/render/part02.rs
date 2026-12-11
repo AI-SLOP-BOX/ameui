@@ -170,7 +170,6 @@ impl WidgetRenderer {
             | ViewKind::DragSource { .. }
             | ViewKind::DropTarget { .. }
             | ViewKind::GestureSurface { .. }
-            | ViewKind::PaintEffect { .. }
             | ViewKind::Lottie { .. }
             | ViewKind::LevelMeter { .. } => {
                 self.painted_effect_media_bounds.insert(
@@ -187,6 +186,41 @@ impl WidgetRenderer {
                     ),
                 );
                 self.paint_stack_or_flow(scene, layout, node, &bounds, x, y, states, theme, assets, state_context, canvas)?;
+            }
+            ViewKind::PaintEffect { spec } => {
+                let effect_rect = Rect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + bounds.size.width),
+                    f64::from(y + bounds.size.height),
+                );
+                self.painted_effect_media_bounds.insert(
+                    node.identity.clone(),
+                    (
+                        effect_rect,
+                        self.active_clips.clone(),
+                        self.paint_transform,
+                    ),
+                );
+                self.paint_declarative_effect_background(
+                    scene,
+                    &node.identity,
+                    spec,
+                    effect_rect,
+                );
+                self.paint_stack_or_flow(
+                    scene,
+                    layout,
+                    node,
+                    &bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                )?;
             }
             ViewKind::ContextMenu { .. }
             | ViewKind::SelectionItem { .. }
