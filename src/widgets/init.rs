@@ -175,6 +175,7 @@ impl Default for WidgetRenderer {
             gesture_surface_bounds: Vec::new(),
             backdrop_blur_bounds: Vec::new(),
             backdrop_blur_images: std::collections::HashMap::new(),
+            liquid_glass_backdrops: std::collections::HashMap::new(),
             backdrop_skip_pass: false,
             active_paint_override: None,
             external_file_drag: None,
