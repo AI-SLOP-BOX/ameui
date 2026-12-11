@@ -342,7 +342,7 @@ impl WidgetRenderer {
         // backend. Mixed Japanese+Latin / RTL runs arrive pre-split at the
         // engine's byte boundaries; pure LTR-Latin is cloned unchanged.
         let script_spans = text_engine_paint::script_aware_spans(spans);
-        let spans = script_spans.as_slice();
+        let spans = script_spans.as_ref();
         let profiled_spans = self
             .font_profile
             .as_ref()

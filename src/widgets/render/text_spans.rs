@@ -16,10 +16,11 @@ pub(super) fn build_text_cache_signature(
     // `markdown_cache_signature` only keys whole-pixel tracking. Milli
     // tracking must also split both the raster and the shaping buffer, or
     // two spans differing only by -0.6px would reuse the first one's ink.
+    use std::fmt::Write as _;
     if spans.iter().any(|span| span.letter_spacing_milli.is_some()) {
         signature.push_str("|milli:");
         for span in spans {
-            signature.push_str(&format!("{},", span.letter_spacing_milli.unwrap_or(0)));
+            let _ = write!(signature, "{},", span.letter_spacing_milli.unwrap_or(0));
         }
     }
     if spans.iter().any(|span| span.color.is_some()) {
@@ -36,7 +37,8 @@ pub(super) fn build_text_cache_signature(
     if let Some(theme) = theme {
         let accent = theme.accent.to_rgba8();
         let secondary = theme.secondary_text.to_rgba8();
-        signature.push_str(&format!(
+        let _ = write!(
+            signature,
             "|theme:{},{},{},{}:{},{},{},{}",
             accent.r,
             accent.g,
@@ -46,12 +48,12 @@ pub(super) fn build_text_cache_signature(
             secondary.g,
             secondary.b,
             secondary.a,
-        ));
+        );
     }
     if let Some(ellipsize) = ellipsize {
         // Text raster cache entries must distinguish clipping from each
         // ellipsis mode; otherwise a prior plain draw can hide the mode change.
-        signature.push_str(&format!("|ellipsize:{ellipsize:?}"));
+        let _ = write!(signature, "|ellipsize:{ellipsize:?}");
     }
     if let Some(paint) = paint.filter(|paint| paint.is_active()) {
         // REQ-457: a gradient/stroke/shadow draw must never reuse a plain
