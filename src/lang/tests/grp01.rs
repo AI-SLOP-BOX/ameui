@@ -735,3 +735,52 @@ app MemoWindow {
     );
     assert!(format!("{:?}", list.children[0].identity).contains("400"));
 }
+
+#[test]
+fn virtual_list_without_grid_options_lowers_with_grid_none() {
+    let source = r#"
+app ListPlain {
+  window { title: "Plain" size: 480, 320 min_size: 240, 160 }
+  record Row { id: Int; label: String; }
+  bind rows: List<Row> = [{ id: 1, label: "One" }];
+  view { VirtualList(rows, row, key: id, height: 200, row_height: 40, overscan: 1) { Text(row.label) } }
+}
+"#;
+    let runtime = compile("plain_vl.ame", source).expect("valid source");
+    let tree = runtime.view_tree().expect("tree builds");
+    assert!(matches!(
+        tree.root.kind,
+        ViewKind::VirtualList { grid: None, .. }
+    ));
+}
+
+#[test]
+fn stack_and_wrap_reject_spacing_over_16384() {
+    let stack_src = r#"
+app HugeStack {
+  window { title: "T" size: 400, 300 min_size: 200, 150 }
+  view { VStack(spacing: 16385) { Text("hi") } }
+}
+"#;
+    let err = compile("huge_stack.ame", stack_src)
+        .expect_err("Stack spacing > 16384 must fail")
+        .to_string();
+    assert!(
+        err.contains("16384"),
+        "expected 16384 limit diagnostic, got: {err}"
+    );
+
+    let wrap_src = r#"
+app HugeWrap {
+  window { title: "T" size: 400, 300 min_size: 200, 150 }
+  view { Wrap(item_spacing: 16385, line_spacing: 4) { Text("hi") } }
+}
+"#;
+    let err = compile("huge_wrap.ame", wrap_src)
+        .expect_err("Wrap spacing > 16384 must fail")
+        .to_string();
+    assert!(
+        err.contains("16384"),
+        "expected 16384 limit diagnostic, got: {err}"
+    );
+}
