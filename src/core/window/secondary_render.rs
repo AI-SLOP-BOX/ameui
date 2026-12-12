@@ -14,6 +14,9 @@ impl MultiWindowHost {
         let Some(state) = self.secondary.get_mut(key) else {
             return;
         };
+        if state.occluded {
+            return;
+        }
         if let Some(size) = state.pending_surface_size.take()
             && size.width > 0
             && size.height > 0
@@ -21,6 +24,9 @@ impl MultiWindowHost {
                 || state.surface.config.height != size.height)
         {
             context.resize_surface(&mut state.surface, size.width, size.height);
+        }
+        if state.surface.config.width == 0 || state.surface.config.height == 0 {
+            return;
         }
         let scale_factor = valid_scale_factor(state.window.scale_factor());
         let (width, height) = logical_size(
@@ -99,7 +105,14 @@ impl MultiWindowHost {
             adapter.update_if_active(|| update);
         }
         state.last_view_tree = Some(Arc::new(built.tree));
-        state.last_layout_scale_bits = Some((scale_factor as f32).to_bits());
+        let scale_bits = (scale_factor as f32).to_bits();
+        if state
+            .last_layout_scale_bits
+            .is_some_and(|prev| prev != scale_bits)
+        {
+            state.widgets.invalidate_paint_cache();
+        }
+        state.last_layout_scale_bits = Some(scale_bits);
         super::events::sync_secondary_ime_cursor_area(state, app);
         let mut physical_scene = Scene::new();
         physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
@@ -111,7 +124,9 @@ impl MultiWindowHost {
         ) {
             Ok(true) => {}
             Ok(false) => {
-                state.window.request_redraw();
+                if !state.occluded {
+                    state.window.request_redraw();
+                }
             }
             Err(RenderError::SurfaceLost) => {
                 engine.recover_surface(context, &mut state.surface);
