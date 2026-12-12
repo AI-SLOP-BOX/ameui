@@ -182,10 +182,6 @@ pub(super) fn run(
                     .set_full_bleed(true)
                     .map_err(|error| error.to_string())?;
             }
-            if list_targets {
-                super::agent_cli::emit_list_targets(&path, &_source, &harness);
-                return Ok(());
-            }
             let mut run_scale_changes = Vec::new();
             let initial_frame_ms = started.elapsed().as_secs_f64() * 1000.0;
             build_layout_ms += initial_frame_ms;
@@ -288,6 +284,10 @@ pub(super) fn run(
                 } else {
                     return Err("--scroll-x requires a horizontal scroll view".into());
                 }
+            }
+            if list_targets {
+                super::agent_cli::emit_list_targets(&path, &_source, &harness);
+                return Ok(());
             }
             if sample_times_ms.is_empty() {
                 let frame = measure_frame(
@@ -550,3 +550,101 @@ pub(crate) mod quality_audits;
 #[path = "measure/summary.rs"]
 mod summary;
 pub(crate) use quality_audits::QualityAuditOptions;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_targets_reflects_state_after_action() {
+        let source = r#"
+app TargetsAfterAction {
+  window { title: "Targets after action" size: 480, 240 min_size: 320, 180 }
+  bind page: String = "home";
+  action open_settings { page = "settings"; }
+  action noop;
+  view {
+    If(page == "home") {
+      Button("Open settings", action: open_settings)
+    } else {
+      VStack(spacing: 8) {
+        Text("Settings page")
+        Button("Save settings", action: noop)
+      }
+    }
+  }
+}
+"#;
+        let runtime = ame_ui::lang::compile("targets_after_action.ame", source).unwrap();
+        let viewport = ame_ui::app::Viewport {
+            width: 480,
+            height: 240,
+        };
+        let mut harness =
+            ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, 1.0).unwrap();
+        let mut headless_frame_max_ms = 0.0;
+        let mut click_budget_failed = false;
+        let mut cursor_assertion_failed = false;
+        let mut ime_cursor_area_failed = false;
+        let mut ime_input_assertion_failed = false;
+        let mut pointer_timings = Vec::new();
+        let mut drag_timings = Vec::new();
+        let mut gesture_timings = Vec::new();
+        let mut focus_timings = Vec::new();
+        let mut action_timings = Vec::new();
+        let mut click_timings = Vec::new();
+        let mut type_timings = Vec::new();
+        let mut key_press_timings = Vec::new();
+        let mut scale_change_timings = Vec::new();
+        let mut run_scale_changes = Vec::new();
+        let mut system_theme_timings = Vec::new();
+        let mut window_focus_timings = Vec::new();
+        let mut cursor_assertions = Vec::new();
+        let mut ime_cursor_area_assertions = Vec::new();
+        let mut file_drop_timings = Vec::new();
+        let mut ime_input_assertions = Vec::new();
+        interactions::run_measure_interactions(
+            &mut harness,
+            &[MeasureInteraction::Action("open_settings".to_owned())],
+            &mut interactions::MeasureInteractionRun {
+                viewport,
+                max_click_dispatch_ms: None,
+                headless_frame_max_ms: &mut headless_frame_max_ms,
+                click_budget_failed: &mut click_budget_failed,
+                cursor_assertion_failed: &mut cursor_assertion_failed,
+                ime_cursor_area_failed: &mut ime_cursor_area_failed,
+                ime_input_assertion_failed: &mut ime_input_assertion_failed,
+                pointer_timings: &mut pointer_timings,
+                drag_timings: &mut drag_timings,
+                drag_steps: 1,
+                gpu_probe: false,
+                gesture_timings: &mut gesture_timings,
+                focus_timings: &mut focus_timings,
+                action_timings: &mut action_timings,
+                click_timings: &mut click_timings,
+                type_timings: &mut type_timings,
+                key_press_timings: &mut key_press_timings,
+                scale_change_timings: &mut scale_change_timings,
+                run_scale_changes: &mut run_scale_changes,
+                system_theme_timings: &mut system_theme_timings,
+                window_focus_timings: &mut window_focus_timings,
+                cursor_assertions: &mut cursor_assertions,
+                ime_cursor_area_assertions: &mut ime_cursor_area_assertions,
+                file_drop_timings: &mut file_drop_timings,
+                ime_input_assertions: &mut ime_input_assertions,
+            },
+        )
+        .unwrap();
+        let payload = crate::agent_cli::build_list_targets_payload(
+            "targets_after_action.ame",
+            source,
+            &harness,
+        );
+        assert_eq!(payload["bindings"]["page"], "settings");
+        let targets = payload["targets"].as_array().unwrap();
+        assert_eq!(targets.len(), 1);
+        assert_eq!(targets[0]["label"], "Save settings");
+        assert_eq!(targets[0]["action"], "noop");
+        assert!(targets[0]["bounds"].as_array().unwrap().len() == 4);
+    }
+}
