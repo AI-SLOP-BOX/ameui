@@ -17,6 +17,7 @@ pub(super) struct ParsedArgs {
     pub(super) scroll_x: Option<f32>,
     pub(super) scroll_y: Option<f32>,
     pub(super) frames_dir: Option<PathBuf>,
+    pub(super) sweep_scroll_dir: Option<PathBuf>,
     pub(super) frame_count: usize,
     pub(super) frame_fps: u32,
     pub(super) baseline_path: Option<PathBuf>,
@@ -99,6 +100,7 @@ impl Default for ParsedArgs {
             scroll_x: None,
             scroll_y: None,
             frames_dir: None,
+            sweep_scroll_dir: None,
             frame_count: DEFAULT_FRAME_COUNT,
             frame_fps: DEFAULT_FRAME_FPS,
             baseline_path: None,
@@ -180,7 +182,12 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
     while index < remaining.len() {
         if matches!(
             remaining[index].as_str(),
-            "--full-page" | "--full-bleed" | "--inspect" | "--inspect-hud" | "--strict-locales" | "--list-targets"
+            "--full-page"
+                | "--full-bleed"
+                | "--inspect"
+                | "--inspect-hud"
+                | "--strict-locales"
+                | "--list-targets"
         ) || super::super::quality_audits::is_boolean_flag(remaining[index].as_str())
         {
             normalized.push(remaining[index].clone());
@@ -262,6 +269,13 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                     return Err("--frames-dir path cannot be empty".into());
                 }
                 parsed.frames_dir = Some(PathBuf::from(value));
+            }
+            "--sweep-scroll-dir" => {
+                if value.is_empty() {
+                    return Err("--sweep-scroll-dir path cannot be empty".into());
+                }
+                parsed.sweep_scroll_dir = Some(PathBuf::from(value));
+                parsed.quality_options.sweep_scroll = true;
             }
             "--frame-count" => {
                 parsed.frame_count = value
@@ -443,8 +457,12 @@ mod req737_tests {
         assert_eq!(parsed.interactions.len(), 2);
         match (&parsed.interactions[0], &parsed.interactions[1]) {
             (
-                MeasureInteraction::Drag { steps: Some(12), .. },
-                MeasureInteraction::Drag { steps: Some(45), .. },
+                MeasureInteraction::Drag {
+                    steps: Some(12), ..
+                },
+                MeasureInteraction::Drag {
+                    steps: Some(45), ..
+                },
             ) => {}
             _other => panic!("unexpected drag interactions"),
         }

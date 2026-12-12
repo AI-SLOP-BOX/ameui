@@ -7,6 +7,7 @@ pub(super) fn measure_frame(
     scale: f32,
     sample_ms: Option<u64>,
     snapshot_path: &Option<PathBuf>,
+    sweep_scroll_dir: Option<&std::path::Path>,
     full_page: bool,
     baseline_path: &Option<PathBuf>,
     approve_baseline_path: &Option<PathBuf>,
@@ -320,8 +321,15 @@ pub(super) fn measure_frame(
         (Vec::new(), false)
     };
     *region_color_failed |= !region_color_matches;
-    let (quality_json, quality_passed, failed_quality_assertions) =
-        quality_audits::evaluate_frame(harness, &report, captured_image.as_ref(), quality_options);
+    let (quality_json, quality_passed, failed_quality_assertions) = quality_audits::evaluate_frame(
+        harness,
+        &report,
+        captured_image.as_ref(),
+        quality_options,
+        viewport,
+        scale,
+        sweep_scroll_dir,
+    )?;
     *regression_failed |= !quality_passed;
     Ok(serde_json::json!({
         "report": report,
