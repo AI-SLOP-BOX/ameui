@@ -35,11 +35,9 @@ impl<A: App> AmeApplication<A> {
             }
             return Ok((tree, ActionRegistry::default()));
         }
-        let built = self
-            .app
-            .view_with_state(&mut self.view_state)
-            .build()
-            .map_err(|error| error.to_string())?;
+        let root_view = self.app.view_with_state(&mut self.view_state);
+        let root_view = self.maybe_wrap_with_in_window_menu_bar(root_view);
+        let built = root_view.build().map_err(|error| error.to_string())?;
         Ok((Arc::new(built.tree), built.actions))
     }
     pub(crate) fn detach_hook_scale_factor(&self) -> f64 {
@@ -125,8 +123,8 @@ impl<A: App> AmeApplication<A> {
         let tree_build_ms = tree_start.elapsed().as_secs_f64() * 1000.0;
         let node_count = count_view_nodes(&tree.root);
         let assets = self.app.asset_store();
-        let tree_has_blur = tree_contains_backdrop_blur(&tree.root)
-            || tree_contains_liquid_glass(&tree.root);
+        let tree_has_blur =
+            tree_contains_backdrop_blur(&tree.root) || tree_contains_liquid_glass(&tree.root);
         if tree_has_blur
             && let (Some(surface), Some(engine)) = (self.surface.as_ref(), self.engine.as_mut())
         {
@@ -213,9 +211,9 @@ impl<A: App> AmeApplication<A> {
             && let Some(adapter) = self.accesskit_adapter.as_mut()
         {
             let title = self.accessibility_window_title.clone();
-            let update =
-                self.widgets
-                    .accessibility_tree_update(&tree, &title, &HashMap::new());
+            let update = self
+                .widgets
+                .accessibility_tree_update(&tree, &title, &HashMap::new());
             adapter.update_if_active(|| update);
         }
         self.actions = actions;

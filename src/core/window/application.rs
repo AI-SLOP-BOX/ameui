@@ -185,7 +185,10 @@ impl<A: App> AmeApplication<A> {
                 any(target_os = "macos", target_os = "windows", target_os = "linux")
             ))]
             last_tray_spec: None,
-            #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows")))]
+            #[cfg(any(
+                target_os = "linux",
+                all(feature = "tray", any(target_os = "macos", target_os = "windows"))
+            ))]
             last_native_menus: Vec::new(),
             slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer::new(),
             multi_window: multi_window_host::MultiWindowHost::new(),
@@ -418,13 +421,12 @@ impl<A: App> AmeApplication<A> {
                 ),
             )));
         #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
-        self.widgets
-            .set_gpu_shader_hook(Some(std::sync::Arc::new(
-                crate::core::shader_effect_gpu::GpuShaderHook::new(
-                    device,
-                    &self.context.devices[surface.dev_id].queue,
-                ),
-            )));
+        self.widgets.set_gpu_shader_hook(Some(std::sync::Arc::new(
+            crate::core::shader_effect_gpu::GpuShaderHook::new(
+                device,
+                &self.context.devices[surface.dev_id].queue,
+            ),
+        )));
         let engine =
             Engine::new(device).map_err(|error| format!("failed to initialize Vello: {error}"))?;
 
