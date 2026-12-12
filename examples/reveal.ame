@@ -6,9 +6,9 @@ app RevealExample {
     VStack(spacing: 16) {
       Title("Reveal")
       Text("This text wipes in from the left.")
-        .reveal(duration_ms: 700)
+      .reveal(duration_ms: 700)
       Button("Dismiss", action: dismiss)
-        .reveal(duration_ms: 900)
+      .reveal(duration_ms: 900)
     }
     .padding(24)
   }

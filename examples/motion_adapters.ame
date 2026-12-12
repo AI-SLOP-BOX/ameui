@@ -12,36 +12,36 @@ app MotionAdaptersDemo {
           VStack(spacing: 8) {
             Caption("shimmer")
             Card { HStack(spacing: 8) { Text("shimmer sweep") Spacer } }
-              .shimmer()
+            .shimmer()
             Caption("liquid")
             Card { HStack(spacing: 8) { Text("liquid ripple") Spacer } }
-              .liquid()
+            .liquid()
             Caption("pendulum")
             Card { HStack(spacing: 8) { Text("pendulum swing") Spacer } }
-              .pendulum()
+            .pendulum()
             Caption("border_tracer")
             Card { HStack(spacing: 8) { Text("border trace") Spacer } }
-              .border_tracer()
+            .border_tracer()
             Caption("reveal")
             Card { HStack(spacing: 8) { Text("reveal wipe") Spacer } }
-              .reveal()
+            .reveal()
           }
           VStack(spacing: 8) {
             Caption("haze")
             Card { HStack(spacing: 8) { Text("haze blur") Spacer } }
-              .haze()
+            .haze()
             Caption("glow")
             Card { HStack(spacing: 8) { Text("glow") Spacer } }
-              .glow()
+            .glow()
             Caption("float")
             Card { HStack(spacing: 8) { Text("float") Spacer } }
-              .float()
+            .float()
             Caption("radiate")
             Card { HStack(spacing: 8) { Text("radiate") Spacer } }
-              .radiate()
+            .radiate()
             Caption("typewriter")
             Card { HStack(spacing: 8) { Text("typewriter") Spacer } }
-              .typewriter()
+            .typewriter()
           }
         }
       }

@@ -17,13 +17,13 @@ app LedgerPane {
   }
 
   bind snapshots: List<BackupRow> = [
-    { id: 3, label: "Auto-save", trigger: "autosave", size_bytes: 229376, state: "completed" },
-    { id: 2, label: "Pre-restore safety", trigger: "prerestore", size_bytes: 1048576, state: "verifying" },
-    { id: 1, label: "Manual snapshot", trigger: "manual", size_bytes: 512, state: "pending" }
+  { id: 3, label: "Auto-save", trigger: "autosave", size_bytes: 229376, state: "completed" },
+  { id: 2, label: "Pre-restore safety", trigger: "prerestore", size_bytes: 1048576, state: "verifying" },
+  { id: 1, label: "Manual snapshot", trigger: "manual", size_bytes: 512, state: "pending" }
   ];
   bind saved: List<SavedSearch> = [
-    { id: 7, label: "ame-glyph", scope: "repo", usage: 14 },
-    { id: 8, label: "backup-history", scope: "repo", usage: 9 }
+  { id: 7, label: "ame-glyph", scope: "repo", usage: 14 },
+  { id: 8, label: "backup-history", scope: "repo", usage: 9 }
   ];
 
   action restore_backup;
