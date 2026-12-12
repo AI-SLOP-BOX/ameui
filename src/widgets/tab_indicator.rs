@@ -202,7 +202,8 @@ impl WidgetRenderer {
                     value: if duration_ms > 0 { 0.85 } else { 0.0 },
                     velocity: if duration_ms > 0 { 1.8 } else { 0.0 },
                     target: 0.0,
-                    ..Default::default()
+                    stiffness: 900.0,
+                    damping: 60.0,
                 };
                 if duration_ms == 0 {
                     swell_spring.value = 0.0;
@@ -220,17 +221,27 @@ impl WidgetRenderer {
                     painted_settled: false,
                 };
             }
-            let dt = now
+            let raw_dt = now
                 .saturating_duration_since(motion.last_step)
-                .as_secs_f32()
-                .clamp(0.0, 0.05);
+                .as_secs_f32();
             motion.last_step = now;
-            if motion.duration_ms > 0 && !motion.swell_spring.is_settled() {
-                motion.swell_spring.step(dt.max(1.0 / 120.0));
+            if motion.duration_ms > 0 && !motion.swell_spring.is_settled() && raw_dt > 0.0 {
+                const MAX_SUBSTEP: f32 = 1.0 / 120.0;
+                let mut remaining = raw_dt.min(2.0);
+                while remaining > 0.0 {
+                    let step = remaining.min(MAX_SUBSTEP);
+                    motion.swell_spring.step(step);
+                    remaining -= step;
+                }
             }
             let rect = motion.sample(now);
+            let motion_done = motion.is_settled(now);
+            if motion_done {
+                motion.swell_spring.value = motion.swell_spring.target;
+                motion.swell_spring.velocity = 0.0;
+            }
             let spring_settled = motion.duration_ms == 0 || motion.swell_spring.is_settled();
-            let settled = (motion.is_settled(now) || rect[0].to_bits() == target_x.to_bits())
+            let settled = (motion_done || rect[0].to_bits() == target_x.to_bits())
                 && spring_settled;
             motion.painted_settled = settled;
             if !settled {

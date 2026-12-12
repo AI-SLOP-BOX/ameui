@@ -664,3 +664,74 @@ app Faq {
         "clicking the open header must collapse it: {first_after} vs {first_open}"
     );
 }
+
+#[test]
+fn req744_exit_retention_with_virtual_list_hide_and_reshow_does_not_panic() {
+    let source = r#"
+app VirtualListExitRetention {
+  window { title: "VL Retention" size: 420, 360 min_size: 320, 240 }
+  accessibility { exit_retention: true }
+  record Item { id: Int; name: String; }
+  state show_list: Bool = true;
+  bind items: List<Item> = [
+    { id: 1, name: "Alpha" },
+    { id: 2, name: "Beta" },
+    { id: 3, name: "Gamma" },
+    { id: 4, name: "Delta" },
+    { id: 5, name: "Epsilon" },
+    { id: 6, name: "Zeta" },
+  ];
+  action toggle { show_list = !show_list; }
+  view {
+    VStack(spacing: 8) {
+      Button("Toggle", action: toggle)
+      If(show_list) {
+        VirtualList(items, item, key: id, height: 180, row_height: 44, overscan: 1) {
+          Text("{item.name}")
+        }
+      }
+    }
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("vl_retention.ame", source).unwrap()),
+        Viewport {
+            width: 420,
+            height: 360,
+        },
+    )
+    .unwrap();
+    let toggle_id = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::Button { label, .. } if label == "Toggle")
+    })
+    .expect("toggle button exists");
+    let toggle_bounds = harness.layout_metrics(toggle_id).unwrap().bounds;
+    let cx = f64::from(toggle_bounds[0] + toggle_bounds[2] * 0.5);
+    let cy = f64::from(toggle_bounds[1] + toggle_bounds[3] * 0.5);
+
+    // Hide the VirtualList while exit_retention is active so a presence ghost is created.
+    harness.click_at(cx, cy).unwrap();
+    harness.advance_time_by(std::time::Duration::from_millis(40)).unwrap();
+
+    // Re-show the VirtualList before the ghost finishes fading out; previously this
+    // left stale shadow-layout NodeIds in virtual_leading_nodes/virtual_trailing_nodes
+    // and panicked inside Taffy.
+    harness.click_at(cx, cy).unwrap();
+    harness.advance_time_by(std::time::Duration::from_millis(40)).unwrap();
+
+    let list_id = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::VirtualList { .. })
+    })
+    .expect("virtual list reappeared");
+    let list_bounds = harness.layout_metrics(list_id).unwrap().bounds;
+    harness
+        .scroll_at(
+            f64::from(list_bounds[0] + list_bounds[2] * 0.5),
+            f64::from(list_bounds[1] + list_bounds[3] * 0.5),
+            0.0,
+            -44.0,
+            false,
+        )
+        .unwrap();
+}
