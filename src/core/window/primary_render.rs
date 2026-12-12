@@ -51,6 +51,9 @@ impl<A: App> AmeApplication<A> {
         else {
             return;
         };
+        if surf_w == 0 || surf_h == 0 {
+            return;
+        }
         let (width, height) = logical_size(surf_w, surf_h, scale_factor);
         let viewport = Viewport { width, height };
         let adaptation = self.app.accessibility_adaptation();

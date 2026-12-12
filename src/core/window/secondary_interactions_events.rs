@@ -316,6 +316,14 @@ pub(crate) fn handle_secondary_palette_key<A: App>(
             }
         }
         "Named(Enter)" if !repeat => {
+            if super::super::logical_events::ime_commit_recently_suppressed(
+                state.last_ime_commit_at,
+                std::time::Instant::now(),
+            ) {
+                state.last_ime_commit_at = None;
+                return true;
+            }
+            state.last_ime_commit_at = None;
             if let Some((id, command_id)) = state.widgets.commit_palette(view_state) {
                 state
                     .actions
