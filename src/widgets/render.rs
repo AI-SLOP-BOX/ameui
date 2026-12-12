@@ -114,6 +114,11 @@ fn text_weight(kind: &ViewKind) -> TextWeight {
 fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
     match &node.kind {
         ViewKind::Grow { weight } => *weight as f32,
+        ViewKind::ScrollView {
+            height: 0,
+            auto_height: false,
+            ..
+        } => 1.0,
         ViewKind::VStack
         | ViewKind::Stack {
             axis: StackAxis::Vertical,
