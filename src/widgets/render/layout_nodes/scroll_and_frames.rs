@@ -82,6 +82,7 @@ impl WidgetRenderer {
                     .iter()
                     .map(|child| self.create_layout_node_in_parent(layout, child, false))
                     .collect::<Result<Vec<_>, _>>()?;
+                let fill_available = *height == 0 && !*auto_height;
                 let style = FlexStyle {
                     flex_direction: taffy::FlexDirection::Column,
                     align_items: taffy::AlignItems::STRETCH,
@@ -93,10 +94,11 @@ impl WidgetRenderer {
                         width: taffy::style::Dimension::percent(1.0),
                         height: if *auto_height {
                             taffy::style::Dimension::auto()
-                        } else if *height == crate::view::OVERLAY_AUTO_SCROLL_HEIGHT {
-                            // Modal overlay scroll regions request the whole
-                            // parent and are then clamped to 88% by the
-                            // overlay layout pass.
+                        } else if *height == crate::view::OVERLAY_AUTO_SCROLL_HEIGHT
+                            || fill_available
+                        {
+                            // Modal overlay and `fill` scroll regions request
+                            // the parent's height and shrink to available space.
                             taffy::style::Dimension::percent(1.0)
                         } else {
                             length((*height).max(1) as f32)
@@ -105,6 +107,14 @@ impl WidgetRenderer {
                     min_size: LayoutSize {
                         width: length(0.0),
                         height: taffy::style::LengthPercentageAuto::length(1.0),
+                    },
+                    max_size: LayoutSize {
+                        width: taffy::style::LengthPercentageAuto::auto(),
+                        height: if fill_available {
+                            taffy::style::LengthPercentageAuto::percent(1.0)
+                        } else {
+                            taffy::style::LengthPercentageAuto::auto()
+                        },
                     },
                     overflow: taffy::geometry::Point {
                         x: taffy::style::Overflow::Hidden,

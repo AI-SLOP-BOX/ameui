@@ -250,7 +250,17 @@ pub(crate) fn inspector_layout_summary(kind: &crate::view::ViewKind) -> Option<S
         ViewKind::Grow { weight } => Some(format!("grow  ·  weight {weight}")),
         ViewKind::Aligned { alignment } => Some(format!("alignment  ·  {alignment:?}")),
         ViewKind::MaxWidth { width } => Some(format!("maximum width  ·  {width}")),
-        ViewKind::ScrollView { height, .. } => Some(format!("vertical scroll  ·  height {height}")),
+        ViewKind::ScrollView {
+            height,
+            auto_height,
+            ..
+        } => Some(if *auto_height {
+            "vertical scroll  ·  auto".to_owned()
+        } else if *height == 0 {
+            "vertical scroll  ·  fill".to_owned()
+        } else {
+            format!("vertical scroll  ·  height {height}")
+        }),
         ViewKind::HorizontalScrollView { width, .. } => {
             Some(format!("horizontal scroll  ·  width {width}"))
         }
