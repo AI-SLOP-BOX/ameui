@@ -109,6 +109,21 @@ fn enter_is_not_submitted_while_ime_is_composing() {
 }
 
 #[test]
+fn trailing_enter_right_after_ime_commit_is_suppressed() {
+    let now = std::time::Instant::now();
+    assert!(!ime_commit_recently_suppressed(None, now));
+    assert!(ime_commit_recently_suppressed(Some(now), now));
+    assert!(ime_commit_recently_suppressed(
+        Some(now),
+        now + std::time::Duration::from_millis(IME_COMMIT_ENTER_GUARD_MS),
+    ));
+    assert!(!ime_commit_recently_suppressed(
+        Some(now),
+        now + std::time::Duration::from_millis(IME_COMMIT_ENTER_GUARD_MS + 1),
+    ));
+}
+
+#[test]
 fn ime_enabled_and_active_preedit_are_tracked_separately() {
     use winit::event::Ime;
 
@@ -788,4 +803,30 @@ app NativeImeApp {
         Some(serde_json::json!("普通に")),
         "native IME commit must flow through insert_text into the binding"
     );
+}
+
+#[test]
+fn focus_loss_clears_stuck_modifiers_and_ime_commit_guard() {
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.modifiers = KeyModifiers {
+        control: true,
+        alt: true,
+        super_key: true,
+        shift: true,
+    };
+    app.ime_enabled = true;
+    app.ime_composing = true;
+    app.last_ime_commit_at = Some(std::time::Instant::now());
+
+    app.handle_focus_lost();
+
+    assert_eq!(app.modifiers, KeyModifiers::default());
+    assert!(!app.ime_enabled);
+    assert!(!app.ime_composing);
+    assert!(app.last_ime_commit_at.is_none());
 }

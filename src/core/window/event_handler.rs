@@ -22,14 +22,22 @@ impl<A: App> AmeApplication<A> {
     ) -> (Option<Instant>, Option<Instant>, bool, bool) {
         let drag_active = !render_paused && self.widgets.has_drag_autoscroll_candidate();
         let drag_tick = if drag_active {
-            Some(*self.drag_autoscroll_due.get_or_insert(now + Duration::from_millis(16)))
+            Some(
+                *self
+                    .drag_autoscroll_due
+                    .get_or_insert(now + Duration::from_millis(16)),
+            )
         } else {
             self.drag_autoscroll_due = None;
             None
         };
         let animations_active = !render_paused && self.widgets.has_active_animations();
         let animation_tick = if animations_active {
-            Some(*self.animation_redraw_due.get_or_insert(now + Duration::from_millis(16)))
+            Some(
+                *self
+                    .animation_redraw_due
+                    .get_or_insert(now + Duration::from_millis(16)),
+            )
         } else {
             self.animation_redraw_due = None;
             None
@@ -268,6 +276,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             self.notify_window_mapped_if_needed();
         }
         if let WindowEvent::Focused(focused) = &event {
+            if !*focused {
+                self.last_ime_commit_at = None;
+            }
             self.multi_window
                 .handle_focus_changed(window_id, *focused, self.window.as_ref());
         }
@@ -279,7 +290,10 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         }
         if matches!(
             &event,
-            WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_)
+            WindowEvent::KeyboardInput {
+                is_synthetic: false,
+                ..
+            } | WindowEvent::Ime(_)
         ) && self.widgets.has_text_focus()
         {
             self.widgets.reset_caret_blink();
@@ -488,11 +502,22 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     eprintln!("AME_IME_EVENT: {ime:?}");
                 }
                 event_handler_trace::trace_ime_event(ime);
-                if matches!(ime, winit::event::Ime::Enabled) {
-                    self.ime_enabled = true;
-                } else if matches!(ime, winit::event::Ime::Disabled) {
-                    self.ime_enabled = false;
-                    self.widgets.cancel_preedit();
+                match ime {
+                    winit::event::Ime::Enabled => {
+                        self.ime_enabled = true;
+                    }
+                    winit::event::Ime::Disabled => {
+                        self.ime_enabled = false;
+                        self.last_ime_commit_at = None;
+                        self.widgets.cancel_preedit();
+                    }
+                    winit::event::Ime::Preedit(text, _) if !text.is_empty() => {
+                        self.last_ime_commit_at = None;
+                    }
+                    winit::event::Ime::Commit(text) if !text.is_empty() || self.ime_composing => {
+                        self.last_ime_commit_at = Some(std::time::Instant::now());
+                    }
+                    _ => {}
                 }
                 self.ime_composing = next_ime_composition_state(self.ime_composing, ime);
             }
@@ -521,9 +546,11 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             let new_scale = *new_scale;
             if let Some(window) = self.window.clone() {
                 let size = window.inner_size();
-                self.pending_surface_size =
-                    Some(PhysicalSize::new(size.width.max(1), size.height.max(1)));
+                if size.width > 0 && size.height > 0 {
+                    self.pending_surface_size = Some(size);
+                }
                 self.last_ime_cursor_area = None;
+                self.widgets.invalidate_paint_cache();
                 self.sync_ime_cursor_area(&window);
                 window.request_redraw();
             }
