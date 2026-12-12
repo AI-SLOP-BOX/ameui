@@ -10,8 +10,9 @@ pub(crate) mod events;
 mod secondary_render;
 
 pub(crate) struct SecondaryWindowState {
-    pub(crate) window: Arc<Window>,
+    // Drop the wgpu surface before the native window handle (iced#2687).
     pub(crate) surface: RenderSurface<'static>,
+    pub(crate) window: Arc<Window>,
     pub(crate) widgets: WidgetRenderer,
     pub(crate) actions: ActionRegistry,
     pub(crate) last_view_tree: Option<Arc<crate::view::ViewTree>>,
@@ -23,6 +24,8 @@ pub(crate) struct SecondaryWindowState {
     pub(crate) modifiers: KeyModifiers,
     pub(crate) ime_enabled: bool,
     pub(crate) ime_composing: bool,
+    pub(crate) last_ime_commit_at: Option<std::time::Instant>,
+    pub(crate) occluded: bool,
     pub(crate) last_ime_allowed: Option<bool>,
     pub(crate) last_ime_cursor_area: Option<(f64, f64, f64, f64)>,
     pub(crate) selecting_text: bool,
@@ -384,6 +387,8 @@ impl MultiWindowHost {
                 modifiers: KeyModifiers::default(),
                 ime_enabled: false,
                 ime_composing: false,
+                last_ime_commit_at: None,
+                occluded: false,
                 last_ime_allowed: None,
                 last_ime_cursor_area: None,
                 selecting_text: false,
