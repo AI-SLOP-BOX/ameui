@@ -198,11 +198,13 @@ fn run() -> Result<(), String> {
             let mut all: Vec<String> = Vec::new();
             all.push(path.clone());
             all.extend(args);
-            if all.iter().any(|item| item == "--list-targets") {
-                return agent_cli::list_targets_command(&all);
-            }
-            let path = all[0].clone();
-            let arguments: Vec<String> = all[1..].to_vec();
+            let ame_idx = all.iter().position(|item| item.ends_with(".ame"));
+            let (path, arguments) = if let Some(idx) = ame_idx {
+                let file = all.remove(idx);
+                (file, all)
+            } else {
+                (all[0].clone(), all[1..].to_vec())
+            };
             if matches!(path.as_str(), "--help" | "-h") {
                 println!("{}", measure_usage());
                 return Ok(());

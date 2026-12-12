@@ -29,7 +29,7 @@ use agent_cli_catalog::{
 };
 use agent_cli_diagnostics::diagnostic_json;
 pub(crate) use agent_cli_dry_run::dry_run_command;
-pub(crate) use agent_cli_targets::list_targets_command;
+pub(crate) use agent_cli_targets::emit_list_targets;
 
 pub(super) fn print_json(value: &Value) {
     println!(

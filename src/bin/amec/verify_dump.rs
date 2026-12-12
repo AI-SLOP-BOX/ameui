@@ -52,6 +52,7 @@ pub(crate) fn run(path: &str) -> Result<(), String> {
             adaptive_grid: None,
             text_baseline: n.text_baseline,
             paint_centered: n.paint_centered,
+            input_text: None,
         })
         .collect();
     let overflow_count = report.overflows.len();

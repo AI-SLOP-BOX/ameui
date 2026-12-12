@@ -33,6 +33,7 @@ pub(super) struct ParsedArgs {
     pub(super) no_clip_labels: Vec<String>,
     pub(super) output_format: &'static str,
     pub(super) inspect_hud: bool,
+    pub(super) list_targets: bool,
     pub(super) injection_bindings: Vec<(String, String)>,
     pub(super) expected_window_title: Option<String>,
     pub(super) translation_sources: ame_ui::lang::ExternalTranslationSources,
@@ -111,6 +112,7 @@ impl Default for ParsedArgs {
             no_clip_labels: Vec::new(),
             output_format: "json",
             inspect_hud: false,
+            list_targets: false,
             injection_bindings: Vec::new(),
             expected_window_title: None,
             translation_sources: ame_ui::lang::ExternalTranslationSources::default(),
@@ -172,7 +174,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
     while index < remaining.len() {
         if matches!(
             remaining[index].as_str(),
-            "--full-page" | "--full-bleed" | "--inspect" | "--inspect-hud" | "--strict-locales"
+            "--full-page" | "--full-bleed" | "--inspect" | "--inspect-hud" | "--strict-locales" | "--list-targets"
         ) || super::super::quality_audits::is_boolean_flag(remaining[index].as_str())
         {
             normalized.push(remaining[index].clone());
@@ -215,6 +217,12 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                 .locales_dirs
                 .push(PathBuf::from(value)),
             "--strict-locales" => {}
+            "--list-targets" => {
+                if value != "true" {
+                    return Err("--list-targets expects `true`".into());
+                }
+                parsed.list_targets = true;
+            }
             "--width" => {
                 parsed.width = value.parse().map_err(|_| "invalid width")?;
                 parsed.explicit_width = true;

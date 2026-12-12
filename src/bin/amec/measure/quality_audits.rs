@@ -396,8 +396,9 @@ pub(crate) fn evaluate_frame(
         } else {
             samples_ms.iter().sum::<f64>() / samples_ms.len() as f64
         };
-        let budget_ok = opts.max_p95_ms.is_none_or(|budget| p95_ms <= budget);
-        let passed = bench_ok && budget_ok;
+        let budget_ok =
+            !samples_ms.is_empty() && opts.max_p95_ms.is_none_or(|budget| p95_ms <= budget);
+        let passed = bench_ok && !samples_ms.is_empty() && budget_ok;
         all_passed &= passed;
         let mut entry = serde_json::json!({
             "kind": "frame_benchmark",
