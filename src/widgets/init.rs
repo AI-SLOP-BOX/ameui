@@ -185,6 +185,7 @@ impl Default for WidgetRenderer {
             select_menu_scroll: 0,
             text_field_bounds: Vec::new(),
             autofocused_fields: HashSet::new(),
+            autofocused_palettes: HashSet::new(),
             focus_order: Vec::new(),
             scroll_bounds: Vec::new(),
             sync_groups: Vec::new(),

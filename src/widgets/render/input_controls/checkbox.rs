@@ -14,6 +14,7 @@ impl WidgetRenderer {
         checked: &bool,
         indeterminate: &bool,
         disabled: &bool,
+        strikethrough: &bool,
         states: &mut ViewStateStore,
         theme: &Theme,
     ) -> Result<bool, String> {
@@ -185,7 +186,7 @@ impl WidgetRenderer {
         let (text_width, text_height) = self.measure_text(&fitted, font_size);
         let label_color = if *disabled {
             theme.disabled_text
-        } else if *checked {
+        } else if *checked && *strikethrough {
             theme.secondary_text
         } else {
             theme.text
@@ -201,7 +202,7 @@ impl WidgetRenderer {
             label_color,
             Wrap::None,
         );
-        if *checked && !*disabled && text_width > 0.0 {
+        if *checked && *strikethrough && !*disabled && text_width > 0.0 {
             let painted_width = self
                 .measure_painted_line_width(&fitted, font_size)
                 .min(text_width);

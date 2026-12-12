@@ -80,6 +80,12 @@ pub(crate) fn palette_filter(
                     .map_or(String::new(), |hint| format!(" {}", hint.to_lowercase()));
                 if hint.contains(&query) {
                     3.0
+                } else if command
+                    .category
+                    .as_deref()
+                    .is_some_and(|category| category.to_lowercase().contains(&query))
+                {
+                    4.0
                 } else {
                     return None;
                 }

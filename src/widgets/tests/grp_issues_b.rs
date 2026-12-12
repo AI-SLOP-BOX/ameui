@@ -226,3 +226,75 @@ fn checked_checkbox_dims_label_and_draws_strikethrough() {
         vello::peniko::Color::from_rgb8(116, 122, 134)
     );
 }
+
+#[test]
+fn req735_checkbox_strikethrough_opt_out_in_rust_and_ame() {
+    let tree_default =
+        crate::view::View::Checkbox(crate::view::CheckboxView::new("Setting", true))
+            .build()
+            .expect("default checkbox builds")
+            .tree;
+    let tree_plain = crate::view::View::Checkbox(
+        crate::view::CheckboxView::new("Setting", true).strikethrough(false),
+    )
+    .build()
+    .expect("plain checkbox builds")
+    .tree;
+    let tree_unchecked =
+        crate::view::View::Checkbox(crate::view::CheckboxView::new("Setting", false))
+            .build()
+            .expect("unchecked checkbox builds")
+            .tree;
+
+    let paint = |tree: &crate::view::ViewTree| {
+        let ctx = StateContext::default();
+        let mut states = ctx.view_state_store();
+        let mut renderer = WidgetRenderer::new();
+        let mut scene = Scene::new();
+        renderer
+            .draw(
+                &mut scene,
+                tree,
+                crate::app::Viewport {
+                    width: 320,
+                    height: 60,
+                },
+                &mut states,
+                &Theme::dark(),
+                1.0,
+            )
+            .expect("draw succeeds");
+        scene.encoding().path_tags.len()
+    };
+
+    let bytes_default = paint(&tree_default);
+    let bytes_plain = paint(&tree_plain);
+    let bytes_unchecked = paint(&tree_unchecked);
+    assert_ne!(
+        bytes_default, bytes_plain,
+        "strikethrough(false) must omit strikethrough and label dimming"
+    );
+    assert!(bytes_default > bytes_plain, "default checked draws extra strikethrough path");
+    assert!(bytes_plain > bytes_unchecked, "checked box indicator draws checkmark path");
+
+    let source = r#"
+app ToggleProbe {
+  window { title: "Toggle" size: 320, 120 min_size: 200, 80 }
+  state enabled: Bool = true;
+  action flipped;
+  view {
+    Checkbox("Auto save", enabled, strikethrough: false, action: flipped)
+  }
+}
+"#;
+    let runtime = crate::lang::compile("toggle.ame", source).expect("ame compiles");
+    let ame_tree = runtime.view_tree().expect("lowers");
+    match &ame_tree.root.kind {
+        crate::view::ViewKind::Checkbox {
+            checked: true,
+            strikethrough: false,
+            ..
+        } => {}
+        other => panic!("expected plain checked checkbox, got {other:?}"),
+    }
+}
