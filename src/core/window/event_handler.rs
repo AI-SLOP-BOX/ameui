@@ -252,7 +252,10 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         }
         if matches!(
             &event,
-            WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_)
+            WindowEvent::KeyboardInput {
+                is_synthetic: false,
+                ..
+            } | WindowEvent::Ime(_)
         ) && self.widgets.has_text_focus()
         {
             self.widgets.reset_caret_blink();
