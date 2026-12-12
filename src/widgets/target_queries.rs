@@ -526,6 +526,22 @@ impl WidgetRenderer {
             .find(|bounds| &bounds.identity == identity)
             .map(|bounds| (bounds.motion.get().offset, bounds.max_offset))
     }
+
+    /// Returns `(current_offset, max_offset)` for the innermost painted
+    /// vertical scroll region covering `(x, y)`.
+    pub fn scroll_offset_at(&self, x: f64, y: f64) -> Option<(f32, f32)> {
+        self.scroll_bounds
+            .iter()
+            .rev()
+            .find(|bounds| {
+                !bounds.horizontal
+                    && x >= f64::from(bounds.x)
+                    && y >= f64::from(bounds.y)
+                    && x < f64::from(bounds.x + bounds.width)
+                    && y < f64::from(bounds.y + bounds.height)
+            })
+            .map(|bounds| (bounds.motion.get().offset, bounds.max_offset))
+    }
 }
 
 #[cfg(test)]

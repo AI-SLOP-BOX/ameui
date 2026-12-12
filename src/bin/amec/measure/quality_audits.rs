@@ -160,7 +160,10 @@ pub(crate) fn evaluate_frame(
     report: &HeadlessMeasurementReport,
     snapshot_image: Option<&image::RgbaImage>,
     opts: &QualityAuditOptions,
-) -> (serde_json::Value, bool, Vec<String>) {
+    viewport: ame_ui::app::Viewport,
+    scale: f32,
+    sweep_scroll_dir: Option<&std::path::Path>,
+) -> Result<(serde_json::Value, bool, Vec<String>), String> {
     let mut assertions = Vec::new();
     let mut all_passed = true;
 
@@ -258,12 +261,40 @@ pub(crate) fn evaluate_frame(
             .take(4)
             .map(|b| (f64::from(b[0] + b[2] * 0.5), f64::from(b[1] + b[3] * 0.5)))
             .collect::<Vec<_>>();
+        let resolved_sweep_dir = sweep_scroll_dir.map(|dir| {
+            crate::measure::measure_tail::measurement_output_path(dir, viewport, scale, None)
+        });
+        if let Some(dir) = resolved_sweep_dir.as_ref() {
+            std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+        }
         let mut steps_swept = 0usize;
         let mut sweep_overflows = 0usize;
         let mut sweep_clipped_pixels = 0u64;
         let mut sweep_missing_glyphs = 0u64;
-        for (cx, cy) in scroll_centers {
-            for _ in 0..8 {
+        let mut sweep_snapshots = Vec::new();
+        for (region_idx, (cx, cy)) in scroll_centers.into_iter().enumerate() {
+            if let Some(dir) = resolved_sweep_dir.as_ref() {
+                let (offset_y, max_offset_y) =
+                    harness.scroll_offset_at(cx, cy).unwrap_or((0.0, 0.0));
+                let image = harness
+                    .capture_snapshot()
+                    .map_err(|error| error.to_string())?;
+                let file_path = dir.join(format!(
+                    "sweep_{}x{}_scale{}_r{}_step{:02}_y{:.0}.png",
+                    viewport.width, viewport.height, scale, region_idx, 0, offset_y
+                ));
+                ame_ui::testing::save_snapshot_png(&image, &file_path)?;
+                sweep_snapshots.push(serde_json::json!({
+                    "region": region_idx,
+                    "step": 0,
+                    "offset_y": offset_y,
+                    "max_offset_y": max_offset_y,
+                    "viewport": [viewport.width, viewport.height],
+                    "scale_factor": scale,
+                    "path": file_path.display().to_string(),
+                }));
+            }
+            for step_idx in 1..=8 {
                 if !harness
                     .scroll_at(cx, cy, 0.0, -240.0, true)
                     .unwrap_or(false)
@@ -282,18 +313,44 @@ pub(crate) fn evaluate_frame(
                         .iter()
                         .fold(0u64, |acc, r| acc.saturating_add(r.missing_glyphs));
                 }
+                if let Some(dir) = resolved_sweep_dir.as_ref() {
+                    let (offset_y, max_offset_y) =
+                        harness.scroll_offset_at(cx, cy).unwrap_or((0.0, 0.0));
+                    let image = harness
+                        .capture_snapshot()
+                        .map_err(|error| error.to_string())?;
+                    let file_path = dir.join(format!(
+                        "sweep_{}x{}_scale{}_r{}_step{:02}_y{:.0}.png",
+                        viewport.width, viewport.height, scale, region_idx, step_idx, offset_y
+                    ));
+                    ame_ui::testing::save_snapshot_png(&image, &file_path)?;
+                    sweep_snapshots.push(serde_json::json!({
+                        "region": region_idx,
+                        "step": step_idx,
+                        "offset_y": offset_y,
+                        "max_offset_y": max_offset_y,
+                        "viewport": [viewport.width, viewport.height],
+                        "scale_factor": scale,
+                        "path": file_path.display().to_string(),
+                    }));
+                }
             }
         }
         let passed = sweep_overflows == 0 && sweep_clipped_pixels == 0 && sweep_missing_glyphs == 0;
         all_passed &= passed;
-        assertions.push(serde_json::json!({
+        let mut entry = serde_json::json!({
             "kind": "scroll_sweep",
             "steps_swept": steps_swept,
             "max_overflows": sweep_overflows,
             "clipped_text_pixels": sweep_clipped_pixels,
             "missing_glyphs": sweep_missing_glyphs,
             "passed": passed,
-        }));
+        });
+        if let Some(dir) = resolved_sweep_dir.as_ref() {
+            entry["snapshot_dir"] = serde_json::json!(dir.display().to_string());
+            entry["snapshots"] = serde_json::json!(sweep_snapshots);
+        }
+        assertions.push(entry);
     }
 
     if opts.gpu_probe {
@@ -438,7 +495,7 @@ pub(crate) fn evaluate_frame(
                 .map(str::to_owned)
         })
         .collect();
-    (
+    Ok((
         serde_json::json!({
             "missing_glyphs": missing_glyphs,
             "quality_assertions": assertions,
@@ -447,7 +504,7 @@ pub(crate) fn evaluate_frame(
         }),
         all_passed,
         failed_kinds,
-    )
+    ))
 }
 
 fn percentile_ms(sorted: &[f64], quantile: f64) -> f64 {
@@ -456,4 +513,71 @@ fn percentile_ms(sorted: &[f64], quantile: f64) -> f64 {
     }
     let idx = ((sorted.len() - 1) as f64 * quantile).round() as usize;
     sorted[idx.min(sorted.len() - 1)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sweep_scroll_dir_saves_per_step_pngs_with_offsets() {
+        let source = r#"
+app ScrollSweepProbe {
+  window { title: "Scroll sweep" size: 320, 200 min_size: 240, 160 }
+  view {
+    ScrollView(120) {
+      VStack(spacing: 30) {
+        Text("Row 1") Text("Row 2") Text("Row 3") Text("Row 4")
+        Text("Row 5") Text("Row 6") Text("Row 7") Text("Row 8")
+      }
+    }
+  }
+}
+"#;
+        let runtime = ame_ui::lang::compile("scroll_sweep_test.ame", source).unwrap();
+        let viewport = ame_ui::app::Viewport {
+            width: 320,
+            height: 200,
+        };
+        let mut harness =
+            ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, 1.0).unwrap();
+        let report = harness.measurement_report().unwrap();
+        let dir = std::env::temp_dir().join(format!(
+            "ame_sweep_scroll_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let opts = QualityAuditOptions {
+            sweep_scroll: true,
+            ..Default::default()
+        };
+        let (json, passed, _) = evaluate_frame(
+            &mut harness,
+            &report,
+            None,
+            &opts,
+            viewport,
+            1.0,
+            Some(&dir),
+        )
+        .unwrap();
+        assert!(passed);
+        let sweep = &json["quality_assertions"][0];
+        assert_eq!(sweep["kind"], "scroll_sweep");
+        let snapshots = sweep["snapshots"].as_array().unwrap();
+        assert!(snapshots.len() >= 2);
+        assert_eq!(snapshots[0]["step"], 0);
+        assert_eq!(snapshots[0]["offset_y"], 0.0);
+        assert_eq!(snapshots[0]["viewport"], serde_json::json!([320, 200]));
+        assert_eq!(snapshots[0]["scale_factor"], 1.0);
+        let first_path = std::path::Path::new(snapshots[0]["path"].as_str().unwrap());
+        let second_path = std::path::Path::new(snapshots[1]["path"].as_str().unwrap());
+        assert!(first_path.exists());
+        assert!(second_path.exists());
+        assert!(snapshots[1]["offset_y"].as_f64().unwrap() > 0.0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

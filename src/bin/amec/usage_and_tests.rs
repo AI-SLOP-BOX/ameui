@@ -58,6 +58,7 @@ Quality audits (results are also recorded in the JSON report):
   --dump-a11y                   include the accessibility audit in the report
   --assert-a11y-complete        fail on unlabeled interactive controls
   --sweep-scroll                scroll the first few scroll regions and re-audit
+  --sweep-scroll-dir DIR        save a PNG for each scroll sweep step with offset/viewport/scale
   --assert-no-jitter            fail when a re-measure moves layout bounds
   --assert-touch-targets        fail on interactive controls below 44dp
   --gpu                         probe the headless wgpu + Vello render path
