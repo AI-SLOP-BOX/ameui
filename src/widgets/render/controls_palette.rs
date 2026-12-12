@@ -132,6 +132,7 @@ impl WidgetRenderer {
             ViewKind::CommandPalette {
                 commands,
                 placeholder,
+                autofocus,
                 ..
             } => {
                 // REQ-481: paint from the clamped layout bounds. The old
@@ -458,6 +459,7 @@ impl WidgetRenderer {
                         id: node.id,
                         identity: node.identity.clone(),
                         commands: commands.clone(),
+                        autofocus: *autofocus,
                         x,
                         y,
                         width,
