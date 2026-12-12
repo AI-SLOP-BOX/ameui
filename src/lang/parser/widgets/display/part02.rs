@@ -72,17 +72,35 @@ impl Parser {
                 self.expect_symbol(':')?;
                 let action = self.take_ident("command selection action")?;
                 let mut placeholder = None;
-                if self.at_symbol(',') {
+                let mut autofocus = None;
+                while self.at_symbol(',') {
                     self.advance();
-                    self.expect_keyword("placeholder")?;
+                    let option = self.take_ident("CommandPalette option")?;
                     self.expect_symbol(':')?;
-                    let value = self.take_string("command palette placeholder")?;
-                    if value.chars().count() > 256 {
-                        return Err(self.error_here(
-                            "command palette placeholders must contain at most 256 characters",
-                        ));
+                    match option.as_str() {
+                        "placeholder" if placeholder.is_none() => {
+                            let value = self.take_string("command palette placeholder")?;
+                            if value.chars().count() > 256 {
+                                return Err(self.error_here(
+                                    "command palette placeholders must contain at most 256 characters",
+                                ));
+                            }
+                            placeholder = Some(value);
+                        }
+                        "autofocus" if autofocus.is_none() => {
+                            autofocus = Some(self.parse_expression()?);
+                        }
+                        "placeholder" | "autofocus" => {
+                            return Err(self.error_here(format!(
+                                "CommandPalette option `{option}` is repeated"
+                            )));
+                        }
+                        _ => {
+                            return Err(self.error_here(format!(
+                                "unknown CommandPalette option `{option}`"
+                            )));
+                        }
                     }
-                    placeholder = Some(value);
                 }
                 self.expect_symbol(')')?;
                 self.expect_symbol('{')?;
@@ -96,6 +114,7 @@ impl Parser {
                     commands,
                     action,
                     placeholder,
+                    autofocus,
                 })
             }
             "Tabs" => {

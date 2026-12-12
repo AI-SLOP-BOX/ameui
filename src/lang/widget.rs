@@ -435,6 +435,7 @@ pub(crate) enum Widget {
         commands: Vec<CommandNodeSpec>,
         action: String,
         placeholder: Option<String>,
+        autofocus: Option<Expr>,
     },
     Diff {
         old: DiffSource,
@@ -531,6 +532,7 @@ pub(crate) enum Widget {
         mixed: Option<Expr>,
         action: String,
         disabled: Option<Expr>,
+        strikethrough: Option<Expr>,
     },
     Switch {
         label: String,

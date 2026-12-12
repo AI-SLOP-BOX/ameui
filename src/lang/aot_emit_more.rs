@@ -170,6 +170,7 @@ impl StaticViewEmitter {
                 commands,
                 action_id,
                 placeholder,
+                autofocus,
             } => {
                 let items = commands
                     .iter()
@@ -192,6 +193,9 @@ impl StaticViewEmitter {
                 let mut expr = format!("ame_ui::view::CommandPaletteView::new(vec![{items}])");
                 if let Some(ph) = placeholder {
                     expr.push_str(&format!(".placeholder({ph:?})"));
+                }
+                if *autofocus {
+                    expr.push_str(".autofocus(true)");
                 }
                 if let Some(id) = action_id {
                     expr.push_str(&format!(".action_id({id:?})"));

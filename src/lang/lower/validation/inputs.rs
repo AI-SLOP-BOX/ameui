@@ -187,6 +187,7 @@ pub(super) fn validate_inputs(
             mixed,
             action,
             disabled,
+            strikethrough,
         } => {
             validate_control_value_path(binding, AmeType::Bool, "Checkbox", state_types, bindings)?;
             validate_template(label, state_types)?;
@@ -199,6 +200,11 @@ pub(super) fn validate_inputs(
                 && check_expression(disabled, state_types)? != AmeType::Bool
             {
                 return Err("Checkbox disabled expression must have type Bool".to_owned());
+            }
+            if let Some(strikethrough) = strikethrough
+                && check_expression(strikethrough, state_types)? != AmeType::Bool
+            {
+                return Err("Checkbox strikethrough expression must have type Bool".to_owned());
             }
             if !is_implicit_binding_action(action)
                 && !known_action(action, actions, host_actions, state_types)
