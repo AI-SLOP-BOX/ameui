@@ -84,8 +84,9 @@ pub(crate) trait ClipboardAccess {
 
 pub(crate) struct AmeApplication<A> {
     pub(crate) context: RenderContext,
-    pub(crate) window: Option<Arc<Window>>,
+    // Drop the wgpu surface before the native window handle (iced#2687).
     pub(crate) surface: Option<RenderSurface<'static>>,
+    pub(crate) window: Option<Arc<Window>>,
     pub(crate) accesskit_adapter: Option<AccessKitAdapter>,
     pub(crate) event_loop_proxy: Option<EventLoopProxy<RuntimeEvent>>,
     #[cfg(target_os = "macos")]

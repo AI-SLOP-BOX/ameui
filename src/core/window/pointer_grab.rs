@@ -287,6 +287,10 @@ impl<A: App> AmeApplication<A> {
         self.widgets.cancel_timeline_drag();
         self.widgets.end_split_pane_drag();
         self.widgets.end_table_column_drag();
+        self.widgets.end_scrollbar_drag();
+        self.widgets.end_curve_drag();
+        self.widgets.end_gradient_drag();
+        self.widgets.end_rating_drag();
         self.widgets.cancel_pointer_drag();
         self.widgets.cancel_button_press();
         self.widgets.invalidate_paint_cache();
