@@ -14,7 +14,7 @@ Renders the app offscreen through the headless harness and prints JSON diagnosti
 Viewport and output:
   --width PX --height PX     logical viewport size (default 1280x800)
   --viewport WIDTHxHEIGHT    same as --width x --height
-  --sweep-width PX           render across a width sweep
+  --sweep-width MIN:MAX:STEP render across a width sweep
   --scale F                  scale factor (e.g. 2.0); repeat for multi-scale with {scale} in paths
   --bindings NAME=VALUE      inject an initial binding value; repeat for multiple
                              bindings. Scalars: true/false -> Bool, int -> Int, decimal ->
