@@ -136,6 +136,8 @@ impl MultiWindowHost {
                         state.window.set_ime_allowed(false);
                         state.widgets.cancel_preedit();
                         state.widgets.clear_hover();
+                        state.widgets.clear_hover_immediately();
+                        state.widgets.release_focused_button();
                         state.widgets.cancel_button_press();
                         state.widgets.end_slider_drag();
                         state.widgets.end_split_pane_drag();
@@ -144,8 +146,10 @@ impl MultiWindowHost {
                         state.widgets.end_timeline_drag(view_state);
                         state.widgets.end_table_column_drag();
                         state.widgets.end_scrollbar_drag();
+                        state.widgets.end_rating_drag();
                         state.last_text_click = None;
                         state.widgets.cancel_pointer_drag();
+                        state.widgets.invalidate_paint_cache();
                         super::secondary_canvas::cancel_capture(state, app);
                         super::secondary_canvas::clear_hover(state, app);
                     } else {
@@ -342,7 +346,12 @@ impl MultiWindowHost {
                     _ => return true,
                 };
                 if let Some(state) = self.secondary.get_mut(&key)
-                    && let Some((px, py)) = state.pointer_position
+                    && let Some((px, py)) = match button_state {
+                        winit::event::ElementState::Pressed => state.pointer_position,
+                        winit::event::ElementState::Released => {
+                            Some(state.pointer_position.unwrap_or((0.0, 0.0)))
+                        }
+                    }
                 {
                     let scale = valid_scale_factor(state.window.scale_factor());
                     let (lx, ly) = (px / scale, py / scale);
