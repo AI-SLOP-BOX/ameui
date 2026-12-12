@@ -237,6 +237,14 @@ impl<A: App> AmeApplication<A> {
                     Ok(true) => {}
                     Ok(false) => {
                         if !self.window_occluded {
+                            let live = window.inner_size();
+                            if live.width > 0
+                                && live.height > 0
+                                && (live.width != surface.config.width
+                                    || live.height != surface.config.height)
+                            {
+                                self.pending_surface_size = Some(live);
+                            }
                             window.request_redraw();
                         }
                     }
