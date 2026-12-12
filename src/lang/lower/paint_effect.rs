@@ -175,18 +175,11 @@ pub(super) fn spec_from_arguments(
         if let Some(center) = argument(arguments, "center").and_then(literal_string) {
             vectors.insert("u_center".to_owned(), number_list(&center, "center")?);
         }
-        // Honest diagnostic: the current raster adapter paints a fixed radial
-        // glow and never executes the declared WGSL source. Accepting it would
-        // silently ignore the shader body, so reject it at build time rather
-        // than pretend it runs. The Rust `View::shader_effect` API still carries
-        // the source for hosts that do real GPU execution (documented residual).
-        return Err(format!(
-            "PaintEffect(kind: shader) is not supported yet: the declared {} WGSL bytes at entrypoint `{}` are not executed by the raster adapter (use Sdf/SdfGlass instead)",
-            wgsl.len(),
-            entrypoint
-        ));
-        #[allow(unreachable_code)]
-        let builtins: BTreeMap<String, BuiltinUniform> = BTreeMap::new();
+        crate::core::shader_effect_gpu::validate_wgsl_fragment_entrypoint(&wgsl, &entrypoint)?;
+        let mut builtins: BTreeMap<String, BuiltinUniform> = BTreeMap::new();
+        builtins.insert("time".to_owned(), BuiltinUniform::Time);
+        builtins.insert("resolution".to_owned(), BuiltinUniform::Resolution);
+        builtins.insert("pointer".to_owned(), BuiltinUniform::Pointer);
         let spec = PaintEffectSpec::Shader {
             wgsl,
             entrypoint,
@@ -490,15 +483,18 @@ app AliasProbe {
     /// because the current raster adapter never executes the source. Silently
     /// ignoring the shader body would be a lie; use Sdf/SdfGlass instead.
     #[test]
-    fn ame_shader_declaration_is_rejected_honestly() {
-        let error = probe(
+    fn ame_shader_declaration_lowers_to_shader_spec() {
+        let tree = probe(
             r##"    Shader(wgsl: "@fragment fn main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }", entrypoint: "main", amp: 0.9, tint: "#3366ff") { Text("Shader") }"##,
         )
-        .expect_err("shader must be rejected");
-        assert!(
-            error.contains("WGSL bytes") && error.contains("not executed"),
-            "expected honest rejection, got: {error}"
-        );
+        .expect("shader must lower cleanly");
+        let ViewKind::PaintEffect { spec } = &tree.root.kind else {
+            panic!("expected PaintEffect kind");
+        };
+        assert!(matches!(
+            spec,
+            PaintEffectSpec::Shader { entrypoint, .. } if entrypoint == "main"
+        ));
     }
 
     /// PIN: `ShapeEffects(...)` lowers to a `ViewKind::PaintEffect` routed to
@@ -549,4 +545,29 @@ app AliasProbe {
             vec![EffectAdapter::Aurora]
         );
     }
+    #[test]
+    fn shader_paint_effect_lowers_and_validates_wgsl_entrypoint() {
+        let tree = probe(
+            r##"    PaintEffect(kind: shader, entrypoint: "fs_main", amp: 0.9, tint: "#3366ff", wgsl: "@fragment fn fs_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> { return vec4<f32>(uv, 0.0, 1.0); }") { Text("Shader") }"##,
+        )
+        .expect("valid WGSL shader lowers");
+        let ViewKind::PaintEffect { spec } = &tree.root.kind else {
+            panic!("expected PaintEffect kind");
+        };
+        assert!(matches!(
+            spec,
+            PaintEffectSpec::Shader { entrypoint, .. } if entrypoint == "fs_main"
+        ));
+
+        let missing_ep = probe(
+            r##"    PaintEffect(kind: shader, entrypoint: "missing", wgsl: "@fragment fn fs_main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }") { Text("Bad") }"##,
+        );
+        assert!(missing_ep.is_err());
+
+        let bad_wgsl = probe(
+            r##"    PaintEffect(kind: shader, wgsl: "not valid wgsl {{{") { Text("Bad") }"##,
+        );
+        assert!(bad_wgsl.is_err());
+    }
+
 }
