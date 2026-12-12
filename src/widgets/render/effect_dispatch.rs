@@ -409,9 +409,27 @@ fn paint_effect_at(
     phase: f32,
     pointer_uv: Option<[f32; 2]>,
 ) {
+    paint_effect_at_with_gpu(scene, bounds, effect, phase, pointer_uv, None);
+}
+
+fn paint_effect_at_with_gpu(
+    scene: &mut Scene,
+    bounds: Rect,
+    effect: &ViewPaintEffect,
+    phase: f32,
+    pointer_uv: Option<[f32; 2]>,
+    gpu_shader: Option<&crate::core::shader_effect_gpu::GpuShaderHook>,
+) {
     match effect {
         ViewPaintEffect::LiquidGlass(spec) => glass_paint::paint_glass(scene, spec, bounds),
-        ViewPaintEffect::GpuEffect(kind) => gpu_effect_paint::paint_gpu_effect(scene, kind, bounds),
+        ViewPaintEffect::GpuEffect(kind) => gpu_effect_paint::paint_gpu_effect_with_gpu(
+            scene,
+            kind,
+            bounds,
+            gpu_shader,
+            phase,
+            pointer_uv.unwrap_or([0.5, 0.5]),
+        ),
         ViewPaintEffect::ShapeEffects(spec) => {
             shape_effects_paint::paint_shape_effects(scene, bounds, spec)
         }
@@ -755,6 +773,17 @@ impl WidgetRenderer {
     /// `PathMorph`, `ShapeEffects`, `GpuEffect`) on top of an already-painted
     /// view tree. Background effects (`Aurora`, `LiquidGlass`) paint before
     /// their children in `paint_node_uncached`.
+    pub fn set_gpu_shader_hook(
+        &mut self,
+        hook: Option<std::sync::Arc<crate::core::shader_effect_gpu::GpuShaderHook>>,
+    ) {
+        self.gpu_shader_hook = hook;
+    }
+
+    pub fn has_gpu_shader_hook(&self) -> bool {
+        self.gpu_shader_hook.is_some()
+    }
+
     pub fn paint_declarative_effects(&mut self, scene: &mut Scene, tree: &ViewTree) {
         if self.backdrop_skip_pass {
             return;
@@ -831,6 +860,30 @@ impl WidgetRenderer {
                     });
                     (p, uv)
                 }
+                ViewPaintEffect::GpuEffect(GpuEffectKind::Shader(node)) => {
+                    let uses_time = node
+                        .uniforms
+                        .iter()
+                        .any(|u| matches!(u.source, crate::shader_effect::UniformSource::Builtin(crate::shader_effect::BuiltinUniform::Time)));
+                    let time_secs = if uses_time && !self.reduced_motion {
+                        self.active_time_animations.set(true);
+                        self.followup_redraw_requested = true;
+                        elapsed_ms / 1000.0
+                    } else {
+                        0.0
+                    };
+                    let uv = pointer.and_then(|(px, py)| {
+                        if bounds.contains(vello::kurbo::Point::new(px, py)) {
+                            Some([
+                                ((px - bounds.x0) / bounds.width().max(1.0)) as f32,
+                                ((py - bounds.y0) / bounds.height().max(1.0)) as f32,
+                            ])
+                        } else {
+                            None
+                        }
+                    });
+                    (time_secs, uv)
+                }
                 _ => (0.25, None),
             };
             if let Some(ref clips) = clips {
@@ -849,7 +902,7 @@ impl WidgetRenderer {
                 }
             }
             if transform == vello::kurbo::Affine::IDENTITY {
-                paint_effect_at(scene, bounds, &request.effect, phase, pointer_uv);
+                paint_effect_at_with_gpu(scene, bounds, &request.effect, phase, pointer_uv, self.gpu_shader_hook.as_deref());
             } else {
                 let mut sub = Scene::new();
                 paint_effect_at(&mut sub, bounds, &request.effect, phase, pointer_uv);

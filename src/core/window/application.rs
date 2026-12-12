@@ -411,6 +411,14 @@ impl<A: App> AmeApplication<A> {
                     &self.context.devices[surface.dev_id].queue,
                 ),
             )));
+        #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
+        self.widgets
+            .set_gpu_shader_hook(Some(std::sync::Arc::new(
+                crate::core::shader_effect_gpu::GpuShaderHook::new(
+                    device,
+                    &self.context.devices[surface.dev_id].queue,
+                ),
+            )));
         let engine =
             Engine::new(device).map_err(|error| format!("failed to initialize Vello: {error}"))?;
 
