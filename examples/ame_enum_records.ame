@@ -8,9 +8,9 @@ app EnumRecords {
   enum LayerKind { Footage, Solid, Text }
   record Layer { id: Int; name: String; kind: LayerKind; }
   bind layers: List<Layer> = [
-    { id: 1, name: "Plate", kind: "Footage" },
-    { id: 2, name: "Backdrop", kind: "Solid" },
-    { id: 3, name: "Title", kind: "Text" }
+  { id: 1, name: "Plate", kind: "Footage" },
+  { id: 2, name: "Backdrop", kind: "Solid" },
+  { id: 3, name: "Title", kind: "Text" }
   ];
 
   view {

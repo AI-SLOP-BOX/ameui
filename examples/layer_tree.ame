@@ -16,11 +16,11 @@ app LayerTree {
   }
 
   bind visible_layers: List<LayerRow> = [
-    { id: 1, label: "Composition", depth: 0, has_children: true, expanded: true, selected: false },
-    { id: 2, label: "Emitter", depth: 1, has_children: true, expanded: true, selected: true },
-    { id: 3, label: "Particles", depth: 2, has_children: false, expanded: false, selected: false },
-    { id: 4, label: "Force Field", depth: 1, has_children: false, expanded: false, selected: false },
-    { id: 5, label: "Camera", depth: 0, has_children: false, expanded: false, selected: false }
+  { id: 1, label: "Composition", depth: 0, has_children: true, expanded: true, selected: false },
+  { id: 2, label: "Emitter", depth: 1, has_children: true, expanded: true, selected: true },
+  { id: 3, label: "Particles", depth: 2, has_children: false, expanded: false, selected: false },
+  { id: 4, label: "Force Field", depth: 1, has_children: false, expanded: false, selected: false },
+  { id: 5, label: "Camera", depth: 0, has_children: false, expanded: false, selected: false }
   ];
   action select_layer;
   action toggle_layer;
@@ -32,19 +32,19 @@ app LayerTree {
           Title("レイヤー")
           Caption("安定ID付きの可視行をホストから渡します")
           Tree(
-              visible_layers,
-              height: 420,
-              row_height: 36,
-              overscan: 4,
-              key: id,
-              depth: depth,
-              label: label,
-              has_children: has_children,
-              expanded: expanded,
-              selected: selected,
-              select_action: select_layer,
-              toggle_action: toggle_layer
-            )
+          visible_layers,
+          height: 420,
+          row_height: 36,
+          overscan: 4,
+          key: id,
+          depth: depth,
+          label: label,
+          has_children: has_children,
+          expanded: expanded,
+          selected: selected,
+          select_action: select_layer,
+          toggle_action: toggle_layer
+          )
         }
       }
     }

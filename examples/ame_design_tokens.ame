@@ -29,7 +29,7 @@ app DesignTokens {
   view {
     VStack(spacing: PANEL_GAP) {
       Text(SCREEN_TITLE)
-        .padding(SECTION_PADDING)
+      .padding(SECTION_PADDING)
 
       TextField(bind: query, "Search properties…", submit_action: run_search)
       Button("Search", action: run_search, disabled: query == "")
