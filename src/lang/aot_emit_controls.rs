@@ -156,6 +156,7 @@ impl super::StaticViewEmitter {
                 checked,
                 indeterminate,
                 disabled,
+                strikethrough,
                 action_id,
             } => {
                 let mut expr = format!("ame_ui::view::CheckboxView::new({label:?}, {checked})");
@@ -164,6 +165,9 @@ impl super::StaticViewEmitter {
                 }
                 if *disabled {
                     expr.push_str(".disabled(true)");
+                }
+                if !*strikethrough {
+                    expr.push_str(".strikethrough(false)");
                 }
                 if let Some(id) = action_id {
                     expr.push_str(&format!(".action_id({id:?})"));

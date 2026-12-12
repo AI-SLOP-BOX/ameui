@@ -155,6 +155,7 @@ pub(super) fn try_build_input_leaf(
                     checked: checkbox.checked,
                     indeterminate: checkbox.indeterminate,
                     disabled: checkbox.disabled,
+                    strikethrough: checkbox.strikethrough,
                     action_id: checkbox.action_id,
                 },
                 Vec::new(),

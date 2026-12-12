@@ -192,6 +192,7 @@ pub(super) fn try_build_editor_leaf(
                     commands: palette.commands,
                     action_id: palette.action_id,
                     placeholder: palette.placeholder,
+                    autofocus: palette.autofocus,
                 },
                 Vec::new(),
             )

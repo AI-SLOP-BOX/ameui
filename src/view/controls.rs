@@ -89,6 +89,7 @@ pub struct CheckboxView {
     pub(crate) checked: bool,
     pub(crate) indeterminate: bool,
     pub(crate) disabled: bool,
+    pub(crate) strikethrough: bool,
     pub(crate) action_id: Option<String>,
     pub(crate) on_toggle: Option<Box<dyn FnMut(bool)>>,
 }
@@ -100,6 +101,7 @@ impl CheckboxView {
             checked,
             indeterminate: false,
             disabled: false,
+            strikethrough: true,
             action_id: None,
             on_toggle: None,
         }
@@ -120,6 +122,13 @@ impl CheckboxView {
     /// Prevents pointer and keyboard toggles while keeping the checkbox visible.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Controls whether checked state dims the label and draws a strikethrough.
+    /// Defaults to `true` (completion-style); pass `false` for settings toggles.
+    pub fn strikethrough(mut self, enabled: bool) -> Self {
+        self.strikethrough = enabled;
         self
     }
 

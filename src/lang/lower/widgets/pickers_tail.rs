@@ -341,11 +341,20 @@ pub(super) fn lower_pickers_tail(
             commands,
             action,
             placeholder,
+            autofocus,
         } => {
             let mut lowered_cmds = Vec::new();
             super::menu_lowering::lower_command_palette_nodes(commands, states, &mut lowered_cmds)?;
+            let autofocus = match autofocus {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("CommandPalette autofocus expression must be Bool".to_owned()),
+                },
+                None => false,
+            };
             let mut palette = crate::view::CommandPaletteView::new(lowered_cmds)
-                .action_id(resolve_action_id(states, action));
+                .action_id(resolve_action_id(states, action))
+                .autofocus(autofocus);
             if let Some(placeholder) = placeholder {
                 palette = palette.placeholder(render_template(placeholder, states)?);
             }
