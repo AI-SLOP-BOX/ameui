@@ -379,3 +379,87 @@ fn issue_130_text_overflow_and_max_lines_bound_layout_and_render() {
     let frame = harness.capture_snapshot().expect("render");
     assert!(frame.as_raw().iter().any(|&b| b != 0));
 }
+
+struct Issue202RowApp {
+    with_ellipsis: bool,
+}
+
+impl crate::app::App for Issue202RowApp {
+    fn view(&mut self) -> crate::view::View {
+        let row = |label: &str, indent: u32| {
+            let mut text = crate::view::View::Text(label.to_owned());
+            if self.with_ellipsis {
+                text = text
+                    .max_lines(1)
+                    .text_overflow(crate::view::TextOverflow::Ellipsis);
+            }
+            text = text.font_size(12).max_width(176);
+            crate::view::View::Button(crate::view::ButtonView::new(label).content(
+                crate::view::View::HStack(vec![
+                    crate::view::View::Spacer.frame(Some(indent), None),
+                    crate::view::View::Spacer.frame(Some(16), Some(16)),
+                    text,
+                ]),
+            ))
+            .frame(Some(212), Some(28))
+        };
+        crate::view::View::VStack(vec![
+            row("Drums", 11),
+            row("Bass", 11),
+            row("Keys", 11),
+            row("Sound Design", 0),
+            row("Instruments", 11),
+        ])
+    }
+}
+
+#[test]
+fn issue_202_button_content_ellipsis_does_not_truncate_fitting_labels() {
+    let vp = crate::app::Viewport {
+        width: 240,
+        height: 200,
+    };
+    let mut plain = UiTestHarness::new(
+        Issue202RowApp {
+            with_ellipsis: false,
+        },
+        vp,
+    )
+    .expect("plain");
+    let mut ellip = UiTestHarness::new(
+        Issue202RowApp {
+            with_ellipsis: true,
+        },
+        vp,
+    )
+    .expect("ellip");
+    let plain_frame = plain.capture_snapshot().expect("plain frame");
+    let ellip_frame = ellip.capture_snapshot().expect("ellip frame");
+
+    assert!(
+        plain_frame.as_raw() == ellip_frame.as_raw(),
+        "short labels that fit inside button content must paint identically with max_lines(1) + TextOverflow::Ellipsis"
+    );
+}
+
+#[test]
+fn issue_202_overflowing_label_still_ellipsizes_to_allocated_width() {
+    let mut r = crate::widgets::WidgetRenderer::new();
+    let full = "Very Long Category Name That Overflows";
+    let full_w = r.measure_text(full, 12.0).0;
+    let fitted_full = r.fit_text_with_overflow(
+        full,
+        full_w.ceil(),
+        12.0,
+        crate::view::TextOverflow::Ellipsis,
+    );
+    assert_eq!(fitted_full, full);
+
+    let fitted_narrow =
+        r.fit_text_with_overflow(full, 80.0, 12.0, crate::view::TextOverflow::Ellipsis);
+    assert!(
+        fitted_narrow.ends_with('…'),
+        "expected ellipsis, got {fitted_narrow:?}"
+    );
+    assert!(r.measure_text(&fitted_narrow, 12.0).0 <= 80.0);
+}

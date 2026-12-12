@@ -252,7 +252,7 @@ impl WidgetRenderer {
                     let fitted_text = single_line_overflow.map(|overflow| {
                         self.fit_text_with_overflow(
                             text,
-                            (bounds.size.width - 2.0).max(1.0),
+                            bounds.size.width.max(1.0),
                             font_size,
                             overflow,
                         )
@@ -356,7 +356,7 @@ impl WidgetRenderer {
                 } else if let Some(overflow) = single_line_overflow {
                     let fitted = self.fit_text_with_overflow(
                         text,
-                        (bounds.size.width - 2.0).max(1.0),
+                        bounds.size.width.max(1.0),
                         font_size,
                         overflow,
                     );
