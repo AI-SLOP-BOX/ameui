@@ -121,6 +121,7 @@ impl Default for WidgetRenderer {
             canvas_bounds: Vec::new(),
             canvas_scene_cache: HashMap::new(),
             canvas_revision_cache: HashMap::new(),
+            canvas_frame_dirty_cache: HashMap::new(),
             canvas_scenes_reused: 0,
             selection_bounds: Vec::new(),
             row_reorder: None,
