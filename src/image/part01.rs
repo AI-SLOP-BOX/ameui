@@ -18,11 +18,13 @@ impl<K: Clone + Eq + Hash> ImageCache<K> {
     }
 
     #[cfg(test)]
+    #[cfg_attr(not(feature = "svg"), allow(dead_code))]
     pub(crate) fn set_budget(&mut self, budget: crate::memory_budget::Budget) {
         self.budget = budget;
     }
 
     #[cfg(test)]
+    #[cfg_attr(not(feature = "svg"), allow(dead_code))]
     pub(crate) fn contains_source(&self, key: &K, source: &str) -> bool {
         self.entries
             .get(key)

@@ -129,6 +129,7 @@ pub(super) fn validate_containers_effects(
                 return Err("Svg dimensions must be between 1 and 16384 logical pixels".to_owned());
             }
             crate::cap_policy::validate_svg_source_len(source.len())?;
+            #[cfg(feature = "svg")]
             if !source.contains('{') {
                 let options = resvg::usvg::Options::default();
                 let tree = resvg::usvg::Tree::from_str(source, &options)
