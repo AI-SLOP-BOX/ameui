@@ -166,19 +166,39 @@ pub(super) fn try_parse_interaction(
                 .push(MeasureInteraction::PointerMove { x, y });
         }
         "--drag" => {
-            let (start_raw, end_raw) = value
+            let (coords_raw, steps) = match value.split_once('@') {
+                Some((coords, steps_raw)) => {
+                    let steps = steps_raw
+                        .trim()
+                        .parse::<usize>()
+                        .map_err(|_| "drag steps must be a positive integer (1..=500)".to_owned())?;
+                    if steps == 0 || steps > 500 {
+                        return Err("drag steps must be between 1 and 500".into());
+                    }
+                    if parsed.has_explicit_drag_steps {
+                        return Err(
+                            "conflicting drag step specifications: cannot combine per-drag @STEPS with global --drag-steps"
+                                .into(),
+                        );
+                    }
+                    parsed.has_per_drag_steps = true;
+                    (coords, Some(steps))
+                }
+                None => (value, None),
+            };
+            let (start_raw, end_raw) = coords_raw
                 .split_once("->")
-                .ok_or_else(|| "drag must be X1,Y1->X2,Y2".to_owned())?;
+                .ok_or_else(|| "drag must be X1,Y1->X2,Y2[@STEPS]".to_owned())?;
             let parse_pt = |raw: &str| -> Result<(f64, f64), String> {
                 let vals = raw
                     .trim()
                     .split(',')
                     .map(|v| v.trim().parse::<f64>())
                     .collect::<Result<Vec<_>, _>>()
-                    .map_err(|_| "drag must be X1,Y1->X2,Y2".to_owned())?;
+                    .map_err(|_| "drag must be X1,Y1->X2,Y2[@STEPS]".to_owned())?;
                 let [x, y]: [f64; 2] = vals
                     .try_into()
-                    .map_err(|_| "drag must be X1,Y1->X2,Y2".to_owned())?;
+                    .map_err(|_| "drag must be X1,Y1->X2,Y2[@STEPS]".to_owned())?;
                 if !x.is_finite() || !y.is_finite() {
                     return Err("drag coordinates must be finite".into());
                 }
@@ -191,9 +211,16 @@ pub(super) fn try_parse_interaction(
                 start_y,
                 end_x,
                 end_y,
+                steps,
             });
         }
         "--drag-steps" => {
+            if parsed.has_per_drag_steps {
+                return Err(
+                    "conflicting drag step specifications: cannot combine global --drag-steps with per-drag @STEPS"
+                        .into(),
+                );
+            }
             let steps = value
                 .parse::<usize>()
                 .map_err(|_| "drag steps must be a positive integer (1..=500)")?;
@@ -201,6 +228,7 @@ pub(super) fn try_parse_interaction(
                 return Err("drag steps must be between 1 and 500".into());
             }
             parsed.drag_steps = steps;
+            parsed.has_explicit_drag_steps = true;
         }
         "--sample-ms" => {
             parsed.sample_times_ms.push(value.parse::<u64>().map_err(

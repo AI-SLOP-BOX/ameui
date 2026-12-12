@@ -31,6 +31,7 @@ pub enum MeasureInteraction {
         start_y: f64,
         end_x: f64,
         end_y: f64,
+        steps: Option<usize>,
     },
     ScaleChange {
         scale_factor: f32,
@@ -84,6 +85,14 @@ pub(crate) struct CenteringRequest {
 pub(crate) struct BoundsRequest {
     pub(super) label: String,
     pub(super) expected: [f32; 4],
+}
+
+pub(crate) struct RegionColorRequest {
+    pub(super) rect: [f32; 4],
+    pub(super) expected_rgba: [u8; 4],
+    pub(super) expected_hex: String,
+    pub(super) tolerance: u8,
+    pub(super) min_ratio: f64,
 }
 
 /// Require a visible or accessible node label to match the expected text.
@@ -270,6 +279,7 @@ pub(crate) fn build_measurement_output(
     regression_failed: bool,
     centering_failed: bool,
     bounds_failed: bool,
+    region_color_failed: bool,
     alignment_failed: bool,
     overlap_failed: bool,
     gap_failed: bool,
@@ -310,6 +320,7 @@ pub(crate) fn build_measurement_output(
             "viewport_within_minimum_window_size": report["within_minimum_window_size"],
             "visual_center_assertions_passed": !visual_center_failed,
             "bounds_assertions_passed": !bounds_failed,
+            "region_color_assertions_passed": !region_color_failed,
             "text_assertions_passed": !text_assertion_failed,
             "focus_assertions_passed": !focus_assertion_failed,
             "state_assertions_passed": !state_assertion_failed,
@@ -359,6 +370,7 @@ pub(crate) fn build_measurement_output(
             "visual_regression": report["visual_regression"],
             "center_assertions": report["center_assertions"],
             "bounds_assertions": report["bounds_assertions"],
+            "region_color_assertions": report["region_color_assertions"],
             "text_assertions": report["text_assertions"],
             "focus_assertions": report["focus_assertions"],
             "state_assertions": report["state_assertions"],
@@ -382,6 +394,7 @@ pub(crate) fn build_measurement_output(
             "window_constraints": { "min_size": minimum_window_size },
             "visual_center_assertions_passed": !visual_center_failed,
             "bounds_assertions_passed": !bounds_failed,
+            "region_color_assertions_passed": !region_color_failed,
             "text_assertions_passed": !text_assertion_failed,
             "focus_assertions_passed": !focus_assertion_failed,
             "state_assertions_passed": !state_assertion_failed,
@@ -478,6 +491,9 @@ pub(crate) fn build_measurement_output(
     }
     if bounds_failed {
         return Err("one or more requested absolute-bounds assertions failed".into());
+    }
+    if region_color_failed {
+        return Err("one or more requested region-color assertions failed".into());
     }
     if text_assertion_failed {
         return Err("one or more requested visible-text assertions failed".into());
