@@ -433,7 +433,11 @@ impl WidgetRenderer {
                 width: length(0.0),
                 height: length(0.0),
             },
-            flex_shrink: if is_wrap { 1.0 } else { 0.0 },
+            flex_shrink: if is_wrap || (!horizontal && vertical_grow_weight > 0.0) {
+                1.0
+            } else {
+                0.0
+            },
             padding: if card {
                 let panel_padding_x = match &node.kind {
                     ViewKind::CardStyled {

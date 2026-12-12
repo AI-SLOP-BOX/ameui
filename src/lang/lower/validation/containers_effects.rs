@@ -37,9 +37,10 @@ pub(super) fn validate_containers_effects(
             scrollbar: _,
             children,
         } => {
-            if *height == 0 || *height > 16_384 {
+            if *height > 16_384 {
                 return Err(
-                    "ScrollView height must be between 1 and 16384 logical pixels".to_owned(),
+                    "ScrollView height must be between 1 and 16384 logical pixels (or 0/fill)"
+                        .to_owned(),
                 );
             }
             if let Some(binding) = follow_binding

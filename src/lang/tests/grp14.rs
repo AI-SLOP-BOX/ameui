@@ -172,6 +172,7 @@ app HScrollFillApp {
         node.children.iter().find_map(find_hscroll)
     }
     let id = find_hscroll(&harness.tree().root).expect("HorizontalScrollView(fill) exists");
+
     let metrics = harness.layout_metrics(id).expect("metrics");
     let width = metrics.bounds[2];
     assert!(
@@ -182,6 +183,169 @@ app HScrollFillApp {
         harness.layout_overflows().is_empty(),
         "no overflows: {:?}",
         harness.layout_overflows()
+    );
+}
+
+#[test]
+fn scroll_view_fill_adapts_to_grow_container_without_overflow() {
+    let source = r#"
+app ScrollFillProbe {
+  window { title: "Scroll fill" size: 1600, 1000 min_size: 640, 480 }
+  view {
+    VStack(spacing: 0) {
+      Text("Header")
+      Grow(1) {
+        ScrollView(fill) {
+          VStack(spacing: 20) {
+            Text("A") Text("B") Text("C") Text("D") Text("E")
+            Text("F") Text("G") Text("H") Text("I") Text("J")
+            Text("K") Text("L") Text("M") Text("N") Text("O")
+          }
+        }
+      }
+      Text("Footer")
+    }
+  }
+}
+"#;
+    let runtime = compile("scroll_fill.ame", source).expect("valid app");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 320,
+        },
+    )
+    .expect("harness builds");
+
+    fn find_scroll(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(
+            &node.kind,
+            ViewKind::ScrollView {
+                height: 0,
+                auto_height: false,
+                ..
+            }
+        ) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_scroll)
+    }
+    let id = find_scroll(&harness.tree().root).expect("ScrollView(fill) exists");
+    let metrics = harness.layout_metrics(id).expect("metrics");
+    let height = metrics.bounds[3];
+    assert!(
+        height > 200.0 && height < 310.0,
+        "fill viewport adapts to remaining height (got {height})"
+    );
+    assert!(
+        harness.layout_overflows().is_empty(),
+        "no overflows: {:?}",
+        harness.layout_overflows()
+    );
+    let cx = f64::from(metrics.bounds[0] + metrics.bounds[2] * 0.5);
+    let cy = f64::from(metrics.bounds[1] + metrics.bounds[3] * 0.5);
+    let (_offset, max_offset) = harness.scroll_offset_at(cx, cy).expect("scroll region");
+    assert!(
+        max_offset > 0.0,
+        "overflowing content inside ScrollView(fill) should be scrollable (max_offset={max_offset})"
+    );
+    harness
+        .set_primary_scroll_y(50.0)
+        .expect("scroll offset updates");
+    let (offset_after, _) = harness.scroll_offset_at(cx, cy).expect("scroll region");
+    assert!(
+        (offset_after - 50.0).abs() < 1.0,
+        "expected scroll offset ~50.0, got {offset_after}"
+    );
+}
+
+#[test]
+fn scroll_view_fill_inside_vstack_without_grow_adapts_to_remaining_height() {
+    let source = r#"
+app ScrollFillDirect {
+  window { title: "Scroll fill direct" size: 1280, 800 min_size: 640, 480 }
+  view {
+    VStack(spacing: 0) {
+      Text("Header")
+      ScrollView(fill) {
+        VStack(spacing: 20) {
+          Text("A") Text("B") Text("C") Text("D") Text("E")
+          Text("F") Text("G") Text("H") Text("I") Text("J")
+          Text("K") Text("L") Text("M") Text("N") Text("O")
+        }
+      }
+      Text("Footer")
+    }
+  }
+}
+"#;
+    let runtime = compile("scroll_fill_direct.ame", source).expect("valid app");
+    let harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 320,
+        },
+    )
+    .expect("harness builds");
+
+    fn find_scroll(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(
+            &node.kind,
+            ViewKind::ScrollView {
+                height: 0,
+                auto_height: false,
+                ..
+            }
+        ) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_scroll)
+    }
+    let id = find_scroll(&harness.tree().root).expect("ScrollView(fill) exists");
+    let metrics = harness.layout_metrics(id).expect("metrics");
+    let height = metrics.bounds[3];
+    assert!(
+        height > 200.0 && height < 310.0,
+        "direct ScrollView(fill) adapts to remaining height (got {height})"
+    );
+    assert!(
+        harness.layout_overflows().is_empty(),
+        "no overflows: {:?}",
+        harness.layout_overflows()
+    );
+}
+
+#[test]
+fn scroll_view_omitted_parens_fills_and_zero_height_errors() {
+    let ok_source = r#"
+app ScrollFillBare {
+  window { title: "T" size: 400, 300 min_size: 320, 200 }
+  view {
+    VStack(spacing: 4) {
+      ScrollView {
+        Text("Item")
+      }
+    }
+  }
+}
+"#;
+    compile("scroll_fill_bare.ame", ok_source).expect("ScrollView without parens compiles");
+
+    let err_source = r#"
+app ScrollZeroErr {
+  window { title: "T" size: 400, 300 min_size: 320, 200 }
+  view {
+    ScrollView(0) {
+      Text("Item")
+    }
+  }
+}
+"#;
+    assert!(
+        compile("scroll_zero_err.ame", err_source).is_err(),
+        "ScrollView(0) should fail parsing"
     );
 }
 
