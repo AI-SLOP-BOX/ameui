@@ -58,6 +58,8 @@ impl<A: App> UiTestHarness<A> {
         if let Some(pipeline) = self.gpu_pipeline.take() {
             self.renderer
                 .set_gpu_text_decoration(Some(std::sync::Arc::clone(&pipeline.decoration_hook)));
+            self.renderer
+                .set_gpu_shader_hook(Some(std::sync::Arc::clone(&pipeline.shader_hook)));
             return Ok(pipeline);
         }
         let mut context = RenderContext::new();
@@ -71,12 +73,19 @@ impl<A: App> UiTestHarness<A> {
         );
         self.renderer
             .set_gpu_text_decoration(Some(std::sync::Arc::clone(&decoration_hook)));
+        #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
+        let shader_hook = std::sync::Arc::new(
+            crate::core::shader_effect_gpu::GpuShaderHook::new(device, queue),
+        );
+        self.renderer
+            .set_gpu_shader_hook(Some(std::sync::Arc::clone(&shader_hook)));
         let engine = Engine::new(device).map_err(|error| UiTestError::Render(error.to_string()))?;
         Ok(HarnessGpuPipeline {
             context,
             device_id,
             engine,
             decoration_hook,
+            shader_hook,
             offscreen_target: None,
         })
     }

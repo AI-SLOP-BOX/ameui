@@ -90,6 +90,8 @@ struct HarnessGpuPipeline {
     engine: crate::core::engine::Engine,
     #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
     decoration_hook: std::sync::Arc<crate::core::text_decoration_gpu::GpuDecorationHook>,
+    #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
+    shader_hook: std::sync::Arc<crate::core::shader_effect_gpu::GpuShaderHook>,
     offscreen_target: Option<OffscreenTarget>,
 }
 
