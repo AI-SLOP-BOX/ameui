@@ -74,21 +74,34 @@ impl<A: App> AmeApplication<A> {
         }
         let theme = self.app.theme();
         let tree_start = Instant::now();
-        let built = match self.app.view_with_state(&mut self.view_state).build() {
-            Ok(built) => built,
+        self.app.set_layout_viewport(viewport);
+        let (built_tree, built_actions) = match self.app.try_shared_view_tree_arc() {
+            Ok(Some(tree)) => (tree, ActionRegistry::default()),
+            Ok(None) => match self.app.view_with_state(&mut self.view_state).build() {
+                Ok(built) => (Arc::new(built.tree), built.actions),
+                Err(error) => {
+                    if let (Some(surface), Some(engine)) =
+                        (self.surface.as_mut(), self.engine.as_mut())
+                    {
+                        render_failure_frame(&self.context, surface, engine, &error.to_string());
+                    }
+                    return;
+                }
+            },
             Err(error) => {
-                if let (Some(surface), Some(engine)) = (self.surface.as_mut(), self.engine.as_mut())
+                if let (Some(surface), Some(engine)) =
+                    (self.surface.as_mut(), self.engine.as_mut())
                 {
-                    render_failure_frame(&self.context, surface, engine, &error.to_string());
+                    render_failure_frame(&self.context, surface, engine, &error);
                 }
                 return;
             }
         };
         let tree_build_ms = tree_start.elapsed().as_secs_f64() * 1000.0;
-        let node_count = count_view_nodes(&built.tree.root);
+        let node_count = count_view_nodes(&built_tree.root);
         let assets = self.app.asset_store();
-        let tree_has_blur = tree_contains_backdrop_blur(&built.tree.root)
-            || tree_contains_liquid_glass(&built.tree.root);
+        let tree_has_blur = tree_contains_backdrop_blur(&built_tree.root)
+            || tree_contains_liquid_glass(&built_tree.root);
         if tree_has_blur
             && let (Some(surface), Some(engine)) = (self.surface.as_ref(), self.engine.as_mut())
         {
@@ -102,7 +115,7 @@ impl<A: App> AmeApplication<A> {
                 device,
                 queue,
                 engine,
-                &built.tree,
+                &built_tree,
                 viewport,
                 &theme,
                 scale_factor,
@@ -127,17 +140,17 @@ impl<A: App> AmeApplication<A> {
                 app: &mut self.app,
                 context: &mut canvas_context,
                 viewport,
-                tree: &built.tree,
+                tree: &built_tree,
                 record_ms: &mut canvas_record_ms,
             };
             let result = self.widgets.draw_with_assets_and_canvas(
                 &mut logical_scene,
-                &built.tree,
+                &built_tree,
                 viewport,
                 &mut self.view_state,
                 &theme,
                 scale_factor as f32,
-                true,
+                false,
                 &assets,
                 &self.state_context,
                 &mut dispatch,
@@ -177,12 +190,16 @@ impl<A: App> AmeApplication<A> {
             let title = self.accessibility_window_title.clone();
             let update =
                 self.widgets
-                    .accessibility_tree_update(&built.tree, &title, &HashMap::new());
+                    .accessibility_tree_update(&built_tree, &title, &HashMap::new());
             adapter.update_if_active(|| update);
         }
-        self.actions = built.actions;
-        self.last_view_tree = Some(Arc::new(built.tree));
-        self.last_layout_scale_bits = Some((scale_factor as f32).to_bits());
+        self.actions = built_actions;
+        self.last_view_tree = Some(built_tree);
+        let scale_bits = (scale_factor as f32).to_bits();
+        if self.last_layout_scale_bits.is_some_and(|prev| prev != scale_bits) {
+            self.widgets.invalidate_paint_cache();
+        }
+        self.last_layout_scale_bits = Some(scale_bits);
         self.sync_ime_cursor_area(&window);
         self.sync_window_title();
 
@@ -190,13 +207,42 @@ impl<A: App> AmeApplication<A> {
         physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
         let gpu_start = Instant::now();
         if let (Some(surface), Some(engine)) = (self.surface.as_mut(), self.engine.as_mut()) {
-            match engine.render(&self.context, surface, &physical_scene, theme.background) {
-                Ok(_) => {}
-                Err(RenderError::SurfaceLost) => {
-                    engine.recover_surface(&self.context, surface);
-                    window.request_redraw();
+            #[cfg(target_os = "linux")]
+            let use_sw_present = std::env::var_os("AME_SOFTWARE_PRESENT").is_some();
+            #[cfg(not(target_os = "linux"))]
+            let use_sw_present = false;
+            if use_sw_present {
+                #[cfg(target_os = "linux")]
+                {
+                    let device = &self.context.devices[surface.dev_id].device;
+                    let queue = &self.context.devices[surface.dev_id].queue;
+                    if let Err(err) = software_present_x11(
+                        &window,
+                        device,
+                        queue,
+                        engine,
+                        &physical_scene,
+                        surf_w,
+                        surf_h,
+                        theme.background,
+                    ) {
+                        eprintln!("AME_SOFTWARE_PRESENT failed: {err}");
+                    }
                 }
-                Err(_) => {}
+            } else {
+                match engine.render(&self.context, surface, &physical_scene, theme.background) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        if !self.window_occluded {
+                            window.request_redraw();
+                        }
+                    }
+                    Err(RenderError::SurfaceLost) => {
+                        engine.recover_surface(&self.context, surface);
+                        window.request_redraw();
+                    }
+                    Err(_) => {}
+                }
             }
         }
         let gpu_submit_ms = gpu_start.elapsed().as_secs_f64() * 1000.0;
@@ -374,4 +420,77 @@ fn tree_contains_liquid_glass(node: &crate::view::ViewNode) -> bool {
 
 fn count_view_nodes(node: &crate::view::ViewNode) -> usize {
     1 + node.children.iter().map(count_view_nodes).sum::<usize>()
+}
+
+#[cfg(target_os = "linux")]
+#[allow(clippy::too_many_arguments)]
+fn software_present_x11(
+    window: &Window,
+    device: &vello::wgpu::Device,
+    queue: &vello::wgpu::Queue,
+    engine: &mut crate::core::engine::Engine,
+    scene: &Scene,
+    width: u32,
+    height: u32,
+    background: Color,
+) -> Result<(), String> {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat};
+
+    let crate::app::PlatformWindowHandle::X11Window(win_id) =
+        crate::app::PlatformWindowHandle::from_winit_window(window)
+    else {
+        return Ok(());
+    };
+    let win_id = u32::try_from(win_id).map_err(|e| e.to_string())?;
+    let img = crate::render_scene_offscreen(
+        device, queue, engine, scene, width, height, background,
+    )?;
+    let (conn, _screen_num) = x11rb::connect(None).map_err(|e| e.to_string())?;
+    let geom = conn
+        .get_geometry(win_id)
+        .map_err(|e| e.to_string())?
+        .reply()
+        .map_err(|e| e.to_string())?;
+    let depth = geom.depth;
+    let gc = conn.generate_id().map_err(|e| e.to_string())?;
+    conn.create_gc(gc, win_id, &Default::default())
+        .map_err(|e| e.to_string())?
+        .check()
+        .map_err(|e| format!("create_gc: {e}"))?;
+
+    let raw = img.as_raw();
+    let strip_rows = 64u32;
+    let mut y = 0u32;
+    while y < height {
+        let rows = strip_rows.min(height - y);
+        let start = (y * width * 4) as usize;
+        let end = ((y + rows) * width * 4) as usize;
+        let mut bgra = Vec::with_capacity(end - start);
+        for px in raw[start..end].chunks_exact(4) {
+            bgra.push(px[2]);
+            bgra.push(px[1]);
+            bgra.push(px[0]);
+            bgra.push(255);
+        }
+        conn.put_image(
+            ImageFormat::Z_PIXMAP,
+            win_id,
+            gc,
+            width as u16,
+            rows as u16,
+            0,
+            y as i16,
+            0,
+            depth,
+            &bgra,
+        )
+        .map_err(|e| e.to_string())?
+        .check()
+        .map_err(|e| format!("put_image: {e}"))?;
+        y += rows;
+    }
+    conn.free_gc(gc).map_err(|e| e.to_string())?;
+    conn.flush().map_err(|e| e.to_string())?;
+    Ok(())
 }
