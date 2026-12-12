@@ -10,8 +10,9 @@ pub(crate) mod events;
 mod secondary_render;
 
 pub(crate) struct SecondaryWindowState {
-    pub(crate) window: Arc<Window>,
+    // Drop the wgpu surface before the native window handle (iced#2687).
     pub(crate) surface: RenderSurface<'static>,
+    pub(crate) window: Arc<Window>,
     pub(crate) widgets: WidgetRenderer,
     pub(crate) actions: ActionRegistry,
     pub(crate) last_view_tree: Option<Arc<crate::view::ViewTree>>,

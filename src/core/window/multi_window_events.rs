@@ -249,6 +249,14 @@ impl MultiWindowHost {
                     state.widgets.clear_hover();
                     state.widgets.clear_hover_immediately();
                     let _ = state.widgets.clear_inspector_pointer();
+                    state.widgets.cancel_button_press();
+                    state.widgets.end_slider_drag();
+                    state.widgets.end_split_pane_drag();
+                    state.widgets.end_table_column_drag();
+                    state.widgets.end_scrollbar_drag();
+                    state.widgets.end_curve_drag();
+                    state.widgets.end_gradient_drag();
+                    state.widgets.end_rating_drag();
                     state.widgets.cancel_pointer_drag();
                     state.window.set_cursor(winit::window::Cursor::Icon(
                         winit::window::CursorIcon::Default,
