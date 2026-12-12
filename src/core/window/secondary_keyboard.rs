@@ -92,6 +92,18 @@ pub(super) fn handle_secondary_ime<A: App>(
     view_state: &mut ViewStateStore,
     ime: &winit::event::Ime,
 ) {
+    match ime {
+        winit::event::Ime::Disabled => {
+            state.last_ime_commit_at = None;
+        }
+        winit::event::Ime::Preedit(text, _) if !text.is_empty() => {
+            state.last_ime_commit_at = None;
+        }
+        winit::event::Ime::Commit(text) if !text.is_empty() || state.ime_composing => {
+            state.last_ime_commit_at = Some(std::time::Instant::now());
+        }
+        _ => {}
+    }
     if !super::super::secondary_canvas::dispatch_ime(state, app, ime) {
         route_secondary_ime_event(state, app, view_state, ime);
     }
@@ -108,7 +120,9 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
     event: &WindowEvent,
 ) {
     let scale = valid_scale_factor(state.window.scale_factor());
-    let capture_keys = state.ime_composing || app.captures_keyboard_input();
+    let capture_keys = state.ime_composing
+        || app.captures_keyboard_input()
+        || (!state.widgets.focused_text_editable() && app.has_global_shortcuts());
     let Some(physical) = event::translate_with_modifiers(
         event,
         state.pointer_position,
@@ -220,6 +234,14 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
                     state.widgets.press_focused_button();
                 }
             } else if should_submit_enter(key_name, true, *repeat, state.ime_composing) {
+                if ime_commit_recently_suppressed(
+                    state.last_ime_commit_at,
+                    std::time::Instant::now(),
+                ) {
+                    state.last_ime_commit_at = None;
+                    return;
+                }
+                state.last_ime_commit_at = None;
                 if let Some(id) = state.widgets.focused_text_field_id() {
                     if state.widgets.focused_text_area()
                         && !crate::platform::DesktopPlatform::current()
