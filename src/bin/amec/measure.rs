@@ -171,9 +171,18 @@ pub(super) fn run(
                 } else {
                     parse_binding_value(raw)
                 };
+                let list_len = match &value {
+                    ame_ui::lang::Value::List(items) => Some(items.len()),
+                    _ => None,
+                };
                 runtime
                     .set_binding(name, value)
                     .map_err(|diagnostic| format!("--bindings `{name}`: {diagnostic}"))?;
+                if let Some(len) = list_len
+                    && runtime.virtual_list_size(name).is_some()
+                {
+                    runtime.set_virtual_list_size(name, len);
+                }
             }
             let mut harness =
                 ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, scale)
@@ -649,5 +658,68 @@ app TargetsAfterAction {
         assert_eq!(targets[0]["label"], "Save settings");
         assert_eq!(targets[0]["action"], "noop");
         assert!(targets[0]["bounds"].as_array().unwrap().len() == 4);
+    }
+
+    #[test]
+    fn list_targets_includes_virtual_list_rows_from_injected_bindings() {
+        let source = r#"
+app VirtualListVariableProbe {
+  window { title: "Virtual list repro" size: 640, 480 min_size: 320, 240 }
+  record Row { id: String; name: String; kind: String; }
+  bind rows: List<Row> = [];
+  action open_row;
+  view {
+    Padding(16) {
+      VStack(spacing: 8) {
+        Text("Virtual List Probe")
+        VirtualList(rows, row, key: id, height: 240, row_height: 64, overscan: 4, variable_height: true) {
+          HStack(spacing: 8, align_items: center) {
+            IconButton("chevron_right", action: open_row)
+            VStack(spacing: 4) {
+              Button("{row.name}", action: open_row)
+              Caption("{row.kind}")
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"#;
+        let mut runtime = ame_ui::lang::compile("vlist_measure_repro.ame", source).unwrap();
+        runtime.initialize_lazy_windows_for_headless();
+        let value = parse_binding_value(r#"[{"id":"folder-1","name":"Footage","kind":"Folder"}]"#);
+        let list_len = match &value {
+            ame_ui::lang::Value::List(items) => Some(items.len()),
+            _ => None,
+        };
+        runtime.set_binding("rows", value).unwrap();
+        if let Some(len) = list_len
+            && runtime.virtual_list_size("rows").is_some()
+        {
+            runtime.set_virtual_list_size("rows", len);
+        }
+        let harness = ame_ui::testing::UiTestHarness::new(
+            runtime,
+            ame_ui::app::Viewport {
+                width: 640,
+                height: 480,
+            },
+        )
+        .unwrap();
+        let payload = crate::agent_cli::build_list_targets_payload(
+            "vlist_measure_repro.ame",
+            source,
+            &harness,
+        );
+        let targets = payload["targets"].as_array().unwrap();
+        let labels: Vec<&str> = targets
+            .iter()
+            .filter_map(|target| target["label"].as_str())
+            .collect();
+        assert!(
+            labels.contains(&"chevron_right") && labels.contains(&"Footage"),
+            "expected VirtualList row targets, got {labels:?}"
+        );
     }
 }
