@@ -4,9 +4,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use vello::Scene;
-use vello::peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
+use vello::peniko::ImageData;
+#[cfg(feature = "svg")]
+use vello::peniko::{Blob, ImageAlphaType, ImageFormat};
 
 #[path = "svg/vello_vector.rs"]
+#[cfg(feature = "svg")]
 mod vello_vector;
 
 /// Result of preparing an SVG for rendering: either a cached GPU vector
@@ -17,12 +20,13 @@ pub enum SvgVectorOrRaster {
     Raster(ImageData),
 }
 
+#[cfg(feature = "svg")]
 const MAX_VECTOR_CACHE_ENTRIES: usize = 512;
 
 use crate::image::ImageCache;
 use crate::view::ImageFit;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "svg"))]
 use crate::memory_budget::Budget;
 
 /// REQ-458: binds the two duotone tokens in SVG markup to concrete hex colors.
@@ -85,19 +89,26 @@ pub struct SvgRasterizer {
     cache: ImageCache<(u64, u32, u32, ImageFit)>,
     #[allow(clippy::type_complexity)]
     vector_cache: HashMap<(u64, u32, u32, ImageFit), Option<(Arc<str>, Arc<Scene>)>>,
+    #[cfg(feature = "svg")]
     fontdb: Arc<resvg::usvg::fontdb::Database>,
 }
 
+#[cfg_attr(not(feature = "svg"), allow(clippy::derivable_impls))]
 impl Default for SvgRasterizer {
     fn default() -> Self {
-        let mut fontdb = resvg::usvg::fontdb::Database::new();
-        fontdb.load_system_fonts();
-        let preferred = crate::widgets::resolve_ui_font_family_in_usvg(&fontdb);
-        fontdb.set_sans_serif_family(preferred);
+        #[cfg(feature = "svg")]
+        let fontdb = {
+            let mut fontdb = resvg::usvg::fontdb::Database::new();
+            fontdb.load_system_fonts();
+            let preferred = crate::widgets::resolve_ui_font_family_in_usvg(&fontdb);
+            fontdb.set_sans_serif_family(preferred);
+            Arc::new(fontdb)
+        };
         Self {
             cache: ImageCache::default(),
             vector_cache: HashMap::new(),
-            fontdb: Arc::new(fontdb),
+            #[cfg(feature = "svg")]
+            fontdb,
         }
     }
 }
@@ -109,14 +120,14 @@ impl SvgRasterizer {
 
     /// REQ-507 test seam: inject a small byte budget so raster eviction can be
     /// pinned without allocating tens of megabytes of pixmaps.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "svg"))]
     fn with_cache_budget(budget: Budget) -> Self {
         let mut rasterizer = Self::default();
         rasterizer.cache.set_budget(budget);
         rasterizer
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "svg"))]
     fn raster_cached(&self, source: &str, width: u32, height: u32, fit: ImageFit) -> bool {
         let key = (crate::image::source_fingerprint(source), width, height, fit);
         self.cache.contains_source(&key, source)
@@ -137,59 +148,69 @@ impl SvgRasterizer {
             return Ok(image);
         }
 
-        let options = resvg::usvg::Options {
-            // Keep SVG text aligned with Ame's platform default instead of
-            // forcing a macOS-only family on Windows, Linux, or Android.
-            font_family: crate::widgets::DEFAULT_UI_FONT_FAMILY.to_owned(),
-            fontdb: self.fontdb.clone(),
-            image_href_resolver: resvg::usvg::ImageHrefResolver {
-                resolve_data: resvg::usvg::ImageHrefResolver::default_data_resolver(),
-                resolve_string: Box::new(|_, _| None),
-            },
-            ..Default::default()
-        };
-        let tree = resvg::usvg::Tree::from_str(source, &options)
-            .map_err(|error| format!("invalid SVG: {error:?}"))?;
-        let size = tree.size();
-        if !size.width().is_finite()
-            || !size.height().is_finite()
-            || size.width() <= 0.0
-            || size.height() <= 0.0
+        #[cfg(not(feature = "svg"))]
         {
-            return Err("SVG logical dimensions must be finite and greater than zero".to_owned());
+            let _ = (key, fit);
+            Err("SVG rasterization requires the `svg` Cargo feature".to_owned())
         }
-        let sx = width as f32 / size.width();
-        let sy = height as f32 / size.height();
-        let transform = match fit {
-            ImageFit::Contain => {
-                let scale = sx.min(sy);
-                let x = (width as f32 - size.width() * scale) / 2.0;
-                let y = (height as f32 - size.height() * scale) / 2.0;
-                resvg::tiny_skia::Transform::from_scale(scale, scale).post_translate(x, y)
+        #[cfg(feature = "svg")]
+        {
+            let options = resvg::usvg::Options {
+                // Keep SVG text aligned with Ame's platform default instead of
+                // forcing a macOS-only family on Windows, Linux, or Android.
+                font_family: crate::widgets::DEFAULT_UI_FONT_FAMILY.to_owned(),
+                fontdb: self.fontdb.clone(),
+                image_href_resolver: resvg::usvg::ImageHrefResolver {
+                    resolve_data: resvg::usvg::ImageHrefResolver::default_data_resolver(),
+                    resolve_string: Box::new(|_, _| None),
+                },
+                ..Default::default()
+            };
+            let tree = resvg::usvg::Tree::from_str(source, &options)
+                .map_err(|error| format!("invalid SVG: {error:?}"))?;
+            let size = tree.size();
+            if !size.width().is_finite()
+                || !size.height().is_finite()
+                || size.width() <= 0.0
+                || size.height() <= 0.0
+            {
+                return Err(
+                    "SVG logical dimensions must be finite and greater than zero".to_owned(),
+                );
             }
-            ImageFit::Cover => {
-                let scale = sx.max(sy);
-                let x = (width as f32 - size.width() * scale) / 2.0;
-                let y = (height as f32 - size.height() * scale) / 2.0;
-                resvg::tiny_skia::Transform::from_scale(scale, scale).post_translate(x, y)
-            }
-            ImageFit::Fill => resvg::tiny_skia::Transform::from_scale(sx, sy),
-        };
-        let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
-            .ok_or_else(|| "unable to allocate SVG raster buffer".to_owned())?;
-        resvg::render(&tree, transform, &mut pixmap.as_mut());
+            let sx = width as f32 / size.width();
+            let sy = height as f32 / size.height();
+            let transform = match fit {
+                ImageFit::Contain => {
+                    let scale = sx.min(sy);
+                    let x = (width as f32 - size.width() * scale) / 2.0;
+                    let y = (height as f32 - size.height() * scale) / 2.0;
+                    resvg::tiny_skia::Transform::from_scale(scale, scale).post_translate(x, y)
+                }
+                ImageFit::Cover => {
+                    let scale = sx.max(sy);
+                    let x = (width as f32 - size.width() * scale) / 2.0;
+                    let y = (height as f32 - size.height() * scale) / 2.0;
+                    resvg::tiny_skia::Transform::from_scale(scale, scale).post_translate(x, y)
+                }
+                ImageFit::Fill => resvg::tiny_skia::Transform::from_scale(sx, sy),
+            };
+            let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
+                .ok_or_else(|| "unable to allocate SVG raster buffer".to_owned())?;
+            resvg::render(&tree, transform, &mut pixmap.as_mut());
 
-        let image = ImageData {
-            data: Blob::new(Arc::new(pixmap.data().to_vec())),
-            format: ImageFormat::Rgba8,
-            alpha_type: ImageAlphaType::AlphaPremultiplied,
-            width,
-            height,
-        };
-        let cache_bytes = pixel_bytes(width, height)?.saturating_add(source.len());
-        self.cache
-            .insert_source(key, Arc::from(source), image.clone(), cache_bytes);
-        Ok(image)
+            let image = ImageData {
+                data: Blob::new(Arc::new(pixmap.data().to_vec())),
+                format: ImageFormat::Rgba8,
+                alpha_type: ImageAlphaType::AlphaPremultiplied,
+                width,
+                height,
+            };
+            let cache_bytes = pixel_bytes(width, height)?.saturating_add(source.len());
+            self.cache
+                .insert_source(key, Arc::from(source), image.clone(), cache_bytes);
+            Ok(image)
+        }
     }
 
     /// REQ-458: rasterize markup after binding the dynamic duotone tokens.
@@ -249,37 +270,45 @@ impl SvgRasterizer {
             }
         }
 
-        let options = resvg::usvg::Options {
-            font_family: crate::widgets::DEFAULT_UI_FONT_FAMILY.to_owned(),
-            fontdb: self.fontdb.clone(),
-            image_href_resolver: resvg::usvg::ImageHrefResolver {
-                resolve_data: resvg::usvg::ImageHrefResolver::default_data_resolver(),
-                resolve_string: Box::new(|_, _| None),
-            },
-            ..Default::default()
-        };
-        let tree = resvg::usvg::Tree::from_str(&bound, &options)
-            .map_err(|error| format!("invalid SVG: {error:?}"))?;
+        #[cfg(not(feature = "svg"))]
+        {
+            Err("SVG rendering requires the `svg` Cargo feature".to_owned())
+        }
+        #[cfg(feature = "svg")]
+        {
+            let options = resvg::usvg::Options {
+                font_family: crate::widgets::DEFAULT_UI_FONT_FAMILY.to_owned(),
+                fontdb: self.fontdb.clone(),
+                image_href_resolver: resvg::usvg::ImageHrefResolver {
+                    resolve_data: resvg::usvg::ImageHrefResolver::default_data_resolver(),
+                    resolve_string: Box::new(|_, _| None),
+                },
+                ..Default::default()
+            };
+            let tree = resvg::usvg::Tree::from_str(&bound, &options)
+                .map_err(|error| format!("invalid SVG: {error:?}"))?;
 
-        if let Some(scene) = vello_vector::try_build_vector_scene(&tree, draw_w, draw_h, fit) {
+            if let Some(scene) = vello_vector::try_build_vector_scene(&tree, draw_w, draw_h, fit) {
+                if self.vector_cache.len() >= MAX_VECTOR_CACHE_ENTRIES {
+                    self.vector_cache.clear();
+                }
+                let scene = Arc::new(scene);
+                self.vector_cache
+                    .insert(vkey, Some((Arc::from(bound), Arc::clone(&scene))));
+                return Ok(SvgVectorOrRaster::Vector(scene));
+            }
+
             if self.vector_cache.len() >= MAX_VECTOR_CACHE_ENTRIES {
                 self.vector_cache.clear();
             }
-            let scene = Arc::new(scene);
-            self.vector_cache
-                .insert(vkey, Some((Arc::from(bound), Arc::clone(&scene))));
-            return Ok(SvgVectorOrRaster::Vector(scene));
+            self.vector_cache.insert(vkey, None);
+            let image = self.rasterize(&bound, pixel_width, pixel_height, fit)?;
+            Ok(SvgVectorOrRaster::Raster(image))
         }
-
-        if self.vector_cache.len() >= MAX_VECTOR_CACHE_ENTRIES {
-            self.vector_cache.clear();
-        }
-        self.vector_cache.insert(vkey, None);
-        let image = self.rasterize(&bound, pixel_width, pixel_height, fit)?;
-        Ok(SvgVectorOrRaster::Raster(image))
     }
 }
 
+#[cfg(feature = "svg")]
 fn pixel_bytes(width: u32, height: u32) -> Result<usize, String> {
     width
         .checked_mul(height)
@@ -288,7 +317,7 @@ fn pixel_bytes(width: u32, height: u32) -> Result<usize, String> {
         .ok_or_else(|| "SVG raster byte size overflow".to_owned())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "svg"))]
 mod tests {
     use super::*;
 
