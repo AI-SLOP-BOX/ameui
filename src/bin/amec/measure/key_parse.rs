@@ -1,19 +1,13 @@
 pub fn parse_key_press(
     specification: &str,
 ) -> Result<(String, ame_ui::event::KeyModifiers), String> {
-    let mut parts = specification.split('+').peekable();
+    let mut rest = specification;
     let mut modifiers = ame_ui::event::KeyModifiers::default();
-    while parts.peek().is_some_and(|part| {
-        matches!(
-            part.to_ascii_lowercase().as_str(),
-            "primary" | "ctrl" | "control" | "super" | "cmd" | "shift" | "alt" | "option"
-        )
-    }) {
-        let Some(modifier) = parts.next() else {
+    while rest != "+" {
+        let Some((head, tail)) = rest.split_once('+') else {
             break;
         };
-        let modifier = modifier.to_ascii_lowercase();
-        match modifier.as_str() {
+        match head.to_ascii_lowercase().as_str() {
             "primary" => match ame_ui::platform::DesktopPlatform::current() {
                 ame_ui::platform::DesktopPlatform::MacOs => modifiers.super_key = true,
                 _ => modifiers.control = true,
@@ -22,13 +16,17 @@ pub fn parse_key_press(
             "super" | "cmd" => modifiers.super_key = true,
             "shift" => modifiers.shift = true,
             "alt" | "option" => modifiers.alt = true,
-            _ => unreachable!(),
+            _ => return Err("key press may contain modifiers followed by one key".into()),
         }
+        if tail.is_empty() {
+            return Err("key press must end with a key name".into());
+        }
+        rest = tail;
     }
-    let key = parts.next().ok_or("key press must end with a key name")?;
-    if parts.next().is_some() || key.is_empty() {
-        return Err("key press may contain modifiers followed by one key".into());
+    if rest.is_empty() {
+        return Err("key press must end with a key name".into());
     }
+    let key = rest;
     let normalized = match key.to_ascii_lowercase().as_str() {
         "backspace" => "Named(Backspace)".to_owned(),
         "delete" => "Named(Delete)".to_owned(),
@@ -44,6 +42,7 @@ pub fn parse_key_press(
         "escape" | "esc" => "Named(Escape)".to_owned(),
         "pageup" => "Named(PageUp)".to_owned(),
         "pagedown" => "Named(PageDown)".to_owned(),
+        "plus" => "+".to_owned(),
         _ if key.chars().count() == 1
             && matches!(
                 key.to_ascii_lowercase().as_str(),
@@ -66,4 +65,30 @@ pub fn parse_key_press(
         return Err("Ctrl and Super cannot be combined in a key press".into());
     }
     Ok((normalized, modifiers))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_key_press;
+
+    #[test]
+    fn parses_plus_and_shift_plus_without_breaking_modifiers() {
+        let (key, mods) = parse_key_press("+").unwrap();
+        assert_eq!(key, "+");
+        assert!(!mods.shift && !mods.control && !mods.alt && !mods.super_key);
+
+        let (key, mods) = parse_key_press("Shift++").unwrap();
+        assert_eq!(key, "+");
+        assert!(mods.shift && !mods.control);
+
+        let (key, mods) = parse_key_press("Plus").unwrap();
+        assert_eq!(key, "+");
+        assert!(!mods.shift);
+
+        let (key, mods) = parse_key_press("Primary+A").unwrap();
+        assert_eq!(key, "a");
+        assert!(mods.is_primary());
+
+        assert!(parse_key_press("Shift+").is_err());
+    }
 }

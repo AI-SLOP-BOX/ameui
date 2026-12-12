@@ -55,6 +55,8 @@ fn is_text_kind(kind: &str) -> bool {
             | "switch"
             | "radio"
             | "badge"
+            | "text_field"
+            | "text_area"
     )
 }
 
@@ -78,8 +80,17 @@ pub fn audit_text_contrast(
         if !is_text_kind(&node.kind) {
             continue;
         }
-        let Some(label) = node.label.as_ref().filter(|s| !s.trim().is_empty()) else {
-            continue;
+        let is_input = matches!(node.kind.as_str(), "text_field" | "text_area");
+        let label = if is_input {
+            let Some(val) = node.input_text.as_ref().filter(|s| !s.trim().is_empty()) else {
+                continue;
+            };
+            val
+        } else {
+            let Some(lbl) = node.label.as_ref().filter(|s| !s.trim().is_empty()) else {
+                continue;
+            };
+            lbl
         };
         let Some(geom) = node.geometry else {
             continue;
@@ -87,23 +98,38 @@ pub fn audit_text_contrast(
         if !(geom.bounds[2] >= 2.0 && geom.bounds[3] >= 2.0) {
             continue;
         }
-        let x0 = ((f64::from(geom.bounds[0]) * scale).floor().max(0.0) as u32).min(img_w);
-        let y0 = ((f64::from(geom.bounds[1]) * scale).floor().max(0.0) as u32).min(img_h);
-        let x1 = ((f64::from(geom.bounds[0] + geom.bounds[2]) * scale)
+        let raw_x0 = ((f64::from(geom.bounds[0]) * scale).floor().max(0.0) as u32).min(img_w);
+        let raw_y0 = ((f64::from(geom.bounds[1]) * scale).floor().max(0.0) as u32).min(img_h);
+        let raw_x1 = ((f64::from(geom.bounds[0] + geom.bounds[2]) * scale)
             .ceil()
             .max(0.0) as u32)
             .min(img_w);
-        let y1 = ((f64::from(geom.bounds[1] + geom.bounds[3]) * scale)
+        let raw_y1 = ((f64::from(geom.bounds[1] + geom.bounds[3]) * scale)
             .ceil()
             .max(0.0) as u32)
             .min(img_h);
+        // For TextField / TextArea, inset past the outer border and rounded corners
+        // so neither the border stroke nor the parent background is measured as text ink.
+        let (x0, y0, x1, y1) = if is_input {
+            let inset = (3.0 * scale).ceil().max(2.0) as u32;
+            let ix0 = raw_x0.saturating_add(inset);
+            let iy0 = raw_y0.saturating_add(inset);
+            let ix1 = raw_x1.saturating_sub(inset);
+            let iy1 = raw_y1.saturating_sub(inset);
+            if ix1 > ix0 && iy1 > iy0 {
+                (ix0, iy0, ix1, iy1)
+            } else {
+                (raw_x0, raw_y0, raw_x1, raw_y1)
+            }
+        } else {
+            (raw_x0, raw_y0, raw_x1, raw_y1)
+        };
         if x1 <= x0 || y1 <= y0 {
             continue;
         }
 
-        // Estimate background from the outer corners / top-left pixel of the
-        // node box, then find the pixel with maximum luminance contrast inside
-        // the box (the glyph ink).
+        // Estimate background from the top-left pixel of the sampled interior box,
+        // then find the pixel with maximum luminance contrast inside the box (the glyph ink).
         let bg_px = image.get_pixel(x0, y0).0;
         let bg = [bg_px[0], bg_px[1], bg_px[2]];
         let mut best_ratio = 1.0_f64;
@@ -151,5 +177,66 @@ mod tests {
 
         let low = contrast_ratio([40, 44, 52], [58, 62, 70]);
         assert!(low < 2.0);
+    }
+
+    #[test]
+    fn text_field_contrast_audits_only_when_filled_and_excludes_border() {
+        use crate::testing::{HeadlessMeasurementReport, HeadlessNodeMeasurement, LayoutMetrics};
+        use crate::view::ViewId;
+
+        let mut img = image::RgbaImage::from_pixel(120, 40, image::Rgba([255, 255, 255, 255]));
+        // Draw a 1px dark border around [10, 5, 100, 30] and low-contrast gray text inside
+        for x in 10..110 {
+            img.put_pixel(x, 5, image::Rgba([0, 0, 0, 255]));
+            img.put_pixel(x, 34, image::Rgba([0, 0, 0, 255]));
+        }
+        for y in 5..35 {
+            img.put_pixel(10, y, image::Rgba([0, 0, 0, 255]));
+            img.put_pixel(109, y, image::Rgba([0, 0, 0, 255]));
+        }
+        // Low-contrast text in the interior
+        for x in 25..60 {
+            for y in 15..24 {
+                img.put_pixel(x, y, image::Rgba([230, 230, 230, 255]));
+            }
+        }
+
+        let make_report = |input_text: Option<&str>| HeadlessMeasurementReport {
+            viewport: [120, 40],
+            scale_factor: 1.0,
+            overflows: vec![],
+            paint_clips: vec![],
+            text_rasters: vec![],
+            layout_quality: Default::default(),
+            nodes: vec![HeadlessNodeMeasurement {
+                id: ViewId(1),
+                identity: Default::default(),
+                kind: "text_field".into(),
+                label: None,
+                input_text: input_text.map(str::to_owned),
+                accessibility_name: None,
+                geometry: Some(LayoutMetrics {
+                    bounds: [10.0, 5.0, 100.0, 30.0],
+                    center: [60.0, 20.0],
+                    parent_bounds: None,
+                    parent_center_delta: None,
+                    alignment_reference_bounds: None,
+                    alignment_center_delta: None,
+                }),
+                visual_bounds: Some([10.0, 5.0, 100.0, 30.0]),
+                animation: None,
+                animation_progress: None,
+                adaptive_grid: None,
+                text_baseline: None,
+                paint_centered: false,
+            }],
+        };
+
+        let empty_audit = audit_text_contrast(&img, &make_report(None), 4.5);
+        assert_eq!(empty_audit.checked_texts, 0);
+
+        let filled_audit = audit_text_contrast(&img, &make_report(Some("hello")), 4.5);
+        assert_eq!(filled_audit.checked_texts, 1);
+        assert_eq!(filled_audit.low_contrast_count, 1);
     }
 }

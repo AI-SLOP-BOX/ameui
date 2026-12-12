@@ -659,8 +659,10 @@ pub struct DragStepTrace {
     pub max_ms: f64,
     pub mean_ms: f64,
     pub layout_jitter_count: usize,
+    pub layout_overflow_steps: usize,
     pub gpu_p50_ms: Option<f64>,
     pub gpu_p95_ms: Option<f64>,
+    pub timing_scope: Option<&'static str>,
 }
 
 fn percentile_ms(sorted: &[f64], quantile: f64) -> f64 {
@@ -693,35 +695,60 @@ impl<A: App> UiTestHarness<A> {
         }
         let steps = steps.max(1);
         let button = crate::event::PointerButton::Primary;
-        self.app.on_event(&crate::event::AmeEvent::PointerDown {
-            button,
-            x: start_x,
-            y: start_y,
-        });
-        let slider_engaged = self.renderer.begin_slider_drag(start_x, start_y);
-        if let Some((target, value)) = slider_engaged {
-            self.notify_slider_change(target, value);
-        }
+        let mods = crate::event::KeyModifiers::default();
+        let mut captured_canvas = self
+            .renderer
+            .canvas_at(start_x, start_y)
+            .map(|(id, bounds)| (id.to_owned(), bounds));
+        let slider_engaged;
         let mut timeline_engaged = false;
-        if slider_engaged.is_none()
-            && let Some(crate::widgets::TimelinePressOutcome::Drag { id, scrub_time }) = self
-                .renderer
-                .begin_timeline_drag(&mut self.state, start_x, start_y)
-        {
-            timeline_engaged = true;
-            if let Some(time) = scrub_time {
-                self.notify_timeline_scrub(id, time);
+
+        if let Some((ref canvas_id, bounds)) = captured_canvas {
+            let lx = start_x - f64::from(bounds.x);
+            let ly = start_y - f64::from(bounds.y);
+            let consumed = self.canvas_pointer(
+                canvas_id,
+                crate::app::CanvasPointerPhase::Down,
+                lx,
+                ly,
+                mods,
+            )?;
+            if !consumed {
+                captured_canvas = None;
             }
         }
-        self.rebuild()?;
+
+        if captured_canvas.is_none() {
+            self.app.on_event(&crate::event::AmeEvent::PointerDown {
+                button,
+                x: start_x,
+                y: start_y,
+            });
+            slider_engaged = self.renderer.begin_slider_drag(start_x, start_y);
+            if let Some((target, value)) = slider_engaged {
+                self.notify_slider_change(target, value);
+            }
+            if slider_engaged.is_none()
+                && let Some(crate::widgets::TimelinePressOutcome::Drag { id, scrub_time }) = self
+                    .renderer
+                    .begin_timeline_drag(&mut self.state, start_x, start_y)
+            {
+                timeline_engaged = true;
+                if let Some(time) = scrub_time {
+                    self.notify_timeline_scrub(id, time);
+                }
+            }
+            self.rebuild()?;
+        }
 
         if measure_gpu {
-            let _ = self.capture_snapshot()?;
+            let _ = self.render_frame_no_readback()?;
         }
 
         let mut step_times = Vec::with_capacity(steps);
         let mut gpu_times = Vec::with_capacity(if measure_gpu { steps } else { 0 });
         let mut jitter_count = 0usize;
+        let mut overflow_steps = 0usize;
 
         for step in 1..=steps {
             let t = step as f64 / steps as f64;
@@ -729,45 +756,69 @@ impl<A: App> UiTestHarness<A> {
             let yi = start_y + (end_y - start_y) * t;
 
             let started = Instant::now();
-            self.app
-                .on_event(&crate::event::AmeEvent::PointerMoved { x: xi, y: yi });
-            if let Some((target, next)) = self.renderer.update_slider_drag(xi, yi) {
-                self.notify_slider_change(target, next);
-            } else if timeline_engaged
-                && let Some(drag) = self.renderer.update_timeline_drag(&mut self.state, xi, yi)
-                && let Some(time) = drag.scrub_time
-            {
-                self.notify_timeline_scrub(drag.id, time);
+            if let Some((ref canvas_id, bounds)) = captured_canvas {
+                let lx = xi - f64::from(bounds.x);
+                let ly = yi - f64::from(bounds.y);
+                let _ = self.canvas_pointer(
+                    canvas_id,
+                    crate::app::CanvasPointerPhase::Moved,
+                    lx,
+                    ly,
+                    mods,
+                )?;
+            } else {
+                self.app
+                    .on_event(&crate::event::AmeEvent::PointerMoved { x: xi, y: yi });
+                if let Some((target, next)) = self.renderer.update_slider_drag(xi, yi) {
+                    self.notify_slider_change(target, next);
+                } else if timeline_engaged
+                    && let Some(drag) = self.renderer.update_timeline_drag(&mut self.state, xi, yi)
+                    && let Some(time) = drag.scrub_time
+                {
+                    self.notify_timeline_scrub(drag.id, time);
+                }
+                let _ = self.renderer.update_hover(xi, yi);
+                self.rebuild()?;
             }
-            let _ = self.renderer.update_hover(xi, yi);
-            self.rebuild()?;
             step_times.push(started.elapsed().as_secs_f64() * 1000.0);
 
             if !self.layout_overflows().is_empty() {
-                jitter_count += 1;
+                overflow_steps += 1;
             }
             if measure_gpu {
                 self.invalidate_for_benchmark_frame();
-                let gpu_started = Instant::now();
-                let _ = self.capture_snapshot()?;
-                gpu_times.push(gpu_started.elapsed().as_secs_f64() * 1000.0);
+                let sample = self.render_frame_no_readback()?;
+                gpu_times.push(sample.total_ms);
             }
         }
 
-        self.app.on_event(&crate::event::AmeEvent::PointerUp {
-            button,
-            x: end_x,
-            y: end_y,
-        });
-        if let Some((target, committed)) = self.renderer.end_slider_drag() {
-            self.actions.invoke_slider_release(target, committed);
+        if let Some((ref canvas_id, bounds)) = captured_canvas {
+            let lx = end_x - f64::from(bounds.x);
+            let ly = end_y - f64::from(bounds.y);
+            let _ = self.canvas_pointer(
+                canvas_id,
+                crate::app::CanvasPointerPhase::Up,
+                lx,
+                ly,
+                mods,
+            )?;
+        } else {
+            self.app.on_event(&crate::event::AmeEvent::PointerUp {
+                button,
+                x: end_x,
+                y: end_y,
+            });
+            if let Some((target, committed)) = self.renderer.end_slider_drag() {
+                self.actions.invoke_slider_release(target, committed);
+            }
+            if timeline_engaged
+                && let Some((id, Some(final_time))) =
+                    self.renderer.end_timeline_drag(&mut self.state)
+            {
+                self.notify_timeline_scrub(id, final_time);
+            }
+            self.rebuild()?;
         }
-        if timeline_engaged
-            && let Some((id, Some(final_time))) = self.renderer.end_timeline_drag(&mut self.state)
-        {
-            self.notify_timeline_scrub(id, final_time);
-        }
-        self.rebuild()?;
 
         // Post-drag settle jitter check: re-measure without input and verify bounds stay identical.
         let before_settle = self.measurement_report()?;
@@ -806,8 +857,122 @@ impl<A: App> UiTestHarness<A> {
             max_ms,
             mean_ms,
             layout_jitter_count: jitter_count,
+            layout_overflow_steps: overflow_steps,
             gpu_p50_ms,
             gpu_p95_ms,
+            timing_scope: measure_gpu
+                .then_some("wgpu + Vello offscreen render (persistent pipeline, no readback)"),
         })
+    }
+}
+
+#[cfg(test)]
+mod drag_tests {
+    use crate::app::{App, CanvasPointerPhase, Viewport};
+    use crate::lang::{AmeRuntime, compile};
+    use crate::testing::UiTestHarness;
+
+    struct CanvasDragWrapper {
+        inner: AmeRuntime,
+        phases: Vec<(String, CanvasPointerPhase, f64, f64)>,
+    }
+
+    impl App for CanvasDragWrapper {
+        fn view(&mut self) -> crate::view::View {
+            App::view(&mut self.inner)
+        }
+        fn on_canvas_pointer_event(
+            &mut self,
+            canvas_id: &str,
+            event: crate::app::CanvasPointerEvent,
+        ) -> bool {
+            self.phases.push((canvas_id.to_owned(), event.phase, event.x, event.y));
+            true
+        }
+        fn theme(&self) -> crate::theme::Theme {
+            self.inner.theme()
+        }
+        fn asset_store(&self) -> crate::asset::AssetStore {
+            self.inner.asset_store()
+        }
+        fn try_shared_view_tree_arc(
+            &mut self,
+        ) -> Result<Option<std::sync::Arc<crate::view::ViewTree>>, String> {
+            self.inner.try_shared_view_tree_arc()
+        }
+    }
+
+    #[test]
+    fn drag_pointer_timed_captures_canvas_and_reports_no_jitter() {
+        let src = r#"
+app CanvasDrag {
+  window { title: "Canvas" size: 200, 200 min_size: 100, 100 }
+  view {
+    Grow(1) { Canvas("draw") }
+  }
+}
+"#;
+        let runtime = compile("canvas_drag.ame", src).unwrap();
+        let mut harness = UiTestHarness::new(
+            CanvasDragWrapper {
+                inner: runtime,
+                phases: Vec::new(),
+            },
+            Viewport {
+                width: 100,
+                height: 100,
+            },
+        )
+        .unwrap();
+
+        harness.draw_current().unwrap();
+        let bounds = harness.renderer.canvas_bounds("draw").unwrap();
+        assert!(bounds.width > 0.0 && bounds.height > 0.0, "bounds={bounds:?}");
+        let start_x = f64::from(bounds.x + bounds.width * 0.5);
+        let start_y = f64::from(bounds.y + bounds.height * 0.5);
+        let end_x = f64::from(bounds.x + bounds.width) + 50.0;
+        let end_y = f64::from(bounds.y + bounds.height) + 50.0;
+        let trace = harness
+            .drag_pointer_timed(start_x, start_y, end_x, end_y, 4, false)
+            .unwrap();
+        assert_eq!(trace.layout_jitter_count, 0);
+        assert_eq!(trace.layout_overflow_steps, 0);
+        assert!(trace.timing_scope.is_none());
+        let phases = &harness.app().phases;
+        assert_eq!(phases.len(), 6);
+        assert_eq!(phases[0].1, CanvasPointerPhase::Down);
+        assert_eq!(phases[4].1, CanvasPointerPhase::Moved);
+        assert!(
+            phases[4].2 > 100.0,
+            "capture should continue outside canvas bounds, got {}",
+            phases[4].2
+        );
+        assert_eq!(phases[5].1, CanvasPointerPhase::Up);
+    }
+
+    #[test]
+    fn drag_pointer_timed_separates_static_overflow_from_layout_jitter() {
+        let src = r#"
+app OverflowApp {
+  window { title: "Overflow" size: 100, 100 min_size: 50, 50 }
+  view {
+    HStack(spacing: 0) { Text("AlphaBetaGammaDeltaEpsilonZetaEtaThetaIotaKappaLambdaMuNuXiOmicronPiRhoSigmaTauUpsilonPhiChiPsiOmega").frame(width: 400, height: 40) }
+  }
+}
+"#;
+        let runtime = compile("overflow.ame", src).unwrap();
+        let mut harness = UiTestHarness::new(
+            runtime,
+            Viewport {
+                width: 100,
+                height: 100,
+            },
+        )
+        .unwrap();
+        let trace = harness
+            .drag_pointer_timed(10.0, 10.0, 50.0, 10.0, 3, false)
+            .unwrap();
+        assert_eq!(trace.layout_jitter_count, 0);
+        assert_eq!(trace.layout_overflow_steps, 3);
     }
 }
