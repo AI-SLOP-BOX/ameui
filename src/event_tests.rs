@@ -265,3 +265,58 @@ fn synthetic_key_press_is_ignored_while_release_and_real_press_are_not() {
     assert!(!is_synthetic_key_press(false, ElementState::Pressed));
     assert!(!is_synthetic_key_press(false, ElementState::Released));
 }
+
+#[test]
+fn dead_key_does_not_emit_text_input() {
+    use winit::keyboard::Key;
+    assert!(!should_emit_text_input(
+        &Key::Dead(Some('^')),
+        "^",
+        false,
+        KeyModifiers::default()
+    ));
+    assert!(!should_emit_text_input(
+        &Key::Dead(None),
+        "`",
+        false,
+        KeyModifiers::default()
+    ));
+}
+
+#[test]
+fn mouse_release_without_pointer_position_still_emits_pointer_up() {
+    use winit::event::{ElementState, MouseButton, WindowEvent};
+    let device_id = winit::event::DeviceId::dummy();
+    let press = WindowEvent::MouseInput {
+        device_id,
+        state: ElementState::Pressed,
+        button: MouseButton::Left,
+    };
+    let release = WindowEvent::MouseInput {
+        device_id,
+        state: ElementState::Released,
+        button: MouseButton::Left,
+    };
+    assert_eq!(translate(&press, None), None);
+    assert_eq!(
+        translate(&release, None),
+        Some(AmeEvent::PointerUp {
+            button: PointerButton::Primary,
+            x: 0.0,
+            y: 0.0,
+        })
+    );
+}
+
+#[test]
+fn non_finite_mouse_wheel_is_ignored() {
+    use winit::dpi::PhysicalPosition;
+    use winit::event::{MouseScrollDelta, TouchPhase, WindowEvent};
+    let device_id = winit::event::DeviceId::dummy();
+    let wheel = WindowEvent::MouseWheel {
+        device_id,
+        delta: MouseScrollDelta::PixelDelta(PhysicalPosition::new(f64::NAN, 12.0)),
+        phase: TouchPhase::Moved,
+    };
+    assert_eq!(translate(&wheel, Some((10.0, 10.0))), None);
+}
