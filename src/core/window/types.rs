@@ -104,6 +104,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) touch_gestures: TwoFingerTouchGestures,
     pub(crate) ime_enabled: bool,
     pub(crate) ime_composing: bool,
+    pub(crate) last_ime_commit_at: Option<std::time::Instant>,
     pub(crate) modifiers: KeyModifiers,
     /// REQ-461: per-window state for two-stroke, scope-filtered key sequences.
     pub(crate) key_sequences: crate::key_sequence::KeySequenceMatcher<String>,

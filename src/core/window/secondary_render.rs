@@ -103,14 +103,21 @@ impl MultiWindowHost {
         super::events::sync_secondary_ime_cursor_area(state, app);
         let mut physical_scene = Scene::new();
         physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
-        if let Err(RenderError::SurfaceLost) = engine.render(
+        match engine.render(
             context,
             &mut state.surface,
             &physical_scene,
             theme.background,
         ) {
-            engine.recover_surface(context, &mut state.surface);
-            state.window.request_redraw();
+            Ok(true) => {}
+            Ok(false) => {
+                state.window.request_redraw();
+            }
+            Err(RenderError::SurfaceLost) => {
+                engine.recover_surface(context, &mut state.surface);
+                state.window.request_redraw();
+            }
+            Err(_) => {}
         }
         if state.widgets.take_followup_redraw_request() {
             state.window.request_redraw();
