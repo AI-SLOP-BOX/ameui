@@ -258,9 +258,15 @@ impl<A: App> AmeApplication<A> {
     }
 
     pub(crate) fn handle_primary_close_requested(&mut self, event_loop: Option<&ActiveEventLoop>) {
-        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        #[cfg(all(
+            feature = "tray",
+            any(target_os = "macos", target_os = "windows", target_os = "linux")
+        ))]
         let has_tray = self.tray_icon.is_some();
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        #[cfg(not(all(
+            feature = "tray",
+            any(target_os = "macos", target_os = "windows", target_os = "linux")
+        )))]
         let has_tray = false;
 
         if has_tray && self.app.close_to_tray() {

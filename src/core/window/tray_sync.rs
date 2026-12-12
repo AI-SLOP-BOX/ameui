@@ -1,4 +1,5 @@
 #[cfg(any(test, target_os = "macos", target_os = "windows", target_os = "linux"))]
+#[cfg_attr(not(feature = "tray"), allow(dead_code))]
 pub(crate) fn validate_system_tray_config(
     config: &crate::app::SystemTrayConfig,
 ) -> Result<(), String> {
@@ -66,7 +67,10 @@ pub(crate) fn system_tray_to_spec(config: &SystemTrayConfig) -> TraySpec {
 }
 
 impl<A: crate::app::App> AmeApplication<A> {
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg(all(
+        feature = "tray",
+        any(target_os = "macos", target_os = "windows", target_os = "linux")
+    ))]
     pub(crate) fn sync_system_tray(&mut self) {
         use tray_icon::{
             Icon,
@@ -149,7 +153,10 @@ impl<A: crate::app::App> AmeApplication<A> {
         }
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    #[cfg(not(all(
+        feature = "tray",
+        any(target_os = "macos", target_os = "windows", target_os = "linux")
+    )))]
     pub(crate) fn sync_system_tray(&mut self) {}
 }
 

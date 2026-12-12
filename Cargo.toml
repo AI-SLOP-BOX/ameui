@@ -42,10 +42,10 @@ default = ["studio"]
 # Minimal AOT core: pure runtime, no compiler/watch/svg/tray/ffi/motion-fx.
 aot-runtime = []
 # Individual opt-in capabilities.
-compiler = []
-watch = []
-svg = []
-tray = []
+compiler = ["dep:toml_edit"]
+watch = ["dep:notify"]
+svg = ["dep:resvg"]
+tray = ["dep:arboard", "dep:muda", "dep:tray-icon"]
 ffi = []
 motion-fx = []
 # Whole-configuration presets, kept flat so pins compare one explicit list.
@@ -59,10 +59,10 @@ accesskit_winit = "0.30"
 base64 = "0.22"
 cosmic-text = "0.19"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
-notify = "8.2"
+notify = { version = "8.2", optional = true }
 parley = { version = "0.12", features = ["complex-scripts"] }
 pollster = "0.4"
-resvg = "0.48.1"
+resvg = { version = "0.48.1", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 taffy = "0.15"
@@ -70,7 +70,7 @@ unicode-segmentation = "1"
 unicode-script = "0.5"
 unicode-width = "0.2.2"
 unicode-bidi = "0.3"
-toml_edit = "0.25.17"
+toml_edit = { version = "0.25.17", optional = true }
 vello = "0.11"
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
 
@@ -78,12 +78,12 @@ winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
 windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
-muda = { version = "0.21.2", default-features = false }
+muda = { version = "0.21.2", default-features = false, optional = true }
 raw-window-handle = "0.6"
-tray-icon = { version = "0.26.1", default-features = false }
+tray-icon = { version = "0.26.1", default-features = false, optional = true }
 
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
-arboard = { version = "3.7", default-features = false, features = ["wayland-data-control", "image-data"] }
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control", "image-data"], optional = true }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = "0.5.2"
@@ -102,7 +102,7 @@ jni = "0.22.4"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
-tray-icon = { version = "0.26.1", default-features = false, features = ["ksni"] }
+tray-icon = { version = "0.26.1", default-features = false, features = ["ksni"], optional = true }
 # REQ-576: X11 global hotkey (XGrabKey) on a dedicated connection. Already
 # locked as a transitive dep of winit 0.30.13; declared directly so our code can
 # use it. No extra features are required: the pure-Rust `RustConnection` and the
@@ -156,3 +156,8 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 2
 debug = 0
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true

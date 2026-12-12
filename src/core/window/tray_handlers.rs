@@ -2,14 +2,20 @@ use super::*;
 
 pub(super) fn install_tray_handlers(proxy: &EventLoopProxy<RuntimeEvent>) {
     let _ = proxy;
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg(all(
+        feature = "tray",
+        any(target_os = "macos", target_os = "windows", target_os = "linux")
+    ))]
     tray_icon::menu::MenuEvent::set_event_handler(Some({
         let menu_proxy = proxy.clone();
         move |event: tray_icon::menu::MenuEvent| {
             let _ = menu_proxy.send_event(RuntimeEvent::NativeMenuAction(event.id.0));
         }
     }));
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg(all(
+        feature = "tray",
+        any(target_os = "macos", target_os = "windows", target_os = "linux")
+    ))]
     tray_icon::TrayIconEvent::set_event_handler(Some({
         let tray_proxy = proxy.clone();
         move |event| {

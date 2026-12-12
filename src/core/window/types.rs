@@ -26,8 +26,10 @@ pub(crate) enum RuntimeEvent {
     TaskUpdated(crate::task::TaskId),
     Accessibility(AccessKitEvent),
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg_attr(not(feature = "tray"), allow(dead_code))]
     NativeMenuAction(String),
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg_attr(not(feature = "tray"), allow(dead_code))]
     TrayIconActivated,
     #[cfg(target_os = "macos")]
     NativeStylusPointer {
@@ -166,13 +168,19 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) task_manager: Option<crate::task::TaskManager>,
     pub(crate) profile_pointer_dispatch: bool,
     pub(crate) pointer_dispatch_profile: PointerDispatchProfile,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows")))]
     pub(crate) native_menu: Option<muda::Menu>,
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg(all(
+        feature = "tray",
+        any(target_os = "macos", target_os = "windows", target_os = "linux")
+    ))]
     pub(crate) tray_icon: Option<tray_icon::TrayIcon>,
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg(all(
+        feature = "tray",
+        any(target_os = "macos", target_os = "windows", target_os = "linux")
+    ))]
     pub(crate) last_tray_spec: Option<crate::dynamic_tray::TraySpec>,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows")))]
     pub(crate) last_native_menus: Vec<crate::app::NativeMenu>,
     pub(crate) slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer<f32>,
     pub(crate) multi_window: multi_window_host::MultiWindowHost,
