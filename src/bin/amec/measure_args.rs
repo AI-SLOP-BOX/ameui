@@ -39,6 +39,7 @@ pub(super) struct MeasureArgs {
     pub(super) translation_sources: ame_ui::lang::ExternalTranslationSources,
     pub(super) centering_requests: Vec<CenteringRequest>,
     pub(super) bounds_requests: Vec<BoundsRequest>,
+    pub(super) region_color_requests: Vec<RegionColorRequest>,
     pub(super) text_requests: Vec<TextRequest>,
     pub(super) text_assertion_failed: bool,
     pub(super) focus_requests: Vec<FocusRequest>,
@@ -136,6 +137,7 @@ pub(super) fn parse_measure_args(
         translation_sources,
         centering_requests,
         bounds_requests,
+        region_color_requests,
         text_requests,
         text_assertion_failed,
         focus_requests,
@@ -179,6 +181,7 @@ pub(super) fn parse_measure_args(
         width_sweep,
         explicit_width,
         explicit_width_or_height,
+        ..
     } = parse_arguments(arguments)?;
     let explicit_viewports = !viewports.is_empty();
     if explicit_width_or_height && explicit_viewports {
@@ -407,6 +410,7 @@ pub(super) fn parse_measure_args(
         translation_sources,
         centering_requests,
         bounds_requests,
+        region_color_requests,
         text_requests,
         text_assertion_failed,
         focus_requests,

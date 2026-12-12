@@ -34,13 +34,14 @@ Viewport and output:
 
 Interactions and assertions:
   --click LABEL|at:X,Y       click a labeled widget or logical coordinates; repeatable
-  --drag X1,Y1->X2,Y2        dispatch Down -> N x Move -> Up continuous drag
-  --drag-steps N             number of move steps for --drag (1..=500)
+  --drag X1,Y1->X2,Y2[@N]    dispatch Down -> N x Move -> Up drag (optional @steps)
+  --drag-steps N             default move steps for --drag without @N (1..=500)
   --action NAME              dispatch a named action
   --type FIELD=TEXT          type into a field matched by placeholder
   --key-press FIELD=KEY      press a key with modifiers (e.g. Notes=Primary+A)
   --assert-text LABEL=TEXT / --assert-text-contains LABEL=SUBSTRING
   --assert-bounds LABEL=RECT / --assert-width-range LABEL=MIN,MAX
+  --assert-region-color X,Y,W,H=#HEX[,TOL[,MIN_RATIO]]  verify region pixel color
   --assert-focused LABEL     expect a labeled node to hold focus
   --assert-state NAME=VALUE  expect a bound state value
   --assert-centered[-x|-y]   centered within viewport
@@ -134,7 +135,8 @@ mod drag_cli_tests {
     #[test]
     fn measure_help_documents_drag_flags() {
         let usage = super::measure_usage();
-        assert!(usage.contains("--drag X1,Y1->X2,Y2"));
+        assert!(usage.contains("--drag X1,Y1->X2,Y2[@N]"));
+        assert!(usage.contains("--assert-region-color"));
         assert!(usage.contains("--drag-steps N"));
     }
 }
