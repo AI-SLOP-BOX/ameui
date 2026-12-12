@@ -524,6 +524,113 @@ fn command_palette_filter_ranks_prefixes_then_subsequences() {
 }
 
 #[test]
+fn req742_command_palette_filter_matches_category_after_label_and_hint_within_scope() {
+    use crate::view::CommandEntry;
+    let commands = [
+        CommandEntry::new("file.save", "Save Project").with_category("File"),
+        CommandEntry::new("nav.open", "Go To Symbol")
+            .with_hint("Jump")
+            .with_category("Navigation"),
+        CommandEntry::new("file.nav_help", "Navigation Guide").with_category("Help"),
+    ];
+    // Case-insensitive category match includes commands whose label/hint don't match,
+    // while ranking label and hint matches ahead of category-only matches.
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "NAVIGATION", &[]),
+        vec![2, 1]
+    );
+    // Scoped `id:` query still restricts category matches to the active scope.
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "nav:navigation", &[]),
+        vec![1]
+    );
+    assert!(crate::widgets::palette_filter(&commands, "file:navigation", &[]).contains(&2));
+    assert!(!crate::widgets::palette_filter(&commands, "file:navigation", &[]).contains(&1));
+}
+
+#[test]
+fn req739_command_palette_autofocus_in_rust_and_ame() {
+    use crate::view::{CommandEntry, CommandPaletteView, View};
+    let make_tree = |autofocus: bool| {
+        View::CommandPalette(
+            CommandPaletteView::new([
+                CommandEntry::new("file.save", "Save Project"),
+                CommandEntry::new("file.open", "Open Recent"),
+            ])
+            .autofocus(autofocus),
+        )
+        .build()
+        .expect("palette builds")
+        .tree
+    };
+    let ctx = StateContext::default();
+    let mut states = ctx.view_state_store();
+    let viewport = Viewport {
+        width: 480,
+        height: 360,
+    };
+
+    // Default (autofocus: false) does not claim focus automatically.
+    let mut renderer = WidgetRenderer::new();
+    let no_auto = make_tree(false);
+    renderer
+        .draw(&mut Scene::new(), &no_auto, viewport, &mut states, &Theme::light(), 1.0)
+        .expect("draws");
+    assert!(!renderer.palette_focused());
+
+    // Opt-in autofocus claims focus on appearance without clearing on redraw.
+    let auto_tree = make_tree(true);
+    renderer
+        .draw(&mut Scene::new(), &auto_tree, viewport, &mut states, &Theme::light(), 1.0)
+        .expect("draws");
+    assert!(renderer.palette_focused());
+    assert!(renderer.palette_append_text(&mut states, "op"));
+    assert!(renderer.palette_update_preedit("あ"));
+    assert!(renderer.palette_ime_cursor_geometry().is_some());
+    assert!(renderer.palette_clear_preedit());
+    let activated = renderer.commit_palette(&mut states);
+    assert_eq!(activated.map(|(_, id)| id), Some("file.open".to_owned()));
+
+    // Redraw keeps query and does not steal focus back after user blurs.
+    assert!(renderer.blur_palette());
+    assert!(!renderer.palette_focused());
+    renderer
+        .draw(&mut Scene::new(), &auto_tree, viewport, &mut states, &Theme::light(), 1.0)
+        .expect("redraws");
+    assert!(!renderer.palette_focused());
+
+    // Hiding then re-showing the palette re-arms autofocus.
+    let empty = View::Text("hidden".to_owned()).build().unwrap().tree;
+    renderer
+        .draw(&mut Scene::new(), &empty, viewport, &mut states, &Theme::light(), 1.0)
+        .expect("hidden draws");
+    assert!(!renderer.palette_focused());
+    renderer
+        .draw(&mut Scene::new(), &auto_tree, viewport, &mut states, &Theme::light(), 1.0)
+        .expect("re-shown draws");
+    assert!(renderer.palette_focused());
+
+    // `.ame` lowering supports `autofocus: true`.
+    let source = r#"
+app PaletteFocusProbe {
+  window { title: "Palette" size: 480, 320 min_size: 320, 200 }
+  action run_cmd;
+  view {
+    CommandPalette(action: run_cmd, placeholder: "Type...", autofocus: true) {
+      Command("one", "First")
+    }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("palette_focus.ame", source).expect("compiles");
+    let ame_tree = runtime.view_tree().expect("lowers");
+    match &ame_tree.root.kind {
+        crate::view::ViewKind::CommandPalette { autofocus: true, .. } => {}
+        other => panic!("expected autofocus CommandPalette, got {other:?}"),
+    }
+}
+
+#[test]
 fn command_palette_preview_text_follows_selected_row_hint() {
     use crate::view::CommandEntry;
     let commands = [

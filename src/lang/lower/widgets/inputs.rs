@@ -251,6 +251,7 @@ pub(super) fn lower_inputs(
             mixed,
             action,
             disabled,
+            strikethrough,
         } => {
             let value = states
                 .get(binding)
@@ -275,6 +276,13 @@ pub(super) fn lower_inputs(
                 },
                 None => false,
             };
+            let strikethrough = match strikethrough {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("Checkbox strikethrough expression must be Bool".to_owned()),
+                },
+                None => true,
+            };
             let rendered_label = render_template(label, states)?;
             let fallback = rendered_label
                 .trim()
@@ -284,7 +292,8 @@ pub(super) fn lower_inputs(
                 CheckboxView::new(rendered_label, *value)
                     .indeterminate(indeterminate)
                     .action_id(resolve_action_id(states, action))
-                    .disabled(disabled),
+                    .disabled(disabled)
+                    .strikethrough(strikethrough),
             );
             if let Some(fallback) = fallback {
                 view = view.with_fallback_accessibility_name(fallback);

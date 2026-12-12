@@ -416,6 +416,7 @@ pub struct WidgetRenderer {
     select_menu_scroll: usize,
     text_field_bounds: Vec<TextFieldBounds>,
     autofocused_fields: HashSet<crate::view::NodePath>,
+    autofocused_palettes: HashSet<crate::view::NodePath>,
     focus_order: Vec<FocusTarget>,
     scroll_bounds: Vec<ScrollBounds>,
     /// `SyncScroll` groups resolved from the painted tree this frame.

@@ -26,7 +26,9 @@ app Tools {
             commands,
             action_id,
             placeholder,
+            autofocus,
         } => {
+            assert!(!autofocus);
             assert_eq!(commands.len(), 2);
             assert_eq!(commands[0].id, "file.save");
             assert_eq!(commands[0].hint.as_deref(), Some("⌘S"));

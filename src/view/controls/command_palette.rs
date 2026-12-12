@@ -55,6 +55,7 @@ pub struct CommandPaletteView {
     pub(crate) commands: Vec<CommandEntry>,
     pub(crate) action_id: Option<String>,
     pub(crate) placeholder: Option<String>,
+    pub(crate) autofocus: bool,
     pub(crate) on_query: Option<Box<dyn FnMut(String)>>,
     pub(crate) on_change: Option<Box<dyn FnMut(String)>>,
 }
@@ -66,9 +67,16 @@ impl CommandPaletteView {
             commands: commands.into_iter().collect(),
             action_id: None,
             placeholder: None,
+            autofocus: false,
             on_query: None,
             on_change: None,
         }
+    }
+
+    /// Automatically focuses the palette query input when the palette appears.
+    pub fn autofocus(mut self, enabled: bool) -> Self {
+        self.autofocus = enabled;
+        self
     }
 
     /// Sets the placeholder shown while the query is empty.
