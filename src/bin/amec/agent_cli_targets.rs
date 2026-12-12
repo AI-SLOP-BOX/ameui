@@ -214,65 +214,325 @@ fn action_id(kind: &ViewKind) -> Option<String> {
     }
 }
 
-/// Best-effort binding discovery from the `.ame` source. The lowered view tree
-/// carries resolved values but not the declaration name, so we recover the
-/// binding by reading the constructor's first bare-identifier argument.
-fn binding_for_label(source: &str, label: &str) -> Option<String> {
-    let bound_widgets = [
-        "TextField",
-        "TextArea",
-        "Slider",
-        "Stepper",
-        "Select",
-        "DragValue",
-        "ValueSlider",
-        "UnitPicker",
-        "ColorPicker",
-        "DatePicker",
-        "Checkbox",
-        "Switch",
-    ];
-    for line in source.lines() {
-        if !line.contains(label) {
+const BOUND_WIDGETS: &[&str] = &[
+    "TextField",
+    "TextArea",
+    "Slider",
+    "Stepper",
+    "Select",
+    "DragValue",
+    "ValueSlider",
+    "UnitPicker",
+    "ColorPicker",
+    "DatePicker",
+    "Checkbox",
+    "Switch",
+];
+
+#[derive(Debug, Clone)]
+struct SourceBindingCall {
+    widget: &'static str,
+    binding: Option<String>,
+    label: Option<String>,
+    action: Option<String>,
+}
+
+fn is_ident_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn is_binding_ident(s: &str) -> bool {
+    !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+        && s.chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+}
+
+fn unquote_string_literal(arg: &str) -> Option<String> {
+    let trimmed = arg.trim();
+    if trimmed.len() >= 2 && trimmed.starts_with('"') && trimmed.ends_with('"') {
+        Some(trimmed[1..trimmed.len() - 1].to_owned())
+    } else {
+        None
+    }
+}
+
+fn split_top_level_args(args: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let bytes = args.as_bytes();
+    let mut i = 0usize;
+    let mut start = 0usize;
+    let mut paren = 0usize;
+    let mut bracket = 0usize;
+    let mut brace = 0usize;
+    let mut in_string = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_string {
+            if b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == b'"' {
+                in_string = false;
+            }
+            i += 1;
             continue;
         }
-        for widget in bound_widgets {
-            let Some(marker) = line.find(widget) else {
-                continue;
-            };
-            let rest = &line[marker + widget.len()..];
-            let Some(open) = rest.find('(') else {
-                continue;
-            };
-            let args = &rest[open + 1..];
-            let first = args.split(',').next().unwrap_or("").trim();
-            let is_ident = !first.is_empty()
-                && first
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
-                && !first.starts_with('"');
-            if is_ident {
-                return Some(first.to_owned());
+        match b {
+            b'"' => in_string = true,
+            b'(' => paren += 1,
+            b')' => paren = paren.saturating_sub(1),
+            b'[' => bracket += 1,
+            b']' => bracket = bracket.saturating_sub(1),
+            b'{' => brace += 1,
+            b'}' => brace = brace.saturating_sub(1),
+            b',' if paren == 0 && bracket == 0 && brace == 0 => {
+                out.push(args[start..i].trim());
+                start = i + 1;
             }
-            // `Checkbox("label", binding, ...)`: binding is the second argument.
-            let second = args.split(',').nth(1).unwrap_or("").trim();
-            if second
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
-                && !second.is_empty()
-            {
-                return Some(second.to_owned());
-            }
+            _ => {}
         }
+        i += 1;
+    }
+    let tail = args[start..].trim();
+    if !tail.is_empty() {
+        out.push(tail);
+    }
+    out
+}
+
+fn find_matching_paren(source: &str, open_idx: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let mut i = open_idx + 1;
+    let mut depth = 1usize;
+    let mut in_string = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_string {
+            if b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == b'"' {
+                in_string = false;
+            }
+            i += 1;
+            continue;
+        }
+        match b {
+            b'"' => in_string = true,
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
     }
     None
+}
+
+fn parse_source_binding_calls(source: &str) -> Vec<SourceBindingCall> {
+    let mut calls = Vec::new();
+    let bytes = source.as_bytes();
+    let mut i = 0usize;
+    let mut in_string = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_string {
+            if b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == b'"' {
+                in_string = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'"' {
+            in_string = true;
+            i += 1;
+            continue;
+        }
+        if b == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            i += 2;
+            continue;
+        }
+        let prev_is_ident = i > 0 && is_ident_char(bytes[i - 1]);
+        if !prev_is_ident
+            && let Some(&widget) = BOUND_WIDGETS
+                .iter()
+                .find(|w| source[i..].starts_with(**w))
+        {
+            let after_name = i + widget.len();
+            let mut j = after_name;
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if bytes.get(j) == Some(&b'(')
+                && let Some(close_idx) = find_matching_paren(source, j)
+            {
+                let args_str = &source[j + 1..close_idx];
+                let args = split_top_level_args(args_str);
+                let mut binding = None;
+                let mut label = None;
+                let mut action = None;
+                let first = args.first().copied().unwrap_or("");
+                if is_binding_ident(first) {
+                    binding = Some(first.to_owned());
+                } else {
+                    if let Some(s) = unquote_string_literal(first) {
+                        label = Some(s);
+                    }
+                    if let Some(second) = args.get(1).copied()
+                        && is_binding_ident(second)
+                    {
+                        binding = Some(second.to_owned());
+                    }
+                }
+                for arg in &args {
+                    if let Some((k, v)) = arg.split_once(':') {
+                        let key = k.trim();
+                        let val = v.trim();
+                        if matches!(key, "action" | "change" | "submit") && is_binding_ident(val) {
+                            action.get_or_insert_with(|| val.to_owned());
+                        } else if matches!(key, "label" | "placeholder")
+                            && label.is_none()
+                            && let Some(s) = unquote_string_literal(val)
+                        {
+                            label = Some(s);
+                        }
+                    } else if label.is_none()
+                        && let Some(s) = unquote_string_literal(arg)
+                    {
+                        label = Some(s);
+                    }
+                }
+                calls.push(SourceBindingCall {
+                    widget,
+                    binding,
+                    label,
+                    action,
+                });
+                i = j + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    calls
+}
+
+fn widget_family_for_kind(kind: &ViewKind) -> &'static [&'static str] {
+    match kind {
+        ViewKind::TextField { .. } => &["TextField", "DragValue", "UnitPicker"],
+        ViewKind::TextArea { .. } => &["TextArea"],
+        ViewKind::Slider { .. } => &["Slider", "ValueSlider"],
+        ViewKind::Stepper { .. } => &["Stepper"],
+        ViewKind::Select { .. } => &["Select"],
+        ViewKind::ColorPicker { .. } => &["ColorPicker"],
+        ViewKind::DatePicker { .. } => &["DatePicker"],
+        ViewKind::Checkbox { .. } => &["Checkbox"],
+        ViewKind::Switch { .. } => &["Switch"],
+        _ => &[],
+    }
+}
+
+fn resolve_node_binding(
+    node: &ViewNode,
+    label: &str,
+    calls: &[SourceBindingCall],
+    used: &mut [bool],
+) -> Option<String> {
+    let family = widget_family_for_kind(&node.kind);
+    if family.is_empty() {
+        return None;
+    }
+    let node_action = action_id(&node.kind);
+    let candidate_idx = if let Some(aid) = node_action.as_deref() {
+        calls
+            .iter()
+            .enumerate()
+            .find(|(idx, call)| {
+                !used[*idx]
+                    && family.contains(&call.widget)
+                    && call.action.as_deref() == Some(aid)
+                    && (label.is_empty() || call.label.as_deref() == Some(label))
+            })
+            .or_else(|| {
+                calls.iter().enumerate().find(|(idx, call)| {
+                    !used[*idx]
+                        && family.contains(&call.widget)
+                        && call.action.as_deref() == Some(aid)
+                })
+            })
+            .map(|(idx, _)| idx)
+    } else {
+        None
+    }
+    .or_else(|| {
+        if !label.is_empty() {
+            calls
+                .iter()
+                .enumerate()
+                .find(|(idx, call)| {
+                    !used[*idx]
+                        && family.contains(&call.widget)
+                        && call.label.as_deref() == Some(label)
+                })
+                .map(|(idx, _)| idx)
+        } else {
+            None
+        }
+    })
+    .or_else(|| {
+        if label.is_empty() && node_action.is_none() {
+            calls
+                .iter()
+                .enumerate()
+                .find(|(idx, call)| !used[*idx] && family.contains(&call.widget))
+                .map(|(idx, _)| idx)
+        } else {
+            None
+        }
+    });
+
+    if let Some(idx) = candidate_idx {
+        used[idx] = true;
+        calls[idx].binding.clone()
+    } else {
+        None
+    }
 }
 
 fn walk_targets(
     node: &ViewNode,
     scale: f32,
     inherited: Rect,
-    source: &str,
+    calls: &[SourceBindingCall],
+    used: &mut [bool],
     bounds_lookup: &mut dyn FnMut(ame_ui::view::ViewId) -> Option<[f32; 4]>,
     out: &mut Vec<Value>,
 ) {
@@ -314,6 +574,7 @@ fn walk_targets(
             let scaled = f64::from(value) * f64::from(scale);
             if scaled.is_finite() { scaled } else { 0.0 }
         };
+        let binding = resolve_node_binding(node, &label, calls, used);
         out.push(json!({
             "label": label,
             "role": role,
@@ -324,17 +585,18 @@ fn walk_targets(
                 physical(resolved.height),
             ],
             "current_value": current_value(&node.kind),
-            "binding": binding_for_label(source, &label),
+            "binding": binding,
             "clickable": clickable,
             "typable": typable,
             "action": action_id(&node.kind),
         }));
     }
     for child in &node.children {
-        walk_targets(child, scale, rect, source, bounds_lookup, out);
+        walk_targets(child, scale, rect, calls, used, bounds_lookup, out);
     }
 }
 
+#[allow(dead_code)]
 pub(crate) fn collect_targets(tree: &ViewTree, scale: f32, source: &str) -> Vec<Value> {
     collect_targets_with_bounds(tree, scale, source, |_| None)
 }
@@ -350,12 +612,15 @@ pub(crate) fn collect_targets_with_bounds(
     } else {
         1.0
     };
+    let calls = parse_source_binding_calls(source);
+    let mut used = vec![false; calls.len()];
     let mut targets = Vec::new();
     walk_targets(
         &tree.root,
         scale,
         Rect::ZERO,
-        source,
+        &calls,
+        &mut used,
         &mut bounds_lookup,
         &mut targets,
     );
@@ -388,34 +653,20 @@ fn lang_value_to_json(value: &ame_ui::lang::Value) -> Value {
     }
 }
 
-fn scale_from_args(rest: &[String]) -> f32 {
-    parse_option(rest, "--scale")
-        .and_then(|value| value.parse::<f32>().ok())
-        .unwrap_or(1.0)
-}
-
-/// Intercepts `amec measure FILE.ame --list-targets` before the full harness.
-pub(crate) fn list_targets_command(rest: &[String]) -> Result<(), String> {
-    let path = rest
-        .iter()
-        .find(|item| item.ends_with(".ame"))
-        .ok_or_else(|| "measure --list-targets requires a .ame file".to_owned())?;
-    let source = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-    let scale = scale_from_args(rest);
-    let runtime = crate::compile_headless(path)?;
-    let window_title = runtime.rendered_window_title();
-    let viewport = ame_ui::app::Viewport {
-        width: (runtime.window.width as u32).max(1),
-        height: (runtime.window.height as u32).max(1),
-    };
-    let bindings: serde_json::Map<String, Value> = runtime
+pub(crate) fn emit_list_targets(
+    path: &str,
+    source: &str,
+    harness: &ame_ui::testing::UiTestHarness<ame_ui::lang::AmeRuntime>,
+) {
+    let scale = harness.scale_factor();
+    let window_title = harness.app().rendered_window_title();
+    let bindings: serde_json::Map<String, Value> = harness
+        .app()
         .states()
         .iter()
         .map(|(name, value)| (name.clone(), lang_value_to_json(value)))
         .collect();
-    let harness = ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, scale)
-        .map_err(|error| error.to_string())?;
-    let targets = collect_targets_with_bounds(harness.tree(), scale, &source, |id| {
+    let targets = collect_targets_with_bounds(harness.tree(), scale, source, |id| {
         harness.layout_bounds(id)
     });
     print_json(&json!({
@@ -425,7 +676,73 @@ pub(crate) fn list_targets_command(rest: &[String]) -> Result<(), String> {
         "targets": targets,
         "bindings": bindings,
     }));
-    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ame_ui::view::{SliderView, TextFieldView, View};
+
+    #[test]
+    fn collect_targets_distinguishes_multiple_sliders_and_multiline_declarations() {
+        let source = r#"
+app EditorProbe {
+  bind x: Float = 0.2
+  bind y: Float = 0.8
+  view {
+    VStack(spacing: 8) {
+      Slider(x, min: 0.0, max: 1.0, action: x_changed)
+      Slider(
+        y,
+        min: 0.0,
+        max: 1.0,
+        action: y_changed
+      )
+    }
+  }
+}
+"#;
+        let tree = View::VStack(vec![
+            View::Slider(
+                SliderView::new(0.2, 0.0, 1.0)
+                    .action_id("x_changed"),
+            ),
+            View::Slider(
+                SliderView::new(0.8, 0.0, 1.0)
+                    .action_id("y_changed"),
+            ),
+            View::Slider(SliderView::new(0.5, 0.0, 1.0)),
+        ])
+        .build()
+        .expect("tree builds")
+        .tree;
+        let targets = collect_targets(&tree, 1.0, source);
+        assert_eq!(targets.len(), 3);
+        assert_eq!(targets[0]["binding"], "x");
+        assert_eq!(targets[1]["binding"], "y");
+        assert_eq!(targets[2]["binding"], Value::Null);
+    }
+
+    #[test]
+    fn collect_targets_distinguishes_duplicate_labels_by_occurrence() {
+        let source = r#"
+VStack {
+  TextField(first_name, "Name")
+  TextField(last_name, "Name")
+}
+"#;
+        let tree = View::VStack(vec![
+            View::TextField(TextFieldView::new("", "Name")),
+            View::TextField(TextFieldView::new("", "Name")),
+        ])
+        .build()
+        .expect("tree builds")
+        .tree;
+        let targets = collect_targets(&tree, 1.0, source);
+        assert_eq!(targets.len(), 2);
+        assert_eq!(targets[0]["binding"], "first_name");
+        assert_eq!(targets[1]["binding"], "last_name");
+    }
 }
 
 // ---------------------------------------------------------------------------
