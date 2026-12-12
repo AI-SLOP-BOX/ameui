@@ -1,7 +1,7 @@
 use super::*;
 
 impl<A: App> AmeApplication<A> {
-    pub(super) fn dispatch_text_and_overlay_key_event(
+    pub(crate) fn dispatch_text_and_overlay_key_event(
         &mut self,
         event_loop: Option<&ActiveEventLoop>,
         event: &AmeEvent,
