@@ -177,7 +177,7 @@ impl<A: App> AmeApplication<A> {
             tray_icon: None,
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             last_tray_spec: None,
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             last_native_menus: Vec::new(),
             slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer::new(),
             multi_window: multi_window_host::MultiWindowHost::new(),

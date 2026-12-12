@@ -402,17 +402,7 @@ impl<A: App> AmeApplication<A> {
                     self.widgets.activate_context_menu_at(*x, *y);
                 if context_menu_consumed {
                     if let Some((target, action_id)) = context_action {
-                        self.app.on_event(&AmeEvent::ActionInvoked {
-                            target,
-                            action_id: action_id.clone(),
-                            value: None,
-                        });
-                        self.app.on_event(&AmeEvent::ContextMenuActivated {
-                            target,
-                            action_id,
-                            x: *x,
-                            y: *y,
-                        });
+                        self.dispatch_context_menu_action(target, action_id, Some((*x, *y)));
                     }
                     self.widgets.cancel_button_press();
                     if let Some(window) = &self.window {
