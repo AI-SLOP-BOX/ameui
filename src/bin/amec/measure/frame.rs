@@ -17,6 +17,7 @@ pub(super) fn measure_frame(
     center_tolerance: f32,
     bounds_requests: &[BoundsRequest],
     bounds_tolerance: f32,
+    region_color_requests: &[RegionColorRequest],
     text_requests: &[TextRequest],
     text_assertion_failed: &mut bool,
     focus_requests: &[FocusRequest],
@@ -45,6 +46,7 @@ pub(super) fn measure_frame(
     regression_failed: &mut bool,
     centering_failed: &mut bool,
     bounds_failed: &mut bool,
+    region_color_failed: &mut bool,
     max_overflows: Option<usize>,
     max_clipped_text_pixels: Option<u64>,
     quality_options: &QualityAuditOptions,
@@ -250,6 +252,7 @@ pub(super) fn measure_frame(
         || baseline_path.is_some()
         || approve_baseline_path.is_some()
         || quality_options.max_low_contrast_texts.is_some()
+        || !region_color_requests.is_empty()
     {
         let image = if full_page {
             harness.capture_full_page_snapshot()
@@ -309,6 +312,14 @@ pub(super) fn measure_frame(
         }
         captured_image = Some(image);
     }
+    let (region_color_assertions, region_color_matches) = if region_color_requests.is_empty() {
+        (Vec::new(), true)
+    } else if let Some(image) = captured_image.as_ref() {
+        region_color_assertions(image, scale, region_color_requests)
+    } else {
+        (Vec::new(), false)
+    };
+    *region_color_failed |= !region_color_matches;
     let (quality_json, quality_passed, failed_quality_assertions) =
         quality_audits::evaluate_frame(harness, &report, captured_image.as_ref(), quality_options);
     *regression_failed |= !quality_passed;
@@ -318,6 +329,7 @@ pub(super) fn measure_frame(
         "visual_regression": snapshot_result,
         "center_assertions": center_assertions,
         "bounds_assertions": bounds_assertions,
+        "region_color_assertions": region_color_assertions,
         "text_assertions": text_assertions,
         "focus_assertions": focus_assertions,
         "state_assertions": state_assertions,

@@ -58,6 +58,7 @@ pub(super) fn run(
         expected_window_title,
         centering_requests,
         bounds_requests,
+        region_color_requests,
         text_requests,
         mut text_assertion_failed,
         focus_requests,
@@ -125,6 +126,7 @@ pub(super) fn run(
     let mut regression_failed = false;
     let mut centering_failed = false;
     let mut bounds_failed = false;
+    let mut region_color_failed = false;
     let mut alignment_failed = false;
     let mut overlap_failed = false;
     let mut gap_failed = false;
@@ -304,6 +306,7 @@ pub(super) fn run(
                     center_tolerance,
                     &bounds_requests,
                     bounds_tolerance,
+                    &region_color_requests,
                     &text_requests,
                     &mut text_assertion_failed,
                     &focus_requests,
@@ -332,6 +335,7 @@ pub(super) fn run(
                     &mut regression_failed,
                     &mut centering_failed,
                     &mut bounds_failed,
+                    &mut region_color_failed,
                     max_overflows,
                     max_clipped_text_pixels,
                     &quality_options,
@@ -355,6 +359,7 @@ pub(super) fn run(
                     "visual_regression": frame["visual_regression"],
                     "center_assertions": frame["center_assertions"],
                     "bounds_assertions": frame["bounds_assertions"],
+                    "region_color_assertions": frame["region_color_assertions"],
                     "text_assertions": frame["text_assertions"],
                     "focus_assertions": frame["focus_assertions"],
                     "state_assertions": frame["state_assertions"],
@@ -403,6 +408,7 @@ pub(super) fn run(
                         center_tolerance,
                         &bounds_requests,
                         bounds_tolerance,
+                        &region_color_requests,
                         &text_requests,
                         &mut text_assertion_failed,
                         &focus_requests,
@@ -431,6 +437,7 @@ pub(super) fn run(
                         &mut regression_failed,
                         &mut centering_failed,
                         &mut bounds_failed,
+                        &mut region_color_failed,
                         max_overflows,
                         max_clipped_text_pixels,
                         &quality_options,
@@ -507,6 +514,7 @@ pub(super) fn run(
         regression_failed,
         centering_failed,
         bounds_failed,
+        region_color_failed,
         alignment_failed,
         overlap_failed,
         gap_failed,
