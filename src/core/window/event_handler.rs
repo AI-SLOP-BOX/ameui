@@ -14,6 +14,30 @@ mod pressure_tests;
 pub(crate) use event_handler_trace::{trace_ime_allowed, trace_ime_cursor_area, trace_key_event};
 
 use super::*;
+impl<A: App> AmeApplication<A> {
+    pub(crate) fn sync_animation_and_drag_deadlines(
+        &mut self,
+        now: Instant,
+        render_paused: bool,
+    ) -> (Option<Instant>, Option<Instant>, bool, bool) {
+        let drag_active = !render_paused && self.widgets.has_drag_autoscroll_candidate();
+        let drag_tick = if drag_active {
+            Some(*self.drag_autoscroll_due.get_or_insert(now + Duration::from_millis(16)))
+        } else {
+            self.drag_autoscroll_due = None;
+            None
+        };
+        let animations_active = !render_paused && self.widgets.has_active_animations();
+        let animation_tick = if animations_active {
+            Some(*self.animation_redraw_due.get_or_insert(now + Duration::from_millis(16)))
+        } else {
+            self.animation_redraw_due = None;
+            None
+        };
+        (drag_tick, animation_tick, drag_active, animations_active)
+    }
+}
+
 impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let now = Instant::now();
@@ -42,15 +66,13 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             self.caret_blink_due = None;
             None
         };
-        let drag_tick = (!render_paused && self.widgets.has_drag_autoscroll_candidate())
-            .then_some(now + Duration::from_millis(16));
+        let (drag_tick, animation_tick, drag_active, animations_active) =
+            self.sync_animation_and_drag_deadlines(now, render_paused);
         let tooltip_tick = if render_paused {
             None
         } else {
             self.widgets.tooltip_deadline()
         };
-        let animation_tick = (!render_paused && self.widgets.has_active_animations())
-            .then_some(now + Duration::from_millis(16));
         let app_tick = self.next_app_tick_deadline(now, render_paused);
         let debounce_due = self.debounce_due;
         if self.widgets.activate_hover_exits_if_due(now) {
@@ -100,6 +122,14 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 {
                     self.canvas_only_redraw = true;
                     self.canvas_redraw_due = Some(now + interval);
+                }
+                if self.drag_autoscroll_due.is_some_and(|due| due <= now) {
+                    self.drag_autoscroll_due =
+                        drag_active.then_some(now + Duration::from_millis(16));
+                }
+                if self.animation_redraw_due.is_some_and(|due| due <= now) {
+                    self.animation_redraw_due =
+                        animations_active.then_some(now + Duration::from_millis(16));
                 }
                 if !render_paused && self.fire_app_tick_if_due(now) {
                     // ticked
@@ -514,7 +544,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 self.pointer_position,
                 self.ime_composing
                     || self.app.captures_keyboard_input()
-                    || (!self.widgets.focused_text_editable() && self.app.has_global_shortcuts()),
+                    || (!self.widgets.accepts_text_input() && self.app.has_global_shortcuts()),
                 self.modifiers,
             )
         }) {
