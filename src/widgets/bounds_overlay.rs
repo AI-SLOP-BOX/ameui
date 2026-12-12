@@ -19,6 +19,7 @@ pub(crate) struct CommandPaletteBounds {
     pub(crate) id: ViewId,
     pub(crate) identity: crate::view::NodePath,
     pub(crate) commands: Vec<crate::view::CommandEntry>,
+    pub(crate) autofocus: bool,
     pub(crate) x: f32,
     pub(crate) y: f32,
     pub(crate) width: f32,

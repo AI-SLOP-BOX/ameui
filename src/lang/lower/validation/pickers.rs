@@ -610,7 +610,13 @@ pub(super) fn validate_pickers(
             commands,
             action,
             placeholder,
+            autofocus,
         } => {
+            if let Some(autofocus) = autofocus
+                && check_expression(autofocus, state_types)? != AmeType::Bool
+            {
+                return Err("CommandPalette autofocus expression must have type Bool".to_owned());
+            }
             if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!(
                     "CommandPalette requires a declared host action `{action}`"

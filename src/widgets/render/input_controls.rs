@@ -27,6 +27,7 @@ impl WidgetRenderer {
                 checked,
                 indeterminate,
                 disabled,
+                strikethrough,
                 ..
             } => self.paint_checkbox_control(
                 scene,
@@ -38,6 +39,7 @@ impl WidgetRenderer {
                 checked,
                 indeterminate,
                 disabled,
+                strikethrough,
                 states,
                 theme,
             ),

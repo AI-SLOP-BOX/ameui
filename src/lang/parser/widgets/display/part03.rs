@@ -119,6 +119,7 @@ impl Parser {
                 let mut mixed = None;
                 let mut action = None;
                 let mut disabled = None;
+                let mut strikethrough = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident("Checkbox option")?;
@@ -128,6 +129,9 @@ impl Parser {
                         "disabled" if disabled.is_none() => {
                             disabled = Some(self.parse_expression()?);
                         }
+                        "strikethrough" if strikethrough.is_none() => {
+                            strikethrough = Some(self.parse_expression()?);
+                        }
                         "action" if action.is_none() => {
                             let name = self.take_ident("checkbox change action")?;
                             if name.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX) {
@@ -135,7 +139,7 @@ impl Parser {
                             }
                             action = Some(name);
                         }
-                        "mixed" | "disabled" | "action" => {
+                        "mixed" | "disabled" | "strikethrough" | "action" => {
                             return Err(
                                 self.error_here(format!("Checkbox option `{option}` is repeated"))
                             );
@@ -158,6 +162,7 @@ impl Parser {
                     mixed,
                     action,
                     disabled,
+                    strikethrough,
                 })
             }
             "Switch" => {

@@ -632,6 +632,8 @@ pub enum ViewKind {
         action_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         placeholder: Option<String>,
+        #[serde(default)]
+        autofocus: bool,
     },
     Diff {
         rows: Vec<DiffRow>,
@@ -734,6 +736,8 @@ pub enum ViewKind {
         indeterminate: bool,
         #[serde(default)]
         disabled: bool,
+        #[serde(default = "default_true")]
+        strikethrough: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action_id: Option<String>,
     },
@@ -809,4 +813,8 @@ pub enum ScrollbarVisibility {
 
 fn is_default_scrollbar(v: &ScrollbarVisibility) -> bool {
     *v == ScrollbarVisibility::Auto
+}
+
+fn default_true() -> bool {
+    true
 }
