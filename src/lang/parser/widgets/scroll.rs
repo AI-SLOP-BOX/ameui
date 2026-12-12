@@ -12,54 +12,74 @@ impl Parser {
     ) -> Result<Option<Widget>, Diagnostic> {
         let widget = match kind {
             "ScrollView" => {
-                self.expect_symbol('(')?;
-                let height = self.take_u32("scroll view height")?;
                 let mut follow_binding = None;
                 let mut scroll_binding = None;
                 let mut scrollbar = crate::view::ScrollbarVisibility::Auto;
-                while self.at_symbol(',') {
+                let height = if self.at_symbol('(') {
                     self.advance();
-                    let (option_line, option_column) = self.location();
-                    let option = self.take_ident("ScrollView option")?;
-                    self.expect_symbol(':')?;
-                    if option == "scrollbar" {
-                        let mode =
-                            self.take_ident("scrollbar visibility (`auto`, `always`, or `never`)")?;
-                        scrollbar = match mode.as_str() {
-                            "auto" => crate::view::ScrollbarVisibility::Auto,
-                            "always" => crate::view::ScrollbarVisibility::Always,
-                            "never" => crate::view::ScrollbarVisibility::Never,
+                    let height = if matches!(
+                        &self.tokens[self.cursor].kind,
+                        TokenKind::Ident(name) if name == "fill"
+                    ) {
+                        self.advance();
+                        0
+                    } else {
+                        let h = self.take_u32("scroll view height")?;
+                        if h == 0 {
+                            return Err(self.error_here(
+                                "ScrollView height must be between 1 and 16384 (or use `fill`)",
+                            ));
+                        }
+                        h
+                    };
+                    while self.at_symbol(',') {
+                        self.advance();
+                        let (option_line, option_column) = self.location();
+                        let option = self.take_ident("ScrollView option")?;
+                        self.expect_symbol(':')?;
+                        if option == "scrollbar" {
+                            let mode = self.take_ident(
+                                "scrollbar visibility (`auto`, `always`, or `never`)",
+                            )?;
+                            scrollbar = match mode.as_str() {
+                                "auto" => crate::view::ScrollbarVisibility::Auto,
+                                "always" => crate::view::ScrollbarVisibility::Always,
+                                "never" => crate::view::ScrollbarVisibility::Never,
+                                _ => {
+                                    return Err(self.error_at(
+                                        option_line,
+                                        option_column,
+                                        format!("unknown scrollbar visibility `{mode}`"),
+                                    ));
+                                }
+                            };
+                            continue;
+                        }
+                        let binding = self.take_ident("ScrollView binding")?;
+                        let target = match option.as_str() {
+                            "follow_bottom" => &mut follow_binding,
+                            "scroll_to" => &mut scroll_binding,
                             _ => {
                                 return Err(self.error_at(
                                     option_line,
                                     option_column,
-                                    format!("unknown scrollbar visibility `{mode}`"),
+                                    format!("unknown ScrollView option `{option}`"),
                                 ));
                             }
                         };
-                        continue;
-                    }
-                    let binding = self.take_ident("ScrollView binding")?;
-                    let target = match option.as_str() {
-                        "follow_bottom" => &mut follow_binding,
-                        "scroll_to" => &mut scroll_binding,
-                        _ => {
+                        if target.replace(binding).is_some() {
                             return Err(self.error_at(
                                 option_line,
                                 option_column,
-                                format!("unknown ScrollView option `{option}`"),
+                                format!("duplicate ScrollView option `{option}`"),
                             ));
                         }
-                    };
-                    if target.replace(binding).is_some() {
-                        return Err(self.error_at(
-                            option_line,
-                            option_column,
-                            format!("duplicate ScrollView option `{option}`"),
-                        ));
                     }
-                }
-                self.expect_symbol(')')?;
+                    self.expect_symbol(')')?;
+                    height
+                } else {
+                    0
+                };
                 self.expect_symbol('{')?;
                 let mut children = Vec::new();
                 while !self.at_symbol('}') {
