@@ -172,7 +172,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) tray_icon: Option<tray_icon::TrayIcon>,
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     pub(crate) last_tray_spec: Option<crate::dynamic_tray::TraySpec>,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     pub(crate) last_native_menus: Vec<crate::app::NativeMenu>,
     pub(crate) slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer<f32>,
     pub(crate) multi_window: multi_window_host::MultiWindowHost,
