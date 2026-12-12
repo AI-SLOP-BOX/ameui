@@ -19,6 +19,7 @@ impl AmeRuntime {
         }
     }
 
+    #[cfg(feature = "watch")]
     pub(in crate::lang) fn restore_preview_bindings(&mut self, previous: &Self) {
         for name in &previous.bindings {
             // Root values carry their complete records, including nested bindings.
@@ -103,6 +104,16 @@ impl AmeRuntime {
 
     /// Launches a native preview and recompiles the source after each saved edit.
     /// A failed compile is reported to stderr while the last valid UI stays open.
+    #[cfg(not(feature = "watch"))]
+    pub fn run_with_reload(
+        self,
+        _path: impl Into<PathBuf>,
+        _initial_source: String,
+    ) -> Result<(), winit::error::EventLoopError> {
+        self.run()
+    }
+
+    #[cfg(feature = "watch")]
     pub fn run_with_reload(
         self,
         path: impl Into<PathBuf>,

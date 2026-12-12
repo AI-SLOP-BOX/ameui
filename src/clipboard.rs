@@ -5,7 +5,10 @@
 /// Create this on the UI thread or in the host's event handler. Image and
 /// arbitrary MIME payloads are intentionally left to host-specific APIs.
 pub struct Clipboard {
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg(all(
+        feature = "tray",
+        any(target_os = "macos", target_os = "windows", target_os = "linux")
+    ))]
     inner: arboard::Clipboard,
     #[cfg(any(target_os = "ios", target_os = "android"))]
     _private: (),
@@ -15,7 +18,10 @@ impl Clipboard {
     /// Opens the system clipboard, returning an error when the platform has no
     /// clipboard service available to this process.
     pub fn new() -> Result<Self, String> {
-        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        #[cfg(all(
+            feature = "tray",
+            any(target_os = "macos", target_os = "windows", target_os = "linux")
+        ))]
         {
             arboard::Clipboard::new()
                 .map(|inner| Self { inner })
@@ -33,11 +39,12 @@ impl Clipboard {
             Ok(Self { _private: () })
         }
         #[cfg(not(any(
-            target_os = "macos",
+            all(
+                feature = "tray",
+                any(target_os = "macos", target_os = "windows", target_os = "linux")
+            ),
             target_os = "ios",
-            target_os = "android",
-            target_os = "windows",
-            target_os = "linux"
+            target_os = "android"
         )))]
         {
             Err("system text clipboard is unavailable on this platform".to_owned())
@@ -46,7 +53,10 @@ impl Clipboard {
 
     /// Reads clipboard text. Non-text clipboard contents return `Ok(None)`.
     pub fn read_text(&mut self) -> Result<Option<String>, String> {
-        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        #[cfg(all(
+            feature = "tray",
+            any(target_os = "macos", target_os = "windows", target_os = "linux")
+        ))]
         {
             self.inner
                 .get_text()
@@ -70,11 +80,12 @@ impl Clipboard {
             android_jni::read_text()
         }
         #[cfg(not(any(
-            target_os = "macos",
+            all(
+                feature = "tray",
+                any(target_os = "macos", target_os = "windows", target_os = "linux")
+            ),
             target_os = "ios",
-            target_os = "android",
-            target_os = "windows",
-            target_os = "linux"
+            target_os = "android"
         )))]
         {
             Err("system text clipboard is unavailable on this platform".to_owned())
@@ -83,7 +94,10 @@ impl Clipboard {
 
     /// Replaces the system clipboard text.
     pub fn write_text(&mut self, text: impl Into<String>) -> Result<(), String> {
-        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        #[cfg(all(
+            feature = "tray",
+            any(target_os = "macos", target_os = "windows", target_os = "linux")
+        ))]
         {
             self.inner
                 .set_text(text.into())
@@ -103,11 +117,12 @@ impl Clipboard {
             android_jni::write_text(&text.into())
         }
         #[cfg(not(any(
-            target_os = "macos",
+            all(
+                feature = "tray",
+                any(target_os = "macos", target_os = "windows", target_os = "linux")
+            ),
             target_os = "ios",
-            target_os = "android",
-            target_os = "windows",
-            target_os = "linux"
+            target_os = "android"
         )))]
         {
             let _ = text;
@@ -121,7 +136,10 @@ impl Clipboard {
     /// clipboard. Plain text remains the default paste flavor; this is the
     /// rich-MIME entry point for hosts that want HTML content directly.
     pub fn read_html(&mut self) -> Result<Option<String>, String> {
-        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        #[cfg(all(
+            feature = "tray",
+            any(target_os = "macos", target_os = "windows", target_os = "linux")
+        ))]
         {
             match self.inner.get().html() {
                 Ok(html) => Ok(Some(html)),
@@ -147,11 +165,12 @@ impl Clipboard {
             android_jni::read_html()
         }
         #[cfg(not(any(
-            target_os = "macos",
+            all(
+                feature = "tray",
+                any(target_os = "macos", target_os = "windows", target_os = "linux")
+            ),
             target_os = "ios",
-            target_os = "android",
-            target_os = "windows",
-            target_os = "linux"
+            target_os = "android"
         )))]
         {
             Err("system HTML clipboard is unavailable on this platform".to_owned())
@@ -161,7 +180,10 @@ impl Clipboard {
     /// Places HTML on the system clipboard (with an empty alt-text fallback).
     pub fn write_html(&mut self, html: impl Into<String>) -> Result<(), String> {
         let html = html.into();
-        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        #[cfg(all(
+            feature = "tray",
+            any(target_os = "macos", target_os = "windows", target_os = "linux")
+        ))]
         {
             self.inner
                 .set()
@@ -184,11 +206,12 @@ impl Clipboard {
             android_jni::write_html(&html)
         }
         #[cfg(not(any(
-            target_os = "macos",
+            all(
+                feature = "tray",
+                any(target_os = "macos", target_os = "windows", target_os = "linux")
+            ),
             target_os = "ios",
-            target_os = "android",
-            target_os = "windows",
-            target_os = "linux"
+            target_os = "android"
         )))]
         {
             let _ = html;
@@ -198,7 +221,10 @@ impl Clipboard {
 
     /// Reads clipboard image data if available. Non-image clipboard contents return `Ok(None)`.
     pub fn read_image(&mut self) -> Result<Option<ClipboardImage>, String> {
-        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        #[cfg(all(
+            feature = "tray",
+            any(target_os = "macos", target_os = "windows", target_os = "linux")
+        ))]
         {
             self.inner
                 .get_image()
@@ -236,10 +262,11 @@ impl Clipboard {
             }))
         }
         #[cfg(not(any(
-            target_os = "macos",
-            target_os = "ios",
-            target_os = "windows",
-            target_os = "linux"
+            all(
+                feature = "tray",
+                any(target_os = "macos", target_os = "windows", target_os = "linux")
+            ),
+            target_os = "ios"
         )))]
         {
             Err("system clipboard is unavailable on this platform".to_owned())
@@ -248,7 +275,10 @@ impl Clipboard {
 
     /// Replaces the system clipboard image with RGBA pixel data.
     pub fn write_image(&mut self, image: ClipboardImage) -> Result<(), String> {
-        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        #[cfg(all(
+            feature = "tray",
+            any(target_os = "macos", target_os = "windows", target_os = "linux")
+        ))]
         {
             let img_data = arboard::ImageData {
                 width: image.width,
@@ -282,10 +312,11 @@ impl Clipboard {
             Ok(())
         }
         #[cfg(not(any(
-            target_os = "macos",
-            target_os = "ios",
-            target_os = "windows",
-            target_os = "linux"
+            all(
+                feature = "tray",
+                any(target_os = "macos", target_os = "windows", target_os = "linux")
+            ),
+            target_os = "ios"
         )))]
         {
             let _ = image;

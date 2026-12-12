@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(feature = "watch")]
 pub(crate) fn watch_source(
     path: PathBuf,
     last_source: String,
@@ -83,6 +84,7 @@ pub(crate) fn watch_source(
     }
 }
 
+#[cfg(feature = "watch")]
 pub(crate) fn collect_import_dependencies(root: &std::path::Path) -> Vec<PathBuf> {
     fn visit(
         path: &std::path::Path,
@@ -137,6 +139,7 @@ pub(crate) fn read_watch_source(path: &std::path::Path) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
+#[cfg(feature = "watch")]
 pub(crate) fn register_import_directories(
     watcher: &mut notify::RecommendedWatcher,
     dependencies: &[PathBuf],

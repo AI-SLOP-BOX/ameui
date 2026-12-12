@@ -10,8 +10,11 @@ use std::{
     io::Read,
     ops::Range,
     path::PathBuf,
+    sync::Arc,
+};
+#[cfg(feature = "watch")]
+use std::{
     sync::{
-        Arc,
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, Sender},
     },
@@ -54,6 +57,7 @@ use crate::{
         TextRole, TextSpan, TextSpanStyle, TextWeight, View, ViewTree,
     },
 };
+#[cfg(feature = "watch")]
 use notify::{RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use unicode_segmentation::UnicodeSegmentation;

@@ -11,6 +11,7 @@ pub const UI_FONT_FAMILY: &str = DEFAULT_UI_FONT_FAMILY;
 
 /// Picks the best available Japanese-capable sans-serif family from a `fontdb::Database`:
 /// macOS prefers Hiragino Sans; all other platforms search Noto Sans first.
+#[cfg(feature = "svg")]
 pub(crate) fn resolve_ui_font_family_in_usvg(db: &resvg::usvg::fontdb::Database) -> &'static str {
     #[cfg(target_os = "macos")]
     let candidates: &[&str] = &[

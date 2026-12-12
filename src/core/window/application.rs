@@ -173,13 +173,19 @@ impl<A: App> AmeApplication<A> {
             task_manager: None,
             profile_pointer_dispatch: std::env::var_os("AME_UI_PROFILE_INPUT").is_some(),
             pointer_dispatch_profile: PointerDispatchProfile::default(),
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows")))]
             native_menu: None,
-            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+            #[cfg(all(
+                feature = "tray",
+                any(target_os = "macos", target_os = "windows", target_os = "linux")
+            ))]
             tray_icon: None,
-            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+            #[cfg(all(
+                feature = "tray",
+                any(target_os = "macos", target_os = "windows", target_os = "linux")
+            ))]
             last_tray_spec: None,
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows")))]
             last_native_menus: Vec::new(),
             slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer::new(),
             multi_window: multi_window_host::MultiWindowHost::new(),
@@ -278,9 +284,9 @@ impl<A: App> AmeApplication<A> {
             window.recognize_pan_gesture(true, 2, 2);
         }
         if let Err(error) = self.install_native_menu(&window) {
-            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows")))]
             return Err(error);
-            #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+            #[cfg(not(all(feature = "tray", any(target_os = "macos", target_os = "windows"))))]
             eprintln!("Ame UI native menu bar is not available on this platform: {error}");
         }
         self.accesskit_adapter = self.event_loop_proxy.as_ref().map(|proxy| {

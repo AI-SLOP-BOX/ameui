@@ -40,43 +40,54 @@ pub(super) fn edition_for_source(path: &Path) -> Result<AmeEdition, Diagnostic> 
         message: format!("could not read Ame project manifest: {error}"),
         related: Vec::new(),
     })?;
-    let document = source.parse::<toml_edit::DocumentMut>().map_err(|error| {
-        let location = error
-            .span()
-            .map(|span| span.start)
-            .unwrap_or_default()
-            .min(source.len());
-        manifest_error_at(
-            &manifest,
-            &source,
-            location,
-            &format!("invalid Ame project manifest: {error}"),
-        )
-    })?;
-    let Some(language_item) = document.get("language") else {
-        // `ame.toml` may exist for project metadata or other tools. Keep such
-        // projects on the original dialect until they explicitly opt in.
-        return Ok(AmeEdition::Legacy);
+    #[cfg(not(feature = "compiler"))]
+    let edition = {
+        let _ = &manifest;
+        let _ = &source;
+        "legacy".to_owned()
     };
-    let language = language_item
-        .as_table()
-        .ok_or_else(|| manifest_error(&manifest, "`[language]` must be a table"))?;
-    // Reject misspelled settings instead of silently compiling with an
-    // unintended dialect; unrelated manifest tables remain available to tools.
-    if let Some((key, _)) = language.iter().find(|(key, _)| *key != "edition") {
-        return Err(manifest_error(
-            &manifest,
-            &format!("unknown `[language]` setting `{key}`; supported setting: `edition`"),
-        ));
-    }
-    let edition_item = language
-        .get("edition")
-        .ok_or_else(|| manifest_error(&manifest, "expected `[language] edition = \"2026\"`"))?;
-    let edition = edition_item
-        .as_str()
-        .map(str::to_owned)
-        .or_else(|| edition_item.as_integer().map(|value| value.to_string()))
-        .ok_or_else(|| manifest_error(&manifest, "language edition must be a string or integer"))?;
+    #[cfg(feature = "compiler")]
+    let edition = {
+        let document = source.parse::<toml_edit::DocumentMut>().map_err(|error| {
+            let location = error
+                .span()
+                .map(|span| span.start)
+                .unwrap_or_default()
+                .min(source.len());
+            manifest_error_at(
+                &manifest,
+                &source,
+                location,
+                &format!("invalid Ame project manifest: {error}"),
+            )
+        })?;
+        let Some(language_item) = document.get("language") else {
+            // `ame.toml` may exist for project metadata or other tools. Keep such
+            // projects on the original dialect until they explicitly opt in.
+            return Ok(AmeEdition::Legacy);
+        };
+        let language = language_item
+            .as_table()
+            .ok_or_else(|| manifest_error(&manifest, "`[language]` must be a table"))?;
+        // Reject misspelled settings instead of silently compiling with an
+        // unintended dialect; unrelated manifest tables remain available to tools.
+        if let Some((key, _)) = language.iter().find(|(key, _)| *key != "edition") {
+            return Err(manifest_error(
+                &manifest,
+                &format!("unknown `[language]` setting `{key}`; supported setting: `edition`"),
+            ));
+        }
+        let edition_item = language
+            .get("edition")
+            .ok_or_else(|| manifest_error(&manifest, "expected `[language] edition = \"2026\"`"))?;
+        edition_item
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| edition_item.as_integer().map(|value| value.to_string()))
+            .ok_or_else(|| {
+                manifest_error(&manifest, "language edition must be a string or integer")
+            })?
+    };
 
     match edition.as_str() {
         "legacy" => Ok(AmeEdition::Legacy),
@@ -107,6 +118,7 @@ fn manifest_error(path: &Path, message: &str) -> Diagnostic {
     }
 }
 
+#[cfg(feature = "compiler")]
 fn manifest_error_at(path: &Path, source: &str, offset: usize, message: &str) -> Diagnostic {
     let offset = (0..=offset)
         .rev()

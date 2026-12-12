@@ -1,9 +1,15 @@
 use super::*;
 
-#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+#[cfg(all(
+    feature = "tray",
+    any(target_os = "macos", target_os = "windows", target_os = "linux")
+))]
 pub(crate) struct SystemClipboard(arboard::Clipboard);
 
-#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+#[cfg(all(
+    feature = "tray",
+    any(target_os = "macos", target_os = "windows", target_os = "linux")
+))]
 impl SystemClipboard {
     pub(crate) fn new() -> Result<Self, String> {
         arboard::Clipboard::new()
@@ -12,7 +18,10 @@ impl SystemClipboard {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+#[cfg(all(
+    feature = "tray",
+    any(target_os = "macos", target_os = "windows", target_os = "linux")
+))]
 impl ClipboardAccess for SystemClipboard {
     fn get_text(&mut self) -> Result<Option<String>, String> {
         match self.0.get_text() {
@@ -72,20 +81,22 @@ impl ClipboardAccess for SystemClipboard {
 }
 
 #[cfg(not(any(
-    target_os = "macos",
+    all(
+        feature = "tray",
+        any(target_os = "macos", target_os = "windows", target_os = "linux")
+    ),
     target_os = "ios",
-    target_os = "android",
-    target_os = "windows",
-    target_os = "linux"
+    target_os = "android"
 )))]
 pub(crate) struct SystemClipboard;
 
 #[cfg(not(any(
-    target_os = "macos",
+    all(
+        feature = "tray",
+        any(target_os = "macos", target_os = "windows", target_os = "linux")
+    ),
     target_os = "ios",
-    target_os = "android",
-    target_os = "windows",
-    target_os = "linux"
+    target_os = "android"
 )))]
 impl SystemClipboard {
     pub(crate) fn new() -> Result<Self, String> {
@@ -94,11 +105,12 @@ impl SystemClipboard {
 }
 
 #[cfg(not(any(
-    target_os = "macos",
+    all(
+        feature = "tray",
+        any(target_os = "macos", target_os = "windows", target_os = "linux")
+    ),
     target_os = "ios",
-    target_os = "android",
-    target_os = "windows",
-    target_os = "linux"
+    target_os = "android"
 )))]
 impl ClipboardAccess for SystemClipboard {
     fn get_text(&mut self) -> Result<Option<String>, String> {
