@@ -56,6 +56,9 @@ pub struct GpuShaderHook {
     pixel_cache: Mutex<HashMap<u64, Vec<u8>>>,
 }
 
+type GroupUniformSlot = (u32, [u8; 16]);
+type GroupUniformBuffer = (u32, Vec<GroupUniformSlot>);
+
 impl GpuShaderHook {
     pub fn new(device: &Device, queue: &Queue) -> Self {
         Self {
@@ -81,21 +84,16 @@ impl GpuShaderHook {
         // Compile/cache pipeline if needed.
         {
             let mut cache = self.pipelines.lock().expect("shader pipeline cache mutex");
-            if !cache.contains_key(&pipeline_key) {
-                let compiled = compile_shader_pipeline(
-                    &self.device,
-                    node.wgsl_source(),
-                    &node.entrypoint,
-                );
-                cache.insert(pipeline_key, compiled);
-            }
+            cache.entry(pipeline_key).or_insert_with(|| {
+                compile_shader_pipeline(&self.device, node.wgsl_source(), &node.entrypoint)
+            });
             if let Some(Err(err)) = cache.get(&pipeline_key) {
                 return Err(err.clone());
             }
         }
 
         // Compute uniform buffers and pixel cache key.
-        let mut group_buffers: Vec<(u32, Vec<(u32, [u8; 16])>)> = Vec::new();
+        let mut group_buffers: Vec<GroupUniformBuffer> = Vec::new();
         {
             let cache = self.pipelines.lock().expect("shader pipeline cache mutex");
             let compiled = cache
@@ -105,14 +103,8 @@ impl GpuShaderHook {
             for (group, _layout, slots) in &compiled.bind_group_layouts {
                 let mut entries = Vec::with_capacity(slots.len());
                 for slot in slots {
-                    let bytes = encode_uniform_slot(
-                        &slot.name,
-                        node,
-                        width,
-                        height,
-                        time_secs,
-                        pointer_uv,
-                    );
+                    let bytes =
+                        encode_uniform_slot(&slot.name, node, width, height, time_secs, pointer_uv);
                     entries.push((slot.binding, bytes));
                 }
                 group_buffers.push((*group, entries));
@@ -215,10 +207,13 @@ fn compile_shader_pipeline(
             .name
             .clone()
             .unwrap_or_else(|| format!("binding_{}", binding.binding));
-        by_group.entry(binding.group).or_default().push(UniformSlot {
-            binding: binding.binding,
-            name,
-        });
+        by_group
+            .entry(binding.group)
+            .or_default()
+            .push(UniformSlot {
+                binding: binding.binding,
+                name,
+            });
     }
     for slots in by_group.values_mut() {
         slots.sort_by_key(|s| s.binding);
@@ -320,7 +315,7 @@ fn execute_shader_pass(
     device: &Device,
     queue: &Queue,
     compiled: &CompiledShader,
-    group_buffers: &[(u32, Vec<(u32, [u8; 16])>)],
+    group_buffers: &[GroupUniformBuffer],
     width: u32,
     height: u32,
 ) -> Result<Vec<u8>, String> {
@@ -340,7 +335,8 @@ fn execute_shader_pass(
     });
     let target_view = target.create_view(&TextureViewDescriptor::default());
 
-    let mut bind_groups: Vec<(u32, BindGroup)> = Vec::with_capacity(compiled.bind_group_layouts.len());
+    let mut bind_groups: Vec<(u32, BindGroup)> =
+        Vec::with_capacity(compiled.bind_group_layouts.len());
     for (group, layout, _slots) in &compiled.bind_group_layouts {
         let Some((_, entries_data)) = group_buffers.iter().find(|(g, _)| g == group) else {
             continue;
@@ -509,7 +505,7 @@ fn hash_pixel_key(
     pipeline_key: u64,
     width: u32,
     height: u32,
-    group_buffers: &[(u32, Vec<(u32, [u8; 16])>)],
+    group_buffers: &[GroupUniformBuffer],
 ) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     pipeline_key.hash(&mut hasher);
