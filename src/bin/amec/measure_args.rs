@@ -33,6 +33,7 @@ pub(super) struct MeasureArgs {
     pub(super) no_clip_labels: Vec<String>,
     pub(super) output_format: &'static str,
     pub(super) inspect_hud: bool,
+    pub(super) list_targets: bool,
     pub(super) injection_bindings: Vec<(String, String)>,
     pub(super) expected_window_title: Option<String>,
     pub(super) translation_sources: ame_ui::lang::ExternalTranslationSources,
@@ -129,6 +130,7 @@ pub(super) fn parse_measure_args(
         no_clip_labels,
         output_format,
         inspect_hud,
+        list_targets,
         injection_bindings,
         expected_window_title,
         translation_sources,
@@ -193,7 +195,14 @@ pub(super) fn parse_measure_args(
         );
     }
     if viewports.is_empty() {
-        viewports.push(ame_ui::app::Viewport { width, height });
+        if list_targets && !explicit_width_or_height {
+            viewports.push(ame_ui::app::Viewport {
+                width: (runtime.window.width as u32).max(1),
+                height: (runtime.window.height as u32).max(1),
+            });
+        } else {
+            viewports.push(ame_ui::app::Viewport { width, height });
+        }
     }
     if scales.is_empty() {
         scales.push(1.0);
@@ -295,6 +304,9 @@ pub(super) fn parse_measure_args(
     {
         return Err("--max-click-dispatch-ms requires at least one --click".into());
     }
+    if quality_options.max_p95_ms.is_some() && quality_options.bench_frames.is_none() {
+        return Err("--max-p95-ms requires --bench-frames <count>".into());
+    }
     if sample_times_ms.windows(2).any(|times| times[0] >= times[1]) {
         return Err("--sample-ms values must be strictly increasing".into());
     }
@@ -389,6 +401,7 @@ pub(super) fn parse_measure_args(
         no_clip_labels,
         output_format,
         inspect_hud,
+        list_targets,
         injection_bindings,
         expected_window_title,
         translation_sources,
@@ -452,4 +465,32 @@ pub(super) fn parse_measure_args(
         window_title_assertions,
         scroll_timings,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_measure_args;
+    use ame_ui::lang::compile;
+
+    #[test]
+    fn max_p95_ms_requires_bench_frames() {
+        let runtime = compile("test.ame", "app Test { window { title: \"Test\" size: 640, 480 min_size: 320, 240 } view { Text(\"hi\") } }\n").unwrap();
+        let args = vec!["--max-p95-ms".into(), "16.0".into()];
+        let err = match parse_measure_args(args, runtime, 1.0) {
+            Ok(_) => panic!("expected error when --max-p95-ms is passed without --bench-frames"),
+            Err(e) => e,
+        };
+        assert!(err.contains("--bench-frames"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn list_targets_defaults_viewport_to_runtime_window() {
+        let runtime = compile("test.ame", "app Test { window { title: \"Test\" size: 960, 640 min_size: 320, 240 } view { Text(\"hi\") } }\n").unwrap();
+        let args = vec!["--list-targets".into()];
+        let parsed = parse_measure_args(args, runtime, 1.0).unwrap();
+        assert!(parsed.list_targets);
+        assert_eq!(parsed.viewports.len(), 1);
+        assert_eq!(parsed.viewports[0].width, 960);
+        assert_eq!(parsed.viewports[0].height, 640);
+    }
 }
