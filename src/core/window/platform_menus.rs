@@ -204,7 +204,7 @@ impl<A: App> AmeApplication<A> {
     ) -> crate::view::View {
         #[cfg(target_os = "linux")]
         {
-            return wrap_view_with_in_window_menu_bar(&self.last_native_menus, view);
+            wrap_view_with_in_window_menu_bar(&self.last_native_menus, view)
         }
         #[cfg(not(target_os = "linux"))]
         {
