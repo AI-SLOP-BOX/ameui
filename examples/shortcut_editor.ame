@@ -14,11 +14,11 @@ app ShortcutEditorExample {
 
   view {
     ShortcutEditor(
-      category: shortcut_category,
-      search: shortcut_search,
-      reset_action: reset_shortcuts,
-      import_action: import_shortcuts,
-      export_action: export_shortcuts
+    category: shortcut_category,
+    search: shortcut_search,
+    reset_action: reset_shortcuts,
+    import_action: import_shortcuts,
+    export_action: export_shortcuts
     ) {
       ShortcutCategory("file", "File") {
         ShortcutGroup("Project") {

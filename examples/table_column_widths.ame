@@ -18,19 +18,19 @@ app TableColumnWidthsExample {
   }
 
   bind layers: List<Layer> = [
-    { id: 1, name: "Composition", kind: "Scene" },
-    { id: 2, name: "Emitter", kind: "Particles" },
-    { id: 3, name: "Force Field", kind: "Physics" },
-    { id: 4, name: "Camera", kind: "Device" }
+  { id: 1, name: "Composition", kind: "Scene" },
+  { id: 2, name: "Emitter", kind: "Particles" },
+  { id: 3, name: "Force Field", kind: "Physics" },
+  { id: 4, name: "Camera", kind: "Device" }
   ];
 
   // Hosts persist drag-resized widths by mutating this binding and
   // rebuilding; AmeEvent::TableColumnWidthChanged carries { target,
   // column, width } for the host to fold back into it.
   bind column_widths: List<ColumnWidth> = [
-    { index: 0, width: 140 },
-    { index: 1, width: 280 },
-    { index: 2, width: 170 }
+  { index: 0, width: 140 },
+  { index: 1, width: 280 },
+  { index: 2, width: 170 }
   ];
 
   view {

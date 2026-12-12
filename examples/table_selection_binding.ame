@@ -11,9 +11,9 @@ app TableSelectionBinding {
   }
 
   bind layers: List<Layer> = [
-    { id: "a", name: "Composition" },
-    { id: "b", name: "Emitter" },
-    { id: "c", name: "Force Field" }
+  { id: "a", name: "Composition" },
+  { id: "b", name: "Emitter" },
+  { id: "c", name: "Force Field" }
   ];
   bind selected: List<Layer> = [];
 

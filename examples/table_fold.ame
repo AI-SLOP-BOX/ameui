@@ -15,10 +15,10 @@ app TableFold {
   }
 
   bind rows: List<FoldRow> = [
-    { id: 1, name: "Composition", depth: 0, has_children: true, expanded: true },
-    { id: 2, name: "Emitter", depth: 1, has_children: true, expanded: true },
-    { id: 3, name: "Particles", depth: 2, has_children: false, expanded: true },
-    { id: 4, name: "Camera", depth: 0, has_children: false, expanded: true }
+  { id: 1, name: "Composition", depth: 0, has_children: true, expanded: true },
+  { id: 2, name: "Emitter", depth: 1, has_children: true, expanded: true },
+  { id: 3, name: "Particles", depth: 2, has_children: false, expanded: true },
+  { id: 4, name: "Camera", depth: 0, has_children: false, expanded: true }
   ];
   action toggle_row;
   // Rust-side hosts can expand/collapse every row with AmeRuntime::set_expansion("rows", true)
