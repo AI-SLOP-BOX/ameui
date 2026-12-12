@@ -111,6 +111,17 @@ fn raster_size(bounds: Rect) -> (u32, u32) {
 /// inside `bounds`. Empty / non-finite bounds emit no scene operations at all,
 /// which is the "no effect" baseline the measurement pin compares against.
 pub fn paint_gpu_effect(scene: &mut Scene, kind: &GpuEffectKind, bounds: Rect) {
+    paint_gpu_effect_with_gpu(scene, kind, bounds, None, 0.0, [0.5, 0.5]);
+}
+
+pub fn paint_gpu_effect_with_gpu(
+    scene: &mut Scene,
+    kind: &GpuEffectKind,
+    bounds: Rect,
+    gpu_shader: Option<&crate::core::shader_effect_gpu::GpuShaderHook>,
+    time_secs: f32,
+    pointer_uv: [f32; 2],
+) {
     if bounds.width() <= 0.0
         || bounds.height() <= 0.0
         || !bounds.width().is_finite()
@@ -120,7 +131,16 @@ pub fn paint_gpu_effect(scene: &mut Scene, kind: &GpuEffectKind, bounds: Rect) {
     }
     let (width, height) = raster_size(bounds);
     let pixels = match kind {
-        GpuEffectKind::Shader(node) => raster_shader(node, width, height),
+        GpuEffectKind::Shader(node) => {
+            if let Some(hook) = gpu_shader {
+                match hook.render_shader(node, width, height, time_secs, pointer_uv) {
+                    Ok(gpu_pixels) => gpu_pixels,
+                    Err(err) => { eprintln!("shader_effect_gpu error: {err}"); raster_shader(node, width, height) }
+                }
+            } else {
+                raster_shader(node, width, height)
+            }
+        }
         GpuEffectKind::Sdf(expr) => raster_sdf(expr, width, height),
         GpuEffectKind::LiquidGlass { sdf, params } => {
             raster_liquid_glass(sdf, *params, width, height)
