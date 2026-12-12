@@ -212,6 +212,7 @@ mod tests {
             adaptive_grid: None,
             text_baseline: None,
             paint_centered: false,
+            input_text: None,
         }
     }
 
