@@ -796,3 +796,165 @@ fn pending_input_release_stats_and_pointer_profile_track_latency() {
     assert_eq!(profile.samples, 1);
     assert_eq!(profile.over_budget, 1);
 }
+
+#[test]
+fn req738_resolve_primary_view_tree_prefers_shared_tree_and_resets_rust_actions() {
+    struct SharedOrFallbackApp {
+        shared: Option<Result<Arc<crate::view::ViewTree>, String>>,
+        fallback_text: &'static str,
+    }
+    impl App for SharedOrFallbackApp {
+        fn view(&mut self) -> View {
+            View::Button(crate::view::ButtonView::new(self.fallback_text).on_press(|_| {}))
+        }
+        fn try_shared_view_tree_arc(&mut self) -> Result<Option<Arc<crate::view::ViewTree>>, String> {
+            match &self.shared {
+                Some(Ok(tree)) => Ok(Some(Arc::clone(tree))),
+                Some(Err(err)) => Err(err.clone()),
+                None => Ok(None),
+            }
+        }
+    }
+
+    let ctx = StateContext::default();
+    let vs = ctx.view_state_store();
+    let shared_tree = Arc::new(
+        View::Text("Shared tree is visible".to_owned())
+            .build()
+            .unwrap()
+            .tree,
+    );
+    let mut app = AmeApplication::new(
+        SharedOrFallbackApp {
+            shared: None,
+            fallback_text: "Rust fallback",
+        },
+        ctx,
+        vs,
+    );
+    let vp = Viewport { width: 640, height: 360 };
+
+    // 1. None falls back to Rust builder and populates actions.
+    let Ok((tree1, actions1)) = app.resolve_primary_view_tree(vp) else {
+        panic!("expected fallback tree");
+    };
+    app.actions = actions1;
+    assert!(matches!(&tree1.root.kind, crate::view::ViewKind::Button { label, .. } if label == "Rust fallback"));
+    assert!(!app.actions.is_empty());
+
+    // 2. Shared tree wins over Rust builder and discards old Rust actions.
+    app.app.shared = Some(Ok(Arc::clone(&shared_tree)));
+    let Ok((tree2, actions2)) = app.resolve_primary_view_tree(vp) else {
+        panic!("expected shared tree");
+    };
+    app.actions = actions2;
+    assert!(Arc::ptr_eq(&tree2, &shared_tree));
+    assert!(app.actions.is_empty());
+
+    // 3. Shared tree error is surfaced as render failure instead of silent empty view.
+    app.app.shared = Some(Err("shared tree failed".to_owned()));
+    let err = match app.resolve_primary_view_tree(vp) {
+        Ok(_) => panic!("expected error"),
+        Err(err) => err,
+    };
+    assert!(err.contains("shared tree failed"));
+}
+
+#[test]
+fn req740_palette_focus_accepts_text_input_even_with_global_shortcuts() {
+    struct PaletteShortcutApp;
+    impl App for PaletteShortcutApp {
+        fn view(&mut self) -> View {
+            View::CommandPalette(
+                crate::view::CommandPaletteView::new([
+                    crate::view::CommandEntry::new("cut", "Cut"),
+                    crate::view::CommandEntry::new("export", "Export"),
+                ])
+                .placeholder("Search"),
+            )
+        }
+        fn has_global_shortcuts(&self) -> bool {
+            true
+        }
+    }
+
+    let ctx = StateContext::default();
+    let vs = ctx.view_state_store();
+    let mut app = AmeApplication::new(PaletteShortcutApp, ctx, vs);
+    let built = app.app.view().build().unwrap();
+    let mut scene = vello::Scene::new();
+    app.widgets
+        .draw(
+            &mut scene,
+            &built.tree,
+            Viewport { width: 640, height: 360 },
+            &mut app.view_state,
+            &crate::Theme::dark(),
+            1.0,
+        )
+        .unwrap();
+    app.last_view_tree = Some(Arc::new(built.tree));
+
+    // Before focusing the palette, global shortcuts suppress bare text input.
+    assert!(!app.widgets.accepts_text_input());
+
+    // Clicking the palette query focuses it and allows text input despite global shortcuts.
+    let palette_id = app.last_view_tree.as_ref().unwrap().root.id;
+    let (qx, qy) = app.widgets.palette_query_center(palette_id).unwrap();
+    app.widgets.palette_pointer_down(&mut app.view_state, f64::from(qx), f64::from(qy));
+    assert!(app.widgets.palette_focused());
+    assert!(app.widgets.accepts_text_input());
+
+    // TextInput is routed to the palette query.
+    let suppress = app.ime_composing
+        || app.app.captures_keyboard_input()
+        || (!app.widgets.accepts_text_input() && app.app.has_global_shortcuts());
+    assert!(!suppress);
+    app.dispatch_text_and_overlay_key_event(None, &AmeEvent::TextInput("Export".to_owned()));
+    assert_eq!(
+        app.widgets.focused_palette_query(&mut app.view_state).map(|(_, q)| q),
+        Some("Export".to_owned())
+    );
+}
+
+#[test]
+fn req741_animation_redraw_deadline_is_preserved_across_about_to_wait_calls() {
+    let ctx = StateContext::default();
+    let vs = ctx.view_state_store();
+    let mut app = AmeApplication::new(RecordingApp { events: Vec::new() }, ctx, vs);
+    let built = View::Skeleton {
+        width: 240,
+        height: 36,
+        radius: 4,
+    }
+    .build()
+    .unwrap();
+    let mut scene = vello::Scene::new();
+    app.widgets
+        .draw(
+            &mut scene,
+            &built.tree,
+            Viewport { width: 640, height: 360 },
+            &mut app.view_state,
+            &crate::Theme::dark(),
+            1.0,
+        )
+        .unwrap();
+    assert!(app.widgets.has_active_animations());
+
+    let t0 = std::time::Instant::now();
+    let (_, d1, _, active1) = app.sync_animation_and_drag_deadlines(t0, false);
+    assert!(active1);
+    let due1 = d1.expect("first deadline must be scheduled");
+
+    // Waking up 10ms later must NOT push the deadline forward again.
+    let t1 = t0 + std::time::Duration::from_millis(10);
+    let (_, d2, _, _) = app.sync_animation_and_drag_deadlines(t1, false);
+    assert_eq!(d2, Some(due1));
+
+    // Once render is paused (window occluded/hidden), deadline is cleared.
+    let (_, d3, _, active3) = app.sync_animation_and_drag_deadlines(t1, true);
+    assert!(!active3);
+    assert_eq!(d3, None);
+    assert_eq!(app.animation_redraw_due, None);
+}

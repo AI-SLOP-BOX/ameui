@@ -4,6 +4,44 @@ use super::*;
 use crate::core::engine::RenderError;
 
 impl<A: App> AmeApplication<A> {
+    pub(crate) fn resolve_primary_view_tree(
+        &mut self,
+        viewport: Viewport,
+    ) -> Result<(Arc<crate::view::ViewTree>, ActionRegistry), String> {
+        let shared = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.app.set_layout_viewport(viewport);
+            self.app.try_shared_view_tree_arc()
+        })) {
+            Ok(Ok(tree)) => tree,
+            Ok(Err(error)) => return Err(error),
+            Err(panic_payload) => {
+                let message = if let Some(s) = panic_payload.downcast_ref::<&str>() {
+                    s.to_string()
+                } else if let Some(s) = panic_payload.downcast_ref::<String>() {
+                    s.clone()
+                } else {
+                    "unknown panic in shared view tree".to_string()
+                };
+                return Err(format!("panic in shared view tree: {message}"));
+            }
+        };
+        if let Some(tree) = shared {
+            let unchanged = self
+                .last_view_tree
+                .as_ref()
+                .is_some_and(|previous| Arc::ptr_eq(previous, &tree));
+            if !unchanged {
+                tree.validate().map_err(|error| error.to_string())?;
+            }
+            return Ok((tree, ActionRegistry::default()));
+        }
+        let built = self
+            .app
+            .view_with_state(&mut self.view_state)
+            .build()
+            .map_err(|error| error.to_string())?;
+        Ok((Arc::new(built.tree), built.actions))
+    }
     pub(crate) fn detach_hook_scale_factor(&self) -> f64 {
         #[cfg(test)]
         if let Some(scale) = detach_scale_override::SCALE.with(|cell| cell.get()) {
@@ -74,21 +112,21 @@ impl<A: App> AmeApplication<A> {
         }
         let theme = self.app.theme();
         let tree_start = Instant::now();
-        let built = match self.app.view_with_state(&mut self.view_state).build() {
-            Ok(built) => built,
+        let (tree, actions) = match self.resolve_primary_view_tree(viewport) {
+            Ok(resolved) => resolved,
             Err(error) => {
                 if let (Some(surface), Some(engine)) = (self.surface.as_mut(), self.engine.as_mut())
                 {
-                    render_failure_frame(&self.context, surface, engine, &error.to_string());
+                    render_failure_frame(&self.context, surface, engine, &error);
                 }
                 return;
             }
         };
         let tree_build_ms = tree_start.elapsed().as_secs_f64() * 1000.0;
-        let node_count = count_view_nodes(&built.tree.root);
+        let node_count = count_view_nodes(&tree.root);
         let assets = self.app.asset_store();
-        let tree_has_blur = tree_contains_backdrop_blur(&built.tree.root)
-            || tree_contains_liquid_glass(&built.tree.root);
+        let tree_has_blur = tree_contains_backdrop_blur(&tree.root)
+            || tree_contains_liquid_glass(&tree.root);
         if tree_has_blur
             && let (Some(surface), Some(engine)) = (self.surface.as_ref(), self.engine.as_mut())
         {
@@ -102,7 +140,7 @@ impl<A: App> AmeApplication<A> {
                 device,
                 queue,
                 engine,
-                &built.tree,
+                &tree,
                 viewport,
                 &theme,
                 scale_factor,
@@ -127,12 +165,12 @@ impl<A: App> AmeApplication<A> {
                 app: &mut self.app,
                 context: &mut canvas_context,
                 viewport,
-                tree: &built.tree,
+                tree: &tree,
                 record_ms: &mut canvas_record_ms,
             };
             let result = self.widgets.draw_with_assets_and_canvas(
                 &mut logical_scene,
-                &built.tree,
+                &tree,
                 viewport,
                 &mut self.view_state,
                 &theme,
@@ -177,11 +215,11 @@ impl<A: App> AmeApplication<A> {
             let title = self.accessibility_window_title.clone();
             let update =
                 self.widgets
-                    .accessibility_tree_update(&built.tree, &title, &HashMap::new());
+                    .accessibility_tree_update(&tree, &title, &HashMap::new());
             adapter.update_if_active(|| update);
         }
-        self.actions = built.actions;
-        self.last_view_tree = Some(Arc::new(built.tree));
+        self.actions = actions;
+        self.last_view_tree = Some(tree);
         self.last_layout_scale_bits = Some((scale_factor as f32).to_bits());
         self.sync_ime_cursor_area(&window);
         self.sync_window_title();
