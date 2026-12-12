@@ -436,6 +436,12 @@ impl<A: App> UiTestHarness<A> {
             .map(|motion| (motion.offset, motion.overscroll))
     }
 
+    /// Current `(logical offset, max_offset)` of the innermost vertical scroll
+    /// region covering `(x, y)`.
+    pub fn scroll_offset_at(&self, x: f64, y: f64) -> Option<(f32, f32)> {
+        self.renderer.scroll_offset_at(x, y)
+    }
+
     /// Advance scroll physics by `elapsed` on the harness animation clock, in
     /// deterministic 16ms frames like the native window pump.
     pub fn advance_scroll_physics(&mut self, elapsed: Duration) -> Result<bool, UiTestError> {
