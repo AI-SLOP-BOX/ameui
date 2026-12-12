@@ -29,6 +29,14 @@ impl MultiWindowHost {
             return;
         }
         let scale_factor = valid_scale_factor(state.window.scale_factor());
+        let scale_bits = (scale_factor as f32).to_bits();
+        if state
+            .last_layout_scale_bits
+            .is_some_and(|prev| prev != scale_bits)
+        {
+            state.widgets.invalidate_paint_cache();
+        }
+        state.last_layout_scale_bits = Some(scale_bits);
         let (width, height) = logical_size(
             state.surface.config.width,
             state.surface.config.height,
@@ -105,14 +113,6 @@ impl MultiWindowHost {
             adapter.update_if_active(|| update);
         }
         state.last_view_tree = Some(Arc::new(built.tree));
-        let scale_bits = (scale_factor as f32).to_bits();
-        if state
-            .last_layout_scale_bits
-            .is_some_and(|prev| prev != scale_bits)
-        {
-            state.widgets.invalidate_paint_cache();
-        }
-        state.last_layout_scale_bits = Some(scale_bits);
         super::events::sync_secondary_ime_cursor_area(state, app);
         let mut physical_scene = Scene::new();
         physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
