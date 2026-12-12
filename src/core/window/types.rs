@@ -84,8 +84,9 @@ pub(crate) trait ClipboardAccess {
 
 pub(crate) struct AmeApplication<A> {
     pub(crate) context: RenderContext,
-    pub(crate) window: Option<Arc<Window>>,
+    // Drop the wgpu surface before the native window handle (iced#2687).
     pub(crate) surface: Option<RenderSurface<'static>>,
+    pub(crate) window: Option<Arc<Window>>,
     pub(crate) accesskit_adapter: Option<AccessKitAdapter>,
     pub(crate) event_loop_proxy: Option<EventLoopProxy<RuntimeEvent>>,
     #[cfg(target_os = "macos")]
@@ -104,6 +105,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) touch_gestures: TwoFingerTouchGestures,
     pub(crate) ime_enabled: bool,
     pub(crate) ime_composing: bool,
+    pub(crate) last_ime_commit_at: Option<std::time::Instant>,
     pub(crate) modifiers: KeyModifiers,
     /// REQ-461: per-window state for two-stroke, scope-filtered key sequences.
     pub(crate) key_sequences: crate::key_sequence::KeySequenceMatcher<String>,

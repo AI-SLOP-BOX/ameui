@@ -132,3 +132,18 @@ pub(crate) fn should_submit_enter(
 ) -> bool {
     key == "Named(Enter)" && pressed && !repeat && !ime_composing
 }
+
+/// Window (in milliseconds) after an `Ime::Commit` during which a trailing
+/// `Named(Enter)` press is treated as the IME confirmation key rather than a
+/// separate form submit or newline (common on Windows MS-IME and some Wayland/macOS IMEs).
+pub(crate) const IME_COMMIT_ENTER_GUARD_MS: u64 = 30;
+
+pub(crate) fn ime_commit_recently_suppressed(
+    last_ime_commit_at: Option<std::time::Instant>,
+    now: std::time::Instant,
+) -> bool {
+    last_ime_commit_at.is_some_and(|at| {
+        now.saturating_duration_since(at)
+            <= std::time::Duration::from_millis(IME_COMMIT_ENTER_GUARD_MS)
+    })
+}

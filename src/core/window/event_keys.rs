@@ -198,7 +198,15 @@ impl<A: App> AmeApplication<A> {
                 pressed: true,
                 repeat: false,
                 ..
-            } if key == "Named(Enter)" && !self.ime_composing && self.widgets.palette_focused() => {
+            } if key == "Named(Enter)"
+                && !self.ime_composing
+                && !super::logical_events::ime_commit_recently_suppressed(
+                    self.last_ime_commit_at,
+                    std::time::Instant::now(),
+                )
+                && self.widgets.palette_focused() =>
+            {
+                self.last_ime_commit_at = None;
                 if let Some((id, command_id)) = self.widgets.commit_palette(&mut self.view_state) {
                     self.notify_palette_selection(id, command_id);
                 }
@@ -212,6 +220,14 @@ impl<A: App> AmeApplication<A> {
                 repeat,
                 modifiers,
             } if should_submit_enter(key, *pressed, *repeat, self.ime_composing) => {
+                if super::logical_events::ime_commit_recently_suppressed(
+                    self.last_ime_commit_at,
+                    std::time::Instant::now(),
+                ) {
+                    self.last_ime_commit_at = None;
+                    return;
+                }
+                self.last_ime_commit_at = None;
                 if let Some(id) = self.widgets.focused_text_field_id() {
                     if self.widgets.focused_text_area()
                         && !crate::platform::DesktopPlatform::current()

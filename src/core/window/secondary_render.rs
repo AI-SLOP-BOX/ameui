@@ -14,6 +14,9 @@ impl MultiWindowHost {
         let Some(state) = self.secondary.get_mut(key) else {
             return;
         };
+        if state.occluded {
+            return;
+        }
         if let Some(size) = state.pending_surface_size.take()
             && size.width > 0
             && size.height > 0
@@ -22,7 +25,18 @@ impl MultiWindowHost {
         {
             context.resize_surface(&mut state.surface, size.width, size.height);
         }
+        if state.surface.config.width == 0 || state.surface.config.height == 0 {
+            return;
+        }
         let scale_factor = valid_scale_factor(state.window.scale_factor());
+        let scale_bits = (scale_factor as f32).to_bits();
+        if state
+            .last_layout_scale_bits
+            .is_some_and(|prev| prev != scale_bits)
+        {
+            state.widgets.invalidate_paint_cache();
+        }
+        state.last_layout_scale_bits = Some(scale_bits);
         let (width, height) = logical_size(
             state.surface.config.width,
             state.surface.config.height,
@@ -99,18 +113,34 @@ impl MultiWindowHost {
             adapter.update_if_active(|| update);
         }
         state.last_view_tree = Some(Arc::new(built.tree));
-        state.last_layout_scale_bits = Some((scale_factor as f32).to_bits());
         super::events::sync_secondary_ime_cursor_area(state, app);
         let mut physical_scene = Scene::new();
         physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
-        if let Err(RenderError::SurfaceLost) = engine.render(
+        match engine.render(
             context,
             &mut state.surface,
             &physical_scene,
             theme.background,
         ) {
-            engine.recover_surface(context, &mut state.surface);
-            state.window.request_redraw();
+            Ok(true) => {}
+            Ok(false) => {
+                if !state.occluded {
+                    let live = state.window.inner_size();
+                    if live.width > 0
+                        && live.height > 0
+                        && (live.width != state.surface.config.width
+                            || live.height != state.surface.config.height)
+                    {
+                        state.pending_surface_size = Some(live);
+                    }
+                    state.window.request_redraw();
+                }
+            }
+            Err(RenderError::SurfaceLost) => {
+                engine.recover_surface(context, &mut state.surface);
+                state.window.request_redraw();
+            }
+            Err(_) => {}
         }
         if state.widgets.take_followup_redraw_request() {
             state.window.request_redraw();

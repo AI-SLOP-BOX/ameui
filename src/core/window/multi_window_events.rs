@@ -130,11 +130,14 @@ impl MultiWindowHost {
                         state.selecting_text = false;
                         state.ime_enabled = false;
                         state.ime_composing = false;
+                        state.last_ime_commit_at = None;
                         state.last_ime_allowed = Some(false);
                         state.last_ime_cursor_area = None;
                         state.window.set_ime_allowed(false);
                         state.widgets.cancel_preedit();
                         state.widgets.clear_hover();
+                        state.widgets.clear_hover_immediately();
+                        state.widgets.release_focused_button();
                         state.widgets.cancel_button_press();
                         state.widgets.end_slider_drag();
                         state.widgets.end_split_pane_drag();
@@ -143,8 +146,10 @@ impl MultiWindowHost {
                         state.widgets.end_timeline_drag(view_state);
                         state.widgets.end_table_column_drag();
                         state.widgets.end_scrollbar_drag();
+                        state.widgets.end_rating_drag();
                         state.last_text_click = None;
                         state.widgets.cancel_pointer_drag();
+                        state.widgets.invalidate_paint_cache();
                         super::secondary_canvas::cancel_capture(state, app);
                         super::secondary_canvas::clear_hover(state, app);
                     } else {
@@ -164,11 +169,21 @@ impl MultiWindowHost {
                 }
                 return true;
             }
+            WindowEvent::Occluded(occluded) => {
+                if let Some(state) = self.secondary.get_mut(&key) {
+                    state.occluded = *occluded;
+                    if !*occluded {
+                        state.window.request_redraw();
+                    }
+                }
+                return true;
+            }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 if let Some(state) = self.secondary.get_mut(&key) {
                     let size = state.window.inner_size();
-                    state.pending_surface_size =
-                        Some(PhysicalSize::new(size.width.max(1), size.height.max(1)));
+                    if size.width > 0 && size.height > 0 {
+                        state.pending_surface_size = Some(size);
+                    }
                     state.last_ime_cursor_area = None;
                     state.widgets.invalidate_paint_cache();
                     state.window.request_redraw();
@@ -238,6 +253,14 @@ impl MultiWindowHost {
                     state.widgets.clear_hover();
                     state.widgets.clear_hover_immediately();
                     let _ = state.widgets.clear_inspector_pointer();
+                    state.widgets.cancel_button_press();
+                    state.widgets.end_slider_drag();
+                    state.widgets.end_split_pane_drag();
+                    state.widgets.end_table_column_drag();
+                    state.widgets.end_scrollbar_drag();
+                    state.widgets.end_curve_drag();
+                    state.widgets.end_gradient_drag();
+                    state.widgets.end_rating_drag();
                     state.widgets.cancel_pointer_drag();
                     state.window.set_cursor(winit::window::Cursor::Icon(
                         winit::window::CursorIcon::Default,
@@ -323,7 +346,12 @@ impl MultiWindowHost {
                     _ => return true,
                 };
                 if let Some(state) = self.secondary.get_mut(&key)
-                    && let Some((px, py)) = state.pointer_position
+                    && let Some((px, py)) = match button_state {
+                        winit::event::ElementState::Pressed => state.pointer_position,
+                        winit::event::ElementState::Released => {
+                            Some(state.pointer_position.unwrap_or((0.0, 0.0)))
+                        }
+                    }
                 {
                     let scale = valid_scale_factor(state.window.scale_factor());
                     let (lx, ly) = (px / scale, py / scale);
