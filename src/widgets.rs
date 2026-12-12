@@ -363,6 +363,7 @@ pub struct WidgetRenderer {
     /// Recorded host scenes per canvas slot, replayed while clean.
     canvas_scene_cache: HashMap<String, (crate::app::CanvasBounds, vello::Scene)>,
     canvas_revision_cache: HashMap<String, u64>,
+    canvas_frame_dirty_cache: HashMap<String, bool>,
     canvas_scenes_reused: usize,
     selection_bounds: Vec<SelectionBounds>,
     /// REQ-503: live row-reorder drag state.

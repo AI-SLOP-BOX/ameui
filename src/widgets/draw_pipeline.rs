@@ -218,24 +218,38 @@ impl WidgetRenderer {
             && self.last_painted_scale_bits == Some(scale_bits)
             && self.last_painted_theme == Some(*theme);
         let has_custom_canvas = self.tree_has_canvas;
-        let all_canvases_clean = !has_custom_canvas
-            || (!self.canvas_by_id.is_empty()
-                && self
-                    .canvas_by_id
-                    .keys()
-                    .all(|canvas_id| !canvas.scene_dirty(canvas_id)));
         self.canvas_scenes_reused = 0;
+        self.canvas_frame_dirty_cache.clear();
         self.dirty_region_skipped_nodes = 0;
-        if all_canvases_clean
-            && !self.inspector_enabled
+        let can_try_full_scene_cache = !self.inspector_enabled
             && !self.accessibility_enabled
             && self.scene_cache_valid
             && !animation_active
             && tree_unchanged
             && self.last_painted_viewport == Some(viewport)
             && self.last_painted_scale_bits == Some(scale_bits)
-            && self.last_painted_theme == Some(*theme)
-        {
+            && self.last_painted_theme == Some(*theme);
+        let all_canvases_clean = can_try_full_scene_cache
+            && (!has_custom_canvas
+                || (!self.canvas_by_id.is_empty()
+                    && self.canvas_by_id.keys().all(|canvas_id| {
+                        let rev = canvas.scene_revision(canvas_id);
+                        let dirty = match rev {
+                            Some(r) => self.canvas_revision_cache.get(canvas_id) != Some(&r),
+                            None => {
+                                let d = canvas.scene_dirty(canvas_id);
+                                self.canvas_frame_dirty_cache
+                                    .insert(canvas_id.clone(), d);
+                                d
+                            }
+                        };
+                        !dirty
+                    })));
+        if all_canvases_clean {
+            if has_custom_canvas {
+                self.canvas_scenes_reused = self.canvas_by_id.len();
+            }
+            self.canvas_frame_dirty_cache.clear();
             scene.append(&self.cached_scene, None);
             self.draw_notification_center(scene, viewport, theme);
             self.draw_pointer_drag_ghost(scene, viewport);

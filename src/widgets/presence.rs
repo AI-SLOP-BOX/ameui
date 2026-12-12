@@ -288,73 +288,70 @@ impl WidgetRenderer {
             // with the main frame.
             let saved_layout_nodes = std::mem::take(&mut self.layout_nodes);
             let saved_layout_tree = std::mem::take(&mut self.layout_tree);
+            let saved_layout_tree_valid = self.layout_tree_valid;
             // Retained node caches point at Taffy node ids owned by the main
             // layout object — clearing is essential for the shadow tree to
             // start from an empty namespace with no stale key references.
             let saved_retained = std::mem::take(&mut self.retained_layout_nodes);
             let saved_virtual = std::mem::take(&mut self.virtual_content_nodes);
-            self.virtual_leading_nodes.clear();
-            self.virtual_trailing_nodes.clear();
-            let mut shadow_layout = LayoutTree::new();
-            let shadow_root = match self.create_layout_node(&mut shadow_layout, &record.subtree) {
-                Ok(root) => root,
-                Err(error) => {
-                    eprintln!("presence subtree layout failed: {error}");
-                    self.layout_nodes = saved_layout_nodes;
-                    self.layout_tree = saved_layout_tree;
-                    continue;
-                }
-            };
-            // Force the exiled root to the exact retained bounds so its
-            // children lay out in the same relative geometry they had when
-            // the tree was still live — otherwise `size: auto` collapses to
-            // fit-content and the ghost hops inward (REQ-383).
-            if let Err(error) =
-                shadow_layout.set_definite_size(shadow_root, record.bounds[2], record.bounds[3])
-            {
-                eprintln!("presence subtree size pin failed: {error}");
-                self.layout_nodes = saved_layout_nodes;
-                self.layout_tree = saved_layout_tree;
-                continue;
-            }
-            if let Err(error) =
-                shadow_layout.compute(shadow_root, record.bounds[2], record.bounds[3])
-            {
-                eprintln!("presence compute failed: {error}");
-                self.layout_nodes = saved_layout_nodes;
-                self.layout_tree = saved_layout_tree;
-                self.retained_layout_nodes = saved_retained;
-                self.virtual_content_nodes = saved_virtual;
-                continue;
-            }
-            let origin = shadow_layout
-                .layout(shadow_root)
-                .map(|box_| (box_.location.x, box_.location.y))
-                .unwrap_or((0.0, 0.0));
+            let saved_virtual_leading = std::mem::take(&mut self.virtual_leading_nodes);
+            let saved_virtual_trailing = std::mem::take(&mut self.virtual_trailing_nodes);
+            let saved_active_clips = std::mem::take(&mut self.active_clips);
+
             let mut exiled_scene = Scene::new();
-            self.layout_tree = shadow_layout;
-            let paint_layout = std::mem::take(&mut self.layout_tree);
-            let paint_result = self.paint_node(
-                &mut exiled_scene,
-                &paint_layout,
-                &record.subtree,
-                states,
-                theme,
-                assets,
-                state_context,
-                record.bounds[0] - origin.0,
-                record.bounds[1] - origin.1,
-                canvas,
-            );
-            self.layout_tree = paint_layout;
-            if let Err(error) = paint_result {
-                eprintln!("presence subtree paint failed: {error}");
-            }
+            let shadow_ok = (|| -> Result<(), String> {
+                let mut shadow_layout = LayoutTree::new();
+                let shadow_root = self
+                    .create_layout_node(&mut shadow_layout, &record.subtree)
+                    .map_err(|error| format!("presence subtree layout failed: {error}"))?;
+                // Force the exiled root to the exact retained bounds so its
+                // children lay out in the same relative geometry they had when
+                // the tree was still live — otherwise `size: auto` collapses to
+                // fit-content and the ghost hops inward (REQ-383).
+                shadow_layout
+                    .set_definite_size(shadow_root, record.bounds[2], record.bounds[3])
+                    .map_err(|error| format!("presence subtree size pin failed: {error}"))?;
+                shadow_layout
+                    .compute(shadow_root, record.bounds[2], record.bounds[3])
+                    .map_err(|error| format!("presence compute failed: {error}"))?;
+                let origin = shadow_layout
+                    .layout(shadow_root)
+                    .map(|box_| (box_.location.x, box_.location.y))
+                    .unwrap_or((0.0, 0.0));
+                self.layout_tree = shadow_layout;
+                let paint_layout = std::mem::take(&mut self.layout_tree);
+                let paint_result = self.paint_node(
+                    &mut exiled_scene,
+                    &paint_layout,
+                    &record.subtree,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    record.bounds[0] - origin.0,
+                    record.bounds[1] - origin.1,
+                    canvas,
+                );
+                self.layout_tree = paint_layout;
+                if let Err(error) = paint_result {
+                    eprintln!("presence subtree paint failed: {error}");
+                }
+                Ok(())
+            })();
+
             self.layout_nodes = saved_layout_nodes;
             self.layout_tree = saved_layout_tree;
+            self.layout_tree_valid = saved_layout_tree_valid;
             self.retained_layout_nodes = saved_retained;
             self.virtual_content_nodes = saved_virtual;
-            self.layout_tree_valid = true;
+            self.virtual_leading_nodes = saved_virtual_leading;
+            self.virtual_trailing_nodes = saved_virtual_trailing;
+            self.active_clips = saved_active_clips;
+
+            if let Err(error) = shadow_ok {
+                eprintln!("{error}");
+                continue;
+            }
             let clip_rect = Rect::new(
                 f64::from(record.bounds[0]),
                 f64::from(record.bounds[1]),

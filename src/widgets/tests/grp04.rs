@@ -140,6 +140,107 @@ fn clean_canvas_slots_replay_the_cached_scene_without_host_callbacks() {
 }
 
 #[test]
+fn req745_canvas_revision_and_oneshot_dirty_share_frame_evaluation() {
+    struct OneShotAndRevisionDispatch {
+        draws: usize,
+        one_shot_dirty: std::cell::Cell<bool>,
+        revision: Option<u64>,
+    }
+    impl crate::app::CanvasSlotDispatch for OneShotAndRevisionDispatch {
+        fn draw(
+            &mut self,
+            _canvas_id: &str,
+            scene: &mut vello::Scene,
+            _bounds: crate::app::CanvasBounds,
+        ) {
+            self.draws += 1;
+            scene.fill(
+                vello::peniko::Fill::NonZero,
+                vello::kurbo::Affine::IDENTITY,
+                vello::peniko::Color::from_rgba8(40, 120, 200, 255),
+                None,
+                &vello::kurbo::Rect::new(0.0, 0.0, 20.0, 20.0),
+            );
+        }
+
+        fn scene_dirty(&self, _canvas_id: &str) -> bool {
+            self.one_shot_dirty.replace(false)
+        }
+
+        fn scene_revision(&self, _canvas_id: &str) -> Option<u64> {
+            self.revision
+        }
+    }
+
+    let viewport = Viewport {
+        width: 300,
+        height: 200,
+    };
+    let tree = View::Canvas("scene".to_owned())
+        .frame(Some(120), Some(80))
+        .build()
+        .expect("canvas tree builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let mut dispatch = OneShotAndRevisionDispatch {
+        draws: 0,
+        one_shot_dirty: std::cell::Cell::new(true),
+        revision: None,
+    };
+
+    let mut paint = |renderer: &mut WidgetRenderer, dispatch: &mut OneShotAndRevisionDispatch| {
+        let mut scene = Scene::new();
+        renderer
+            .draw_with_assets_and_canvas(
+                &mut scene,
+                &tree,
+                viewport,
+                &mut states,
+                &Theme::light(),
+                1.0,
+                false,
+                &AssetStore::default(),
+                &context,
+                dispatch,
+            )
+            .expect("canvas draws");
+    };
+
+    paint(&mut renderer, &mut dispatch);
+    assert_eq!(dispatch.draws, 1);
+    assert_eq!(renderer.canvas_scene_reuse_count(), 0);
+
+    // One-shot dirty flag must not be dropped by full-scene cache precheck.
+    dispatch.one_shot_dirty.set(true);
+    paint(&mut renderer, &mut dispatch);
+    assert_eq!(
+        dispatch.draws, 2,
+        "one-shot dirty flag must trigger re-draw in slot paint"
+    );
+
+    // Clean frame reuses full-scene cache and reports 1 reused without accumulating.
+    paint(&mut renderer, &mut dispatch);
+    assert_eq!(dispatch.draws, 2);
+    assert_eq!(renderer.canvas_scene_reuse_count(), 1);
+    paint(&mut renderer, &mut dispatch);
+    assert_eq!(dispatch.draws, 2);
+    assert_eq!(renderer.canvas_scene_reuse_count(), 1);
+
+    // Revision-based host: revision change must bypass full-scene cache even if dirty is false.
+    dispatch.revision = Some(1);
+    paint(&mut renderer, &mut dispatch);
+    assert_eq!(dispatch.draws, 3);
+    paint(&mut renderer, &mut dispatch);
+    assert_eq!(dispatch.draws, 3);
+    assert_eq!(renderer.canvas_scene_reuse_count(), 1);
+    dispatch.revision = Some(2);
+    paint(&mut renderer, &mut dispatch);
+    assert_eq!(dispatch.draws, 4);
+}
+
+#[test]
 fn canvas_geometry_changes_force_a_re_record_even_when_clean() {
     let mut renderer = WidgetRenderer::new();
     let mut dispatch = CountingCanvasDispatch::new(true);

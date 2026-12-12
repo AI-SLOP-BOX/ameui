@@ -81,7 +81,10 @@ impl WidgetRenderer {
                     let rev = canvas.scene_revision(canvas_id);
                     let dirty = match rev {
                         Some(r) => self.canvas_revision_cache.get(canvas_id) != Some(&r),
-                        None => canvas.scene_dirty(canvas_id),
+                        None => self
+                            .canvas_frame_dirty_cache
+                            .remove(canvas_id)
+                            .unwrap_or_else(|| canvas.scene_dirty(canvas_id)),
                     };
                     let cache_hit = !dirty
                         && self
