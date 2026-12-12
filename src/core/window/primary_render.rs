@@ -74,7 +74,9 @@ impl<A: App> AmeApplication<A> {
         }
         let theme = self.app.theme();
         let tree_start = Instant::now();
-        let built = match self.app.view_with_state(&mut self.view_state).build() {
+        let root_view = self.app.view_with_state(&mut self.view_state);
+        let root_view = self.maybe_wrap_with_in_window_menu_bar(root_view);
+        let built = match root_view.build() {
             Ok(built) => built,
             Err(error) => {
                 if let (Some(surface), Some(engine)) = (self.surface.as_mut(), self.engine.as_mut())
