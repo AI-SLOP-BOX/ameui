@@ -6,8 +6,8 @@ app CanvasModifiersRepro {
     Padding(12) {
       Grow(1) {
         Canvas("viewport_3d")
-          .canvas_cursor("orbit")
-          .pointer_lock(true)
+        .canvas_cursor("orbit")
+        .pointer_lock(true)
       }
     }
   }

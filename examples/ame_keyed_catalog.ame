@@ -14,9 +14,9 @@ app AmeCatalog {
   }
 
   bind entries: List<CatalogEntry> = [
-    { id: 101, name: "Typography", category: "Text", enabled: true },
-    { id: 205, name: "Keyboard", category: "Input", enabled: true },
-    { id: 309, name: "Scrolling", category: "Layout", enabled: false }
+  { id: 101, name: "Typography", category: "Text", enabled: true },
+  { id: 205, name: "Keyboard", category: "Input", enabled: true },
+  { id: 309, name: "Scrolling", category: "Layout", enabled: false }
   ];
   action inspect_entry;
   action enabled_changed;

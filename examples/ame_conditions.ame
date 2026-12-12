@@ -8,9 +8,9 @@ app Conditions {
 
   record Task { id: Int; title: String; done: Bool; }
   bind tasks: List<Task> = [
-    {id: 1, title: "Design", done: false},
-    {id: 2, title: "Ship", done: true},
-    {id: 3, title: "Research", done: false}
+  {id: 1, title: "Design", done: false},
+  {id: 2, title: "Ship", done: true},
+  {id: 3, title: "Research", done: false}
   ];
   bind query: String = "";
   bind loading: Bool = false;
