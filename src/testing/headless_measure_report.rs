@@ -33,6 +33,7 @@ impl<A: App> UiTestHarness<A> {
             parent_bounds: Option<[f32; 4]>,
             alignment_reference_bounds: Option<[f32; 4]>,
             painted: &std::collections::HashMap<ViewId, ([f32; 4], String)>,
+            focused_text: Option<&str>,
             visual_bounds: &std::collections::HashMap<ViewId, [f32; 4]>,
             animation_now: Instant,
             output: &mut Vec<HeadlessNodeMeasurement>,
@@ -142,6 +143,20 @@ impl<A: App> UiTestHarness<A> {
                     &harness.renderer,
                     &node.identity,
                 ),
+                input_text: match &node.kind {
+                    crate::view::ViewKind::TextField { value, .. }
+                    | crate::view::ViewKind::TextArea { value, .. } => {
+                        let is_focused =
+                            harness.renderer.focused_text_field_identity() == Some(&node.identity);
+                        let live = if is_focused {
+                            focused_text.map_or_else(|| value.clone(), str::to_owned)
+                        } else {
+                            value.clone()
+                        };
+                        (!live.is_empty()).then_some(live)
+                    }
+                    _ => None,
+                },
                 text_baseline: geometry.and_then(|geometry| {
                     crate::widgets::baseline::text_baseline_from_kind(
                         &node.kind,
@@ -158,6 +173,7 @@ impl<A: App> UiTestHarness<A> {
                     next_bounds,
                     next_alignment_reference,
                     painted,
+                    focused_text,
                     visual_bounds,
                     animation_now,
                     output,
@@ -165,6 +181,7 @@ impl<A: App> UiTestHarness<A> {
             }
         }
 
+        let focused_text = self.renderer.focused_text_value();
         let mut nodes = Vec::new();
         visit(
             self,
@@ -174,6 +191,7 @@ impl<A: App> UiTestHarness<A> {
             None,
             None,
             &painted,
+            focused_text.as_deref(),
             &visual_bounds,
             animation_now,
             &mut nodes,
