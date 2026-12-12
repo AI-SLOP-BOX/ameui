@@ -807,7 +807,9 @@ fn req738_resolve_primary_view_tree_prefers_shared_tree_and_resets_rust_actions(
         fn view(&mut self) -> View {
             View::Button(crate::view::ButtonView::new(self.fallback_text).on_press(|_| {}))
         }
-        fn try_shared_view_tree_arc(&mut self) -> Result<Option<Arc<crate::view::ViewTree>>, String> {
+        fn try_shared_view_tree_arc(
+            &mut self,
+        ) -> Result<Option<Arc<crate::view::ViewTree>>, String> {
             match &self.shared {
                 Some(Ok(tree)) => Ok(Some(Arc::clone(tree))),
                 Some(Err(err)) => Err(err.clone()),
@@ -832,14 +834,19 @@ fn req738_resolve_primary_view_tree_prefers_shared_tree_and_resets_rust_actions(
         ctx,
         vs,
     );
-    let vp = Viewport { width: 640, height: 360 };
+    let vp = Viewport {
+        width: 640,
+        height: 360,
+    };
 
     // 1. None falls back to Rust builder and populates actions.
     let Ok((tree1, actions1)) = app.resolve_primary_view_tree(vp) else {
         panic!("expected fallback tree");
     };
     app.actions = actions1;
-    assert!(matches!(&tree1.root.kind, crate::view::ViewKind::Button { label, .. } if label == "Rust fallback"));
+    assert!(
+        matches!(&tree1.root.kind, crate::view::ViewKind::Button { label, .. } if label == "Rust fallback")
+    );
     assert!(!app.actions.is_empty());
 
     // 2. Shared tree wins over Rust builder and discards old Rust actions.
@@ -887,7 +894,10 @@ fn req740_palette_focus_accepts_text_input_even_with_global_shortcuts() {
         .draw(
             &mut scene,
             &built.tree,
-            Viewport { width: 640, height: 360 },
+            Viewport {
+                width: 640,
+                height: 360,
+            },
             &mut app.view_state,
             &crate::Theme::dark(),
             1.0,
@@ -901,7 +911,8 @@ fn req740_palette_focus_accepts_text_input_even_with_global_shortcuts() {
     // Clicking the palette query focuses it and allows text input despite global shortcuts.
     let palette_id = app.last_view_tree.as_ref().unwrap().root.id;
     let (qx, qy) = app.widgets.palette_query_center(palette_id).unwrap();
-    app.widgets.palette_pointer_down(&mut app.view_state, f64::from(qx), f64::from(qy));
+    app.widgets
+        .palette_pointer_down(&mut app.view_state, qx, qy);
     assert!(app.widgets.palette_focused());
     assert!(app.widgets.accepts_text_input());
 
@@ -912,7 +923,9 @@ fn req740_palette_focus_accepts_text_input_even_with_global_shortcuts() {
     assert!(!suppress);
     app.dispatch_text_and_overlay_key_event(None, &AmeEvent::TextInput("Export".to_owned()));
     assert_eq!(
-        app.widgets.focused_palette_query(&mut app.view_state).map(|(_, q)| q),
+        app.widgets
+            .focused_palette_query(&mut app.view_state)
+            .map(|(_, q)| q),
         Some("Export".to_owned())
     );
 }
@@ -934,7 +947,10 @@ fn req741_animation_redraw_deadline_is_preserved_across_about_to_wait_calls() {
         .draw(
             &mut scene,
             &built.tree,
-            Viewport { width: 640, height: 360 },
+            Viewport {
+                width: 640,
+                height: 360,
+            },
             &mut app.view_state,
             &crate::Theme::dark(),
             1.0,

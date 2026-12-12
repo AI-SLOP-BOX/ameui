@@ -226,22 +226,57 @@ impl WidgetRenderer {
                     });
                 if let Some(decoration) = decoration {
                     let paint = paint_from_decoration(&decoration);
+                    let weight = match &node.kind {
+                        ViewKind::TextWeighted { weight, .. } => *weight,
+                        _ => TextWeight::Regular,
+                    };
+                    let fitted_text = single_line_overflow.map(|overflow| {
+                        self.fit_text_with_overflow_weighted(
+                            text,
+                            bounds.size.width.max(1.0),
+                            font_size,
+                            weight,
+                            overflow,
+                        )
+                    });
+                    let wrap = if fitted_text.is_some()
+                        || max_lines == Some(1)
+                        || selectable
+                        || bounds.size.width <= font_size * 4.0
+                    {
+                        Wrap::None
+                    } else {
+                        Wrap::WordOrGlyph
+                    };
+                    let clip = text_overflow == Some(crate::view::TextOverflow::Clip);
+                    if clip {
+                        let rect = vello::kurbo::Rect::new(
+                            f64::from(x),
+                            f64::from(y),
+                            f64::from(x + bounds.size.width),
+                            f64::from(y + bounds.size.height),
+                        );
+                        scene.push_clip_layer(
+                            vello::peniko::Fill::NonZero,
+                            vello::kurbo::Affine::IDENTITY,
+                            &rect,
+                        );
+                    }
                     self.draw_text_with_paint(
                         scene,
-                        text,
+                        fitted_text.as_deref().unwrap_or(text.as_str()),
                         x + 1.0,
                         y,
                         bounds.size.width,
                         bounds.size.height,
                         font_size,
                         color,
-                        if selectable || bounds.size.width <= font_size * 4.0 {
-                            Wrap::None
-                        } else {
-                            Wrap::WordOrGlyph
-                        },
+                        wrap,
                         &paint,
                     );
+                    if clip {
+                        scene.pop_layer();
+                    }
                 } else if let ViewKind::TextWeighted { weight, .. } = &node.kind {
                     let style = match *weight {
                         TextWeight::Regular => TextSpanStyle::Plain,
@@ -250,10 +285,11 @@ impl WidgetRenderer {
                         TextWeight::Bold => TextSpanStyle::Strong,
                     };
                     let fitted_text = single_line_overflow.map(|overflow| {
-                        self.fit_text_with_overflow(
+                        self.fit_text_with_overflow_weighted(
                             text,
                             bounds.size.width.max(1.0),
                             font_size,
+                            *weight,
                             overflow,
                         )
                     });
@@ -337,7 +373,7 @@ impl WidgetRenderer {
                     // the row without changing layout or hit bounds.
                     let fitted = self.fit_text_with_overflow(
                         text,
-                        (bounds.size.width - 2.0).max(1.0),
+                        bounds.size.width.max(1.0),
                         font_size,
                         crate::view::TextOverflow::Ellipsis,
                     );
