@@ -1,5 +1,6 @@
 use std::{
     fs,
+    io::Write,
     path::{Path, PathBuf},
     time::Instant,
 };
@@ -24,7 +25,7 @@ pub(super) fn run(args: Vec<String>) -> Result<(), String> {
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--help" | "-h" => {
-                println!("{}", usage());
+                let _ = writeln!(std::io::stdout(), "{}", usage());
                 return Ok(());
             }
             "--format" => {
@@ -81,10 +82,18 @@ pub(super) fn run(args: Vec<String>) -> Result<(), String> {
             let fmt_tag = if fmt_ok { "" } else { " [unformatted]" };
             let ms = report["elapsed_ms"].as_f64().unwrap_or(0.0);
             if ok {
-                println!("{status:4} {}{fmt_tag} ({ms:.1}ms)", file.display());
+                let _ = writeln!(
+                    std::io::stdout(),
+                    "{status:4} {}{fmt_tag} ({ms:.1}ms)",
+                    file.display()
+                );
             } else {
                 let err = report["error"].as_str().unwrap_or("unknown error");
-                println!("{status:4} {}{fmt_tag} ({ms:.1}ms): {err}", file.display());
+                let _ = writeln!(
+                    std::io::stdout(),
+                    "{status:4} {}{fmt_tag} ({ms:.1}ms): {err}",
+                    file.display()
+                );
             }
         }
         reports.push(report);
@@ -100,12 +109,14 @@ pub(super) fn run(args: Vec<String>) -> Result<(), String> {
             "elapsed_ms": (total_ms * 100.0).round() / 100.0,
             "files": reports,
         });
-        println!(
+        let _ = writeln!(
+            std::io::stdout(),
             "{}",
             serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?
         );
     } else {
-        println!(
+        let _ = writeln!(
+            std::io::stdout(),
             "doctor: {passed}/{} passed, {failed} failed, {unformatted} unformatted ({total_ms:.1}ms)",
             files.len()
         );
@@ -188,6 +199,15 @@ fn check_one_file(path: &Path, strict_fmt: bool, fix_fmt: bool) -> Value {
     let mut runtime = match compile_file(&path_str) {
         Ok(r) => r,
         Err(diag) => {
+            if diag.message == "expected `app`" && is_valid_module_fragment(&source) {
+                return json!({
+                    "file": path_str,
+                    "ok": true,
+                    "fmt_ok": fmt_ok,
+                    "stage": "module",
+                    "elapsed_ms": (t0.elapsed().as_secs_f64() * 100000.0).round() / 100.0,
+                });
+            }
             return json!({
                 "file": path_str,
                 "ok": false,
@@ -246,6 +266,89 @@ fn check_one_file(path: &Path, strict_fmt: bool, fix_fmt: bool) -> Value {
     })
 }
 
+fn is_valid_module_fragment(source: &str) -> bool {
+    let mut first_word: Option<&str> = None;
+    for line in source.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with("//") {
+            continue;
+        }
+        first_word = trimmed
+            .split(|ch: char| ch.is_whitespace() || matches!(ch, '{' | '(' | ';'))
+            .next()
+            .filter(|w| !w.is_empty());
+        break;
+    }
+    let Some(word) = first_word else {
+        return false;
+    };
+    if !matches!(
+        word,
+        "import"
+            | "const"
+            | "component"
+            | "record"
+            | "enum"
+            | "theme"
+            | "font"
+            | "fonts"
+            | "translations"
+            | "material"
+            | "setting"
+            | "shortcut"
+            | "menu"
+            | "undo"
+            | "bind"
+            | "state"
+            | "action"
+    ) {
+        return false;
+    }
+    let mut braces = 0i32;
+    let mut parens = 0i32;
+    let mut brackets = 0i32;
+    let mut in_string = false;
+    let mut escaped = false;
+    for ch in source.chars() {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_string = true,
+            '{' => braces += 1,
+            '}' => {
+                braces -= 1;
+                if braces < 0 {
+                    return false;
+                }
+            }
+            '(' => parens += 1,
+            ')' => {
+                parens -= 1;
+                if parens < 0 {
+                    return false;
+                }
+            }
+            '[' => brackets += 1,
+            ']' => {
+                brackets -= 1;
+                if brackets < 0 {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    !in_string && braces == 0 && parens == 0 && brackets == 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::check_one_file;
@@ -300,7 +403,7 @@ mod tests {
         let unfmt_path = dir.join("unfmt.ame");
         std::fs::write(
             &unfmt_path,
-            r#"app Unfmt{window{title:"U" size:400,300 min_size:200,150} view{Text("hi")}}"#,
+            "app Unfmt{window{title:\"U\" size:400,300 min_size:200,150} view{Text(\"hi\")}}",
         )
         .unwrap();
         let strict_fail = check_one_file(&unfmt_path, true, false);
@@ -310,6 +413,12 @@ mod tests {
         let fixed = check_one_file(&unfmt_path, true, true);
         assert_eq!(fixed["ok"], true, "expected fixed: {fixed}");
         assert_eq!(fixed["fmt_ok"], true);
+
+        let mod_path = dir.join("tokens.ame");
+        std::fs::write(&mod_path, "const SPACE_SM: Int = 8;\n").unwrap();
+        let mod_res = check_one_file(&mod_path, true, false);
+        assert_eq!(mod_res["ok"], true, "expected module ok: {mod_res}");
+        assert_eq!(mod_res["stage"], "module");
 
         let _ = std::fs::remove_dir_all(&dir);
     }
