@@ -53,7 +53,10 @@ pub fn translate_with_modifiers(
                 MouseButton::Forward => PointerButton::Other(5),
                 MouseButton::Other(index) => PointerButton::Other(*index),
             };
-            let (x, y) = pointer_position?;
+            let (x, y) = match state {
+                ElementState::Pressed => pointer_position?,
+                ElementState::Released => pointer_position.unwrap_or((0.0, 0.0)),
+            };
             match state {
                 ElementState::Pressed => AmeEvent::PointerDown { button, x, y },
                 ElementState::Released => AmeEvent::PointerUp { button, x, y },
@@ -64,6 +67,9 @@ pub fn translate_with_modifiers(
                 MouseScrollDelta::LineDelta(x, y) => (f64::from(*x) * 36.0, f64::from(*y) * 36.0),
                 MouseScrollDelta::PixelDelta(position) => (position.x, position.y),
             };
+            if !delta_x.is_finite() || !delta_y.is_finite() {
+                return None;
+            }
             AmeEvent::Scroll { delta_x, delta_y }
         }
         WindowEvent::PinchGesture { delta, phase, .. } => AmeEvent::Pinch {
@@ -79,7 +85,14 @@ pub fn translate_with_modifiers(
             delta_degrees: *delta,
             phase: normalize_touch_phase(*phase),
         },
-        WindowEvent::KeyboardInput { event, .. } => {
+        WindowEvent::KeyboardInput {
+            event,
+            is_synthetic,
+            ..
+        } => {
+            if is_synthetic_key_press(*is_synthetic, event.state) {
+                return None;
+            }
             if event.state == ElementState::Pressed
                 && matches!(
                     &event.logical_key,
@@ -138,10 +151,13 @@ pub(super) fn should_emit_text_input(
     ime_enabled: bool,
     modifiers: KeyModifiers,
 ) -> bool {
+    // Allow AltGr (Control + Alt on Windows/X11) to emit printable text,
+    // but never emit TextInput for Named or Dead keys (which compose with
+    // the following keystroke or IME).
     !ime_enabled
-        && !modifiers.control
+        && (!modifiers.control || modifiers.alt)
         && !modifiers.super_key
-        && !matches!(logical_key, Key::Named(_))
+        && !matches!(logical_key, Key::Named(_) | Key::Dead(_))
         && !text.is_empty()
         && !text.chars().any(char::is_control)
 }
@@ -153,4 +169,9 @@ fn normalize_touch_phase(phase: winit::event::TouchPhase) -> TouchPhase {
         winit::event::TouchPhase::Ended => TouchPhase::Ended,
         winit::event::TouchPhase::Cancelled => TouchPhase::Cancelled,
     }
+}
+
+pub(super) fn is_synthetic_key_press(is_synthetic: bool, state: ElementState) -> bool {
+    // Discard phantom key presses emitted on X11 focus gain (egui#4513 / winit#3691).
+    is_synthetic && state == ElementState::Pressed
 }
