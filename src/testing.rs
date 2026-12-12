@@ -452,6 +452,10 @@ pub struct HeadlessNodeMeasurement {
     /// the renderer. Its layout box intentionally stays at the row's top edge.
     #[serde(default, skip_serializing)]
     pub paint_centered: bool,
+    /// Live entered text for `text_field` / `text_area` nodes when non-empty
+    /// (excluding empty placeholders), used by contrast auditing.
+    #[serde(default, skip_serializing)]
+    pub input_text: Option<String>,
 }
 
 mod headless_measure_report;
