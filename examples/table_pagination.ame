@@ -15,18 +15,18 @@ app TablePaginationExample {
   }
 
   bind assets: List<Asset> = [
-    { id: 1, name: "Composition_Master.ame", kind: "Scene", owner: "aki", size_mb: 812 },
-    { id: 2, name: "Emitter_Sparkles.ame", kind: "Particles", owner: "miku", size_mb: 34 },
-    { id: 3, name: "toon_shade.materials", kind: "Material", owner: "ren", size_mb: 128 },
-    { id: 4, name: "rain_particles", kind: "Particles", owner: "aki", size_mb: 256 },
-    { id: 5, name: "skybox_morning.exr", kind: "HDRI", owner: "mofu", size_mb: 610 },
-    { id: 6, name: "depth_of_field.ame", kind: "Control", owner: "miku", size_mb: 42 },
-    { id: 7, name: "lensflare_hero.png", kind: "Texture", owner: "ren", size_mb: 95 },
-    { id: 8, name: "ocean_surface.ame", kind: "Particles", owner: "aki", size_mb: 204 },
-    { id: 9, name: "fog_matte.appearance", kind: "Appearance", owner: "miku", size_mb: 18 },
-    { id: 10, name: "gradient_chart.ctf", kind: "Color Grade", owner: "ren", size_mb: 27 },
-    { id: 11, name: "weapon_release.ame", kind: "Particles", owner: "aki", size_mb: 356 },
-    { id: 12, name: "cutscene_track_02", kind: "Scene", owner: "miku", size_mb: 2048 }
+  { id: 1, name: "Composition_Master.ame", kind: "Scene", owner: "aki", size_mb: 812 },
+  { id: 2, name: "Emitter_Sparkles.ame", kind: "Particles", owner: "miku", size_mb: 34 },
+  { id: 3, name: "toon_shade.materials", kind: "Material", owner: "ren", size_mb: 128 },
+  { id: 4, name: "rain_particles", kind: "Particles", owner: "aki", size_mb: 256 },
+  { id: 5, name: "skybox_morning.exr", kind: "HDRI", owner: "mofu", size_mb: 610 },
+  { id: 6, name: "depth_of_field.ame", kind: "Control", owner: "miku", size_mb: 42 },
+  { id: 7, name: "lensflare_hero.png", kind: "Texture", owner: "ren", size_mb: 95 },
+  { id: 8, name: "ocean_surface.ame", kind: "Particles", owner: "aki", size_mb: 204 },
+  { id: 9, name: "fog_matte.appearance", kind: "Appearance", owner: "miku", size_mb: 18 },
+  { id: 10, name: "gradient_chart.ctf", kind: "Color Grade", owner: "ren", size_mb: 27 },
+  { id: 11, name: "weapon_release.ame", kind: "Particles", owner: "aki", size_mb: 356 },
+  { id: 12, name: "cutscene_track_02", kind: "Scene", owner: "miku", size_mb: 2048 }
   ];
 
   state page: Int = 1;

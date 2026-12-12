@@ -3,9 +3,9 @@ app LayoutMotionDemo {
   theme dark;
   record Item { id: Int; name: String; }
   bind items: List<Item> = [
-    { id: 1, name: "Alpha" },
-    { id: 2, name: "Bravo" },
-    { id: 3, name: "Charlie" }
+  { id: 1, name: "Alpha" },
+  { id: 2, name: "Bravo" },
+  { id: 3, name: "Charlie" }
   ];
   action reorder;
   accessibility { layout_motion: true }

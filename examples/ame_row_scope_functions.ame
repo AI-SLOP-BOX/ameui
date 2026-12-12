@@ -2,9 +2,9 @@ app RowScopeFunctions {
   window { title: "ForEach row scope" size: 640, 360 min_size: 420, 280 }
   record Item { id: Int; label: String; enabled: Bool; }
   bind items: List<Item> = [
-    {id: 1, label: "Render", enabled: true},
-    {id: 2, label: "UI", enabled: true},
-    {id: 3, label: "Disabled", enabled: false}
+  {id: 1, label: "Render", enabled: true},
+  {id: 2, label: "UI", enabled: true},
+  {id: 3, label: "Disabled", enabled: false}
   ];
 
   fn is_visible(label: String, enabled: Bool): Bool {

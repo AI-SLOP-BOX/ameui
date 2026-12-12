@@ -28,18 +28,18 @@ app PhotoStudioHome {
   bind progress_val: Int = 65;
 
   bind recents: List<RecentDocument> = [
-    { id: 1, title: "Cover_Hero_Visual_Final.ameimg", kind: "Layered Image", modified: "12m ago", size_str: "142 MB", selected: false },
-    { id: 2, title: "Cyber_Portrait_Retouch_v2.ameimg", kind: "Raw Photo", modified: "2h ago", size_str: "89 MB", selected: true },
-    { id: 3, title: "Brand_Identity_Mockup_2026.ameimg", kind: "Vector & Raster", modified: "Yesterday", size_str: "215 MB", selected: false },
-    { id: 4, title: "Matte_Painting_Skyline.ameimg", kind: "16-bit HDR", modified: "Oct 28", size_str: "540 MB", selected: false },
-    { id: 5, title: "Poster_Typography_Grid.ameimg", kind: "Print Document", modified: "Oct 24", size_str: "64 MB", selected: false }
+  { id: 1, title: "Cover_Hero_Visual_Final.ameimg", kind: "Layered Image", modified: "12m ago", size_str: "142 MB", selected: false },
+  { id: 2, title: "Cyber_Portrait_Retouch_v2.ameimg", kind: "Raw Photo", modified: "2h ago", size_str: "89 MB", selected: true },
+  { id: 3, title: "Brand_Identity_Mockup_2026.ameimg", kind: "Vector & Raster", modified: "Yesterday", size_str: "215 MB", selected: false },
+  { id: 4, title: "Matte_Painting_Skyline.ameimg", kind: "16-bit HDR", modified: "Oct 28", size_str: "540 MB", selected: false },
+  { id: 5, title: "Poster_Typography_Grid.ameimg", kind: "Print Document", modified: "Oct 24", size_str: "64 MB", selected: false }
   ];
 
   bind presets: List<PresetCard> = [
-    { id: 101, name: "Default Photo", dimensions: "16 x 12 cm · 300 ppi", ratio: "4:3" },
-    { id: 102, name: "Web Most Common", dimensions: "1920 x 1080 px · 72 ppi", ratio: "16:9" },
-    { id: 103, name: "Instagram Square", dimensions: "1080 x 1080 px · 72 ppi", ratio: "1:1" },
-    { id: 104, name: "A4 Print Sheet", dimensions: "210 x 297 mm · 300 ppi", ratio: "Portrait" }
+  { id: 101, name: "Default Photo", dimensions: "16 x 12 cm · 300 ppi", ratio: "4:3" },
+  { id: 102, name: "Web Most Common", dimensions: "1920 x 1080 px · 72 ppi", ratio: "16:9" },
+  { id: 103, name: "Instagram Square", dimensions: "1080 x 1080 px · 72 ppi", ratio: "1:1" },
+  { id: 104, name: "A4 Print Sheet", dimensions: "210 x 297 mm · 300 ppi", ratio: "Portrait" }
   ];
 
   action new_file;

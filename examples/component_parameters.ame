@@ -15,9 +15,9 @@ app ComponentParameters {
 
   bind owner: Owner = { id: 1, name: "Ada Lovelace" };
   bind tasks: List<TaskRow> = [
-    { id: 1, label: "Design token audit", done: true },
-    { id: 2, label: "Ship component parameters", done: false },
-    { id: 3, label: "Wire host callbacks", done: false }
+  { id: 1, label: "Design token audit", done: true },
+  { id: 2, label: "Ship component parameters", done: false },
+  { id: 3, label: "Wire host callbacks", done: false }
   ];
 
   action select_task;

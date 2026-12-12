@@ -29,7 +29,7 @@ app MotionPreferences {
         // Window Title Header
         HStack(spacing: 8) {
           Text("環境設定")
-            .font_size(15)
+          .font_size(15)
           Spacer
         }
 
@@ -43,7 +43,7 @@ app MotionPreferences {
                 HStack(spacing: 10) {
                   Svg("<svg viewBox='0 0 24 24' width='16' height='16'><circle cx='12' cy='12' r='3' stroke='#eb9339' stroke-width='2' fill='none'/><path d='M12 2v2m0 16v2M2 12h2m16 0h2m-3.5-6.5l-1.4 1.4m-10.2 10.2l-1.4 1.4m0-13l1.4 1.4m10.2 10.2l1.4 1.4' stroke='#eb9339' stroke-width='2' stroke-linecap='round'/></svg>", 16, 16)
                   Text("一般")
-                    .font_size(12)
+                  .font_size(12)
                   Spacer
                 }
               }
@@ -141,7 +141,7 @@ app MotionPreferences {
               Card {
                 HStack(spacing: 8) {
                   Text("起動と全般")
-                    .font_size(13)
+                  .font_size(13)
                   Spacer
                 }
 
@@ -159,8 +159,8 @@ app MotionPreferences {
                   HStack(spacing: 0) {
                     Spacer
                     Text("空間補間の初期設定:")
-                      .font_size(11)
-                      .secondary()
+                    .font_size(11)
+                    .secondary()
                   }.frame(width: 150)
                   Select(spatial_interpolation) {
                     Option("リニア（直線）", "リニア（直線）")
@@ -177,7 +177,7 @@ app MotionPreferences {
               Card {
                 HStack(spacing: 8) {
                   Text("プロジェクトの自動保存")
-                    .font_size(13)
+                  .font_size(13)
                   Spacer
                 }
 
@@ -190,15 +190,15 @@ app MotionPreferences {
                   HStack(spacing: 0) {
                     Spacer
                     Text("保存の間隔:")
-                      .font_size(11)
-                      .secondary()
+                    .font_size(11)
+                    .secondary()
                   }.frame(width: 150)
                   HStack(spacing: 8) {
                     TextField(auto_save_interval, "15")
-                      .frame(width: 60)
+                    .frame(width: 60)
                     Text("分ごと")
-                      .font_size(11)
-                      .secondary()
+                    .font_size(11)
+                    .secondary()
                     Spacer
                   }
                 }
@@ -207,15 +207,15 @@ app MotionPreferences {
                   HStack(spacing: 0) {
                     Spacer
                     Text("最大バージョン保持数:")
-                      .font_size(11)
-                      .secondary()
+                    .font_size(11)
+                    .secondary()
                   }.frame(width: 150)
                   HStack(spacing: 8) {
                     TextField(max_project_versions, "5")
-                      .frame(width: 60)
+                    .frame(width: 60)
                     Text("個のコピーを保持")
-                      .font_size(11)
-                      .secondary()
+                    .font_size(11)
+                    .secondary()
                     Spacer
                   }
                 }
@@ -225,7 +225,7 @@ app MotionPreferences {
               Card {
                 HStack(spacing: 8) {
                   Text("メディア & ディスクキャッシュ")
-                    .font_size(13)
+                  .font_size(13)
                   Spacer
                 }
 
@@ -238,15 +238,15 @@ app MotionPreferences {
                   HStack(spacing: 0) {
                     Spacer
                     Text("最大キャッシュサイズ:")
-                      .font_size(11)
-                      .secondary()
+                    .font_size(11)
+                    .secondary()
                   }.frame(width: 150)
                   HStack(spacing: 8) {
                     TextField(max_cache_size, "48")
-                      .frame(width: 60)
+                    .frame(width: 60)
                     Text("GB（空き領域: 218 GB）")
-                      .font_size(11)
-                      .secondary()
+                    .font_size(11)
+                    .secondary()
                     Spacer
                   }
                 }
@@ -255,14 +255,14 @@ app MotionPreferences {
                   HStack(spacing: 0) {
                     Spacer
                     Text("フォルダーの場所:")
-                      .font_size(11)
-                      .secondary()
+                    .font_size(11)
+                    .secondary()
                   }.frame(width: 150)
                   HStack(spacing: 8) {
                     TextField(cache_folder, "/Users/dev/Library/Caches/Amethyst/DiskCache")
-                      .frame(width: 380)
+                    .frame(width: 380)
                     Button("参照...", action: browse_folder, tone: secondary)
-                      .frame(width: 76)
+                    .frame(width: 76)
                   }
                   Spacer
                 }
@@ -271,9 +271,9 @@ app MotionPreferences {
                   HStack(spacing: 0) { Spacer }.frame(width: 150)
                   HStack(spacing: 12) {
                     Button("ディスクキャッシュを空にする...", action: empty_disk_cache, tone: secondary)
-                      .frame(width: 224)
+                    .frame(width: 224)
                     Button("データベースとキャッシュを消去...", action: clean_database, tone: secondary)
-                      .frame(width: 236)
+                    .frame(width: 236)
                   }
                   Spacer
                 }
@@ -289,9 +289,9 @@ app MotionPreferences {
         HStack(spacing: 14) {
           Spacer
           Button("キャンセル", action: cancel_action, tone: secondary)
-            .frame(width: 110, height: 36)
+          .frame(width: 110, height: 36)
           Button("OK", action: ok_action, tone: primary)
-            .frame(width: 95, height: 36)
+          .frame(width: 95, height: 36)
         }
       }
     }

@@ -13,10 +13,10 @@ app HorizontalMarkersExample {
   }
 
   bind markers: List<Marker> = [
-    { id: 1, label: "Intro", kind: "Scene" },
-    { id: 2, label: "Stakes", kind: "Turning Point" },
-    { id: 3, label: "Climax", kind: "Beat" },
-    { id: 4, label: "Resolution", kind: "Scene" }
+  { id: 1, label: "Intro", kind: "Scene" },
+  { id: 2, label: "Stakes", kind: "Turning Point" },
+  { id: 3, label: "Climax", kind: "Beat" },
+  { id: 4, label: "Resolution", kind: "Scene" }
   ];
 
   action jump;

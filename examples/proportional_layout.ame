@@ -10,14 +10,14 @@ app ProportionalLayout {
     HStack(spacing: SPACE_MD) {
       Grow(SIDEBAR_WEIGHT) {
         PanelSummary(
-          title: "Sidebar",
-          detail: "One part of the available width"
+        title: "Sidebar",
+        detail: "One part of the available width"
         )
       }
       Grow(CONTENT_WEIGHT) {
         PanelSummary(
-          title: "Main content",
-          detail: "Three parts of the available width"
+        title: "Main content",
+        detail: "Three parts of the available width"
         )
       }
     }

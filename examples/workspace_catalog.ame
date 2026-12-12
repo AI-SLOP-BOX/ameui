@@ -78,42 +78,42 @@ app WorkspaceCatalog {
     ScrollView(900) {
       Padding(20) {
         VStack(spacing: 14) {
-        HStack(spacing: 12) {
-          VStack(spacing: 3) {
-            Title("Workspace")
-            Caption("A native catalog built from one UI language")
+          HStack(spacing: 12) {
+            VStack(spacing: 3) {
+              Title("Workspace")
+              Caption("A native catalog built from one UI language")
+            }
+            Spacer
+            Button("Theme", action: toggle_theme, tone: secondary, size: small)
+            Button("Refresh", action: refresh)
           }
-          Spacer
-          Button("Theme", action: toggle_theme, tone: secondary, size: small)
-          Button("Refresh", action: refresh)
-        }
 
-        Card {
-          Padding(16) {
-            VStack(spacing: 12) {
-              TextField(query, "Search items and descriptions", action: search_changed)
-              HStack(spacing: 8) {
-                Button("All items", action: show_all, tone: secondary, size: small)
-                Button("Design", action: show_design, tone: secondary, size: small)
-                Button("Development", action: show_development, tone: secondary, size: small)
+          Card {
+            Padding(16) {
+              VStack(spacing: 12) {
+                TextField(query, "Search items and descriptions", action: search_changed)
+                HStack(spacing: 8) {
+                  Button("All items", action: show_all, tone: secondary, size: small)
+                  Button("Design", action: show_design, tone: secondary, size: small)
+                  Button("Development", action: show_development, tone: secondary, size: small)
+                }
               }
             }
           }
-        }
 
-        If(compact) {
-          VStack(spacing: 14) {
-            CatalogPane()
-            DetailPane()
-          }
-        } else {
-          HStack(spacing: 14) {
-            CatalogPane()
-            Align(start) {
+          If(compact) {
+            VStack(spacing: 14) {
+              CatalogPane()
               DetailPane()
             }
+          } else {
+            HStack(spacing: 14) {
+              CatalogPane()
+              Align(start) {
+                DetailPane()
+              }
+            }
           }
-        }
         }
       }
     }

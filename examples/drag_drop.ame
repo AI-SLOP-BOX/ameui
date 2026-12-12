@@ -12,9 +12,9 @@ app DragDropExample {
   }
 
   bind layers: List<Layer> = [
-    { id: 1, name: "Emitter" },
-    { id: 2, name: "Force Field" },
-    { id: 3, name: "Camera" }
+  { id: 1, name: "Emitter" },
+  { id: 2, name: "Force Field" },
+  { id: 3, name: "Camera" }
   ];
   action drag_started;
   action layer_dropped;

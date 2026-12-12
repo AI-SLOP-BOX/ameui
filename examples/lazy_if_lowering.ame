@@ -8,9 +8,9 @@ app LazyIfLoweringRepro {
   record Row { id: Int; label: String; }
   bind show_heavy: Bool = false;
   bind heavy_items: List<Row> = [
-    {id: 1, label: "Composition"},
-    {id: 2, label: "Timeline"},
-    {id: 3, label: "Renderer"}
+  {id: 1, label: "Composition"},
+  {id: 2, label: "Timeline"},
+  {id: 3, label: "Renderer"}
   ];
 
   view {
