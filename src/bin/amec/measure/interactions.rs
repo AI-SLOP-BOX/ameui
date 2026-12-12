@@ -204,8 +204,10 @@ pub(super) fn run_measure_interactions(
                     "max_ms": trace.max_ms,
                     "mean_ms": trace.mean_ms,
                     "layout_jitter_count": trace.layout_jitter_count,
+                    "layout_overflow_steps": trace.layout_overflow_steps,
                     "gpu_p50_ms": trace.gpu_p50_ms,
                     "gpu_p95_ms": trace.gpu_p95_ms,
+                    "timing_scope": trace.timing_scope,
                     "viewport": [viewport.width, viewport.height],
                     "scale_factor": harness.scale_factor(),
                 }));
