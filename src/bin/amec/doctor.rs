@@ -12,12 +12,13 @@ use ame_ui::{
 use serde_json::{Value, json};
 
 pub(super) fn usage() -> &'static str {
-    "usage: amec doctor PATH... [--format json|text] [--strict-fmt]\n\nBatch-verifies one or more .ame files or directories (compile + lowering + bytecode + headless render + fmt check)."
+    "usage: amec doctor PATH... [--format json|text] [--strict-fmt] [--fix-fmt]\n\nBatch-verifies one or more .ame files or directories (compile + lowering + bytecode + headless render + fmt check)."
 }
 
 pub(super) fn run(args: Vec<String>) -> Result<(), String> {
     let mut format = "text".to_owned();
     let mut strict_fmt = false;
+    let mut fix_fmt = false;
     let mut paths: Vec<PathBuf> = Vec::new();
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
@@ -36,6 +37,7 @@ pub(super) fn run(args: Vec<String>) -> Result<(), String> {
                 format = val;
             }
             "--strict-fmt" => strict_fmt = true,
+            "--fix-fmt" => fix_fmt = true,
             other if other.starts_with('-') => {
                 return Err(format!("unexpected doctor argument `{other}`"));
             }
@@ -63,7 +65,7 @@ pub(super) fn run(args: Vec<String>) -> Result<(), String> {
     let mut reports: Vec<Value> = Vec::with_capacity(files.len());
 
     for file in &files {
-        let report = check_one_file(file, strict_fmt);
+        let report = check_one_file(file, strict_fmt, fix_fmt);
         let ok = report["ok"].as_bool().unwrap_or(false);
         let fmt_ok = report["fmt_ok"].as_bool().unwrap_or(true);
         if !fmt_ok {
@@ -141,7 +143,7 @@ fn collect_ame_files(path: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> 
     Err(format!("{}: path not found", path.display()))
 }
 
-fn check_one_file(path: &Path, strict_fmt: bool) -> Value {
+fn check_one_file(path: &Path, strict_fmt: bool, fix_fmt: bool) -> Value {
     let t0 = Instant::now();
     let path_str = path.to_string_lossy().into_owned();
     let source = match fs::read_to_string(path) {
@@ -157,7 +159,21 @@ fn check_one_file(path: &Path, strict_fmt: bool) -> Value {
             });
         }
     };
-    let fmt_ok = format_source(&source) == source;
+    let formatted = format_source(&source);
+    let mut fmt_ok = formatted == source;
+    if fix_fmt && !fmt_ok {
+        if let Err(e) = fs::write(path, &formatted) {
+            return json!({
+                "file": path_str,
+                "ok": false,
+                "fmt_ok": false,
+                "stage": "fmt_write",
+                "error": e.to_string(),
+                "elapsed_ms": t0.elapsed().as_secs_f64() * 1000.0,
+            });
+        }
+        fmt_ok = true;
+    }
     if strict_fmt && !fmt_ok {
         return json!({
             "file": path_str,
@@ -266,11 +282,11 @@ mod tests {
         )
         .unwrap();
 
-        let ok_res = check_one_file(&ok_path, false);
+        let ok_res = check_one_file(&ok_path, false, false);
         assert_eq!(ok_res["ok"], true, "expected ok: {ok_res}");
         assert_eq!(ok_res["stage"], "ok");
 
-        let bad_res = check_one_file(&bad_lower_path, false);
+        let bad_res = check_one_file(&bad_lower_path, false, false);
         assert_eq!(bad_res["ok"], false);
         assert_eq!(bad_res["stage"], "lower");
         assert!(
@@ -280,6 +296,20 @@ mod tests {
                 .contains("unknown material"),
             "unexpected error: {bad_res}"
         );
+
+        let unfmt_path = dir.join("unfmt.ame");
+        std::fs::write(
+            &unfmt_path,
+            r#"app Unfmt{window{title:"U" size:400,300 min_size:200,150} view{Text("hi")}}"#,
+        )
+        .unwrap();
+        let strict_fail = check_one_file(&unfmt_path, true, false);
+        assert_eq!(strict_fail["ok"], false);
+        assert_eq!(strict_fail["stage"], "fmt");
+
+        let fixed = check_one_file(&unfmt_path, true, true);
+        assert_eq!(fixed["ok"], true, "expected fixed: {fixed}");
+        assert_eq!(fixed["fmt_ok"], true);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
