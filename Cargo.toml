@@ -128,7 +128,7 @@ web-sys = { version = "0.3", features = [
 # getrandom 0.3.x refuses to compile on wasm32-unknown-unknown without a
 # backend; wasm_js selects the wasm-bindgen backend. The cfg flag is required
 # in lockstep (see .cargo/config.toml) — the feature alone is not enough.
-getrandom = { version = "0.3", features = ["wasm_js"] }
+getrandom = { version = "0.4", features = ["wasm_js"] }
 
 [dev-dependencies]
 # Local-only schema validation; resolve-http/resolve-file are 
