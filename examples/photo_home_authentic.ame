@@ -124,7 +124,7 @@ app PhotoStudioHomeAuthentic {
 
         // Right Content Area
         ScrollView(1000) {
-            Padding(20) {
+          Padding(20) {
             VStack(spacing: 24) {
               // Section Header: Medium Weight, Clear Alignment
               HStack(spacing: 12) {

@@ -99,24 +99,24 @@ app MotionStudio {
   component HomePanel() {
     HStack(spacing: 0) {
       Align(start) { VStack(spacing: 0) {
-        If(compact) {
-          MinWidth(42) { Card { Padding(4) { VStack(spacing: 6) {
-            Button("⌂", action: go_home, tone: primary, size: small)
-            Button("＋", action: new_project, tone: secondary, size: small)
-            Button("▱", action: open_project, tone: secondary, size: small)
-          } } } }
-        } else {
-          Card { Padding(10) { VStack(spacing: 10) {
-            Text("KAGARI", size: 14)
-            Button("⌂ ホーム", action: go_home, tone: primary, size: small)
-            Button("＋ 新規作成", action: new_project, tone: secondary, size: small)
-            Button("▱ 開く…", action: open_project, tone: secondary, size: small)
-            Spacer
-            Caption("最近使った項目")
-            Caption("設定")
-          } } }.frame(width: 144)
-        }
-      } }
+          If(compact) {
+            MinWidth(42) { Card { Padding(4) { VStack(spacing: 6) {
+                    Button("⌂", action: go_home, tone: primary, size: small)
+                    Button("＋", action: new_project, tone: secondary, size: small)
+                    Button("▱", action: open_project, tone: secondary, size: small)
+                  } } } }
+          } else {
+            Card { Padding(10) { VStack(spacing: 10) {
+                  Text("KAGARI", size: 14)
+                  Button("⌂ ホーム", action: go_home, tone: primary, size: small)
+                  Button("＋ 新規作成", action: new_project, tone: secondary, size: small)
+                  Button("▱ 開く…", action: open_project, tone: secondary, size: small)
+                  Spacer
+                  Caption("最近使った項目")
+                  Caption("設定")
+                } } }.frame(width: 144)
+          }
+        } }
       ScrollView(900) {
         Padding(24) {
           VStack(spacing: 22) {
@@ -128,32 +128,32 @@ app MotionStudio {
                 Button("すべて表示 ↗", action: open_project, tone: secondary, size: small)
               }
               Card { Padding(8) { HStack(spacing: 14) {
-                Svg("<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 64 64'><rect width='64' height='64' rx='10' fill='#22262a'/><rect x='18' y='18' width='28' height='28' rx='7' fill='#00c832'/><path d='M32 22v20M22 32h20M25 25l14 14m0-14L25 39' stroke='white' stroke-width='3'/></svg>", 80, 80)
-                VStack(spacing: 5) {
-                  Text("無題のエフェクト", size: 16)
-                  Caption("パーティクル · 最近編集")
-                }
-                Spacer
-                Button("開く", action: open_recent_1, tone: secondary, size: small)
-              } } }
+                    Svg("<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 64 64'><rect width='64' height='64' rx='10' fill='#22262a'/><rect x='18' y='18' width='28' height='28' rx='7' fill='#00c832'/><path d='M32 22v20M22 32h20M25 25l14 14m0-14L25 39' stroke='white' stroke-width='3'/></svg>", 80, 80)
+                    VStack(spacing: 5) {
+                      Text("無題のエフェクト", size: 16)
+                      Caption("パーティクル · 最近編集")
+                    }
+                    Spacer
+                    Button("開く", action: open_recent_1, tone: secondary, size: small)
+                  } } }
               Card { Padding(8) { HStack(spacing: 14) {
-                Svg("<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 64 64'><rect width='64' height='64' rx='10' fill='#22262a'/><circle cx='32' cy='32' r='13' fill='none' stroke='#ff741c' stroke-width='2'/><circle cx='32' cy='32' r='18' fill='none' stroke='#ff741c' stroke-width='1'/></svg>", 80, 80)
-                VStack(spacing: 5) {
-                  Text("エネルギーバースト", size: 16)
-                  Caption("VFXコンポジション · 昨日")
-                }
-                Spacer
-                Button("開く", action: open_recent_2, tone: secondary, size: small)
-              } } }
+                    Svg("<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 64 64'><rect width='64' height='64' rx='10' fill='#22262a'/><circle cx='32' cy='32' r='13' fill='none' stroke='#ff741c' stroke-width='2'/><circle cx='32' cy='32' r='18' fill='none' stroke='#ff741c' stroke-width='1'/></svg>", 80, 80)
+                    VStack(spacing: 5) {
+                      Text("エネルギーバースト", size: 16)
+                      Caption("VFXコンポジション · 昨日")
+                    }
+                    Spacer
+                    Button("開く", action: open_recent_2, tone: secondary, size: small)
+                  } } }
               Card { Padding(8) { HStack(spacing: 14) {
-                Svg("<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 64 64'><rect width='64' height='64' rx='10' fill='#22262a'/><path d='m24 28 8 8 3-4 6 7' fill='none' stroke='#ff741c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/><circle cx='24' cy='28' r='1.5' fill='#ff741c'/></svg>", 80, 80)
-                VStack(spacing: 5) {
-                  Text("ファイアトレイル", size: 16)
-                  Caption("シミュレーション · 3日前")
-                }
-                Spacer
-                Button("開く", action: open_recent_3, tone: secondary, size: small)
-              } } }
+                    Svg("<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 64 64'><rect width='64' height='64' rx='10' fill='#22262a'/><path d='m24 28 8 8 3-4 6 7' fill='none' stroke='#ff741c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/><circle cx='24' cy='28' r='1.5' fill='#ff741c'/></svg>", 80, 80)
+                    VStack(spacing: 5) {
+                      Text("ファイアトレイル", size: 16)
+                      Caption("シミュレーション · 3日前")
+                    }
+                    Spacer
+                    Button("開く", action: open_recent_3, tone: secondary, size: small)
+                  } } }
             }
             HStack(spacing: 8) {
               Caption("KAGARI エンジン")
@@ -176,13 +176,13 @@ app MotionStudio {
             HStack(spacing: 6) { Text("レンダーキュー", size: 21) Spacer Button("コンポジション", action: back_to_editor, tone: secondary, size: small) }
             HStack(spacing: 5) { Button("AMEに送る", action: output_changed, tone: secondary, size: small) Button("停止", action: output_changed, tone: secondary, size: small) Button("一時停止", action: output_changed, tone: secondary, size: small) Button("レンダー", action: output_changed, tone: primary, size: small) }
             Card { VStack(spacing: 7) {
-              HStack(spacing: 6) { Caption("レンダー") Caption("状態") Caption("ソース") Spacer Caption("コメント") }
-              HStack(spacing: 6) { Caption("✓") Caption("待機中") Text("{project_name}") Spacer Caption("—") }
-              HStack(spacing: 6) { Caption("レンダー設定") Spacer Button("最良設定", action: output_changed, tone: secondary, size: small) }
-              HStack(spacing: 6) { Caption("出力モジュール") Spacer Button("H.264", action: output_changed, tone: secondary, size: small) }
-              HStack(spacing: 6) { Caption("出力先") TextField(output_path, "未指定", action: output_changed) }
-              Caption("ログ · エラーのみ")
-            } }
+                HStack(spacing: 6) { Caption("レンダー") Caption("状態") Caption("ソース") Spacer Caption("コメント") }
+                HStack(spacing: 6) { Caption("✓") Caption("待機中") Text("{project_name}") Spacer Caption("—") }
+                HStack(spacing: 6) { Caption("レンダー設定") Spacer Button("最良設定", action: output_changed, tone: secondary, size: small) }
+                HStack(spacing: 6) { Caption("出力モジュール") Spacer Button("H.264", action: output_changed, tone: secondary, size: small) }
+                HStack(spacing: 6) { Caption("出力先") TextField(output_path, "未指定", action: output_changed) }
+                Caption("ログ · エラーのみ")
+              } }
             HStack(spacing: 6) { Caption("現在のレンダー · Waiting") Spacer HStack(spacing: 3) { Caption("経過時間") Caption("—") } HStack(spacing: 3) { Caption("残り時間") Caption("—") } }
             ProgressBar(render_progress)
           }
@@ -194,13 +194,13 @@ app MotionStudio {
           HStack(spacing: 8) { Text("レンダーキュー", size: 22) Spacer Button("コンポジション", action: back_to_editor, tone: secondary, size: small) }
           HStack(spacing: 6) { Caption("キュー内の項目：1") Spacer Button("AMEに送る", action: output_changed, tone: secondary, size: small) Button("停止", action: output_changed, tone: secondary, size: small) Button("一時停止", action: output_changed, tone: secondary, size: small) Button("レンダー", action: output_changed, tone: primary) }
           Card { VStack(spacing: 8) {
-            HStack(spacing: 8) { Caption("レンダー") Caption("状態") Caption("ソース") Spacer Caption("コメント") }
-            HStack(spacing: 8) { Caption("✓") Caption("待機中") Text("{project_name}", size: 14) Spacer Caption("—") }
-            HStack(spacing: 8) { Caption("レンダー設定") Spacer Button("最良設定", action: output_changed, tone: secondary, size: small) }
-            HStack(spacing: 8) { Caption("出力モジュール") Spacer Button("H.264", action: output_changed, tone: secondary, size: small) }
-            HStack(spacing: 8) { Caption("出力先") TextField(output_path, "未指定", action: output_changed) }
-            HStack(spacing: 8) { Caption("ログ · エラーのみ") Spacer Caption("作業範囲 · 00:00:00 – 00:00:10") }
-          } }
+              HStack(spacing: 8) { Caption("レンダー") Caption("状態") Caption("ソース") Spacer Caption("コメント") }
+              HStack(spacing: 8) { Caption("✓") Caption("待機中") Text("{project_name}", size: 14) Spacer Caption("—") }
+              HStack(spacing: 8) { Caption("レンダー設定") Spacer Button("最良設定", action: output_changed, tone: secondary, size: small) }
+              HStack(spacing: 8) { Caption("出力モジュール") Spacer Button("H.264", action: output_changed, tone: secondary, size: small) }
+              HStack(spacing: 8) { Caption("出力先") TextField(output_path, "未指定", action: output_changed) }
+              HStack(spacing: 8) { Caption("ログ · エラーのみ") Spacer Caption("作業範囲 · 00:00:00 – 00:00:10") }
+            } }
           HStack(spacing: 10) { Text("現在のレンダー", size: 15) Spacer HStack(spacing: 3) { Caption("経過時間") Caption("—") } HStack(spacing: 3) { Caption("残り時間") Caption("—") } HStack(spacing: 3) { Caption("推定サイズ") Caption("—") } HStack(spacing: 3) { Caption("空き容量") Caption("—") } }
           ProgressBar(render_progress)
           Spacer
@@ -300,50 +300,50 @@ app MotionStudio {
     }
   }
   component PropertiesContent() {
-      VStack(spacing: 5) {
-        Card { Padding(6) { VStack(spacing: 5) {
-          HStack(spacing: 8) { Text("プロパティ", size: 14) Spacer Button("×", action: effects_changed, tone: secondary, size: small) }
-          HStack(spacing: 4) {
-            Button("エフェクト", action: effects_changed, tone: primary, size: small)
-            Button("変形", action: properties_changed, tone: secondary, size: small)
-            Button("情報", action: effects_changed, tone: secondary, size: small)
-          }
-          HStack(spacing: 8) { Icon("emitter", 15) Caption("エミッター") Spacer Caption("選択中") }
-          HStack(spacing: 6) { Caption("エミッター") Spacer Svg("<svg xmlns='http://www.w3.org/2000/svg' width='42' height='22' viewBox='0 0 42 22'><rect x='1' y='1' width='40' height='20' rx='10' fill='#f36e20'/><circle cx='30' cy='11' r='8' fill='#fff0df'/></svg>", 42, 22) }
-        } } }
-        Card { Padding(6) { VStack(spacing: 5) {
-          Caption("▎ 変形 · Canvasへ即時反映")
-          HStack(spacing: 5) { MinWidth(72) { Caption("位置 X") } DragValue(position_x, min: -1920.0, max: 3840.0, action: position_x_changed) }
-          HStack(spacing: 5) { MinWidth(72) { Caption("位置 Y") } DragValue(position_y, min: -1080.0, max: 2160.0, action: position_y_changed) }
-          HStack(spacing: 5) { MinWidth(72) { Caption("倍率") } DragValue(scale, min: 1.0, max: 400.0, action: scale_changed) Caption("%") }
-          HStack(spacing: 5) { MinWidth(72) { Caption("不透明度") } DragValue(opacity, min: 0.0, max: 100.0, action: opacity_changed) Caption("%") }
-        } } }
-        Card { Padding(6) { VStack(spacing: 5) {
-          Caption("▎ 基本設定")
-          HStack(spacing: 5) { Caption("タイプ") Spacer Button("ポイント ▾", action: properties_changed, tone: secondary, size: small) }
-          HStack(spacing: 5) { MinWidth(116) { Caption("発生レート") } TextField(emitter_rate, "500", action: properties_changed) Caption("/秒") }
-          Caption("▎ 発生範囲")
-          HStack(spacing: 5) { Caption("形状") Spacer Button("球 ▾", action: properties_changed, tone: secondary, size: small) }
-          HStack(spacing: 5) { MinWidth(116) { Caption("半径") } TextField(emitter_radius, "1.0", action: properties_changed) }
-        } } }
-        Card { Padding(6) { VStack(spacing: 5) {
-          Caption("▎ パーティクル")
-          HStack(spacing: 5) { MinWidth(116) { Caption("開始速度") } TextField(velocity, "5.0", action: properties_changed) Svg("<svg xmlns='http://www.w3.org/2000/svg' width='92' height='14' viewBox='0 0 92 14'><rect x='1' y='5' width='90' height='4' rx='2' fill='#292d32'/><rect x='1' y='5' width='31' height='4' rx='2' fill='#d95f1b'/><circle cx='32' cy='7' r='6' fill='#ff8a36' stroke='#ffc078' stroke-width='1'/></svg>", 92, 14) }
-          HStack(spacing: 5) { MinWidth(116) { Caption("速度のランダム") } TextField(velocity_random, "0.8", action: properties_changed) Svg("<svg xmlns='http://www.w3.org/2000/svg' width='92' height='14' viewBox='0 0 92 14'><rect x='1' y='5' width='90' height='4' rx='2' fill='#292d32'/><rect x='1' y='5' width='31' height='4' rx='2' fill='#d95f1b'/><circle cx='32' cy='7' r='6' fill='#ff8a36' stroke='#ffc078' stroke-width='1'/></svg>", 92, 14) }
-          HStack(spacing: 5) { MinWidth(116) { Caption("寿命") } TextField(lifetime, "2.0", action: properties_changed) Svg("<svg xmlns='http://www.w3.org/2000/svg' width='92' height='14' viewBox='0 0 92 14'><rect x='1' y='5' width='90' height='4' rx='2' fill='#292d32'/><rect x='1' y='5' width='31' height='4' rx='2' fill='#d95f1b'/><circle cx='32' cy='7' r='6' fill='#ff8a36' stroke='#ffc078' stroke-width='1'/></svg>", 92, 14) }
-          HStack(spacing: 5) { MinWidth(116) { Caption("サイズ") } TextField(particle_size, "0.2", action: properties_changed) Svg("<svg xmlns='http://www.w3.org/2000/svg' width='92' height='14' viewBox='0 0 92 14'><rect x='1' y='5' width='90' height='4' rx='2' fill='#292d32'/><rect x='1' y='5' width='31' height='4' rx='2' fill='#d95f1b'/><circle cx='32' cy='7' r='6' fill='#ff8a36' stroke='#ffc078' stroke-width='1'/></svg>", 92, 14) }
-          HStack(spacing: 5) { MinWidth(150) { Caption("サイズのランダム") } TextField(size_random, "0.5", action: properties_changed) Svg("<svg xmlns='http://www.w3.org/2000/svg' width='92' height='14' viewBox='0 0 92 14'><rect x='1' y='5' width='90' height='4' rx='2' fill='#292d32'/><rect x='1' y='5' width='31' height='4' rx='2' fill='#d95f1b'/><circle cx='32' cy='7' r='6' fill='#ff8a36' stroke='#ffc078' stroke-width='1'/></svg>", 92, 14) }
-        } } }
-        Card { Padding(6) { VStack(spacing: 5) {
-          Caption("▎ レンダリング")
-          HStack(spacing: 5) { Caption("マテリアル") Spacer Button("デフォルト ▾", action: properties_changed, tone: secondary, size: small) }
-          HStack(spacing: 5) { Caption("ブレンドモード") Spacer Button("加算 ▾", action: properties_changed, tone: secondary, size: small) }
-          HStack(spacing: 5) { Caption("カラー") Svg("<svg xmlns='http://www.w3.org/2000/svg' width='120' height='22' viewBox='0 0 120 22'><defs><linearGradient id='sw' x2='1'><stop stop-color='#ff9b37'/><stop offset='.36' stop-color='#ff5b16'/><stop offset='1' stop-color='#1b1e22'/></linearGradient></defs><rect x='.5' y='.5' width='119' height='21' rx='4' fill='url(#sw)' stroke='#9d5528'/></svg>", 120, 22) }
-          HStack(spacing: 5) { Caption("カラーのランダム") Spacer Svg("<svg xmlns='http://www.w3.org/2000/svg' width='42' height='22' viewBox='0 0 42 22'><rect x='1' y='1' width='40' height='20' rx='10' fill='#f36e20'/><circle cx='30' cy='11' r='8' fill='#fff0df'/></svg>", 42, 22) }
-          HStack(spacing: 5) { Caption("ソフトパーティクル") Spacer Svg("<svg xmlns='http://www.w3.org/2000/svg' width='42' height='22' viewBox='0 0 42 22'><rect x='1' y='1' width='40' height='20' rx='10' fill='#f36e20'/><circle cx='30' cy='11' r='8' fill='#fff0df'/></svg>", 42, 22) }
-        } } }
-      }
-    
+    VStack(spacing: 5) {
+      Card { Padding(6) { VStack(spacing: 5) {
+            HStack(spacing: 8) { Text("プロパティ", size: 14) Spacer Button("×", action: effects_changed, tone: secondary, size: small) }
+            HStack(spacing: 4) {
+              Button("エフェクト", action: effects_changed, tone: primary, size: small)
+              Button("変形", action: properties_changed, tone: secondary, size: small)
+              Button("情報", action: effects_changed, tone: secondary, size: small)
+            }
+            HStack(spacing: 8) { Icon("emitter", 15) Caption("エミッター") Spacer Caption("選択中") }
+            HStack(spacing: 6) { Caption("エミッター") Spacer Svg("<svg xmlns='http://www.w3.org/2000/svg' width='42' height='22' viewBox='0 0 42 22'><rect x='1' y='1' width='40' height='20' rx='10' fill='#f36e20'/><circle cx='30' cy='11' r='8' fill='#fff0df'/></svg>", 42, 22) }
+          } } }
+      Card { Padding(6) { VStack(spacing: 5) {
+            Caption("▎ 変形 · Canvasへ即時反映")
+            HStack(spacing: 5) { MinWidth(72) { Caption("位置 X") } DragValue(position_x, min: -1920.0, max: 3840.0, action: position_x_changed) }
+            HStack(spacing: 5) { MinWidth(72) { Caption("位置 Y") } DragValue(position_y, min: -1080.0, max: 2160.0, action: position_y_changed) }
+            HStack(spacing: 5) { MinWidth(72) { Caption("倍率") } DragValue(scale, min: 1.0, max: 400.0, action: scale_changed) Caption("%") }
+            HStack(spacing: 5) { MinWidth(72) { Caption("不透明度") } DragValue(opacity, min: 0.0, max: 100.0, action: opacity_changed) Caption("%") }
+          } } }
+      Card { Padding(6) { VStack(spacing: 5) {
+            Caption("▎ 基本設定")
+            HStack(spacing: 5) { Caption("タイプ") Spacer Button("ポイント ▾", action: properties_changed, tone: secondary, size: small) }
+            HStack(spacing: 5) { MinWidth(116) { Caption("発生レート") } TextField(emitter_rate, "500", action: properties_changed) Caption("/秒") }
+            Caption("▎ 発生範囲")
+            HStack(spacing: 5) { Caption("形状") Spacer Button("球 ▾", action: properties_changed, tone: secondary, size: small) }
+            HStack(spacing: 5) { MinWidth(116) { Caption("半径") } TextField(emitter_radius, "1.0", action: properties_changed) }
+          } } }
+      Card { Padding(6) { VStack(spacing: 5) {
+            Caption("▎ パーティクル")
+            HStack(spacing: 5) { MinWidth(116) { Caption("開始速度") } TextField(velocity, "5.0", action: properties_changed) Svg("<svg xmlns='http://www.w3.org/2000/svg' width='92' height='14' viewBox='0 0 92 14'><rect x='1' y='5' width='90' height='4' rx='2' fill='#292d32'/><rect x='1' y='5' width='31' height='4' rx='2' fill='#d95f1b'/><circle cx='32' cy='7' r='6' fill='#ff8a36' stroke='#ffc078' stroke-width='1'/></svg>", 92, 14) }
+            HStack(spacing: 5) { MinWidth(116) { Caption("速度のランダム") } TextField(velocity_random, "0.8", action: properties_changed) Svg("<svg xmlns='http://www.w3.org/2000/svg' width='92' height='14' viewBox='0 0 92 14'><rect x='1' y='5' width='90' height='4' rx='2' fill='#292d32'/><rect x='1' y='5' width='31' height='4' rx='2' fill='#d95f1b'/><circle cx='32' cy='7' r='6' fill='#ff8a36' stroke='#ffc078' stroke-width='1'/></svg>", 92, 14) }
+            HStack(spacing: 5) { MinWidth(116) { Caption("寿命") } TextField(lifetime, "2.0", action: properties_changed) Svg("<svg xmlns='http://www.w3.org/2000/svg' width='92' height='14' viewBox='0 0 92 14'><rect x='1' y='5' width='90' height='4' rx='2' fill='#292d32'/><rect x='1' y='5' width='31' height='4' rx='2' fill='#d95f1b'/><circle cx='32' cy='7' r='6' fill='#ff8a36' stroke='#ffc078' stroke-width='1'/></svg>", 92, 14) }
+            HStack(spacing: 5) { MinWidth(116) { Caption("サイズ") } TextField(particle_size, "0.2", action: properties_changed) Svg("<svg xmlns='http://www.w3.org/2000/svg' width='92' height='14' viewBox='0 0 92 14'><rect x='1' y='5' width='90' height='4' rx='2' fill='#292d32'/><rect x='1' y='5' width='31' height='4' rx='2' fill='#d95f1b'/><circle cx='32' cy='7' r='6' fill='#ff8a36' stroke='#ffc078' stroke-width='1'/></svg>", 92, 14) }
+            HStack(spacing: 5) { MinWidth(150) { Caption("サイズのランダム") } TextField(size_random, "0.5", action: properties_changed) Svg("<svg xmlns='http://www.w3.org/2000/svg' width='92' height='14' viewBox='0 0 92 14'><rect x='1' y='5' width='90' height='4' rx='2' fill='#292d32'/><rect x='1' y='5' width='31' height='4' rx='2' fill='#d95f1b'/><circle cx='32' cy='7' r='6' fill='#ff8a36' stroke='#ffc078' stroke-width='1'/></svg>", 92, 14) }
+          } } }
+      Card { Padding(6) { VStack(spacing: 5) {
+            Caption("▎ レンダリング")
+            HStack(spacing: 5) { Caption("マテリアル") Spacer Button("デフォルト ▾", action: properties_changed, tone: secondary, size: small) }
+            HStack(spacing: 5) { Caption("ブレンドモード") Spacer Button("加算 ▾", action: properties_changed, tone: secondary, size: small) }
+            HStack(spacing: 5) { Caption("カラー") Svg("<svg xmlns='http://www.w3.org/2000/svg' width='120' height='22' viewBox='0 0 120 22'><defs><linearGradient id='sw' x2='1'><stop stop-color='#ff9b37'/><stop offset='.36' stop-color='#ff5b16'/><stop offset='1' stop-color='#1b1e22'/></linearGradient></defs><rect x='.5' y='.5' width='119' height='21' rx='4' fill='url(#sw)' stroke='#9d5528'/></svg>", 120, 22) }
+            HStack(spacing: 5) { Caption("カラーのランダム") Spacer Svg("<svg xmlns='http://www.w3.org/2000/svg' width='42' height='22' viewBox='0 0 42 22'><rect x='1' y='1' width='40' height='20' rx='10' fill='#f36e20'/><circle cx='30' cy='11' r='8' fill='#fff0df'/></svg>", 42, 22) }
+            HStack(spacing: 5) { Caption("ソフトパーティクル") Spacer Svg("<svg xmlns='http://www.w3.org/2000/svg' width='42' height='22' viewBox='0 0 42 22'><rect x='1' y='1' width='40' height='20' rx='10' fill='#f36e20'/><circle cx='30' cy='11' r='8' fill='#fff0df'/></svg>", 42, 22) }
+          } } }
+    }
+
   }
   component PropertiesPanel() {
     If(wide) {
@@ -378,12 +378,12 @@ app MotionStudio {
           }
           HStack(spacing: 3) {
             MinWidth(72) { VStack(spacing: 8) {
-              HStack(spacing: 4) { Icon("emitter", 14) Caption("発生器") }
-              HStack(spacing: 4) { Icon("particle", 14) Caption("粒子") }
-              HStack(spacing: 4) { Icon("force", 14) Caption("力場") }
-              HStack(spacing: 4) { Icon("collision", 14) Caption("衝突") }
-              HStack(spacing: 4) { Icon("light", 14) Caption("光源") }
-            } }
+                HStack(spacing: 4) { Icon("emitter", 14) Caption("発生器") }
+                HStack(spacing: 4) { Icon("particle", 14) Caption("粒子") }
+                HStack(spacing: 4) { Icon("force", 14) Caption("力場") }
+                HStack(spacing: 4) { Icon("collision", 14) Caption("衝突") }
+                HStack(spacing: 4) { Icon("light", 14) Caption("光源") }
+              } }
             Grow(1) { Canvas("kagari.timeline").frame(height: 190) }
           }
         }
@@ -404,15 +404,15 @@ app MotionStudio {
       If(wide) {
         HStack(spacing: 5) {
           Grow(22) { VStack(spacing: 5) {
-            ScrollView(450) { ProjectPanel() }
-            ScrollView(340) { Card { Padding(6) { VStack(spacing: 5) {
-              HStack(spacing: 8) { Text("アセットブラウザ", size: 13) Spacer Button("＋", action: select_layer, tone: secondary, size: small) Button("⌕", action: search_changed, tone: secondary, size: small) }
-              HStack(spacing: 4) { Button("▰ プリセット", action: workspace_default, tone: primary, size: small) Button("素材", action: workspace_animation, tone: secondary, size: small) }
-              Svg("<svg xmlns='http://www.w3.org/2000/svg' width='286' height='190' viewBox='0 0 245 160'><rect width='245' height='160' fill='#111315'/><g stroke='#3c4146' fill='#151719'><rect x='3' y='3' width='75' height='70'/><rect x='85' y='3' width='75' height='70'/><rect x='167' y='3' width='75' height='70'/><rect x='3' y='82' width='75' height='70'/><rect x='85' y='82' width='75' height='70'/><rect x='167' y='82' width='75' height='70'/></g><g fill='none' stroke='#ff771d' stroke-width='2'><circle cx='40' cy='36' r='19'/><path d='M35 50 48 20l-8 13h11z'/><path d='M110 49q0-31 22-27t-1 19q-14 10-6 19M193 53q-20-18 1-37 22 17 0 37M18 129q20-31 44 0-22 28-44 0z'/><circle cx='122' cy='117' r='22'/><circle cx='122' cy='117' r='11'/><path d='M181 138 215 99m-32 4 32 34'/></g></svg>", 286, 190)
-              HStack(spacing: 3) { Caption("ファイアボール") Caption("炎の柱") Caption("爆発") }
-              HStack(spacing: 3) { Caption("煙") Caption("魔法陣") Caption("火花") }
-            } } } }
-          }
+              ScrollView(450) { ProjectPanel() }
+              ScrollView(340) { Card { Padding(6) { VStack(spacing: 5) {
+                      HStack(spacing: 8) { Text("アセットブラウザ", size: 13) Spacer Button("＋", action: select_layer, tone: secondary, size: small) Button("⌕", action: search_changed, tone: secondary, size: small) }
+                      HStack(spacing: 4) { Button("▰ プリセット", action: workspace_default, tone: primary, size: small) Button("素材", action: workspace_animation, tone: secondary, size: small) }
+                      Svg("<svg xmlns='http://www.w3.org/200/svg' width='286' height='190' viewBox='0 0 245 160'><rect width='245' height='160' fill='#111315'/><g stroke='#3c4146' fill='#151719'><rect x='3' y='3' width='75' height='70'/><rect x='85' y='3' width='75' height='70'/><rect x='167' y='3' width='75' height='70'/><rect x='3' y='82' width='75' height='70'/><rect x='85' y='82' width='75' height='70'/><rect x='167' y='82' width='75' height='70'/></g><g fill='none' stroke='#ff771d' stroke-width='2'><circle cx='40' cy='36' r='19'/><path d='M35 50 48 20l-8 13h11z'/><path d='M110 49q0-31 22-27t-1 19q-14 10-6 19M193 53q-20-18 1-37 22 17 0 37M18 129q20-31 44 0-22 28-44 0z'/><circle cx='122' cy='117' r='22'/><circle cx='122' cy='117' r='11'/><path d='M181 138 215 99m-32 4 32 34'/></g></svg>", 286, 190)
+                      HStack(spacing: 3) { Caption("ファイアボール") Caption("炎の柱") Caption("爆発") }
+                      HStack(spacing: 3) { Caption("煙") Caption("魔法陣") Caption("火花") }
+                    } } } }
+            }
           }
           Grow(52) { VStack(spacing: 5) { CompositionPanel() TimelinePanel() } }
           Grow(26) { PropertiesPanel() }
@@ -420,15 +420,15 @@ app MotionStudio {
       } else {
         HStack(spacing: 5) {
           Grow(22) { VStack(spacing: 5) {
-            ScrollView(250) { ProjectPanel() }
-            ScrollView(245) { Card { Padding(6) { VStack(spacing: 5) {
-              HStack(spacing: 8) { Text("アセットブラウザ", size: 13) Spacer Button("＋", action: select_layer, tone: secondary, size: small) Button("⌕", action: search_changed, tone: secondary, size: small) }
-              HStack(spacing: 4) { Button("▰ プリセット", action: workspace_default, tone: primary, size: small) Button("素材", action: workspace_animation, tone: secondary, size: small) }
-              Svg("<svg xmlns='http://www.w3.org/2000/svg' width='190' height='108' viewBox='0 0 245 140'><rect width='245' height='140' fill='#111315'/><g stroke='#3c4146' fill='#151719'><rect x='3' y='3' width='75' height='64'/><rect x='85' y='3' width='75' height='64'/><rect x='167' y='3' width='75' height='64'/><rect x='3' y='73' width='75' height='64'/><rect x='85' y='73' width='75' height='64'/><rect x='167' y='73' width='75' height='64'/></g><g fill='none' stroke='#ff771d' stroke-width='2'><circle cx='40' cy='32' r='18'/><path d='M35 48 48 16l-8 13h11z'/><path d='M110 46q0-30 22-26t-1 19q-14 10-6 18M193 50q-20-18 1-36 22 17 0 36M18 119q20-29 44 0-22 27-44 0z'/><circle cx='122' cy='105' r='21'/><circle cx='122' cy='105' r='10'/><path d='M181 126 215 84m-32 4 32 34'/></g></svg>", 190, 108)
-              HStack(spacing: 6) { Caption("炎") Caption("炎の柱") Caption("爆発") }
-              HStack(spacing: 6) { Caption("煙") Caption("魔法陣") Caption("火花") }
-            } } } }
-          } }
+              ScrollView(250) { ProjectPanel() }
+              ScrollView(245) { Card { Padding(6) { VStack(spacing: 5) {
+                      HStack(spacing: 8) { Text("アセットブラウザ", size: 13) Spacer Button("＋", action: select_layer, tone: secondary, size: small) Button("⌕", action: search_changed, tone: secondary, size: small) }
+                      HStack(spacing: 4) { Button("▰ プリセット", action: workspace_default, tone: primary, size: small) Button("素材", action: workspace_animation, tone: secondary, size: small) }
+                      Svg("<svg xmlns='http://www.w3.org/2000/svg' width='190' height='108' viewBox='0 0 245 140'><rect width='245' height='140' fill='#111315'/><g stroke='#3c4146' fill='#151719'><rect x='3' y='3' width='75' height='64'/><rect x='85' y='3' width='75' height='64'/><rect x='167' y='3' width='75' height='64'/><rect x='3' y='73' width='75' height='64'/><rect x='85' y='73' width='75' height='64'/><rect x='167' y='73' width='75' height='64'/></g><g fill='none' stroke='#ff771d' stroke-width='2'><circle cx='40' cy='32' r='18'/><path d='M35 48 48 16l-8 13h11z'/><path d='M110 46q0-30 22-26t-1 19q-14 10-6 18M193 50q-20-18 1-36 22 17 0 36M18 119q20-29 44 0-22 27-44 0z'/><circle cx='122' cy='105' r='21'/><circle cx='122' cy='105' r='10'/><path d='M181 126 215 84m-32 4 32 34'/></g></svg>", 190, 108)
+                      HStack(spacing: 6) { Caption("炎") Caption("炎の柱") Caption("爆発") }
+                      HStack(spacing: 6) { Caption("煙") Caption("魔法陣") Caption("火花") }
+                    } } } }
+            } }
           Grow(44) { VStack(spacing: 5) { CompositionPanel() TimelinePanel() } }
           Grow(34) { ScrollView(520) { PropertiesPanel() } }
         }
