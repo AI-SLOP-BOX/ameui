@@ -49,6 +49,91 @@ pub(super) fn try_parse_layout_assertion(
                 expected: [*x, *y, *width, *height],
             });
         }
+        "--assert-region-color" => {
+            let (rect_raw, spec_raw) = value.split_once('=').ok_or(
+                "region color assertion must be written `X,Y,W,H=#RRGGBB[,TOLERANCE[,MIN_RATIO]]`",
+            )?;
+            let rect_vals = rect_raw
+                .split(',')
+                .map(|v| v.trim().parse::<f32>())
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| "region rect must contain four finite logical-pixel numbers")?;
+            let [x, y, width, height] = rect_vals.as_slice() else {
+                return Err("region rect must be written `X,Y,W,H`".into());
+            };
+            if [*x, *y, *width, *height]
+                .iter()
+                .any(|v| !v.is_finite() || v.abs() > 32768.0)
+                || *width <= 0.0
+                || *height <= 0.0
+            {
+                return Err(
+                    "region rect must be finite, within +/-32768, with positive width and height"
+                        .into(),
+                );
+            }
+            let spec_parts = spec_raw.split(',').map(str::trim).collect::<Vec<_>>();
+            if spec_parts.is_empty() || spec_parts.len() > 3 {
+                return Err(
+                    "region color spec must be `#RRGGBB[,TOLERANCE[,MIN_RATIO]]`".into(),
+                );
+            }
+            let hex = spec_parts[0];
+            let hex_digits = hex.strip_prefix('#').unwrap_or(hex);
+            let expected_rgba = match hex_digits.len() {
+                6 => {
+                    let r = u8::from_str_radix(&hex_digits[0..2], 16)
+                        .map_err(|_| "invalid hex color in --assert-region-color")?;
+                    let g = u8::from_str_radix(&hex_digits[2..4], 16)
+                        .map_err(|_| "invalid hex color in --assert-region-color")?;
+                    let b = u8::from_str_radix(&hex_digits[4..6], 16)
+                        .map_err(|_| "invalid hex color in --assert-region-color")?;
+                    [r, g, b, 255]
+                }
+                8 => {
+                    let r = u8::from_str_radix(&hex_digits[0..2], 16)
+                        .map_err(|_| "invalid hex color in --assert-region-color")?;
+                    let g = u8::from_str_radix(&hex_digits[2..4], 16)
+                        .map_err(|_| "invalid hex color in --assert-region-color")?;
+                    let b = u8::from_str_radix(&hex_digits[4..6], 16)
+                        .map_err(|_| "invalid hex color in --assert-region-color")?;
+                    let a = u8::from_str_radix(&hex_digits[6..8], 16)
+                        .map_err(|_| "invalid hex color in --assert-region-color")?;
+                    [r, g, b, a]
+                }
+                _ => {
+                    return Err(
+                        "expected color must be #RRGGBB or #RRGGBBAA in --assert-region-color"
+                            .into(),
+                    );
+                }
+            };
+            let tolerance = if let Some(raw_tol) = spec_parts.get(1) {
+                raw_tol
+                    .parse::<u8>()
+                    .map_err(|_| "region color tolerance must be an integer 0..=255")?
+            } else {
+                8
+            };
+            let min_ratio = if let Some(raw_ratio) = spec_parts.get(2) {
+                let ratio = raw_ratio
+                    .parse::<f64>()
+                    .map_err(|_| "region color min_ratio must be a number in 0.0..=1.0")?;
+                if !ratio.is_finite() || !(0.0..=1.0).contains(&ratio) {
+                    return Err("region color min_ratio must be between 0.0 and 1.0".into());
+                }
+                ratio
+            } else {
+                0.95
+            };
+            parsed.region_color_requests.push(RegionColorRequest {
+                rect: [*x, *y, *width, *height],
+                expected_rgba,
+                expected_hex: format!("#{hex_digits}"),
+                tolerance,
+                min_ratio,
+            });
+        }
         "--assert-width-range" | "--assert-height-range" => {
             let (label, range) = value
                 .split_once('=')

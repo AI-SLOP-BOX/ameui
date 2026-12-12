@@ -415,3 +415,98 @@ pub(crate) fn size_range_assertions(
     }
     (assertions, all_match)
 }
+
+pub(crate) fn region_color_assertions(
+    image: &image::RgbaImage,
+    scale: f32,
+    requests: &[RegionColorRequest],
+) -> (Vec<serde_json::Value>, bool) {
+    let mut results = Vec::with_capacity(requests.len());
+    let mut all_passed = true;
+    let img_w = image.width();
+    let img_h = image.height();
+    for request in requests {
+        let [lx, ly, lw, lh] = request.rect;
+        let px0 = ((lx * scale).round().max(0.0) as u32).min(img_w);
+        let py0 = ((ly * scale).round().max(0.0) as u32).min(img_h);
+        let px1 = (((lx + lw) * scale).round().max(0.0) as u32)
+            .min(img_w)
+            .max(px0);
+        let py1 = (((ly + lh) * scale).round().max(0.0) as u32)
+            .min(img_h)
+            .max(py0);
+        let pw = px1 - px0;
+        let ph = py1 - py0;
+        let total_pixels = u64::from(pw) * u64::from(ph);
+        let mut matched_pixels = 0u64;
+        for py in py0..py1 {
+            for px in px0..px1 {
+                let pixel = image.get_pixel(px, py).0;
+                let within = (0..4).all(|c| pixel[c].abs_diff(request.expected_rgba[c]) <= request.tolerance);
+                if within {
+                    matched_pixels += 1;
+                }
+            }
+        }
+        let match_ratio = if total_pixels == 0 {
+            0.0
+        } else {
+            matched_pixels as f64 / total_pixels as f64
+        };
+        let passed = total_pixels > 0 && match_ratio >= request.min_ratio;
+        all_passed &= passed;
+        results.push(serde_json::json!({
+            "rect": request.rect,
+            "physical_rect": [px0, py0, pw, ph],
+            "scale_factor": scale,
+            "expected_color": request.expected_hex,
+            "tolerance": request.tolerance,
+            "min_ratio": request.min_ratio,
+            "matched_pixels": matched_pixels,
+            "total_pixels": total_pixels,
+            "match_ratio": match_ratio,
+            "passed": passed,
+        }));
+    }
+    (results, all_passed)
+}
+
+#[cfg(test)]
+mod req743_tests {
+    use super::super::RegionColorRequest;
+    use super::region_color_assertions;
+
+    #[test]
+    fn req743_region_color_assertions_dpi_and_isolation() {
+        let mut img = image::RgbaImage::from_pixel(200, 200, image::Rgba([20, 20, 20, 255]));
+        for y in 20..60 {
+            for x in 20..60 {
+                img.put_pixel(x, y, image::Rgba([255, 0, 0, 255]));
+            }
+        }
+
+        let req_pass = [RegionColorRequest {
+            rect: [10.0, 10.0, 20.0, 20.0],
+            expected_rgba: [255, 0, 0, 255],
+            expected_hex: "#ff0000".into(),
+            tolerance: 4,
+            min_ratio: 0.95,
+        }];
+        let (results, passed) = region_color_assertions(&img, 2.0, &req_pass);
+        assert!(passed);
+        assert_eq!(results[0]["physical_rect"], serde_json::json!([20, 20, 40, 40]));
+        assert_eq!(results[0]["match_ratio"], serde_json::json!(1.0));
+
+        let req_fail = [RegionColorRequest {
+            rect: [10.0, 10.0, 20.0, 20.0],
+            expected_rgba: [0, 255, 0, 255],
+            expected_hex: "#00ff00".into(),
+            tolerance: 4,
+            min_ratio: 0.95,
+        }];
+        let (fail_results, failed_passed) = region_color_assertions(&img, 2.0, &req_fail);
+        assert!(!failed_passed);
+        assert_eq!(fail_results[0]["passed"], serde_json::json!(false));
+        assert_eq!(fail_results[0]["match_ratio"], serde_json::json!(0.0));
+    }
+}

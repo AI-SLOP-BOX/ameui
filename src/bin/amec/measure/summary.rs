@@ -217,6 +217,7 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
             "tracked_nodes": tracked_nodes,
             "center_assertions": metadata["center_assertions"].as_array().cloned().unwrap_or_default(),
             "bounds_assertions": metadata["bounds_assertions"].as_array().cloned().unwrap_or_default(),
+            "region_color_assertions": metadata["region_color_assertions"].as_array().cloned().unwrap_or_default(),
             "text_assertions": metadata["text_assertions"].as_array().cloned().unwrap_or_default(),
             "focus_assertions": metadata["focus_assertions"].as_array().cloned().unwrap_or_default(),
             "state_assertions": metadata["state_assertions"].as_array().cloned().unwrap_or_default(),
@@ -358,6 +359,7 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
         let regression_passed = viewport["visual_regression"]["matches"] != false;
         assertions_passed("center_assertions")
             && assertions_passed("bounds_assertions")
+            && assertions_passed("region_color_assertions")
             && assertions_passed("text_assertions")
             && assertions_passed("focus_assertions")
             && assertions_passed("state_assertions")
@@ -409,6 +411,7 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
             && output["paint_clip_assertions_passed"] == true
             && output["overlap_assertions_passed"] == true
             && output["bounds_assertions_passed"].as_bool().unwrap_or(true)
+            && output["region_color_assertions_passed"].as_bool().unwrap_or(true)
             && output["text_assertions_passed"].as_bool().unwrap_or(true)
             && output["focus_assertions_passed"].as_bool().unwrap_or(true)
             && output["state_assertions_passed"].as_bool().unwrap_or(true)
@@ -432,7 +435,9 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
             "scope": output["timing_scope"],
         },
         "clicks": output["clicks"],
+        "drags": output["drags"].as_array().cloned().unwrap_or_default(),
         "gestures": output["gestures"],
+        "region_color_assertions_passed": output["region_color_assertions_passed"],
         "typing": output["typing"],
         "key_presses": output["key_presses"],
         "focus_moves": output["focus_moves"],
@@ -450,4 +455,80 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
         "window_title_assertions_passed": output["window_title_assertions_passed"],
         "viewports": viewports,
     })
+}
+
+#[cfg(test)]
+mod req736_tests {
+    use super::summarize_measurement_output;
+
+    #[test]
+    fn req736_summary_preserves_drags_array_and_defaults_to_empty() {
+        let mut output = serde_json::json!({
+            "compile_ms": 1.0,
+            "headless_build_layout_and_record_ms": 2.0,
+            "headless_frame_max_ms": 3.0,
+            "headless_frame_budget_ms": null,
+            "timing_scope": "test",
+            "clicks": [],
+            "gestures": [],
+            "typing": [],
+            "key_presses": [],
+            "focus_moves": [],
+            "scale_changes": [],
+            "system_theme_changes": [],
+            "window_focus_changes": [],
+            "cursor_assertions": [],
+            "ime_cursor_area_assertions": [],
+            "file_drops": [],
+            "ime_input_assertions": [],
+            "window_title_assertions": [],
+            "overflow_budget_passed": true,
+            "overflow_assertions_passed": true,
+            "paint_clip_assertions_passed": true,
+            "text_clip_budget_passed": true,
+            "click_dispatch_budget_passed": true,
+            "headless_frame_budget_passed": true,
+            "reports": []
+        });
+        let empty_summary = summarize_measurement_output(&output);
+        assert_eq!(empty_summary["drags"], serde_json::json!([]));
+
+        output["drags"] = serde_json::json!([
+            {
+                "from": [10.0, 20.0],
+                "to": [110.0, 20.0],
+                "steps": 12,
+                "p50_ms": 0.5,
+                "p95_ms": 0.9,
+                "max_ms": 1.1,
+                "mean_ms": 0.6,
+                "layout_jitter_count": 0,
+                "gpu_p50_ms": null,
+                "gpu_p95_ms": null,
+                "viewport": [800, 600],
+                "scale_factor": 2.0
+            },
+            {
+                "from": [20.0, 40.0],
+                "to": [20.0, 140.0],
+                "steps": 40,
+                "p50_ms": 0.4,
+                "p95_ms": 0.8,
+                "max_ms": 1.0,
+                "mean_ms": 0.5,
+                "layout_jitter_count": 1,
+                "gpu_p50_ms": 0.3,
+                "gpu_p95_ms": 0.5,
+                "viewport": [800, 600],
+                "scale_factor": 2.0
+            }
+        ]);
+        let populated_summary = summarize_measurement_output(&output);
+        let drags = populated_summary["drags"].as_array().expect("drags array");
+        assert_eq!(drags.len(), 2);
+        assert_eq!(drags[0]["steps"], 12);
+        assert_eq!(drags[1]["steps"], 40);
+        assert_eq!(drags[1]["gpu_p95_ms"], 0.5);
+        assert_eq!(drags[1]["layout_jitter_count"], 1);
+    }
 }

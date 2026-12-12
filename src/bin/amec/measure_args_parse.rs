@@ -38,6 +38,7 @@ pub(super) struct ParsedArgs {
     pub(super) translation_sources: ame_ui::lang::ExternalTranslationSources,
     pub(super) centering_requests: Vec<CenteringRequest>,
     pub(super) bounds_requests: Vec<BoundsRequest>,
+    pub(super) region_color_requests: Vec<RegionColorRequest>,
     pub(super) text_requests: Vec<TextRequest>,
     pub(super) text_assertion_failed: bool,
     pub(super) focus_requests: Vec<FocusRequest>,
@@ -72,6 +73,8 @@ pub(super) struct ParsedArgs {
     pub(super) pointer_timings: Vec<serde_json::Value>,
     pub(super) drag_timings: Vec<serde_json::Value>,
     pub(super) drag_steps: usize,
+    pub(super) has_explicit_drag_steps: bool,
+    pub(super) has_per_drag_steps: bool,
     pub(super) gesture_timings: Vec<serde_json::Value>,
     pub(super) focus_timings: Vec<serde_json::Value>,
     pub(super) sample_times_ms: Vec<u64>,
@@ -116,6 +119,7 @@ impl Default for ParsedArgs {
             translation_sources: ame_ui::lang::ExternalTranslationSources::default(),
             centering_requests: Vec::new(),
             bounds_requests: Vec::new(),
+            region_color_requests: Vec::new(),
             text_requests: Vec::new(),
             text_assertion_failed: false,
             focus_requests: Vec::new(),
@@ -150,6 +154,8 @@ impl Default for ParsedArgs {
             pointer_timings: Vec::new(),
             drag_timings: Vec::new(),
             drag_steps: 30,
+            has_explicit_drag_steps: false,
+            has_per_drag_steps: false,
             gesture_timings: Vec::new(),
             focus_timings: Vec::new(),
             sample_times_ms: Vec::new(),
@@ -410,4 +416,57 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
         }
     }
     Ok(parsed)
+}
+
+#[cfg(test)]
+mod req737_tests {
+    use super::super::MeasureInteraction;
+    use super::parse_arguments;
+
+    #[test]
+    fn req737_per_drag_steps_parsing_and_conflict_diagnostics() {
+        let parsed = parse_arguments(vec![
+            "--drag".into(),
+            "10,20->100,20@12".into(),
+            "--drag".into(),
+            "30,40->30,200@45".into(),
+        ])
+        .expect("per-drag steps parse");
+        assert_eq!(parsed.interactions.len(), 2);
+        match (&parsed.interactions[0], &parsed.interactions[1]) {
+            (
+                MeasureInteraction::Drag { steps: Some(12), .. },
+                MeasureInteraction::Drag { steps: Some(45), .. },
+            ) => {}
+            _other => panic!("unexpected drag interactions"),
+        }
+
+        let global = parse_arguments(vec![
+            "--drag".into(),
+            "10,20->100,20".into(),
+            "--drag-steps".into(),
+            "24".into(),
+        ])
+        .expect("global drag-steps parses");
+        assert_eq!(global.drag_steps, 24);
+        assert!(matches!(
+            global.interactions[0],
+            MeasureInteraction::Drag { steps: None, .. }
+        ));
+
+        let conflict = parse_arguments(vec![
+            "--drag".into(),
+            "10,20->100,20@12".into(),
+            "--drag-steps".into(),
+            "24".into(),
+        ]);
+        assert!(conflict.is_err());
+
+        let region = parse_arguments(vec![
+            "--assert-region-color".into(),
+            "10,10,20,20=#ff0000,4,0.95".into(),
+        ])
+        .expect("parses --assert-region-color");
+        assert_eq!(region.region_color_requests.len(), 1);
+    }
 }

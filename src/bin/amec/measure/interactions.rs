@@ -182,6 +182,7 @@ pub(super) fn run_measure_interactions(
                 start_y,
                 end_x,
                 end_y,
+                steps,
             } => {
                 pointer_position = Some((*end_x, *end_y));
                 let trace = harness
@@ -190,7 +191,7 @@ pub(super) fn run_measure_interactions(
                         *start_y,
                         *end_x,
                         *end_y,
-                        ctx.drag_steps,
+                        steps.unwrap_or(ctx.drag_steps),
                         ctx.gpu_probe,
                     )
                     .map_err(|error| error.to_string())?;
