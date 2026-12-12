@@ -55,13 +55,13 @@ pub(crate) fn window_attributes(config: &WindowConfig) -> WindowAttributes {
         .as_deref()
         .and_then(crate::app::WindowGeometry::load_from_path);
     let (width, height, maximized, position) = match saved {
-        Some(g) => (
+        Some(g) if g.width.is_finite() && g.height.is_finite() && g.width > 0.0 && g.height > 0.0 => (
             g.width.max(config.min_width),
             g.height.max(config.min_height),
             g.maximized,
             g.x.zip(g.y),
         ),
-        None => (config.width, config.height, false, None),
+        _ => (config.width, config.height, false, None),
     };
     let mut attrs = Window::default_attributes()
         .with_title(config.title.clone())
@@ -86,19 +86,42 @@ pub(crate) fn window_attributes(config: &WindowConfig) -> WindowAttributes {
     }
 }
 
+pub(crate) fn sanitize_persisted_geometry(
+    width: f64,
+    height: f64,
+    pos: Option<(i32, i32)>,
+    maximized: bool,
+    minimized: bool,
+) -> Option<crate::app::WindowGeometry> {
+    if minimized || !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
+        return None;
+    }
+    // Windows reports (-32000, -32000) for minimized/hidden windows; never persist sentinel coords.
+    let valid_pos = pos.filter(|&(x, y)| x > -30_000 && y > -30_000);
+    Some(crate::app::WindowGeometry {
+        width,
+        height,
+        x: valid_pos.map(|(x, _)| x),
+        y: valid_pos.map(|(_, y)| y),
+        maximized,
+    })
+}
+
 pub(crate) fn persist_window_geometry(window: &Window, config: &WindowConfig) {
     let Some(path) = config.restore_geometry.as_deref() else {
         return;
     };
     let scale = valid_scale_factor(window.scale_factor());
     let inner = window.inner_size().to_logical::<f64>(scale);
-    let pos = window.outer_position().ok();
-    let geom = crate::app::WindowGeometry {
-        width: inner.width,
-        height: inner.height,
-        x: pos.map(|p| p.x),
-        y: pos.map(|p| p.y),
-        maximized: window.is_maximized(),
+    let pos = window.outer_position().ok().map(|p| (p.x, p.y));
+    let Some(geom) = sanitize_persisted_geometry(
+        inner.width,
+        inner.height,
+        pos,
+        window.is_maximized(),
+        window.is_minimized().unwrap_or(false),
+    ) else {
+        return;
     };
     if let Err(err) = geom.save_to_path(path) {
         eprintln!("Ame UI could not persist window geometry: {err}");
@@ -128,4 +151,30 @@ pub(crate) fn logical_size(
             .round()
             .clamp(0.0, MAX_LOGICAL_WINDOW_DIMENSION) as u32,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_persisted_geometry_rejects_minimized_and_sentinel_positions() {
+        assert_eq!(
+            sanitize_persisted_geometry(800.0, 600.0, Some((100, 120)), false, true),
+            None
+        );
+        assert_eq!(
+            sanitize_persisted_geometry(0.0, 0.0, Some((-32000, -32000)), false, false),
+            None
+        );
+        let geom = sanitize_persisted_geometry(800.0, 600.0, Some((-32000, -32000)), false, false)
+            .expect("valid size with sentinel pos should still keep size");
+        assert_eq!(geom.x, None);
+        assert_eq!(geom.y, None);
+        let ok = sanitize_persisted_geometry(1024.0, 768.0, Some((50, 80)), true, false)
+            .expect("normal geometry");
+        assert_eq!(ok.x, Some(50));
+        assert_eq!(ok.y, Some(80));
+        assert!(ok.maximized);
+    }
 }

@@ -44,6 +44,11 @@ impl<A: App> AmeApplication<A> {
                 .resize_surface(surface, size.width, size.height);
         }
         let scale_factor = valid_scale_factor(window.scale_factor());
+        let scale_bits = (scale_factor as f32).to_bits();
+        if self.last_layout_scale_bits.is_some_and(|prev| prev != scale_bits) {
+            self.widgets.invalidate_paint_cache();
+        }
+        self.last_layout_scale_bits = Some(scale_bits);
         let Some((surf_w, surf_h)) = self
             .surface
             .as_ref()
@@ -198,11 +203,6 @@ impl<A: App> AmeApplication<A> {
         }
         self.actions = built_actions;
         self.last_view_tree = Some(built_tree);
-        let scale_bits = (scale_factor as f32).to_bits();
-        if self.last_layout_scale_bits.is_some_and(|prev| prev != scale_bits) {
-            self.widgets.invalidate_paint_cache();
-        }
-        self.last_layout_scale_bits = Some(scale_bits);
         self.sync_ime_cursor_area(&window);
         self.sync_window_title();
 
@@ -352,7 +352,7 @@ impl<A: App> AmeApplication<A> {
                     }
                     return true;
                 }
-                if !self.widgets.focused_text_editable() && self.app.on_shortcut(key, *modifiers) {
+                if !self.ime_composing && !self.widgets.focused_text_editable() && self.app.on_shortcut(key, *modifiers) {
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }
@@ -378,7 +378,8 @@ impl<A: App> AmeApplication<A> {
                 repeat: true,
                 modifiers,
             } => {
-                if !self.widgets.focused_text_editable()
+                if !self.ime_composing
+                    && !self.widgets.focused_text_editable()
                     && self.app.on_shortcut_repeat(key, *modifiers)
                 {
                     if let Some(window) = &self.window {
@@ -394,7 +395,8 @@ impl<A: App> AmeApplication<A> {
                 modifiers,
                 ..
             } => {
-                if !self.widgets.focused_text_editable()
+                if !self.ime_composing
+                    && !self.widgets.focused_text_editable()
                     && self.app.on_shortcut_release(key, *modifiers)
                 {
                     if let Some(window) = &self.window {
