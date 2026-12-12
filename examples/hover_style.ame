@@ -4,16 +4,16 @@ app HoverStyleExample {
   view {
     VStack(spacing: 16) {
       Surface(
-        background: "#252A31",
-        border_color: "#39424D",
-        radius: 12,
-        hover_color: "#3B82F6",
-        hover_border_color: "#93C5FD",
-        hover_duration_ms: 260,
-        hover_easing: ease_in_out,
-        hover_elevation: 10,
-        hover_strength: 0.22,
-        hover_scale: 1.03
+      background: "#252A31",
+      border_color: "#39424D",
+      radius: 12,
+      hover_color: "#3B82F6",
+      hover_border_color: "#93C5FD",
+      hover_duration_ms: 260,
+      hover_easing: ease_in_out,
+      hover_elevation: 10,
+      hover_strength: 0.22,
+      hover_scale: 1.03
       ) {
         Padding(20) {
           VStack(spacing: 8) {

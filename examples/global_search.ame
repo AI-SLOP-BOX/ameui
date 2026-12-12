@@ -24,22 +24,22 @@ app GlobalSearchExample {
   bind filter_kind: String = "All";
 
   bind hits: List<Asset> = [
-    { id: 1, name: "lake_bg_hero_4k.psd", kind: "Layer", location: "Layers/environment", selected: true },
-    { id: 2, name: "rain_particle_system.ame", kind: "Preset", location: "Library/particles", selected: false },
-    { id: 3, name: "lensflare_pack.png", kind: "Texture", location: "Library/images", selected: false },
-    { id: 4, name: "depth_of_field_control_vector.ame", kind: "Control", location: "Library/vectors", selected: false },
-    { id: 5, name: "toon_shade.materials_controls.ame", kind: "Material", location: "Library/materials", selected: true },
-    { id: 6, name: "color_grading_tryout.ctf", kind: "Color Grade", location: "Grades/trials", selected: false },
-    { id: 7, name: "skybox_morning_late.exr", kind: "HDRI", location: "Library/images", selected: false },
-    { id: 8, name: "ocean_water_surface_emitter.ame", kind: "Preset", location: "Library/particles", selected: false },
-    { id: 9, name: "fog_atmosphere_matte.appearance", kind: "Appearance", location: "Library/appearance", selected: false }
+  { id: 1, name: "lake_bg_hero_4k.psd", kind: "Layer", location: "Layers/environment", selected: true },
+  { id: 2, name: "rain_particle_system.ame", kind: "Preset", location: "Library/particles", selected: false },
+  { id: 3, name: "lensflare_pack.png", kind: "Texture", location: "Library/images", selected: false },
+  { id: 4, name: "depth_of_field_control_vector.ame", kind: "Control", location: "Library/vectors", selected: false },
+  { id: 5, name: "toon_shade.materials_controls.ame", kind: "Material", location: "Library/materials", selected: true },
+  { id: 6, name: "color_grading_tryout.ctf", kind: "Color Grade", location: "Grades/trials", selected: false },
+  { id: 7, name: "skybox_morning_late.exr", kind: "HDRI", location: "Library/images", selected: false },
+  { id: 8, name: "ocean_water_surface_emitter.ame", kind: "Preset", location: "Library/particles", selected: false },
+  { id: 9, name: "fog_atmosphere_matte.appearance", kind: "Appearance", location: "Library/appearance", selected: false }
   ];
 
   bind saved: List<SavedSearch> = [
-    { id: 101, label: "Environments", query: "environment" },
-    { id: 102, label: "Presets", query: "preset" },
-    { id: 103, label: "HDR packs", query: "exr" },
-    { id: 104, label: "Color", query: "color" }
+  { id: 101, label: "Environments", query: "environment" },
+  { id: 102, label: "Presets", query: "preset" },
+  { id: 103, label: "HDR packs", query: "exr" },
+  { id: 104, label: "Color", query: "color" }
   ];
 
   action query_changed;

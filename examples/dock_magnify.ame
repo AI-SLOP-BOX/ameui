@@ -15,13 +15,13 @@ app DockMagnify {
       Title("Hover over the icons")
       HStack(spacing: 16) {
         IconButton("play", action: pick, tone: primary, size: large)
-          .dock(max_scale: magnification, radius: hover_radius)
+        .dock(max_scale: magnification, radius: hover_radius)
         IconButton("play", action: pick, tone: secondary, size: large)
-          .dock(max_scale: magnification, radius: hover_radius)
+        .dock(max_scale: magnification, radius: hover_radius)
         IconButton("play", action: pick, tone: destructive, size: large)
-          .dock(max_scale: magnification, radius: hover_radius)
+        .dock(max_scale: magnification, radius: hover_radius)
         IconButton("play", action: pick, tone: ghost, size: large)
-          .dock(max_scale: magnification, radius: hover_radius)
+        .dock(max_scale: magnification, radius: hover_radius)
       }
     }
     .padding(32)

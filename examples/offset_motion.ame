@@ -15,16 +15,16 @@ app OffsetMotionExample {
       HStack(spacing: 0) {
         Card { Text("Layout slot A") }.frame(width: 220, height: 140)
         Card { Text("Offset panel") }
-          .frame(width: 220, height: 140)
-          .offset(offset_x, 0)
+        .frame(width: 220, height: 140)
+        .offset(offset_x, 0)
         Card { Text("Layout slot C") }.frame(width: 220, height: 140)
       }
       Caption("The middle panel tracks the offset binding; scale and opacity tweens use .animate.")
       Card { Text("Hover to scale") }
-        .frame(width: 220, height: 72)
-        .scale(hover_scale)
-        .animate(duration_ms: 160, easing: ease_out)
-        .on_hover(enter: enlarge_card, exit: restore_card)
+      .frame(width: 220, height: 72)
+      .scale(hover_scale)
+      .animate(duration_ms: 160, easing: ease_out)
+      .on_hover(enter: enlarge_card, exit: restore_card)
     }.padding(24)
   }
 }

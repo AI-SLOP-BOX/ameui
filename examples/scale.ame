@@ -12,9 +12,9 @@ app ScaleExample {
       }
       // The full subtree scales around its center; its layout slot and hit area stay fixed.
       Card { Text("Animated scale") }
-        .frame(width: 260, height: 100)
-        .scale(scale_factor)
-        .animate(duration_ms: 180, easing: ease_out)
+      .frame(width: 260, height: 100)
+      .scale(scale_factor)
+      .animate(duration_ms: 180, easing: ease_out)
     }.padding(24)
   }
 }

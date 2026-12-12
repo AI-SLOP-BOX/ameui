@@ -5,11 +5,12 @@ app LayoutBaseline {
     min_size: 480, 320
   }
 
-  theme dark {
+  theme {
+    mode: dark;
     accent: "#FF9B70";
     background: "#10151B";
     surface: "#19212A";
-    border: "#34414D";
+    surface_border: "#34414D";
     text: "#EEF1F4";
     secondary_text: "#AEB9C3";
   }
@@ -35,15 +36,15 @@ app LayoutBaseline {
               Card { Icon("heart", 18) }
             }
 
-            If(ViewportWidth() < 700) {
+            If(ViewportWidth < 700) {
               VStack(spacing: 14) {
-                Card { Icon("album", 24) }.frame(height: 88)
-                Card { Icon("queue", 24) }.frame(height: 88)
+                Card { Icon("audio", 24) }.frame(height: 88)
+                Card { Icon("list", 24) }.frame(height: 88)
               }
             } else {
               HStack(spacing: 14) {
-                Grow(1) { Card { Icon("album", 24) }.frame(height: 500) }
-                Grow(1) { Card { Icon("queue", 24) }.frame(height: 500) }
+                Grow(1) { Card { Icon("audio", 24) }.frame(height: 500) }
+                Grow(1) { Card { Icon("list", 24) }.frame(height: 500) }
               }
             }
 

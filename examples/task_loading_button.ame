@@ -13,7 +13,7 @@ app TaskLoadingButton {
         Title("Task loading button")
         Caption("The host drives `bind_task_status`; the button locks while `phase == \"loading\"` and unlocks for free on failure/timeout/cancel/success.")
         Button("Sync", action: sync_start, loading: phase == "loading", tone: primary)
-          .toast(on_failure: "Sync failed", retry: sync_start)
+        .toast(on_failure: "Sync failed", retry: sync_start)
         Text("{phase}")
         Caption("{note}")
       }

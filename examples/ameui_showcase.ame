@@ -14,13 +14,13 @@ app AmeuiShowcase {
   bind pos_y: Float = 540.0;
   bind zoom: Float = 100.0;
   bind layers: List<Layer> = [
-    { id: "a", name: "Composition", kind: "Scene" },
-    { id: "b", name: "Emitter", kind: "Particles" },
-    { id: "c", name: "Force Field", kind: "Physics" },
-    { id: "d", name: "Camera", kind: "Device" }
+  { id: "a", name: "Composition", kind: "Scene" },
+  { id: "b", name: "Emitter", kind: "Particles" },
+  { id: "c", name: "Force Field", kind: "Physics" },
+  { id: "d", name: "Camera", kind: "Device" }
   ];
   bind selected: List<Layer> = [
-    { id: "b", name: "Emitter", kind: "Particles" }
+  { id: "b", name: "Emitter", kind: "Particles" }
   ];
   action pos_x_changed;
   action pos_y_changed;

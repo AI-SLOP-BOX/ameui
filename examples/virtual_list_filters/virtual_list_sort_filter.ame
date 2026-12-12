@@ -10,10 +10,10 @@ app VirtualListSortFilter {
   }
 
   bind entries: List<Entry> = [
-    { id: 1, label: "Beta",  done: false, order: 2 },
-    { id: 2, label: "Alpha", done: true,  order: 1 },
-    { id: 3, label: "Delta", done: false, order: 4 },
-    { id: 4, label: "Gamma", done: false, order: 3 }
+  { id: 1, label: "Beta",  done: false, order: 2 },
+  { id: 2, label: "Alpha", done: true,  order: 1 },
+  { id: 3, label: "Delta", done: false, order: 4 },
+  { id: 4, label: "Gamma", done: false, order: 3 }
   ];
 
   view {

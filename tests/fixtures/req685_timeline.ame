@@ -1,14 +1,14 @@
 app TimelineCli {
-    window { title: "Timeline CLI" size: 640, 220 min_size: 400, 160 }
-    record Marker { time: Float; label: String; }
-    bind playhead: Float = 0.0;
-    bind markers: List<Marker> = [{ time: 2.0, label: "Cue" }];
-    state scrubbed: Bool = false;
-    state deleted: Bool = false;
-    action report_scrub { scrubbed = true; }
-    action report_delete { deleted = true; }
-    view {
-        Timeline(playhead, duration: 10.0, zoom: 60.0, markers: markers,
-            on_scrub: report_scrub, on_marker_delete: report_delete)
-    }
+  window { title: "Timeline CLI" size: 640, 220 min_size: 400, 160 }
+  record Marker { time: Float; label: String; }
+  bind playhead: Float = 0.0;
+  bind markers: List<Marker> = [{ time: 2.0, label: "Cue" }];
+  state scrubbed: Bool = false;
+  state deleted: Bool = false;
+  action report_scrub { scrubbed = true; }
+  action report_delete { deleted = true; }
+  view {
+    Timeline(playhead, duration: 10.0, zoom: 60.0, markers: markers,
+    on_scrub: report_scrub, on_marker_delete: report_delete)
+  }
 }

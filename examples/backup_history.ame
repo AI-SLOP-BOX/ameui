@@ -15,11 +15,11 @@ app BackupHistoryExample {
   }
 
   bind entries: List<HistoryEntry> = [
-    { id: 1, label: "Saved · Compose → Emit Change", body_ref: "snap_1", size_bytes: 229376, selected: false },
-    { id: 2, label: "Auto-save · every 60s", body_ref: "snap_2", size_bytes: 245760, selected: false },
-    { id: 3, label: "Saved · Manual edit expression", body_ref: "snap_3", size_bytes: 319488, selected: true },
-    { id: 4, label: "Auto-save · every 60s", body_ref: "snap_4", size_bytes: 925696, selected: false },
-    { id: 5, label: "Saved · Before restore point", body_ref: "snap_5", size_bytes: 1048576, selected: false }
+  { id: 1, label: "Saved · Compose → Emit Change", body_ref: "snap_1", size_bytes: 229376, selected: false },
+  { id: 2, label: "Auto-save · every 60s", body_ref: "snap_2", size_bytes: 245760, selected: false },
+  { id: 3, label: "Saved · Manual edit expression", body_ref: "snap_3", size_bytes: 319488, selected: true },
+  { id: 4, label: "Auto-save · every 60s", body_ref: "snap_4", size_bytes: 925696, selected: false },
+  { id: 5, label: "Saved · Before restore point", body_ref: "snap_5", size_bytes: 1048576, selected: false }
   ];
 
   action restore_entry;

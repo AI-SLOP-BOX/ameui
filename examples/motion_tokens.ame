@@ -30,11 +30,11 @@ app MotionTokensExample {
 
       VStack(spacing: 16) {
         Text("Spring-damped pop-in")
-          .scale(1.0)
-          .animate(duration_ms: 360, easing: spring(420))
+        .scale(1.0)
+        .animate(duration_ms: 360, easing: spring(420))
         Text("Keyframed overshoot")
-          .opacity(fade)
-          .animate(duration_ms: 480, easing: ease_out, keyframes: [(0, 0.0), (120, 1.4), (480, 1.0)])
+        .opacity(fade)
+        .animate(duration_ms: 480, easing: ease_out, keyframes: [(0, 0.0), (120, 1.4), (480, 1.0)])
       }
       .padding(24)
     }
