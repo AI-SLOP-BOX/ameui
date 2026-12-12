@@ -737,3 +737,52 @@ fn aot_emitter_preserves_virtual_list_and_diff_fields() {
         );
     }
 }
+
+#[test]
+fn initialize_lazy_windows_for_headless_does_not_freeze_non_lazy_virtual_list() {
+    let source = r#"
+app VirtualListHeadlessRepro {
+  window { title: "Virtual list repro" size: 640, 480 min_size: 320, 240 }
+  record Row { id: String; name: String; kind: String; }
+  bind rows: List<Row> = [];
+  action open_row;
+  view {
+    VStack(spacing: 8) {
+      VirtualList(rows, row, key: id, height: 240, row_height: 64, overscan: 4, variable_height: true) {
+        HStack(spacing: 8) {
+          Button("{row.name}", action: open_row)
+          Caption("{row.kind}")
+        }
+      }
+    }
+  }
+}
+"#;
+    let mut runtime = compile("vlist_headless_repro.ame", source).expect("valid app");
+    runtime.initialize_lazy_windows_for_headless();
+    assert!(
+        runtime.virtual_list_size("rows").is_none(),
+        "non-lazy VirtualList binding must not have virtual_list_size seeded"
+    );
+
+    let mut row = std::collections::BTreeMap::new();
+    row.insert("id".to_owned(), Value::String("folder-1".to_owned()));
+    row.insert("name".to_owned(), Value::String("Footage".to_owned()));
+    row.insert("kind".to_owned(), Value::String("Folder".to_owned()));
+    runtime
+        .set_binding("rows", Value::List(vec![Value::Record(row)]))
+        .expect("set_binding succeeds");
+
+    let harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 480,
+        },
+    )
+    .expect("harness builds");
+    assert!(
+        harness.find_button("Footage").is_some(),
+        "row button from set_binding must appear in VirtualList"
+    );
+}

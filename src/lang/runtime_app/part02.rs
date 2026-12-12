@@ -506,13 +506,39 @@ impl AmeRuntime {
     /// Real hosts that push actual slices are unaffected (the method only
     /// fills bindings that have no window registered yet).
     pub fn initialize_lazy_windows_for_headless(&mut self) {
-        // `lazy: true` on a VirtualList only requires a known total count;
-        // seeding every List binding's total is harmless for non-lazy lists.
+        let mut lazy_collections: HashSet<String> = self.lazy_bindings.iter().cloned().collect();
+        let mut stack: Vec<&Widget> = Vec::with_capacity(1 + self.components.len());
+        stack.push(&self.view);
+        for component in self.components.values() {
+            stack.push(&component.body);
+        }
+        while let Some(widget) = stack.pop() {
+            match widget {
+                Widget::VirtualList {
+                    collection,
+                    lazy: true,
+                    ..
+                }
+                | Widget::HorizontalVirtualList {
+                    collection,
+                    lazy: true,
+                    ..
+                } => {
+                    lazy_collections.insert(collection.clone());
+                }
+                _ => {}
+            }
+            for child in crate::lang::parser::validation_children(widget) {
+                stack.push(child);
+            }
+        }
         let lists: Vec<(String, usize)> = self
             .states
             .iter()
             .filter_map(|(name, value)| match value {
-                crate::lang::Value::List(items) => Some((name.clone(), items.len())),
+                crate::lang::Value::List(items) if lazy_collections.contains(name) => {
+                    Some((name.clone(), items.len()))
+                }
                 _ => None,
             })
             .collect();
