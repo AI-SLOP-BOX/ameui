@@ -130,6 +130,7 @@ impl MultiWindowHost {
                         state.selecting_text = false;
                         state.ime_enabled = false;
                         state.ime_composing = false;
+                        state.last_ime_commit_at = None;
                         state.last_ime_allowed = Some(false);
                         state.last_ime_cursor_area = None;
                         state.window.set_ime_allowed(false);
@@ -164,11 +165,21 @@ impl MultiWindowHost {
                 }
                 return true;
             }
+            WindowEvent::Occluded(occluded) => {
+                if let Some(state) = self.secondary.get_mut(&key) {
+                    state.occluded = *occluded;
+                    if !*occluded {
+                        state.window.request_redraw();
+                    }
+                }
+                return true;
+            }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 if let Some(state) = self.secondary.get_mut(&key) {
                     let size = state.window.inner_size();
-                    state.pending_surface_size =
-                        Some(PhysicalSize::new(size.width.max(1), size.height.max(1)));
+                    if size.width > 0 && size.height > 0 {
+                        state.pending_surface_size = Some(size);
+                    }
                     state.last_ime_cursor_area = None;
                     state.widgets.invalidate_paint_cache();
                     state.window.request_redraw();

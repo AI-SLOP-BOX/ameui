@@ -804,3 +804,29 @@ app NativeImeApp {
         "native IME commit must flow through insert_text into the binding"
     );
 }
+
+#[test]
+fn focus_loss_clears_stuck_modifiers_and_ime_commit_guard() {
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.modifiers = KeyModifiers {
+        control: true,
+        alt: true,
+        super_key: true,
+        shift: true,
+    };
+    app.ime_enabled = true;
+    app.ime_composing = true;
+    app.last_ime_commit_at = Some(std::time::Instant::now());
+
+    app.handle_focus_lost();
+
+    assert_eq!(app.modifiers, KeyModifiers::default());
+    assert!(!app.ime_enabled);
+    assert!(!app.ime_composing);
+    assert!(app.last_ime_commit_at.is_none());
+}
