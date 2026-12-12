@@ -382,9 +382,7 @@ fn parse_source_binding_calls(source: &str) -> Vec<SourceBindingCall> {
         }
         let prev_is_ident = i > 0 && is_ident_char(bytes[i - 1]);
         if !prev_is_ident
-            && let Some(&widget) = BOUND_WIDGETS
-                .iter()
-                .find(|w| source[i..].starts_with(**w))
+            && let Some(&widget) = BOUND_WIDGETS.iter().find(|w| source[i..].starts_with(**w))
         {
             let after_name = i + widget.len();
             let mut j = after_name;
@@ -653,11 +651,11 @@ fn lang_value_to_json(value: &ame_ui::lang::Value) -> Value {
     }
 }
 
-pub(crate) fn emit_list_targets(
+pub(crate) fn build_list_targets_payload(
     path: &str,
     source: &str,
     harness: &ame_ui::testing::UiTestHarness<ame_ui::lang::AmeRuntime>,
-) {
+) -> Value {
     let scale = harness.scale_factor();
     let window_title = harness.app().rendered_window_title();
     let bindings: serde_json::Map<String, Value> = harness
@@ -669,13 +667,21 @@ pub(crate) fn emit_list_targets(
     let targets = collect_targets_with_bounds(harness.tree(), scale, source, |id| {
         harness.layout_bounds(id)
     });
-    print_json(&json!({
+    json!({
         "status": "ok",
         "source": path,
         "window_title": window_title,
         "targets": targets,
         "bindings": bindings,
-    }));
+    })
+}
+
+pub(crate) fn emit_list_targets(
+    path: &str,
+    source: &str,
+    harness: &ame_ui::testing::UiTestHarness<ame_ui::lang::AmeRuntime>,
+) {
+    print_json(&build_list_targets_payload(path, source, harness));
 }
 
 #[cfg(test)]
@@ -703,14 +709,8 @@ app EditorProbe {
 }
 "#;
         let tree = View::VStack(vec![
-            View::Slider(
-                SliderView::new(0.2, 0.0, 1.0)
-                    .action_id("x_changed"),
-            ),
-            View::Slider(
-                SliderView::new(0.8, 0.0, 1.0)
-                    .action_id("y_changed"),
-            ),
+            View::Slider(SliderView::new(0.2, 0.0, 1.0).action_id("x_changed")),
+            View::Slider(SliderView::new(0.8, 0.0, 1.0).action_id("y_changed")),
             View::Slider(SliderView::new(0.5, 0.0, 1.0)),
         ])
         .build()
