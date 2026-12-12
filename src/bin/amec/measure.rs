@@ -53,6 +53,7 @@ pub(super) fn run(
         no_clip_labels,
         output_format,
         inspect_hud,
+        list_targets,
         injection_bindings,
         expected_window_title,
         centering_requests,
@@ -178,6 +179,10 @@ pub(super) fn run(
                 harness
                     .set_full_bleed(true)
                     .map_err(|error| error.to_string())?;
+            }
+            if list_targets {
+                super::agent_cli::emit_list_targets(&path, &_source, &harness);
+                return Ok(());
             }
             let mut run_scale_changes = Vec::new();
             let initial_frame_ms = started.elapsed().as_secs_f64() * 1000.0;
