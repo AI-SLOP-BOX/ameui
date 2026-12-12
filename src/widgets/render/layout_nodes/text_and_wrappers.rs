@@ -220,6 +220,7 @@ impl WidgetRenderer {
                 line_height,
             )
         };
+        let width = width.ceil();
         if let Some(lines) = max_lines {
             let line_h = line_height.unwrap_or(font_size * 1.35);
             height = height.min(lines as f32 * line_h);
