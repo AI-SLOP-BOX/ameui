@@ -216,11 +216,7 @@ impl<A: App> AmeApplication<A> {
                 && (key == "Named(Enter)" || key == "Named(Space)") =>
             {
                 if let Some((target, action_id)) = self.widgets.activate_context_menu_selection() {
-                    self.app.on_event(&AmeEvent::ActionInvoked {
-                        target,
-                        action_id,
-                        value: None,
-                    });
+                    self.dispatch_context_menu_action(target, action_id, None);
                 }
                 if let Some(window) = &self.window {
                     window.request_redraw();
