@@ -129,6 +129,7 @@ pub(crate) fn find_tree_disclosure_for_focus(
 }
 
 #[cfg(any(test, target_os = "macos", target_os = "windows", target_os = "linux"))]
+#[cfg(any(feature = "tray", test))]
 pub(crate) use tray_sync::validate_system_tray_config;
 
 #[path = "window/canvas_a11y.rs"]

@@ -1,7 +1,10 @@
 use super::super::*;
 
 impl<A: App> AmeApplication<A> {
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg(all(
+        feature = "tray",
+        any(target_os = "macos", target_os = "windows", target_os = "linux")
+    ))]
     pub(crate) fn install_system_tray(&mut self) -> Result<(), String> {
         use tray_icon::{
             Icon, TrayIconBuilder,
@@ -42,7 +45,10 @@ impl<A: App> AmeApplication<A> {
         Ok(())
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    #[cfg(not(all(
+        feature = "tray",
+        any(target_os = "macos", target_os = "windows", target_os = "linux")
+    )))]
     pub(crate) fn install_system_tray(&mut self) -> Result<(), String> {
         if self.app.system_tray().is_some() {
             Err("system-tray icons are available only on desktop platforms".to_owned())
@@ -51,7 +57,7 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows")))]
     pub(crate) fn install_native_menu(&mut self, _window: &Window) -> Result<(), String> {
         use muda::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
         use std::collections::HashSet;
@@ -170,21 +176,12 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    #[cfg(not(all(feature = "tray", any(target_os = "macos", target_os = "windows"))))]
     pub(crate) fn install_native_menu(&mut self, _window: &Window) -> Result<(), String> {
         if self.app.native_menus().is_empty() {
             Ok(())
         } else {
-            Err("native menu bars are not supported on this platform".to_owned())
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    pub(crate) fn install_native_menu(&mut self, _window: &Window) -> Result<(), String> {
-        if self.app.native_menus().is_empty() {
-            Ok(())
-        } else {
-            Err("native menu bars require a GTK-backed window; this winit backend does not expose one".to_owned())
+            Err("native menu bars are not available in this build".to_owned())
         }
     }
 
