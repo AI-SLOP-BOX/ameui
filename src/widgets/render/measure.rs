@@ -56,6 +56,18 @@ impl WidgetRenderer {
         crate::widgets::baseline::tabular_width(text.len(), advance).max(1.0)
     }
 
+    fn measure_text_for_weight(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        weight: TextWeight,
+    ) -> (f32, f32) {
+        if weight == TextWeight::Regular && self.font_profile.is_some() {
+            return self.measure_text_spaced(text, font_size, 0.0, None, None);
+        }
+        self.measure_text_weighted(text, font_size, weight)
+    }
+
     #[allow(dead_code)]
     pub(crate) fn fit_text_with_overflow(
         &mut self,
@@ -64,7 +76,18 @@ impl WidgetRenderer {
         font_size: f32,
         overflow: crate::view::TextOverflow,
     ) -> String {
-        if self.measure_text(text, font_size).0 <= width {
+        self.fit_text_with_overflow_weighted(text, width, font_size, TextWeight::Regular, overflow)
+    }
+
+    pub(crate) fn fit_text_with_overflow_weighted(
+        &mut self,
+        text: &str,
+        width: f32,
+        font_size: f32,
+        weight: TextWeight,
+        overflow: crate::view::TextOverflow,
+    ) -> String {
+        if self.measure_text_for_weight(text, font_size, weight).0 <= width {
             return text.to_owned();
         }
         match overflow {
@@ -76,7 +99,11 @@ impl WidgetRenderer {
                 while low < high {
                     let middle = low + (high - low).div_ceil(2);
                     let candidate = graphemes[..middle].concat();
-                    if self.measure_text(&candidate, font_size).0 <= width {
+                    if self
+                        .measure_text_for_weight(&candidate, font_size, weight)
+                        .0
+                        <= width
+                    {
                         low = middle;
                     } else {
                         high = middle - 1;
@@ -86,7 +113,7 @@ impl WidgetRenderer {
             }
             crate::view::TextOverflow::Ellipsis => {
                 let ellipsis = "…";
-                let ellipsis_width = self.measure_text(ellipsis, font_size).0;
+                let ellipsis_width = self.measure_text_for_weight(ellipsis, font_size, weight).0;
                 if width < ellipsis_width {
                     return String::new();
                 }
@@ -97,7 +124,11 @@ impl WidgetRenderer {
                     let middle = low + (high - low).div_ceil(2);
                     let mut candidate = graphemes[..middle].concat();
                     candidate.push_str(ellipsis);
-                    if self.measure_text(&candidate, font_size).0 <= width {
+                    if self
+                        .measure_text_for_weight(&candidate, font_size, weight)
+                        .0
+                        <= width
+                    {
                         low = middle;
                     } else {
                         high = middle - 1;
@@ -109,7 +140,7 @@ impl WidgetRenderer {
             }
             crate::view::TextOverflow::StartEllipsis => {
                 let ellipsis = "…";
-                let ellipsis_width = self.measure_text(ellipsis, font_size).0;
+                let ellipsis_width = self.measure_text_for_weight(ellipsis, font_size, weight).0;
                 if width < ellipsis_width {
                     return String::new();
                 }
@@ -121,7 +152,11 @@ impl WidgetRenderer {
                     let middle = low + (high - low).div_ceil(2);
                     let mut candidate = String::from(ellipsis);
                     candidate.push_str(&graphemes[total - middle..].concat());
-                    if self.measure_text(&candidate, font_size).0 <= width {
+                    if self
+                        .measure_text_for_weight(&candidate, font_size, weight)
+                        .0
+                        <= width
+                    {
                         low = middle;
                     } else {
                         high = middle - 1;
@@ -133,7 +168,7 @@ impl WidgetRenderer {
             }
             crate::view::TextOverflow::CenterEllipsis => {
                 let ellipsis = "…";
-                let ellipsis_width = self.measure_text(ellipsis, font_size).0;
+                let ellipsis_width = self.measure_text_for_weight(ellipsis, font_size, weight).0;
                 if width < ellipsis_width {
                     return String::new();
                 }
@@ -148,7 +183,11 @@ impl WidgetRenderer {
                     let mut candidate = graphemes[..head_len].concat();
                     candidate.push_str(ellipsis);
                     candidate.push_str(&graphemes[total - tail_len..].concat());
-                    if self.measure_text(&candidate, font_size).0 <= width {
+                    if self
+                        .measure_text_for_weight(&candidate, font_size, weight)
+                        .0
+                        <= width
+                    {
                         low = middle;
                     } else {
                         high = middle - 1;

@@ -463,3 +463,35 @@ fn issue_202_overflowing_label_still_ellipsizes_to_allocated_width() {
     );
     assert!(r.measure_text(&fitted_narrow, 12.0).0 <= 80.0);
 }
+
+#[test]
+fn weighted_and_decorated_single_line_ellipsis_match_weight_and_overflow() {
+    let mut r = crate::widgets::WidgetRenderer::new();
+    let label = "Bold Weighted Category Label";
+    let bold_w = r
+        .measure_text_wrapped_weighted_with_line_height(
+            label,
+            12.0,
+            f32::MAX,
+            crate::view::TextWeight::Bold,
+            None,
+        )
+        .0;
+    let fitted = r.fit_text_with_overflow_weighted(
+        label,
+        bold_w.ceil(),
+        12.0,
+        crate::view::TextWeight::Bold,
+        crate::view::TextOverflow::Ellipsis,
+    );
+    assert_eq!(fitted, label);
+
+    let narrow = r.fit_text_with_overflow_weighted(
+        label,
+        64.0,
+        12.0,
+        crate::view::TextWeight::Bold,
+        crate::view::TextOverflow::Ellipsis,
+    );
+    assert!(narrow.ends_with('…'), "expected ellipsis, got {narrow:?}");
+}
