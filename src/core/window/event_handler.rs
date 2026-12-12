@@ -505,8 +505,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             let new_scale = *new_scale;
             if let Some(window) = self.window.clone() {
                 let size = window.inner_size();
-                self.pending_surface_size =
-                    Some(PhysicalSize::new(size.width.max(1), size.height.max(1)));
+                if size.width > 0 && size.height > 0 {
+                    self.pending_surface_size = Some(size);
+                }
                 self.last_ime_cursor_area = None;
                 self.widgets.invalidate_paint_cache();
                 self.sync_ime_cursor_area(&window);
