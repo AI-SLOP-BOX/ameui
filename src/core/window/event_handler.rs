@@ -238,6 +238,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             self.notify_window_mapped_if_needed();
         }
         if let WindowEvent::Focused(focused) = &event {
+            if !*focused {
+                self.last_ime_commit_at = None;
+            }
             self.multi_window
                 .handle_focus_changed(window_id, *focused, self.window.as_ref());
         }
@@ -458,11 +461,22 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     eprintln!("AME_IME_EVENT: {ime:?}");
                 }
                 event_handler_trace::trace_ime_event(ime);
-                if matches!(ime, winit::event::Ime::Enabled) {
-                    self.ime_enabled = true;
-                } else if matches!(ime, winit::event::Ime::Disabled) {
-                    self.ime_enabled = false;
-                    self.widgets.cancel_preedit();
+                match ime {
+                    winit::event::Ime::Enabled => {
+                        self.ime_enabled = true;
+                    }
+                    winit::event::Ime::Disabled => {
+                        self.ime_enabled = false;
+                        self.last_ime_commit_at = None;
+                        self.widgets.cancel_preedit();
+                    }
+                    winit::event::Ime::Preedit(text, _) if !text.is_empty() => {
+                        self.last_ime_commit_at = None;
+                    }
+                    winit::event::Ime::Commit(text) if !text.is_empty() || self.ime_composing => {
+                        self.last_ime_commit_at = Some(std::time::Instant::now());
+                    }
+                    _ => {}
                 }
                 self.ime_composing = next_ime_composition_state(self.ime_composing, ime);
             }
@@ -494,6 +508,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 self.pending_surface_size =
                     Some(PhysicalSize::new(size.width.max(1), size.height.max(1)));
                 self.last_ime_cursor_area = None;
+                self.widgets.invalidate_paint_cache();
                 self.sync_ime_cursor_area(&window);
                 window.request_redraw();
             }
