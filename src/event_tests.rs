@@ -218,3 +218,40 @@ fn named_backspace_and_delete_with_control_text_never_become_text_input() {
         plain
     ));
 }
+
+#[test]
+fn altgr_printable_text_becomes_text_input_while_plain_ctrl_does_not() {
+    use winit::keyboard::Key;
+    let ctrl_only = KeyModifiers {
+        control: true,
+        ..Default::default()
+    };
+    let altgr = KeyModifiers {
+        control: true,
+        alt: true,
+        ..Default::default()
+    };
+    let cmd_alt = KeyModifiers {
+        super_key: true,
+        alt: true,
+        ..Default::default()
+    };
+    assert!(!should_emit_text_input(
+        &Key::Character("c".into()),
+        "c",
+        false,
+        ctrl_only
+    ));
+    assert!(should_emit_text_input(
+        &Key::Character("@".into()),
+        "@",
+        false,
+        altgr
+    ));
+    assert!(!should_emit_text_input(
+        &Key::Character("c".into()),
+        "c",
+        false,
+        cmd_alt
+    ));
+}

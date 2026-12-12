@@ -138,8 +138,9 @@ pub(super) fn should_emit_text_input(
     ime_enabled: bool,
     modifiers: KeyModifiers,
 ) -> bool {
+    // Allow AltGr (Control + Alt on Windows/X11) to emit printable text.
     !ime_enabled
-        && !modifiers.control
+        && (!modifiers.control || modifiers.alt)
         && !modifiers.super_key
         && !matches!(logical_key, Key::Named(_))
         && !text.is_empty()

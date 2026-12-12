@@ -245,18 +245,26 @@ impl<A: App> AmeApplication<A> {
         self.pointer_gestures.cancel();
         self.ime_enabled = false;
         self.ime_composing = false;
+        self.last_ime_commit_at = None;
         self.last_ime_allowed = Some(false);
         self.last_ime_cursor_area = None;
         self.widgets.cancel_preedit();
         self.widgets.clear_hover();
+        self.widgets.clear_hover_immediately();
         self.widgets.release_focused_button();
+        self.widgets.cancel_button_press();
         if let Some((id, value)) = self.widgets.end_slider_drag() {
             self.notify_slider_release(id, value);
         }
         self.widgets.cancel_timeline_drag();
         self.widgets.end_split_pane_drag();
         self.widgets.end_table_column_drag();
+        self.widgets.end_scrollbar_drag();
+        self.widgets.end_curve_drag();
+        self.widgets.end_gradient_drag();
+        self.widgets.end_rating_drag();
         self.widgets.cancel_pointer_drag();
+        self.widgets.invalidate_paint_cache();
         if let Some(window) = &self.window {
             window.set_ime_allowed(false);
             window.request_redraw();
