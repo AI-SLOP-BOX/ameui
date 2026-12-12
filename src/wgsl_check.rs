@@ -279,8 +279,8 @@ pub fn validate_wgsl(source: &str) -> Result<(), String> {
         );
     }
 
-    // 5. There must be an entry function.
-    if !has_entry_function(source) {
+    // 5. There must be an entry function (any @fragment/@compute/@vertex fn passes step 4).
+    if !has_entry_point(source) && !has_entry_function(source) {
         return Err(
             "WGSL source needs an entry function named `main` or a zero-argument `fn <name>()`."
                 .to_owned(),
