@@ -109,6 +109,21 @@ fn enter_is_not_submitted_while_ime_is_composing() {
 }
 
 #[test]
+fn trailing_enter_right_after_ime_commit_is_suppressed() {
+    let now = std::time::Instant::now();
+    assert!(!ime_commit_recently_suppressed(None, now));
+    assert!(ime_commit_recently_suppressed(Some(now), now));
+    assert!(ime_commit_recently_suppressed(
+        Some(now),
+        now + std::time::Duration::from_millis(IME_COMMIT_ENTER_GUARD_MS),
+    ));
+    assert!(!ime_commit_recently_suppressed(
+        Some(now),
+        now + std::time::Duration::from_millis(IME_COMMIT_ENTER_GUARD_MS + 1),
+    ));
+}
+
+#[test]
 fn ime_enabled_and_active_preedit_are_tracked_separately() {
     use winit::event::Ime;
 
