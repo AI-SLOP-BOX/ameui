@@ -403,8 +403,10 @@ mod tests {
     use super::*;
 
     // Compile-time include keeps the pin offline and independent of the cwd.
+    #[cfg(feature = "compiler")]
     const MANIFEST: &str = include_str!("../Cargo.toml");
 
+    #[cfg(feature = "compiler")]
     fn declared_features() -> std::collections::BTreeMap<String, Vec<String>> {
         let document: toml_edit::DocumentMut = MANIFEST.parse().expect("Cargo.toml must parse");
         let table = document
@@ -430,13 +432,28 @@ mod tests {
             .collect()
     }
 
+    #[cfg(feature = "compiler")]
     #[test]
-    fn manifest_declares_every_flag_preset_and_empty_activations() {
+    fn manifest_declares_every_flag_preset_and_activations() {
         let declared = declared_features();
+        let expected_activations = |feature: Feature| -> Vec<String> {
+            match feature {
+                Feature::Compiler => vec!["dep:toml_edit".to_owned()],
+                Feature::Watch => vec!["dep:notify".to_owned()],
+                Feature::Svg => vec!["dep:resvg".to_owned()],
+                Feature::Tray => vec![
+                    "dep:arboard".to_owned(),
+                    "dep:muda".to_owned(),
+                    "dep:tray-icon".to_owned(),
+                ],
+                Feature::AotRuntime | Feature::Ffi | Feature::MotionFx => Vec::new(),
+            }
+        };
         for feature in ALL_FEATURES {
             assert_eq!(
-                declared.get(feature.as_str()).map(Vec::as_slice),
-                Some(&[][..])
+                declared.get(feature.as_str()),
+                Some(&expected_activations(feature)),
+                "feature {feature}"
             );
         }
         for preset in ALL_PRESETS {
@@ -448,6 +465,7 @@ mod tests {
         assert_eq!(declared.get("default"), Some(&vec!["studio".to_owned()]));
     }
 
+    #[cfg(feature = "compiler")]
     #[test]
     fn manifest_preset_membership_matches_resolver_expansion() {
         let declared = declared_features();

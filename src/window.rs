@@ -93,9 +93,9 @@ pub(crate) enum RuntimeEvent {
     /// so finished snapshots do not accumulate in the task manager.
     TaskUpdated(crate::task::TaskId),
     Accessibility(AccessKitEvent),
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     NativeMenuAction(String),
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     TrayIconActivated,
 }
 
@@ -168,9 +168,9 @@ struct AmeApplication<A> {
     task_manager: Option<crate::task::TaskManager>,
     profile_pointer_dispatch: bool,
     pointer_dispatch_profile: PointerDispatchProfile,
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows")))]
     native_menu: Option<muda::Menu>,
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     tray_icon: Option<tray_icon::TrayIcon>,
 }
 
@@ -513,14 +513,14 @@ fn run_on_event_loop<A: App + 'static>(
 ) -> Result<(), winit::error::EventLoopError> {
     let state_context = StateContext::default();
     let proxy = event_loop.create_proxy();
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     tray_icon::menu::MenuEvent::set_event_handler(Some({
         let menu_proxy = proxy.clone();
         move |event: tray_icon::menu::MenuEvent| {
             let _ = menu_proxy.send_event(RuntimeEvent::NativeMenuAction(event.id.0));
         }
     }));
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     tray_icon::TrayIconEvent::set_event_handler(Some({
         let tray_proxy = proxy.clone();
         move |event| {
