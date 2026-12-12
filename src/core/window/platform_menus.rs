@@ -169,19 +169,71 @@ impl<A: App> AmeApplication<A> {
     }
 
     pub(crate) fn refresh_native_menus(&mut self) {
-        if let Some(window) = self.window.clone()
-            && let Err(error) = self.install_native_menu(&window)
-        {
-            eprintln!("Ame UI could not refresh native menu bar: {error}");
+        if let Some(window) = self.window.clone() {
+            match self.install_native_menu(&window) {
+                Ok(()) => {
+                    #[cfg(target_os = "linux")]
+                    window.request_redraw();
+                }
+                Err(error) => eprintln!("Ame UI could not refresh native menu bar: {error}"),
+            }
         }
     }
 
-    #[cfg(not(all(feature = "tray", any(target_os = "macos", target_os = "windows"))))]
+    #[cfg(not(any(
+        target_os = "linux",
+        all(feature = "tray", any(target_os = "macos", target_os = "windows"))
+    )))]
     pub(crate) fn install_native_menu(&mut self, _window: &Window) -> Result<(), String> {
         if self.app.native_menus().is_empty() {
             Ok(())
         } else {
             Err("native menu bars are not available in this build".to_owned())
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn install_native_menu(&mut self, _window: &Window) -> Result<(), String> {
+        self.last_native_menus = self.app.native_menus();
+        Ok(())
+    }
+
+    pub(crate) fn maybe_wrap_with_in_window_menu_bar(
+        &self,
+        view: crate::view::View,
+    ) -> crate::view::View {
+        #[cfg(target_os = "linux")]
+        {
+            return wrap_view_with_in_window_menu_bar(&self.last_native_menus, view);
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            view
+        }
+    }
+
+    pub(crate) fn dispatch_context_menu_action(
+        &mut self,
+        target: crate::view::ViewId,
+        action_id: String,
+        pointer_pos: Option<(f64, f64)>,
+    ) {
+        if let Some(native_id) = action_id.strip_prefix(NATIVE_MENU_ACTION_PREFIX) {
+            self.app.on_native_menu_action(native_id);
+            return;
+        }
+        self.app.on_event(&AmeEvent::ActionInvoked {
+            target,
+            action_id: action_id.clone(),
+            value: None,
+        });
+        if let Some((x, y)) = pointer_pos {
+            self.app.on_event(&AmeEvent::ContextMenuActivated {
+                target,
+                action_id,
+                x,
+                y,
+            });
         }
     }
 
@@ -216,5 +268,137 @@ impl<A: App> AmeApplication<A> {
         };
         window.set_cursor(winit::window::Cursor::Custom(cursor.clone()));
         Ok(())
+    }
+}
+
+pub(crate) const NATIVE_MENU_ACTION_PREFIX: &str = "__ame_native_menu__:";
+
+fn format_shortcut_label(shortcut: &crate::event::Shortcut) -> String {
+    let mut parts = Vec::new();
+    if shortcut.modifiers.control {
+        parts.push("Ctrl");
+    }
+    if shortcut.modifiers.super_key {
+        parts.push("Super");
+    }
+    if shortcut.modifiers.alt {
+        parts.push("Alt");
+    }
+    if shortcut.modifiers.shift {
+        parts.push("Shift");
+    }
+    parts.push(shortcut.key.as_str());
+    parts.join("+")
+}
+
+fn native_item_to_context_item(item: &crate::app::NativeMenuItem) -> crate::view::ContextMenuItem {
+    if item.separator {
+        return crate::view::ContextMenuItem::separator();
+    }
+    let mut display_label = item.label.clone();
+    if let Some(shortcut) = &item.shortcut {
+        display_label.push_str("    ");
+        display_label.push_str(&format_shortcut_label(shortcut));
+    }
+    if !item.submenu.is_empty() {
+        let children = item
+            .submenu
+            .iter()
+            .map(native_item_to_context_item)
+            .collect::<Vec<_>>();
+        return crate::view::ContextMenuItem::submenu(display_label, children)
+            .disabled(!item.enabled)
+            .checked(item.checked.unwrap_or(false));
+    }
+    let action_id = format!("{NATIVE_MENU_ACTION_PREFIX}{}", item.id);
+    crate::view::ContextMenuItem::new(action_id, display_label)
+        .disabled(!item.enabled)
+        .checked(item.checked.unwrap_or(false))
+}
+
+pub(crate) fn build_in_window_native_menu_bar(
+    menus: &[crate::app::NativeMenu],
+) -> crate::view::View {
+    let buttons = menus
+        .iter()
+        .map(|menu| {
+            let context_items = menu
+                .items
+                .iter()
+                .map(native_item_to_context_item)
+                .collect::<Vec<_>>();
+            let button = crate::view::ButtonView::new(menu.title.clone())
+                .small()
+                .secondary();
+            crate::view::View::context_menu(crate::view::View::Button(button), context_items)
+        })
+        .collect::<Vec<_>>();
+    crate::view::View::accessible(
+        crate::view::View::HStack(buttons),
+        crate::view::AccessibilityRole::Group,
+        "MenuBar",
+    )
+}
+
+pub(crate) fn wrap_view_with_in_window_menu_bar(
+    menus: &[crate::app::NativeMenu],
+    content: crate::view::View,
+) -> crate::view::View {
+    if menus.is_empty() {
+        return content;
+    }
+    crate::view::View::VStack(vec![
+        build_in_window_native_menu_bar(menus),
+        content.grow(1),
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::{NativeMenu, NativeMenuItem};
+
+    #[test]
+    fn in_window_menu_bar_builds_valid_tree_from_native_menus() {
+        let menus = vec![
+            NativeMenu::new(
+                "File",
+                vec![
+                    NativeMenuItem::new("file.new", "New")
+                        .shortcut("Ctrl+N")
+                        .unwrap(),
+                    NativeMenuItem::separator(),
+                    NativeMenuItem::submenu(
+                        "Recent",
+                        vec![NativeMenuItem::new("file.recent.0", "demo.ame").checked(true)],
+                    ),
+                ],
+            ),
+            NativeMenu::new(
+                "Edit",
+                vec![NativeMenuItem::new("edit.undo", "Undo").enabled(false)],
+            ),
+        ];
+        let wrapped = wrap_view_with_in_window_menu_bar(&menus, crate::view::Text("Hello"));
+        let built = wrapped
+            .build()
+            .expect("in-window menu bar builds valid view tree");
+        let root_children = &built.tree.root.children;
+        assert_eq!(root_children.len(), 2);
+        assert_eq!(
+            root_children[0]
+                .accessibility
+                .as_ref()
+                .and_then(|a| a.name.as_deref()),
+            Some("MenuBar")
+        );
+        assert_eq!(root_children[0].children.len(), 2);
+    }
+
+    #[test]
+    fn wrap_view_with_empty_menus_returns_content_unchanged() {
+        let wrapped = wrap_view_with_in_window_menu_bar(&[], crate::view::Text("Solo"));
+        let built = wrapped.build().expect("solo view builds");
+        assert!(built.tree.root.children.is_empty());
     }
 }
