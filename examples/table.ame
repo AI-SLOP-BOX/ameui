@@ -15,11 +15,11 @@ app TableExample {
   }
 
   bind layers: List<Layer> = [
-    { id: 1, name: "Composition", kind: "Scene", enabled: true, selected: true },
-    { id: 2, name: "Emitter", kind: "Particle System", enabled: true, selected: false },
-    { id: 3, name: "Force Field", kind: "Physics", enabled: false, selected: false },
-    { id: 4, name: "Camera", kind: "Camera", enabled: true, selected: false },
-    { id: 5, name: "Glow", kind: "Effect", enabled: true, selected: false }
+  { id: 1, name: "Composition", kind: "Scene", enabled: true, selected: true },
+  { id: 2, name: "Emitter", kind: "Particle System", enabled: true, selected: false },
+  { id: 3, name: "Force Field", kind: "Physics", enabled: false, selected: false },
+  { id: 4, name: "Camera", kind: "Camera", enabled: true, selected: false },
+  { id: 5, name: "Glow", kind: "Effect", enabled: true, selected: false }
   ];
   bind search_text: String = "";
   bind order_field: String = "";

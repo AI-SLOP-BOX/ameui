@@ -213,123 +213,123 @@ app StudioBench {
   }
 
   bind rows_0: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_1: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_2: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_3: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_4: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_5: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_6: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_7: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_8: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_9: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_10: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_11: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_12: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_13: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_14: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_15: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_16: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_17: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_18: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   bind rows_19: List<Row0> = [
-    { id: 1, name: "first", value: 10, enabled: true },
-    { id: 2, name: "second", value: 20, enabled: false },
-    { id: 3, name: "third", value: 30, enabled: true }
+  { id: 1, name: "first", value: 10, enabled: true },
+  { id: 2, name: "second", value: 20, enabled: false },
+  { id: 3, name: "third", value: 30, enabled: true }
   ];
 
   action bench_0 {}

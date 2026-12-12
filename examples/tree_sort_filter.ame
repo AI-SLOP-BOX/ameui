@@ -21,12 +21,12 @@ app TreeSortFilter {
 
   bind min_priority: Int = 0;
   bind visible_layers: List<LayerRow> = [
-    { id: 1, label: "Composition", depth: 0, has_children: true, expanded: true, selected: false, priority: 1 },
-    { id: 2, label: "Emitter", depth: 1, has_children: true, expanded: true, selected: true, priority: 3 },
-    { id: 3, label: "Particles", depth: 2, has_children: false, expanded: false, selected: false, priority: 5 },
-    { id: 4, label: "Force Field", depth: 1, has_children: false, expanded: false, selected: false, priority: 2 },
-    { id: 5, label: "Camera", depth: 0, has_children: false, expanded: false, selected: false, priority: 4 },
-    { id: 6, label: "Background", depth: 0, has_children: false, expanded: false, selected: false, priority: 1 }
+  { id: 1, label: "Composition", depth: 0, has_children: true, expanded: true, selected: false, priority: 1 },
+  { id: 2, label: "Emitter", depth: 1, has_children: true, expanded: true, selected: true, priority: 3 },
+  { id: 3, label: "Particles", depth: 2, has_children: false, expanded: false, selected: false, priority: 5 },
+  { id: 4, label: "Force Field", depth: 1, has_children: false, expanded: false, selected: false, priority: 2 },
+  { id: 5, label: "Camera", depth: 0, has_children: false, expanded: false, selected: false, priority: 4 },
+  { id: 6, label: "Background", depth: 0, has_children: false, expanded: false, selected: false, priority: 1 }
   ];
   action select_layer;
   action toggle_layer;
@@ -38,22 +38,22 @@ app TreeSortFilter {
           Title("レイヤー（絞り込み・並び順つき）")
           Caption("priority の大きい sibling グループが先に並びます")
           Tree(
-              visible_layers,
-              height: 420,
-              row_height: 36,
-              overscan: 4,
-              key: id,
-              depth: depth,
-              label: label,
-              has_children: has_children,
-              expanded: expanded,
-              selected: selected,
-              select_action: select_layer,
-              toggle_action: toggle_layer,
-              where: row.priority >= min_priority,
-              sort_by: priority,
-              sort_order: descending
-            )
+          visible_layers,
+          height: 420,
+          row_height: 36,
+          overscan: 4,
+          key: id,
+          depth: depth,
+          label: label,
+          has_children: has_children,
+          expanded: expanded,
+          selected: selected,
+          select_action: select_layer,
+          toggle_action: toggle_layer,
+          where: row.priority >= min_priority,
+          sort_by: priority,
+          sort_order: descending
+          )
         }
       }
     }

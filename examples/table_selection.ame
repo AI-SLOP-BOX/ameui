@@ -13,15 +13,15 @@ app TableSelectionExample {
   }
 
   bind layers: List<Layer> = [
-    { id: 1, name: "Composition", kind: "Scene" },
-    { id: 2, name: "Emitter", kind: "Particles" },
-    { id: 3, name: "Force Field", kind: "Physics" },
-    { id: 4, name: "Camera", kind: "Device" }
+  { id: 1, name: "Composition", kind: "Scene" },
+  { id: 2, name: "Emitter", kind: "Particles" },
+  { id: 3, name: "Force Field", kind: "Physics" },
+  { id: 4, name: "Camera", kind: "Device" }
   ];
 
   action select_layer;
   bind selected_ids: List<Layer> = [
-    { id: 2, name: "Emitter", kind: "Particles" }
+  { id: 2, name: "Emitter", kind: "Particles" }
   ];
 
   view {

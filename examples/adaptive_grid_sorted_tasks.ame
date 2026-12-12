@@ -14,11 +14,11 @@ app AdaptiveGridSortedTasks {
   }
 
   bind tasks: List<Task> = [
-    { id: 1, title: "Write the spec",  done: false, priority: 3 },
-    { id: 2, title: "Build the spike", done: true,  priority: 2 },
-    { id: 3, title: "Review PRs",      done: false, priority: 1 },
-    { id: 4, title: "Ship the release",done: false, priority: 4 },
-    { id: 5, title: "Audit docs",      done: true,  priority: 5 }
+  { id: 1, title: "Write the spec",  done: false, priority: 3 },
+  { id: 2, title: "Build the spike", done: true,  priority: 2 },
+  { id: 3, title: "Review PRs",      done: false, priority: 1 },
+  { id: 4, title: "Ship the release",done: false, priority: 4 },
+  { id: 5, title: "Audit docs",      done: true,  priority: 5 }
   ];
 
   view {
@@ -27,14 +27,14 @@ app AdaptiveGridSortedTasks {
         Title("Open tasks by priority")
         Caption("where: !task.done, sort_by: priority, descending, adaptive grid")
         ForEach(tasks, task, key: id,
-                where: !task.done,
-                sort_by: priority,
-                sort_order: descending,
-                height: 420,
-                row_height: 160,
-                overscan: 1,
-                min_item_width: 260,
-                max_columns: 3) {
+        where: !task.done,
+        sort_by: priority,
+        sort_order: descending,
+        height: 420,
+        row_height: 160,
+        overscan: 1,
+        min_item_width: 260,
+        max_columns: 3) {
           Card {
             VStack(spacing: 2) {
               Text("{task.title}")
