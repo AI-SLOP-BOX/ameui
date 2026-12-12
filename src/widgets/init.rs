@@ -302,6 +302,7 @@ impl Default for WidgetRenderer {
             animation_time_override: None,
             reduced_motion: false,
             gpu_text_decoration: None,
+            gpu_shader_hook: None,
             center_text_ink: false,
             high_contrast: false,
             full_bleed: false,

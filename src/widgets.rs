@@ -238,6 +238,7 @@ pub struct WidgetRenderer {
     theme: Theme,
     /// GPU decoration pass for real frames (CPU loop is the fallback).
     gpu_text_decoration: Option<Arc<crate::core::text_decoration_gpu::GpuDecorationHook>>,
+    gpu_shader_hook: Option<Arc<crate::core::shader_effect_gpu::GpuShaderHook>>,
     font_family: Option<String>,
     font_profile: Option<crate::font::FontProfile>,
     max_content_width: Option<f32>,
