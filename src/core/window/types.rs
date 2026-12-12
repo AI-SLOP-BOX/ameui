@@ -142,6 +142,8 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) last_ime_cursor_area: Option<(f64, f64, f64, f64)>,
     pub(crate) caret_blink_due: Option<Instant>,
     pub(crate) canvas_redraw_due: Option<Instant>,
+    pub(crate) animation_redraw_due: Option<Instant>,
+    pub(crate) drag_autoscroll_due: Option<Instant>,
     pub(crate) app_tick_due: Option<Instant>,
     pub(crate) window_mapped: bool,
     pub(crate) surface_stall_count: u32,

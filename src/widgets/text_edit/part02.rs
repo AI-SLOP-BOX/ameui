@@ -296,6 +296,12 @@ impl WidgetRenderer {
         self.focused_field().is_some_and(|field| field.editable)
     }
 
+    /// Whether a focused text control, command palette search box, or
+    /// searchable select filter currently accepts typed text input (#186).
+    pub fn accepts_text_input(&mut self) -> bool {
+        self.focused_text_editable() || self.palette_focused() || self.searchable_select_open()
+    }
+
     pub fn toggle_password_reveal_at(&mut self, x: f64, y: f64) -> bool {
         let Some(field) = self.text_field_bounds.iter().find(|field| {
             field.allow_reveal
