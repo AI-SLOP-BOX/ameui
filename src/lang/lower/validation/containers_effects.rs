@@ -119,9 +119,30 @@ pub(super) fn validate_containers_effects(
                 return Err("Skeleton radius must not exceed half the smaller dimension".to_owned());
             }
         }
-        Widget::Svg { width, height, .. } => {
+        Widget::Svg {
+            source,
+            width,
+            height,
+            ..
+        } => {
             if *width == 0 || *height == 0 || *width > 16_384 || *height > 16_384 {
                 return Err("Svg dimensions must be between 1 and 16384 logical pixels".to_owned());
+            }
+            crate::cap_policy::validate_svg_source_len(source.len())?;
+            if !source.contains('{') {
+                let options = resvg::usvg::Options::default();
+                let tree = resvg::usvg::Tree::from_str(source, &options)
+                    .map_err(|error| format!("invalid SVG: {error:?}"))?;
+                let size = tree.size();
+                if !size.width().is_finite()
+                    || !size.height().is_finite()
+                    || size.width() <= 0.0
+                    || size.height() <= 0.0
+                {
+                    return Err(
+                        "SVG logical dimensions must be finite and greater than zero".to_owned(),
+                    );
+                }
             }
         }
         Widget::Icon { name, size, .. } => {
@@ -129,9 +150,22 @@ pub(super) fn validate_containers_effects(
                 return Err(format!("invalid Ame icon `{name}` or icon size `{size}`"));
             }
         }
-        Widget::Image { width, height, .. } => {
+        Widget::Image {
+            source,
+            width,
+            height,
+        } => {
             if *width == 0 || *height == 0 || *width > 4096 || *height > 4096 {
                 return Err("Image dimensions must be between 1 and 4096 logical pixels".to_owned());
+            }
+            if source.starts_with("data:") && !source.contains('{') {
+                let Some((_, payload)) = source.split_once(";base64,") else {
+                    return Err("image data URI must use base64 encoding".to_owned());
+                };
+                use base64::Engine as _;
+                base64::engine::general_purpose::STANDARD
+                    .decode(payload.trim())
+                    .map_err(|error| format!("invalid base64 image data: {error}"))?;
             }
         }
         Widget::AssetImage {
