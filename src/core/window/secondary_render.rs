@@ -125,6 +125,14 @@ impl MultiWindowHost {
             Ok(true) => {}
             Ok(false) => {
                 if !state.occluded {
+                    let live = state.window.inner_size();
+                    if live.width > 0
+                        && live.height > 0
+                        && (live.width != state.surface.config.width
+                            || live.height != state.surface.config.height)
+                    {
+                        state.pending_surface_size = Some(live);
+                    }
                     state.window.request_redraw();
                 }
             }

@@ -79,7 +79,14 @@ pub fn translate_with_modifiers(
             delta_degrees: *delta,
             phase: normalize_touch_phase(*phase),
         },
-        WindowEvent::KeyboardInput { event, .. } => {
+        WindowEvent::KeyboardInput {
+            event,
+            is_synthetic,
+            ..
+        } => {
+            if is_synthetic_key_press(*is_synthetic, event.state) {
+                return None;
+            }
             if event.state == ElementState::Pressed
                 && matches!(
                     &event.logical_key,
@@ -154,4 +161,9 @@ fn normalize_touch_phase(phase: winit::event::TouchPhase) -> TouchPhase {
         winit::event::TouchPhase::Ended => TouchPhase::Ended,
         winit::event::TouchPhase::Cancelled => TouchPhase::Cancelled,
     }
+}
+
+pub(super) fn is_synthetic_key_press(is_synthetic: bool, state: ElementState) -> bool {
+    // Discard phantom key presses emitted on X11 focus gain (egui#4513 / winit#3691).
+    is_synthetic && state == ElementState::Pressed
 }

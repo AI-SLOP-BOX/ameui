@@ -255,3 +255,13 @@ fn altgr_printable_text_becomes_text_input_while_plain_ctrl_does_not() {
         cmd_alt
     ));
 }
+
+#[test]
+fn synthetic_key_press_is_ignored_while_release_and_real_press_are_not() {
+    use super::winit_translate::is_synthetic_key_press;
+    use winit::event::ElementState;
+    assert!(is_synthetic_key_press(true, ElementState::Pressed));
+    assert!(!is_synthetic_key_press(true, ElementState::Released));
+    assert!(!is_synthetic_key_press(false, ElementState::Pressed));
+    assert!(!is_synthetic_key_press(false, ElementState::Released));
+}
