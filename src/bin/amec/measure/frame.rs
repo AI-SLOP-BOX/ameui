@@ -23,6 +23,8 @@ pub(super) fn measure_frame(
     text_assertion_failed: &mut bool,
     focus_requests: &[FocusRequest],
     focus_assertion_failed: &mut bool,
+    target_state_requests: &[TargetStateRequest],
+    target_state_assertion_failed: &mut bool,
     state_requests: &[StateRequest],
     state_assertion_failed: &mut bool,
     size_range_requests: &[SizeRangeRequest],
@@ -73,6 +75,20 @@ pub(super) fn measure_frame(
     let (focus_assertions, focus_matches) =
         focus_assertions(&report, focused_identity.as_ref(), focus_requests);
     *focus_assertion_failed |= !focus_matches;
+    let (target_state_assertions, target_state_matches) = if target_state_requests.is_empty() {
+        (Vec::new(), true)
+    } else {
+        let targets = crate::agent_cli::collect_targets_with_state(
+            harness.tree(),
+            scale,
+            "",
+            true,
+            |id| harness.layout_bounds(id),
+            |id| Some(harness.is_focusable(id)),
+        );
+        target_state_assertions(&targets, target_state_requests)
+    };
+    *target_state_assertion_failed |= !target_state_matches;
     let state_values = state_requests
         .iter()
         .map(|request| (request.name.clone(), harness.state_json(&request.name)))
@@ -340,6 +356,7 @@ pub(super) fn measure_frame(
         "region_color_assertions": region_color_assertions,
         "text_assertions": text_assertions,
         "focus_assertions": focus_assertions,
+        "target_state_assertions": target_state_assertions,
         "state_assertions": state_assertions,
         "size_range_assertions": size_range_assertions,
         "alignment_assertions": alignment_assertions,

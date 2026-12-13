@@ -64,6 +64,8 @@ pub(super) fn run(
         mut text_assertion_failed,
         focus_requests,
         mut focus_assertion_failed,
+        target_state_requests,
+        mut target_state_assertion_failed,
         state_requests,
         mut state_assertion_failed,
         size_range_requests,
@@ -296,7 +298,16 @@ pub(super) fn run(
                 }
             }
             if list_targets {
-                super::agent_cli::emit_list_targets(&path, &_source, &harness);
+                let payload =
+                    super::agent_cli::build_list_targets_payload(&path, &_source, &harness);
+                super::agent_cli::print_json(&payload);
+                if !target_state_requests.is_empty() {
+                    let targets = payload["targets"].as_array().map_or(&[][..], Vec::as_slice);
+                    let (_, passed) = target_state_assertions(targets, &target_state_requests);
+                    if !passed {
+                        return Err("one or more requested target-state assertions failed".into());
+                    }
+                }
                 return Ok(());
             }
             if sample_times_ms.is_empty() {
@@ -322,6 +333,8 @@ pub(super) fn run(
                     &mut text_assertion_failed,
                     &focus_requests,
                     &mut focus_assertion_failed,
+                    &target_state_requests,
+                    &mut target_state_assertion_failed,
                     &state_requests,
                     &mut state_assertion_failed,
                     &size_range_requests,
@@ -373,6 +386,7 @@ pub(super) fn run(
                     "region_color_assertions": frame["region_color_assertions"],
                     "text_assertions": frame["text_assertions"],
                     "focus_assertions": frame["focus_assertions"],
+                    "target_state_assertions": frame["target_state_assertions"],
                     "state_assertions": frame["state_assertions"],
                     "size_range_assertions": frame["size_range_assertions"],
                     "alignment_assertions": frame["alignment_assertions"],
@@ -425,6 +439,8 @@ pub(super) fn run(
                         &mut text_assertion_failed,
                         &focus_requests,
                         &mut focus_assertion_failed,
+                        &target_state_requests,
+                        &mut target_state_assertion_failed,
                         &state_requests,
                         &mut state_assertion_failed,
                         &size_range_requests,
@@ -495,6 +511,7 @@ pub(super) fn run(
         inspect_hud,
         text_assertion_failed,
         focus_assertion_failed,
+        target_state_assertion_failed,
         state_assertion_failed,
         size_range_failed,
         &tracked_labels,
@@ -720,6 +737,172 @@ app VirtualListVariableProbe {
         assert!(
             labels.contains(&"chevron_right") && labels.contains(&"Footage"),
             "expected VirtualList row targets, got {labels:?}"
+        );
+    }
+
+    #[test]
+    fn list_targets_reports_enabled_visible_focusable_and_hides_if_branch() {
+        let source = r#"
+app TargetStateProbe {
+  window { title: "Target state probe" size: 640, 480 min_size: 320, 240 }
+  theme dark;
+  bind ready: Bool = false;
+  action save;
+  action toggle { ready = !ready; }
+  view {
+    VStack(spacing: 8) {
+      Button("Save", action: save, disabled: !ready)
+      Checkbox("Ready", ready, action: toggle)
+      If(ready) {
+        Button("Hidden", action: save)
+      }
+    }
+  }
+}
+"#;
+        let runtime = ame_ui::lang::compile("target_state.ame", source).unwrap();
+        let mut harness = ame_ui::testing::UiTestHarness::new(
+            runtime,
+            ame_ui::app::Viewport {
+                width: 640,
+                height: 480,
+            },
+        )
+        .unwrap();
+        let payload =
+            crate::agent_cli::build_list_targets_payload("target_state.ame", source, &harness);
+        let targets = payload["targets"].as_array().unwrap();
+        let save = targets
+            .iter()
+            .find(|t| t["label"] == "Save")
+            .expect("Save target");
+        assert_eq!(save["clickable"], serde_json::json!(true));
+        assert_eq!(save["enabled"], serde_json::json!(false));
+        assert_eq!(save["visible"], serde_json::json!(true));
+        assert_eq!(save["focusable"], serde_json::json!(false));
+
+        let ready = targets
+            .iter()
+            .find(|t| t["label"] == "Ready")
+            .expect("Ready target");
+        assert_eq!(ready["enabled"], serde_json::json!(true));
+        assert_eq!(ready["visible"], serde_json::json!(true));
+        assert_eq!(ready["focusable"], serde_json::json!(true));
+
+        assert!(
+            !targets.iter().any(|t| t["label"] == "Hidden"),
+            "If(false) branch should not be reported as a target"
+        );
+
+        let ready_target = harness
+            .find_interactive("Ready")
+            .expect("Ready interactive");
+        assert!(harness.click_interactive(ready_target).unwrap());
+        let payload_after =
+            crate::agent_cli::build_list_targets_payload("target_state.ame", source, &harness);
+        let targets_after = payload_after["targets"].as_array().unwrap();
+        let save_after = targets_after
+            .iter()
+            .find(|t| t["label"] == "Save")
+            .expect("Save target after toggle");
+        assert_eq!(save_after["enabled"], serde_json::json!(true));
+        assert_eq!(save_after["focusable"], serde_json::json!(true));
+        let hidden_after = targets_after
+            .iter()
+            .find(|t| t["label"] == "Hidden")
+            .expect("Hidden target after toggle");
+        assert_eq!(hidden_after["visible"], serde_json::json!(true));
+    }
+
+    #[test]
+    fn target_state_assertions_enforces_enabled_visible_focusable() {
+        let source = r#"
+app TargetStateProbe {
+  window { title: "Target state probe" size: 640, 480 min_size: 320, 240 }
+  theme dark;
+  bind ready: Bool = false;
+  action save;
+  action toggle { ready = !ready; }
+  view {
+    VStack(spacing: 8) {
+      Button("Save", action: save, disabled: !ready)
+      Checkbox("Ready", ready, action: toggle)
+      If(ready) {
+        Button("Hidden", action: save)
+      }
+    }
+  }
+}
+"#;
+        let compile = || ame_ui::lang::compile("target_state.ame", source).unwrap();
+        run(
+            "target_state.ame".into(),
+            source.into(),
+            compile(),
+            0.0,
+            vec![
+                "--output".into(),
+                "quiet".into(),
+                "--assert-enabled".into(),
+                "Save=false".into(),
+                "--assert-visible".into(),
+                "Save".into(),
+                "--assert-focusable".into(),
+                "Save=false".into(),
+                "--assert-visible".into(),
+                "Hidden=false".into(),
+                "--assert-enabled".into(),
+                "Ready".into(),
+                "--assert-focusable".into(),
+                "Ready".into(),
+            ],
+        )
+        .expect("matching target-state assertions should succeed");
+
+        assert!(
+            run(
+                "target_state.ame".into(),
+                source.into(),
+                compile(),
+                0.0,
+                vec![
+                    "--output".into(),
+                    "quiet".into(),
+                    "--assert-enabled".into(),
+                    "Save".into(),
+                ],
+            )
+            .is_err()
+        );
+        assert!(
+            run(
+                "target_state.ame".into(),
+                source.into(),
+                compile(),
+                0.0,
+                vec![
+                    "--output".into(),
+                    "quiet".into(),
+                    "--assert-focusable".into(),
+                    "Save".into(),
+                ],
+            )
+            .is_err()
+        );
+        assert!(
+            run(
+                "target_state.ame".into(),
+                source.into(),
+                compile(),
+                0.0,
+                vec![
+                    "--output".into(),
+                    "quiet".into(),
+                    "--assert-visible".into(),
+                    "Hidden".into(),
+                ],
+            )
+            .is_err()
         );
     }
 }

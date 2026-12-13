@@ -45,6 +45,8 @@ pub(super) struct ParsedArgs {
     pub(super) text_assertion_failed: bool,
     pub(super) focus_requests: Vec<FocusRequest>,
     pub(super) focus_assertion_failed: bool,
+    pub(super) target_state_requests: Vec<TargetStateRequest>,
+    pub(super) target_state_assertion_failed: bool,
     pub(super) state_requests: Vec<StateRequest>,
     pub(super) state_assertion_failed: bool,
     pub(super) size_range_requests: Vec<SizeRangeRequest>,
@@ -128,6 +130,8 @@ impl Default for ParsedArgs {
             text_assertion_failed: false,
             focus_requests: Vec::new(),
             focus_assertion_failed: false,
+            target_state_requests: Vec::new(),
+            target_state_assertion_failed: false,
             state_requests: Vec::new(),
             state_assertion_failed: false,
             size_range_requests: Vec::new(),
@@ -410,6 +414,34 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                 }
                 parsed.focus_requests.push(FocusRequest {
                     label: value.clone(),
+                });
+            }
+            "--assert-enabled" | "--assert-visible" | "--assert-focusable" => {
+                let kind = match flag.as_str() {
+                    "--assert-enabled" => TargetStateKind::Enabled,
+                    "--assert-visible" => TargetStateKind::Visible,
+                    "--assert-focusable" => TargetStateKind::Focusable,
+                    _ => unreachable!(),
+                };
+                let (label, expected) = if let Some((l, r)) = value.rsplit_once('=') {
+                    let expected = match r {
+                        "true" => true,
+                        "false" => false,
+                        _ => {
+                            return Err(format!("{flag} expected `LABEL` or `LABEL=true|false`"));
+                        }
+                    };
+                    (l.to_owned(), expected)
+                } else {
+                    (value.clone(), true)
+                };
+                if label.is_empty() {
+                    return Err(format!("{flag} label cannot be empty"));
+                }
+                parsed.target_state_requests.push(TargetStateRequest {
+                    label,
+                    kind,
+                    expected,
                 });
             }
             "--assert-state" => {
