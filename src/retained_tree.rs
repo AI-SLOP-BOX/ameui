@@ -338,8 +338,28 @@ pub struct BoundaryCacheMeta {
     pub has_interaction_metadata: bool,
 }
 
-fn has_exit_retention(_kind: &ViewKind) -> Option<Duration> {
-    None
+fn has_exit_retention(kind: &ViewKind) -> Option<Duration> {
+    match kind {
+        ViewKind::AnimatedVisibility => Some(Duration::from_millis(220)),
+        _ => None,
+    }
+}
+
+/// Frozen visual snapshot captured when an exit-retained node enters its grace window.
+#[derive(Clone)]
+pub struct FrozenSnapshot {
+    pub cached_scene: Option<vello::Scene>,
+    pub bounds: [f32; 4],
+    pub started: Instant,
+    pub until: Instant,
+}
+
+/// Lifecycle state of a [`RetainedNode`] across reconciliation epochs.
+#[derive(Clone, Default)]
+pub enum NodeLifecycle {
+    #[default]
+    Active,
+    Exiting(Box<FrozenSnapshot>),
 }
 
 // ---------------------------------------------------------------------------
@@ -364,6 +384,14 @@ pub struct RetainedNode {
     pub dirty: DirtyFlags,
     pub cached_scene: Option<vello::Scene>,
     pub cached_boundary_meta: Option<BoundaryCacheMeta>,
+    pub last_bounds: [f32; 4],
+    pub lifecycle: NodeLifecycle,
+}
+
+impl RetainedNode {
+    pub fn is_exiting(&self) -> bool {
+        matches!(self.lifecycle, NodeLifecycle::Exiting(_))
+    }
 }
 
 /// Summary of one [`RetainedTree::reconcile`] pass.
@@ -472,7 +500,12 @@ impl RetainedTree {
             if node.seen_epoch == epoch {
                 continue;
             }
-            if let Some(until) = node.exiting_until {
+            if let NodeLifecycle::Exiting(ref snapshot) = node.lifecycle {
+                if now < snapshot.until {
+                    stats.exit_retained += 1;
+                    continue;
+                }
+            } else if let Some(until) = node.exiting_until {
                 if now < until {
                     stats.exit_retained += 1;
                     continue;
@@ -480,7 +513,14 @@ impl RetainedTree {
             } else if let Some(grace) = node.exit_grace
                 && !grace.is_zero()
             {
-                node.exiting_until = Some(now + grace);
+                let until = now + grace;
+                node.exiting_until = Some(until);
+                node.lifecycle = NodeLifecycle::Exiting(Box::new(FrozenSnapshot {
+                    cached_scene: node.cached_scene.clone(),
+                    bounds: node.last_bounds,
+                    started: now,
+                    until,
+                }));
                 stats.exit_retained += 1;
                 continue;
             }
@@ -551,6 +591,7 @@ impl RetainedTree {
             node.identity = view.identity.clone();
             node.seen_epoch = epoch;
             node.exiting_until = None;
+            node.lifecycle = NodeLifecycle::Active;
             node.exit_grace = exit_grace;
             node.is_relayout_boundary = relayout_boundary;
             node.is_repaint_boundary = repaint_boundary;
@@ -583,6 +624,8 @@ impl RetainedTree {
                 dirty: DirtyFlags::all_dirty(),
                 cached_scene: None,
                 cached_boundary_meta: None,
+                last_bounds: [0.0; 4],
+                lifecycle: NodeLifecycle::Active,
             });
             if let Some(node) = self.arena.get_mut(id) {
                 node.id = id;
@@ -1101,5 +1144,51 @@ mod tests {
 
         assert!(bindings.remove(handle));
         assert!(bindings.set(handle, 1.0).is_err());
+    }
+
+    #[test]
+    fn exit_retention_freezes_snapshot_and_resets_on_reentry() {
+        let t0 = Instant::now();
+        let tree_with = View::VStack(vec![View::AnimatedVisibility {
+            child: Box::new(View::Text("Toast".into())),
+        }])
+        .build()
+        .expect("builds")
+        .tree;
+        let tree_without = View::VStack(vec![]).build().expect("builds").tree;
+
+        let mut retained = RetainedTree::new();
+        retained.reconcile(&tree_with.root, t0);
+        let root_id = retained.root().unwrap();
+        let anim_id = retained.get(root_id).unwrap().children[0];
+        assert!(retained.get(anim_id).unwrap().exit_grace.is_some());
+        assert!(!retained.get(anim_id).unwrap().is_exiting());
+
+        // Vanish at t0 + 10ms -> transitions to Exiting(FrozenSnapshot)
+        let t1 = t0 + Duration::from_millis(10);
+        let stats = retained.reconcile(&tree_without.root, t1);
+        assert_eq!(stats.exit_retained, 1);
+        assert!(retained.get(anim_id).unwrap().is_exiting());
+
+        // Still exiting at t0 + 100ms
+        let t2 = t0 + Duration::from_millis(100);
+        let stats2 = retained.reconcile(&tree_without.root, t2);
+        assert_eq!(stats2.exit_retained, 1);
+
+        // Re-appear at t0 + 120ms -> mounts active node
+        let t3 = t0 + Duration::from_millis(120);
+        retained.reconcile(&tree_with.root, t3);
+        let new_anim_id = retained.get(root_id).unwrap().children[0];
+        assert!(!retained.get(new_anim_id).unwrap().is_exiting());
+
+        // Vanish again and wait past 220ms -> unmounted
+        let t4 = t0 + Duration::from_millis(130);
+        retained.reconcile(&tree_without.root, t4);
+        assert!(retained.get(new_anim_id).unwrap().is_exiting());
+        let t5 = t0 + Duration::from_millis(400);
+        let stats_end = retained.reconcile(&tree_without.root, t5);
+        assert_eq!(stats_end.exit_retained, 0);
+        assert!(retained.get(anim_id).is_none());
+        assert!(retained.get(new_anim_id).is_none());
     }
 }

@@ -718,3 +718,120 @@ fn exit_retention_machine_tracks_detected_presence_ghost() {
         Some(&crate::view::NodePath::default().branch(crate::view::ConditionalBranch::Then))
     );
 }
+
+#[test]
+fn scene_cache_records_stats_and_evicts_unpinned_under_budget() {
+    let rows = (0..200).map(|index| {
+        (
+            crate::view::StableKey::from(index as u64),
+            View::HStack(vec![View::Text(format!("row-{index}"))]),
+        )
+    });
+    let tree = View::virtual_list(400, 20, 0, rows)
+        .build()
+        .expect("builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let viewport = Viewport {
+        width: 320,
+        height: 480,
+    };
+    let mut total_evictions = 0usize;
+    for step in 0..10 {
+        if step > 0 {
+            renderer.scroll_bounds[0].motion.set(ScrollMotion {
+                offset: (step * 380) as f32,
+                velocity: 0.0,
+                ..ScrollMotion::default()
+            });
+        }
+        renderer
+            .draw(
+                &mut Scene::new(),
+                &tree,
+                viewport,
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("draws");
+        total_evictions += renderer.repaint_boundary_stats().scene_cache_evictions;
+    }
+    let stats = renderer.repaint_boundary_stats();
+    assert!(stats.scene_cache_entries <= 128);
+    assert!(stats.scene_cache_bytes > 0);
+    assert!(total_evictions > 0);
+}
+
+#[test]
+fn exit_retention_freezes_presence_scene_and_excludes_hit_testing() {
+    fn build(show: bool, label: &str) -> crate::view::ViewTree {
+        View::If {
+            condition: show,
+            then_view: Box::new(
+                View::HStack(vec![View::Button(
+                    crate::view::ButtonView::new(label).action_id("ghost-btn"),
+                )])
+                .frame(Some(120), Some(36)),
+            ),
+            else_view: None,
+        }
+        .build()
+        .expect("builds")
+        .tree
+    }
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_presence_enabled(true);
+    let viewport = Viewport {
+        width: 240,
+        height: 120,
+    };
+    let t0 = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(t0));
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &build(true, "Delete Me"),
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("first frame draws");
+
+    // Item vanishes at t0 + 16ms
+    renderer.set_animation_time_override(Some(t0 + std::time::Duration::from_millis(16)));
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &build(false, "Delete Me"),
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("exit frame 1 draws");
+    assert_eq!(renderer.presence_records.len(), 1);
+    assert!(renderer.presence_records[0].frozen_scene.is_some());
+    // Exiting ghost must not register interactive buttons.
+    assert!(renderer.button_bounds.is_empty());
+
+    // Subsequent frame at t0 + 100ms replays frozen_scene cleanly.
+    renderer.set_animation_time_override(Some(t0 + std::time::Duration::from_millis(100)));
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &build(false, "Delete Me"),
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("exit frame 2 draws");
+    assert_eq!(renderer.presence_records.len(), 1);
+    assert!(renderer.button_bounds.is_empty());
+}
