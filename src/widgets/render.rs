@@ -173,6 +173,82 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
     }
 }
 
+/// Detects vertical fill demand (`ScrollView(fill)` or vertical `Grow` inside a
+/// vertical container) beneath a horizontal stack child, ignoring `Center` and
+/// direct horizontal `Grow` wrappers so ordinary rows stay compact.
+pub(super) fn horizontal_child_vertical_fill_weight(node: &ViewNode) -> f32 {
+    match &node.kind {
+        ViewKind::ScrollView {
+            height: 0,
+            auto_height: false,
+            ..
+        } => 1.0,
+        ViewKind::VStack
+        | ViewKind::Stack {
+            axis: StackAxis::Vertical,
+            ..
+        }
+        | ViewKind::AlignedStack {
+            axis: StackAxis::Vertical,
+            ..
+        } => node
+            .children
+            .iter()
+            .map(vertical_flex_grow_weight_no_center)
+            .sum(),
+        ViewKind::Grow { .. }
+        | ViewKind::Padding { .. }
+        | ViewKind::LayoutLimits { .. }
+        | ViewKind::Opacity { .. }
+        | ViewKind::Cursor { .. }
+        | ViewKind::Tooltip { .. }
+        | ViewKind::Offset { .. }
+        | ViewKind::Material { .. }
+        | ViewKind::PointerLighting { .. }
+        | ViewKind::HoverAction { .. }
+        | ViewKind::AccessibleHitArea { .. }
+        | ViewKind::Static
+        | ViewKind::Frame { height: None, .. } => node
+            .children
+            .first()
+            .map_or(0.0, horizontal_child_vertical_fill_weight),
+        ViewKind::HStack
+        | ViewKind::Stack {
+            axis: StackAxis::Horizontal,
+            ..
+        }
+        | ViewKind::AlignedStack {
+            axis: StackAxis::Horizontal,
+            ..
+        }
+        | ViewKind::Card
+        | ViewKind::CardStyled { .. }
+        | ViewKind::ForEach
+        | ViewKind::Conditional { .. } => node
+            .children
+            .iter()
+            .map(horizontal_child_vertical_fill_weight)
+            .fold(0.0, f32::max),
+        ViewKind::Responsive { .. }
+        | ViewKind::ZoomLod { .. }
+        | ViewKind::KeepAlive { .. }
+        | ViewKind::AnimatedVisibility => node
+            .children
+            .iter()
+            .map(horizontal_child_vertical_fill_weight)
+            .fold(0.0, f32::max),
+        _ => 0.0,
+    }
+}
+
+fn vertical_flex_grow_weight_no_center(node: &ViewNode) -> f32 {
+    match &node.kind {
+        ViewKind::Center => 0.0,
+        ViewKind::Grow { weight } => *weight as f32,
+        _ => horizontal_child_vertical_fill_weight(node),
+    }
+}
+
 #[path = "render/part01.rs"]
 mod part01;
 #[path = "render/part02.rs"]
