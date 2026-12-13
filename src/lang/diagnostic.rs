@@ -148,6 +148,7 @@ impl Diagnostic {
                     "Tabs",
                     "ProgressBar",
                     "Svg",
+                    "SvgAsset",
                     "Icon",
                     "Image",
                     "AssetImage",
