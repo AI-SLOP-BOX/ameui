@@ -4,7 +4,7 @@ mod dock_decl;
 pub(crate) use dock_decl::*;
 #[path = "widget_menu_specs.rs"]
 mod widget_menu_specs;
-pub(crate) use widget_menu_specs::{CommandNodeSpec, ContextMenuNodeSpec};
+pub(crate) use widget_menu_specs::{CommandNodeSpec, ContextMenuNodeSpec, SelectOptionNode};
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum EnumExpr<T> {
@@ -471,7 +471,8 @@ pub(crate) enum Widget {
     Select {
         binding: String,
         action: String,
-        options: Vec<SelectOption>,
+        options: Vec<SelectOptionNode>,
+        options_source: Option<Expr>,
         searchable: bool,
         disabled: Option<Expr>,
     },
