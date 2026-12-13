@@ -58,9 +58,27 @@ impl WidgetRenderer {
             },
             min_size: LayoutSize {
                 width: length(0.0),
-                height: taffy::style::LengthPercentageAuto::auto(),
+                height: if node
+                    .children
+                    .first()
+                    .is_some_and(|child| horizontal_child_vertical_fill_weight(child) > 0.0)
+                {
+                    length(0.0)
+                } else {
+                    taffy::style::LengthPercentageAuto::auto()
+                },
             },
-            flex_shrink: 0.0,
+            flex_shrink: if (!parent_is_horizontal
+                && node.children.first().map_or(0.0, vertical_flex_grow_weight) > 0.0)
+                || node
+                    .children
+                    .first()
+                    .is_some_and(|child| horizontal_child_vertical_fill_weight(child) > 0.0)
+            {
+                1.0
+            } else {
+                0.0
+            },
             flex_grow: if parent_is_horizontal {
                 0.0
             } else {
