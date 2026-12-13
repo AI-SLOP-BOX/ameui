@@ -34,49 +34,68 @@ impl WidgetRenderer {
             .any(unicode_bidi::Level::is_rtl)
     }
 
-    pub(super) fn with_shaped_buffer<R>(
+    pub(super) fn with_shaped_layout<R>(
         &mut self,
         text: &str,
         font_size: f32,
         width_px: Option<f32>,
         wrap: Wrap,
-        f: impl FnOnce(&mut Buffer, &mut FontSystem) -> R,
+        f: impl FnOnce(&parley::Layout<[u8; 4]>) -> R,
     ) -> R {
         let scale = self.scale_factor;
-        let scaled_size = (font_size * scale).round().max(1.0) as u32;
-        let scaled_line_height = scaled_size as f32 * 1.35;
-        let key = (text.to_owned(), scaled_size);
+        let scaled_size = (font_size * scale).round().max(1.0);
+        let scaled_line_height = scaled_size * 1.35;
+        let wrap_tag: u32 = match wrap {
+            Wrap::None => 1,
+            Wrap::Word => 2,
+            Wrap::Glyph => 3,
+            Wrap::WordOrGlyph => 4,
+        };
+        let width_tag = width_px.map_or(0u32, |w| w.round().max(1.0) as u32);
+        let key = (
+            format!("{text}|bidi:{width_tag}"),
+            ((scaled_size as u32) << 4) | wrap_tag,
+        );
         let font_family = self.font_family.clone();
         self.touch_text_buffer(&key);
         let Self {
-            font_system,
+            parley_font_cx,
+            parley_layout_cx,
             text_buffers,
             ..
         } = self;
-        let buffer = text_buffers.entry(key).or_insert_with(|| {
-            let mut buffer = Buffer::new(
-                font_system,
-                Metrics::new(scaled_size as f32, scaled_line_height),
-            );
-            buffer.set_text(
+        let entry = text_buffers.entry(key).or_insert_with(|| {
+            let builder = layout_cx_ranged(
+                parley_font_cx,
+                parley_layout_cx,
                 text,
-                &ui_font_attrs_with(font_family.as_deref()),
-                Shaping::Advanced,
-                None,
+                font_family.as_deref(),
+                scaled_size,
+                scaled_line_height,
+                wrap,
             );
-            buffer
+            let mut layout = builder.build(text);
+            let max_advance = match wrap {
+                Wrap::None => None,
+                _ => width_px.map(|w| w.max(1.0)),
+            };
+            layout.break_all_lines(max_advance);
+            if width_px.is_some() {
+                layout.align(
+                    parley::Alignment::Start,
+                    parley::AlignmentOptions::default(),
+                );
+            }
+            ParleyTextCacheEntry {
+                layout,
+                max_lines: None,
+            }
         });
-        buffer.set_size(width_px, Some(1_000_000.0));
-        buffer.set_wrap(wrap);
-        buffer.set_scroll(Scroll::default());
-        buffer.shape_until_scroll(font_system, false);
-        f(buffer, font_system)
+        f(&entry.layout)
     }
 
-    /// Visual-order caret edges of `text`: one edge per glyph in the order the
-    /// glyphs are painted, plus a final edge at the end of the content. The
-    /// edge position is the glyph's visual start (left for LTR glyphs, right
-    /// for RTL glyphs); the final edge closes the buffer's logical end.
+    /// Visual-order caret edges of `text`: one edge per cluster in the order
+    /// the glyphs are painted, plus a final edge at the end of the content.
     fn visual_boundaries(
         &mut self,
         text: &str,
@@ -84,26 +103,15 @@ impl WidgetRenderer {
         width_px: Option<f32>,
         wrap: Wrap,
     ) -> Option<Vec<(usize, Affinity)>> {
-        self.with_shaped_buffer(text, font_size, width_px, wrap, |buffer, _| {
-            let mut line_starts = Vec::with_capacity(buffer.lines.len());
-            let mut cursor = 0usize;
-            for line in buffer.lines.iter() {
-                line_starts.push(cursor);
-                cursor += line.text().len() + 1;
-            }
-            // Layout runs are *direction spans*, not guaranteed to be emitted
-            // in visual row order for mixed paragraphs. Gather positions with
-            // their row's y and sort globally: row-top first, x within the row.
+        self.with_shaped_layout(text, font_size, width_px, wrap, |layout| {
             let mut placed: Vec<(f32, f32, usize)> = Vec::new();
-            for run in buffer.layout_runs() {
-                let base = line_starts[run.line_i];
-                for glyph in run.glyphs.iter() {
-                    let x = if glyph.level.is_rtl() {
-                        glyph.x + glyph.w
-                    } else {
-                        glyph.x
-                    };
-                    placed.push((run.line_top, x, base + glyph.start));
+            for line in layout.lines() {
+                let line_top = line.metrics().block_min_coord;
+                for run in line.runs() {
+                    for cluster in run.visual_clusters() {
+                        let x = cluster.visual_offset().unwrap_or(0.0);
+                        placed.push((line_top, x, cluster.text_range().start));
+                    }
                 }
             }
             placed.sort_by(|left, right| {
@@ -278,16 +286,24 @@ impl WidgetRenderer {
         width: f32,
         x: f32,
     ) -> Option<(usize, Affinity)> {
+        if text.is_empty() {
+            return None;
+        }
         let scale = self.scale_factor;
-        self.with_shaped_buffer(
+        let box_w = (width * scale).max(1.0);
+        self.with_shaped_layout(
             text,
             font_size,
-            Some((width * scale).max(1.0)),
+            Some(box_w),
             Wrap::None,
-            |buffer, _| {
-                buffer
-                    .hit(x * scale, 0.0)
-                    .map(|cursor| (cursor.index, cursor.affinity))
+            |layout| {
+                let offset_x = if layout.is_rtl() {
+                    box_w - layout.width()
+                } else {
+                    0.0
+                };
+                let cursor = parley::Cursor::from_point(layout, x * scale - offset_x, 0.0);
+                Some((cursor.index(), Affinity::from_parley(cursor.affinity())))
             },
         )
     }
@@ -303,16 +319,62 @@ impl WidgetRenderer {
         affinity: Affinity,
     ) -> Option<f32> {
         let scale = self.scale_factor;
-        self.with_shaped_buffer(
+        let clamped = clamp_boundary(text, index);
+        let box_w = (width * scale).max(1.0);
+        self.with_shaped_layout(
             text,
             font_size,
-            Some((width * scale).max(1.0)),
+            Some(box_w),
             Wrap::None,
-            |buffer, _| {
-                buffer
-                    .cursor_position(&Cursor::new_with_affinity(0, index, affinity))
-                    .map(|(x, _)| x / scale)
+            |layout| {
+                let offset_x = if layout.is_rtl() {
+                    box_w - layout.width()
+                } else {
+                    0.0
+                };
+                let cursor =
+                    parley::Cursor::from_byte_index(layout, clamped, affinity.to_parley());
+                let geom = cursor.geometry(layout, 1.0);
+                Some((geom.x0 as f32 + offset_x) / scale)
             },
         )
     }
+}
+
+fn layout_cx_ranged<'a>(
+    font_cx: &'a mut parley::FontContext,
+    layout_cx: &'a mut parley::LayoutContext<[u8; 4]>,
+    text: &'a str,
+    font_family: Option<&'a str>,
+    scaled_size: f32,
+    scaled_line_height: f32,
+    wrap: Wrap,
+) -> parley::RangedBuilder<'a, [u8; 4]> {
+    let mut builder = layout_cx.ranged_builder(font_cx, text, 1.0, false);
+    builder.push_default(parley::style::FontFamily::named(
+        font_family.unwrap_or(DEFAULT_UI_FONT_FAMILY),
+    ));
+    builder.push_default(parley::style::StyleProperty::FontSize(scaled_size));
+    builder.push_default(parley::style::StyleProperty::LineHeight(
+        parley::style::LineHeight::Absolute(scaled_line_height),
+    ));
+    match wrap {
+        Wrap::None => {}
+        Wrap::Word => {
+            builder.push_default(parley::style::StyleProperty::OverflowWrap(
+                parley::style::OverflowWrap::Normal,
+            ));
+        }
+        Wrap::Glyph => {
+            builder.push_default(parley::style::StyleProperty::WordBreak(
+                parley::style::WordBreak::BreakAll,
+            ));
+        }
+        Wrap::WordOrGlyph => {
+            builder.push_default(parley::style::StyleProperty::OverflowWrap(
+                parley::style::OverflowWrap::BreakWord,
+            ));
+        }
+    }
+    builder
 }

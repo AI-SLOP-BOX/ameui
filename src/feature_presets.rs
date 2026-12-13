@@ -130,11 +130,11 @@ impl FromStr for Feature {
 pub const CORE_DEPENDENCIES: &[&str] = &[
     "accesskit",
     "accesskit_winit",
-    "cosmic-text",
     "parley",
     "pollster",
     "serde",
     "serde_json",
+    "swash",
     "taffy",
     "unicode-bidi",
     "unicode-script",
