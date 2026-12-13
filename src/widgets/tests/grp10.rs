@@ -157,8 +157,8 @@ fn mixed_bidi_arrow_left_moves_in_visual_glyph_order() {
     field.editor.update(|editor| {
         editor.cursor = cursor;
         editor.anchor = cursor;
-        editor.cursor_affinity = cosmic_text::Affinity::Before;
-        editor.anchor_affinity = cosmic_text::Affinity::Before;
+        editor.cursor_affinity = Affinity::Before;
+        editor.anchor_affinity = Affinity::Before;
     });
     let font_size = Theme::light().body_font_size;
     let start_affinity = renderer
@@ -234,8 +234,8 @@ fn mixed_bidi_leading_ltr_prefix_moves_logically() {
     field.editor.update(|editor| {
         editor.cursor = 0;
         editor.anchor = 0;
-        editor.cursor_affinity = cosmic_text::Affinity::Before;
-        editor.anchor_affinity = cosmic_text::Affinity::Before;
+        editor.cursor_affinity = Affinity::Before;
+        editor.anchor_affinity = Affinity::Before;
     });
     assert_eq!(
         renderer.edit_key("Named(ArrowRight)", KeyModifiers::default()),
@@ -275,8 +275,8 @@ fn pure_ltr_arrow_left_ignores_the_visual_path() {
     field.editor.update(|editor| {
         editor.cursor = value.len();
         editor.anchor = value.len();
-        editor.cursor_affinity = cosmic_text::Affinity::Before;
-        editor.anchor_affinity = cosmic_text::Affinity::Before;
+        editor.cursor_affinity = Affinity::Before;
+        editor.anchor_affinity = Affinity::Before;
     });
     assert_eq!(
         renderer.edit_key("Named(ArrowLeft)", KeyModifiers::default()),
@@ -319,8 +319,8 @@ fn mixed_bidi_multiline_arrow_left_moves_in_visual_glyph_order() {
     field.editor.update(|editor| {
         editor.cursor = cursor;
         editor.anchor = cursor;
-        editor.cursor_affinity = cosmic_text::Affinity::Before;
-        editor.anchor_affinity = cosmic_text::Affinity::Before;
+        editor.cursor_affinity = Affinity::Before;
+        editor.anchor_affinity = Affinity::Before;
     });
     let font_size = Theme::light().body_font_size;
     let affinity_before = renderer
@@ -394,10 +394,10 @@ fn mixed_bidi_multiline_caret_round_trips_across_a_narrow_wrap() {
     field.editor.update(|editor| {
         editor.cursor = 0;
         editor.anchor = 0;
-        editor.cursor_affinity = cosmic_text::Affinity::Before;
-        editor.anchor_affinity = cosmic_text::Affinity::Before;
+        editor.cursor_affinity = Affinity::Before;
+        editor.anchor_affinity = Affinity::Before;
     });
-    let mut visited: Vec<(usize, cosmic_text::Affinity)> = Vec::new();
+    let mut visited: Vec<(usize, Affinity)> = Vec::new();
     for _ in 0..10 {
         renderer.edit_key("Named(ArrowRight)", KeyModifiers::default());
         let editor = renderer.focused_field().unwrap().editor.get();
@@ -405,7 +405,7 @@ fn mixed_bidi_multiline_caret_round_trips_across_a_narrow_wrap() {
     }
     let unique: std::collections::BTreeSet<(usize, bool)> = visited
         .iter()
-        .map(|(index, affinity)| (*index, *affinity == cosmic_text::Affinity::Before))
+        .map(|(index, affinity)| (*index, *affinity == Affinity::Before))
         .collect();
     assert_eq!(
         unique.len(),
