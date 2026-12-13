@@ -470,7 +470,7 @@ fn custom_font_family_updates_text_attributes_and_clears_cache() {
     assert_eq!(renderer.font_family, None);
     assert_eq!(
         renderer.font_attrs().family,
-        cosmic_text::Family::Name(DEFAULT_UI_FONT_FAMILY)
+        FontFamilyName::Name(DEFAULT_UI_FONT_FAMILY)
     );
 
     // Measuring text populates cache
@@ -483,7 +483,7 @@ fn custom_font_family_updates_text_attributes_and_clears_cache() {
     assert_eq!(renderer.font_family.as_deref(), Some("CustomFontName"));
     assert_eq!(
         renderer.font_attrs().family,
-        cosmic_text::Family::Name("CustomFontName")
+        FontFamilyName::Name("CustomFontName")
     );
     assert!(renderer.text_measurements.is_empty());
     assert!(!renderer.scene_cache_valid);
@@ -493,7 +493,7 @@ fn custom_font_family_updates_text_attributes_and_clears_cache() {
     assert_eq!(renderer.font_family, None);
     assert_eq!(
         renderer.font_attrs().family,
-        cosmic_text::Family::Name(DEFAULT_UI_FONT_FAMILY)
+        FontFamilyName::Name(DEFAULT_UI_FONT_FAMILY)
     );
 }
 
