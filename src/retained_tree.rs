@@ -425,6 +425,7 @@ pub struct RetainedTree {
     root: Option<RetainedNodeId>,
     by_view_id: HashMap<ViewId, RetainedNodeId>,
     current_epoch: u64,
+    last_swept_ids: Vec<RetainedNodeId>,
 }
 
 impl Default for RetainedTree {
@@ -434,6 +435,7 @@ impl Default for RetainedTree {
             root: None,
             by_view_id: HashMap::new(),
             current_epoch: 0,
+            last_swept_ids: Vec::new(),
         }
     }
 }
@@ -467,6 +469,12 @@ impl RetainedTree {
         self.by_view_id.get(&view_id).copied()
     }
 
+    /// Drains the `RetainedNodeId`s swept (removed or entering `NodeLifecycle::Exiting`)
+    /// during the most recent reconciliation so callers can unsubscribe them from `BindingArena`.
+    pub fn take_last_swept_ids(&mut self) -> Vec<RetainedNodeId> {
+        std::mem::take(&mut self.last_swept_ids)
+    }
+
     pub fn clear_dirty_recursive(&mut self, id: RetainedNodeId) {
         let children = if let Some(node) = self.arena.get_mut(id) {
             node.dirty.clear_all();
@@ -488,6 +496,7 @@ impl RetainedTree {
         self.current_epoch = self.current_epoch.wrapping_add(1).max(1);
         let epoch = self.current_epoch;
         self.by_view_id.clear();
+        self.last_swept_ids.clear();
 
         let mut stats = ReconcileStats::default();
         let mut dirty_leaves: Vec<(RetainedNodeId, bool, bool)> = Vec::new();
@@ -534,6 +543,7 @@ impl RetainedTree {
                     started: now,
                     until,
                 }));
+                self.last_swept_ids.push(id);
                 stats.exit_retained += 1;
                 continue;
             }
@@ -541,6 +551,7 @@ impl RetainedTree {
         }
         for id in to_remove {
             if let Some(removed) = self.arena.remove(id) {
+                self.last_swept_ids.push(id);
                 stats.unmounted += 1;
                 if let Some(parent_id) = removed.parent
                     && let Some(parent) = self.arena.get_mut(parent_id)
@@ -1267,6 +1278,38 @@ impl<T: PartialEq> BindingArena<T> {
         true
     }
 
+    /// Removes all structural and leaf-property subscriptions for `node` across
+    /// every slot (typically called when a node is unmounted/swept).
+    pub fn unsubscribe_node(&mut self, node: RetainedNodeId) -> usize {
+        let mut removed = 0;
+        for entry in &mut self.entries {
+            let sub_removed = entry.subscribers.remove(&node);
+            let leaf_removed = entry.leaf_subscriptions.remove(&node).is_some();
+            if sub_removed || leaf_removed {
+                removed += 1;
+            }
+        }
+        removed
+    }
+
+    /// Batch-removes subscriptions for all `nodes` swept during reconciliation.
+    pub fn unsubscribe_nodes(&mut self, nodes: &[RetainedNodeId]) -> usize {
+        if nodes.is_empty() {
+            return 0;
+        }
+        let mut removed = 0;
+        for entry in &mut self.entries {
+            for &node in nodes {
+                let sub_removed = entry.subscribers.remove(&node);
+                let leaf_removed = entry.leaf_subscriptions.remove(&node).is_some();
+                if sub_removed || leaf_removed {
+                    removed += 1;
+                }
+            }
+        }
+        removed
+    }
+
     /// Returns `true` when there is at least one dirty binding and every dirty
     /// binding has exclusively leaf-property subscribers.
     pub fn can_fast_path_dirty(&self) -> bool {
@@ -1707,5 +1750,55 @@ mod tests {
         assert_eq!(text_updates, vec![(text_id, h_time, LeafPropTarget::TextContent)]);
         let text_flags = retained.apply_leaf_prop_dirty(text_id, LeafPropTarget::TextContent);
         assert_eq!(text_flags, DirtyFlags::NEEDS_LAYOUT | DirtyFlags::NEEDS_PAINT);
+    }
+
+    #[test]
+    fn sweep_unsubscribes_unmounted_nodes_from_binding_arena() {
+        let now = Instant::now();
+        let tree1 = View::VStack(vec![
+            View::Text("keep".into()),
+            View::ProgressBar(10),
+        ])
+        .build()
+        .expect("builds")
+        .tree;
+        let mut retained = RetainedTree::new();
+        retained.reconcile(&tree1.root, now);
+        let root_id = retained.root().unwrap();
+        let keep_id = retained.get(root_id).unwrap().children[0];
+        let drop_id = retained.get(root_id).unwrap().children[1];
+
+        let mut arena = BindingArena::with_static_slots([
+            (StatePath::from_dotted("keep"), 1_i64),
+            (StatePath::from_dotted("drop"), 10_i64),
+        ]);
+        let h_keep = BindingHandle::static_slot(0);
+        let h_drop = BindingHandle::static_slot(1);
+        assert!(arena.subscribe_leaf_prop(h_keep, keep_id, LeafPropTarget::TextContent));
+        assert!(arena.subscribe_leaf_prop(h_drop, drop_id, LeafPropTarget::ProgressBarValue));
+
+        // Unmount the ProgressBar
+        let tree2 = View::VStack(vec![View::Text("keep".into())])
+            .build()
+            .expect("builds")
+            .tree;
+        retained.reconcile(&tree2.root, now);
+        let swept = retained.take_last_swept_ids();
+        assert_eq!(swept, vec![drop_id]);
+        assert_eq!(arena.unsubscribe_nodes(&swept), 1);
+        assert!(retained.take_last_swept_ids().is_empty());
+
+        // Setting the unsubscribed slot no longer targets the dead node
+        arena.set_static(1, 99).unwrap();
+        assert!(!arena.can_fast_path_dirty());
+        assert!(arena.drain_dirty_subscribers().is_empty());
+
+        // Surviving subscription still fast-paths
+        arena.set_static(0, 2).unwrap();
+        assert!(arena.can_fast_path_dirty());
+        assert_eq!(
+            arena.drain_dirty_leaf_updates(),
+            Some(vec![(keep_id, h_keep, LeafPropTarget::TextContent)])
+        );
     }
 }

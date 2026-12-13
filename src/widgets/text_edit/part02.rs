@@ -287,13 +287,11 @@ impl WidgetRenderer {
     pub fn toggle_caret_visibility(&mut self) {
         if self.has_text_focus() {
             self.caret_visible = !self.caret_visible;
-            self.invalidate_paint_cache();
         }
     }
 
     pub fn reset_caret_blink(&mut self) {
         self.caret_visible = true;
-        self.invalidate_paint_cache();
     }
 
     /// Synchronizes caret visibility deterministically against [`crate::caret_scroll::CaretBlink::DEFAULT`].
@@ -301,7 +299,6 @@ impl WidgetRenderer {
         let visible = crate::caret_scroll::CaretBlink::DEFAULT.visible_at(now_ms);
         if self.caret_visible != visible {
             self.caret_visible = visible;
-            self.invalidate_paint_cache();
         }
     }
 
@@ -487,5 +484,49 @@ mod caret_blink_wiring_tests {
         assert!(!renderer.is_caret_visible());
         renderer.sync_caret_blink_at(1060);
         assert!(renderer.is_caret_visible());
+    }
+
+    #[test]
+    fn caret_blink_keeps_scene_cache_valid_and_draws_via_overlay() {
+        let mut renderer = WidgetRenderer::new();
+        let context = crate::state::StateContext::default();
+        let mut states = context.view_state_store();
+        let theme = crate::theme::Theme::dark();
+        let viewport = Viewport {
+            width: 320,
+            height: 120,
+        };
+        let tree = crate::view::View::TextField(crate::view::TextFieldView::new(
+            "hello",
+            "Type",
+        ))
+        .build()
+        .expect("builds")
+        .tree;
+        renderer.set_focused_text_field(Some(tree.root.identity.clone()));
+
+        let mut scene1 = vello::Scene::new();
+        renderer
+            .draw(&mut scene1, &tree, viewport, &mut states, &theme, 1.0)
+            .expect("draws focused text field");
+        assert!(renderer.scene_cache_valid);
+        assert!(renderer.last_focused_caret_overlay.is_some());
+        let len_with_caret = scene1.encoding().draw_tags.len();
+
+        // Toggling caret blink must NOT invalidate scene_cache_valid.
+        renderer.toggle_caret_visibility();
+        assert!(!renderer.is_caret_visible());
+        assert!(renderer.scene_cache_valid);
+
+        let mut scene2 = vello::Scene::new();
+        renderer
+            .draw(&mut scene2, &tree, viewport, &mut states, &theme, 1.0)
+            .expect("replays cached scene without caret");
+        assert!(renderer.scene_cache_valid);
+        let len_without_caret = scene2.encoding().draw_tags.len();
+        assert!(
+            len_with_caret > len_without_caret,
+            "caret overlay should add draw tags when caret_visible is true"
+        );
     }
 }

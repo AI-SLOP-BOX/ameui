@@ -11,7 +11,7 @@
 //!   reads as a continuous-corner squircle rather than a circular rounded rect.
 //! * Focus is a *thin, low-alpha ring* around the pill, never a filled flood:
 //!   the selected fill and the focus affordance remain independent signals.
-//! * Labels are rasterized with Cosmic Text into an `ImageBrush` via a
+//! * Labels are rasterized with Parley into an `ImageBrush` via a
 //!   bounded thread-local LRU cache (`filer_row_text`) so scrolling lists do
 //!   not re-shape unchanged labels every frame.
 //! * Every input is finite-sanitized and every string is char-capped. A hostile

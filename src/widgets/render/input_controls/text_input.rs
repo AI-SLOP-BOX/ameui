@@ -478,7 +478,7 @@ impl WidgetRenderer {
                 Wrap::None,
             );
         }
-        if focused && !editor_value.preedit.is_empty() {
+        if focused && !editor_value.preedit.is_empty() && !self.backdrop_skip_pass {
             let (raw_comp_start, _) = selection_range(&editor_value, value);
             let raw_comp_end = raw_comp_start + editor_value.preedit.len();
             let (comp_start, comp_end) = if masked {
@@ -500,9 +500,11 @@ impl WidgetRenderer {
                     clamp_boundary(&display_value, raw_comp_end),
                 )
             };
+            let mut preedit_scene = Scene::new();
+            preedit_scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
             super::input_controls_preedit::draw_ime_preedit_segments(
                 self,
-                scene,
+                &mut preedit_scene,
                 theme,
                 &editor_value,
                 &display_value,
@@ -519,8 +521,11 @@ impl WidgetRenderer {
                 horizontal_scroll,
                 vertical_scroll,
             );
+            preedit_scene.pop_layer();
+            self.active_text_overlay_scene
+                .append(&preedit_scene, Some(self.paint_transform));
         }
-        if focused && self.caret_visible {
+        if focused && !self.backdrop_skip_pass {
             let caret_x = painted_caret_x;
             // `single_line_top` already includes `y` (see above).
             let caret_y = if multiline {
@@ -535,13 +540,12 @@ impl WidgetRenderer {
                 f64::from(caret_x + 1.0),
                 f64::from(caret_y + editor_line_height),
             );
-            scene.fill(
-                Fill::NonZero,
-                Affine::IDENTITY,
-                theme.text,
-                None,
-                &caret_rect,
-            );
+            self.last_focused_caret_overlay = Some(crate::widgets::FocusedCaretOverlay {
+                clip_rect,
+                caret_rect,
+                color: theme.text,
+                transform: self.paint_transform,
+            });
         }
         scene.pop_layer();
         self.register_text_input_metadata(

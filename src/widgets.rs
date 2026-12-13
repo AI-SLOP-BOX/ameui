@@ -244,6 +244,14 @@ pub struct RepaintBoundaryStats {
     pub scene_cache_evictions: usize,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FocusedCaretOverlay {
+    pub(crate) clip_rect: vello::kurbo::Rect,
+    pub(crate) caret_rect: vello::kurbo::Rect,
+    pub(crate) color: vello::peniko::Color,
+    pub(crate) transform: vello::kurbo::Affine,
+}
+
 pub struct WidgetRenderer {
     theme: Theme,
     /// GPU decoration pass for real frames (CPU loop is the fallback).
@@ -473,6 +481,10 @@ pub struct WidgetRenderer {
     text_image_clock: u64,
     focused_text_field: Option<crate::view::NodePath>,
     caret_visible: bool,
+    /// Dedicated active-edit overlay scene (IME preedit) kept out of `cached_scene` / parent `SceneCache`.
+    active_text_overlay_scene: vello::Scene,
+    /// Focused caret rect + clip kept separate from `cached_scene` so 500ms blink never invalidates caches.
+    last_focused_caret_overlay: Option<FocusedCaretOverlay>,
     focused_button: Option<crate::view::NodePath>,
     focused_slider: Option<crate::view::NodePath>,
     pub(crate) focused_canvas_item: Option<(String, usize)>,
