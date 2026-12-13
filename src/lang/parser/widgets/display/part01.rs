@@ -1,5 +1,48 @@
 use super::*;
 
+fn parse_button_tone_ident(ident: &str) -> Option<ButtonTone> {
+    match ident {
+        "primary" => Some(ButtonTone::Primary),
+        "secondary" => Some(ButtonTone::Secondary),
+        "destructive" => Some(ButtonTone::Destructive),
+        "ghost" => Some(ButtonTone::Ghost),
+        "overlay" => Some(ButtonTone::Overlay),
+        _ => None,
+    }
+}
+
+fn parse_button_size_ident(ident: &str) -> Option<ButtonSize> {
+    match ident {
+        "small" => Some(ButtonSize::Small),
+        "regular" => Some(ButtonSize::Regular),
+        "large" => Some(ButtonSize::Large),
+        _ => None,
+    }
+}
+
+fn expr_to_enum_expr<T>(
+    expr: Expr,
+    parse_variant: fn(&str) -> Option<T>,
+) -> Option<EnumExpr<T>> {
+    match expr {
+        Expr::Variable(ident) => parse_variant(&ident).map(EnumExpr::Literal),
+        Expr::Conditional {
+            condition,
+            when_true,
+            when_false,
+        } => {
+            let when_true = expr_to_enum_expr(*when_true, parse_variant)?;
+            let when_false = expr_to_enum_expr(*when_false, parse_variant)?;
+            Some(EnumExpr::Conditional {
+                condition: *condition,
+                when_true: Box::new(when_true),
+                when_false: Box::new(when_false),
+            })
+        }
+        _ => None,
+    }
+}
+
 impl Parser {
     /// Shared `tone`/`size`/`disabled`/`loading` option parsing for both
     /// `Button` and `IconButton`, so the two cannot drift apart again.
@@ -8,8 +51,8 @@ impl Parser {
         &mut self,
         allow_icon: bool,
     ) -> Result<ButtonOptions, Diagnostic> {
-        let mut tone = ButtonTone::Primary;
-        let mut size = ButtonSize::Regular;
+        let mut tone = EnumExpr::Literal(ButtonTone::Primary);
+        let mut size = EnumExpr::Literal(ButtonSize::Regular);
         let mut disabled = None;
         let mut loading = None;
         let mut icon_name = None;
@@ -54,29 +97,26 @@ impl Parser {
                 icon_name = Some(name);
                 continue;
             }
-            let value = self.take_ident("button option value")?;
-            match (option.as_str(), value.as_str()) {
-                ("tone", "primary") => tone = ButtonTone::Primary,
-                ("tone", "secondary") => tone = ButtonTone::Secondary,
-                ("tone", "destructive") => tone = ButtonTone::Destructive,
-                ("tone", "ghost") => tone = ButtonTone::Ghost,
-                ("tone", "overlay") => tone = ButtonTone::Overlay,
-                ("size", "small") => size = ButtonSize::Small,
-                ("size", "regular") => size = ButtonSize::Regular,
-                ("size", "large") => size = ButtonSize::Large,
-                ("tone", _) => {
-                    return Err(self.error_at(
-                        option_line,
-                        option_column,
-                        "button tone must be `primary`, `secondary`, `destructive`, `ghost`, or `overlay`",
-                    ));
+            match option.as_str() {
+                "tone" => {
+                    let expr = self.parse_expression()?;
+                    tone = expr_to_enum_expr(expr, parse_button_tone_ident).ok_or_else(|| {
+                        self.error_at(
+                            option_line,
+                            option_column,
+                            "button tone must be `primary`, `secondary`, `destructive`, `ghost`, or `overlay`",
+                        )
+                    })?;
                 }
-                ("size", _) => {
-                    return Err(self.error_at(
-                        option_line,
-                        option_column,
-                        "button size must be `small`, `regular`, or `large`",
-                    ));
+                "size" => {
+                    let expr = self.parse_expression()?;
+                    size = expr_to_enum_expr(expr, parse_button_size_ident).ok_or_else(|| {
+                        self.error_at(
+                            option_line,
+                            option_column,
+                            "button size must be `small`, `regular`, or `large`",
+                        )
+                    })?;
                 }
                 _ => {
                     return Err(self.error_at(

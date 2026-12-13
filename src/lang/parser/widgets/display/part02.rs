@@ -279,8 +279,8 @@ impl Parser {
             "IconButton" => {
                 self.expect_symbol('(')?;
                 let icon_name = self.take_string("icon name")?;
-                let mut tone = ButtonTone::Secondary;
-                let mut size = ButtonSize::Regular;
+                let mut tone = EnumExpr::Literal(ButtonTone::Secondary);
+                let mut size = EnumExpr::Literal(ButtonSize::Regular);
                 let mut disabled = None;
                 let loading = None;
                 let action = if self.at_symbol(',') {
@@ -378,8 +378,8 @@ impl Parser {
                 Ok(Widget::Button {
                     label,
                     action,
-                    tone: ButtonTone::Ghost,
-                    size: ButtonSize::Regular,
+                    tone: EnumExpr::Literal(ButtonTone::Ghost),
+                    size: EnumExpr::Literal(ButtonSize::Regular),
                     tooltip: None,
                     disabled: options.disabled,
                     loading: options.loading,
@@ -390,8 +390,8 @@ impl Parser {
             "Button" => {
                 self.expect_symbol('(')?;
                 let label = self.take_string("button label")?;
-                let mut tone = ButtonTone::Primary;
-                let mut size = ButtonSize::Regular;
+                let mut tone = EnumExpr::Literal(ButtonTone::Primary);
+                let mut size = EnumExpr::Literal(ButtonSize::Regular);
                 let mut disabled = None;
                 let mut loading = None;
                 let mut icon_name: Option<String> = None;

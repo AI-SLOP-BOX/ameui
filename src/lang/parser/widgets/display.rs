@@ -3,8 +3,8 @@
 use super::*;
 
 pub(crate) struct ButtonOptions {
-    pub tone: ButtonTone,
-    pub size: ButtonSize,
+    pub tone: EnumExpr<ButtonTone>,
+    pub size: EnumExpr<ButtonSize>,
     pub disabled: Option<Expr>,
     pub loading: Option<Expr>,
     pub icon_name: Option<String>,

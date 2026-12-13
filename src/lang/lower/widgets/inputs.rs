@@ -51,6 +51,8 @@ pub(super) fn lower_inputs(
             } else {
                 button
             };
+            let tone = tone.evaluate(states, "Button tone")?;
+            let size = size.evaluate(states, "Button size")?;
             let button = match tone {
                 ButtonTone::Primary => button.primary(),
                 ButtonTone::Secondary => button.secondary(),
