@@ -271,6 +271,7 @@ pub(crate) fn build_measurement_output(
     inspect_hud: bool,
     text_assertion_failed: bool,
     focus_assertion_failed: bool,
+    focus_order_failed: bool,
     target_state_assertion_failed: bool,
     state_assertion_failed: bool,
     size_range_failed: bool,
@@ -348,6 +349,7 @@ pub(crate) fn build_measurement_output(
             "region_color_assertions_passed": !region_color_failed,
             "text_assertions_passed": !text_assertion_failed,
             "focus_assertions_passed": !focus_assertion_failed,
+            "focus_order_assertions_passed": !focus_order_failed,
             "target_state_assertions_passed": !target_state_assertion_failed,
             "state_assertions_passed": !state_assertion_failed,
             "size_range_assertions_passed": !size_range_failed,
@@ -367,6 +369,7 @@ pub(crate) fn build_measurement_output(
             "ime_input_assertions_passed": !ime_input_assertion_failed,
             "window_title_assertions": window_title_assertions,
             "window_title_assertions_passed": !window_title_assertion_failed,
+            "focus_order_assertions_passed": !focus_order_failed,
             "focus_moves": focus_timings,
             "click_dispatch_budget_ms": max_click_dispatch_ms,
             "click_dispatch_budget_passed": !click_budget_failed,
@@ -400,6 +403,7 @@ pub(crate) fn build_measurement_output(
             "region_color_assertions": report["region_color_assertions"],
             "text_assertions": report["text_assertions"],
             "focus_assertions": report["focus_assertions"],
+            "focus_order_probe": report["focus_order_probe"],
             "target_state_assertions": report["target_state_assertions"],
             "state_assertions": report["state_assertions"],
             "size_range_assertions": report["size_range_assertions"],
@@ -494,15 +498,44 @@ pub(crate) fn build_measurement_output(
     }
     failed_quality.sort_unstable();
     failed_quality.dedup();
+    let mut focus_order_details = Vec::new();
+    if focus_order_failed {
+        let collect_detail = |probe: &serde_json::Value, out: &mut Vec<String>| {
+            if probe.is_null() {
+                return;
+            }
+            if probe["disabled_or_hidden_included"].as_bool() == Some(true) {
+                out.push(format!(
+                    "disabled/hidden element reached in focus order (forward={})",
+                    probe["forward_labels"]
+                ));
+            }
+            for exp in probe["expectations"].as_array().into_iter().flatten() {
+                if exp["passed"].as_bool() == Some(false) {
+                    out.push(format!(
+                        "direction={} mismatch_index={} expected={} actual={}",
+                        exp["direction"].as_str().unwrap_or("?"),
+                        exp["mismatch_index"],
+                        exp["expected"],
+                        exp["actual"]
+                    ));
+                }
+            }
+        };
+        collect_detail(&output["focus_order_probe"], &mut focus_order_details);
+        for report in output["reports"].as_array().into_iter().flatten() {
+            collect_detail(&report["focus_order_probe"], &mut focus_order_details);
+        }
+    }
     if output_format != "quiet" {
-        let output = if output_format == "summary" {
+        let rendered = if output_format == "summary" {
             summarize_measurement_output(&output)
         } else {
             output
         };
         println!(
             "{}",
-            serde_json::to_string_pretty(&output).map_err(|error| error.to_string())?
+            serde_json::to_string_pretty(&rendered).map_err(|error| error.to_string())?
         );
     }
     if regression_failed {
@@ -530,6 +563,13 @@ pub(crate) fn build_measurement_output(
     }
     if focus_assertion_failed {
         return Err("one or more requested keyboard-focus assertions failed".into());
+    }
+    if focus_order_failed {
+        return Err(if focus_order_details.is_empty() {
+            "focus order probe failed".into()
+        } else {
+            format!("focus order mismatch: {}", focus_order_details.join("; "))
+        });
     }
     if target_state_assertion_failed {
         return Err("one or more requested target-state assertions failed".into());
