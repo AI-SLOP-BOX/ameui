@@ -57,6 +57,40 @@ impl WidgetRenderer {
         parent_y: f32,
         canvas: &mut dyn crate::app::CanvasSlotDispatch,
     ) -> Result<(), String> {
+        let prev_retained_node = self.current_paint_retained_node;
+        self.current_paint_retained_node = self.retained_tree.node_for_view(node.id);
+        let result = self.paint_node_uncached_with_bounds_inner(
+            scene,
+            layout,
+            node,
+            cached_bounds,
+            states,
+            theme,
+            assets,
+            state_context,
+            parent_x,
+            parent_y,
+            canvas,
+        );
+        self.current_paint_retained_node = prev_retained_node;
+        result
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn paint_node_uncached_with_bounds_inner(
+        &mut self,
+        scene: &mut Scene,
+        layout: &LayoutTree,
+        node: &ViewNode,
+        cached_bounds: Option<crate::layout::LayoutBox>,
+        states: &mut ViewStateStore,
+        theme: &Theme,
+        assets: &AssetStore,
+        state_context: &StateContext,
+        parent_x: f32,
+        parent_y: f32,
+        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+    ) -> Result<(), String> {
         let bounds = match cached_bounds {
             Some(bounds) => bounds,
             None => {
@@ -88,6 +122,10 @@ impl WidgetRenderer {
             && !(matches!(node.kind, ViewKind::ForEach) && !node.children.is_empty())
         {
             return Ok(());
+        }
+        if let Some(rid) = self.current_paint_retained_node {
+            self.retained_tree
+                .set_node_bounds(rid, [x, y, bounds.size.width, bounds.size.height]);
         }
         self.record_inspector_node(node, &bounds, x, y);
         match &node.kind {

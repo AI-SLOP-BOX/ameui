@@ -661,3 +661,57 @@ app SelectionCacheProbe {
         "ForEach selection branch must have been lowered at least once"
     );
 }
+
+#[test]
+fn leaf_fast_path_updates_view_tree_and_retained_node_without_relowering() {
+    let source = r#"
+app LeafFastPathProbe {
+  window { title: "T" size: 320, 240 min_size: 240, 160 }
+  bind progress: Int = 10;
+  view {
+    VStack(spacing: 8) {
+      Text("Static")
+      ProgressBar(progress)
+    }
+  }
+}
+"#;
+    let mut runtime = compile("leaf_fast_path.ame", source).expect("compiles");
+    let mut tree = runtime.view_tree().expect("initial view_tree");
+    let memo_before = runtime.component_memo_stats();
+
+    let mut retained = crate::retained_tree::RetainedTree::new();
+    retained.reconcile(&tree.root, crate::wasm_time::Instant::now());
+    let root_id = retained.root().expect("root");
+    let progress_node_id = retained.get(root_id).unwrap().children[1];
+    retained.clear_dirty_recursive(root_id);
+
+    let handle = runtime.binding_handle("progress").expect("binding handle");
+    assert!(runtime.subscribe_leaf_binding(
+        handle,
+        progress_node_id,
+        crate::retained_tree::LeafPropTarget::ProgressBarValue,
+    ));
+
+    assert!(runtime
+        .set_binding_by_handle(handle, Value::Int(75))
+        .expect("set binding"));
+    assert!(runtime.can_fast_path_leaf_update());
+    assert!(runtime.try_drain_leaf_fast_path(&mut retained, &mut tree));
+    assert!(!runtime.can_fast_path_leaf_update());
+
+    // ViewTree updated in-place and cached_view_tree refreshed without re-lowering
+    let after = runtime.view_tree().expect("cached view_tree");
+    assert_eq!(
+        runtime.component_memo_stats(),
+        memo_before,
+        "fast-path must bypass build_view_tree lowering"
+    );
+    assert!(matches!(
+        after.root.children[1].kind,
+        crate::view::ViewKind::ProgressBar { value: 75 }
+    ));
+    let dirty = retained.get(progress_node_id).unwrap().dirty;
+    assert!(dirty.contains(crate::retained_tree::DirtyFlags::NEEDS_PAINT));
+    assert!(!dirty.contains(crate::retained_tree::DirtyFlags::NEEDS_LAYOUT));
+}
