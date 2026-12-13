@@ -11,7 +11,8 @@ impl Default for WidgetRenderer {
         let asset_decode_pool = AssetDecodePool::new(4);
         let mut parley_font_cx = parley::FontContext::default();
         crate::parley_raster::seed_fallback_font_if_empty(&mut parley_font_cx);
-        let _preferred_sans = crate::parley_raster::resolve_ui_font_family(&mut parley_font_cx);
+        let _preferred_sans =
+            crate::parley_raster::configure_priority_fallbacks(&mut parley_font_cx);
         Self {
             theme: Theme::default(),
             font_family: None,
@@ -160,13 +161,6 @@ impl Default for WidgetRenderer {
             layout_motion_enabled: false,
             drag_source_bounds: Vec::new(),
             drop_target_bounds: Vec::new(),
-            gesture_surface_bounds: Vec::new(),
-            backdrop_blur_bounds: Vec::new(),
-            backdrop_blur_images: std::collections::HashMap::new(),
-            liquid_glass_backdrops: std::collections::HashMap::new(),
-            glass_swell_springs: std::collections::HashMap::new(),
-            backdrop_skip_pass: false,
-            active_paint_override: None,
             external_file_drag: None,
             keyboard_drag: None,
             open_select: None,
@@ -214,6 +208,8 @@ impl Default for WidgetRenderer {
             caret_visible: true,
             active_text_overlay_scene: Scene::new(),
             last_focused_caret_overlay: None,
+            active_text_overlay_clip_rect: None,
+            active_text_covering_rects: Vec::new(),
             focused_button: None,
             focused_slider: None,
             focused_canvas_item: None,
