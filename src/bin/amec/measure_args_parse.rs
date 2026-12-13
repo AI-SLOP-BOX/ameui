@@ -194,7 +194,18 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
     let mut normalized = Vec::with_capacity(remaining.len() + 1);
     let mut index = 0;
     while index < remaining.len() {
-        if matches!(
+        if remaining[index] == "--sweep-scroll" {
+            normalized.push(remaining[index].clone());
+            if let Some(next) = remaining.get(index + 1)
+                && !next.starts_with('-')
+            {
+                normalized.push(next.clone());
+                index += 2;
+            } else {
+                normalized.push("all".to_owned());
+                index += 1;
+            }
+        } else if matches!(
             remaining[index].as_str(),
             "--full-page"
                 | "--full-bleed"

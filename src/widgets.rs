@@ -110,6 +110,7 @@ pub(crate) mod cache;
 pub(crate) mod init;
 #[path = "widgets/target_queries.rs"]
 pub(crate) mod target_queries;
+pub use target_queries::ScrollContainerSnapshot;
 pub(crate) use init::*;
 #[path = "widgets/timeline_interaction.rs"]
 pub(crate) mod timeline_interaction;
