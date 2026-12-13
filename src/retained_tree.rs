@@ -1,0 +1,1039 @@
+//! Retained widget node arena, 4-pass frame pipeline guard, and two-layer
+//! state bindings (`StatePath` + `BindingHandle`) for `#241` and `#242`.
+//!
+//! Keeps Ame UI's serializable `ViewTree` / `ViewNode` as a lightweight
+//! descriptor while retaining persistent node identity, dirty flags,
+//! exit-retention grace windows, and per-boundary `vello::Scene` caches in a
+//! generational `RetainedArena`.
+
+#![forbid(unsafe_code)]
+
+use crate::view::{NodePath, NodePathSegment, ViewId, ViewKind, ViewNode};
+use crate::wasm_time::Instant;
+use std::time::Duration;
+use serde::{Deserialize, Serialize};
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
+
+// ---------------------------------------------------------------------------
+// Generational Arena / RetainedNodeId
+// ---------------------------------------------------------------------------
+
+/// Generational handle to a persistent node in [`RetainedArena`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct RetainedNodeId {
+    pub index: u32,
+    pub generation: u32,
+}
+
+#[derive(Debug)]
+struct ArenaSlot<T> {
+    generation: u32,
+    value: Option<T>,
+}
+
+/// Generational slot-map arena (`#![forbid(unsafe_code)]`) for retained nodes.
+#[derive(Debug, Default)]
+pub struct RetainedArena<T> {
+    slots: Vec<ArenaSlot<T>>,
+    free: Vec<u32>,
+    len: usize,
+}
+
+impl<T> RetainedArena<T> {
+    pub fn new() -> Self {
+        Self {
+            slots: Vec::new(),
+            free: Vec::new(),
+            len: 0,
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    pub fn insert(&mut self, value: T) -> RetainedNodeId {
+        if let Some(index) = self.free.pop() {
+            let slot = &mut self.slots[index as usize];
+            debug_assert!(slot.value.is_none());
+            slot.value = Some(value);
+            self.len += 1;
+            RetainedNodeId {
+                index,
+                generation: slot.generation,
+            }
+        } else {
+            let index = self.slots.len() as u32;
+            self.slots.push(ArenaSlot {
+                generation: 1,
+                value: Some(value),
+            });
+            self.len += 1;
+            RetainedNodeId {
+                index,
+                generation: 1,
+            }
+        }
+    }
+
+    pub fn contains(&self, id: RetainedNodeId) -> bool {
+        self.slots
+            .get(id.index as usize)
+            .is_some_and(|slot| slot.generation == id.generation && slot.value.is_some())
+    }
+
+    pub fn get(&self, id: RetainedNodeId) -> Option<&T> {
+        let slot = self.slots.get(id.index as usize)?;
+        if slot.generation == id.generation {
+            slot.value.as_ref()
+        } else {
+            None
+        }
+    }
+
+    pub fn get_mut(&mut self, id: RetainedNodeId) -> Option<&mut T> {
+        let slot = self.slots.get_mut(id.index as usize)?;
+        if slot.generation == id.generation {
+            slot.value.as_mut()
+        } else {
+            None
+        }
+    }
+
+    pub fn remove(&mut self, id: RetainedNodeId) -> Option<T> {
+        let slot = self.slots.get_mut(id.index as usize)?;
+        if slot.generation != id.generation {
+            return None;
+        }
+        let value = slot.value.take()?;
+        slot.generation = slot.generation.wrapping_add(1).max(1);
+        self.free.push(id.index);
+        self.len -= 1;
+        Some(value)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (RetainedNodeId, &T)> {
+        self.slots.iter().enumerate().filter_map(|(i, slot)| {
+            slot.value.as_ref().map(|v| {
+                (
+                    RetainedNodeId {
+                        index: i as u32,
+                        generation: slot.generation,
+                    },
+                    v,
+                )
+            })
+        })
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (RetainedNodeId, &mut T)> {
+        self.slots.iter_mut().enumerate().filter_map(|(i, slot)| {
+            let generation = slot.generation;
+            slot.value.as_mut().map(move |v| {
+                (
+                    RetainedNodeId {
+                        index: i as u32,
+                        generation,
+                    },
+                    v,
+                )
+            })
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 4-Pass Frame Pipeline Guard
+// ---------------------------------------------------------------------------
+
+/// Strict unidirectional frame pass phases (Event -> Update/Lifecycle -> Layout -> Paint).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum FramePass {
+    #[default]
+    Idle,
+    Event,
+    UpdateLifecycle,
+    Layout,
+    Paint,
+}
+
+/// Guards frame-pass invariants so structural tree mutations only happen in
+/// [`FramePass::UpdateLifecycle`], layout only in [`FramePass::Layout`], and
+/// scene recording only in [`FramePass::Paint`].
+#[derive(Debug, Default)]
+pub struct FramePipelineGuard {
+    pass: FramePass,
+}
+
+impl FramePipelineGuard {
+    pub fn new() -> Self {
+        Self {
+            pass: FramePass::Idle,
+        }
+    }
+
+    pub fn current_pass(&self) -> FramePass {
+        self.pass
+    }
+
+    pub fn begin_event(&mut self) -> Result<(), &'static str> {
+        if self.pass != FramePass::Idle {
+            return Err("Event pass must start from Idle");
+        }
+        self.pass = FramePass::Event;
+        Ok(())
+    }
+
+    pub fn begin_update_lifecycle(&mut self) -> Result<(), &'static str> {
+        if !matches!(self.pass, FramePass::Idle | FramePass::Event) {
+            return Err("UpdateLifecycle pass must follow Idle or Event");
+        }
+        self.pass = FramePass::UpdateLifecycle;
+        Ok(())
+    }
+
+    pub fn begin_layout(&mut self) -> Result<(), &'static str> {
+        if self.pass != FramePass::UpdateLifecycle {
+            return Err("Layout pass must follow UpdateLifecycle");
+        }
+        self.pass = FramePass::Layout;
+        Ok(())
+    }
+
+    pub fn begin_paint(&mut self) -> Result<(), &'static str> {
+        if !matches!(self.pass, FramePass::UpdateLifecycle | FramePass::Layout) {
+            return Err("Paint pass must follow UpdateLifecycle or Layout");
+        }
+        self.pass = FramePass::Paint;
+        Ok(())
+    }
+
+    pub fn finish_frame(&mut self) {
+        self.pass = FramePass::Idle;
+    }
+
+    pub fn assert_can_mutate_structure(&self) -> Result<(), &'static str> {
+        if self.pass == FramePass::UpdateLifecycle || self.pass == FramePass::Idle {
+            Ok(())
+        } else {
+            Err("tree structure cannot be mutated during Event, Layout, or Paint pass")
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// DirtyFlags & LocalIdentity
+// ---------------------------------------------------------------------------
+
+/// Bitflags tracking per-node and subtree invalidation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DirtyFlags(u8);
+
+impl std::ops::BitOr for DirtyFlags {
+    type Output = Self;
+    fn bitor(self, rhs: Self) -> Self::Output {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl DirtyFlags {
+    pub const NONE: Self = Self(0);
+    pub const NEEDS_LAYOUT: Self = Self(1 << 0);
+    pub const NEEDS_PAINT: Self = Self(1 << 1);
+    pub const CHILD_NEEDS_LAYOUT: Self = Self(1 << 2);
+    pub const CHILD_NEEDS_PAINT: Self = Self(1 << 3);
+
+    pub fn all_dirty() -> Self {
+        Self(Self::NEEDS_LAYOUT.0 | Self::NEEDS_PAINT.0)
+    }
+
+    pub fn contains(self, other: Self) -> bool {
+        (self.0 & other.0) == other.0
+    }
+
+    pub fn insert(&mut self, other: Self) {
+        self.0 |= other.0;
+    }
+
+    pub fn clear(&mut self, other: Self) {
+        self.0 &= !other.0;
+    }
+
+    pub fn clear_all(&mut self) {
+        self.0 = 0;
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+}
+
+/// Top-down local identity within a parent node (no full-path string allocation).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LocalIdentity {
+    pub widget_tag: u16,
+    pub segment: Option<NodePathSegment>,
+    pub occurrence: u32,
+}
+
+fn view_kind_tag(kind: &ViewKind) -> u16 {
+    let discriminant = std::mem::discriminant(kind);
+    let mut hasher = DefaultHasher::new();
+    discriminant.hash(&mut hasher);
+    (hasher.finish() & 0xFFFF) as u16
+}
+
+fn view_kind_fingerprint(node: &ViewNode) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    std::mem::discriminant(&node.kind).hash(&mut hasher);
+    if let Ok(bytes) = serde_json::to_vec(&node.kind) {
+        bytes.hash(&mut hasher);
+    }
+    node.accessibility.is_some().hash(&mut hasher);
+    hasher.finish()
+}
+
+fn is_relayout_boundary(kind: &ViewKind) -> bool {
+    matches!(
+        kind,
+        ViewKind::ScrollView { .. }
+            | ViewKind::HorizontalScrollView { .. }
+            | ViewKind::VirtualList { .. }
+            | ViewKind::HorizontalVirtualList { .. }
+            | ViewKind::Frame {
+                width: Some(_),
+                height: Some(_),
+                ..
+            }
+    )
+}
+
+fn is_repaint_boundary(kind: &ViewKind) -> bool {
+    matches!(
+        kind,
+        ViewKind::ScrollView { .. }
+            | ViewKind::HorizontalScrollView { .. }
+            | ViewKind::VirtualList { .. }
+            | ViewKind::HorizontalVirtualList { .. }
+            | ViewKind::Card
+            | ViewKind::CardStyled { .. }
+            | ViewKind::Canvas { .. }
+            | ViewKind::PaintEffect { .. }
+    )
+}
+
+fn has_exit_retention(_kind: &ViewKind) -> Option<Duration> {
+    None
+}
+
+// ---------------------------------------------------------------------------
+// RetainedNode & RetainedTree (Reconciliation + Mark & Sweep + Bubbling)
+// ---------------------------------------------------------------------------
+
+/// Persistent retained widget node backed by [`RetainedArena`].
+pub struct RetainedNode {
+    pub id: RetainedNodeId,
+    pub parent: Option<RetainedNodeId>,
+    pub view_id: ViewId,
+    pub identity: NodePath,
+    pub local_id: LocalIdentity,
+    pub children: Vec<RetainedNodeId>,
+    child_lookup: HashMap<LocalIdentity, RetainedNodeId>,
+    pub props_fingerprint: u64,
+    pub seen_epoch: u64,
+    pub exit_grace: Option<Duration>,
+    pub exiting_until: Option<Instant>,
+    pub is_relayout_boundary: bool,
+    pub is_repaint_boundary: bool,
+    pub dirty: DirtyFlags,
+    pub cached_scene: Option<vello::Scene>,
+}
+
+/// Summary of one [`RetainedTree::reconcile`] pass.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ReconcileStats {
+    pub mounted: usize,
+    pub reused: usize,
+    pub updated_props: usize,
+    pub unmounted: usize,
+    pub exit_retained: usize,
+    pub relayout_roots: usize,
+    pub repaint_boundaries_invalidated: usize,
+}
+
+/// Persistent retained node tree reconciled top-down from `ViewNode` descriptors.
+pub struct RetainedTree {
+    arena: RetainedArena<RetainedNode>,
+    root: Option<RetainedNodeId>,
+    by_view_id: HashMap<ViewId, RetainedNodeId>,
+    current_epoch: u64,
+}
+
+impl Default for RetainedTree {
+    fn default() -> Self {
+        Self {
+            arena: RetainedArena::new(),
+            root: None,
+            by_view_id: HashMap::new(),
+            current_epoch: 0,
+        }
+    }
+}
+
+impl RetainedTree {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn len(&self) -> usize {
+        self.arena.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.arena.is_empty()
+    }
+
+    pub fn root(&self) -> Option<RetainedNodeId> {
+        self.root
+    }
+
+    pub fn get(&self, id: RetainedNodeId) -> Option<&RetainedNode> {
+        self.arena.get(id)
+    }
+
+    pub fn get_mut(&mut self, id: RetainedNodeId) -> Option<&mut RetainedNode> {
+        self.arena.get_mut(id)
+    }
+
+    pub fn node_for_view(&self, view_id: ViewId) -> Option<RetainedNodeId> {
+        self.by_view_id.get(&view_id).copied()
+    }
+
+    pub fn clear_dirty_recursive(&mut self, id: RetainedNodeId) {
+        let children = if let Some(node) = self.arena.get_mut(id) {
+            node.dirty.clear_all();
+            node.children.clone()
+        } else {
+            return;
+        };
+        for child in children {
+            self.clear_dirty_recursive(child);
+        }
+    }
+
+    /// Reconciles an incoming `ViewNode` descriptor tree against the persistent
+    /// `RetainedArena` in three phases:
+    /// 1. Top-down `LocalIdentity` traverse & reconcile (`seen_epoch` stamp)
+    /// 2. Mark & Sweep unmount (respecting `exiting_until` grace periods)
+    /// 3. Bottom-up dirty bubbling (stopping at relayout / repaint boundaries)
+    pub fn reconcile(&mut self, root_view: &ViewNode, now: Instant) -> ReconcileStats {
+        self.current_epoch = self.current_epoch.wrapping_add(1).max(1);
+        let epoch = self.current_epoch;
+        self.by_view_id.clear();
+
+        let mut stats = ReconcileStats::default();
+        let mut dirty_leaves: Vec<(RetainedNodeId, bool, bool)> = Vec::new();
+
+        let root_local_id = LocalIdentity {
+            widget_tag: view_kind_tag(&root_view.kind),
+            segment: root_view.identity.segments.last().cloned(),
+            occurrence: 0,
+        };
+        let root_id = self.reconcile_subtree(
+            root_view,
+            None,
+            root_local_id,
+            epoch,
+            &mut stats,
+            &mut dirty_leaves,
+        );
+        self.root = Some(root_id);
+
+        // Phase 2: Sweep nodes not seen in this epoch unless still in exit grace.
+        let mut to_remove = Vec::new();
+        for (id, node) in self.arena.iter_mut() {
+            if node.seen_epoch == epoch {
+                continue;
+            }
+            if let Some(until) = node.exiting_until {
+                if now < until {
+                    stats.exit_retained += 1;
+                    continue;
+                }
+            } else if let Some(grace) = node.exit_grace
+                && !grace.is_zero()
+            {
+                node.exiting_until = Some(now + grace);
+                stats.exit_retained += 1;
+                continue;
+            }
+            to_remove.push(id);
+        }
+        for id in to_remove {
+            if let Some(removed) = self.arena.remove(id) {
+                stats.unmounted += 1;
+                if let Some(parent_id) = removed.parent
+                    && let Some(parent) = self.arena.get_mut(parent_id)
+                {
+                    parent.children.retain(|&c| c != id);
+                    parent.child_lookup.remove(&removed.local_id);
+                    parent.dirty.insert(DirtyFlags::NEEDS_LAYOUT | DirtyFlags::NEEDS_PAINT);
+                    dirty_leaves.push((parent_id, true, true));
+                }
+            }
+        }
+
+        // Phase 3: Bottom-up dirty bubbling, stopping at relayout / repaint boundaries.
+        let mut seen_layout_roots = HashSet::new();
+        let mut seen_repaint_boundaries = HashSet::new();
+        for (start_id, needs_layout, needs_paint) in dirty_leaves {
+            if needs_layout {
+                self.bubble_layout(start_id, &mut seen_layout_roots);
+            }
+            if needs_paint {
+                self.bubble_paint(start_id, &mut seen_repaint_boundaries);
+            }
+        }
+        stats.relayout_roots = seen_layout_roots.len();
+        stats.repaint_boundaries_invalidated = seen_repaint_boundaries.len();
+        stats
+    }
+
+    fn reconcile_subtree(
+        &mut self,
+        view: &ViewNode,
+        parent: Option<RetainedNodeId>,
+        local_id: LocalIdentity,
+        epoch: u64,
+        stats: &mut ReconcileStats,
+        dirty_leaves: &mut Vec<(RetainedNodeId, bool, bool)>,
+    ) -> RetainedNodeId {
+        let fingerprint = view_kind_fingerprint(view);
+        let relayout_boundary = is_relayout_boundary(&view.kind);
+        let repaint_boundary = is_repaint_boundary(&view.kind);
+        let exit_grace = has_exit_retention(&view.kind);
+
+        let existing_id = match parent {
+            Some(pid) => self
+                .arena
+                .get(pid)
+                .and_then(|p| p.child_lookup.get(&local_id).copied()),
+            None => self.root.filter(|&rid| {
+                self.arena
+                    .get(rid)
+                    .is_some_and(|r| r.local_id == local_id)
+            }),
+        };
+
+        let (node_id, mut props_changed) = if let Some(id) = existing_id {
+            stats.reused += 1;
+            let node = self.arena.get_mut(id).expect("existing node in arena");
+            let changed = node.props_fingerprint != fingerprint;
+            node.parent = parent;
+            node.view_id = view.id;
+            node.identity = view.identity.clone();
+            node.seen_epoch = epoch;
+            node.exiting_until = None;
+            node.exit_grace = exit_grace;
+            node.is_relayout_boundary = relayout_boundary;
+            node.is_repaint_boundary = repaint_boundary;
+            if changed {
+                node.props_fingerprint = fingerprint;
+                node.dirty.insert(DirtyFlags::all_dirty());
+                node.cached_scene = None;
+                stats.updated_props += 1;
+            }
+            (id, changed)
+        } else {
+            let id = self.arena.insert(RetainedNode {
+                id: RetainedNodeId {
+                    index: 0,
+                    generation: 0,
+                },
+                parent,
+                view_id: view.id,
+                identity: view.identity.clone(),
+                local_id: local_id.clone(),
+                children: Vec::with_capacity(view.children.len()),
+                child_lookup: HashMap::with_capacity(view.children.len()),
+                props_fingerprint: fingerprint,
+                seen_epoch: epoch,
+                exit_grace,
+                exiting_until: None,
+                is_relayout_boundary: relayout_boundary,
+                is_repaint_boundary: repaint_boundary,
+                dirty: DirtyFlags::all_dirty(),
+                cached_scene: None,
+            });
+            if let Some(node) = self.arena.get_mut(id) {
+                node.id = id;
+            }
+            stats.mounted += 1;
+            (id, true)
+        };
+
+        self.by_view_id.insert(view.id, node_id);
+
+        let mut seen_counts: HashMap<(u16, Option<NodePathSegment>), u32> =
+            HashMap::with_capacity(view.children.len());
+        let mut new_children = Vec::with_capacity(view.children.len());
+        let mut new_lookup = HashMap::with_capacity(view.children.len());
+
+        for child in &view.children {
+            let tag = view_kind_tag(&child.kind);
+            let seg = child.identity.segments.last().cloned();
+            let occ = seen_counts
+                .entry((tag, seg.clone()))
+                .and_modify(|c| *c += 1)
+                .or_insert(0);
+            let child_local = LocalIdentity {
+                widget_tag: tag,
+                segment: seg,
+                occurrence: *occ,
+            };
+            let child_id = self.reconcile_subtree(
+                child,
+                Some(node_id),
+                child_local.clone(),
+                epoch,
+                stats,
+                dirty_leaves,
+            );
+            new_children.push(child_id);
+            new_lookup.insert(child_local, child_id);
+        }
+
+        if let Some(node) = self.arena.get_mut(node_id) {
+            if node.children != new_children {
+                node.children = new_children;
+                node.dirty.insert(DirtyFlags::all_dirty());
+                node.cached_scene = None;
+                props_changed = true;
+            }
+            node.child_lookup = new_lookup;
+        }
+
+        if props_changed {
+            dirty_leaves.push((node_id, true, true));
+        }
+
+        node_id
+    }
+
+    fn bubble_layout(&mut self, start_id: RetainedNodeId, relayout_roots: &mut HashSet<RetainedNodeId>) {
+        let mut cursor = Some(start_id);
+        while let Some(id) = cursor {
+            let Some(node) = self.arena.get_mut(id) else {
+                break;
+            };
+            if id != start_id {
+                node.dirty.insert(DirtyFlags::CHILD_NEEDS_LAYOUT);
+            }
+            if node.is_relayout_boundary || node.parent.is_none() {
+                relayout_roots.insert(id);
+                break;
+            }
+            cursor = node.parent;
+        }
+    }
+
+    fn bubble_paint(
+        &mut self,
+        start_id: RetainedNodeId,
+        repaint_boundaries: &mut HashSet<RetainedNodeId>,
+    ) {
+        let mut cursor = Some(start_id);
+        while let Some(id) = cursor {
+            let Some(node) = self.arena.get_mut(id) else {
+                break;
+            };
+            if id != start_id {
+                node.dirty.insert(DirtyFlags::CHILD_NEEDS_PAINT);
+            }
+            if node.is_repaint_boundary {
+                node.cached_scene = None;
+                repaint_boundaries.insert(id);
+            }
+            cursor = node.parent;
+        }
+    }
+
+    /// Stores a recorded `vello::Scene` on a repaint boundary and clears its paint dirty flags.
+    pub fn store_boundary_scene(&mut self, id: RetainedNodeId, scene: vello::Scene) -> bool {
+        let Some(node) = self.arena.get_mut(id) else {
+            return false;
+        };
+        if !node.is_repaint_boundary {
+            return false;
+        }
+        node.cached_scene = Some(scene);
+        node.dirty
+            .clear(DirtyFlags::NEEDS_PAINT);
+        node.dirty
+            .clear(DirtyFlags::CHILD_NEEDS_PAINT);
+        true
+    }
+
+    /// Returns a cached scene for a clean repaint boundary.
+    pub fn clean_boundary_scene(&self, id: RetainedNodeId) -> Option<&vello::Scene> {
+        let node = self.arena.get(id)?;
+        if node.is_repaint_boundary
+            && !node.dirty.contains(DirtyFlags::NEEDS_PAINT)
+            && !node.dirty.contains(DirtyFlags::CHILD_NEEDS_PAINT)
+        {
+            node.cached_scene.as_ref()
+        } else {
+            None
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Two-Layer Binding: StatePath (Serializable) + BindingHandle (O(1) Runtime)
+// ---------------------------------------------------------------------------
+
+/// Serializable structural path segment for `.ame` DSL and JSON Lines bindings.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum StatePathSegment {
+    Field(String),
+    KeyedId(String),
+    Index(usize),
+}
+
+/// Serializable state binding path across the `.ame` / JSON Lines boundary.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub struct StatePath {
+    pub segments: Vec<StatePathSegment>,
+}
+
+impl StatePath {
+    pub fn new(segments: Vec<StatePathSegment>) -> Self {
+        Self { segments }
+    }
+
+    pub fn from_dotted(raw: &str) -> Self {
+        let segments = raw
+            .split('.')
+            .filter(|s| !s.is_empty())
+            .map(|seg| {
+                if let Some(id) = seg.strip_prefix("id:") {
+                    StatePathSegment::KeyedId(id.to_owned())
+                } else if let Ok(idx) = seg.parse::<usize>() {
+                    StatePathSegment::Index(idx)
+                } else {
+                    StatePathSegment::Field(seg.to_owned())
+                }
+            })
+            .collect();
+        Self { segments }
+    }
+}
+
+/// Lightweight copyable runtime handle resolved once from a [`StatePath`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BindingHandle {
+    pub slot: u32,
+    pub generation: u32,
+}
+
+#[derive(Debug)]
+struct BindingEntry<T> {
+    generation: u32,
+    path: StatePath,
+    value: Option<T>,
+    subscribers: HashSet<RetainedNodeId>,
+    dirty: bool,
+}
+
+/// Slot-backed runtime binding store enabling O(1) zero-allocation updates.
+#[derive(Debug, Default)]
+pub struct BindingArena<T> {
+    entries: Vec<BindingEntry<T>>,
+    path_to_slot: HashMap<StatePath, u32>,
+    free: Vec<u32>,
+}
+
+impl<T: PartialEq> BindingArena<T> {
+    pub fn new() -> Self {
+        Self {
+            entries: Vec::new(),
+            path_to_slot: HashMap::new(),
+            free: Vec::new(),
+        }
+    }
+
+    /// Resolves `path` to a [`BindingHandle`], inserting `initial` if absent.
+    pub fn resolve_or_insert(&mut self, path: StatePath, initial: T) -> BindingHandle {
+        if let Some(&slot) = self.path_to_slot.get(&path) {
+            let entry = &self.entries[slot as usize];
+            return BindingHandle {
+                slot,
+                generation: entry.generation,
+            };
+        }
+        if let Some(slot) = self.free.pop() {
+            let entry = &mut self.entries[slot as usize];
+            entry.path = path.clone();
+            entry.value = Some(initial);
+            entry.subscribers.clear();
+            entry.dirty = false;
+            self.path_to_slot.insert(path, slot);
+            BindingHandle {
+                slot,
+                generation: entry.generation,
+            }
+        } else {
+            let slot = self.entries.len() as u32;
+            self.entries.push(BindingEntry {
+                generation: 1,
+                path: path.clone(),
+                value: Some(initial),
+                subscribers: HashSet::new(),
+                dirty: false,
+            });
+            self.path_to_slot.insert(path, slot);
+            BindingHandle {
+                slot,
+                generation: 1,
+            }
+        }
+    }
+
+    pub fn get(&self, handle: BindingHandle) -> Option<&T> {
+        let entry = self.entries.get(handle.slot as usize)?;
+        if entry.generation == handle.generation {
+            entry.value.as_ref()
+        } else {
+            None
+        }
+    }
+
+    pub fn set(&mut self, handle: BindingHandle, next: T) -> Result<bool, &'static str> {
+        let Some(entry) = self.entries.get_mut(handle.slot as usize) else {
+            return Err("invalid binding handle");
+        };
+        if entry.generation != handle.generation || entry.value.is_none() {
+            return Err("stale binding handle");
+        }
+        let changed = entry.value.as_ref() != Some(&next);
+        if changed {
+            entry.value = Some(next);
+            entry.dirty = true;
+        }
+        Ok(changed)
+    }
+
+    pub fn subscribe(&mut self, handle: BindingHandle, node: RetainedNodeId) -> bool {
+        let Some(entry) = self.entries.get_mut(handle.slot as usize) else {
+            return false;
+        };
+        if entry.generation != handle.generation || entry.value.is_none() {
+            return false;
+        }
+        entry.subscribers.insert(node)
+    }
+
+    pub fn drain_dirty_subscribers(&mut self) -> Vec<RetainedNodeId> {
+        let mut nodes = Vec::new();
+        for entry in &mut self.entries {
+            if entry.dirty {
+                entry.dirty = false;
+                nodes.extend(entry.subscribers.iter().copied());
+            }
+        }
+        nodes
+    }
+
+    pub fn remove(&mut self, handle: BindingHandle) -> bool {
+        let Some(entry) = self.entries.get_mut(handle.slot as usize) else {
+            return false;
+        };
+        if entry.generation != handle.generation || entry.value.is_none() {
+            return false;
+        }
+        self.path_to_slot.remove(&entry.path);
+        entry.value = None;
+        entry.subscribers.clear();
+        entry.dirty = false;
+        entry.generation = entry.generation.wrapping_add(1).max(1);
+        self.free.push(handle.slot);
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::view::{ButtonView, View};
+
+    #[test]
+    fn reconcile_preserves_retained_ids_and_tracks_dirty_props() {
+        let now = Instant::now();
+        let tree1 = View::VStack(vec![
+            View::Text("Static".into()),
+            View::Button(ButtonView::new("Count: 0")),
+        ])
+        .build()
+        .expect("builds")
+        .tree;
+
+        let mut retained = RetainedTree::new();
+        let s1 = retained.reconcile(&tree1.root, now);
+        assert_eq!(s1.mounted, 3);
+        assert_eq!(s1.reused, 0);
+
+        let root_id = retained.root().expect("root");
+        let text_id = retained.get(root_id).unwrap().children[0];
+        let btn_id = retained.get(root_id).unwrap().children[1];
+        retained.clear_dirty_recursive(root_id);
+
+        // Rebuild with only the button label changed.
+        let tree2 = View::VStack(vec![
+            View::Text("Static".into()),
+            View::Button(ButtonView::new("Count: 1")),
+        ])
+        .build()
+        .expect("builds")
+        .tree;
+
+        let s2 = retained.reconcile(&tree2.root, now);
+        assert_eq!(s2.reused, 3);
+        assert_eq!(s2.updated_props, 1);
+        assert_eq!(retained.get(root_id).unwrap().children[0], text_id);
+        assert_eq!(retained.get(root_id).unwrap().children[1], btn_id);
+        assert!(retained.get(text_id).unwrap().dirty.is_empty());
+        assert!(
+            retained
+                .get(btn_id)
+                .unwrap()
+                .dirty
+                .contains(DirtyFlags::NEEDS_LAYOUT | DirtyFlags::NEEDS_PAINT)
+        );
+        assert!(
+            retained
+                .get(root_id)
+                .unwrap()
+                .dirty
+                .contains(DirtyFlags::CHILD_NEEDS_LAYOUT | DirtyFlags::CHILD_NEEDS_PAINT)
+        );
+    }
+
+    #[test]
+    fn dirty_layout_bubbling_stops_at_relayout_boundary() {
+        let now = Instant::now();
+        let tree1 = View::VStack(vec![View::Frame {
+            width: Some(200),
+            height: Some(100),
+            animation: None,
+            child: Box::new(View::Text("A".into())),
+        }])
+        .build()
+        .expect("builds")
+        .tree;
+
+        let mut retained = RetainedTree::new();
+        retained.reconcile(&tree1.root, now);
+        let root_id = retained.root().unwrap();
+        let frame_id = retained.get(root_id).unwrap().children[0];
+        assert!(retained.get(frame_id).unwrap().is_relayout_boundary);
+        retained.clear_dirty_recursive(root_id);
+
+        let tree2 = View::VStack(vec![View::Frame {
+            width: Some(200),
+            height: Some(100),
+            animation: None,
+            child: Box::new(View::Text("B".into())),
+        }])
+        .build()
+        .expect("builds")
+        .tree;
+
+        let stats = retained.reconcile(&tree2.root, now);
+        assert_eq!(stats.relayout_roots, 1);
+        assert!(
+            retained
+                .get(frame_id)
+                .unwrap()
+                .dirty
+                .contains(DirtyFlags::CHILD_NEEDS_LAYOUT)
+        );
+        // Relayout boundary stops CHILD_NEEDS_LAYOUT from bubbling to root.
+        assert!(
+            !retained
+                .get(root_id)
+                .unwrap()
+                .dirty
+                .contains(DirtyFlags::CHILD_NEEDS_LAYOUT)
+        );
+    }
+
+    #[test]
+    fn repaint_boundary_caches_and_invalidates_vello_scene() {
+        let now = Instant::now();
+        let tree = View::Card(vec![View::Text("Hello".into())])
+            .build()
+            .expect("builds")
+            .tree;
+        let mut retained = RetainedTree::new();
+        retained.reconcile(&tree.root, now);
+        let card_id = retained.root().unwrap();
+        assert!(retained.get(card_id).unwrap().is_repaint_boundary);
+        assert!(retained.clean_boundary_scene(card_id).is_none());
+
+        assert!(retained.store_boundary_scene(card_id, vello::Scene::new()));
+        assert!(retained.clean_boundary_scene(card_id).is_some());
+
+        // Mutating child invalidates the parent repaint boundary scene.
+        let tree2 = View::Card(vec![View::Text("World".into())])
+            .build()
+            .expect("builds")
+            .tree;
+        let stats = retained.reconcile(&tree2.root, now);
+        assert_eq!(stats.repaint_boundaries_invalidated, 1);
+        assert!(retained.clean_boundary_scene(card_id).is_none());
+    }
+
+    #[test]
+    fn frame_pipeline_guard_enforces_unidirectional_passes() {
+        let mut guard = FramePipelineGuard::new();
+        assert!(guard.begin_event().is_ok());
+        assert!(guard.assert_can_mutate_structure().is_err());
+        assert!(guard.begin_paint().is_err());
+        assert!(guard.begin_update_lifecycle().is_ok());
+        assert!(guard.assert_can_mutate_structure().is_ok());
+        assert!(guard.begin_layout().is_ok());
+        assert!(guard.assert_can_mutate_structure().is_err());
+        assert!(guard.begin_paint().is_ok());
+        guard.finish_frame();
+        assert_eq!(guard.current_pass(), FramePass::Idle);
+    }
+
+    #[test]
+    fn binding_arena_resolves_state_path_and_detects_stale_handles() {
+        let mut bindings = BindingArena::new();
+        let path = StatePath::from_dotted("layers.id:42.opacity");
+        let handle = bindings.resolve_or_insert(path.clone(), 0.5_f32);
+        assert_eq!(bindings.get(handle), Some(&0.5));
+
+        let fake_node = RetainedNodeId {
+            index: 0,
+            generation: 1,
+        };
+        assert!(bindings.subscribe(handle, fake_node));
+        assert_eq!(bindings.set(handle, 0.5), Ok(false));
+        assert!(bindings.drain_dirty_subscribers().is_empty());
+
+        assert_eq!(bindings.set(handle, 0.8), Ok(true));
+        assert_eq!(bindings.drain_dirty_subscribers(), vec![fake_node]);
+
+        assert!(bindings.remove(handle));
+        assert!(bindings.set(handle, 1.0).is_err());
+    }
+}
