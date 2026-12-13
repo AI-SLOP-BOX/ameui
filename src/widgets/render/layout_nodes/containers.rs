@@ -87,6 +87,9 @@ impl WidgetRenderer {
         // intrinsic height; the dialog/foreground child floats
         // absolutely on top. `align_items: Stretch` gives the base
         // the overlay's width.
+        if let Some(base) = children.first() {
+            layout.constrain_overlay_base(*base)?;
+        }
         if let Some(foreground) = children.get(1) {
             layout.set_absolute_fill(*foreground)?;
         }
@@ -359,6 +362,11 @@ impl WidgetRenderer {
         let card = matches!(&node.kind, ViewKind::Card | ViewKind::CardStyled { .. });
         let vertical_grow_weight = if !parent_is_horizontal && !horizontal {
             node.children.iter().map(vertical_flex_grow_weight).sum()
+        } else if !parent_is_horizontal && horizontal && !is_wrap {
+            node.children
+                .iter()
+                .map(horizontal_child_vertical_fill_weight)
+                .fold(0.0_f32, f32::max)
         } else {
             0.0
         };
@@ -444,7 +452,7 @@ impl WidgetRenderer {
                 width: length(0.0),
                 height: length(0.0),
             },
-            flex_shrink: if is_wrap || (!horizontal && vertical_grow_weight > 0.0) {
+            flex_shrink: if is_wrap || vertical_grow_weight > 0.0 {
                 1.0
             } else {
                 0.0
