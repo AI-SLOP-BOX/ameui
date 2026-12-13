@@ -314,6 +314,7 @@ impl Default for WidgetRenderer {
             retained_tree: crate::retained_tree::RetainedTree::new(),
             pipeline_guard: crate::retained_tree::FramePipelineGuard::new(),
             last_reconcile_stats: crate::retained_tree::ReconcileStats::default(),
+            repaint_boundary_stats: RepaintBoundaryStats::default(),
         }
     }
 }
@@ -470,6 +471,7 @@ impl WidgetRenderer {
     pub fn invalidate_paint_cache(&mut self) {
         self.scene_cache_valid = false;
         self.asset_only_invalidation = false;
+        self.retained_tree.invalidate_all_repaint_boundaries();
     }
 }
 

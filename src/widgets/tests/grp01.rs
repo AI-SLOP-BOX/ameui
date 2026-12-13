@@ -794,3 +794,115 @@ fn widget_renderer_reconciles_retained_tree_and_resets_pipeline_guard() {
     assert_eq!(renderer.last_reconcile_stats().updated_props, 1);
     assert_eq!(renderer.retained_tree().get(root_id).unwrap().children[0], text_id);
 }
+
+
+#[test]
+fn repaint_boundary_caches_card_and_replays_when_sibling_changes() {
+    let make_tree = |sibling: &str| {
+        View::VStack(vec![
+            View::Card(vec![View::Text("Static Card".into())]),
+            View::Text(sibling.into()),
+        ])
+        .build()
+        .expect("tree builds")
+        .tree
+    };
+    let tree1 = make_tree("v1");
+    let tree2 = make_tree("v2");
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let viewport = crate::app::Viewport {
+        width: 480,
+        height: 240,
+    };
+
+    let mut scene = Scene::new();
+    renderer
+        .draw(&mut scene, &tree1, viewport, &mut states, &Theme::light(), 1.0)
+        .expect("first frame draws");
+    let stats1 = renderer.repaint_boundary_stats();
+    assert!(stats1.boundary_misses >= 1);
+    assert_eq!(stats1.boundary_hits, 0);
+
+    scene = Scene::new();
+    renderer
+        .draw(&mut scene, &tree2, viewport, &mut states, &Theme::light(), 1.0)
+        .expect("second frame draws");
+    let stats2 = renderer.repaint_boundary_stats();
+    assert!(
+        stats2.boundary_hits >= 1,
+        "unchanged Card boundary should replay its cached scene"
+    );
+}
+
+#[test]
+fn opacity_push_layer_isolates_child_boundary_when_alpha_changes() {
+    let make_tree = |alpha: f32| {
+        View::Opacity {
+            opacity: alpha,
+            animation: None,
+            child: Box::new(View::Card(vec![View::Text("Isolated Child".into())])),
+        }
+        .build()
+        .expect("tree builds")
+        .tree
+    };
+    let tree1 = make_tree(0.8);
+    let tree2 = make_tree(0.4);
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let viewport = crate::app::Viewport {
+        width: 480,
+        height: 240,
+    };
+
+    let mut scene = Scene::new();
+    renderer
+        .draw(&mut scene, &tree1, viewport, &mut states, &Theme::light(), 1.0)
+        .expect("first frame draws");
+    assert!(renderer.repaint_boundary_stats().boundary_misses >= 1);
+
+    scene = Scene::new();
+    renderer
+        .draw(&mut scene, &tree2, viewport, &mut states, &Theme::light(), 1.0)
+        .expect("second frame draws");
+    let stats2 = renderer.repaint_boundary_stats();
+    assert!(
+        stats2.opacity_isolated_replays >= 1,
+        "Opacity alpha change must reuse child boundary scene without re-recording"
+    );
+    assert!(stats2.boundary_hits >= 1);
+}
+
+#[test]
+fn render_pass_boundary_splits_liquid_glass_backdrop_and_foreground() {
+    let tree = View::PaintEffect {
+        spec: crate::view::PaintEffectSpec::LiquidGlass {
+            color: "#1e293b".into(),
+            gradient: None,
+            radius: 16.0,
+            blur_radius: 8,
+            light_dir: None,
+            swell: 0.0,
+        },
+        child: Box::new(View::Text("Glass Content".into())),
+    }
+    .build()
+    .expect("tree builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let viewport = crate::app::Viewport {
+        width: 480,
+        height: 240,
+    };
+
+    let split = renderer
+        .split_render_pass_scenes(&tree, viewport, &mut states, &Theme::dark(), 1.0)
+        .expect("split render pass succeeds");
+    assert_eq!(split.liquid_glass_bounds.len(), 1);
+    assert_eq!(renderer.repaint_boundary_stats().render_pass_boundaries, 1);
+}
