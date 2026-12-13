@@ -217,32 +217,28 @@ impl WidgetRenderer {
         } else {
             editor_value.cursor_affinity
         };
-        let multiline_position = field
-            .multiline
-            .then(|| {
-                self.text_area_cursor_position(
-                    &display,
-                    content_width,
-                    caret,
-                    field.font_size,
-                    preedit_affinity,
-                )
-            })
-            .flatten();
+        let caret_position = if field.multiline {
+            self.text_area_cursor_position(
+                &display,
+                content_width,
+                caret,
+                field.font_size,
+                preedit_affinity,
+            )
+        } else {
+            self.single_line_caret_geometry(
+                &display,
+                field.font_size,
+                content_width,
+                caret,
+                preedit_affinity,
+            )
+        };
         let x = text_origin_x
-            + multiline_position.map_or_else(
+            + caret_position.map_or_else(
                 || {
-                    self.single_line_caret_x(
-                        &display,
-                        field.font_size,
-                        content_width,
-                        caret,
-                        field.editor.get().cursor_affinity,
-                    )
-                    .unwrap_or_else(|| {
-                        self.measure_text(&display[line_start..caret], field.font_size)
-                            .0
-                    })
+                    self.measure_text(&display[line_start..caret], field.font_size)
+                        .0
                 },
                 |position| position.0,
             )
@@ -251,7 +247,7 @@ impl WidgetRenderer {
             } else {
                 field.editor.get().horizontal_scroll
             };
-        let line_height = multiline_position.map_or(field.font_size * 1.35, |position| position.2);
+        let line_height = caret_position.map_or(field.font_size * 1.35, |position| position.2);
         let min_x = text_origin_x;
         let max_x = (field.x + field.width - 12.0).max(min_x);
         let x = if x.is_finite() && min_x.is_finite() && max_x.is_finite() {
@@ -261,7 +257,7 @@ impl WidgetRenderer {
         };
         let y = field.y
             + if field.multiline {
-                12.0 + multiline_position.map_or(line as f32 * line_height, |position| position.1)
+                12.0 + caret_position.map_or(line as f32 * line_height, |position| position.1)
                     - field.editor.get().vertical_scroll
             } else {
                 (field.height - line_height) * 0.5

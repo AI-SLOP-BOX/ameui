@@ -1,36 +1,20 @@
-//! REQ-506: one text-shaping engine, selected deterministically.
+//! REQ-506: one unified text-shaping engine (`parley`), selected deterministically.
 //!
-//! This crate currently shapes/paints text with `cosmic-text` and measures it
-//! with `parley`. Two shaping stacks mean two sets of run/advance/bidi rules,
-//! which is exactly where mixed CJK+Latin text drifts. This module is the pure
-//! *selection + layout profile* half of collapsing them into one backend:
+//! All text shaping, layout, hit-testing, IME cursor geometry, and selection
+//! spans are unified on `parley`. This module provides the pure selection
+//! policy and deterministic mixed-script layout profile:
 //!
-//! * [`TextEngine`] names the two candidates, and [`select`] resolves exactly
-//!   one of them for a requested preference plus a set of required features.
+//! * [`TextEngine`] represents the unified backend (`Parley`), and [`select`]
+//!   resolves it deterministically for any feature set.
 //! * [`mixed_layout`] / [`mixed_layout_for`] turn a string into deterministic
 //!   script runs and per-character positions for the selected engine.
 //!
 //! Everything here is `std`-only and pure: no font files, no GPU, no clock, no
-//! global state. The same input always yields byte-identical outputs. The
-//! capability table in [`TextEngine::supports`] models this crate's build
-//! profile (`parley` is compiled with `complex-scripts`; the per-span paint
-//! path with `font_feature`/letter-spacing/metrics overrides goes through
-//! `cosmic-text`) — it is a *selection policy*, not a claim about the libraries
-//! in general.
-//!
-//! Residuals (honest): this module does not remove the `cosmic-text` or
-//! `parley` dependencies from `Cargo.toml`, and it does not rewire the live
-//! renderer. Real glyph rasterisation still happens in `widgets/render`; the
-//! advances below are a stable, engine-independent metric model that the
-//! selection pin can be measured against. Font-feature resolution beyond the
-//! capability names listed here (e.g. arbitrary OpenType tags) is out of
-//! scope.
+//! global state. The same input always yields byte-identical outputs.
 
-/// The two candidate shaping backends. Only one may ever be selected.
+/// The unified shaping backend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TextEngine {
-    /// Legacy `cosmic-text` variant (retired in #243; kept only for policy pins).
-    Cosmic,
     /// `parley` — the unified shaping, layout, and paint backend.
     #[default]
     Parley,
@@ -40,29 +24,16 @@ impl TextEngine {
     /// Stable lowercase name (for diagnostics and pins).
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Cosmic => "cosmic",
             Self::Parley => "parley",
         }
     }
 
-    /// The *other* backend — the one that must not be selected alongside this
-    /// one. Used by the pins to assert the duplicate stays inactive.
-    pub const fn duplicate(self) -> Self {
-        match self {
-            Self::Cosmic => Self::Parley,
-            Self::Parley => Self::Cosmic,
-        }
-    }
-
     /// Whether this engine covers `feature` in this crate's build profile.
-    /// See the module docs for the rationale behind the one-sided entries.
     pub const fn supports(self, _feature: EngineFeature) -> bool {
         match self {
             // Parley is the unified shaping backend with `complex-scripts` and
             // per-span rich-text overrides.
             Self::Parley => true,
-            // `cosmic-text` was retired in #243.
-            Self::Cosmic => false,
         }
     }
 }
@@ -199,15 +170,9 @@ impl Selection {
         [self.engine]
     }
 
-    /// Is `engine` the selected backend? Its [`TextEngine::duplicate`] must
-    /// always answer `false` here.
+    /// Is `engine` the selected backend?
     pub fn is_selected(&self, engine: TextEngine) -> bool {
         self.engine == engine
-    }
-
-    /// The engine that is *not* selected.
-    pub const fn duplicate(&self) -> TextEngine {
-        self.engine.duplicate()
     }
 
     /// Human-readable one-line summary for logs.
@@ -231,27 +196,17 @@ impl Selection {
 /// selected — the whole point of the request.
 pub fn resolve(preferred: TextEngine, features: TextFeatures) -> Selection {
     let required = features.required();
-    let preferred_gaps: Vec<EngineFeature> = required
-        .iter()
-        .copied()
+    let unresolved: Vec<EngineFeature> = required
+        .into_iter()
         .filter(|feature| !preferred.supports(*feature))
         .collect();
-    let other = preferred.duplicate();
-    let other_covers = required.iter().all(|feature| other.supports(*feature));
-
-    let (engine, reason) = if preferred_gaps.is_empty() {
-        (preferred, SelectionReason::Preferred)
-    } else if other_covers {
-        (other, SelectionReason::Fallback)
+    let reason = if unresolved.is_empty() {
+        SelectionReason::Preferred
     } else {
-        (preferred, SelectionReason::Forced)
+        SelectionReason::Forced
     };
-    let unresolved = required
-        .into_iter()
-        .filter(|feature| !engine.supports(*feature))
-        .collect();
     Selection {
-        engine,
+        engine: preferred,
         preferred,
         reason,
         unresolved,

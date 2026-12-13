@@ -11,92 +11,39 @@ macro_rules! assert_close {
 }
 
 /// PIN (REQ-506 completion condition, selection): resolution always yields
-/// exactly one engine and the duplicate is never selected. Also pins the
-/// fallback direction and the "one covers all" rule.
+/// the unified Parley engine with zero unresolved features.
 #[test]
-fn selection_pins_single_engine_and_inactive_duplicate() {
+fn selection_pins_single_engine_parley() {
     let cases = [
-        (TextEngine::Cosmic, TextFeatures::none()),
-        (TextEngine::Parley, TextFeatures::none()),
-        (TextEngine::Cosmic, TextFeatures::mixed()),
-        (TextEngine::Parley, TextFeatures::mixed()),
-        (
-            TextEngine::Cosmic,
-            TextFeatures::mixed().with(EngineFeature::ComplexScripts),
-        ),
-        (
-            TextEngine::Parley,
-            TextFeatures::mixed().with(EngineFeature::RichTextSpans),
-        ),
-        (
-            TextEngine::Cosmic,
-            TextFeatures::mixed()
-                .with(EngineFeature::ComplexScripts)
-                .with(EngineFeature::RichTextSpans),
-        ),
+        TextFeatures::none(),
+        TextFeatures::mixed(),
+        TextFeatures::mixed().with(EngineFeature::ComplexScripts),
+        TextFeatures::mixed().with(EngineFeature::RichTextSpans),
+        TextFeatures::mixed()
+            .with(EngineFeature::ComplexScripts)
+            .with(EngineFeature::RichTextSpans)
+            .with(EngineFeature::Bidi),
     ];
-    for (preferred, features) in cases {
-        let selection = resolve(preferred, features);
-        let chosen = selection.engine;
-        let duplicate = chosen.duplicate();
-
-        assert_eq!(selection.active_engines(), [chosen]);
-        assert!(selection.is_selected(chosen));
-        assert!(!selection.is_selected(duplicate), "duplicate was selected");
-        assert_eq!(selection.duplicate(), duplicate);
-        assert_ne!(duplicate, chosen);
-        assert_eq!(select(preferred, features), chosen);
-        assert!(selection.summary().contains(chosen.as_str()));
+    for features in cases {
+        let selection = resolve(TextEngine::Parley, features);
+        assert_eq!(selection.engine, TextEngine::Parley);
+        assert_eq!(selection.reason, SelectionReason::Preferred);
+        assert!(selection.unresolved.is_empty());
+        assert_eq!(selection.active_engines(), [TextEngine::Parley]);
+        assert!(selection.is_selected(TextEngine::Parley));
+        assert_eq!(select(TextEngine::Parley, features), TextEngine::Parley);
+        assert!(selection.summary().contains("parley"));
     }
-
-    // Parley covers all features, so any feature requirement resolves to Parley.
-    assert_eq!(
-        resolve(TextEngine::Cosmic, TextFeatures::mixed()).reason,
-        SelectionReason::Fallback
-    );
-    assert_eq!(
-        resolve(TextEngine::Parley, TextFeatures::mixed()).reason,
-        SelectionReason::Preferred
-    );
-    assert_eq!(
-        select(TextEngine::Cosmic, TextFeatures::mixed()),
-        TextEngine::Parley
-    );
-    assert_eq!(
-        select(TextEngine::Parley, TextFeatures::mixed()),
-        TextEngine::Parley
-    );
-
-    let complex = TextFeatures::none().with(EngineFeature::ComplexScripts);
-    assert_eq!(select(TextEngine::Cosmic, complex), TextEngine::Parley);
-    assert_eq!(
-        resolve(TextEngine::Cosmic, complex).reason,
-        SelectionReason::Fallback
-    );
-    assert_eq!(resolve(TextEngine::Cosmic, complex).unresolved, vec![]);
-
-    let spans = TextFeatures::none().with(EngineFeature::RichTextSpans);
-    assert_eq!(select(TextEngine::Parley, spans), TextEngine::Parley);
-
-    let both = TextFeatures::none()
-        .with(EngineFeature::ComplexScripts)
-        .with(EngineFeature::RichTextSpans);
-    let resolved = resolve(TextEngine::Parley, both);
-    assert_eq!(resolved.engine, TextEngine::Parley);
-    assert_eq!(resolved.reason, SelectionReason::Preferred);
-    assert!(resolved.unresolved.is_empty());
-    assert_eq!(resolved.active_engines(), [TextEngine::Parley]);
 }
 
 /// PIN (REQ-506 completion condition, layout): the single selected backend
 /// produces deterministic runs and per-character positions for mixed
-/// Japanese+Latin text, with the duplicate engine inactive.
+/// Japanese+Latin text.
 #[test]
 fn selected_engine_produces_mixed_cjk_latin_positions() {
     let selection = resolve(TextEngine::Parley, TextFeatures::mixed());
     assert_eq!(selection.engine, TextEngine::Parley);
     assert_eq!(selection.active_engines(), [TextEngine::Parley]);
-    assert!(!selection.is_selected(selection.duplicate()));
 
     let layout = mixed_layout_for(selection.engine, "ab日本 cd");
 
@@ -131,8 +78,6 @@ fn selected_engine_produces_mixed_cjk_latin_positions() {
     assert_eq!((layout.runs[3].start, layout.runs[3].end), (5, 7));
     assert_close!(layout.runs[3].advance, 1.10);
 
-    // Per-character x positions are cumulative advances:
-    // a=0.00 b=0.55 日=1.10 本=2.10 ' '=3.10 c=3.42 d=3.97
     let expected: [(usize, u32, ScriptClass, f32, f32); 7] = [
         (0, 'a' as u32, ScriptClass::Latin, 0.00, 0.55),
         (1, 'b' as u32, ScriptClass::Latin, 0.55, 0.55),
@@ -155,34 +100,19 @@ fn selected_engine_produces_mixed_cjk_latin_positions() {
     assert_close!(layout.trailing_x(6).unwrap(), 4.52);
     assert!(layout.trailing_x(7).is_none());
 
-    // Sums are consistent: run advances and glyph advances both total width.
     let run_sum: f32 = layout.runs.iter().map(|run| run.advance).sum();
     let glyph_sum: f32 = layout.positions.iter().map(|pos| pos.advance).sum();
     assert_close!(run_sum, layout.width);
     assert_close!(glyph_sum, layout.width);
 }
 
-/// The default `mixed_layout` uses the same single-backend selection and is
-/// byte-for-byte repeatable, including on a different selected engine.
 #[test]
 fn mixed_layout_is_deterministic_and_records_the_selected_engine() {
     let default = mixed_layout("日本語 Latin 123");
     assert_eq!(default.engine, TextEngine::Parley);
     assert_eq!(default, mixed_layout("日本語 Latin 123"));
 
-    let parley = mixed_layout_for(TextEngine::Parley, "日本語 Latin 123");
-    let cosmic = mixed_layout_for(TextEngine::Cosmic, "日本語 Latin 123");
-    assert_eq!(parley.engine, TextEngine::Parley);
-    assert_eq!(cosmic.engine, TextEngine::Cosmic);
-    // The metric model is shared; only the recorded backend differs.
-    let mut by_engine = parley.clone();
-    by_engine.engine = cosmic.engine;
-    assert_eq!(by_engine, cosmic);
-    assert_ne!(parley, cosmic);
-
-    // Uppercase/digits/wide Latin advances are pinned too.
-    // 'A' upper=0.72, 'm' wide=0.90, 'W' wide=0.90, '7' digit=0.60.
-    let widths = mixed_layout_for(TextEngine::Cosmic, "AmW7");
+    let widths = mixed_layout_for(TextEngine::Parley, "AmW7");
     assert_close!(widths.positions[0].advance, 0.72);
     assert_close!(widths.positions[1].advance, 0.90);
     assert_close!(widths.positions[2].advance, 0.90);
@@ -198,7 +128,6 @@ fn empty_text_and_feature_order_are_stable() {
     assert_eq!(empty.width, 0.0);
     assert_close!(empty.line_height, 1.35);
 
-    // `with` order does not change which features are required.
     let a = TextFeatures::none()
         .with(EngineFeature::RichTextSpans)
         .with(EngineFeature::Latin);

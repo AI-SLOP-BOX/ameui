@@ -276,7 +276,7 @@ impl WidgetRenderer {
     }
 
     /// Layout-based hit test for single-line fields, honouring BiDi and RTL
-    /// paragraph direction. Uses cosmic-text's `Buffer::hit` so the mapping
+    /// paragraph direction. Uses Parley's `Cursor::from_point` so the mapping
     /// shares the exact same visual layout as paint and selection spans.
     /// Returns the byte index and affinity, or `None` on empty/unshaped input.
     pub(super) fn single_line_hit_test(
@@ -308,16 +308,16 @@ impl WidgetRenderer {
         )
     }
 
-    /// Visual x (logical pixels) of a single-line caret, honouring BiDi.
-    /// Falls back to `None` on shaping failure.
-    pub(super) fn single_line_caret_x(
+    /// Visual `(x, y0, line_height)` (logical pixels) of a single-line caret via
+    /// Parley `Cursor::geometry` + line metrics, honouring BiDi.
+    pub(super) fn single_line_caret_geometry(
         &mut self,
         text: &str,
         font_size: f32,
         width: f32,
         index: usize,
         affinity: Affinity,
-    ) -> Option<f32> {
+    ) -> Option<(f32, f32, f32)> {
         let scale = self.scale_factor;
         let clamped = clamp_boundary(text, index);
         let box_w = (width * scale).max(1.0);
@@ -335,9 +335,43 @@ impl WidgetRenderer {
                 let cursor =
                     parley::Cursor::from_byte_index(layout, clamped, affinity.to_parley());
                 let geom = cursor.geometry(layout, 1.0);
-                Some((geom.x0 as f32 + offset_x) / scale)
+                let cluster = match affinity {
+                    Affinity::After => cursor
+                        .upstream_cluster(layout)
+                        .filter(|c| !c.is_hard_line_break())
+                        .or_else(|| cursor.downstream_cluster(layout)),
+                    Affinity::Before => cursor
+                        .downstream_cluster(layout)
+                        .or_else(|| cursor.upstream_cluster(layout)),
+                };
+                let line_metrics = cluster
+                    .map(|c| *c.line().metrics())
+                    .or_else(|| layout.get(0).map(|l| *l.metrics()));
+                let (y0, height) = line_metrics.map_or(
+                    (geom.y0 as f32, (geom.y1 - geom.y0) as f32),
+                    |m| (m.block_min_coord, m.line_height),
+                );
+                Some((
+                    (geom.x0 as f32 + offset_x) / scale,
+                    y0 / scale,
+                    height / scale,
+                ))
             },
         )
+    }
+
+    /// Visual x (logical pixels) of a single-line caret, honouring BiDi.
+    /// Falls back to `None` on shaping failure.
+    pub(super) fn single_line_caret_x(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        width: f32,
+        index: usize,
+        affinity: Affinity,
+    ) -> Option<f32> {
+        self.single_line_caret_geometry(text, font_size, width, index, affinity)
+            .map(|(x, _, _)| x)
     }
 }
 
