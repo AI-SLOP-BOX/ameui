@@ -494,12 +494,29 @@ pub(super) fn validate_pickers(
             binding,
             action,
             options,
+            options_source,
             searchable: _,
             disabled,
         } => {
             validate_control_value_path(binding, AmeType::String, "Select", state_types, bindings)?;
-            for option in options {
-                validate_template(&option.label, state_types)?;
+            if let Some(source) = options_source {
+                let source_ty = check_expression(source, state_types)?;
+                if source_ty != AmeType::ListRecord {
+                    return Err(format!(
+                        "Select `options` source must have type List<Record>, got {source_ty:?}"
+                    ));
+                }
+            } else {
+                let mut ids = HashSet::new();
+                let untyped_items = HashSet::new();
+                super::menu_validation::validate_select_option_nodes(
+                    options,
+                    state_types,
+                    records,
+                    collection_types,
+                    &untyped_items,
+                    &mut ids,
+                )?;
             }
             if let Some(disabled) = disabled
                 && check_expression(disabled, state_types)? != AmeType::Bool
@@ -520,12 +537,6 @@ pub(super) fn validate_pickers(
                     state_types,
                     component_stack,
                 )?;
-            }
-            if options
-                .iter()
-                .any(|option| option.label.trim().is_empty() || option.label.chars().count() > 1024)
-            {
-                return Err("Select option labels must contain 1–1024 characters".to_owned());
             }
         }
         Widget::CurveEditor { binding, action } => {
