@@ -45,6 +45,9 @@ Interactions and assertions:
   --assert-bounds LABEL=RECT / --assert-width-range LABEL=MIN,MAX
   --assert-region-color X,Y,W,H=#HEX[,TOL[,MIN_RATIO]]  verify region pixel color
   --assert-focused LABEL     expect a labeled node to hold focus
+  --probe-focus-order        probe forward Tab and reverse Shift+Tab focus order
+  --expect-focus-order LIST  assert comma-separated Tab focus order (and reverse order)
+  --expect-reverse-focus-order LIST  assert comma-separated Shift+Tab focus order
   --assert-enabled LABEL[=true|false]
   --assert-visible LABEL[=true|false]
   --assert-focusable LABEL[=true|false]

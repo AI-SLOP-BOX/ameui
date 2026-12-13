@@ -47,6 +47,9 @@ pub(super) struct ParsedArgs {
     pub(super) text_assertion_failed: bool,
     pub(super) focus_requests: Vec<FocusRequest>,
     pub(super) focus_assertion_failed: bool,
+    pub(super) probe_focus_order: bool,
+    pub(super) focus_order_expectations: Vec<super::super::focus_order::FocusOrderExpectation>,
+    pub(super) focus_order_failed: bool,
     pub(super) target_state_requests: Vec<TargetStateRequest>,
     pub(super) target_state_assertion_failed: bool,
     pub(super) state_requests: Vec<StateRequest>,
@@ -134,6 +137,9 @@ impl Default for ParsedArgs {
             text_assertion_failed: false,
             focus_requests: Vec::new(),
             focus_assertion_failed: false,
+            probe_focus_order: false,
+            focus_order_expectations: Vec::new(),
+            focus_order_failed: false,
             target_state_requests: Vec::new(),
             target_state_assertion_failed: false,
             state_requests: Vec::new(),
@@ -196,6 +202,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                 | "--inspect-hud"
                 | "--strict-locales"
                 | "--list-targets"
+                | "--probe-focus-order"
         ) || super::super::quality_audits::is_boolean_flag(remaining[index].as_str())
         {
             normalized.push(remaining[index].clone());
@@ -229,6 +236,37 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
         }
         match flag.as_str() {
             "--assert-window-title" => parsed.expected_window_title = Some(value.clone()),
+            "--probe-focus-order" => {
+                if value != "true" {
+                    return Err("--probe-focus-order expects `true`".into());
+                }
+                parsed.probe_focus_order = true;
+            }
+            "--expect-focus-order" => {
+                parsed.probe_focus_order = true;
+                parsed.focus_order_expectations.push(
+                    super::super::focus_order::FocusOrderExpectation {
+                        forward: super::super::focus_order::parse_focus_order_list(value),
+                        reverse: None,
+                    },
+                );
+            }
+            "--expect-reverse-focus-order" => {
+                parsed.probe_focus_order = true;
+                let reverse = super::super::focus_order::parse_focus_order_list(value);
+                if let Some(last) = parsed.focus_order_expectations.last_mut()
+                    && last.reverse.is_none()
+                {
+                    last.reverse = Some(reverse);
+                } else {
+                    parsed.focus_order_expectations.push(
+                        super::super::focus_order::FocusOrderExpectation {
+                            forward: reverse.iter().rev().cloned().collect(),
+                            reverse: Some(reverse),
+                        },
+                    );
+                }
+            }
             "--translations" => parsed
                 .translation_sources
                 .ame_files
