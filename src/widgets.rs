@@ -13,10 +13,6 @@ pub const DEFAULT_CARD_HOVER_STRENGTH: f32 = 0.0;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Mutex;
 
-use cosmic_text::{
-    Affinity, Attrs, Buffer, Color as TextColor, Cursor, Ellipsize, EllipsizeHeightLimit, Family,
-    FontSystem, Metrics, Scroll, Shaping, SwashCache, Wrap,
-};
 use unicode_script::{Script, UnicodeScript};
 use unicode_segmentation::UnicodeSegmentation;
 use vello::{
@@ -235,7 +231,7 @@ pub(crate) struct DynamicCanvasTooltip {
     pub(crate) identity: crate::view::NodePath,
 }
 
-/// Shapes text with cosmic-text and paints built-in widgets with Vello.
+/// Shapes text with Parley and paints built-in widgets with Vello.
 /// Per-frame Repaint Boundary & `push_layer` isolation counters.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct RepaintBoundaryStats {
@@ -253,8 +249,7 @@ pub struct WidgetRenderer {
     font_family: Option<String>,
     font_profile: Option<crate::font::FontProfile>,
     max_content_width: Option<f32>,
-    font_system: FontSystem,
-    swash_cache: SwashCache,
+    scale_cx: swash::scale::ScaleContext,
     /// REQ-709: one Vello `FontData` blob per shaped face, kept across frames.
     /// Without this the GPU glyph path copied the whole font file for every
     /// text node on every frame.
@@ -466,7 +461,7 @@ pub struct WidgetRenderer {
     text_measurements: HashMap<TextMeasureKey, (f32, f32)>,
     text_measurement_order: VecDeque<TextMeasureKey>,
     text_measurement_cache_bytes: usize,
-    text_buffers: HashMap<(String, u32), Buffer>,
+    text_buffers: HashMap<(String, u32), ParleyTextCacheEntry>,
     text_buffer_recency: HashMap<(String, u32), u64>,
     text_buffer_clock: u64,
     text_images: HashMap<TextImageKey, ImageData>,
