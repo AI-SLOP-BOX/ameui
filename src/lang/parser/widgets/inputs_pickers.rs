@@ -304,6 +304,7 @@ impl Parser {
                 self.expect_symbol('(')?;
                 let binding = self.take_control_binding("String selection binding")?;
                 let mut action = None;
+                let mut options_source = None;
                 let mut searchable = false;
                 let mut seen_searchable = false;
                 let mut disabled = None;
@@ -319,6 +320,9 @@ impl Parser {
                             }
                             action = Some(name);
                         }
+                        "options" if options_source.is_none() => {
+                            options_source = Some(self.parse_expression()?);
+                        }
                         "searchable" if !seen_searchable => {
                             searchable = self.take_bool("Select searchable")?;
                             seen_searchable = true;
@@ -326,7 +330,7 @@ impl Parser {
                         "disabled" if disabled.is_none() => {
                             disabled = Some(self.parse_expression()?);
                         }
-                        "action" | "searchable" | "disabled" => {
+                        "action" | "options" | "searchable" | "disabled" => {
                             return Err(
                                 self.error_here(format!("Select option `{option}` is repeated"))
                             );
@@ -350,48 +354,28 @@ impl Parser {
                     }
                 };
                 self.expect_symbol(')')?;
-                self.expect_symbol('{')?;
-                let mut options = Vec::new();
-                let mut ids = HashSet::new();
-                while !self.at_symbol('}') {
-                    let (option_line, option_column) = self.location();
-                    self.expect_keyword("Option")?;
-                    self.expect_symbol('(')?;
-                    let id = self.take_string("option ID")?;
-                    self.expect_symbol(',')?;
-                    let label = self.take_string("option label")?;
-                    self.expect_symbol(')')?;
-                    if id.trim().is_empty() || id.chars().count() > 256 {
-                        return Err(self.error_at(
-                            option_line,
-                            option_column,
-                            "option IDs must contain 1–256 characters",
+                let options = if options_source.is_some() {
+                    if self.at_symbol('{') {
+                        return Err(self.error_here(
+                            "Select cannot specify both `options:` and a `{ ... }` option block",
                         ));
                     }
-                    if !ids.insert(id.clone()) {
-                        return Err(self.error_at(
-                            option_line,
-                            option_column,
-                            format!("duplicate option ID `{id}`"),
-                        ));
+                    Vec::new()
+                } else {
+                    self.expect_symbol('{')?;
+                    let mut ids = HashSet::new();
+                    let options = self.parse_select_option_nodes(&mut ids)?;
+                    self.expect_symbol('}')?;
+                    if options.is_empty() {
+                        return Err(self.error_here("Select requires at least one Option"));
                     }
-                    options.push(SelectOption::new(id, label));
-                    if options.len() > 256 {
-                        return Err(self.error_at(
-                            option_line,
-                            option_column,
-                            "Select supports at most 256 options",
-                        ));
-                    }
-                }
-                self.expect_symbol('}')?;
-                if options.is_empty() {
-                    return Err(self.error_here("Select requires at least one Option"));
-                }
+                    options
+                };
                 Ok(Widget::Select {
                     binding,
                     action,
                     options,
+                    options_source,
                     searchable,
                     disabled,
                 })
@@ -399,5 +383,146 @@ impl Parser {
             _ => return Ok(None),
         };
         Ok(Some(widget?))
+    }
+
+    fn parse_select_option_nodes(
+        &mut self,
+        ids: &mut HashSet<String>,
+    ) -> Result<Vec<SelectOptionNode>, Diagnostic> {
+        let mut options = Vec::new();
+        while !self.at_symbol('}') {
+            let (option_line, option_column) = self.location();
+            let kw = self.take_ident("`Option`, `If`, or `ForEach`")?;
+            match kw.as_str() {
+                "Option" => {
+                    self.expect_symbol('(')?;
+                    let id = self.parse_expression()?;
+                    self.expect_symbol(',')?;
+                    let label = self.parse_expression()?;
+                    self.expect_symbol(')')?;
+                    if let Expr::Literal(Value::String(id_str)) = &id {
+                        if id_str.trim().is_empty() || id_str.chars().count() > 256 {
+                            return Err(self.error_at(
+                                option_line,
+                                option_column,
+                                "option IDs must contain 1–256 characters",
+                            ));
+                        }
+                        if !id_str.contains('{') && !ids.insert(id_str.clone()) {
+                            return Err(self.error_at(
+                                option_line,
+                                option_column,
+                                format!("duplicate option ID `{id_str}`"),
+                            ));
+                        }
+                    }
+                    if let Expr::Literal(Value::String(label_str)) = &label
+                        && (label_str.trim().is_empty() || label_str.chars().count() > 1024)
+                    {
+                        return Err(self.error_at(
+                            option_line,
+                            option_column,
+                            "option labels must contain 1–1024 characters",
+                        ));
+                    }
+                    options.push(SelectOptionNode::Option { id, label });
+                }
+                "If" => {
+                    self.expect_symbol('(')?;
+                    let condition = self.parse_expression()?;
+                    self.expect_symbol(')')?;
+                    self.expect_symbol('{')?;
+                    let then_items = self.parse_select_option_nodes(ids)?;
+                    self.expect_symbol('}')?;
+                    let else_items = if self.at_keyword("else") {
+                        self.advance();
+                        self.expect_symbol('{')?;
+                        let branch = self.parse_select_option_nodes(ids)?;
+                        self.expect_symbol('}')?;
+                        branch
+                    } else {
+                        Vec::new()
+                    };
+                    options.push(SelectOptionNode::If {
+                        condition,
+                        then_items,
+                        else_items,
+                    });
+                }
+                "ForEach" => {
+                    self.expect_symbol('(')?;
+                    let collection = self.take_ident("collection binding")?;
+                    self.expect_symbol(',')?;
+                    let item_name = self.take_ident("item name")?;
+                    let mut index_name = None;
+                    while self.at_symbol(',') {
+                        self.advance();
+                        let opt = self.take_ident("ForEach option (`key` or `index`)")?;
+                        self.expect_symbol(':')?;
+                        match opt.as_str() {
+                            "key" => {
+                                let _key_field = self.take_ident("stable key field")?;
+                            }
+                            "index" => {
+                                if index_name.is_some() {
+                                    return Err(
+                                        self.error_here("duplicate `index` option in ForEach")
+                                    );
+                                }
+                                index_name = Some(self.take_ident("index binding name")?);
+                            }
+                            other => {
+                                return Err(self.error_here(format!(
+                                    "unknown ForEach option `{other}`; expected `key` or `index`"
+                                )));
+                            }
+                        }
+                    }
+                    self.expect_symbol(')')?;
+                    let previous_visible_types = self.visible_types.clone();
+                    if let Some(idx_name) = &index_name {
+                        self.visible_types.insert(idx_name.clone(), AmeType::Int);
+                    }
+                    if let Some(record_name) = self.collection_records.get(&collection).cloned()
+                        && let Some(row_fields) = self.record_fields.get(&record_name).cloned()
+                    {
+                        self.visible_types
+                            .insert(item_name.clone(), AmeType::ListRecord);
+                        for (field, ty) in row_fields {
+                            self.visible_types
+                                .insert(format!("{item_name}.{field}"), ty);
+                        }
+                    } else if matches!(self.visible_types.get(&collection), Some(AmeType::ListRecord)) {
+                        self.visible_types
+                            .insert(item_name.clone(), AmeType::ListRecord);
+                    }
+                    self.expect_symbol('{')?;
+                    let body = self.parse_select_option_nodes(ids)?;
+                    self.expect_symbol('}')?;
+                    self.visible_types = previous_visible_types;
+                    options.push(SelectOptionNode::ForEach {
+                        item_name,
+                        index_name,
+                        items_expr: Expr::Variable(collection),
+                        body,
+                    });
+                }
+                other => {
+                    return Err(self.error_at(
+                        option_line,
+                        option_column,
+                        format!("expected `Option`, `If`, or `ForEach`, found `{other}`"),
+                    ));
+                }
+            }
+            if options.len() > 256 {
+                return Err(self.error_at(
+                    option_line,
+                    option_column,
+                    "Select supports at most 256 options",
+                ));
+            }
+        }
+        Ok(options)
     }
 }

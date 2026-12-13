@@ -162,6 +162,106 @@ pub(super) fn lower_command_palette_nodes(
     Ok(())
 }
 
+pub(super) fn lower_select_option_nodes(
+    nodes: &[SelectOptionNode],
+    states: &dyn StateLookup,
+    out: &mut Vec<crate::view::SelectOption>,
+) -> Result<(), String> {
+    for node in nodes {
+        match node {
+            SelectOptionNode::Option { id, label } => {
+                let id_str = match id {
+                    Expr::Literal(Value::String(s)) => render_template(s, states)?,
+                    expr => evaluate(expr, states)?.display(),
+                };
+                let label_str = match label {
+                    Expr::Literal(Value::String(s)) => render_template(s, states)?,
+                    expr => evaluate(expr, states)?.display(),
+                };
+                if id_str.trim().is_empty() || id_str.chars().count() > 256 {
+                    return Err("Select option IDs must contain 1–256 characters".to_owned());
+                }
+                if label_str.trim().is_empty() || label_str.chars().count() > 1024 {
+                    return Err("Select option labels must contain 1–1024 characters".to_owned());
+                }
+                out.push(crate::view::SelectOption::new(id_str, label_str));
+            }
+            SelectOptionNode::If {
+                condition,
+                then_items,
+                else_items,
+            } => {
+                let Value::Bool(flag) = evaluate(condition, states)? else {
+                    return Err("Select `If` condition must evaluate to Bool".to_owned());
+                };
+                if flag {
+                    lower_select_option_nodes(then_items, states, out)?;
+                } else {
+                    lower_select_option_nodes(else_items, states, out)?;
+                }
+            }
+            SelectOptionNode::ForEach {
+                item_name,
+                index_name,
+                items_expr,
+                body,
+            } => {
+                let Value::List(list) = evaluate(items_expr, states)? else {
+                    return Err("Select `ForEach` source must evaluate to a List".to_owned());
+                };
+                let mut scoped = ScopedMenuStates {
+                    parent: states,
+                    overrides: HashMap::new(),
+                };
+                for (idx, entry) in list.into_iter().enumerate() {
+                    scoped.overrides.insert(item_name.clone(), entry);
+                    if let Some(idx_name) = index_name {
+                        scoped
+                            .overrides
+                            .insert(idx_name.clone(), Value::Int(idx as i64));
+                    }
+                    lower_select_option_nodes(body, &scoped, out)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn lower_select_options_source(
+    expr: &Expr,
+    states: &dyn StateLookup,
+    out: &mut Vec<crate::view::SelectOption>,
+) -> Result<(), String> {
+    let Value::List(list) = evaluate(expr, states)? else {
+        return Err("Select `options` source must evaluate to a List".to_owned());
+    };
+    for entry in list {
+        let Value::Record(fields) = entry else {
+            return Err("Select `options` entries must be Records".to_owned());
+        };
+        let id_val = fields
+            .get("value")
+            .or_else(|| fields.get("id"))
+            .ok_or_else(|| {
+                "Select `options` record must contain a `value` or `id` field".to_owned()
+            })?;
+        let label_val = fields
+            .get("label")
+            .ok_or_else(|| "Select `options` record must contain a `label` field".to_owned())?;
+        let id_str = id_val.display();
+        let label_str = label_val.display();
+        if id_str.trim().is_empty() || id_str.chars().count() > 256 {
+            return Err("Select option IDs must contain 1–256 characters".to_owned());
+        }
+        if label_str.trim().is_empty() || label_str.chars().count() > 1024 {
+            return Err("Select option labels must contain 1–1024 characters".to_owned());
+        }
+        out.push(crate::view::SelectOption::new(id_str, label_str));
+    }
+    Ok(())
+}
+
 struct ScopedMenuStates<'a> {
     parent: &'a dyn StateLookup,
     overrides: HashMap<String, Value>,

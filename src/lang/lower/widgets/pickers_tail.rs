@@ -196,21 +196,36 @@ pub(super) fn lower_pickers_tail(
             binding,
             action,
             options,
+            options_source,
             searchable,
             disabled,
         } => {
             let Some(Value::String(selected)) = states.get(binding) else {
                 return Err(format!("Select binding `{binding}` must be String"));
             };
-            let localized_options = options
-                .iter()
-                .map(|option| {
-                    Ok(crate::view::SelectOption::new(
-                        &option.id,
-                        render_template(&option.label, states)?,
-                    ))
-                })
-                .collect::<Result<Vec<_>, String>>()?;
+            let mut localized_options = Vec::new();
+            if let Some(source) = options_source {
+                super::menu_lowering::lower_select_options_source(
+                    source,
+                    states,
+                    &mut localized_options,
+                )?;
+            } else {
+                super::menu_lowering::lower_select_option_nodes(
+                    options,
+                    states,
+                    &mut localized_options,
+                )?;
+            }
+            if localized_options.len() > 256 {
+                return Err("Select supports at most 256 options".to_owned());
+            }
+            let mut seen_ids = std::collections::HashSet::with_capacity(localized_options.len());
+            for option in &localized_options {
+                if !seen_ids.insert(option.id.as_str()) {
+                    return Err(format!("Select has a duplicate option ID `{}`", option.id));
+                }
+            }
             // IDs remain canonical because actions return IDs. For projects
             // whose initial state stores the visible label, accept only one
             // exact label match rather than silently picking among duplicates.
@@ -218,7 +233,7 @@ pub(super) fn lower_pickers_tail(
             // the last valid id remembered from a previous build (or the
             // first option) and record a non-fatal diagnostic note instead
             // of aborting the whole view tree (the Kagari black window).
-            let selected_id = if options.iter().any(|option| option.id == *selected) {
+            let selected_id = if localized_options.iter().any(|option| option.id == *selected) {
                 selected.clone()
             } else {
                 let label_matches = localized_options
@@ -230,7 +245,7 @@ pub(super) fn lower_pickers_tail(
                     [] => {
                         match states
                             .last_valid_select(binding)
-                            .or_else(|| options.first().map(|option| option.id.clone()))
+                            .or_else(|| localized_options.first().map(|option| option.id.clone()))
                         {
                             Some(fallback) => {
                                 states.note(&format!(
@@ -239,16 +254,17 @@ pub(super) fn lower_pickers_tail(
                                 fallback
                             }
                             None => {
-                                return Err(format!(
-                                    "Select binding `{binding}` has no options and no fallible remembered selection"
+                                states.note(&format!(
+                                    "Select binding `{binding}` has no options and no remembered selection"
                                 ));
+                                selected.clone()
                             }
                         }
                     }
                     _ => {
                         match states
                             .last_valid_select(binding)
-                            .or_else(|| options.first().map(|option| option.id.clone()))
+                            .or_else(|| localized_options.first().map(|option| option.id.clone()))
                         {
                             Some(fallback) => {
                                 states.note(&format!(
@@ -257,9 +273,10 @@ pub(super) fn lower_pickers_tail(
                                 fallback
                             }
                             None => {
-                                return Err(format!(
+                                states.note(&format!(
                                     "Select binding `{binding}` is ambiguous as a label and no options remain"
                                 ));
+                                selected.clone()
                             }
                         }
                     }
@@ -363,7 +380,7 @@ pub(super) fn lower_pickers_tail(
         Widget::Tabs {
             binding,
             action,
-            keep_alive,
+            keep_alive: _,
             tabs,
         } => pickers_tabs::lower_tabs(
             binding,

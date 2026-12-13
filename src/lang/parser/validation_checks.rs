@@ -415,6 +415,16 @@ impl Parser {
     ) -> Result<(), Diagnostic> {
         for (collection, record_name) in collection_types {
             let Some(fields) = records.get(record_name) else {
+                if record_name == "Record" {
+                    if let Some(Value::List(items)) = states.get(collection)
+                        && !items.iter().all(|item| matches!(item, Value::Record(_)))
+                    {
+                        return Err(self.error_here(format!(
+                            "initial value for `{collection}` must be a List of Records"
+                        )));
+                    }
+                    continue;
+                }
                 return Err(self.error_here(format!(
                     "unknown record type `{record_name}` for `{collection}`"
                 )));

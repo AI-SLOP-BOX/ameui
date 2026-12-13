@@ -244,13 +244,23 @@ pub fn find_innermost_button_action(widget: &Widget) -> Option<String> {
 
 pub fn collect_select_option_ids(widget: &Widget, output: &mut HashMap<String, Vec<String>>) {
     if let Widget::Select {
-        binding, options, ..
+        binding,
+        options,
+        options_source,
+        ..
     } = widget
+        && options_source.is_none()
     {
-        let ids = output.entry(binding.clone()).or_default();
-        for option in options {
-            if !ids.contains(&option.id) {
-                ids.push(option.id.clone());
+        let mut static_ids = Vec::new();
+        if options
+            .iter()
+            .all(|option| option.collect_static_ids(&mut static_ids))
+        {
+            let ids = output.entry(binding.clone()).or_default();
+            for id in static_ids {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
             }
         }
     }
