@@ -368,6 +368,7 @@ pub mod render_memory;
 // surface/texture/ViewTree-cache registry that really drops handles on standby
 // and rebuilds an equivalent scene on show. No real winit/wgpu wiring yet.
 pub mod resident_lifecycle;
+pub mod retained_tree;
 pub mod rich_text_html;
 // REQ-549 pure direction-adaptive layout: logical->physical edge resolution,
 // arrow-key delta mirroring and direction-neutral icon pinning. Container,
