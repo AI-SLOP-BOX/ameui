@@ -34,8 +34,8 @@ fn mixed_bidi_multiline_arrow_right_crosses_line_boundaries_in_visual_order() {
     field.editor.update(|editor| {
         editor.cursor = 0;
         editor.anchor = 0;
-        editor.cursor_affinity = cosmic_text::Affinity::Before;
-        editor.anchor_affinity = cosmic_text::Affinity::Before;
+        editor.cursor_affinity = Affinity::Before;
+        editor.anchor_affinity = Affinity::Before;
     });
     let font_size = Theme::light().body_font_size;
     let mut last_y = 0.0f32;

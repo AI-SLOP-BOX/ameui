@@ -534,47 +534,21 @@ impl WidgetRenderer {
         x: f64,
         y: f64,
     ) -> usize {
-        let font_size = (field.font_size * self.scale_factor).round().max(1.0);
-        let key = (field.value.clone(), font_size as u32);
-        self.touch_text_buffer(&key);
-        let width = ((field.width - 24.0) * self.scale_factor).max(1.0);
-        let height = ((field.height - 24.0) * self.scale_factor).max(font_size);
-        let font_family = self.font_family.clone();
-        let Self {
-            font_system,
-            text_buffers,
-            ..
-        } = self;
-        let buffer = text_buffers.entry(key).or_insert_with(|| {
-            let mut buffer = Buffer::new(font_system, Metrics::new(font_size, font_size * 1.35));
-            buffer.set_text(
-                &field.value,
-                &ui_font_attrs_with(font_family.as_deref()),
-                Shaping::Advanced,
-                None,
-            );
-            buffer
-        });
-        buffer.set_size(Some(width), Some(height));
-        buffer.set_wrap(Wrap::WordOrGlyph);
-        buffer.set_scroll(Scroll::new(
-            0,
-            field.editor.get().vertical_scroll * self.scale_factor,
-            0.0,
-        ));
-        buffer.shape_until_scroll(font_system, false);
-        let point_x = ((x as f32 - field.x - 12.0) * self.scale_factor).max(0.0);
-        let point_y = ((y as f32 - field.y - 12.0) * self.scale_factor).max(0.0);
-        let Some(cursor) = buffer.hit(point_x, point_y) else {
-            return field.value.len();
-        };
-        let line_start = buffer
-            .lines
-            .iter()
-            .take(cursor.line)
-            .map(|line| line.text().len() + 1)
-            .sum::<usize>();
-        clamp_boundary(&field.value, line_start.saturating_add(cursor.index))
+        let scale = self.scale_factor;
+        let width_logical = (field.width - 24.0).max(1.0);
+        let point_x = ((x as f32 - field.x - 12.0) * scale).max(0.0);
+        let point_y =
+            ((y as f32 - field.y - 12.0 + field.editor.get().vertical_scroll) * scale).max(0.0);
+        self.with_shaped_layout(
+            &field.value,
+            field.font_size,
+            Some((width_logical * scale).max(1.0)),
+            Wrap::WordOrGlyph,
+            |layout| {
+                let cursor = parley::Cursor::from_point(layout, point_x, point_y);
+                clamp_boundary(&field.value, cursor.index())
+            },
+        )
     }
 
     pub(crate) fn text_area_content_height(

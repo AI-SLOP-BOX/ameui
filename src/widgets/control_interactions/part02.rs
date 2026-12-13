@@ -166,8 +166,8 @@ impl WidgetRenderer {
         Some((bounds.id, value))
     }
 
-    pub fn font_picker_families_list(&self) -> Vec<String> {
-        crate::widgets::font_picker_families(&self.font_system)
+    pub fn font_picker_families_list(&mut self) -> Vec<String> {
+        crate::widgets::font_picker_families(&mut self.parley_font_cx)
     }
 
     pub fn adjust_focused_stepper(&mut self, delta: i32) -> Option<(ViewId, f32)> {
