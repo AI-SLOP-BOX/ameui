@@ -160,6 +160,11 @@ impl<A: App> UiTestHarness<A> {
         self.renderer.layout_bounds(id)
     }
 
+    /// Whether `id` is currently focusable in the latest rendered frame.
+    pub fn is_focusable(&self, id: ViewId) -> bool {
+        self.renderer.is_focusable(id)
+    }
+
     /// Wall-clock stage timings (node walk, taffy layout, paint) of the most
     /// recent frame, for benchmark assertions that are robust to scheduler
     /// gaps between harness calls.
