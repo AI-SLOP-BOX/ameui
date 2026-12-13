@@ -1,0 +1,409 @@
+//! Pure-Rust Vector PDF 1.4 backend (`#![forbid(unsafe_code)]`).
+//!
+//! Converts Ame UI vector paths (`vello::kurbo::BezPath`, `Rect`, `RoundedRect`),
+//! strokes, fills, clip layers, and text runs into resolution-independent PDF 1.4
+//! content streams with valid cross-reference tables (`xref`) and trailers.
+
+#![forbid(unsafe_code)]
+
+use std::fmt::Write as _;
+use vello::kurbo::{Affine, BezPath, PathEl, Rect, RoundedRect, Shape};
+
+/// RGBA color in `[0.0, 1.0]` for PDF vector output.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PdfColor {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub a: f32,
+}
+
+impl PdfColor {
+    pub const BLACK: Self = Self {
+        r: 0.0,
+        g: 0.0,
+        b: 0.0,
+        a: 1.0,
+    };
+    pub const WHITE: Self = Self {
+        r: 1.0,
+        g: 1.0,
+        b: 1.0,
+        a: 1.0,
+    };
+
+    pub fn from_rgba8(r: u8, g: u8, b: u8, a: u8) -> Self {
+        Self {
+            r: f32::from(r) / 255.0,
+            g: f32::from(g) / 255.0,
+            b: f32::from(b) / 255.0,
+            a: f32::from(a) / 255.0,
+        }
+    }
+}
+
+/// Vector drawing command recorded into a [`PdfPage`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum PdfDrawCmd {
+    FillPath {
+        path: BezPath,
+        color: PdfColor,
+        transform: Affine,
+    },
+    StrokePath {
+        path: BezPath,
+        color: PdfColor,
+        width: f64,
+        transform: Affine,
+    },
+    DrawText {
+        text: String,
+        x: f64,
+        y: f64,
+        font_size: f64,
+        color: PdfColor,
+    },
+    PushClip {
+        rect: Rect,
+    },
+    PopClip,
+}
+
+/// Single vector page (origin at top-left in logical points, converted to PDF bottom-left).
+#[derive(Debug, Clone)]
+pub struct PdfPage {
+    pub width_pt: f64,
+    pub height_pt: f64,
+    pub commands: Vec<PdfDrawCmd>,
+}
+
+impl PdfPage {
+    pub fn new(width_pt: f64, height_pt: f64) -> Self {
+        Self {
+            width_pt: width_pt.max(1.0),
+            height_pt: height_pt.max(1.0),
+            commands: Vec::new(),
+        }
+    }
+
+    pub fn a4_portrait() -> Self {
+        Self::new(595.28, 841.89)
+    }
+
+    pub fn letter_portrait() -> Self {
+        Self::new(612.0, 792.0)
+    }
+
+    pub fn fill_rect(&mut self, rect: Rect, color: PdfColor) {
+        self.commands.push(PdfDrawCmd::FillPath {
+            path: rect.to_path(0.1),
+            color,
+            transform: Affine::IDENTITY,
+        });
+    }
+
+    pub fn fill_rounded_rect(&mut self, rect: RoundedRect, color: PdfColor) {
+        self.commands.push(PdfDrawCmd::FillPath {
+            path: rect.to_path(0.1),
+            color,
+            transform: Affine::IDENTITY,
+        });
+    }
+
+    pub fn stroke_path(&mut self, path: BezPath, color: PdfColor, width: f64) {
+        self.commands.push(PdfDrawCmd::StrokePath {
+            path,
+            color,
+            width: width.max(0.1),
+            transform: Affine::IDENTITY,
+        });
+    }
+
+    pub fn draw_text(&mut self, text: impl Into<String>, x: f64, y: f64, font_size: f64, color: PdfColor) {
+        self.commands.push(PdfDrawCmd::DrawText {
+            text: text.into(),
+            x,
+            y,
+            font_size: font_size.max(1.0),
+            color,
+        });
+    }
+
+    pub fn push_clip(&mut self, rect: Rect) {
+        self.commands.push(PdfDrawCmd::PushClip { rect });
+    }
+
+    pub fn pop_clip(&mut self) {
+        self.commands.push(PdfDrawCmd::PopClip);
+    }
+
+    fn to_content_stream(&self) -> String {
+        let mut s = String::new();
+        let h = self.height_pt;
+        for cmd in &self.commands {
+            match cmd {
+                PdfDrawCmd::FillPath {
+                    path,
+                    color,
+                    transform,
+                } => {
+                    if color.a <= 0.0 {
+                        continue;
+                    }
+                    let _ = writeln!(s, "q");
+                    emit_transform(&mut s, *transform, h);
+                    let _ = writeln!(s, "{:.4} {:.4} {:.4} rg", color.r, color.g, color.b);
+                    emit_bez_path(&mut s, path, h);
+                    let _ = writeln!(s, "f\nQ");
+                }
+                PdfDrawCmd::StrokePath {
+                    path,
+                    color,
+                    width,
+                    transform,
+                } => {
+                    if color.a <= 0.0 {
+                        continue;
+                    }
+                    let _ = writeln!(s, "q");
+                    emit_transform(&mut s, *transform, h);
+                    let _ = writeln!(s, "{:.4} {:.4} {:.4} RG", color.r, color.g, color.b);
+                    let _ = writeln!(s, "{width:.3} w");
+                    emit_bez_path(&mut s, path, h);
+                    let _ = writeln!(s, "S\nQ");
+                }
+                PdfDrawCmd::DrawText {
+                    text,
+                    x,
+                    y,
+                    font_size,
+                    color,
+                } => {
+                    if color.a <= 0.0 || text.is_empty() {
+                        continue;
+                    }
+                    let pdf_y = h - y - font_size * 0.8;
+                    let _ = writeln!(s, "BT");
+                    let _ = writeln!(s, "/F1 {font_size:.2} Tf");
+                    let _ = writeln!(s, "{:.4} {:.4} {:.4} rg", color.r, color.g, color.b);
+                    let _ = writeln!(s, "1 0 0 1 {x:.3} {pdf_y:.3} Tm");
+                    let escaped = escape_pdf_literal(text);
+                    let _ = writeln!(s, "({escaped}) Tj");
+                    let _ = writeln!(s, "ET");
+                }
+                PdfDrawCmd::PushClip { rect } => {
+                    let pdf_y = h - rect.y1;
+                    let _ = writeln!(
+                        s,
+                        "q\n{:.3} {:.3} {:.3} {:.3} re\nW\nn",
+                        rect.x0,
+                        pdf_y,
+                        rect.width(),
+                        rect.height()
+                    );
+                }
+                PdfDrawCmd::PopClip => {
+                    let _ = writeln!(s, "Q");
+                }
+            }
+        }
+        s
+    }
+}
+
+fn emit_transform(out: &mut String, transform: Affine, _page_height: f64) {
+    if transform == Affine::IDENTITY {
+        return;
+    }
+    let [a, b, c, d, e, f] = transform.as_coeffs();
+    let _ = writeln!(out, "{a:.5} {b:.5} {c:.5} {d:.5} {e:.3} {f:.3} cm");
+}
+
+fn emit_bez_path(out: &mut String, path: &BezPath, page_height: f64) {
+    for el in path.elements() {
+        match *el {
+            PathEl::MoveTo(p) => {
+                let _ = writeln!(out, "{:.3} {:.3} m", p.x, page_height - p.y);
+            }
+            PathEl::LineTo(p) => {
+                let _ = writeln!(out, "{:.3} {:.3} l", p.x, page_height - p.y);
+            }
+            PathEl::QuadTo(p1, p2) => {
+                // Approximate quadratic as cubic for PDF `c` operator.
+                let _ = writeln!(
+                    out,
+                    "{:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c",
+                    p1.x,
+                    page_height - p1.y,
+                    p1.x,
+                    page_height - p1.y,
+                    p2.x,
+                    page_height - p2.y
+                );
+            }
+            PathEl::CurveTo(p1, p2, p3) => {
+                let _ = writeln!(
+                    out,
+                    "{:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c",
+                    p1.x,
+                    page_height - p1.y,
+                    p2.x,
+                    page_height - p2.y,
+                    p3.x,
+                    page_height - p3.y
+                );
+            }
+            PathEl::ClosePath => {
+                let _ = writeln!(out, "h");
+            }
+        }
+    }
+}
+
+fn escape_pdf_literal(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '(' => out.push_str("\\("),
+            ')' => out.push_str("\\)"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_ascii() && !c.is_control() => out.push(c),
+            _ => out.push('?'),
+        }
+    }
+    out
+}
+
+/// Multi-page vector PDF 1.4 document builder.
+#[derive(Debug, Clone, Default)]
+pub struct PdfDocument {
+    pub title: Option<String>,
+    pub pages: Vec<PdfPage>,
+}
+
+impl PdfDocument {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_title(mut self, title: impl Into<String>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    pub fn add_page(&mut self, page: PdfPage) {
+        self.pages.push(page);
+    }
+
+    /// Encodes the document into valid PDF 1.4 bytes.
+    pub fn encode(&self) -> Vec<u8> {
+        let mut buf = Vec::<u8>::new();
+        buf.extend_from_slice(b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+
+        // Object numbering:
+        // 1: Catalog
+        // 2: Pages
+        // 3: Font (/F1 Helvetica)
+        // For each page i (0..N):
+        //   4 + 2*i: Page object
+        //   5 + 2*i: Content stream object
+        let mut offsets = Vec::<usize>::new();
+        offsets.push(0); // obj 0 free entry
+
+        let page_count = self.pages.len();
+        let kids: String = (0..page_count)
+            .map(|i| format!("{} 0 R", 4 + 2 * i))
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        // Obj 1: Catalog
+        offsets.push(buf.len());
+        buf.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+
+        // Obj 2: Pages
+        offsets.push(buf.len());
+        let pages_obj = format!(
+            "2 0 obj\n<< /Type /Pages /Kids [{kids}] /Count {page_count} >>\nendobj\n"
+        );
+        buf.extend_from_slice(pages_obj.as_bytes());
+
+        // Obj 3: Font
+        offsets.push(buf.len());
+        buf.extend_from_slice(
+            b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+        );
+
+        for (i, page) in self.pages.iter().enumerate() {
+            let page_obj_id = 4 + 2 * i;
+            let content_obj_id = 5 + 2 * i;
+            let stream = page.to_content_stream();
+
+            offsets.push(buf.len());
+            let page_obj = format!(
+                "{page_obj_id} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.2} {:.2}] /Resources << /Font << /F1 3 0 R >> >> /Contents {content_obj_id} 0 R >>\nendobj\n",
+                page.width_pt, page.height_pt
+            );
+            buf.extend_from_slice(page_obj.as_bytes());
+
+            offsets.push(buf.len());
+            let content_obj = format!(
+                "{content_obj_id} 0 obj\n<< /Length {} >>\nstream\n{}endstream\nendobj\n",
+                stream.len(),
+                stream
+            );
+            buf.extend_from_slice(content_obj.as_bytes());
+        }
+
+        let xref_offset = buf.len();
+        let total_objs = offsets.len();
+        writeln_bytes(&mut buf, &format!("xref\n0 {total_objs}"));
+        buf.extend_from_slice(b"0000000000 65535 f \n");
+        for &off in &offsets[1..] {
+            let line = format!("{off:010} 00000 n \n");
+            buf.extend_from_slice(line.as_bytes());
+        }
+
+        let trailer = format!(
+            "trailer\n<< /Size {total_objs} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n"
+        );
+        buf.extend_from_slice(trailer.as_bytes());
+        buf
+    }
+}
+
+fn writeln_bytes(buf: &mut Vec<u8>, line: &str) {
+    buf.extend_from_slice(line.as_bytes());
+    buf.push(b'\n');
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pdf_document_encodes_valid_header_pages_and_xref() {
+        let mut page = PdfPage::a4_portrait();
+        page.fill_rounded_rect(
+            RoundedRect::new(24.0, 24.0, 224.0, 96.0, 8.0),
+            PdfColor::from_rgba8(32, 64, 128, 255),
+        );
+        page.push_clip(Rect::new(24.0, 24.0, 224.0, 96.0));
+        page.draw_text("Hello Ame UI (PDF)", 40.0, 48.0, 14.0, PdfColor::WHITE);
+        page.pop_clip();
+
+        let mut doc = PdfDocument::new().with_title("Test");
+        doc.add_page(page);
+        let bytes = doc.encode();
+        let text = String::from_utf8_lossy(&bytes);
+
+        assert!(text.starts_with("%PDF-1.4\n"));
+        assert!(text.contains("/Type /Catalog"));
+        assert!(text.contains("/Count 1"));
+        assert!(text.contains("(Hello Ame UI \\(PDF\\)) Tj"));
+        assert!(text.contains("xref\n0 6\n"));
+        assert!(text.ends_with("%%EOF\n"));
+    }
+}
