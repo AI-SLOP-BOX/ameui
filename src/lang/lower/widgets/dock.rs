@@ -361,11 +361,12 @@ fn collect_panels(
         component_stack: &mut Vec<String>,
         panels: &mut HashMap<String, crate::docking::DockPanel>,
     ) -> Result<(), String> {
+        let resolved_title = render_template(&pane.title, states)?;
         let content = lower_widget(&pane.content, states, components, component_stack)?;
         if panels
             .insert(
                 pane.id.clone(),
-                crate::docking::DockPanel::new(pane.title.clone(), content),
+                crate::docking::DockPanel::new(resolved_title, content),
             )
             .is_some()
         {
