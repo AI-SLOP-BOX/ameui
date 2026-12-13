@@ -414,3 +414,67 @@ fn render_frame_no_readback_reuses_persistent_pipeline() {
     assert!(second.total_ms > 0.0);
     assert!(second.gpu_ms >= 0.0);
 }
+
+#[test]
+fn click_interactive_activates_and_toggles_accordion() {
+    let runtime = crate::lang::compile(
+        "accordion_activate.ame",
+        r#"
+app AccordionActivate {
+  window { title: "acc" size: 420, 320 min_size: 200, 120 }
+  action ping {}
+  view {
+    VStack(spacing: 8) {
+      Accordion("Details") {
+        VStack(spacing: 6) {
+          Text("Hidden body")
+          Button("Inside", action: ping)
+        }
+      }
+    }
+  }
+}
+"#,
+    )
+    .expect("app compiles");
+    let mut harness = UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 420,
+            height: 320,
+        },
+    )
+    .expect("harness builds");
+    let acc_id = harness
+        .find_interactive("Details")
+        .expect("accordion target");
+    let inside_id = harness
+        .find_interactive("Inside")
+        .expect("child button exists in tree");
+    assert!(
+        harness.renderer.interactive_center(inside_id).is_none(),
+        "collapsed accordion body must not be interactive"
+    );
+    assert!(
+        harness
+            .click_interactive(acc_id)
+            .expect("click_interactive succeeds"),
+        "clicking collapsed accordion must activate it"
+    );
+    assert!(
+        harness.renderer.interactive_center(inside_id).is_some(),
+        "accordion body must become interactive after activation"
+    );
+    // Even when expanded with a child Button inside, interactive_center must still
+    // target the 36px header and collapse the accordion on the next click.
+    assert!(
+        harness
+            .click_interactive(acc_id)
+            .expect("second click_interactive succeeds"),
+        "clicking expanded accordion must activate its header"
+    );
+    assert!(
+        harness.renderer.interactive_center(inside_id).is_none(),
+        "accordion body must collapse after second activation"
+    );
+}
