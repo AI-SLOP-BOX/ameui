@@ -10,6 +10,7 @@ use measure_args_parse::{ParsedArgs, parse_arguments};
 pub(super) struct MeasureArgs {
     pub(super) scales: Vec<f32>,
     pub(super) viewports: Vec<ame_ui::app::Viewport>,
+    pub(super) find_min_width: Option<crate::measure::min_width::MinWidthSearchSpec>,
     pub(super) snapshot_path: Option<PathBuf>,
     pub(super) assets_dir: Option<PathBuf>,
     pub(super) full_page: bool,
@@ -117,6 +118,7 @@ pub(super) fn parse_measure_args(
     let ParsedArgs {
         mut scales,
         mut viewports,
+        find_min_width,
         snapshot_path,
         assets_dir,
         full_page,
@@ -402,6 +404,7 @@ pub(super) fn parse_measure_args(
     Ok(MeasureArgs {
         scales,
         viewports,
+        find_min_width,
         snapshot_path,
         assets_dir,
         full_page,

@@ -16,6 +16,8 @@ Viewport and output:
   --width PX --height PX     logical viewport size (default 1280x800)
   --viewport WIDTHxHEIGHT    same as --width x --height
   --sweep-width MIN:MAX:STEP render across a width sweep
+  --find-min-width MIN:MAX[:COARSE[:REFINE]]
+                             find minimum passing viewport width and adjacent failing width
   --scale F                  scale factor (e.g. 2.0); repeat for multi-scale with {scale} in paths
   --bindings NAME=VALUE      inject an initial binding value; repeat for multiple
                              bindings. Scalars: true/false -> Bool, int -> Int, decimal ->
