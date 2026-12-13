@@ -13,6 +13,21 @@ pub mod effect_dispatch;
 pub mod media_dispatch;
 
 impl WidgetRenderer {
+    /// Returns the persistent retained node tree reconciled across frames.
+    pub fn retained_tree(&self) -> &crate::retained_tree::RetainedTree {
+        &self.retained_tree
+    }
+
+    /// Returns the 4-pass frame pipeline guard.
+    pub fn pipeline_guard(&self) -> &crate::retained_tree::FramePipelineGuard {
+        &self.pipeline_guard
+    }
+
+    /// Returns reconciliation statistics from the most recent drawn frame.
+    pub fn last_reconcile_stats(&self) -> crate::retained_tree::ReconcileStats {
+        self.last_reconcile_stats
+    }
+
     /// Layout and paint the current view tree into the frame's Vello scene.
     pub fn draw(
         &mut self,
@@ -161,6 +176,12 @@ impl WidgetRenderer {
         // through the app runtime. Validate changed snapshots before recursive
         // layout/paint walks; the bounded iterative comparison also protects
         // this check from malformed depth and node counts.
+        if self.pipeline_guard.current_pass() != crate::retained_tree::FramePass::Idle {
+            self.pipeline_guard.finish_frame();
+        }
+        let _ = self.pipeline_guard.begin_update_lifecycle();
+        let reconcile_now = self.animation_time_override.unwrap_or_else(Instant::now);
+        self.last_reconcile_stats = self.retained_tree.reconcile(&tree.root, reconcile_now);
         let (tree_unchanged, _) = tree.compare_with_limits(self.last_painted_tree.as_ref())?;
         if !tree_unchanged {
             tree.validate()?;
@@ -255,6 +276,7 @@ impl WidgetRenderer {
             self.draw_pointer_drag_ghost(scene, viewport);
             self.draw_row_reorder_indicator(scene);
             self.last_dirty_region = crate::dirty_region::DirtyRegion::empty();
+            self.pipeline_guard.finish_frame();
             return Ok(());
         }
         // Keep caches only for canvases that existed in the previous paint;
@@ -346,6 +368,7 @@ impl WidgetRenderer {
             self.inspector_hit_index.invalidate();
         }
         self.layout_nodes.clear();
+        let _ = self.pipeline_guard.begin_layout();
         let mut layout = std::mem::take(&mut self.layout_tree);
         self.layout_tree_valid = false;
         let insets = self.viewport_insets;
@@ -460,6 +483,7 @@ impl WidgetRenderer {
         if !compute_dirty {
             self.last_dirty_region = crate::dirty_region::DirtyRegion::empty();
         }
+        let _ = self.pipeline_guard.begin_paint();
         let mut widget_scene = Scene::new();
         self.paint_node(
             &mut widget_scene,
@@ -565,6 +589,7 @@ impl WidgetRenderer {
             crate::widgets::tooltip::paint_tooltip_bubble(self, scene, theme, &tip.text, tip.rect);
         }
         self.reconcile_post_paint_focus(viewport_changed);
+        self.pipeline_guard.finish_frame();
         Ok(())
     }
 }
