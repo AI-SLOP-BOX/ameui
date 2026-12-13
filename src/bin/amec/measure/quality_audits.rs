@@ -1,6 +1,9 @@
+#[path = "sweep_scroll_audit.rs"]
+mod sweep_scroll_audit;
+
 use ame_ui::testing::{HeadlessMeasurementReport, UiTestHarness, audit_text_contrast};
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) struct QualityAuditOptions {
     pub(crate) max_missing_glyphs: Option<u64>,
     pub(crate) max_low_contrast_texts: Option<usize>,
@@ -8,6 +11,8 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) dump_a11y: bool,
     pub(crate) assert_a11y_complete: bool,
     pub(crate) sweep_scroll: bool,
+    pub(crate) sweep_scroll_selectors: Vec<String>,
+    pub(crate) assert_scroll_isolated: bool,
     pub(crate) assert_no_jitter: bool,
     pub(crate) gpu_probe: bool,
     pub(crate) assert_touch_targets: bool,
@@ -27,6 +32,8 @@ impl Default for QualityAuditOptions {
             dump_a11y: false,
             assert_a11y_complete: false,
             sweep_scroll: false,
+            sweep_scroll_selectors: Vec::new(),
+            assert_scroll_isolated: false,
             assert_no_jitter: false,
             gpu_probe: false,
             assert_touch_targets: false,
@@ -45,7 +52,7 @@ pub(crate) fn is_boolean_flag(flag: &str) -> bool {
         "--assert-no-missing-glyphs"
             | "--dump-a11y"
             | "--assert-a11y-complete"
-            | "--sweep-scroll"
+            | "--assert-scroll-isolated"
             | "--assert-no-jitter"
             | "--gpu"
             | "--assert-touch-targets"
@@ -101,6 +108,15 @@ pub(crate) fn parse_flag(
         }
         "--sweep-scroll" => {
             opts.sweep_scroll = true;
+            if !value.is_empty() && value != "true" {
+                for part in value.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+                    opts.sweep_scroll_selectors.push(part.to_owned());
+                }
+            }
+            Ok(true)
+        }
+        "--assert-scroll-isolated" => {
+            opts.assert_scroll_isolated = true;
             Ok(true)
         }
         "--assert-no-jitter" => {
@@ -252,104 +268,16 @@ pub(crate) fn evaluate_frame(
         .iter()
         .any(|n| matches!(n.kind.as_str(), "scroll_view" | "virtual_list"));
     if opts.sweep_scroll || (opts.probe_production && has_scroll) {
-        let scroll_centers = report
-            .nodes
-            .iter()
-            .filter(|n| matches!(n.kind.as_str(), "scroll_view" | "virtual_list"))
-            .filter_map(|n| n.geometry.map(|g| g.bounds))
-            .filter(|b| b[2] > 0.0 && b[3] > 0.0)
-            .take(4)
-            .map(|b| (f64::from(b[0] + b[2] * 0.5), f64::from(b[1] + b[3] * 0.5)))
-            .collect::<Vec<_>>();
-        let resolved_sweep_dir = sweep_scroll_dir.map(|dir| {
-            crate::measure::measure_tail::measurement_output_path(dir, viewport, scale, None)
-        });
-        if let Some(dir) = resolved_sweep_dir.as_ref() {
-            std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
-        }
-        let mut steps_swept = 0usize;
-        let mut sweep_overflows = 0usize;
-        let mut sweep_clipped_pixels = 0u64;
-        let mut sweep_missing_glyphs = 0u64;
-        let mut sweep_snapshots = Vec::new();
-        for (region_idx, (cx, cy)) in scroll_centers.into_iter().enumerate() {
-            if let Some(dir) = resolved_sweep_dir.as_ref() {
-                let (offset_y, max_offset_y) =
-                    harness.scroll_offset_at(cx, cy).unwrap_or((0.0, 0.0));
-                let image = harness
-                    .capture_snapshot()
-                    .map_err(|error| error.to_string())?;
-                let file_path = dir.join(format!(
-                    "sweep_{}x{}_scale{}_r{}_step{:02}_y{:.0}.png",
-                    viewport.width, viewport.height, scale, region_idx, 0, offset_y
-                ));
-                ame_ui::testing::save_snapshot_png(&image, &file_path)?;
-                sweep_snapshots.push(serde_json::json!({
-                    "region": region_idx,
-                    "step": 0,
-                    "offset_y": offset_y,
-                    "max_offset_y": max_offset_y,
-                    "viewport": [viewport.width, viewport.height],
-                    "scale_factor": scale,
-                    "path": file_path.display().to_string(),
-                }));
-            }
-            for step_idx in 1..=8 {
-                if !harness
-                    .scroll_at(cx, cy, 0.0, -240.0, true)
-                    .unwrap_or(false)
-                {
-                    break;
-                }
-                steps_swept += 1;
-                if let Ok(step_report) = harness.measurement_report() {
-                    sweep_overflows = sweep_overflows.max(step_report.overflows.len());
-                    sweep_clipped_pixels += step_report
-                        .text_rasters
-                        .iter()
-                        .fold(0u64, |acc, r| acc.saturating_add(r.clipped_pixels));
-                    sweep_missing_glyphs += step_report
-                        .text_rasters
-                        .iter()
-                        .fold(0u64, |acc, r| acc.saturating_add(r.missing_glyphs));
-                }
-                if let Some(dir) = resolved_sweep_dir.as_ref() {
-                    let (offset_y, max_offset_y) =
-                        harness.scroll_offset_at(cx, cy).unwrap_or((0.0, 0.0));
-                    let image = harness
-                        .capture_snapshot()
-                        .map_err(|error| error.to_string())?;
-                    let file_path = dir.join(format!(
-                        "sweep_{}x{}_scale{}_r{}_step{:02}_y{:.0}.png",
-                        viewport.width, viewport.height, scale, region_idx, step_idx, offset_y
-                    ));
-                    ame_ui::testing::save_snapshot_png(&image, &file_path)?;
-                    sweep_snapshots.push(serde_json::json!({
-                        "region": region_idx,
-                        "step": step_idx,
-                        "offset_y": offset_y,
-                        "max_offset_y": max_offset_y,
-                        "viewport": [viewport.width, viewport.height],
-                        "scale_factor": scale,
-                        "path": file_path.display().to_string(),
-                    }));
-                }
-            }
-        }
-        let passed = sweep_overflows == 0 && sweep_clipped_pixels == 0 && sweep_missing_glyphs == 0;
+        let (entry, passed) = sweep_scroll_audit::run_sweep_scroll_audit(
+            harness,
+            report,
+            &opts.sweep_scroll_selectors,
+            opts.assert_scroll_isolated,
+            viewport,
+            scale,
+            sweep_scroll_dir,
+        )?;
         all_passed &= passed;
-        let mut entry = serde_json::json!({
-            "kind": "scroll_sweep",
-            "steps_swept": steps_swept,
-            "max_overflows": sweep_overflows,
-            "clipped_text_pixels": sweep_clipped_pixels,
-            "missing_glyphs": sweep_missing_glyphs,
-            "passed": passed,
-        });
-        if let Some(dir) = resolved_sweep_dir.as_ref() {
-            entry["snapshot_dir"] = serde_json::json!(dir.display().to_string());
-            entry["snapshots"] = serde_json::json!(sweep_snapshots);
-        }
         assertions.push(entry);
     }
 
@@ -579,5 +507,123 @@ app ScrollSweepProbe {
         assert!(second_path.exists());
         assert!(snapshots[1]["offset_y"].as_f64().unwrap() > 0.0);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sweep_scroll_all_and_selector_audits_multiple_and_nested_scroll_views() {
+        let source = r#"
+app NestedScrollProbe {
+  window { title: "Nested scroll probe" size: 640, 480 min_size: 320, 240 }
+  theme dark;
+  view {
+    HStack(spacing: 8) {
+      ScrollView(160) {
+        VStack(spacing: 30) {
+          Text("Left 1") Text("Left 2") Text("Left 3") Text("Left 4")
+          Text("Left 5") Text("Left 6") Text("Left 7") Text("Left 8")
+        }
+      }
+      ScrollView(160) {
+        VStack(spacing: 30) {
+          Text("Right 1") Text("Right 2") Text("Right 3") Text("Right 4")
+          Text("Right 5") Text("Right 6") Text("Right 7") Text("Right 8")
+        }
+      }
+    }
+  }
+}
+"#;
+        let runtime = ame_ui::lang::compile("nested_scroll_probe.ame", source).unwrap();
+        let viewport = ame_ui::app::Viewport {
+            width: 640,
+            height: 480,
+        };
+        let mut harness =
+            ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, 1.0).unwrap();
+        let report = harness.measurement_report().unwrap();
+
+        let opts_all = QualityAuditOptions {
+            sweep_scroll: true,
+            sweep_scroll_selectors: vec!["all".into()],
+            assert_scroll_isolated: true,
+            ..Default::default()
+        };
+        let (json_all, passed_all, _) =
+            evaluate_frame(&mut harness, &report, None, &opts_all, viewport, 1.0, None).unwrap();
+        assert!(passed_all, "all scroll audit failed: {json_all}");
+        let containers = json_all["quality_assertions"][0]["containers"]
+            .as_array()
+            .unwrap();
+        assert_eq!(containers.len(), 2);
+        assert_eq!(containers[0]["viewport"], serde_json::json!([640, 480]));
+        assert_eq!(containers[0]["positions"].as_array().unwrap().len(), 3);
+        assert_eq!(containers[0]["positions"][0]["position"], "top");
+        assert_eq!(containers[0]["positions"][1]["position"], "middle");
+        assert_eq!(containers[0]["positions"][2]["position"], "bottom");
+
+        let opts_left = QualityAuditOptions {
+            sweep_scroll: true,
+            sweep_scroll_selectors: vec!["Left 1".into()],
+            assert_scroll_isolated: true,
+            ..Default::default()
+        };
+        let (json_left, passed_left, _) =
+            evaluate_frame(&mut harness, &report, None, &opts_left, viewport, 1.0, None).unwrap();
+        assert!(passed_left);
+        let left_containers = json_left["quality_assertions"][0]["containers"]
+            .as_array()
+            .unwrap();
+        assert_eq!(left_containers.len(), 1);
+        assert_eq!(left_containers[0]["container_selector"], "Left 1");
+    }
+
+    #[test]
+    fn sweep_scroll_nested_scroll_views_track_parent_and_isolation() {
+        let source = r#"
+app DeepNestedScroll {
+  window { title: "Deep nested scroll" size: 480, 400 min_size: 320, 240 }
+  view {
+    ScrollView(300) {
+      VStack(spacing: 20) {
+        Text("Outer Header")
+        ScrollView(120) {
+          VStack(spacing: 28) {
+            Text("Inner 1") Text("Inner 2") Text("Inner 3")
+            Text("Inner 4") Text("Inner 5") Text("Inner 6")
+          }
+        }
+        Text("Outer Footer 1")
+        Text("Outer Footer 2")
+        Text("Outer Footer 3")
+        Text("Outer Footer 4")
+        Text("Outer Footer 5")
+        Text("Outer Footer 6")
+      }
+    }
+  }
+}
+"#;
+        let runtime = ame_ui::lang::compile("deep_nested.ame", source).unwrap();
+        let viewport = ame_ui::app::Viewport {
+            width: 480,
+            height: 400,
+        };
+        let mut harness =
+            ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, 1.0).unwrap();
+        let report = harness.measurement_report().unwrap();
+
+        let opts = QualityAuditOptions {
+            sweep_scroll: true,
+            sweep_scroll_selectors: vec!["Inner 1".into()],
+            assert_scroll_isolated: true,
+            ..Default::default()
+        };
+        let (json, passed, _) =
+            evaluate_frame(&mut harness, &report, None, &opts, viewport, 1.0, None).unwrap();
+        let c = &json["quality_assertions"][0]["containers"][0];
+        assert_eq!(c["container_selector"], "Inner 1");
+        assert_eq!(c["is_nested"], serde_json::json!(true));
+        assert!(c["parent_selector"].as_str().is_some());
+        assert!(passed, "nested scroll isolation failed: {json}");
     }
 }

@@ -74,9 +74,7 @@ pub(super) fn try_parse_layout_assertion(
             }
             let spec_parts = spec_raw.split(',').map(str::trim).collect::<Vec<_>>();
             if spec_parts.is_empty() || spec_parts.len() > 3 {
-                return Err(
-                    "region color spec must be `#RRGGBB[,TOLERANCE[,MIN_RATIO]]`".into(),
-                );
+                return Err("region color spec must be `#RRGGBB[,TOLERANCE[,MIN_RATIO]]`".into());
             }
             let hex = spec_parts[0];
             let hex_digits = hex.strip_prefix('#').unwrap_or(hex);
