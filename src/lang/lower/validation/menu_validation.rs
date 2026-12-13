@@ -214,3 +214,162 @@ pub(super) fn validate_command_palette_nodes(
     }
     Ok(())
 }
+
+
+fn is_untyped_item_field(name: &str, untyped_items: &HashSet<String>) -> bool {
+    name.split_once('.')
+        .is_some_and(|(root, field)| !field.is_empty() && untyped_items.contains(root))
+}
+
+fn validate_select_template(
+    template: &str,
+    state_types: &HashMap<String, AmeType>,
+    untyped_items: &HashSet<String>,
+) -> Result<(), String> {
+    if untyped_items.is_empty() {
+        return validate_template(template, state_types).map_err(|e| e.to_string());
+    }
+    let mut temp_types = state_types.clone();
+    let mut rest = template;
+    while let Some(start) = rest.find('{') {
+        let after = &rest[start + 1..];
+        if let Some(stripped) = after.strip_prefix('{') {
+            rest = stripped;
+            continue;
+        }
+        let Some(end) = after.find('}') else {
+            break;
+        };
+        let inside = &after[..end];
+        let name = inside.split(':').next().unwrap_or(inside);
+        if is_untyped_item_field(name, untyped_items) {
+            temp_types.entry(name.to_owned()).or_insert(AmeType::String);
+        }
+        rest = &after[end + 1..];
+    }
+    validate_template(template, &temp_types).map_err(|e| e.to_string())
+}
+
+fn validate_select_expr(
+    expr: &Expr,
+    state_types: &HashMap<String, AmeType>,
+    untyped_items: &HashSet<String>,
+    role: &str,
+) -> Result<(), String> {
+    if let Expr::Variable(name) = expr
+        && is_untyped_item_field(name, untyped_items)
+    {
+        return Ok(());
+    }
+    let ty = check_expression(expr, state_types).map_err(|e| e.to_string())?;
+    if matches!(ty, AmeType::ListRecord) {
+        return Err(format!(
+            "Select option {role} must evaluate to a scalar value, got {ty:?}"
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn validate_select_option_nodes(
+    nodes: &[SelectOptionNode],
+    state_types: &HashMap<String, AmeType>,
+    records: &HashMap<String, HashMap<String, AmeType>>,
+    collection_types: &HashMap<String, String>,
+    untyped_items: &HashSet<String>,
+    ids: &mut HashSet<String>,
+) -> Result<(), String> {
+    for node in nodes {
+        match node {
+            SelectOptionNode::Option { id, label } => {
+                if let Expr::Literal(Value::String(id_str)) = id {
+                    if id_str.trim().is_empty() || id_str.chars().count() > 256 {
+                        return Err(format!(
+                            "Select option `{id_str}` IDs must contain 1–256 characters"
+                        ));
+                    }
+                    validate_select_template(id_str, state_types, untyped_items)?;
+                    if !id_str.contains('{') && !ids.insert(id_str.clone()) {
+                        return Err(format!("Select has a duplicate option ID `{id_str}`"));
+                    }
+                } else {
+                    validate_select_expr(id, state_types, untyped_items, "ID")?;
+                }
+                if let Expr::Literal(Value::String(label_str)) = label {
+                    if label_str.trim().is_empty() || label_str.chars().count() > 1024 {
+                        return Err("Select option labels must contain 1–1024 characters".to_owned());
+                    }
+                    validate_select_template(label_str, state_types, untyped_items)?;
+                } else {
+                    validate_select_expr(label, state_types, untyped_items, "label")?;
+                }
+            }
+            SelectOptionNode::If {
+                condition,
+                then_items,
+                else_items,
+            } => {
+                let ty = check_expression(condition, state_types).map_err(|e| e.to_string())?;
+                if ty != AmeType::Bool {
+                    return Err(format!("Select `If` condition expects Bool, got {ty:?}"));
+                }
+                validate_select_option_nodes(
+                    then_items,
+                    state_types,
+                    records,
+                    collection_types,
+                    untyped_items,
+                    ids,
+                )?;
+                validate_select_option_nodes(
+                    else_items,
+                    state_types,
+                    records,
+                    collection_types,
+                    untyped_items,
+                    ids,
+                )?;
+            }
+            SelectOptionNode::ForEach {
+                item_name,
+                index_name,
+                items_expr,
+                body,
+            } => {
+                let source_ty =
+                    check_expression(items_expr, state_types).map_err(|e| e.to_string())?;
+                if source_ty != AmeType::ListRecord {
+                    return Err(format!(
+                        "Select `ForEach` source expects List<Record>, got {source_ty:?}"
+                    ));
+                }
+                let mut scoped_types = state_types.clone();
+                let mut scoped_untyped = untyped_items.clone();
+                if let Some(idx_name) = index_name {
+                    scoped_types.insert(idx_name.clone(), AmeType::Int);
+                }
+                if let Expr::Variable(collection) = items_expr
+                    && let Some(record_name) = collection_types.get(collection)
+                    && let Some(fields) = records.get(record_name)
+                {
+                    scoped_types.insert(item_name.clone(), AmeType::ListRecord);
+                    for (f, ty) in fields {
+                        scoped_types.insert(format!("{item_name}.{f}"), *ty);
+                    }
+                    scoped_untyped.remove(item_name);
+                } else {
+                    scoped_types.insert(item_name.clone(), AmeType::ListRecord);
+                    scoped_untyped.insert(item_name.clone());
+                }
+                validate_select_option_nodes(
+                    body,
+                    &scoped_types,
+                    records,
+                    collection_types,
+                    &scoped_untyped,
+                    ids,
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
