@@ -1,0 +1,264 @@
+//! Shared Parley + Swash CPU glyph rasterization and Fontique helpers.
+
+use parley::PositionedLayoutItem;
+use swash::scale::{Render, ScaleContext, Source, StrikeWith, image::Content};
+use swash::zeno::{Angle, Format, Transform, Vector};
+
+const SWASH_SOURCES: &[Source] = &[
+    Source::ColorOutline(0),
+    Source::ColorBitmap(StrikeWith::BestFit),
+    Source::Outline,
+];
+
+/// Seeds `font_cx` with the bundled `FiraMono-Medium.ttf` fallback font when
+/// running on wasm32 or when the host has no system fonts.
+pub(crate) fn seed_fallback_font_if_empty(font_cx: &mut parley::FontContext) {
+    let is_empty = font_cx.collection.family_names().next().is_none();
+    if cfg!(target_arch = "wasm32") || is_empty {
+        font_cx.collection.register_fonts(
+            include_bytes!("../tests/fixtures/fonts/FiraMono-Medium.ttf")
+                .to_vec()
+                .into(),
+            None,
+        );
+    }
+}
+
+/// Picks the best available Japanese-capable sans-serif family from a Fontique
+/// collection.
+pub(crate) fn resolve_ui_font_family(font_cx: &mut parley::FontContext) -> &'static str {
+    #[cfg(target_os = "macos")]
+    let candidates: &[&str] = &[
+        "Hiragino Sans",
+        "Hiragino Kaku Gothic ProN",
+        "Noto Sans CJK JP",
+        "Noto Sans",
+    ];
+    #[cfg(target_os = "windows")]
+    let candidates: &[&str] = &[
+        "Yu Gothic UI",
+        "Meiryo",
+        "Segoe UI",
+        "Noto Sans CJK JP",
+        "Noto Sans JP",
+        "Noto Sans",
+    ];
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let candidates: &[&str] = &[
+        "Noto Sans CJK JP",
+        "Noto Sans JP",
+        "Noto Sans",
+        "Yu Gothic UI",
+    ];
+
+    for candidate in candidates {
+        if font_cx
+            .collection
+            .family_names()
+            .any(|name| name.eq_ignore_ascii_case(candidate))
+        {
+            return candidate;
+        }
+    }
+    crate::widgets::DEFAULT_UI_FONT_FAMILY
+}
+
+/// Lists up to 256 deduplicated, alphabetically sorted font family names from
+/// Fontique.
+pub(crate) fn font_picker_families(font_cx: &mut parley::FontContext) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut families = Vec::new();
+    for name in font_cx.collection.family_names() {
+        let key = name.to_lowercase();
+        if seen.insert(key) {
+            families.push(name.to_owned());
+        }
+        if families.len() >= 256 {
+            break;
+        }
+    }
+    families.sort_by_key(|family| family.to_lowercase());
+    families
+}
+
+/// Rasterizes a single Parley `GlyphRun` through `swash`, invoking `emit` for
+/// every inked pixel `(px_x, px_y, [r, g, b, a])` in layout coordinates
+/// shifted by `(-scroll_x, -scroll_y)`.
+pub(crate) fn rasterize_glyph_run<F>(
+    glyph_run: &parley::GlyphRun<'_, [u8; 4]>,
+    scale_cx: &mut ScaleContext,
+    scroll_x: f32,
+    scroll_y: f32,
+    mut emit: F,
+) where
+    F: FnMut(i32, i32, [u8; 4]),
+{
+    let run = glyph_run.run();
+    let font = run.font();
+    let Some(font_ref) = swash::FontRef::from_index(font.data.as_ref(), font.index as usize) else {
+        return;
+    };
+    let font_size = run.font_size();
+    let synthesis = run.synthesis();
+    let normalized_coords = run.normalized_coords();
+    let [brush_r, brush_g, brush_b, brush_a] = glyph_run.style().brush;
+    let embolden = if synthesis.embolden() {
+        font_size * 0.02
+    } else {
+        0.0
+    };
+    let skew_transform = if synthesis.skew().is_some() {
+        Some(Transform::skew(Angle::from_degrees(14.0), Angle::ZERO))
+    } else {
+        None
+    };
+
+    let mut scaler = scale_cx
+        .builder(font_ref)
+        .size(font_size)
+        .hint(true)
+        .normalized_coords(normalized_coords.iter().map(|c| c.to_bits()))
+        .build();
+
+    for glyph in glyph_run.positioned_glyphs() {
+        let gx = glyph.x - scroll_x;
+        let gy = glyph.y - scroll_y;
+        let floor_x = gx.floor();
+        let floor_y = gy.floor();
+        let sub_x = gx - floor_x;
+        let sub_y = gy - floor_y;
+
+        let mut render = Render::new(SWASH_SOURCES);
+        render
+            .format(Format::Alpha)
+            .offset(Vector::new(sub_x, sub_y))
+            .default_color([brush_r, brush_g, brush_b, brush_a]);
+        if embolden > 0.0 {
+            render.embolden(embolden);
+        }
+        if let Some(transform) = skew_transform {
+            render.transform(Some(transform));
+        }
+
+        let Some(image) = render.render(&mut scaler, glyph.id as u16) else {
+            continue;
+        };
+        let w = image.placement.width as i32;
+        let h = image.placement.height as i32;
+        if w <= 0 || h <= 0 {
+            continue;
+        }
+        let origin_x = floor_x as i32 + image.placement.left;
+        let origin_y = floor_y as i32 - image.placement.top;
+
+        match image.content {
+            Content::Mask => {
+                for row in 0..h {
+                    for col in 0..w {
+                        let mask_a = image.data[(row * w + col) as usize];
+                        if mask_a == 0 {
+                            continue;
+                        }
+                        let a = ((u16::from(brush_a) * u16::from(mask_a) + 127) / 255) as u8;
+                        if a > 0 {
+                            emit(origin_x + col, origin_y + row, [brush_r, brush_g, brush_b, a]);
+                        }
+                    }
+                }
+            }
+            Content::Color => {
+                for row in 0..h {
+                    for col in 0..w {
+                        let idx = ((row * w + col) as usize) * 4;
+                        let r = image.data[idx];
+                        let g = image.data[idx + 1];
+                        let b = image.data[idx + 2];
+                        let a = image.data[idx + 3];
+                        if a > 0 {
+                            let scaled_a = ((u16::from(brush_a) * u16::from(a) + 127) / 255) as u8;
+                            if scaled_a > 0 {
+                                emit(origin_x + col, origin_y + row, [r, g, b, scaled_a]);
+                            }
+                        }
+                    }
+                }
+            }
+            Content::SubpixelMask => {
+                for row in 0..h {
+                    for col in 0..w {
+                        let idx = ((row * w + col) as usize) * 3;
+                        let mask_a = ((u16::from(image.data[idx])
+                            + u16::from(image.data[idx + 1])
+                            + u16::from(image.data[idx + 2]))
+                            / 3) as u8;
+                        if mask_a == 0 {
+                            continue;
+                        }
+                        let a = ((u16::from(brush_a) * u16::from(mask_a) + 127) / 255) as u8;
+                        if a > 0 {
+                            emit(origin_x + col, origin_y + row, [brush_r, brush_g, brush_b, a]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Iterates every inked pixel of `layout` in layout coordinates shifted by
+/// `(-scroll_x, -scroll_y)`.
+pub(crate) fn for_each_layout_pixel<F>(
+    layout: &parley::Layout<[u8; 4]>,
+    scale_cx: &mut ScaleContext,
+    scroll_x: f32,
+    scroll_y: f32,
+    max_lines: Option<usize>,
+    mut emit: F,
+) where
+    F: FnMut(i32, i32, [u8; 4]),
+{
+    for (line_idx, line) in layout.lines().enumerate() {
+        if max_lines.is_some_and(|limit| line_idx >= limit) {
+            break;
+        }
+        for item in line.items() {
+            if let PositionedLayoutItem::GlyphRun(glyph_run) = item {
+                rasterize_glyph_run(&glyph_run, scale_cx, scroll_x, scroll_y, &mut emit);
+            }
+        }
+    }
+}
+
+/// Rasterizes a `parley::Layout<[u8; 4]>` into a straight-alpha RGBA8 pixel
+/// buffer of dimensions `width x height`.
+pub(crate) fn rasterize_layout_rgba(
+    layout: &parley::Layout<[u8; 4]>,
+    scale_cx: &mut ScaleContext,
+    width: u32,
+    height: u32,
+    scroll_x: f32,
+    scroll_y: f32,
+    max_lines: Option<usize>,
+) -> Option<Vec<u8>> {
+    let byte_len = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|p| p.checked_mul(4))?;
+    let mut pixels = vec![0u8; byte_len];
+    for_each_layout_pixel(
+        layout,
+        scale_cx,
+        scroll_x,
+        scroll_y,
+        max_lines,
+        |px, py, [r, g, b, a]| {
+            if px < 0 || py < 0 || px >= width as i32 || py >= height as i32 {
+                return;
+            }
+            let offset = (py as usize * width as usize + px as usize) * 4;
+            if a >= pixels[offset + 3] {
+                pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
+            }
+        },
+    );
+    Some(pixels)
+}

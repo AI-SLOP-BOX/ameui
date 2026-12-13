@@ -24,7 +24,7 @@ use crate::view::TextSpan;
 /// The per-span paint path uses font_feature / letter-spacing / per-span metric
 /// overrides, a capability `text_engine` records as Cosmic-only.
 #[cfg(test)]
-const PAINT_PREFERRED_ENGINE: TextEngine = TextEngine::Cosmic;
+const PAINT_PREFERRED_ENGINE: TextEngine = TextEngine::Parley;
 
 /// RTL scripts and directional controls (the engine's `ScriptClass::Other`
 /// bucket is refined here to set capability flags; it stays pure).
@@ -160,8 +160,8 @@ mod tests {
     fn wired_mixed_japanese_latin_produces_expected_runs() {
         let text = "ab日本 cd";
         let (engine, features) = select_engine_for_text(text);
-        assert_eq!(engine, text_engine::select(TextEngine::Cosmic, features));
-        assert_eq!(engine, TextEngine::Cosmic);
+        assert_eq!(engine, text_engine::select(TextEngine::Parley, features));
+        assert_eq!(engine, TextEngine::Parley);
         assert!(features.latin && features.cjk);
         assert!(!features.bidi && !features.complex_scripts);
 
@@ -194,12 +194,12 @@ mod tests {
     #[test]
     fn selection_matches_text_engine_select_for_given_features() {
         let cases = [
-            ("Hello", vec![EngineFeature::Latin], TextEngine::Cosmic),
-            ("日本語", vec![EngineFeature::Cjk], TextEngine::Cosmic),
+            ("Hello", vec![EngineFeature::Latin], TextEngine::Parley),
+            ("日本語", vec![EngineFeature::Cjk], TextEngine::Parley),
             (
                 "ab日本",
                 vec![EngineFeature::Latin, EngineFeature::Cjk],
-                TextEngine::Cosmic,
+                TextEngine::Parley,
             ),
             (
                 "مرحبا",
@@ -215,7 +215,7 @@ mod tests {
                 "features for {text:?}"
             );
             assert_eq!(engine, expected_engine, "engine for {text:?}");
-            assert_eq!(engine, text_engine::select(TextEngine::Cosmic, features));
+            assert_eq!(engine, text_engine::select(TextEngine::Parley, features));
         }
     }
 
