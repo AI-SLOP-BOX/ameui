@@ -544,6 +544,70 @@ impl WidgetRenderer {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScrollContainerSnapshot {
+    pub identity: crate::view::NodePath,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub offset: f32,
+    pub max_offset: f32,
+    pub horizontal: bool,
+}
+
+impl WidgetRenderer {
+    pub fn scroll_containers(&self) -> Vec<ScrollContainerSnapshot> {
+        self.scroll_bounds
+            .iter()
+            .map(|bounds| ScrollContainerSnapshot {
+                identity: bounds.identity.clone(),
+                x: bounds.x,
+                y: bounds.y,
+                width: bounds.width,
+                height: bounds.height,
+                offset: bounds.motion.get().offset,
+                max_offset: bounds.max_offset,
+                horizontal: bounds.horizontal,
+            })
+            .collect()
+    }
+
+    pub fn set_scroll_offset(
+        &mut self,
+        identity: &crate::view::NodePath,
+        offset: f32,
+    ) -> Option<(f32, f32)> {
+        let bounds = self
+            .scroll_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)?
+            .clone();
+        let max_offset = if bounds.max_offset.is_finite() {
+            bounds.max_offset.max(0.0)
+        } else {
+            0.0
+        };
+        let target = if offset.is_finite() {
+            offset.clamp(0.0, max_offset)
+        } else {
+            0.0
+        };
+        let previous = bounds.motion.get();
+        bounds.motion.set(ScrollMotion {
+            offset: target,
+            velocity: 0.0,
+            overscroll: 0.0,
+            spring_velocity: 0.0,
+            overscroll_held: false,
+            last_max_offset: max_offset,
+            ..previous
+        });
+        self.invalidate_paint_cache();
+        Some((target, max_offset))
+    }
+}
+
 #[cfg(test)]
 mod timeline_zoom_regression_tests {
     use super::*;

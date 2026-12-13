@@ -487,6 +487,24 @@ impl<A: App> UiTestHarness<A> {
         self.renderer.scroll_offset_at(x, y)
     }
 
+    /// Return painted metadata for every scroll container in the current frame.
+    pub fn scroll_containers(&self) -> Vec<crate::widgets::ScrollContainerSnapshot> {
+        self.renderer.scroll_containers()
+    }
+
+    /// Set a specific scroll container's offset by `NodePath` and rebuild.
+    pub fn set_scroll_offset(
+        &mut self,
+        identity: &crate::view::NodePath,
+        offset: f32,
+    ) -> Result<Option<(f32, f32)>, UiTestError> {
+        let updated = self.renderer.set_scroll_offset(identity, offset);
+        if updated.is_some() {
+            self.rebuild()?;
+        }
+        Ok(updated)
+    }
+
     /// Advance scroll physics by `elapsed` on the harness animation clock, in
     /// deterministic 16ms frames like the native window pump.
     pub fn advance_scroll_physics(&mut self, elapsed: Duration) -> Result<bool, UiTestError> {
