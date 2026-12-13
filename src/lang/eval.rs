@@ -13,6 +13,8 @@ pub enum ExpressionErrorKind {
     Template,
     /// A control references a binding with an unsupported declaration.
     Binding,
+    /// Expression evaluation exceeded the per-evaluation operation budget.
+    BudgetExceeded,
 }
 
 /// Structured error shared by the expression evaluator, type checker, and templates.
