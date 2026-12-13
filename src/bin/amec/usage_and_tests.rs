@@ -33,11 +33,11 @@ Viewport and output:
   --list-targets             REQ-494: list clickable/typable elements as JSON (label, role, bounds, value, binding)
 
 Interactions and assertions:
-  --click LABEL|at:X,Y       click a labeled widget or logical coordinates; repeatable
+  --click LABEL|SELECTOR|at:X,Y  click a label, selector (role/name/action/binding/id), or coordinates
   --drag X1,Y1->X2,Y2[@N]    dispatch Down -> N x Move -> Up drag (optional @steps)
   --drag-steps N             default move steps for --drag without @N (1..=500)
   --action NAME              dispatch a named action
-  --type FIELD=TEXT          type into a field matched by placeholder
+  --type FIELD|SELECTOR=TEXT type into a field matched by placeholder or selector
   --key-press FIELD=KEY      press a key with modifiers (e.g. Notes=Primary+A)
   --assert-text LABEL=TEXT / --assert-text-contains LABEL=SUBSTRING
   --assert-bounds LABEL=RECT / --assert-width-range LABEL=MIN,MAX

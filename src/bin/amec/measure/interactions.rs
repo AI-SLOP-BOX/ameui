@@ -3,6 +3,7 @@ use super::parse_click_point;
 use ame_ui::app::App;
 
 pub(super) struct MeasureInteractionRun<'a> {
+    pub(super) source: &'a str,
     pub(super) viewport: ame_ui::app::Viewport,
     pub(super) max_click_dispatch_ms: Option<f64>,
     pub(super) headless_frame_max_ms: &'a mut f64,
@@ -28,6 +29,25 @@ pub(super) struct MeasureInteractionRun<'a> {
     pub(super) ime_cursor_area_assertions: &'a mut Vec<serde_json::Value>,
     pub(super) file_drop_timings: &'a mut Vec<serde_json::Value>,
     pub(super) ime_input_assertions: &'a mut Vec<serde_json::Value>,
+}
+
+fn resolve_target_selector(
+    harness: &ame_ui::testing::UiTestHarness<ame_ui::lang::AmeRuntime>,
+    source: &str,
+    raw: &str,
+) -> Result<Option<ame_ui::view::ViewId>, String> {
+    let Some(selector) = crate::target_selector::parse_selector(raw)? else {
+        return Ok(None);
+    };
+    let targets = crate::agent_cli::collect_targets_with_view_ids(
+        harness.tree(),
+        harness.scale_factor(),
+        source,
+        true,
+        |id| harness.layout_bounds(id),
+        |id| Some(harness.is_focusable(id)),
+    );
+    crate::target_selector::resolve_selector(raw, &selector, &targets).map(Some)
 }
 
 pub(super) fn run_measure_interactions(
@@ -72,9 +92,12 @@ pub(super) fn run_measure_interactions(
                     started = std::time::Instant::now();
                     harness.click(x, y).map_err(|error| error.to_string())?
                 } else {
-                    let target = harness.find_interactive(label).ok_or_else(|| {
-                        format!("could not find an interactive target labeled `{label}`")
-                    })?;
+                    let target = match resolve_target_selector(harness, ctx.source, label)? {
+                        Some(id) => id,
+                        None => harness.find_interactive(label).ok_or_else(|| {
+                            format!("could not find an interactive target labeled `{label}`")
+                        })?,
+                    };
                     started = std::time::Instant::now();
                     if !harness
                         .click_interactive(target)
@@ -103,10 +126,16 @@ pub(super) fn run_measure_interactions(
                 }));
             }
             MeasureInteraction::Type { field, text } => {
+                let target_id = resolve_target_selector(harness, ctx.source, field)?;
                 let started = std::time::Instant::now();
-                let changed = harness
-                    .type_text_in_field(field, text)
-                    .map_err(|error| error.to_string())?;
+                let changed = match target_id {
+                    Some(id) => harness
+                        .type_text_in_target(id, text)
+                        .map_err(|error| error.to_string())?,
+                    None => harness
+                        .type_text_in_field(field, text)
+                        .map_err(|error| error.to_string())?,
+                };
                 if !changed {
                     return Err(format!(
                         "text input `{field}` did not accept the supplied text"
@@ -128,10 +157,20 @@ pub(super) fn run_measure_interactions(
                 key,
                 modifiers,
             } => {
+                let target_id = if field == "*" || field == "focused" {
+                    None
+                } else {
+                    resolve_target_selector(harness, ctx.source, field)?
+                };
                 let started = std::time::Instant::now();
-                let handled = harness
-                    .press_text_key_in_field(field, key, *modifiers)
-                    .map_err(|error| error.to_string())?;
+                let handled = match target_id {
+                    Some(id) => harness
+                        .press_text_key_in_target(id, key, *modifiers)
+                        .map_err(|error| error.to_string())?,
+                    None => harness
+                        .press_text_key_in_field(field, key, *modifiers)
+                        .map_err(|error| error.to_string())?,
+                };
                 if !handled {
                     return Err(format!("text input `{field}` did not handle key `{key}`"));
                 }

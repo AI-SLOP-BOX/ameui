@@ -116,9 +116,8 @@ pub(super) fn try_parse_interaction(
                 .push(MeasureInteraction::Click(value.to_owned()));
         }
         "--type" => {
-            let (field, text) = value
-                .split_once('=')
-                .ok_or("typing must be written `FIELD_PLACEHOLDER=TEXT`")?;
+            let (field, text) = crate::target_selector::split_target_and_value(value)
+                .ok_or("typing must be written `FIELD_PLACEHOLDER=TEXT` or `SELECTOR=TEXT`")?;
             if field.is_empty() {
                 return Err("typing field placeholder cannot be empty".into());
             }
@@ -128,7 +127,7 @@ pub(super) fn try_parse_interaction(
             });
         }
         "--key-press" => {
-            let (field, key_spec) = value.split_once('=').ok_or(
+            let (field, key_spec) = crate::target_selector::split_target_and_value(value).ok_or(
                 "key press must be written `FIELD_PLACEHOLDER=KEY` (for example `Notes=Primary+A`)",
             )?;
             if field.is_empty() {
@@ -168,10 +167,9 @@ pub(super) fn try_parse_interaction(
         "--drag" => {
             let (coords_raw, steps) = match value.split_once('@') {
                 Some((coords, steps_raw)) => {
-                    let steps = steps_raw
-                        .trim()
-                        .parse::<usize>()
-                        .map_err(|_| "drag steps must be a positive integer (1..=500)".to_owned())?;
+                    let steps = steps_raw.trim().parse::<usize>().map_err(|_| {
+                        "drag steps must be a positive integer (1..=500)".to_owned()
+                    })?;
                     if steps == 0 || steps > 500 {
                         return Err("drag steps must be between 1 and 500".into());
                     }

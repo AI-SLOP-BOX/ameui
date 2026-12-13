@@ -563,6 +563,35 @@ fn default_focusable_role(role: &str) -> bool {
     )
 }
 
+pub(crate) fn format_node_identity(identity: &ame_ui::view::NodePath) -> String {
+    if identity.segments.is_empty() {
+        return "root".to_owned();
+    }
+    identity
+        .segments
+        .iter()
+        .map(|segment| match segment {
+            ame_ui::view::NodePathSegment::Slot(slot) => slot.to_string(),
+            ame_ui::view::NodePathSegment::Key(ame_ui::view::StableKey::String(s)) => {
+                format!("key:{s}")
+            }
+            ame_ui::view::NodePathSegment::Key(ame_ui::view::StableKey::Integer(i)) => {
+                format!("key:{i}")
+            }
+            ame_ui::view::NodePathSegment::Key(ame_ui::view::StableKey::Unsigned(u)) => {
+                format!("key:{u}")
+            }
+            ame_ui::view::NodePathSegment::Branch(ame_ui::view::ConditionalBranch::Then) => {
+                "then".to_owned()
+            }
+            ame_ui::view::NodePathSegment::Branch(ame_ui::view::ConditionalBranch::Else) => {
+                "else".to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 #[allow(clippy::too_many_arguments)]
 fn walk_targets(
     node: &ViewNode,
@@ -574,7 +603,7 @@ fn walk_targets(
     used: &mut [bool],
     bounds_lookup: &mut dyn FnMut(ame_ui::view::ViewId) -> Option<[f32; 4]>,
     focusable_lookup: &mut dyn FnMut(ame_ui::view::ViewId) -> Option<bool>,
-    out: &mut Vec<Value>,
+    out: &mut Vec<(ame_ui::view::ViewId, Value)>,
 ) {
     let rect = intrinsic_size(node, layout_geometry(node, inherited));
     let opacity_zero = inherited_opacity_zero
@@ -627,24 +656,28 @@ fn walk_targets(
             if scaled.is_finite() { scaled } else { 0.0 }
         };
         let binding = resolve_node_binding(node, &label, calls, used);
-        out.push(json!({
-            "label": label,
-            "role": role,
-            "bounds": [
-                physical(resolved.x),
-                physical(resolved.y),
-                physical(resolved.width),
-                physical(resolved.height),
-            ],
-            "current_value": current_value(&node.kind),
-            "binding": binding,
-            "clickable": clickable,
-            "typable": typable,
-            "enabled": enabled,
-            "visible": visible,
-            "focusable": focusable,
-            "action": action_id(&node.kind),
-        }));
+        out.push((
+            node.id,
+            json!({
+                "id": format_node_identity(&node.identity),
+                "label": label,
+                "role": role,
+                "bounds": [
+                    physical(resolved.x),
+                    physical(resolved.y),
+                    physical(resolved.width),
+                    physical(resolved.height),
+                ],
+                "current_value": current_value(&node.kind),
+                "binding": binding,
+                "clickable": clickable,
+                "typable": typable,
+                "enabled": enabled,
+                "visible": visible,
+                "focusable": focusable,
+                "action": action_id(&node.kind),
+            }),
+        ));
     }
     for child in &node.children {
         walk_targets(
@@ -677,14 +710,14 @@ pub(crate) fn collect_targets_with_bounds(
     collect_targets_with_state(tree, scale, source, true, bounds_lookup, |_| None)
 }
 
-pub(crate) fn collect_targets_with_state(
+pub(crate) fn collect_targets_with_view_ids(
     tree: &ViewTree,
     scale: f32,
     source: &str,
     has_layout_bounds: bool,
     mut bounds_lookup: impl FnMut(ame_ui::view::ViewId) -> Option<[f32; 4]>,
     mut focusable_lookup: impl FnMut(ame_ui::view::ViewId) -> Option<bool>,
-) -> Vec<Value> {
+) -> Vec<(ame_ui::view::ViewId, Value)> {
     let scale = if scale.is_finite() && scale > 0.0 {
         scale
     } else {
@@ -706,6 +739,27 @@ pub(crate) fn collect_targets_with_state(
         &mut targets,
     );
     targets
+}
+
+pub(crate) fn collect_targets_with_state(
+    tree: &ViewTree,
+    scale: f32,
+    source: &str,
+    has_layout_bounds: bool,
+    bounds_lookup: impl FnMut(ame_ui::view::ViewId) -> Option<[f32; 4]>,
+    focusable_lookup: impl FnMut(ame_ui::view::ViewId) -> Option<bool>,
+) -> Vec<Value> {
+    collect_targets_with_view_ids(
+        tree,
+        scale,
+        source,
+        has_layout_bounds,
+        bounds_lookup,
+        focusable_lookup,
+    )
+    .into_iter()
+    .map(|(_, value)| value)
+    .collect()
 }
 
 /// Convert a language `Value` to JSON. Mirrors the host wire encoding.
