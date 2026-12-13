@@ -4,6 +4,8 @@ use std::{env, fs, process::ExitCode};
 
 #[path = "amec/agent_cli.rs"]
 mod agent_cli;
+#[path = "amec/baseline_mask.rs"]
+mod baseline_mask;
 #[path = "amec/build_cmd.rs"]
 mod build_cmd;
 // REQ-508: pure build-profile resolver. It lives beside the library sources but
@@ -313,12 +315,8 @@ fn run() -> Result<(), String> {
         }
         "preview" => {
             let flags: Vec<_> = args.collect();
-            let parsed = preview_smoke::parse_preview_args(&flags).map_err(|error| {
-                format!(
-                    "{error}\n{}",
-                    usage()
-                )
-            })?;
+            let parsed = preview_smoke::parse_preview_args(&flags)
+                .map_err(|error| format!("{error}\n{}", usage()))?;
             runtime.set_frame_metrics_output(parsed.metrics);
             runtime.set_layout_inspector_output(parsed.inspect);
             if parsed.layout_motion {
