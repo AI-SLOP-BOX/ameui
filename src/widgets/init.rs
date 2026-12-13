@@ -212,6 +212,8 @@ impl Default for WidgetRenderer {
             text_image_clock: 0,
             focused_text_field: None,
             caret_visible: true,
+            active_text_overlay_scene: Scene::new(),
+            last_focused_caret_overlay: None,
             focused_button: None,
             focused_slider: None,
             focused_canvas_item: None,

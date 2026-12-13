@@ -283,6 +283,16 @@ impl AmeRuntime {
         self.binding_arena.can_fast_path_dirty()
     }
 
+    /// Unsubscribes any `RetainedNodeId`s swept during the last `RetainedTree`
+    /// reconciliation from `binding_arena` so unmounted nodes never retain stale subscriptions.
+    pub fn unsubscribe_swept_nodes(
+        &mut self,
+        retained: &mut crate::retained_tree::RetainedTree,
+    ) -> usize {
+        let swept = retained.take_last_swept_ids();
+        self.binding_arena.unsubscribe_nodes(&swept)
+    }
+
     /// Applies dirty leaf-only binding updates directly to `view_tree` and
     /// `retained` in-place, refreshing `cached_view_tree` without re-running
     /// `AmeRuntime::view_tree()` lowering.
