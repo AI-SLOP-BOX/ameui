@@ -49,54 +49,97 @@ pub(crate) fn resolve_ui_font_family_in_usvg(db: &resvg::usvg::fontdb::Database)
     DEFAULT_UI_FONT_FAMILY
 }
 
-pub(crate) fn resolve_ui_font_family_in_cosmic(db: &cosmic_text::fontdb::Database) -> &'static str {
-    #[cfg(target_os = "macos")]
-    let candidates: &[&str] = &[
-        "Hiragino Sans",
-        "Hiragino Kaku Gothic ProN",
-        "Noto Sans CJK JP",
-        "Noto Sans",
-    ];
-    #[cfg(target_os = "windows")]
-    let candidates: &[&str] = &[
-        "Yu Gothic UI",
-        "Meiryo",
-        "Segoe UI",
-        "Noto Sans CJK JP",
-        "Noto Sans JP",
-        "Noto Sans",
-    ];
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let candidates: &[&str] = &[
-        "Noto Sans CJK JP",
-        "Noto Sans JP",
-        "Noto Sans",
-        "Yu Gothic UI",
-    ];
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontFamilyName<'a> {
+    Name(&'a str),
+    SansSerif,
+    Serif,
+    Monospace,
+}
 
-    for candidate in candidates {
-        if db.faces().any(|face| {
-            face.families
-                .iter()
-                .any(|(name, _)| name.eq_ignore_ascii_case(candidate))
-        }) {
-            return candidate;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UiFontAttrs<'a> {
+    pub family: FontFamilyName<'a>,
+}
+
+/// Returns UI font attributes for the system default UI font family.
+pub fn ui_font_attrs() -> UiFontAttrs<'static> {
+    UiFontAttrs {
+        family: FontFamilyName::Name(DEFAULT_UI_FONT_FAMILY),
+    }
+}
+
+pub(crate) fn ui_font_attrs_with(custom_font: Option<&str>) -> UiFontAttrs<'_> {
+    UiFontAttrs {
+        family: FontFamilyName::Name(custom_font.unwrap_or(DEFAULT_UI_FONT_FAMILY)),
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Wrap {
+    None,
+    Glyph,
+    Word,
+    #[default]
+    WordOrGlyph,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum EllipsizeHeightLimit {
+    Lines(usize),
+    Height(f32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Ellipsize {
+    #[allow(dead_code)]
+    None,
+    End(EllipsizeHeightLimit),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Scroll {
+    pub line: usize,
+    pub vertical: f32,
+    pub horizontal: f32,
+}
+
+impl Scroll {
+    pub(crate) fn new(line: usize, vertical: f32, horizontal: f32) -> Self {
+        Self {
+            line,
+            vertical,
+            horizontal,
         }
     }
-    DEFAULT_UI_FONT_FAMILY
 }
 
-/// Returns Cosmic-Text attributes for the system default UI font family.
-pub fn ui_font_attrs() -> Attrs<'static> {
-    Attrs::new().family(Family::Name(DEFAULT_UI_FONT_FAMILY))
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) enum Affinity {
+    #[default]
+    Before,
+    After,
 }
 
-pub(crate) fn ui_font_attrs_with(custom_font: Option<&str>) -> Attrs<'_> {
-    if let Some(font) = custom_font {
-        Attrs::new().family(Family::Name(font))
-    } else {
-        Attrs::new().family(Family::Name(DEFAULT_UI_FONT_FAMILY))
+impl Affinity {
+    pub(crate) fn to_parley(self) -> parley::Affinity {
+        match self {
+            Self::Before => parley::Affinity::Downstream,
+            Self::After => parley::Affinity::Upstream,
+        }
     }
+
+    pub(crate) fn from_parley(affinity: parley::Affinity) -> Self {
+        match affinity {
+            parley::Affinity::Downstream => Self::Before,
+            parley::Affinity::Upstream => Self::After,
+        }
+    }
+}
+
+pub(crate) struct ParleyTextCacheEntry {
+    pub(crate) layout: parley::Layout<[u8; 4]>,
+    pub(crate) max_lines: Option<usize>,
 }
 
 pub(super) fn finite_scroll_offset(offset: f32, max_offset: f32) -> f32 {

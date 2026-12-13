@@ -38,32 +38,41 @@ impl WidgetRenderer {
         if u64::from(w) * u64::from(h) > 16 * 1024 * 1024 {
             return None;
         }
-        let attrs = ui_font_attrs_with(self.font_family.as_deref());
-        let mut buffer = Buffer::new(
-            &mut self.font_system,
-            Metrics::new(font_size, font_size * 1.35),
-        );
-        buffer.set_size(Some((width * scale).max(1.0)), Some(height * scale));
-        buffer.set_wrap(Wrap::WordOrGlyph);
-        buffer.set_text(text, &attrs, Shaping::Advanced, None);
+        let font_family = self.font_family.clone();
+        let mut builder =
+            self.parley_layout_cx
+                .ranged_builder(&mut self.parley_font_cx, text, 1.0, true);
+        builder.push_default(parley::style::FontFamily::named(
+            font_family.as_deref().unwrap_or(DEFAULT_UI_FONT_FAMILY),
+        ));
+        builder.push_default(parley::style::StyleProperty::FontSize(font_size));
+        builder.push_default(parley::style::StyleProperty::LineHeight(
+            parley::style::LineHeight::Absolute(font_size * 1.35),
+        ));
+        builder.push_default(parley::style::StyleProperty::OverflowWrap(
+            parley::style::OverflowWrap::BreakWord,
+        ));
+        builder.push_default(parley::style::StyleProperty::Brush([255, 255, 255, 255]));
+        let mut layout = builder.build(text);
+        layout.break_all_lines(Some((width * scale).max(1.0)));
         let (mut weight, mut sy) = (0f64, 0f64);
         let (mut min_x, mut max_x) = (f64::INFINITY, f64::NEG_INFINITY);
-        buffer.draw(
-            &mut self.font_system,
-            &mut self.swash_cache,
-            TextColor::rgba(255, 255, 255, 255),
-            |sample_x, sample_y, run_width, run_height, sample_color| {
-                let [_, _, _, alpha] = sample_color.as_rgba();
+        crate::parley_raster::for_each_layout_pixel(
+            &layout,
+            &mut self.scale_cx,
+            0.0,
+            0.0,
+            None,
+            |sample_x, sample_y, [_, _, _, alpha]| {
                 let weight_i = f64::from(alpha);
                 if weight_i <= 0.0 {
                     return;
                 }
                 weight += weight_i;
                 let left = f64::from(sample_x);
-                let right = left + f64::from(run_width);
                 min_x = min_x.min(left);
-                max_x = max_x.max(right);
-                sy += weight_i * (f64::from(sample_y) + f64::from(run_height) * 0.5);
+                max_x = max_x.max(left + 1.0);
+                sy += weight_i * (f64::from(sample_y) + 0.5);
             },
         );
         (weight > 0.0 && min_x.is_finite() && max_x.is_finite()).then(|| {
@@ -189,55 +198,60 @@ impl WidgetRenderer {
         let mut weighted_x = 0f64;
         let mut weighted_y = 0f64;
         let font_family = self.font_family.clone();
-        let attrs = ui_font_attrs_with(font_family.as_deref());
-        let mut buffer = Buffer::new(
-            &mut self.font_system,
-            Metrics::new(font_size, font_size * 1.35),
-        );
-        buffer.set_size(
-            Some((layout_width * scale).max(1.0)),
-            Some(bounds[3] * scale),
-        );
-        buffer.set_wrap(Wrap::WordOrGlyph);
-        buffer.set_text(&text, &attrs, Shaping::Advanced, None);
-        buffer.shape_until_scroll(&mut self.font_system, true);
-        let mut missing_glyphs = buffer
-            .layout_runs()
-            .flat_map(|run| run.glyphs.iter())
-            .filter(|glyph| glyph.glyph_id == 0)
+        let mut builder =
+            self.parley_layout_cx
+                .ranged_builder(&mut self.parley_font_cx, &text, 1.0, true);
+        builder.push_default(parley::style::FontFamily::named(
+            font_family.as_deref().unwrap_or(DEFAULT_UI_FONT_FAMILY),
+        ));
+        builder.push_default(parley::style::StyleProperty::FontSize(font_size));
+        builder.push_default(parley::style::StyleProperty::LineHeight(
+            parley::style::LineHeight::Absolute(font_size * 1.35),
+        ));
+        builder.push_default(parley::style::StyleProperty::OverflowWrap(
+            parley::style::OverflowWrap::BreakWord,
+        ));
+        builder.push_default(parley::style::StyleProperty::Brush([255, 255, 255, 255]));
+        let mut layout = builder.build(&text);
+        layout.break_all_lines(Some((layout_width * scale).max(1.0)));
+        let mut missing_glyphs = layout
+            .lines()
+            .flat_map(|line| line.items())
+            .filter_map(|item| match item {
+                parley::PositionedLayoutItem::GlyphRun(run) => Some(run),
+                _ => None,
+            })
+            .flat_map(|run| run.glyphs().collect::<Vec<_>>())
+            .filter(|glyph| glyph.id == 0)
             .count() as u64;
-        buffer.draw(
-            &mut self.font_system,
-            &mut self.swash_cache,
-            TextColor::rgba(255, 255, 255, 255),
-            |sample_x, sample_y, run_width, run_height, sample_color| {
-                let [_, _, _, alpha] = sample_color.as_rgba();
+        crate::parley_raster::for_each_layout_pixel(
+            &layout,
+            &mut self.scale_cx,
+            0.0,
+            0.0,
+            None,
+            |sample_x, sample_y, [_, _, _, alpha]| {
                 if alpha == 0 {
                     return;
                 }
-                let area = u64::from(run_width) * u64::from(run_height);
-                ink_pixels += area;
-                let left = i64::from(sample_x).max(0);
-                let top = i64::from(sample_y).max(0);
-                let right = (i64::from(sample_x) + i64::from(run_width)).min(i64::from(width));
-                let bottom = (i64::from(sample_y) + i64::from(run_height)).min(i64::from(height));
-                if right > left && bottom > top {
-                    let visible = (u64::try_from(right - left).unwrap_or(0))
-                        .saturating_mul(u64::try_from(bottom - top).unwrap_or(0));
-                    if visible < area {
-                        clipped_pixels += area - visible;
-                        clipped_left = clipped_left.min(u32::try_from(left).unwrap_or(0));
-                        clipped_top = clipped_top.min(u32::try_from(top).unwrap_or(0));
-                        clipped_right = clipped_right.max(u32::try_from(right).unwrap_or(0));
-                        clipped_bottom = clipped_bottom.max(u32::try_from(bottom).unwrap_or(0));
-                    }
+                ink_pixels += 1;
+                if sample_x < 0
+                    || sample_y < 0
+                    || sample_x >= width as i32
+                    || sample_y >= height as i32
+                {
+                    clipped_pixels += 1;
+                    let cx = sample_x.clamp(0, width as i32) as u32;
+                    let cy = sample_y.clamp(0, height as i32) as u32;
+                    clipped_left = clipped_left.min(cx);
+                    clipped_top = clipped_top.min(cy);
+                    clipped_right = clipped_right.max(cx);
+                    clipped_bottom = clipped_bottom.max(cy);
                 }
                 let weight = f64::from(alpha);
-                let center_x = f64::from(sample_x) + f64::from(run_width) * 0.5;
-                let center_y = f64::from(sample_y) + f64::from(run_height) * 0.5;
                 total_weight += weight;
-                weighted_x += weight * center_x;
-                weighted_y += weight * center_y;
+                weighted_x += weight * (f64::from(sample_x) + 0.5);
+                weighted_y += weight * (f64::from(sample_y) + 0.5);
             },
         );
         let clipped_bounds_px = (clipped_pixels > 0).then(|| {
