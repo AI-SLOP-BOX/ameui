@@ -84,6 +84,7 @@ impl WidgetRenderer {
                 );
                 if !self.preserve_interaction_metadata {
                     self.accordion_bounds.push(AccordionBounds {
+                        id: node.id,
                         identity: node.identity.clone(),
                         x,
                         y,

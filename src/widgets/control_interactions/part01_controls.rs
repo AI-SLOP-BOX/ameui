@@ -47,9 +47,9 @@ impl WidgetRenderer {
     }
 
     /// Handles a pointer-down on an accordion header: toggles the
-    /// node-scoped expanded state. Returns whether the section was hit.
-    pub fn click_accordion(&mut self, x: f64, y: f64) -> bool {
-        let Some(bounds) = self
+    /// node-scoped expanded state. Returns the hit accordion's [`ViewId`].
+    pub fn click_accordion(&mut self, x: f64, y: f64) -> Option<ViewId> {
+        let bounds = self
             .accordion_bounds
             .iter()
             .rev()
@@ -62,14 +62,11 @@ impl WidgetRenderer {
                     && rect_y < f64::from(bounds.y + bounds.header_height)
                     && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
             })
-            .cloned()
-        else {
-            return false;
-        };
+            .cloned()?;
         bounds.hovered.update(|expanded| *expanded = !*expanded);
         self.accordion_expanded
             .insert(bounds.identity, bounds.hovered.get());
-        true
+        Some(bounds.id)
     }
 
     /// Handles a pointer-down on a stepper's −/+ buttons and returns the
