@@ -863,3 +863,181 @@ app PatchGenApp {
     assert!(*runtime.binding_generations().get("user").unwrap_or(&0) > g_before);
     assert!(format!("{:?}", runtime.view_tree().unwrap()).contains("42"));
 }
+
+#[test]
+fn select_dynamic_options_foreach_list_record_and_selection() {
+    let source = r#"
+app DynamicSelectApp {
+  window { title: "Dynamic Select" size: 420, 180 min_size: 320, 120 }
+  state mode = "1"
+  state choices: List<Record> = [{value: "0", label: "Basic"}, {value: "1", label: "Turbulence"}]
+  action mode_changed;
+  view {
+    VStack(spacing: 8) {
+      Select(mode, action: mode_changed) {
+        ForEach(choices, choice, key: value) { Option(choice.value, choice.label) }
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("dynamic_select_foreach.ame", source).expect("compile");
+    let view = runtime.view_tree().expect("view tree");
+    let children = &view.root.children;
+    let crate::view::ViewKind::Select { selected, options, .. } = &children[0].kind else {
+        panic!("expected select child");
+    };
+    assert_eq!(selected, "1");
+    assert_eq!(
+        options.as_slice(),
+        &[
+            crate::view::SelectOption::new("0", "Basic"),
+            crate::view::SelectOption::new("1", "Turbulence"),
+        ]
+    );
+}
+
+#[test]
+fn select_dynamic_options_keyboard_and_a11y() {
+    let source = r#"
+app DynamicSelectKeyboard {
+  window { title: "Dynamic Select Kbd" size: 420, 180 min_size: 320, 120 }
+  bind mode: String = "1";
+  state choices: List<Record> = [{value: "0", label: "Basic"}, {value: "1", label: "Turbulence"}]
+  view {
+    VStack(spacing: 8) {
+      Select(mode, searchable: true) {
+        ForEach(choices, choice, key: value) { Option(choice.value, choice.label) }
+      }
+    }
+    .padding(12)
+  }
+}
+"#;
+    let runtime = compile("dynamic_select_kbd.ame", source).expect("compile");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 420,
+            height: 180,
+        },
+    )
+    .expect("harness");
+    let report = harness.measurement_report().expect("report");
+    let select_node = report
+        .nodes
+        .iter()
+        .find(|n| n.kind == "select")
+        .expect("select node");
+    let [sx, sy, sw, sh] = select_node.geometry.expect("select geom").bounds;
+    assert!(
+        harness
+            .select_tap(f64::from(sx + sw * 0.5), f64::from(sy + sh * 0.5))
+            .expect("open select")
+    );
+    assert!(harness.ime_commit("Basic").expect("filter Basic"));
+    assert!(
+        harness
+            .press_key("Named(Enter)", crate::event::KeyModifiers::default())
+            .expect("enter commit")
+    );
+    assert_eq!(
+        harness.app().state("mode"),
+        Some(&crate::lang::Value::String("0".to_owned()))
+    );
+    let updated_report = harness.measurement_report().expect("updated report");
+    let updated_select = updated_report
+        .nodes
+        .iter()
+        .find(|n| n.kind == "select")
+        .expect("updated select node");
+    assert_eq!(updated_select.label.as_deref(), Some("0"));
+}
+
+#[test]
+fn select_dynamic_options_source_if_and_errors() {
+    let source = r#"
+app DynamicSelectVariants {
+  window { title: "Variants" size: 420, 220 min_size: 320, 160 }
+  record Choice { id: String; label: String }
+  state mode = "a"
+  state show_extra = true
+  state choices: List<Choice> = [{id: "a", label: "Alpha"}, {id: "b", label: "Beta"}]
+  action mode_changed;
+  view {
+    VStack(spacing: 8) {
+      Select(mode, options: choices, action: mode_changed)
+      Select(mode, action: mode_changed) {
+        Option("a", "Alpha")
+        If(show_extra) {
+          Option("c", "Gamma")
+        } else {
+          Option("d", "Delta")
+        }
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("dynamic_select_variants.ame", source).expect("compile");
+    let view = runtime.view_tree().expect("view tree");
+    let children = &view.root.children;
+    let crate::view::ViewKind::Select { options: first_options, .. } = &children[0].kind else {
+        panic!("expected first select");
+    };
+    assert_eq!(
+        first_options.as_slice(),
+        &[
+            crate::view::SelectOption::new("a", "Alpha"),
+            crate::view::SelectOption::new("b", "Beta"),
+        ]
+    );
+    let crate::view::ViewKind::Select { options: second_options, .. } = &children[1].kind else {
+        panic!("expected second select");
+    };
+    assert_eq!(
+        second_options.as_slice(),
+        &[
+            crate::view::SelectOption::new("a", "Alpha"),
+            crate::view::SelectOption::new("c", "Gamma"),
+        ]
+    );
+
+    let dup_source = r#"
+app DupSelect {
+  window { title: "Dup" size: 420, 180 min_size: 320, 120 }
+  state mode = "0"
+  state choices: List<Record> = [{value: "0", label: "A"}, {value: "0", label: "B"}]
+  action mode_changed;
+  view {
+    VStack(spacing: 8) {
+      Select(mode, options: choices, action: mode_changed)
+    }
+  }
+}
+"#;
+    let dup_runtime = compile("dup_select.ame", dup_source).expect("compile");
+    let err = dup_runtime.view_tree().expect_err("duplicate id must fail");
+    assert!(err.message.contains("duplicate option ID"), "got: {err}");
+
+    let both_source = r#"
+app BothSelect {
+  window { title: "Both" size: 420, 180 min_size: 320, 120 }
+  state mode = "0"
+  state choices: List<Record> = [{value: "0", label: "A"}]
+  action mode_changed;
+  view {
+    VStack(spacing: 8) {
+      Select(mode, options: choices, action: mode_changed) {
+        Option("0", "A")
+      }
+    }
+  }
+}
+"#;
+    let both_err = compile("both_select.ame", both_source).expect_err("must reject both");
+    assert!(
+        both_err.message.contains("cannot specify both"),
+        "got: {both_err}"
+    );
+}

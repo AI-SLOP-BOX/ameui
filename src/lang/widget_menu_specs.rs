@@ -123,3 +123,70 @@ impl CommandNodeSpec {
         }
     }
 }
+
+/// One node inside `Select(...) { ... }`.
+#[derive(Debug, Clone)]
+pub(crate) enum SelectOptionNode {
+    Option {
+        id: Expr,
+        label: Expr,
+    },
+    If {
+        condition: Expr,
+        then_items: Vec<SelectOptionNode>,
+        else_items: Vec<SelectOptionNode>,
+    },
+    ForEach {
+        item_name: String,
+        index_name: Option<String>,
+        items_expr: Expr,
+        body: Vec<SelectOptionNode>,
+    },
+}
+
+impl SelectOptionNode {
+    pub(crate) fn collect_templates<'a>(&'a self, out: &mut Vec<&'a str>) {
+        match self {
+            Self::Option { id, label } => {
+                if let Expr::Literal(crate::lang::Value::String(s)) = id {
+                    out.push(s.as_str());
+                }
+                if let Expr::Literal(crate::lang::Value::String(s)) = label {
+                    out.push(s.as_str());
+                }
+            }
+            Self::If {
+                then_items,
+                else_items,
+                ..
+            } => {
+                for item in then_items {
+                    item.collect_templates(out);
+                }
+                for item in else_items {
+                    item.collect_templates(out);
+                }
+            }
+            Self::ForEach { body, .. } => {
+                for item in body {
+                    item.collect_templates(out);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn collect_static_ids(&self, out: &mut Vec<String>) -> bool {
+        match self {
+            Self::Option {
+                id: Expr::Literal(crate::lang::Value::String(id)),
+                ..
+            } if !id.contains('{') => {
+                if !out.contains(id) {
+                    out.push(id.clone());
+                }
+                true
+            }
+            Self::Option { .. } | Self::If { .. } | Self::ForEach { .. } => false,
+        }
+    }
+}

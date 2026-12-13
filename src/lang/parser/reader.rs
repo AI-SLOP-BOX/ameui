@@ -387,7 +387,9 @@ pub(crate) fn widget_templates(widget: &Widget) -> Vec<&str> {
             templates.push(placeholder.as_str());
         }
         Widget::Select { options, .. } => {
-            templates.extend(options.iter().map(|option| option.label.as_str()));
+            for option in options {
+                option.collect_templates(&mut templates);
+            }
         }
         Widget::RadioGroup { options, .. } => {
             templates.extend(options.iter().map(|(_, label)| label.as_str()));
