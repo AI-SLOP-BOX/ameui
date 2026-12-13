@@ -10,69 +10,39 @@ impl WidgetRenderer {
         affinity: Affinity,
     ) -> Option<(f32, f32, f32)> {
         let scale = self.scale_factor;
-        let scaled_font_size = (font_size * scale).round().max(1.0);
-        let key = (text.to_owned(), scaled_font_size as u32);
-        self.touch_text_buffer(&key);
-        let font_family = self.font_family.clone();
-        let font_profile = self.font_profile.clone();
-        let Self {
-            font_system,
-            text_buffers,
-            ..
-        } = self;
-        let buffer = text_buffers.entry(key).or_insert_with(|| {
-            let mut buffer = Buffer::new(
-                font_system,
-                Metrics::new(scaled_font_size, scaled_font_size * 1.35),
-            );
-            let default_attrs = ui_font_attrs_with(font_family.as_deref());
-            if let Some(profile) = font_profile.as_ref() {
-                let source = [crate::view::TextSpan {
-                    text: text.to_owned(),
-                    style: crate::view::TextSpanStyle::Plain,
-                    role: None,
-                    target: None,
-                    letter_spacing: None,
-                    letter_spacing_milli: None,
-                    font_family: None,
-                    font_scale_per_mille: None,
-                    font_feature: None,
-                    color: None,
-                }];
-                let spans = crate::widgets::font_profile_spans(&source, profile);
-                let runs: Vec<(&str, cosmic_text::Attrs<'_>)> = spans
-                    .iter()
-                    .map(|span| {
-                        let mut attrs = ui_font_attrs_with(
-                            span.font_family.as_deref().or(font_family.as_deref()),
-                        );
-                        if let Some(height) = span.font_scale_per_mille {
-                            attrs = attrs.metrics(Metrics::new(
-                                scaled_font_size * f32::from(height) / 1000.0,
-                                scaled_font_size * 1.35,
-                            ));
-                        }
-                        (span.text.as_str(), attrs)
-                    })
-                    .collect();
-                buffer.set_rich_text(runs, &default_attrs, Shaping::Advanced, None);
-            } else {
-                buffer.set_text(text, &default_attrs, Shaping::Advanced, None);
-            }
-            buffer
-        });
-        buffer.set_size(Some((width * scale).max(1.0)), Some(1_000_000.0));
-        buffer.set_wrap(Wrap::WordOrGlyph);
-        buffer.set_scroll(Scroll::default());
-        buffer.shape_until_scroll(font_system, false);
-        let cursor = text_cursor_with_affinity(text, index, affinity);
-        let (x, y) = buffer.cursor_position(&cursor)?;
-        let height = buffer
-            .layout_runs()
-            .find(|run| run.line_i == cursor.line && run.cursor_position(&cursor).is_some())
-            .map(|run| run.line_height)
-            .unwrap_or(scaled_font_size * 1.35);
-        Some((x / scale, y / scale, height / scale))
+        let clamped = clamp_boundary(text, index);
+        self.with_shaped_layout(
+            text,
+            font_size,
+            Some((width * scale).max(1.0)),
+            Wrap::WordOrGlyph,
+            |layout| {
+                let cursor =
+                    parley::Cursor::from_byte_index(layout, clamped, affinity.to_parley());
+                let geom = cursor.geometry(layout, 1.0);
+                let cluster = match affinity {
+                    Affinity::After => cursor
+                        .upstream_cluster(layout)
+                        .filter(|c| !c.is_hard_line_break())
+                        .or_else(|| cursor.downstream_cluster(layout)),
+                    Affinity::Before => cursor
+                        .downstream_cluster(layout)
+                        .or_else(|| cursor.upstream_cluster(layout)),
+                };
+                let line_metrics = cluster
+                    .map(|c| *c.line().metrics())
+                    .or_else(|| {
+                        layout
+                            .get(layout.len().saturating_sub(1))
+                            .map(|l| *l.metrics())
+                    });
+                let (y0, height) = line_metrics.map_or(
+                    (geom.y0 as f32, (geom.y1 - geom.y0) as f32),
+                    |m| (m.block_min_coord, m.line_height),
+                );
+                Some((geom.x0 as f32 / scale, y0 / scale, height / scale))
+            },
+        )
     }
 
     pub(crate) fn text_area_vertical_target(
@@ -80,56 +50,47 @@ impl WidgetRenderer {
         text: &str,
         width: f32,
         index: usize,
+        font_size: f32,
         preferred_x: Option<f32>,
         up: bool,
     ) -> Option<(usize, f32)> {
         let scale = self.scale_factor;
-        let scaled_font_size = (self.theme.body_font_size * scale).round().max(1.0);
-        let key = (text.to_owned(), scaled_font_size as u32);
-        self.touch_text_buffer(&key);
-        let font_family = self.font_family.clone();
-        let Self {
-            font_system,
-            text_buffers,
-            ..
-        } = self;
-        let buffer = text_buffers.entry(key).or_insert_with(|| {
-            let mut buffer = Buffer::new(
-                font_system,
-                Metrics::new(scaled_font_size, scaled_font_size * 1.35),
-            );
-            buffer.set_text(
-                text,
-                &ui_font_attrs_with(font_family.as_deref()),
-                Shaping::Advanced,
-                None,
-            );
-            buffer
-        });
-        buffer.set_size(Some((width * scale).max(1.0)), Some(1_000_000.0));
-        buffer.set_wrap(Wrap::WordOrGlyph);
-        buffer.set_scroll(Scroll::default());
-        buffer.shape_until_scroll(font_system, false);
-        let cursor = text_cursor(text, index);
-        let (cursor_x, cursor_y) = buffer.cursor_position(&cursor)?;
-        let x = preferred_x.unwrap_or(cursor_x / scale);
-        let line_height = buffer
-            .layout_runs()
-            .find(|run| run.line_i == cursor.line && run.cursor_position(&cursor).is_some())
-            .map_or(scaled_font_size * 1.35, |run| run.line_height);
-        let target_y = if up {
-            cursor_y - line_height * 0.5
-        } else {
-            cursor_y + line_height * 1.5
-        };
-        let target = buffer.hit(x * scale, target_y)?;
-        let start = buffer
-            .lines
-            .iter()
-            .take(target.line)
-            .map(|line| line.text().len() + 1)
-            .sum::<usize>();
-        Some((clamp_boundary(text, start.saturating_add(target.index)), x))
+        let clamped = clamp_boundary(text, index);
+        self.with_shaped_layout(
+            text,
+            font_size,
+            Some((width * scale).max(1.0)),
+            Wrap::WordOrGlyph,
+            |layout| {
+                let cursor =
+                    parley::Cursor::from_byte_index(layout, clamped, parley::Affinity::Downstream);
+                let geom = cursor.geometry(layout, 1.0);
+                let x = preferred_x.unwrap_or(geom.x0 as f32 / scale);
+                let line_metrics = cursor
+                    .downstream_cluster(layout)
+                    .or_else(|| cursor.upstream_cluster(layout))
+                    .map(|c| *c.line().metrics())
+                    .or_else(|| {
+                        layout
+                            .get(layout.len().saturating_sub(1))
+                            .map(|l| *l.metrics())
+                    });
+                let (cur_y, line_height) = line_metrics.map_or(
+                    (
+                        geom.y0 as f32,
+                        ((geom.y1 - geom.y0) as f32).max(font_size * scale * 1.35),
+                    ),
+                    |m| (m.block_min_coord, m.line_height.max(font_size * scale * 1.35)),
+                );
+                let target_y = if up {
+                    cur_y - line_height * 0.5
+                } else {
+                    cur_y + line_height * 1.5
+                };
+                let target = parley::Cursor::from_point(layout, x * scale, target_y);
+                Some((clamp_boundary(text, target.index()), x))
+            },
+        )
     }
 
     pub(crate) fn text_area_visual_line_edge(
@@ -140,60 +101,27 @@ impl WidgetRenderer {
         end: bool,
     ) -> Option<usize> {
         let scale = self.scale_factor;
-        let scaled_font_size = (self.theme.body_font_size * scale).round().max(1.0);
-        let key = (text.to_owned(), scaled_font_size as u32);
-        self.touch_text_buffer(&key);
-        let font_family = self.font_family.clone();
-        let Self {
-            font_system,
-            text_buffers,
-            ..
-        } = self;
-        let buffer = text_buffers.entry(key).or_insert_with(|| {
-            let mut buffer = Buffer::new(
-                font_system,
-                Metrics::new(scaled_font_size, scaled_font_size * 1.35),
-            );
-            buffer.set_text(
-                text,
-                &ui_font_attrs_with(font_family.as_deref()),
-                Shaping::Advanced,
-                None,
-            );
-            buffer
-        });
-        buffer.set_size(Some((width * scale).max(1.0)), Some(1_000_000.0));
-        buffer.set_wrap(Wrap::WordOrGlyph);
-        buffer.set_scroll(Scroll::default());
-        buffer.shape_until_scroll(font_system, false);
-
-        let cursor = text_cursor(text, index);
-        let (_, cursor_y) = buffer.cursor_position(&cursor)?;
-        let run = buffer
-            .layout_runs()
-            .filter(|run| run.line_i == cursor.line)
-            .filter(|run| run.cursor_position(&cursor).is_some())
-            .min_by(|left, right| {
-                (left.line_top - cursor_y)
-                    .abs()
-                    .total_cmp(&(right.line_top - cursor_y).abs())
-            })?;
-        let paragraph_start = buffer
-            .lines
-            .iter()
-            .take(cursor.line)
-            .map(|line| line.text().len() + 1)
-            .sum::<usize>();
-        let local_edge = if end {
-            run.glyphs.iter().map(|glyph| glyph.end).max()
-        } else {
-            run.glyphs.iter().map(|glyph| glyph.start).min()
-        }
-        .unwrap_or(cursor.index);
-        Some(clamp_boundary(
+        let font_size = self.theme.body_font_size;
+        let clamped = clamp_boundary(text, index);
+        self.with_shaped_layout(
             text,
-            paragraph_start.saturating_add(local_edge),
-        ))
+            font_size,
+            Some((width * scale).max(1.0)),
+            Wrap::WordOrGlyph,
+            |layout| {
+                let sel = parley::Selection::from_byte_index(
+                    layout,
+                    clamped,
+                    parley::Affinity::Downstream,
+                );
+                let moved = if end {
+                    sel.line_end(layout, false)
+                } else {
+                    sel.line_start(layout, false)
+                };
+                Some(clamp_boundary(text, moved.focus().index()))
+            },
+        )
     }
 
     pub(crate) fn text_area_selection_spans(
@@ -205,57 +133,38 @@ impl WidgetRenderer {
         font_size: f32,
     ) -> Vec<(f32, f32, f32, f32)> {
         let scale = self.scale_factor;
-        let scaled_font_size = (font_size * scale).round().max(1.0);
-        let key = (text.to_owned(), scaled_font_size as u32);
-        self.touch_text_buffer(&key);
-        let font_family = self.font_family.clone();
-        let Self {
-            font_system,
-            text_buffers,
-            ..
-        } = self;
-        let buffer = text_buffers.entry(key).or_insert_with(|| {
-            let mut buffer = Buffer::new(
-                font_system,
-                Metrics::new(scaled_font_size, scaled_font_size * 1.35),
-            );
-            buffer.set_text(
-                text,
-                &ui_font_attrs_with(font_family.as_deref()),
-                Shaping::Advanced,
-                None,
-            );
-            buffer
-        });
-        buffer.set_size(Some((width * scale).max(1.0)), Some(1_000_000.0));
-        buffer.set_wrap(Wrap::WordOrGlyph);
-        buffer.set_scroll(Scroll::default());
-        buffer.shape_until_scroll(font_system, false);
-        let (start, end) = (start.min(end), start.max(end));
-        let start_cursor = text_cursor(text, start);
-        let end_cursor = text_cursor(text, end);
-        buffer
-            .layout_runs()
-            .filter(|run| run.line_i >= start_cursor.line && run.line_i <= end_cursor.line)
-            .flat_map(|run| {
-                run.highlight(start_cursor, end_cursor)
-                    .map(move |(x, width)| {
+        let (start, end) = (
+            clamp_boundary(text, start.min(end)),
+            clamp_boundary(text, start.max(end)),
+        );
+        self.with_shaped_layout(
+            text,
+            font_size,
+            Some((width * scale).max(1.0)),
+            Wrap::WordOrGlyph,
+            |layout| {
+                let start_c =
+                    parley::Cursor::from_byte_index(layout, start, parley::Affinity::Downstream);
+                let end_c =
+                    parley::Cursor::from_byte_index(layout, end, parley::Affinity::Downstream);
+                let sel = parley::Selection::new(start_c, end_c);
+                sel.geometry(layout)
+                    .into_iter()
+                    .map(|(rect, _)| {
                         (
-                            x / scale,
-                            run.line_top / scale,
-                            width / scale,
-                            run.line_height / scale,
+                            rect.x0 as f32 / scale,
+                            rect.y0 as f32 / scale,
+                            (rect.x1 - rect.x0) as f32 / scale,
+                            (rect.y1 - rect.y0) as f32 / scale,
                         )
                     })
-                    .collect::<Vec<_>>()
-            })
-            .collect()
+                    .collect()
+            },
+        )
     }
 
     /// Layout-based selection spans for single-line text fields, in logical
-    /// pixels. BiDi-safe: spans follow glyph positions from `LayoutRun::highlight`
-    /// rather than LTR prefix measurement (RTL selections painted against the
-    /// wrong side before this existed).
+    /// pixels. BiDi-safe: spans follow Parley `Selection::geometry`.
     pub(crate) fn text_field_selection_spans(
         &mut self,
         text: &str,
@@ -265,21 +174,34 @@ impl WidgetRenderer {
         width: f32,
     ) -> Vec<(f32, f32)> {
         let scale = self.scale_factor;
-        self.with_shaped_buffer(
+        let (start, end) = (
+            clamp_boundary(text, start.min(end)),
+            clamp_boundary(text, start.max(end)),
+        );
+        let box_w = (width * scale).max(1.0);
+        self.with_shaped_layout(
             text,
             font_size,
-            Some((width * scale).max(1.0)),
+            Some(box_w),
             Wrap::None,
-            |buffer, _| {
-                let (start, end) = (start.min(end), start.max(end));
-                let start_cursor = text_cursor(text, start);
-                let end_cursor = text_cursor(text, end);
-                buffer
-                    .layout_runs()
-                    .flat_map(|run| {
-                        run.highlight(start_cursor, end_cursor)
-                            .map(|(x, width)| (x / scale, width / scale))
-                            .collect::<Vec<_>>()
+            |layout| {
+                let offset_x = if layout.is_rtl() {
+                    box_w - layout.width()
+                } else {
+                    0.0
+                };
+                let start_c =
+                    parley::Cursor::from_byte_index(layout, start, parley::Affinity::Downstream);
+                let end_c =
+                    parley::Cursor::from_byte_index(layout, end, parley::Affinity::Downstream);
+                let sel = parley::Selection::new(start_c, end_c);
+                sel.geometry(layout)
+                    .into_iter()
+                    .map(|(rect, _)| {
+                        (
+                            (rect.x0 as f32 + offset_x) / scale,
+                            (rect.x1 - rect.x0) as f32 / scale,
+                        )
                     })
                     .collect()
             },
@@ -421,7 +343,7 @@ impl WidgetRenderer {
         self.focused_field().is_some_and(|field| field.multiline)
     }
 
-    /// Reads the focused value through the per-frame identity index.
+    /// Reads the focused value through the per-frame identity lookup.
     pub fn focused_text_value(&mut self) -> Option<String> {
         self.focused_field().map(|field| field.value.clone())
     }
