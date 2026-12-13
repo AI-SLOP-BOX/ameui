@@ -171,6 +171,27 @@ impl Parser {
                     state_types.insert(name.clone(), ty);
                     states.insert(name, value);
                 }
+                "svg" | "svg_asset" => {
+                    let name_token = self.current().clone();
+                    let name = self.take_ident("SVG asset name")?;
+                    self.record_symbol(&name, super::SymbolKind::Constant, &name_token, true);
+                    if self.svg_assets.contains_key(&name)
+                        || self.constants.contains_key(&name)
+                        || states.contains_key(&name)
+                    {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            format!("duplicate state, binding, constant, or SVG asset `{name}`"),
+                        ));
+                    }
+                    self.expect_symbol('=')?;
+                    let source = self.resolve_svg_source("SVG asset source")?;
+                    crate::cap_policy::validate_svg_source_len(source.len())
+                        .map_err(|err| self.error_at(line, column, err))?;
+                    self.svg_assets.insert(name, source);
+                    self.optional_symbol(';');
+                }
                 "undoable" => {
                     self.expect_keyword("bind")?;
                     let (name, ty, value, item_type) =

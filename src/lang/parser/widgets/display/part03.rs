@@ -11,7 +11,7 @@ impl Parser {
         let widget = match kind {
             "Svg" => {
                 self.expect_symbol('(')?;
-                let source = self.take_string("SVG source")?;
+                let source = self.resolve_svg_source("SVG source")?;
                 self.expect_symbol(',')?;
                 let width = self.take_u32("SVG width")?;
                 let height = self.take_u32_after_comma("SVG height")?;
@@ -37,6 +37,97 @@ impl Parser {
                         }
                         _ => {
                             return Err(self.error_here(format!("unknown Svg option `{option}`")));
+                        }
+                    }
+                }
+                self.expect_symbol(')')?;
+                Ok(Widget::Svg {
+                    source,
+                    width,
+                    height,
+                    primary,
+                    secondary,
+                })
+            }
+            "SvgAsset" => {
+                self.expect_symbol('(')?;
+                let source = self.resolve_svg_source("SVG asset name or source")?;
+                let mut width = 24_u32;
+                let mut height = 24_u32;
+                let mut primary = None;
+                let mut secondary = None;
+                let mut seen_size = false;
+                let mut seen_width = false;
+                let mut seen_height = false;
+                let mut seen_color = false;
+                let mut seen_primary = false;
+                let mut seen_secondary = false;
+                if self.at_symbol(',') {
+                    let after_comma = self.cursor + 1;
+                    let is_named_option = self
+                        .tokens
+                        .get(after_comma)
+                        .is_some_and(|t| matches!(t.kind, TokenKind::Ident(_)))
+                        && self
+                            .tokens
+                            .get(after_comma + 1)
+                            .is_some_and(|t| t.kind == TokenKind::Symbol(':'));
+                    if !is_named_option {
+                        self.advance();
+                        width = self.take_u32("SVG asset width")?;
+                        height = self.take_u32_after_comma("SVG asset height")?;
+                        seen_width = true;
+                        seen_height = true;
+                    }
+                }
+                while self.at_symbol(',') {
+                    self.advance();
+                    let option = self.take_ident("SvgAsset option")?;
+                    self.expect_symbol(':')?;
+                    match option.as_str() {
+                        "size" if !seen_size && !seen_width && !seen_height => {
+                            let sz = self.take_u32("SVG asset size")?;
+                            width = sz;
+                            height = sz;
+                            seen_size = true;
+                        }
+                        "width" if !seen_size && !seen_width => {
+                            width = self.take_u32("SVG asset width")?;
+                            seen_width = true;
+                        }
+                        "height" if !seen_size && !seen_height => {
+                            height = self.take_u32("SVG asset height")?;
+                            seen_height = true;
+                        }
+                        "color" if !seen_color && !seen_primary => {
+                            primary = Some(self.parse_expression()?);
+                            seen_color = true;
+                        }
+                        "primary" if !seen_color && !seen_primary => {
+                            primary = Some(self.parse_expression()?);
+                            seen_primary = true;
+                        }
+                        "secondary" if !seen_secondary => {
+                            secondary = Some(self.parse_expression()?);
+                            seen_secondary = true;
+                        }
+                        "size" | "width" | "height" => {
+                            return Err(self.error_here(format!(
+                                "SvgAsset option `{option}` conflicts with an earlier dimension option"
+                            )));
+                        }
+                        "color" | "primary" => {
+                            return Err(self.error_here(
+                                "SvgAsset cannot specify `color` and `primary` together or repeat them",
+                            ));
+                        }
+                        "secondary" => {
+                            return Err(self.error_here("SvgAsset option `secondary` is repeated"));
+                        }
+                        _ => {
+                            return Err(self.error_here(format!(
+                                "unknown SvgAsset option `{option}`"
+                            )));
                         }
                     }
                 }

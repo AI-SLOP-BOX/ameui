@@ -798,3 +798,92 @@ app WidgetListComments {
     texts(&tree.root, &mut found);
     assert_eq!(found, ["最初", "次"]);
 }
+
+
+#[test]
+fn named_svg_assets_are_reusable_across_sizes_and_tints() {
+    let source = r##"
+app SvgAssets {
+  window { title: "SvgAssets" size: 640, 480 min_size: 400, 300 }
+  svg HomeIcon = "<svg viewBox=\"0 0 24 24\"><path d=\"M3 12l9-9 9 9\"/></svg>";
+  const BADGE_ICON: String = "<svg viewBox=\"0 0 16 16\"><circle cx=\"8\" cy=\"8\" r=\"6\"/></svg>";
+  state accent: String = "#38BDF8";
+  view {
+    VStack(spacing: 8) {
+      SvgAsset(HomeIcon, size: 20)
+      SvgAsset(HomeIcon, size: 32, color: accent)
+      SvgAsset(HomeIcon, width: 40, height: 18, primary: "#FF0000", secondary: "#00FF00")
+      SvgAsset(BADGE_ICON, size: 24)
+      Svg(BADGE_ICON, 24, 24)
+      Svg("<svg viewBox=\"0 0 16 16\"><rect width=\"16\" height=\"16\"/></svg>", 16, 16)
+    }
+  }
+}
+"##;
+    let runtime = compile("svg_assets.ame", source).unwrap();
+    let tree = runtime.view_tree().unwrap();
+    assert_eq!(tree.root.children.len(), 6);
+
+    assert!(matches!(
+        &tree.root.children[0].kind,
+        crate::view::ViewKind::Svg {
+            width: 20,
+            height: 20,
+            primary: None,
+            secondary: None,
+            ..
+        }
+    ));
+    assert!(matches!(
+        &tree.root.children[1].kind,
+        crate::view::ViewKind::Svg {
+            width: 32,
+            height: 32,
+            primary: Some(p),
+            secondary: None,
+            ..
+        } if p == "#38BDF8"
+    ));
+    assert!(matches!(
+        &tree.root.children[2].kind,
+        crate::view::ViewKind::Svg {
+            width: 40,
+            height: 18,
+            primary: Some(p),
+            secondary: Some(s),
+            ..
+        } if p == "#FF0000" && s == "#00FF00"
+    ));
+    assert!(matches!(
+        &tree.root.children[3].kind,
+        crate::view::ViewKind::Svg {
+            width: 24,
+            height: 24,
+            ..
+        }
+    ));
+    assert!(matches!(
+        &tree.root.children[4].kind,
+        crate::view::ViewKind::Svg {
+            width: 24,
+            height: 24,
+            ..
+        }
+    ));
+    assert!(matches!(
+        &tree.root.children[5].kind,
+        crate::view::ViewKind::Svg {
+            width: 16,
+            height: 16,
+            ..
+        }
+    ));
+
+    let missing = source.replace("SvgAsset(HomeIcon, size: 20)", "SvgAsset(MissingIcon, size: 20)");
+    let err = compile("missing_svg_asset.ame", &missing).unwrap_err();
+    assert!(err.message.contains("unknown SVG asset"));
+
+    let conflict_dim = source.replace("SvgAsset(HomeIcon, size: 20)", "SvgAsset(HomeIcon, size: 20, width: 24)");
+    let err = compile("conflict_dim.ame", &conflict_dim).unwrap_err();
+    assert!(err.message.contains("conflicts with an earlier dimension option"));
+}
