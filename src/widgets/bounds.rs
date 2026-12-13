@@ -340,6 +340,7 @@ pub(crate) struct PaginationBounds {
 /// Interaction geometry for an accordion section header.
 #[derive(Clone)]
 pub(crate) struct AccordionBounds {
+    pub(crate) id: ViewId,
     pub(crate) identity: crate::view::NodePath,
     pub(crate) x: f32,
     pub(crate) y: f32,

@@ -320,10 +320,10 @@ impl<A: App> UiTestHarness<A> {
             self.rebuild()?;
             return Ok(None);
         }
-        if self.renderer.click_accordion(x, y) {
+        if let Some(id) = self.renderer.click_accordion(x, y) {
             self.renderer.invalidate_paint_cache();
             self.draw_current()?;
-            return Ok(None);
+            return Ok(Some(id));
         }
         if let Some((id, value)) = self.renderer.click_stepper(x, y) {
             self.notify_stepper_change(id, value);

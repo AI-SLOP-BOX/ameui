@@ -288,7 +288,7 @@ pub(crate) fn handle_secondary_press<A: App>(
         );
         return;
     }
-    if !busy && state.widgets.click_accordion(lx, ly) {
+    if !busy && state.widgets.click_accordion(lx, ly).is_some() {
         return;
     }
     if !busy && let Some((id, value)) = state.widgets.click_stepper(lx, ly) {
