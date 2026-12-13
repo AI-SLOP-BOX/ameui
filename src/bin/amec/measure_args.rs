@@ -17,6 +17,8 @@ pub(super) struct MeasureArgs {
     pub(super) scroll_x: Option<f32>,
     pub(super) scroll_y: Option<f32>,
     pub(super) frames_dir: Option<PathBuf>,
+    pub(super) scenario_path: Option<PathBuf>,
+    pub(super) scenario_dir: Option<PathBuf>,
     pub(super) sweep_scroll_dir: Option<PathBuf>,
     pub(super) frame_count: usize,
     pub(super) frame_fps: u32,
@@ -118,6 +120,8 @@ pub(super) fn parse_measure_args(
         scroll_x,
         scroll_y,
         frames_dir,
+        scenario_path,
+        scenario_dir,
         sweep_scroll_dir,
         frame_count,
         frame_fps,
@@ -192,6 +196,9 @@ pub(super) fn parse_measure_args(
     let explicit_viewports = !viewports.is_empty();
     if explicit_width_or_height && explicit_viewports {
         return Err("use either --viewport or --width/--height, not both".into());
+    }
+    if scenario_dir.is_some() && scenario_path.is_none() {
+        return Err("--scenario-dir requires --scenario".into());
     }
     if width_sweep.is_some() && (explicit_width || explicit_viewports) {
         return Err("use --sweep-width with --height, not --width or --viewport".into());
@@ -394,6 +401,8 @@ pub(super) fn parse_measure_args(
         scroll_x,
         scroll_y,
         frames_dir,
+        scenario_path,
+        scenario_dir,
         sweep_scroll_dir,
         frame_count,
         frame_fps,

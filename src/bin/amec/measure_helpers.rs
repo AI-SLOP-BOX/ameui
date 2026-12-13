@@ -281,6 +281,7 @@ pub(crate) fn build_measurement_output(
     focus_timings: &Vec<serde_json::Value>,
     sample_times_ms: &[u64],
     frames_summary: &Option<serde_json::Value>,
+    scenario_report: &Option<serde_json::Value>,
     _scrolls: &Vec<[f64; 4]>,
     minimum_window_size: &[f64; 2],
     compile_ms_total: f64,
@@ -386,6 +387,7 @@ pub(crate) fn build_measurement_output(
             "gestures": gesture_timings,
             "scrolls": scroll_timings,
             "frames": frames_summary,
+            "scenario": scenario_report,
             "headless_build_layout_and_record_ms": build_layout_ms,
             "diagnostics_ms": report["diagnostics_ms"],
             "window_title": report["window_title"],
@@ -461,6 +463,7 @@ pub(crate) fn build_measurement_output(
             "gestures": gesture_timings,
             "scrolls": scroll_timings,
             "frames": frames_summary,
+            "scenario": scenario_report,
             "headless_build_layout_and_record_ms": build_layout_ms,
             "timing_scope": "CPU wall time; excludes GPU execution, native event loop and presentation",
             "inspect_hud": hud_or_null(inspect_hud, || {
@@ -587,6 +590,19 @@ pub(crate) fn build_measurement_output(
     }
     if visual_center_failed {
         return Err("one or more visual-center assertions failed".into());
+    }
+    if let Some(report) = scenario_report
+        && report.get("passed").and_then(serde_json::Value::as_bool) == Some(false)
+    {
+        let step = report
+            .get("failed_step")
+            .and_then(serde_json::Value::as_u64)
+            .map_or_else(|| "?".to_owned(), |idx| idx.to_string());
+        let reason = report
+            .get("error")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("unknown error");
+        return Err(format!("scenario failed at step {step}: {reason}"));
     }
     Ok(())
 }

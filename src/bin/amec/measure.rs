@@ -37,6 +37,8 @@ pub(super) fn run(
         scroll_x,
         scroll_y,
         frames_dir,
+        scenario_path,
+        scenario_dir,
         sweep_scroll_dir,
         frame_count,
         frame_fps,
@@ -126,6 +128,7 @@ pub(super) fn run(
     // REQ-425: frames are captured once from the first (primary) viewport/scale
     // harness so the requested `frame_0000.png ...` names stay unambiguous.
     let mut frames_summary: Option<serde_json::Value> = None;
+    let mut scenario_report: Option<serde_json::Value> = None;
     let mut regression_failed = false;
     let mut centering_failed = false;
     let mut bounds_failed = false;
@@ -233,6 +236,19 @@ pub(super) fn run(
                     ime_input_assertions: &mut ime_input_assertions,
                 },
             )?;
+            if scenario_report.is_none()
+                && let Some(path) = scenario_path.as_deref()
+            {
+                scenario_report = Some(scenario::run_scenario(
+                    &mut harness,
+                    &_source,
+                    viewport,
+                    drag_steps,
+                    quality_options.gpu_probe,
+                    path,
+                    scenario_dir.as_deref(),
+                )?);
+            }
             // Read after interactions because the app may derive its title from state.
             // This mirrors the native runtime's base title plus unsaved marker policy.
             let actual_window_title = harness.window_title();
@@ -522,6 +538,7 @@ pub(super) fn run(
         &focus_timings,
         &sample_times_ms,
         &frames_summary,
+        &scenario_report,
         &scrolls,
         &minimum_window_size,
         compile_ms_total,
@@ -577,6 +594,8 @@ mod frame;
 mod interactions;
 #[path = "measure/quality_audits.rs"]
 pub(crate) mod quality_audits;
+#[path = "measure/scenario.rs"]
+mod scenario;
 #[path = "measure/summary.rs"]
 mod summary;
 pub(crate) use quality_audits::QualityAuditOptions;
@@ -1056,5 +1075,141 @@ app TargetSelectorProbe {
             err.contains("no target matched"),
             "expected no-match error, got: {err}"
         );
+    }
+
+    #[test]
+    fn scenario_executes_steps_saves_pngs_and_reports_failures() {
+        let source = r#"
+app ScenarioProbe {
+  window { title: "Scenario Probe" size: 640, 480 min_size: 320, 240 }
+  bind step_count: Int = 0;
+  bind note: String = "";
+  bind unlocked: Bool = false;
+  action bump { step_count = step_count + 1; }
+  action unlock { unlocked = true; }
+  action noop;
+  view {
+    VStack(spacing: 8) {
+      Button("Unlock", action: unlock)
+      Button("Bump", action: bump)
+      TextField(note, "Note")
+      If(unlocked) {
+        Text("Unlocked!")
+        Button("Unlocked action", action: noop)
+      }
+    }
+  }
+}
+"#;
+        let compile = || ame_ui::lang::compile("scenario_probe.ame", source).unwrap();
+        let temp_dir = std::env::temp_dir().join(format!(
+            "amec_scenario_test_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+
+        let ok_scenario_path = temp_dir.join("ok_scenario.json");
+        let ok_dir = temp_dir.join("ok_out");
+        let explicit_png = temp_dir.join("explicit_step.png");
+        let ok_scenario = serde_json::json!({
+            "steps": [
+                { "op": "click", "target": "action=unlock" },
+                { "op": "wait_for", "text": "Unlocked!", "timeout_ms": 500 },
+                { "op": "assert_text", "text": "Unlocked!" },
+                { "op": "assert_visible", "target": "Unlocked action" },
+                { "op": "type", "target": "Note", "text": "hello" },
+                { "op": "action", "name": "bump" },
+                { "op": "screenshot", "path": explicit_png.display().to_string() },
+                { "op": "assert_state", "name": "step_count", "expected": 1 },
+                { "op": "assert_state", "name": "note", "expected": "hello" }
+            ]
+        });
+        std::fs::write(
+            &ok_scenario_path,
+            serde_json::to_string_pretty(&ok_scenario).unwrap(),
+        )
+        .unwrap();
+
+        run(
+            "scenario_probe.ame".into(),
+            source.into(),
+            compile(),
+            0.0,
+            vec![
+                "--output".into(),
+                "quiet".into(),
+                "--scenario".into(),
+                ok_scenario_path.display().to_string(),
+                "--scenario-dir".into(),
+                ok_dir.display().to_string(),
+            ],
+        )
+        .expect("passing scenario should succeed");
+
+        assert!(
+            explicit_png.exists(),
+            "explicit screenshot step should save PNG"
+        );
+        assert!(
+            ok_dir.join("step_0000.png").exists(),
+            "step_0000.png should be created in scenario_dir"
+        );
+        let report_raw = std::fs::read_to_string(ok_dir.join("scenario_report.json")).unwrap();
+        let report: serde_json::Value = serde_json::from_str(&report_raw).unwrap();
+        assert_eq!(report["passed"], true);
+        assert_eq!(report["total_steps"], 9);
+        assert_eq!(report["executed_steps"], 9);
+        assert!(report["failed_step"].is_null());
+
+        // Failing step stops execution and records failed_step + cause + failure PNG
+        let fail_scenario_path = temp_dir.join("fail_scenario.json");
+        let fail_dir = temp_dir.join("fail_out");
+        let fail_scenario = serde_json::json!([
+            { "op": "action", "name": "bump" },
+            { "op": "assert_state", "name": "step_count", "expected": 99 },
+            { "op": "action", "name": "bump" }
+        ]);
+        std::fs::write(
+            &fail_scenario_path,
+            serde_json::to_string_pretty(&fail_scenario).unwrap(),
+        )
+        .unwrap();
+
+        let err = run(
+            "scenario_probe.ame".into(),
+            source.into(),
+            compile(),
+            0.0,
+            vec![
+                "--output".into(),
+                "quiet".into(),
+                "--scenario".into(),
+                fail_scenario_path.display().to_string(),
+                "--scenario-dir".into(),
+                fail_dir.display().to_string(),
+            ],
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("step 1"),
+            "expected failed step index 1 in error, got: {err}"
+        );
+        assert!(
+            fail_dir.join("step_0001_failed.png").exists(),
+            "failed step PNG should be written"
+        );
+        let fail_report: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(fail_dir.join("scenario_report.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(fail_report["passed"], false);
+        assert_eq!(fail_report["failed_step"], 1);
+        assert_eq!(fail_report["executed_steps"], 2);
+        assert_eq!(fail_report["total_steps"], 3);
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
     }
 }
