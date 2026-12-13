@@ -1,5 +1,4 @@
 use super::*;
-use cosmic_text::{Buffer, Metrics, Shaping, Wrap};
 use unicode_segmentation::UnicodeSegmentation;
 
 impl WidgetRenderer {
@@ -11,20 +10,20 @@ impl WidgetRenderer {
         }
         let font_family = self.font_family.clone();
         let tracking = f32::from(crate::view::tracking_for_font_size(font_size)) / 1000.0;
-        let attrs = ui_font_attrs_with(font_family.as_deref())
-            .letter_spacing(super::text::tracking_px_to_em(tracking, font_size));
-        let mut buffer = Buffer::new(
-            &mut self.font_system,
-            Metrics::new(font_size, font_size * 1.35),
-        );
-        buffer.set_size(None, None);
-        buffer.set_wrap(Wrap::None);
-        buffer.set_text(text, &attrs, Shaping::Advanced, None);
-        let mut borrowed = buffer.borrow_with(&mut self.font_system);
-        borrowed
-            .layout_runs()
-            .map(|run| run.line_w)
-            .fold(0.0_f32, f32::max)
+        let mut builder =
+            self.parley_layout_cx
+                .ranged_builder(&mut self.parley_font_cx, text, 1.0, true);
+        builder.push_default(parley::style::FontFamily::named(
+            font_family.as_deref().unwrap_or(DEFAULT_UI_FONT_FAMILY),
+        ));
+        builder.push_default(parley::style::StyleProperty::FontSize(font_size));
+        builder.push_default(parley::style::StyleProperty::LineHeight(
+            parley::style::LineHeight::Absolute(font_size * 1.35),
+        ));
+        builder.push_default(parley::style::StyleProperty::LetterSpacing(tracking));
+        let mut layout = builder.build(text);
+        layout.break_all_lines(None);
+        layout.width()
     }
 
     pub(crate) fn measure_text(&mut self, text: &str, font_size: f32) -> (f32, f32) {
@@ -255,51 +254,52 @@ impl WidgetRenderer {
             }];
             let spans = font_profile_spans(&source, profile);
             let font_family = self.font_family.clone();
-            let mut buffer = Buffer::new(
-                &mut self.font_system,
-                Metrics::new(font_size, font_size * 1.35),
-            );
-            let runs = spans
-                .iter()
-                .map(|span| {
-                    // REQ-540: cosmic's letter_spacing is EM, not px (the
-                    // paint path converts the same value in text.rs).
-                    let run_font_size =
-                        font_size * f32::from(span.font_scale_per_mille.unwrap_or(1000)) / 1000.0;
-                    let mut attrs =
-                        ui_font_attrs_with(span.font_family.as_deref().or(font_family.as_deref()))
-                            .letter_spacing(super::text::tracking_px_to_em(
-                                span.letter_spacing.unwrap_or(0) as f32,
-                                run_font_size,
-                            ));
-                    if let Some(height) = span.font_scale_per_mille {
-                        attrs = attrs.metrics(Metrics::new(
-                            font_size * f32::from(height) / 1000.0,
-                            font_size * 1.35,
-                        ));
+            let full_text: String = spans.iter().map(|s| s.text.as_str()).collect();
+            let mut builder =
+                self.parley_layout_cx
+                    .ranged_builder(&mut self.parley_font_cx, &full_text, 1.0, true);
+            builder.push_default(parley::style::FontFamily::named(
+                font_family.as_deref().unwrap_or(DEFAULT_UI_FONT_FAMILY),
+            ));
+            builder.push_default(parley::style::StyleProperty::FontSize(font_size));
+            builder.push_default(parley::style::StyleProperty::LineHeight(
+                parley::style::LineHeight::Absolute(font_size * 1.35),
+            ));
+            if max_width.is_some() {
+                builder.push_default(parley::style::StyleProperty::OverflowWrap(
+                    parley::style::OverflowWrap::BreakWord,
+                ));
+            }
+            let mut cursor = 0usize;
+            for span in &spans {
+                let len = span.text.len();
+                if len > 0 {
+                    let range = cursor..cursor + len;
+                    if let Some(family) = span.font_family.as_deref().or(font_family.as_deref()) {
+                        builder.push(parley::style::FontFamily::named(family), range.clone());
                     }
-                    (span.text.as_str(), attrs)
-                })
-                .collect::<Vec<_>>();
-            let default_attrs = ui_font_attrs_with(font_family.as_deref());
-            buffer.set_rich_text(runs, &default_attrs, Shaping::Advanced, None);
-            buffer.set_size(max_width.map(|width| width.max(1.0)), None);
-            buffer.set_wrap(if max_width.is_some() {
-                Wrap::WordOrGlyph
-            } else {
-                Wrap::None
-            });
-            let mut borrowed = buffer.borrow_with(&mut self.font_system);
-            let width = borrowed
-                .layout_runs()
-                .map(|run| run.line_w)
-                .fold(0.0_f32, f32::max);
-            let height = borrowed
-                .layout_runs()
-                .map(|run| run.line_height)
-                .sum::<f32>()
-                .max(font_size * 1.35);
-            return (width.max(1.0), height);
+                    if let Some(scale) = span.font_scale_per_mille {
+                        builder.push(
+                            parley::style::StyleProperty::FontSize(
+                                font_size * f32::from(scale) / 1000.0,
+                            ),
+                            range.clone(),
+                        );
+                    }
+                    if let Some(ls) = span.letter_spacing {
+                        builder.push(
+                            parley::style::StyleProperty::LetterSpacing(f32::from(ls)),
+                            range,
+                        );
+                    }
+                    cursor += len;
+                }
+            }
+            let mut layout = builder.build(&full_text);
+            layout.break_all_lines(max_width.map(|w| w.max(1.0)));
+            let width = layout.width().max(1.0);
+            let height = layout.height().max(font_size * 1.35);
+            return (width, height);
         }
         if letter_spacing == 0.0 && family_override.is_none() {
             return match max_width {
@@ -310,31 +310,25 @@ impl WidgetRenderer {
         let font_family = family_override
             .map(str::to_owned)
             .or_else(|| self.font_family.clone());
-        // REQ-540: `letter_spacing` is in px here; cosmic-text expects EM.
-        let attrs = ui_font_attrs_with(font_family.as_deref())
-            .letter_spacing(super::text::tracking_px_to_em(letter_spacing, font_size));
-        let mut buffer = Buffer::new(
-            &mut self.font_system,
-            Metrics::new(font_size, font_size * 1.35),
-        );
-        buffer.set_size(max_width.map(|width| width.max(1.0)), None);
-        buffer.set_wrap(if max_width.is_some() {
-            Wrap::WordOrGlyph
-        } else {
-            Wrap::None
-        });
-        buffer.set_text(text, &attrs, Shaping::Advanced, None);
-        let mut borrowed = buffer.borrow_with(&mut self.font_system);
-        let width = borrowed
-            .layout_runs()
-            .map(|run| run.line_w)
-            .fold(0.0_f32, f32::max);
-        let height = borrowed
-            .layout_runs()
-            .map(|run| run.line_height)
-            .sum::<f32>()
-            .max(font_size * 1.35);
-        (width.max(1.0), height)
+        let mut builder =
+            self.parley_layout_cx
+                .ranged_builder(&mut self.parley_font_cx, text, 1.0, true);
+        builder.push_default(parley::style::FontFamily::named(
+            font_family.as_deref().unwrap_or(DEFAULT_UI_FONT_FAMILY),
+        ));
+        builder.push_default(parley::style::StyleProperty::FontSize(font_size));
+        builder.push_default(parley::style::StyleProperty::LineHeight(
+            parley::style::LineHeight::Absolute(font_size * 1.35),
+        ));
+        builder.push_default(parley::style::StyleProperty::LetterSpacing(letter_spacing));
+        if max_width.is_some() {
+            builder.push_default(parley::style::StyleProperty::OverflowWrap(
+                parley::style::OverflowWrap::BreakWord,
+            ));
+        }
+        let mut layout = builder.build(text);
+        layout.break_all_lines(max_width.map(|w| w.max(1.0)));
+        (layout.width().max(1.0), layout.height().max(font_size * 1.35))
     }
 
     pub(crate) fn measure_text_weighted(
