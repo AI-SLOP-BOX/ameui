@@ -91,6 +91,17 @@ impl AmeRuntime {
         crate::app::run(self)
     }
 
+    /// Execute a native window smoke flow and measure input-to-present latency.
+    pub fn run_smoke(
+        self,
+        flow: crate::core::window::SmokeFlow,
+    ) -> Result<
+        crate::core::window::SmokeReport,
+        (String, Option<Box<crate::core::window::SmokeReport>>),
+    > {
+        crate::core::window::run_with_smoke(self, flow)
+    }
+
     /// Launch this `.ame` program from an Android `android_main` entry point.
     /// The `AndroidApp` handle connects winit to NativeActivity surface and
     /// lifecycle events.
