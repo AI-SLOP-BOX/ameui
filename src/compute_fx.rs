@@ -1,0 +1,217 @@
+//! Dual-Kawase blur pass planner & deterministic 2D particle system (`#![forbid(unsafe_code)]`).
+
+#![forbid(unsafe_code)]
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlurPassDirection {
+    Downsample,
+    Upsample,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BlurPassStep {
+    pub direction: BlurPassDirection,
+    pub src_size: [u32; 2],
+    pub dst_size: [u32; 2],
+    pub offset_px: f32,
+}
+
+/// Plans a Dual-Kawase downsample + upsample pyramid for backdrop blur.
+pub fn plan_dual_kawase_passes(
+    width: u32,
+    height: u32,
+    iterations: u32,
+    offset_px: f32,
+) -> Vec<BlurPassStep> {
+    if width == 0 || height == 0 || iterations == 0 {
+        return Vec::new();
+    }
+    let iters = iterations.min(6);
+    let offset = if offset_px.is_finite() { offset_px.max(0.5) } else { 1.0 };
+    let mut dims = vec![[width, height]];
+    let mut w = width;
+    let mut h = height;
+    for _ in 0..iters {
+        w = (w / 2).max(1);
+        h = (h / 2).max(1);
+        dims.push([w, h]);
+    }
+
+    let mut steps = Vec::with_capacity((iters * 2) as usize);
+    for pair in dims.windows(2) {
+        steps.push(BlurPassStep {
+            direction: BlurPassDirection::Downsample,
+            src_size: pair[0],
+            dst_size: pair[1],
+            offset_px: offset,
+        });
+    }
+    for pair in dims.windows(2).rev() {
+        steps.push(BlurPassStep {
+            direction: BlurPassDirection::Upsample,
+            src_size: pair[1],
+            dst_size: pair[0],
+            offset_px: offset,
+        });
+    }
+    steps
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Particle {
+    pub active: bool,
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub age: f32,
+    pub lifetime: f32,
+    pub start_size: f32,
+    pub end_size: f32,
+    pub color: [f32; 4],
+}
+
+impl Default for Particle {
+    fn default() -> Self {
+        Self {
+            active: false,
+            x: 0.0,
+            y: 0.0,
+            vx: 0.0,
+            vy: 0.0,
+            age: 0.0,
+            lifetime: 1.0,
+            start_size: 4.0,
+            end_size: 0.0,
+            color: [1.0, 1.0, 1.0, 1.0],
+        }
+    }
+}
+
+/// Zero-allocation fixed-pool 2D particle system with gravity & drag.
+#[derive(Debug, Clone)]
+pub struct ParticlePool {
+    particles: Vec<Particle>,
+    cursor: usize,
+    pub gravity: [f32; 2],
+    pub drag: f32,
+}
+
+impl ParticlePool {
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            particles: vec![Particle::default(); capacity.max(1)],
+            cursor: 0,
+            gravity: [0.0, 240.0],
+            drag: 0.98,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn(
+        &mut self,
+        x: f32,
+        y: f32,
+        vx: f32,
+        vy: f32,
+        lifetime: f32,
+        start_size: f32,
+        end_size: f32,
+        color: [f32; 4],
+    ) {
+        let len = self.particles.len();
+        for _ in 0..len {
+            let idx = self.cursor;
+            self.cursor = (self.cursor + 1) % len;
+            if !self.particles[idx].active {
+                self.particles[idx] = Particle {
+                    active: true,
+                    x,
+                    y,
+                    vx,
+                    vy,
+                    age: 0.0,
+                    lifetime: lifetime.max(0.01),
+                    start_size,
+                    end_size,
+                    color,
+                };
+                return;
+            }
+        }
+        // Pool full: overwrite oldest slot at cursor.
+        let idx = self.cursor;
+        self.cursor = (self.cursor + 1) % len;
+        self.particles[idx] = Particle {
+            active: true,
+            x,
+            y,
+            vx,
+            vy,
+            age: 0.0,
+            lifetime: lifetime.max(0.01),
+            start_size,
+            end_size,
+            color,
+        };
+    }
+
+    pub fn step(&mut self, dt_sec: f32) {
+        if !dt_sec.is_finite() || dt_sec <= 0.0 {
+            return;
+        }
+        let damp = self.drag.clamp(0.0, 1.0).powf(dt_sec * 60.0);
+        for p in &mut self.particles {
+            if !p.active {
+                continue;
+            }
+            p.age += dt_sec;
+            if p.age >= p.lifetime {
+                p.active = false;
+                continue;
+            }
+            p.vx = (p.vx + self.gravity[0] * dt_sec) * damp;
+            p.vy = (p.vy + self.gravity[1] * dt_sec) * damp;
+            p.x += p.vx * dt_sec;
+            p.y += p.vy * dt_sec;
+        }
+    }
+
+    pub fn active_count(&self) -> usize {
+        self.particles.iter().filter(|p| p.active).count()
+    }
+
+    pub fn iter_active(&self) -> impl Iterator<Item = (f32, f32, f32, [f32; 4])> + '_ {
+        self.particles.iter().filter(|p| p.active).map(|p| {
+            let t = (p.age / p.lifetime).clamp(0.0, 1.0);
+            let size = p.start_size + (p.end_size - p.start_size) * t;
+            let mut color = p.color;
+            color[3] *= 1.0 - t;
+            (p.x, p.y, size.max(0.0), color)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dual_kawase_plan_and_particle_pool_behave_deterministically() {
+        let steps = plan_dual_kawase_passes(1920, 1080, 3, 1.5);
+        assert_eq!(steps.len(), 6);
+        assert_eq!(steps[0].dst_size, [960, 540]);
+        assert_eq!(steps[5].dst_size, [1920, 1080]);
+
+        let mut pool = ParticlePool::new(4);
+        pool.spawn(10.0, 20.0, 100.0, -50.0, 0.5, 8.0, 2.0, [1.0, 0.5, 0.0, 1.0]);
+        assert_eq!(pool.active_count(), 1);
+        pool.step(0.25);
+        assert_eq!(pool.active_count(), 1);
+        let (_, _, size, color) = pool.iter_active().next().unwrap();
+        assert!((size - 5.0).abs() < 1e-4);
+        assert!((color[3] - 0.5).abs() < 1e-4);
+        pool.step(0.3);
+        assert_eq!(pool.active_count(), 0);
+    }
+}

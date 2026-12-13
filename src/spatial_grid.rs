@@ -1,0 +1,172 @@
+//! Uniform spatial hash grid & minimap projection for infinite canvases (`#![forbid(unsafe_code)]`).
+
+#![forbid(unsafe_code)]
+
+use std::collections::{HashMap, HashSet};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpatialRect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl SpatialRect {
+    pub fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
+        Self {
+            x,
+            y,
+            width: width.max(0.0),
+            height: height.max(0.0),
+        }
+    }
+
+    pub fn intersects(self, other: Self) -> bool {
+        self.x < other.x + other.width
+            && self.x + self.width > other.x
+            && self.y < other.y + other.height
+            && self.y + self.height > other.y
+    }
+}
+
+/// 2D uniform-cell spatial hash index for fast viewport culling and marquee selection.
+#[derive(Debug, Clone)]
+pub struct SpatialHashGrid<T: Copy + Eq + std::hash::Hash> {
+    cell_size: f32,
+    cells: HashMap<(i32, i32), Vec<T>>,
+    items: HashMap<T, SpatialRect>,
+}
+
+impl<T: Copy + Eq + std::hash::Hash> SpatialHashGrid<T> {
+    pub fn new(cell_size: f32) -> Self {
+        Self {
+            cell_size: cell_size.max(16.0),
+            cells: HashMap::new(),
+            items: HashMap::new(),
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.cells.clear();
+        self.items.clear();
+    }
+
+    pub fn insert(&mut self, id: T, rect: SpatialRect) {
+        self.remove(id);
+        self.items.insert(id, rect);
+        let (x0, y0, x1, y1) = self.cell_span(rect);
+        for cy in y0..=y1 {
+            for cx in x0..=x1 {
+                self.cells.entry((cx, cy)).or_default().push(id);
+            }
+        }
+    }
+
+    pub fn remove(&mut self, id: T) -> bool {
+        let Some(rect) = self.items.remove(&id) else {
+            return false;
+        };
+        let (x0, y0, x1, y1) = self.cell_span(rect);
+        for cy in y0..=y1 {
+            for cx in x0..=x1 {
+                if let Some(bucket) = self.cells.get_mut(&(cx, cy)) {
+                    bucket.retain(|&entry| entry != id);
+                    if bucket.is_empty() {
+                        self.cells.remove(&(cx, cy));
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    pub fn query_rect(&self, region: SpatialRect) -> Vec<T> {
+        let (x0, y0, x1, y1) = self.cell_span(region);
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for cy in y0..=y1 {
+            for cx in x0..=x1 {
+                let Some(bucket) = self.cells.get(&(cx, cy)) else {
+                    continue;
+                };
+                for &id in bucket {
+                    if seen.insert(id)
+                        && let Some(&rect) = self.items.get(&id)
+                        && rect.intersects(region)
+                    {
+                        out.push(id);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    pub fn world_bounds(&self) -> Option<SpatialRect> {
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for rect in self.items.values() {
+            min_x = min_x.min(rect.x);
+            min_y = min_y.min(rect.y);
+            max_x = max_x.max(rect.x + rect.width);
+            max_y = max_y.max(rect.y + rect.height);
+        }
+        if min_x.is_finite() {
+            Some(SpatialRect::new(min_x, min_y, max_x - min_x, max_y - min_y))
+        } else {
+            None
+        }
+    }
+
+    fn cell_span(&self, rect: SpatialRect) -> (i32, i32, i32, i32) {
+        let inv = 1.0 / self.cell_size;
+        let x0 = (rect.x * inv).floor() as i32;
+        let y0 = (rect.y * inv).floor() as i32;
+        let x1 = ((rect.x + rect.width) * inv).floor() as i32;
+        let y1 = ((rect.y + rect.height) * inv).floor() as i32;
+        (x0, y0, x1, y1)
+    }
+}
+
+/// Projects a world-space rect into minimap-local coordinates.
+pub fn project_to_minimap(
+    world_bounds: SpatialRect,
+    target: SpatialRect,
+    minimap_size: [f32; 2],
+) -> SpatialRect {
+    if world_bounds.width <= 0.0 || world_bounds.height <= 0.0 {
+        return SpatialRect::new(0.0, 0.0, 0.0, 0.0);
+    }
+    let scale = (minimap_size[0] / world_bounds.width)
+        .min(minimap_size[1] / world_bounds.height)
+        .max(0.0);
+    SpatialRect::new(
+        (target.x - world_bounds.x) * scale,
+        (target.y - world_bounds.y) * scale,
+        target.width * scale,
+        target.height * scale,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spatial_grid_queries_and_minimap_projects_accurately() {
+        let mut grid = SpatialHashGrid::new(100.0);
+        grid.insert(1_u64, SpatialRect::new(10.0, 10.0, 50.0, 40.0));
+        grid.insert(2_u64, SpatialRect::new(500.0, 500.0, 80.0, 80.0));
+
+        let hits = grid.query_rect(SpatialRect::new(0.0, 0.0, 120.0, 120.0));
+        assert_eq!(hits, vec![1]);
+
+        let wb = grid.world_bounds().unwrap();
+        let proj = project_to_minimap(wb, SpatialRect::new(10.0, 10.0, 50.0, 40.0), [100.0, 100.0]);
+        assert!((proj.x - 0.0).abs() < 1e-4);
+        assert!(proj.width > 0.0);
+    }
+}
