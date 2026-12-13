@@ -36,6 +36,8 @@ mod record;
 mod snapshot;
 #[path = "amec/svg.rs"]
 mod svg;
+#[path = "amec/target_selector.rs"]
+mod target_selector;
 #[path = "amec/trace.rs"]
 mod trace;
 #[path = "amec/usage_and_tests.rs"]

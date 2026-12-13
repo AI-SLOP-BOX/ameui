@@ -31,6 +31,7 @@ use agent_cli_diagnostics::diagnostic_json;
 pub(crate) use agent_cli_dry_run::dry_run_command;
 pub(crate) use agent_cli_targets::build_list_targets_payload;
 pub(crate) use agent_cli_targets::collect_targets_with_state;
+pub(crate) use agent_cli_targets::collect_targets_with_view_ids;
 #[allow(unused_imports)]
 pub(crate) use agent_cli_targets::emit_list_targets;
 

@@ -169,6 +169,51 @@ impl<A: App> UiTestHarness<A> {
         self.type_text(text)
     }
 
+    /// Focus a text field or command palette identified by its `ViewId` and type text.
+    pub fn type_text_in_target(&mut self, id: ViewId, text: &str) -> Result<bool, UiTestError> {
+        if let Some([x, y, width, height]) = self.renderer.text_field_bounds(id) {
+            self.click(f64::from(x + width * 0.5), f64::from(y + height * 0.5))?;
+            return self.type_text(text);
+        }
+        if let Some((x, y)) = self.renderer.palette_query_center(id) {
+            let _ = self.renderer.palette_pointer_down(&mut self.state, x, y);
+            return self.type_text(text);
+        }
+        if let Some([x, y, width, height]) = self.renderer.layout_bounds(id) {
+            let outcome = self.renderer.palette_pointer_down(
+                &mut self.state,
+                f64::from(x + width * 0.5),
+                f64::from(y + height * 0.5),
+            );
+            if matches!(
+                outcome,
+                crate::widgets::PalettePointerOutcome::Focused(_)
+                    | crate::widgets::PalettePointerOutcome::Activated(_, _)
+            ) {
+                return self.type_text(text);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Focus a target identified by its `ViewId` and press a key with modifiers.
+    pub fn press_text_key_in_target(
+        &mut self,
+        id: ViewId,
+        key: &str,
+        modifiers: crate::event::KeyModifiers,
+    ) -> Result<bool, UiTestError> {
+        if let Some([x, y, width, height]) = self.renderer.text_field_bounds(id) {
+            self.click(f64::from(x + width * 0.5), f64::from(y + height * 0.5))?;
+            return self.press_key(key, modifiers);
+        }
+        if let Some((cx, cy)) = self.renderer.accessibility_node_center(id) {
+            self.click(cx, cy)?;
+            return self.press_key(key, modifiers);
+        }
+        Ok(false)
+    }
+
     /// Focus a text field identified by its placeholder and press a key with modifiers.
     pub fn press_text_key_in_field(
         &mut self,
