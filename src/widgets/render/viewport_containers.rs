@@ -335,6 +335,9 @@ impl WidgetRenderer {
                     f64::from(x + bounds.size.width),
                     f64::from(y + bounds.size.height),
                 );
+                self.record_covering_overlay_for_text(
+                    self.paint_transform.transform_rect_bbox(scrim),
+                );
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
