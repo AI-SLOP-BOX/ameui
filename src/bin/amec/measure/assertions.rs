@@ -111,6 +111,42 @@ pub(crate) fn focus_assertions(
     (assertions, all_match)
 }
 
+pub(crate) fn target_state_assertions(
+    targets: &[serde_json::Value],
+    requests: &[TargetStateRequest],
+) -> (Vec<serde_json::Value>, bool) {
+    let mut assertions = Vec::with_capacity(requests.len());
+    let mut all_match = true;
+    for request in requests {
+        let matched_targets = targets
+            .iter()
+            .filter(|target| target["label"].as_str() == Some(request.label.as_str()))
+            .collect::<Vec<_>>();
+        let key = request.kind.as_str();
+        let (actual, passed) = match matched_targets.as_slice() {
+            [target] => {
+                let actual = target[key].as_bool();
+                (actual, actual == Some(request.expected))
+            }
+            [] => (
+                None,
+                matches!(request.kind, TargetStateKind::Visible) && !request.expected,
+            ),
+            _ => (None, false),
+        };
+        all_match &= passed;
+        assertions.push(serde_json::json!({
+            "label": request.label,
+            "property": key,
+            "expected": request.expected,
+            "actual": actual,
+            "found_count": matched_targets.len(),
+            "passed": passed,
+        }));
+    }
+    (assertions, all_match)
+}
+
 pub(crate) fn state_assertions(
     values: &std::collections::HashMap<String, Option<serde_json::Value>>,
     requests: &[StateRequest],
@@ -442,7 +478,8 @@ pub(crate) fn region_color_assertions(
         for py in py0..py1 {
             for px in px0..px1 {
                 let pixel = image.get_pixel(px, py).0;
-                let within = (0..4).all(|c| pixel[c].abs_diff(request.expected_rgba[c]) <= request.tolerance);
+                let within = (0..4)
+                    .all(|c| pixel[c].abs_diff(request.expected_rgba[c]) <= request.tolerance);
                 if within {
                     matched_pixels += 1;
                 }
@@ -494,7 +531,10 @@ mod req743_tests {
         }];
         let (results, passed) = region_color_assertions(&img, 2.0, &req_pass);
         assert!(passed);
-        assert_eq!(results[0]["physical_rect"], serde_json::json!([20, 20, 40, 40]));
+        assert_eq!(
+            results[0]["physical_rect"],
+            serde_json::json!([20, 20, 40, 40])
+        );
         assert_eq!(results[0]["match_ratio"], serde_json::json!(1.0));
 
         let req_fail = [RegionColorRequest {
