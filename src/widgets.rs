@@ -590,6 +590,9 @@ pub struct WidgetRenderer {
     scroll_physics: crate::platform::ScrollPhysics,
     selection_anchors: HashMap<String, String>,
     scroll_anchors: HashMap<crate::view::NodePath, (crate::caret_scroll::ScrollAnchor, f32)>,
+    retained_tree: crate::retained_tree::RetainedTree,
+    pipeline_guard: crate::retained_tree::FramePipelineGuard,
+    last_reconcile_stats: crate::retained_tree::ReconcileStats,
 }
 
 /// Observable state of one opaque app-owned image asset in the widget renderer.

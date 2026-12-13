@@ -887,3 +887,23 @@ app SvgAssets {
     let err = compile("conflict_dim.ame", &conflict_dim).unwrap_err();
     assert!(err.message.contains("conflicts with an earlier dimension option"));
 }
+
+#[test]
+fn state_path_and_binding_handle_update_runtime_bindings_in_o1() {
+    let source = r#"
+app HandleBinding {
+  window { title: "Handle" size: 640, 480 min_size: 400, 300 }
+  bind opacity: Float = 0.25;
+  view { Text("Opacity: {opacity}") }
+}
+"#;
+    let mut runtime = compile("handle_binding.ame", source).unwrap();
+    let path = crate::retained_tree::StatePath::from_dotted("opacity");
+    let handle = runtime.resolve_state_path(&path).expect("binding handle");
+    assert_eq!(runtime.get_binding_by_handle(handle), Some(&Value::Float(0.25)));
+    assert!(!runtime.set_binding_by_handle(handle, Value::Float(0.25)).unwrap());
+    assert!(runtime.set_binding_by_handle(handle, Value::Float(0.75)).unwrap());
+    assert_eq!(runtime.get_binding_by_handle(handle), Some(&Value::Float(0.75)));
+    let tree = runtime.view_tree().unwrap();
+    assert!(matches!(&tree.root.kind, crate::view::ViewKind::Text(t) if t == "Opacity: 0.75"));
+}
