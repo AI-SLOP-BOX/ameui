@@ -460,3 +460,40 @@ fn decode_packed_amec_rejects_path_traversal_and_forged_count() {
     let err = super::decode_packed_amec(&forged).expect_err("forged count must not OOM");
     assert!(err.contains("truncated AMEP"), "{err}");
 }
+
+#[test]
+fn aot_emits_static_binding_slots_and_hybrid_runtime_arena() {
+    let source = r#"
+app AotBindings {
+  window { title: "Bindings" size: 280, 200 min_size: 200, 120 }
+  bind count: Int = 7
+  bind label: String = "ready"
+  view {
+    VStack(spacing: 8) {
+      Title("Static")
+    }
+  }
+}
+"#;
+    let runtime = compile("aot_bindings.ame", source).expect("compiles");
+    let count_handle = runtime.binding_handle("count").expect("count handle");
+    let label_handle = runtime.binding_handle("label").expect("label handle");
+    assert!(count_handle.is_static());
+    assert!(label_handle.is_static());
+    assert_eq!(count_handle.slot, 0);
+    assert_eq!(label_handle.slot, 1);
+    assert_eq!(runtime.get_binding_by_handle(count_handle), Some(&Value::Int(7)));
+
+    let code = super::emit_static_view_rust(&runtime).expect("emits");
+    assert!(code.contains("pub mod bindings"), "{code}");
+    assert!(code.contains("pub const STATIC_COUNT: u32 = 2;"), "{code}");
+    assert!(
+        code.contains("pub const COUNT: ame_ui::retained_tree::BindingHandle = ame_ui::retained_tree::BindingHandle::static_slot(0);"),
+        "{code}"
+    );
+    assert!(
+        code.contains("pub const LABEL: ame_ui::retained_tree::BindingHandle = ame_ui::retained_tree::BindingHandle::static_slot(1);"),
+        "{code}"
+    );
+    assert!(code.contains("BindingArena::from_static_values"), "{code}");
+}
