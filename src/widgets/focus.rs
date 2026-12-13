@@ -35,3 +35,5 @@ impl WidgetRenderer {
             .map(|bounds| bounds.id)
     }
 }
+
+pub use part01::FocusStateSnapshot;
