@@ -1,0 +1,206 @@
+//! Multi-resolution audio waveform mipmap & log-band spectrum analyzer (`#![forbid(unsafe_code)]`).
+
+#![forbid(unsafe_code)]
+
+use std::f32::consts::TAU;
+
+/// Single downsampled peak bucket storing min, max, and RMS amplitude.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PeakSample {
+    pub min: f32,
+    pub max: f32,
+    pub rms: f32,
+}
+
+/// Geometry bar for rendering a waveform column.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WaveformBar {
+    pub x: f32,
+    pub top_y: f32,
+    pub bottom_y: f32,
+    pub rms: f32,
+}
+
+/// Multi-resolution peak pyramid (`block_size` = 64, 256, 1024, 4096 samples) for O(1) zoom rendering.
+#[derive(Debug, Clone)]
+pub struct WaveformPeakMipmap {
+    pub sample_count: usize,
+    levels: Vec<(usize, Vec<PeakSample>)>,
+}
+
+impl WaveformPeakMipmap {
+    pub fn from_mono_samples(samples: &[f32]) -> Self {
+        let mut levels = Vec::new();
+        for block in [64_usize, 256, 1024, 4096] {
+            if samples.len() < block && !levels.is_empty() {
+                break;
+            }
+            let mut peaks = Vec::with_capacity(samples.len().div_ceil(block));
+            for chunk in samples.chunks(block) {
+                let mut min = f32::INFINITY;
+                let mut max = f32::NEG_INFINITY;
+                let mut sum_sq = 0.0_f32;
+                for &s in chunk {
+                    let v = if s.is_finite() { s } else { 0.0 };
+                    min = min.min(v);
+                    max = max.max(v);
+                    sum_sq += v * v;
+                }
+                let rms = (sum_sq / (chunk.len().max(1) as f32)).sqrt();
+                peaks.push(PeakSample { min, max, rms });
+            }
+            levels.push((block, peaks));
+        }
+        Self {
+            sample_count: samples.len(),
+            levels,
+        }
+    }
+
+    /// Generates `pixel_width` waveform bars for `[start_sample..end_sample]` inside `[0..height]`.
+    pub fn build_bars(
+        &self,
+        start_sample: usize,
+        end_sample: usize,
+        pixel_width: usize,
+        height: f32,
+    ) -> Vec<WaveformBar> {
+        if pixel_width == 0 || height <= 0.0 || self.sample_count == 0 || start_sample >= end_sample {
+            return Vec::new();
+        }
+        let end = end_sample.min(self.sample_count);
+        let span = end.saturating_sub(start_sample);
+        if span == 0 {
+            return Vec::new();
+        }
+        let samples_per_px = (span as f32) / (pixel_width as f32);
+
+        // Pick finest mip level whose block size <= samples_per_px (or finest available).
+        let (block_size, peaks) = self
+            .levels
+            .iter()
+            .rev()
+            .find(|(b, _)| (*b as f32) <= samples_per_px)
+            .or_else(|| self.levels.first())
+            .map(|(b, p)| (*b, p.as_slice()))
+            .unwrap_or((1, &[]));
+        if peaks.is_empty() {
+            return Vec::new();
+        }
+
+        let mid_y = height * 0.5;
+        let mut bars = Vec::with_capacity(pixel_width);
+        for px in 0..pixel_width {
+            let s0 = start_sample + ((px as f32) * samples_per_px) as usize;
+            let s1 = (start_sample + (((px + 1) as f32) * samples_per_px).ceil() as usize).max(s0 + 1);
+            let b0 = (s0 / block_size).min(peaks.len() - 1);
+            let b1 = (s1.div_ceil(block_size)).clamp(b0 + 1, peaks.len());
+
+            let mut min = 1.0_f32;
+            let mut max = -1.0_f32;
+            let mut rms_max = 0.0_f32;
+            for p in &peaks[b0..b1] {
+                min = min.min(p.min);
+                max = max.max(p.max);
+                rms_max = rms_max.max(p.rms);
+            }
+            let top_y = (mid_y - max.clamp(-1.0, 1.0) * mid_y).clamp(0.0, height);
+            let bottom_y = (mid_y - min.clamp(-1.0, 1.0) * mid_y).clamp(0.0, height);
+            bars.push(WaveformBar {
+                x: px as f32,
+                top_y: top_y.min(bottom_y),
+                bottom_y: bottom_y.max(top_y),
+                rms: rms_max.clamp(0.0, 1.0),
+            });
+        }
+        bars
+    }
+}
+
+/// Log-frequency spectrum analyzer with Hann windowing and temporal smoothing.
+#[derive(Debug, Clone)]
+pub struct SpectrumAnalyzer {
+    pub num_bands: usize,
+    pub db_floor: f32,
+    pub db_ceil: f32,
+    pub attack: f32,
+    pub release: f32,
+    bands: Vec<f32>,
+}
+
+impl SpectrumAnalyzer {
+    pub fn new(num_bands: usize) -> Self {
+        let n = num_bands.max(4);
+        Self {
+            num_bands: n,
+            db_floor: -72.0,
+            db_ceil: 0.0,
+            attack: 0.65,
+            release: 0.2,
+            bands: vec![0.0; n],
+        }
+    }
+
+    pub fn bands(&self) -> &[f32] {
+        &self.bands
+    }
+
+    /// Analyzes a short PCM window (e.g. 256..1024 samples) and updates smoothed band levels `[0.0, 1.0]`.
+    pub fn process_frame(&mut self, samples: &[f32], sample_rate_hz: f32) -> &[f32] {
+        if samples.len() < 8 || sample_rate_hz <= 0.0 {
+            return &self.bands;
+        }
+        let n = samples.len();
+        let min_freq = 40.0_f32;
+        let max_freq = (sample_rate_hz * 0.45).max(min_freq * 2.0);
+        let log_min = min_freq.ln();
+        let log_max = max_freq.ln();
+
+        for band in 0..self.num_bands {
+            let t = (band as f32 + 0.5) / (self.num_bands as f32);
+            let freq = (log_min + t * (log_max - log_min)).exp();
+            let omega = TAU * freq / sample_rate_hz;
+
+            let mut re = 0.0_f32;
+            let mut im = 0.0_f32;
+            for (i, &s) in samples.iter().enumerate() {
+                let v = if s.is_finite() { s } else { 0.0 };
+                let hann = 0.5 * (1.0 - (TAU * (i as f32) / ((n - 1) as f32)).cos());
+                let w = v * hann;
+                let phase = omega * (i as f32);
+                re += w * phase.cos();
+                im -= w * phase.sin();
+            }
+            let mag = (re * re + im * im).sqrt() / (n as f32 * 0.25);
+            let db = 20.0 * mag.max(1e-7).log10();
+            let norm = ((db - self.db_floor) / (self.db_ceil - self.db_floor)).clamp(0.0, 1.0);
+
+            let prev = self.bands[band];
+            let coeff = if norm > prev { self.attack } else { self.release };
+            self.bands[band] = prev + (norm - prev) * coeff;
+        }
+        &self.bands
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waveform_mipmap_and_spectrum_detect_signal() {
+        let mut samples = vec![0.0_f32; 4096];
+        for (i, s) in samples.iter_mut().enumerate() {
+            *s = (TAU * 440.0 * (i as f32) / 48_000.0).sin() * 0.8;
+        }
+        let mip = WaveformPeakMipmap::from_mono_samples(&samples);
+        let bars = mip.build_bars(0, 4096, 64, 100.0);
+        assert_eq!(bars.len(), 64);
+        assert!(bars[0].bottom_y - bars[0].top_y > 50.0);
+
+        let mut spec = SpectrumAnalyzer::new(16);
+        let bands = spec.process_frame(&samples[..512], 48_000.0);
+        assert_eq!(bands.len(), 16);
+        assert!(bands.iter().copied().fold(0.0_f32, f32::max) > 0.3);
+    }
+}

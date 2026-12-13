@@ -509,6 +509,11 @@ pub mod router;
 pub mod tear_off;
 pub mod telemetry;
 pub mod vector_pdf;
+pub mod audio_viz;
+pub mod compute_fx;
+pub mod fuzzy_palette;
+pub mod spatial_grid;
+pub mod state_snapshot;
 
 pub use ::image::RgbaImage;
 pub use app::{
