@@ -388,6 +388,7 @@ impl WidgetRenderer {
             && entry.scale_bits == scale_bits
         {
             entry.tree_generation = tree_generation;
+            entry.pinned_epoch = self.scene_cache_epoch;
             if let Some(next) = self.node_scene_clock.checked_add(1) {
                 self.node_scene_clock = next;
                 entry.last_used = next;
@@ -425,16 +426,36 @@ impl WidgetRenderer {
             canvas,
         )?;
         scene.append(&node_scene, None);
-        const MAX_RETAINED_NODE_SCENES: usize = 2048;
-        if self.node_scene_cache.len() >= MAX_RETAINED_NODE_SCENES
-            && !self.node_scene_cache.contains_key(&node.identity)
-            && let Some(oldest_path) = self
-                .node_scene_cache
-                .iter()
-                .min_by_key(|(_, entry)| entry.last_used)
-                .map(|(path, _)| path.clone())
-        {
-            self.node_scene_cache.remove(&oldest_path);
+        const NODE_SCENE_CACHE_BUDGET: crate::memory_budget::Budget =
+            crate::memory_budget::Budget {
+                max_entries: 128,
+                max_bytes: 4 * 1024 * 1024,
+            };
+        let estimated_bytes = estimate_scene_bytes(&node_scene);
+        let current_epoch = self.scene_cache_epoch;
+        self.node_scene_cache.remove(&node.identity);
+        let usage: Vec<crate::memory_budget::PinnedUsage<crate::view::NodePath>> = self
+            .node_scene_cache
+            .iter()
+            .map(|(path, entry)| {
+                (
+                    path.clone(),
+                    entry.estimated_bytes,
+                    entry.last_used,
+                    entry.pinned_epoch == current_epoch,
+                )
+            })
+            .collect();
+        let evicted = crate::memory_budget::evict_until_budget_with_pin(
+            &usage,
+            NODE_SCENE_CACHE_BUDGET,
+            estimated_bytes,
+        );
+        if !evicted.is_empty() {
+            self.repaint_boundary_stats.scene_cache_evictions += evicted.len();
+            for path in evicted {
+                self.node_scene_cache.remove(&path);
+            }
         }
         let last_used = self.next_node_scene_clock();
         self.node_scene_cache.insert(
@@ -448,6 +469,8 @@ impl WidgetRenderer {
                 size,
                 theme: *theme,
                 scale_bits,
+                estimated_bytes,
+                pinned_epoch: current_epoch,
                 scene: node_scene,
             },
         );
@@ -504,3 +527,12 @@ impl WidgetRenderer {
 #[cfg(test)]
 #[path = "part01_tests.rs"]
 mod host_zoom_bridge_tests;
+
+pub(crate) fn estimate_scene_bytes(scene: &Scene) -> usize {
+    let enc = scene.encoding();
+    std::mem::size_of_val(enc.path_tags.as_slice())
+        + std::mem::size_of_val(enc.path_data.as_slice())
+        + std::mem::size_of_val(enc.draw_tags.as_slice())
+        + std::mem::size_of_val(enc.draw_data.as_slice())
+        + std::mem::size_of_val(enc.transforms.as_slice())
+}

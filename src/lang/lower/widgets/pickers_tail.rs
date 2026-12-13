@@ -380,7 +380,7 @@ pub(super) fn lower_pickers_tail(
         Widget::Tabs {
             binding,
             action,
-            keep_alive: _,
+            keep_alive,
             tabs,
         } => pickers_tabs::lower_tabs(
             binding,

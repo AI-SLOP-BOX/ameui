@@ -247,6 +247,7 @@ impl WidgetRenderer {
         self.canvas_frame_dirty_cache.clear();
         self.dirty_region_skipped_nodes = 0;
         self.repaint_boundary_stats = RepaintBoundaryStats::default();
+        self.scene_cache_epoch = self.scene_cache_epoch.wrapping_add(1).max(1);
         let can_try_full_scene_cache = !self.inspector_enabled
             && !self.accessibility_enabled
             && self.scene_cache_valid
@@ -281,6 +282,12 @@ impl WidgetRenderer {
             self.draw_pointer_drag_ghost(scene, viewport);
             self.draw_row_reorder_indicator(scene);
             self.last_dirty_region = crate::dirty_region::DirtyRegion::empty();
+            self.repaint_boundary_stats.scene_cache_entries = self.node_scene_cache.len();
+            self.repaint_boundary_stats.scene_cache_bytes = self
+                .node_scene_cache
+                .values()
+                .map(|entry| entry.estimated_bytes)
+                .sum();
             self.pipeline_guard.finish_frame();
             return Ok(());
         }
@@ -349,8 +356,10 @@ impl WidgetRenderer {
             // cached scene would skip the live cell-level focus metadata.
             self.cacheable_scene_paths
                 .retain(|path| !self.table_cell_paths.contains(path));
-            self.node_scene_cache
-                .retain(|path, _| self.cacheable_scene_paths.contains(path));
+            if !tree_unchanged || !self.reentry_records.is_empty() {
+                self.node_scene_cache
+                    .retain(|path, _| self.cacheable_scene_paths.contains(path));
+            }
             self.prologue_cache_valid = self.reentry_records.is_empty();
         }
         if profile {
@@ -599,6 +608,12 @@ impl WidgetRenderer {
             crate::widgets::tooltip::paint_tooltip_bubble(self, scene, theme, &tip.text, tip.rect);
         }
         self.reconcile_post_paint_focus(viewport_changed);
+        self.repaint_boundary_stats.scene_cache_entries = self.node_scene_cache.len();
+        self.repaint_boundary_stats.scene_cache_bytes = self
+            .node_scene_cache
+            .values()
+            .map(|entry| entry.estimated_bytes)
+            .sum();
         self.pipeline_guard.finish_frame();
         Ok(())
     }
