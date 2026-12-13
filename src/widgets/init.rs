@@ -277,6 +277,7 @@ impl Default for WidgetRenderer {
             active_asset_keys: Arc::new(HashSet::new()),
             node_scene_cache: HashMap::new(),
             node_scene_clock: 0,
+            scene_cache_epoch: 0,
             #[cfg(test)]
             retained_scene_hits: 0,
             asset_only_invalidation: false,

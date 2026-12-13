@@ -19,6 +19,10 @@ pub(crate) struct Budget {
 /// One resident's accounting row: `(key, retained bytes, last-use stamp)`.
 pub(crate) type Usage<K> = (K, usize, u64);
 
+/// One resident's accounting row with a frame-pin flag:
+/// `(key, retained bytes, last-use stamp, pinned)`.
+pub(crate) type PinnedUsage<K> = (K, usize, u64, bool);
+
 /// Returns the keys that must be evicted before `incoming_bytes` can be
 /// admitted, oldest last-use stamp first.
 ///
@@ -42,6 +46,35 @@ pub(crate) fn evict_until_budget<K: Clone>(
 
     let mut evicted = Vec::new();
     for (key, bytes, _) in oldest_first {
+        if resident_entries <= budget.max_entries && resident_bytes <= budget.max_bytes {
+            break;
+        }
+        evicted.push(key.clone());
+        resident_bytes = resident_bytes.saturating_sub(*bytes);
+        resident_entries = resident_entries.saturating_sub(1);
+    }
+    evicted
+}
+
+/// Returns the unpinned keys that must be evicted before `incoming_bytes` can be
+/// admitted, oldest last-use stamp first. Pinned entries (`pinned == true`,
+/// e.g. visible rows in the current frame) are never evicted even if they alone
+/// exceed `budget`.
+pub(crate) fn evict_until_budget_with_pin<K: Clone>(
+    usage: &[PinnedUsage<K>],
+    budget: Budget,
+    incoming_bytes: usize,
+) -> Vec<K> {
+    let mut unpinned_oldest_first: Vec<&PinnedUsage<K>> =
+        usage.iter().filter(|(_, _, _, pinned)| !*pinned).collect();
+    unpinned_oldest_first.sort_by_key(|(_, _, stamp, _)| *stamp);
+
+    let mut resident_bytes: usize = usage.iter().map(|(_, bytes, _, _)| *bytes).sum();
+    resident_bytes = resident_bytes.saturating_add(incoming_bytes);
+    let mut resident_entries = usage.len().saturating_add(1);
+
+    let mut evicted = Vec::new();
+    for (key, bytes, _, _) in unpinned_oldest_first {
         if resident_entries <= budget.max_entries && resident_bytes <= budget.max_bytes {
             break;
         }
@@ -109,6 +142,21 @@ mod tests {
         };
         let usage = [("a", 1usize, 1u64), ("b", 1, 2), ("c", 1, 3)];
         assert_eq!(evict_until_budget(&usage, budget, 1), vec!["a", "b"]);
+    }
+
+    #[test]
+    fn lru_with_pin_never_evicts_pinned_entries() {
+        let budget = Budget {
+            max_bytes: 100,
+            max_entries: 3,
+        };
+        // `a` is oldest (stamp 1) but pinned; `b` (stamp 2) is unpinned and must be evicted.
+        let usage = [
+            ("a", 50usize, 1u64, true),
+            ("b", 40, 2, false),
+            ("c", 30, 3, true),
+        ];
+        assert_eq!(evict_until_budget_with_pin(&usage, budget, 30), vec!["b"]);
     }
 
     #[test]
