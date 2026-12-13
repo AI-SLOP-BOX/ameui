@@ -301,6 +301,7 @@ impl Default for WidgetRenderer {
             selection_anchors: HashMap::new(),
             scroll_anchors: HashMap::new(),
             retained_tree: crate::retained_tree::RetainedTree::new(),
+            current_paint_retained_node: None,
             pipeline_guard: crate::retained_tree::FramePipelineGuard::new(),
             last_reconcile_stats: crate::retained_tree::ReconcileStats::default(),
             repaint_boundary_stats: RepaintBoundaryStats::default(),

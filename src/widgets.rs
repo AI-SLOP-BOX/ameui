@@ -599,6 +599,7 @@ pub struct WidgetRenderer {
     selection_anchors: HashMap<String, String>,
     scroll_anchors: HashMap<crate::view::NodePath, (crate::caret_scroll::ScrollAnchor, f32)>,
     retained_tree: crate::retained_tree::RetainedTree,
+    current_paint_retained_node: Option<crate::retained_tree::RetainedNodeId>,
     pipeline_guard: crate::retained_tree::FramePipelineGuard,
     last_reconcile_stats: crate::retained_tree::ReconcileStats,
     repaint_boundary_stats: RepaintBoundaryStats,
