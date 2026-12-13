@@ -103,7 +103,7 @@ mod eval;
 pub use aot::{
     AMEC_MAGIC, AMEC_VERSION, AMEP_MAGIC, AMEP_VERSION, AmecDocument, AmecHeader, PackedAmecBundle,
     decode_bytecode_amec, decode_packed_amec, emit_bytecode_amec, emit_packed_amec,
-    emit_rust_app_skeleton, emit_static_view_rust, run_amec_blob,
+    emit_rust_app_skeleton, emit_static_binding_slots_rust, emit_static_view_rust, run_amec_blob,
 };
 use eval::*;
 pub use eval::{ExpressionError, ExpressionErrorKind};
