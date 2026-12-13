@@ -11,6 +11,7 @@ pub(super) struct ParsedArgs {
     pub(super) scales: Vec<f32>,
     pub(super) viewports: Vec<ame_ui::app::Viewport>,
     pub(super) snapshot_path: Option<PathBuf>,
+    pub(super) report_html_path: Option<PathBuf>,
     pub(super) assets_dir: Option<PathBuf>,
     pub(super) full_page: bool,
     pub(super) full_bleed: bool,
@@ -103,6 +104,7 @@ impl Default for ParsedArgs {
             scales: Vec::new(),
             viewports: Vec::new(),
             snapshot_path: None,
+            report_html_path: None,
             assets_dir: None,
             full_page: false,
             full_bleed: false,
@@ -344,6 +346,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                 .scales
                 .push(value.parse().map_err(|_| "invalid scale")?),
             "--snapshot" => parsed.snapshot_path = Some(PathBuf::from(value)),
+            "--report-html" => parsed.report_html_path = Some(PathBuf::from(value)),
             "--frames-dir" => {
                 if value.is_empty() {
                     return Err("--frames-dir path cannot be empty".into());
