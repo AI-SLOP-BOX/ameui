@@ -1,7 +1,5 @@
 use super::*;
 
-/// configuration. Use [`AmeRuntime::view_tree`] to render and
-/// [`AmeRuntime::invoke_action`] to execute a declared action.
 #[derive(Debug)]
 pub struct AmeRuntime {
     pub app_name: String,
@@ -139,6 +137,10 @@ pub struct AmeRuntime {
     /// Per-Select-binding remembered option id; a later build with an
     /// unmatched binding falls back to this instead of canceling the tree.
     pub(crate) last_valid_select_ids: RefCell<HashMap<String, String>>,
+    /// O(1) slot-backed runtime bindings indexed by StatePath / BindingHandle.
+    pub(crate) binding_arena: crate::retained_tree::BindingArena<Value>,
+    pub(crate) binding_handles: HashMap<String, crate::retained_tree::BindingHandle>,
+    pub(crate) binding_handle_names: HashMap<crate::retained_tree::BindingHandle, String>,
 }
 
 mod form_guard;

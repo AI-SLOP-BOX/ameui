@@ -637,7 +637,23 @@ impl Parser {
             ),
             None => crate::undo::UndoHistory::new(undoable_initial, undo_limit),
         };
+        let mut binding_arena = crate::retained_tree::BindingArena::new();
+        let mut binding_handles = HashMap::new();
+        let mut binding_handle_names = HashMap::new();
+        for name in &bindings {
+            if let Some(val) = states.get(name) {
+                let handle = binding_arena.resolve_or_insert(
+                    crate::retained_tree::StatePath::from_dotted(name),
+                    val.clone(),
+                );
+                binding_handles.insert(name.clone(), handle);
+                binding_handle_names.insert(handle, name.clone());
+            }
+        }
         let mut runtime = AmeRuntime {
+            binding_arena,
+            binding_handles,
+            binding_handle_names,
             assets: crate::asset::AssetStore::default(),
             lowering_notes: std::cell::RefCell::new(Vec::new()),
             last_valid_select_ids: std::cell::RefCell::new(HashMap::new()),
