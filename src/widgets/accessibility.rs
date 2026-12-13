@@ -222,6 +222,11 @@ impl WidgetRenderer {
     pub fn take_a11y_announcements(&mut self) -> Vec<(ViewId, crate::a11y_bridge::Announcement)> {
         std::mem::take(&mut self.a11y_announcements)
     }
+
+    /// Whether `id` was registered in the latest frame's Tab focus order.
+    pub fn is_focusable(&self, id: ViewId) -> bool {
+        self.focus_order.iter().any(|target| target.id == id)
+    }
 }
 
 pub(super) fn accesskit_id(id: ViewId) -> accesskit::NodeId {

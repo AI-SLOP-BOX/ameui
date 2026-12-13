@@ -525,17 +525,62 @@ fn resolve_node_binding(
     }
 }
 
+fn node_enabled(kind: &ViewKind) -> bool {
+    match kind {
+        ViewKind::Button { disabled, .. }
+        | ViewKind::Checkbox { disabled, .. }
+        | ViewKind::Switch { disabled, .. }
+        | ViewKind::TextField { disabled, .. }
+        | ViewKind::Slider { disabled, .. }
+        | ViewKind::Stepper { disabled, .. }
+        | ViewKind::Knob { disabled, .. }
+        | ViewKind::Timeline { disabled, .. }
+        | ViewKind::Select { disabled, .. } => !*disabled,
+        _ => true,
+    }
+}
+
+fn default_focusable_role(role: &str) -> bool {
+    matches!(
+        role,
+        "button"
+            | "checkbox"
+            | "switch"
+            | "textfield"
+            | "textarea"
+            | "slider"
+            | "stepper"
+            | "select"
+            | "colorpicker"
+            | "datepicker"
+            | "fontpicker"
+            | "gradientpicker"
+            | "curveeditor"
+            | "timeline"
+            | "accordion"
+            | "pagination"
+            | "commandpalette"
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 fn walk_targets(
     node: &ViewNode,
     scale: f32,
     inherited: Rect,
+    inherited_opacity_zero: bool,
+    has_layout_bounds: bool,
     calls: &[SourceBindingCall],
     used: &mut [bool],
     bounds_lookup: &mut dyn FnMut(ame_ui::view::ViewId) -> Option<[f32; 4]>,
+    focusable_lookup: &mut dyn FnMut(ame_ui::view::ViewId) -> Option<bool>,
     out: &mut Vec<Value>,
 ) {
     let rect = intrinsic_size(node, layout_geometry(node, inherited));
-    let resolved = bounds_lookup(node.id)
+    let opacity_zero = inherited_opacity_zero
+        || matches!(&node.kind, ViewKind::Opacity { opacity, .. } if *opacity <= 0.0);
+    let layout_rect = bounds_lookup(node.id);
+    let resolved = layout_rect
         .filter(|b| b[2] > 0.0 || b[3] > 0.0)
         .map(|b| Rect {
             x: b[0],
@@ -568,6 +613,15 @@ fn walk_targets(
                 | "textarea"
         );
         let typable = matches!(role, "textfield" | "textarea");
+        let enabled = node_enabled(&node.kind);
+        let visible = !opacity_zero
+            && if has_layout_bounds {
+                layout_rect.is_some_and(|b| b[2] > 0.0 && b[3] > 0.0)
+            } else {
+                resolved.width > 0.0 && resolved.height > 0.0
+            };
+        let focusable = focusable_lookup(node.id)
+            .unwrap_or_else(|| enabled && visible && default_focusable_role(role));
         let physical = |value: f32| -> f64 {
             let scaled = f64::from(value) * f64::from(scale);
             if scaled.is_finite() { scaled } else { 0.0 }
@@ -586,24 +640,50 @@ fn walk_targets(
             "binding": binding,
             "clickable": clickable,
             "typable": typable,
+            "enabled": enabled,
+            "visible": visible,
+            "focusable": focusable,
             "action": action_id(&node.kind),
         }));
     }
     for child in &node.children {
-        walk_targets(child, scale, rect, calls, used, bounds_lookup, out);
+        walk_targets(
+            child,
+            scale,
+            rect,
+            opacity_zero,
+            has_layout_bounds,
+            calls,
+            used,
+            bounds_lookup,
+            focusable_lookup,
+            out,
+        );
     }
 }
 
 #[allow(dead_code)]
 pub(crate) fn collect_targets(tree: &ViewTree, scale: f32, source: &str) -> Vec<Value> {
-    collect_targets_with_bounds(tree, scale, source, |_| None)
+    collect_targets_with_state(tree, scale, source, false, |_| None, |_| None)
 }
 
+#[allow(dead_code)]
 pub(crate) fn collect_targets_with_bounds(
     tree: &ViewTree,
     scale: f32,
     source: &str,
+    bounds_lookup: impl FnMut(ame_ui::view::ViewId) -> Option<[f32; 4]>,
+) -> Vec<Value> {
+    collect_targets_with_state(tree, scale, source, true, bounds_lookup, |_| None)
+}
+
+pub(crate) fn collect_targets_with_state(
+    tree: &ViewTree,
+    scale: f32,
+    source: &str,
+    has_layout_bounds: bool,
     mut bounds_lookup: impl FnMut(ame_ui::view::ViewId) -> Option<[f32; 4]>,
+    mut focusable_lookup: impl FnMut(ame_ui::view::ViewId) -> Option<bool>,
 ) -> Vec<Value> {
     let scale = if scale.is_finite() && scale > 0.0 {
         scale
@@ -617,9 +697,12 @@ pub(crate) fn collect_targets_with_bounds(
         &tree.root,
         scale,
         Rect::ZERO,
+        false,
+        has_layout_bounds,
         &calls,
         &mut used,
         &mut bounds_lookup,
+        &mut focusable_lookup,
         &mut targets,
     );
     targets
@@ -664,9 +747,14 @@ pub(crate) fn build_list_targets_payload(
         .iter()
         .map(|(name, value)| (name.clone(), lang_value_to_json(value)))
         .collect();
-    let targets = collect_targets_with_bounds(harness.tree(), scale, source, |id| {
-        harness.layout_bounds(id)
-    });
+    let targets = collect_targets_with_state(
+        harness.tree(),
+        scale,
+        source,
+        true,
+        |id| harness.layout_bounds(id),
+        |id| Some(harness.is_focusable(id)),
+    );
     json!({
         "status": "ok",
         "source": path,
@@ -676,6 +764,7 @@ pub(crate) fn build_list_targets_payload(
     })
 }
 
+#[allow(dead_code)]
 pub(crate) fn emit_list_targets(
     path: &str,
     source: &str,
@@ -744,7 +833,3 @@ VStack {
         assert_eq!(targets[1]["binding"], "last_name");
     }
 }
-
-// ---------------------------------------------------------------------------
-// (4) `amec check --dry-run --scenario F.json`
-// ---------------------------------------------------------------------------

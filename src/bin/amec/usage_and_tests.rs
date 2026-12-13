@@ -43,6 +43,9 @@ Interactions and assertions:
   --assert-bounds LABEL=RECT / --assert-width-range LABEL=MIN,MAX
   --assert-region-color X,Y,W,H=#HEX[,TOL[,MIN_RATIO]]  verify region pixel color
   --assert-focused LABEL     expect a labeled node to hold focus
+  --assert-enabled LABEL[=true|false]
+  --assert-visible LABEL[=true|false]
+  --assert-focusable LABEL[=true|false]
   --assert-state NAME=VALUE  expect a bound state value
   --assert-centered[-x|-y]   centered within viewport
   --assert-aligned-x|--assert-aligned-y / --assert-gap-x|--assert-gap-y
