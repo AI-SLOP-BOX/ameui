@@ -608,6 +608,66 @@ fn execute_step(
         "wait" | "wait_for" => run_wait_for(harness, source, step)?,
         "assert_text" | "assert_state" | "assert_target" | "assert_enabled" | "assert_visible"
         | "assert_focusable" => run_inline_assertion(harness, source, step)?,
+        "assert_focused" => {
+            let label = step_target_str(step)
+                .or_else(|| step.get("label").and_then(Value::as_str))
+                .ok_or("assert_focused requires `target` or `label`")?;
+            let report = harness.measurement_report().map_err(|e| e.to_string())?;
+            let focused = harness.focused_node_identity();
+            let (_, passed) = super::assertions::focus_assertions(
+                &report,
+                focused.as_ref(),
+                &[crate::measure::FocusRequest {
+                    label: label.to_owned(),
+                }],
+            );
+            if !passed {
+                return Err(format!(
+                    "assert_focused failed: expected `{label}`, got `{focused:?}`"
+                ));
+            }
+        }
+        "probe_focus_order" => {
+            let mut expectations = Vec::new();
+            if let Some(expect_arr) = step.get("expect").and_then(Value::as_array) {
+                let forward = expect_arr
+                    .iter()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect::<Vec<_>>();
+                let reverse = step
+                    .get("expect_reverse")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_str().map(str::to_owned))
+                            .collect::<Vec<_>>()
+                    });
+                expectations.push(super::focus_order::FocusOrderExpectation { forward, reverse });
+            } else if let Some(expect_str) = step.get("expect").and_then(Value::as_str) {
+                let forward = super::focus_order::parse_focus_order_list(expect_str);
+                let reverse = step
+                    .get("expect_reverse")
+                    .and_then(Value::as_str)
+                    .map(super::focus_order::parse_focus_order_list);
+                expectations.push(super::focus_order::FocusOrderExpectation { forward, reverse });
+            }
+            let expect_trap = step.get("expect_trap").and_then(Value::as_bool);
+            let (probe, passed) = super::focus_order::probe_focus_order(harness, &expectations)?;
+            if let Some(trap_expected) = expect_trap {
+                let actual_trap = probe["focus_trap_active"].as_bool() == Some(true);
+                if actual_trap != trap_expected {
+                    return Err(format!(
+                        "probe_focus_order focus_trap_active expected {trap_expected}, got {actual_trap}"
+                    ));
+                }
+            }
+            if !passed {
+                return Err(format!(
+                    "probe_focus_order failed: expectations={} forward={}",
+                    probe["expectations"], probe["forward_labels"]
+                ));
+            }
+        }
         "screenshot" | "snapshot" => {
             if let Some(path_str) = step
                 .get("path")

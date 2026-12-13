@@ -23,6 +23,9 @@ pub(super) fn measure_frame(
     text_assertion_failed: &mut bool,
     focus_requests: &[FocusRequest],
     focus_assertion_failed: &mut bool,
+    probe_focus_order: bool,
+    focus_order_expectations: &[focus_order::FocusOrderExpectation],
+    focus_order_failed: &mut bool,
     target_state_requests: &[TargetStateRequest],
     target_state_assertion_failed: &mut bool,
     state_requests: &[StateRequest],
@@ -75,6 +78,13 @@ pub(super) fn measure_frame(
     let (focus_assertions, focus_matches) =
         focus_assertions(&report, focused_identity.as_ref(), focus_requests);
     *focus_assertion_failed |= !focus_matches;
+    let focus_order_probe = if probe_focus_order {
+        let (probe, passed) = focus_order::probe_focus_order(harness, focus_order_expectations)?;
+        *focus_order_failed |= !passed;
+        probe
+    } else {
+        serde_json::Value::Null
+    };
     let (target_state_assertions, target_state_matches) = if target_state_requests.is_empty() {
         (Vec::new(), true)
     } else {
@@ -356,6 +366,7 @@ pub(super) fn measure_frame(
         "region_color_assertions": region_color_assertions,
         "text_assertions": text_assertions,
         "focus_assertions": focus_assertions,
+        "focus_order_probe": focus_order_probe,
         "target_state_assertions": target_state_assertions,
         "state_assertions": state_assertions,
         "size_range_assertions": size_range_assertions,

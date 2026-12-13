@@ -66,6 +66,9 @@ pub(super) fn run(
         mut text_assertion_failed,
         focus_requests,
         mut focus_assertion_failed,
+        probe_focus_order,
+        focus_order_expectations,
+        mut focus_order_failed,
         target_state_requests,
         mut target_state_assertion_failed,
         state_requests,
@@ -350,6 +353,9 @@ pub(super) fn run(
                     &mut text_assertion_failed,
                     &focus_requests,
                     &mut focus_assertion_failed,
+                    probe_focus_order,
+                    &focus_order_expectations,
+                    &mut focus_order_failed,
                     &target_state_requests,
                     &mut target_state_assertion_failed,
                     &state_requests,
@@ -403,6 +409,7 @@ pub(super) fn run(
                     "region_color_assertions": frame["region_color_assertions"],
                     "text_assertions": frame["text_assertions"],
                     "focus_assertions": frame["focus_assertions"],
+                    "focus_order_probe": frame["focus_order_probe"],
                     "target_state_assertions": frame["target_state_assertions"],
                     "state_assertions": frame["state_assertions"],
                     "size_range_assertions": frame["size_range_assertions"],
@@ -456,6 +463,9 @@ pub(super) fn run(
                         &mut text_assertion_failed,
                         &focus_requests,
                         &mut focus_assertion_failed,
+                        probe_focus_order,
+                        &focus_order_expectations,
+                        &mut focus_order_failed,
                         &target_state_requests,
                         &mut target_state_assertion_failed,
                         &state_requests,
@@ -528,6 +538,7 @@ pub(super) fn run(
         inspect_hud,
         text_assertion_failed,
         focus_assertion_failed,
+        focus_order_failed,
         target_state_assertion_failed,
         state_assertion_failed,
         size_range_failed,
@@ -588,6 +599,8 @@ mod measure_tail;
 pub(crate) use measure_tail::*;
 #[path = "measure/assertions.rs"]
 mod assertions;
+#[path = "measure/focus_order.rs"]
+mod focus_order;
 #[path = "measure/frame.rs"]
 mod frame;
 #[path = "measure/interactions.rs"]

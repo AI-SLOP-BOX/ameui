@@ -97,6 +97,7 @@ pub(crate) mod draw_pipeline;
 pub use draw_pipeline::{effect_dispatch, media_dispatch};
 #[path = "widgets/focus.rs"]
 pub(crate) mod focus;
+pub use focus::FocusStateSnapshot;
 #[path = "widgets/hit_index.rs"]
 pub(crate) mod hit_index;
 pub(crate) use hit_index::*;

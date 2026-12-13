@@ -566,10 +566,34 @@ impl<A: App> UiTestHarness<A> {
         out
     }
 
-    /// Move keyboard focus forward or backward in widget tree order.
+    /// Move keyboard focus forward or backward in widget tree order,
+    /// honouring declared `.focus_scope(trap: true)` and modal focus traps.
     pub fn tab(&mut self, reverse: bool) -> bool {
-        let moved = self.renderer.move_focus(reverse);
+        let scopes = crate::dsl_runtime_parity::focus_scopes(&self.tree);
+        let moved = self.renderer.move_focus_with_scopes(reverse, &scopes);
         self.notify_text_focus_transitions();
         moved
+    }
+
+    /// Snapshot the renderer's current focus state for temporary probes.
+    pub fn snapshot_focus_state(&self) -> crate::widgets::FocusStateSnapshot {
+        self.renderer.snapshot_focus_state()
+    }
+
+    /// Restore a previously snapshotted focus state.
+    pub fn restore_focus_state(
+        &mut self,
+        snapshot: crate::widgets::FocusStateSnapshot,
+    ) -> Result<(), UiTestError> {
+        self.renderer.restore_focus_state(snapshot);
+        self.notify_text_focus_transitions();
+        self.rebuild()
+    }
+
+    /// Active focus-trap scope (from a declared `.focus_scope(trap: true)`
+    /// containing focus or an open modal/menu/palette), if any.
+    pub fn active_focus_trap_scope(&self) -> Option<crate::view::NodePath> {
+        let scopes = crate::dsl_runtime_parity::focus_scopes(&self.tree);
+        self.renderer.focus_scope_for_navigation(&scopes)
     }
 }

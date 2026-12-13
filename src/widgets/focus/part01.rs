@@ -489,6 +489,45 @@ impl WidgetRenderer {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FocusStateSnapshot {
+    pub(crate) focused_text_field: Option<crate::view::NodePath>,
+    pub(crate) focused_button: Option<crate::view::NodePath>,
+    pub(crate) focused_slider: Option<crate::view::NodePath>,
+    pub(crate) focused_canvas_item: Option<(String, usize)>,
+    pub(crate) focused_timeline: Option<crate::view::NodePath>,
+    pub(crate) focused_split_pane: Option<crate::view::NodePath>,
+    pub(crate) focused_drag_source: Option<crate::view::NodePath>,
+    pub(crate) focused_pagination: Option<crate::view::NodePath>,
+}
+
+impl WidgetRenderer {
+    pub(crate) fn snapshot_focus_state(&self) -> FocusStateSnapshot {
+        FocusStateSnapshot {
+            focused_text_field: self.focused_text_field.clone(),
+            focused_button: self.focused_button.clone(),
+            focused_slider: self.focused_slider.clone(),
+            focused_canvas_item: self.focused_canvas_item.clone(),
+            focused_timeline: self.focused_timeline.clone(),
+            focused_split_pane: self.focused_split_pane.clone(),
+            focused_drag_source: self.focused_drag_source.clone(),
+            focused_pagination: self.focused_pagination.clone(),
+        }
+    }
+
+    pub(crate) fn restore_focus_state(&mut self, snapshot: FocusStateSnapshot) {
+        self.focused_text_field = snapshot.focused_text_field;
+        self.focused_button = snapshot.focused_button;
+        self.focused_slider = snapshot.focused_slider;
+        self.focused_canvas_item = snapshot.focused_canvas_item;
+        self.focused_timeline = snapshot.focused_timeline;
+        self.focused_split_pane = snapshot.focused_split_pane;
+        self.focused_drag_source = snapshot.focused_drag_source;
+        self.focused_pagination = snapshot.focused_pagination;
+        self.invalidate_paint_cache();
+    }
+}
+
 #[path = "part01_selection.rs"]
 mod part01_selection;
 
