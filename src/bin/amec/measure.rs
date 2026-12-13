@@ -205,6 +205,7 @@ pub(super) fn run(
                 &mut harness,
                 &interactions,
                 &mut interactions::MeasureInteractionRun {
+                    source: &_source,
                     viewport,
                     max_click_dispatch_ms,
                     headless_frame_max_ms: &mut headless_frame_max_ms,
@@ -636,6 +637,7 @@ app TargetsAfterAction {
             &mut harness,
             &[MeasureInteraction::Action("open_settings".to_owned())],
             &mut interactions::MeasureInteractionRun {
+                source,
                 viewport,
                 max_click_dispatch_ms: None,
                 headless_frame_max_ms: &mut headless_frame_max_ms,
@@ -903,6 +905,156 @@ app TargetStateProbe {
                 ],
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn target_selectors_support_action_role_name_binding_id_and_reject_ambiguity() {
+        let source = r#"
+app TargetSelectorProbe {
+  window { title: "Selector probe" size: 640, 480 min_size: 320, 240 }
+  theme dark;
+  bind picked: String = "none";
+  bind email: String = "";
+  bind backup_email: String = "";
+  action save_left { picked = "left"; }
+  action save_right { picked = "right"; }
+  view {
+    VStack(spacing: 8) {
+      Button("Save", action: save_left).a11y_label("Save left")
+      Button("Save", action: save_right).a11y_label("Save right")
+      TextField(email, "Email")
+      TextField(backup_email, "Email")
+    }
+  }
+}
+"#;
+        let compile = || ame_ui::lang::compile("selector_probe.ame", source).unwrap();
+
+        // 1. Click by action=save_right
+        run(
+            "selector_probe.ame".into(),
+            source.into(),
+            compile(),
+            0.0,
+            vec![
+                "--output".into(),
+                "quiet".into(),
+                "--click".into(),
+                "action=save_right".into(),
+                "--assert-state".into(),
+                "picked=\"right\"".into(),
+            ],
+        )
+        .expect("action=save_right should click right button");
+
+        // 2. Click by role=button name=Save left
+        run(
+            "selector_probe.ame".into(),
+            source.into(),
+            compile(),
+            0.0,
+            vec![
+                "--output".into(),
+                "quiet".into(),
+                "--click".into(),
+                "role=button name=Save left".into(),
+                "--assert-state".into(),
+                "picked=\"left\"".into(),
+            ],
+        )
+        .expect("role=button name=Save left should click left button");
+
+        // 3. Type by binding=email=hello@example.com even with duplicate placeholders
+        run(
+            "selector_probe.ame".into(),
+            source.into(),
+            compile(),
+            0.0,
+            vec![
+                "--output".into(),
+                "quiet".into(),
+                "--type".into(),
+                "binding=email=hello@example.com".into(),
+                "--assert-state".into(),
+                "email=\"hello@example.com\"".into(),
+                "--assert-state".into(),
+                "backup_email=\"\"".into(),
+            ],
+        )
+        .expect("binding=email should type into the primary email field only");
+
+        // 4. Click by stable id from --list-targets
+        let harness = ame_ui::testing::UiTestHarness::new(
+            compile(),
+            ame_ui::app::Viewport {
+                width: 640,
+                height: 480,
+            },
+        )
+        .unwrap();
+        let payload =
+            crate::agent_cli::build_list_targets_payload("selector_probe.ame", source, &harness);
+        let right_id = payload["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["action"] == "save_right")
+            .and_then(|t| t["id"].as_str())
+            .expect("save_right id")
+            .to_owned();
+        run(
+            "selector_probe.ame".into(),
+            source.into(),
+            compile(),
+            0.0,
+            vec![
+                "--output".into(),
+                "quiet".into(),
+                "--click".into(),
+                format!("id={right_id}"),
+                "--assert-state".into(),
+                "picked=\"right\"".into(),
+            ],
+        )
+        .expect("id= selector from --list-targets should click right button");
+
+        // 5. Ambiguous selector (matches 2 buttons) must fail, not pick first
+        let err = run(
+            "selector_probe.ame".into(),
+            source.into(),
+            compile(),
+            0.0,
+            vec![
+                "--output".into(),
+                "quiet".into(),
+                "--click".into(),
+                "role=button".into(),
+            ],
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("ambiguous"),
+            "expected ambiguity error, got: {err}"
+        );
+
+        // 6. Zero-match selector must fail with distinct no-match error
+        let err = run(
+            "selector_probe.ame".into(),
+            source.into(),
+            compile(),
+            0.0,
+            vec![
+                "--output".into(),
+                "quiet".into(),
+                "--click".into(),
+                "action=does_not_exist".into(),
+            ],
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("no target matched"),
+            "expected no-match error, got: {err}"
         );
     }
 }
