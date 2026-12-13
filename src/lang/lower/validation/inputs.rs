@@ -19,6 +19,8 @@ pub(super) fn validate_inputs(
         Widget::Button {
             label,
             action,
+            tone,
+            size,
             disabled,
             loading,
             content,
@@ -28,6 +30,8 @@ pub(super) fn validate_inputs(
             if !known_action(action, actions, host_actions, state_types) {
                 return Err(format!("button refers to unknown action `{action}`"));
             }
+            tone.check(state_types, "Button tone")?;
+            size.check(state_types, "Button size")?;
             if let Some(disabled) = disabled
                 && check_expression(disabled, state_types)? != AmeType::Bool
             {
