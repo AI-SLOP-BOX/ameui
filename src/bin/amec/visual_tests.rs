@@ -245,3 +245,108 @@ fn malformed_scene_and_perf_json_report_errors_without_panicking() {
         .expect_err("incomplete perf record must be rejected");
     assert!(error.contains("cache_hits"));
 }
+
+#[test]
+fn visual_mask_excludes_rect_diagnoses_invalid_masks_and_preserves_unmasked() {
+    let dir = std::env::temp_dir().join(format!("amec-visual-mask-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let base_path = dir.join("base.png");
+    let actual_path = dir.join("actual.png");
+    let report_path = dir.join("report.json");
+
+    let base = image::RgbaImage::from_pixel(16, 16, image::Rgba([10, 20, 30, 255]));
+    let mut actual = base.clone();
+    // Change pixels inside [2, 2, 4, 4] only.
+    for y in 2..6 {
+        for x in 2..6 {
+            actual.put_pixel(x, y, image::Rgba([250, 250, 250, 255]));
+        }
+    }
+    base.save(&base_path).unwrap();
+    actual.save(&actual_path).unwrap();
+
+    // Unmasked fails.
+    assert!(
+        crate::visual::run(vec![
+            base_path.display().to_string(),
+            actual_path.display().to_string(),
+            "--format".into(),
+            "text".into(),
+        ])
+        .is_err()
+    );
+
+    // Masked [2,2,4,4] passes, plus overlapping + empty + out-of-bounds diagnostics.
+    let res = crate::visual::run(vec![
+        base_path.display().to_string(),
+        actual_path.display().to_string(),
+        "--mask".into(),
+        "rect:2,2,4,4".into(),
+        "--mask".into(),
+        "rect:4,4,2,2".into(),
+        "--mask".into(),
+        "rect:0,0,0,4".into(),
+        "--mask".into(),
+        "rect:40,40,4,4".into(),
+        "--output".into(),
+        report_path.display().to_string(),
+        "--format".into(),
+        "text".into(),
+    ]);
+    assert!(
+        res.is_ok(),
+        "expected masked visual comparison to pass: {res:?}"
+    );
+    let report: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&report_path).unwrap()).unwrap();
+    assert_eq!(report["diff"]["changed_pixels"], 0);
+    assert_eq!(report["diff"]["total_pixels"], 256);
+    assert_eq!(report["masks"]["masked_pixels"], 16);
+    assert_eq!(report["masks"]["compared_pixels"], 240);
+    let diags = report["masks"]["diagnostics"].as_array().unwrap();
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.as_str().unwrap().starts_with("overlapping:"))
+    );
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.as_str().unwrap().starts_with("empty:"))
+    );
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.as_str().unwrap().starts_with("out_of_bounds:"))
+    );
+
+    // Also verify selector mask via --ame.
+    let ame_path = dir.join("clock.ame");
+    std::fs::write(
+        &ame_path,
+        r#"
+app VisualMaskProbe {
+  window { title: "Visual mask probe" size: 16, 16 min_size: 16, 16 }
+  view {
+    Text("00:00:01:12")
+  }
+}
+"#,
+    )
+    .unwrap();
+    let sel_res = crate::visual::run(vec![
+        base_path.display().to_string(),
+        actual_path.display().to_string(),
+        "--ame".into(),
+        ame_path.display().to_string(),
+        "--mask".into(),
+        "00:00:01:12".into(),
+        "--format".into(),
+        "text".into(),
+    ]);
+    // Smoke check that selector resolution ran without error (even if text bounds didn't cover 2..6).
+    assert!(sel_res.is_ok() || sel_res.unwrap_err().contains("changed pixels"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

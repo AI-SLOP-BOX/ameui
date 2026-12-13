@@ -24,6 +24,7 @@ Viewport and output:
                              rows=[{id: 1, title: \"Draft\"}])
   --snapshot PATH            write a PNG capture (requires --width/--height or accepts full-page)
   --full-page / --full-bleed extend the capture beyond the viewport
+  --mask SPEC                   exclude rect or target selector from --baseline comparison
   --baseline PATH            compare against a stored baseline
   --approve-baseline PATH    bless the current capture as the baseline
   --diff PATH                write a diff image against the baseline
