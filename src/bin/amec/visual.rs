@@ -32,6 +32,8 @@ pub(super) struct VisualArgs {
     pub(super) case: Option<String>,
     pub(super) theme: String,
     pub(super) format: &'static str,
+    pub(super) masks: Vec<String>,
+    pub(super) ame_path: Option<PathBuf>,
     pub(super) output: Option<PathBuf>,
 }
 
@@ -46,6 +48,8 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
     let mut case = None;
     let mut theme = "default".to_owned();
     let mut format = "json";
+    let mut masks = Vec::new();
+    let mut ame_path = None;
     let mut output = None;
 
     let mut iter = arguments.into_iter();
@@ -93,6 +97,18 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
                     }
                 };
             }
+            "--mask" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--mask requires `rect:X,Y,W,H` or a selector".to_owned())?;
+                masks.push(value);
+            }
+            "--ame" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--ame requires a .ame file path".to_owned())?;
+                ame_path = Some(PathBuf::from(value));
+            }
             "--output" => {
                 output = Some(PathBuf::from(
                     iter.next()
@@ -128,6 +144,8 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
         case,
         theme,
         format,
+        masks,
+        ame_path,
         output,
     })
 }
@@ -251,6 +269,10 @@ pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
         Err(error) => return Err(error),
     };
 
+    if !args.masks.is_empty() {
+        return run_masked(args);
+    }
+
     let (baseline_width, baseline_rgba) = decode_rgba(&args.baseline)?;
     let (_actual_width, actual_rgba) = decode_rgba(&args.actual)?;
     let width = args.width.unwrap_or(baseline_width);
@@ -294,4 +316,134 @@ pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
     } else {
         Err(format!("visual regression: {}", verdict.reason))
     }
+}
+
+fn run_masked(args: VisualArgs) -> Result<(), String> {
+    let expected = image::open(&args.baseline)
+        .map_err(|error| format!("{}: {error}", args.baseline.display()))?
+        .to_rgba8();
+    let actual = image::open(&args.actual)
+        .map_err(|error| format!("{}: {error}", args.actual.display()))?
+        .to_rgba8();
+    let (baseline_width, baseline_height) = expected.dimensions();
+    let width = args.width.unwrap_or(baseline_width);
+    if width != baseline_width {
+        return Err(format!(
+            "--width {width} does not match the decoded baseline width {baseline_width} ({})",
+            args.baseline.display()
+        ));
+    }
+
+    let ame_report = if let Some(path) = args.ame_path.as_ref() {
+        let runtime = ame_ui::lang::compile_file(path).map_err(|e| e.to_string())?;
+        let viewport = ame_ui::app::Viewport {
+            width: baseline_width.max(1),
+            height: baseline_height.max(1),
+        };
+        let mut harness =
+            ame_ui::testing::UiTestHarness::new(runtime, viewport).map_err(|e| e.to_string())?;
+        Some(harness.measurement_report().map_err(|e| e.to_string())?)
+    } else {
+        None
+    };
+
+    let masks = crate::baseline_mask::resolve_masks(
+        &args.masks,
+        ame_report.as_ref(),
+        1.0,
+        baseline_width,
+        baseline_height,
+    )?;
+    let masked = crate::baseline_mask::compare_images_with_masks(
+        &expected,
+        &actual,
+        args.per_channel,
+        args.ignore_alpha,
+        &masks,
+    )?;
+
+    let passed = masked.changed_pixels <= args.max_changed_pixels;
+    let status = if passed { "PASS" } else { "FAIL" };
+    let reason = if passed {
+        format!(
+            "within policy: {} changed pixels across {} compared pixels ({} masked)",
+            masked.changed_pixels, masked.compared_pixels, masked.masked_pixels
+        )
+    } else {
+        format!(
+            "{} changed pixels across {} compared pixels exceeds budget {}",
+            masked.changed_pixels, masked.compared_pixels, args.max_changed_pixels
+        )
+    };
+    let name = args
+        .case
+        .clone()
+        .or_else(|| {
+            args.baseline
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "baseline".to_owned());
+    let size = ImageSize::new(baseline_width, baseline_height);
+    let digest = case_digest(&SnapshotCase::new(name.clone(), size, args.theme.clone())).to_hex();
+    let report = serde_json::json!({
+        "command": "visual",
+        "baseline": args.baseline.display().to_string(),
+        "actual": args.actual.display().to_string(),
+        "case": {
+            "name": name,
+            "theme": args.theme,
+            "size": [size.width, size.height],
+            "digest": digest,
+        },
+        "policy": {
+            "per_channel": args.per_channel,
+            "max_changed_pixels": args.max_changed_pixels,
+            "ignore_alpha": args.ignore_alpha,
+        },
+        "diff": {
+            "expected_size": [baseline_width, baseline_height],
+            "actual_size": [actual.width(), actual.height()],
+            "changed_pixels": masked.changed_pixels,
+            "total_pixels": masked.total_pixels,
+            "masked_pixels": masked.masked_pixels,
+            "compared_pixels": masked.compared_pixels,
+            "changed_ratio": masked.changed_ratio,
+            "bbox": masked.bounds,
+            "size_mismatch": false,
+        },
+        "masks": {
+            "excluded_regions": masked.excluded_regions,
+            "diagnostics": masked.diagnostics,
+            "masked_pixels": masked.masked_pixels,
+            "compared_pixels": masked.compared_pixels,
+        },
+        "status": status,
+        "passed": passed,
+        "reason": reason,
+        "scope": "PNG decode via the image crate; pure RGBA8 CPU comparison with baseline exclusion masks, no GPU capture",
+    });
+
+    if args.format == "text" {
+        println!("{status}: {reason}");
+        println!("case digest: {digest}");
+    } else {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
+        );
+    }
+    if let Some(path) = &args.output {
+        let json = serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?;
+        fs::write(
+            path,
+            format!(
+                "{json}
+"
+            ),
+        )
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    }
+    if passed { Ok(()) } else { Err(reason) }
 }

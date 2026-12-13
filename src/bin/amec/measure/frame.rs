@@ -10,6 +10,7 @@ pub(super) fn measure_frame(
     sweep_scroll_dir: Option<&std::path::Path>,
     full_page: bool,
     baseline_path: &Option<PathBuf>,
+    baseline_masks: &[String],
     approve_baseline_path: &Option<PathBuf>,
     diff_path: &Option<PathBuf>,
     pixel_threshold: u8,
@@ -296,31 +297,77 @@ pub(super) fn measure_frame(
             let expected = image::open(&path)
                 .map_err(|error| format!("{}: {error}", path.display()))?
                 .to_rgba8();
-            let diff = ame_ui::testing::compare_snapshots(&expected, &image, pixel_threshold)
-                .map_err(|error| error.to_string())?;
-            let diff_output = diff_path
-                .as_ref()
-                .map(|path| {
-                    let path = measurement_output_path(path, viewport, scale, sample_ms);
-                    diff.image
-                        .save(&path)
-                        .map_err(|error| format!("{}: {error}", path.display()))?;
-                    Ok::<_, String>(path.display().to_string())
-                })
-                .transpose()?;
-            let matches = diff.matches(max_changed_ratio);
-            *regression_failed |= !matches;
-            snapshot_result = Some(serde_json::json!({
-                "baseline": path.display().to_string(),
-                "changed_pixels": diff.changed_pixels,
-                "total_pixels": diff.total_pixels,
-                "changed_ratio": diff.changed_ratio,
-                "changed_bounds": diff.bounds,
-                "pixel_threshold": pixel_threshold,
-                "max_changed_ratio": max_changed_ratio,
-                "matches": matches,
-                "diff_image": diff_output,
-            }));
+            if baseline_masks.is_empty() {
+                let diff = ame_ui::testing::compare_snapshots(&expected, &image, pixel_threshold)
+                    .map_err(|error| error.to_string())?;
+                let diff_output = diff_path
+                    .as_ref()
+                    .map(|path| {
+                        let path = measurement_output_path(path, viewport, scale, sample_ms);
+                        diff.image
+                            .save(&path)
+                            .map_err(|error| format!("{}: {error}", path.display()))?;
+                        Ok::<_, String>(path.display().to_string())
+                    })
+                    .transpose()?;
+                let matches = diff.matches(max_changed_ratio);
+                *regression_failed |= !matches;
+                snapshot_result = Some(serde_json::json!({
+                    "baseline": path.display().to_string(),
+                    "changed_pixels": diff.changed_pixels,
+                    "total_pixels": diff.total_pixels,
+                    "changed_ratio": diff.changed_ratio,
+                    "changed_bounds": diff.bounds,
+                    "pixel_threshold": pixel_threshold,
+                    "max_changed_ratio": max_changed_ratio,
+                    "matches": matches,
+                    "diff_image": diff_output,
+                }));
+            } else {
+                let (img_w, img_h) = image.dimensions();
+                let resolved_masks = crate::baseline_mask::resolve_masks(
+                    baseline_masks,
+                    Some(&report),
+                    scale,
+                    img_w,
+                    img_h,
+                )?;
+                let masked = crate::baseline_mask::compare_images_with_masks(
+                    &expected,
+                    &image,
+                    pixel_threshold,
+                    false,
+                    &resolved_masks,
+                )?;
+                let diff_output = diff_path
+                    .as_ref()
+                    .map(|path| {
+                        let path = measurement_output_path(path, viewport, scale, sample_ms);
+                        masked
+                            .diff_image
+                            .save(&path)
+                            .map_err(|error| format!("{}: {error}", path.display()))?;
+                        Ok::<_, String>(path.display().to_string())
+                    })
+                    .transpose()?;
+                let matches = masked.changed_ratio <= max_changed_ratio;
+                *regression_failed |= !matches;
+                snapshot_result = Some(serde_json::json!({
+                    "baseline": path.display().to_string(),
+                    "changed_pixels": masked.changed_pixels,
+                    "total_pixels": masked.total_pixels,
+                    "masked_pixels": masked.masked_pixels,
+                    "compared_pixels": masked.compared_pixels,
+                    "changed_ratio": masked.changed_ratio,
+                    "changed_bounds": masked.bounds,
+                    "excluded_regions": masked.excluded_regions,
+                    "mask_diagnostics": masked.diagnostics,
+                    "pixel_threshold": pixel_threshold,
+                    "max_changed_ratio": max_changed_ratio,
+                    "matches": matches,
+                    "diff_image": diff_output,
+                }));
+            }
         } else {
             if let Some(path) = approve_baseline_path {
                 let path = measurement_output_path(path, viewport, scale, sample_ms);

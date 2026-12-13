@@ -23,6 +23,7 @@ pub(super) struct ParsedArgs {
     pub(super) frame_count: usize,
     pub(super) frame_fps: u32,
     pub(super) baseline_path: Option<PathBuf>,
+    pub(super) baseline_masks: Vec<String>,
     pub(super) approve_baseline_path: Option<PathBuf>,
     pub(super) diff_path: Option<PathBuf>,
     pub(super) pixel_threshold: u8,
@@ -113,6 +114,7 @@ impl Default for ParsedArgs {
             frame_count: DEFAULT_FRAME_COUNT,
             frame_fps: DEFAULT_FRAME_FPS,
             baseline_path: None,
+            baseline_masks: Vec::new(),
             approve_baseline_path: None,
             diff_path: None,
             pixel_threshold: 2,
@@ -277,6 +279,12 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                         },
                     );
                 }
+            }
+            "--mask" | "--baseline-mask" => {
+                if value.trim().is_empty() {
+                    return Err(format!("{flag} cannot be empty"));
+                }
+                parsed.baseline_masks.push(value.clone());
             }
             "--translations" => parsed
                 .translation_sources
