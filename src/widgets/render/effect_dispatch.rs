@@ -574,6 +574,19 @@ mod tests {
 
 // --- Renderer entry points -------------------------------------------------
 
+/// Split scene outputs around RenderPass boundaries (`LiquidGlass`, `BackdropBlur`).
+#[derive(Default)]
+pub struct RenderPassSplit {
+    /// Backdrop scene recorded with `backdrop_skip_pass = true`.
+    pub backdrop_scene: Scene,
+    /// Foreground + effect scene recorded with `backdrop_skip_pass = false`.
+    pub foreground_scene: Scene,
+    /// Logical layout bounds for `LiquidGlass` render-pass boundaries.
+    pub liquid_glass_bounds: Vec<(crate::view::NodePath, Rect)>,
+    /// Number of `BackdropBlur` render-pass boundaries recorded.
+    pub backdrop_blur_count: usize,
+}
+
 impl WidgetRenderer {
     /// Paint the requested effects over an already-painted view tree.
     ///
@@ -629,6 +642,40 @@ impl WidgetRenderer {
             }
             paint_effect(scene, bounds, &request.effect);
         }
+    }
+
+    /// Splits a frame around RenderPass boundaries (`LiquidGlass` / `BackdropBlur`)
+    /// into backdrop and foreground/effect scenes, updating `render_pass_boundaries`.
+    pub fn split_render_pass_scenes(
+        &mut self,
+        tree: &ViewTree,
+        viewport: crate::app::Viewport,
+        states: &mut ViewStateStore,
+        theme: &Theme,
+        scale_factor: f32,
+    ) -> Result<RenderPassSplit, String> {
+        self.invalidate_paint_cache();
+        let mut backdrop_scene = Scene::new();
+        self.set_backdrop_skip_pass(true);
+        let backdrop_res = self.draw(&mut backdrop_scene, tree, viewport, states, theme, scale_factor);
+        self.set_backdrop_skip_pass(false);
+        backdrop_res?;
+
+        let backdrop_blur_count = self.take_backdrop_blur_bounds().len();
+        let liquid_glass_bounds = self.collect_liquid_glass_bounds(tree);
+        let boundary_count = liquid_glass_bounds.len() + backdrop_blur_count;
+
+        self.invalidate_paint_cache();
+        let mut foreground_scene = Scene::new();
+        self.draw(&mut foreground_scene, tree, viewport, states, theme, scale_factor)?;
+        self.repaint_boundary_stats.render_pass_boundaries = boundary_count;
+
+        Ok(RenderPassSplit {
+            backdrop_scene,
+            foreground_scene,
+            liquid_glass_bounds,
+            backdrop_blur_count,
+        })
     }
 
     /// Store cropped RGBA8 live backdrop captures for `PaintEffectSpec::LiquidGlass`.

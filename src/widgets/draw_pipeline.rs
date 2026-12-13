@@ -28,6 +28,10 @@ impl WidgetRenderer {
         self.last_reconcile_stats
     }
 
+    pub fn repaint_boundary_stats(&self) -> RepaintBoundaryStats {
+        self.repaint_boundary_stats
+    }
+
     /// Layout and paint the current view tree into the frame's Vello scene.
     pub fn draw(
         &mut self,
@@ -242,6 +246,7 @@ impl WidgetRenderer {
         self.canvas_scenes_reused = 0;
         self.canvas_frame_dirty_cache.clear();
         self.dirty_region_skipped_nodes = 0;
+        self.repaint_boundary_stats = RepaintBoundaryStats::default();
         let can_try_full_scene_cache = !self.inspector_enabled
             && !self.accessibility_enabled
             && self.scene_cache_valid
@@ -534,6 +539,11 @@ impl WidgetRenderer {
         }
         // Paint into `widget_scene` so declarative effects ride along in the cached frame.
         let cached_effects = std::mem::take(&mut self.cached_declarative_effects);
+        self.repaint_boundary_stats.render_pass_boundaries = cached_effects
+            .iter()
+            .filter(|e| matches!(e.effect, effect_dispatch::ViewPaintEffect::LiquidGlass(_)))
+            .count()
+            + self.backdrop_blur_bounds.len();
         self.paint_declarative_effects_slice(&mut widget_scene, tree, &cached_effects);
         self.cached_declarative_effects = cached_effects;
         self.paint_declarative_media_slice(&mut widget_scene, tree, &self.cached_declarative_media);
