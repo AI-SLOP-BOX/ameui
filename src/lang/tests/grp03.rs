@@ -519,6 +519,77 @@ app StyledButtons {
 }
 
 #[test]
+fn typed_conditional_expressions_work_on_button_and_icon_button_enum_args() {
+    let source = r#"
+app ConditionalEnumArgs {
+  window { title: "Buttons" size: 640, 480 min_size: 400, 300 }
+  state selected: Bool = false;
+  state compact: Bool = false;
+  state count: Int = 1;
+  action select {
+    selected = !selected;
+    compact = !compact;
+  }
+  view {
+    VStack(spacing: 8) {
+      Button("Selected", action: select, tone: selected ? primary : ghost, size: compact ? small : large)
+      IconButton("check", action: select, tone: selected ? secondary : destructive, size: compact ? small : regular)
+    }
+  }
+}
+"#;
+    let mut runtime = compile("conditional_enum_args.ame", source).unwrap();
+    let initial = runtime.view_tree().unwrap();
+    assert!(matches!(
+        initial.root.children[0].kind,
+        crate::view::ViewKind::Button {
+            tone: ButtonTone::Ghost,
+            size: ButtonSize::Large,
+            ..
+        }
+    ));
+    assert!(matches!(
+        initial.root.children[1].kind,
+        crate::view::ViewKind::Button {
+            tone: ButtonTone::Destructive,
+            size: ButtonSize::Regular,
+            ..
+        }
+    ));
+
+    runtime.invoke_action("select").unwrap();
+    let toggled = runtime.view_tree().unwrap();
+    assert!(matches!(
+        toggled.root.children[0].kind,
+        crate::view::ViewKind::Button {
+            tone: ButtonTone::Primary,
+            size: ButtonSize::Small,
+            ..
+        }
+    ));
+    assert!(matches!(
+        toggled.root.children[1].kind,
+        crate::view::ViewKind::Button {
+            tone: ButtonTone::Secondary,
+            size: ButtonSize::Small,
+            ..
+        }
+    ));
+
+    let invalid_tone = source.replace("selected ? primary : ghost", "selected ? primary : neon");
+    let err = compile("invalid_cond_tone.ame", &invalid_tone).unwrap_err();
+    assert!(err.message.contains("button tone must be"));
+
+    let invalid_size = source.replace("compact ? small : large", "compact ? small : huge");
+    let err = compile("invalid_cond_size.ame", &invalid_size).unwrap_err();
+    assert!(err.message.contains("button size must be"));
+
+    let non_bool_cond = source.replace("selected ? primary : ghost", "count ? primary : ghost");
+    let err = compile("non_bool_cond.ame", &non_bool_cond).unwrap_err();
+    assert!(err.message.contains("Bool"));
+}
+
+#[test]
 fn body_text_can_express_typographic_hierarchy_without_a_new_renderer() {
     let source = r#"
 app StyledText {
