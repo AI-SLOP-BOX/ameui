@@ -34,6 +34,8 @@ mod record;
 // `snapshot` digests caller-supplied scene JSON and emits a perf report.
 #[path = "amec/snapshot.rs"]
 mod snapshot;
+#[path = "amec/suite.rs"]
+mod suite;
 #[path = "amec/svg.rs"]
 mod svg;
 #[path = "amec/target_selector.rs"]
@@ -158,6 +160,7 @@ fn run() -> Result<(), String> {
         }
         "visual" => return visual::run(args.collect()),
         "snapshot" => return snapshot::run(args.collect()),
+        "suite" => return suite::run(args.collect()),
         _ => {}
     }
 
