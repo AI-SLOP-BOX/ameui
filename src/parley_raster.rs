@@ -24,6 +24,48 @@ pub(crate) fn seed_fallback_font_if_empty(font_cx: &mut parley::FontContext) {
     }
 }
 
+/// Registers priority UI, CJK, and Emoji fallback families on `font_cx` so
+/// Parley resolves mixed-script and emoji runs without scanning every system font.
+pub(crate) fn configure_priority_fallbacks(font_cx: &mut parley::FontContext) -> &'static str {
+    let ui_family = resolve_ui_font_family(font_cx);
+    let priority_families: &[&str] = &[
+        ui_family,
+        "Noto Sans CJK JP",
+        "Noto Sans JP",
+        "Hiragino Sans",
+        "Yu Gothic UI",
+        "Noto Sans",
+        "Segoe UI",
+        "Apple Color Emoji",
+        "Noto Color Emoji",
+        "Segoe UI Emoji",
+        "Fira Mono",
+    ];
+    let fallback_ids: Vec<_> = priority_families
+        .iter()
+        .filter_map(|name| font_cx.collection.family_id(name))
+        .collect();
+    if !fallback_ids.is_empty() {
+        font_cx.collection.append_fallbacks(
+            parley::fontique::FallbackKey::new(parley::fontique::Script::from_bytes(*b"Latn"), None),
+            fallback_ids.iter().copied(),
+        );
+        font_cx.collection.append_fallbacks(
+            parley::fontique::FallbackKey::new(parley::fontique::Script::from_bytes(*b"Hani"), None),
+            fallback_ids.iter().copied(),
+        );
+        font_cx.collection.append_fallbacks(
+            parley::fontique::FallbackKey::new(parley::fontique::Script::from_bytes(*b"Kana"), None),
+            fallback_ids.iter().copied(),
+        );
+        font_cx.collection.append_fallbacks(
+            parley::fontique::FallbackKey::new(parley::fontique::Script::from_bytes(*b"Hira"), None),
+            fallback_ids.into_iter(),
+        );
+    }
+    ui_family
+}
+
 /// Picks the best available Japanese-capable sans-serif family from a Fontique
 /// collection.
 pub(crate) fn resolve_ui_font_family(font_cx: &mut parley::FontContext) -> &'static str {
