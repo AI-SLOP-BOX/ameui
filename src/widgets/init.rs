@@ -311,6 +311,9 @@ impl Default for WidgetRenderer {
             scroll_physics: crate::platform::ScrollPhysics::current().normalized(),
             selection_anchors: HashMap::new(),
             scroll_anchors: HashMap::new(),
+            retained_tree: crate::retained_tree::RetainedTree::new(),
+            pipeline_guard: crate::retained_tree::FramePipelineGuard::new(),
+            last_reconcile_stats: crate::retained_tree::ReconcileStats::default(),
         }
     }
 }
