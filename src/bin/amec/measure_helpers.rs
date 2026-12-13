@@ -57,7 +57,7 @@ pub enum MeasureInteraction {
 }
 
 #[path = "measure/key_parse.rs"]
-mod key_parse;
+pub(crate) mod key_parse;
 pub(super) use key_parse::parse_key_press;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

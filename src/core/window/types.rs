@@ -50,6 +50,7 @@ pub(crate) enum RuntimeEvent {
         chord_id: u32,
     },
     WindowCommand(crate::app::WindowCommand),
+    SmokeStep,
 }
 
 impl From<AccessKitEvent> for RuntimeEvent {
@@ -191,6 +192,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) last_native_menus: Vec<crate::app::NativeMenu>,
     pub(crate) slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer<f32>,
     pub(crate) multi_window: multi_window_host::MultiWindowHost,
+    pub(crate) smoke: Option<super::smoke::NativeSmokeSession>,
 }
 
 #[derive(Clone, Copy)]
