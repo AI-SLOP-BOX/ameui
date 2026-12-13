@@ -444,6 +444,7 @@ impl WidgetRenderer {
 
     pub fn interactive_center(&mut self, id: ViewId) -> Option<(f64, f64)> {
         let mut is_text_target = false;
+        let mut is_accordion_target = false;
         let center = if let Some(bounds) = self.selection_bounds.iter().find(|b| b.id == id) {
             visible_interaction_center(
                 bounds.x,
@@ -462,6 +463,15 @@ impl WidgetRenderer {
                 bounds.y,
                 bounds.width,
                 bounds.height,
+                &bounds.clips,
+            )
+        } else if let Some(bounds) = self.accordion_bounds.iter().find(|b| b.id == id) {
+            is_accordion_target = true;
+            visible_interaction_center(
+                bounds.x,
+                bounds.y,
+                bounds.width,
+                bounds.header_height,
                 &bounds.clips,
             )
         } else if let Some(bounds) = self.text_field_bounds(id) {
@@ -489,7 +499,28 @@ impl WidgetRenderer {
             return Some(center);
         }
         if topmost_selection.is_none() {
-            if is_text_target {
+            if is_accordion_target {
+                let topmost_accordion = self
+                    .accordion_bounds
+                    .iter()
+                    .rev()
+                    .find(|bounds| {
+                        let (rect_x, rect_y) = super::paint_local_point(
+                            bounds.paint_transform,
+                            center.0,
+                            center.1,
+                        );
+                        rect_x >= f64::from(bounds.x)
+                            && rect_y >= f64::from(bounds.y)
+                            && rect_x < f64::from(bounds.x + bounds.width)
+                            && rect_y < f64::from(bounds.y + bounds.header_height)
+                            && bounds.clips.iter().all(|clip| contains_clip(clip, center.0, center.1))
+                    })
+                    .map(|bounds| bounds.id);
+                if topmost_accordion == Some(id) && self.button_at(center.0, center.1).is_none() {
+                    return Some(center);
+                }
+            } else if is_text_target {
                 if self.button_at(center.0, center.1).is_none() {
                     return Some(center);
                 }

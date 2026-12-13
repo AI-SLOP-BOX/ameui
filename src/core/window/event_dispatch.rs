@@ -247,7 +247,7 @@ impl<A: App> AmeApplication<A> {
                         self.notify_pagination_change(id, page);
                     }
                     let accordion_toggled = if pagination_clicked.is_none() && !busy_drag {
-                        self.widgets.click_accordion(*x, *y)
+                        self.widgets.click_accordion(*x, *y).is_some()
                     } else {
                         false
                     };
