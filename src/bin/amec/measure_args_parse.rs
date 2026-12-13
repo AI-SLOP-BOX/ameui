@@ -92,6 +92,7 @@ pub(super) struct ParsedArgs {
     pub(super) width: u32,
     pub(super) height: u32,
     pub(super) width_sweep: Option<Vec<u32>>,
+    pub(super) find_min_width: Option<crate::measure::min_width::MinWidthSearchSpec>,
     pub(super) explicit_width: bool,
     pub(super) explicit_width_or_height: bool,
 }
@@ -183,6 +184,7 @@ impl Default for ParsedArgs {
             width: 1280,
             height: 800,
             width_sweep: None,
+            find_min_width: None,
             explicit_width: false,
             explicit_width_or_height: false,
         }
@@ -323,7 +325,20 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                 if parsed.width_sweep.is_some() {
                     return Err("--sweep-width may only be specified once".into());
                 }
+                if parsed.find_min_width.is_some() {
+                    return Err("--sweep-width cannot be combined with --find-min-width".into());
+                }
                 parsed.width_sweep = Some(expand_width_sweep(value)?);
+            }
+            "--find-min-width" => {
+                if parsed.find_min_width.is_some() {
+                    return Err("--find-min-width may only be specified once".into());
+                }
+                if parsed.width_sweep.is_some() {
+                    return Err("--find-min-width cannot be combined with --sweep-width".into());
+                }
+                parsed.find_min_width =
+                    Some(crate::measure::min_width::parse_min_width_spec(value)?);
             }
             "--scale" => parsed
                 .scales

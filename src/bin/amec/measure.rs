@@ -30,6 +30,7 @@ pub(super) fn run(
     let MeasureArgs {
         scales,
         viewports,
+        find_min_width,
         snapshot_path,
         assets_dir,
         full_page,
@@ -128,6 +129,169 @@ pub(super) fn run(
         translation_sources,
     } = parse_measure_args(arguments, runtime, compile_ms)?;
 
+    if let Some(search_spec) = find_min_width {
+        let base_height = viewports.first().map_or(800, |v| v.height);
+        let scale = scales.first().copied().unwrap_or(1.0);
+        let mut first_rt = first_runtime;
+        let (result, found) = min_width::search_min_width(&search_spec, |candidate_width| {
+            let vp = ame_ui::app::Viewport {
+                width: candidate_width,
+                height: base_height,
+            };
+            let mut runtime = if let Some(rt) = first_rt.take() {
+                rt
+            } else {
+                ame_ui::lang::compile(&path, &_source).map_err(|e| e.to_string())?
+            };
+            if let Some(dir) = assets_dir.as_deref() {
+                register_assets_dir(&mut runtime, dir)?;
+            }
+            for (name, raw) in &injection_bindings {
+                let value = if matches!(runtime.state(name), Some(ame_ui::lang::Value::String(_))) {
+                    ame_ui::lang::Value::String(raw.clone())
+                } else {
+                    parse_binding_value(raw)
+                };
+                runtime
+                    .set_binding(name, value)
+                    .map_err(|diagnostic| format!("--bindings `{name}`: {diagnostic}"))?;
+            }
+            let mut harness =
+                ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, vp, scale)
+                    .map_err(|e| e.to_string())?;
+            let mut local_text_failed = false;
+            let mut local_focus_failed = false;
+            let mut local_focus_order_failed = false;
+            let mut local_target_state_failed = false;
+            let mut local_state_failed = false;
+            let mut local_size_range_failed = false;
+            let mut local_alignment_failed = false;
+            let mut local_overlap_failed = false;
+            let mut local_gap_failed = false;
+            let mut local_visual_center_failed = false;
+            let mut local_regression_failed = false;
+            let mut local_centering_failed = false;
+            let mut local_bounds_failed = false;
+            let mut local_region_color_failed = false;
+            let mut local_overflow_budget_failed = false;
+            let mut local_overflow_assertion_failed = false;
+            let mut local_paint_clip_failed = false;
+            let mut local_text_clip_budget_failed = false;
+            let frame = measure_frame(
+                &mut harness,
+                vp,
+                scale,
+                None,
+                &None,
+                None,
+                false,
+                &None,
+                &[],
+                &None,
+                &None,
+                pixel_threshold,
+                max_changed_ratio,
+                &centering_requests,
+                center_tolerance,
+                &bounds_requests,
+                bounds_tolerance,
+                &region_color_requests,
+                &text_requests,
+                &mut local_text_failed,
+                &focus_requests,
+                &mut local_focus_failed,
+                false,
+                &[],
+                &mut local_focus_order_failed,
+                &target_state_requests,
+                &mut local_target_state_failed,
+                &state_requests,
+                &mut local_state_failed,
+                &size_range_requests,
+                &mut local_size_range_failed,
+                &alignment_requests,
+                &overlap_requests,
+                &gap_requests,
+                &visual_alignment_requests,
+                alignment_tolerance,
+                overlap_tolerance,
+                gap_tolerance,
+                &mut local_alignment_failed,
+                &mut local_overlap_failed,
+                &mut local_gap_failed,
+                &ink_centered_labels,
+                &ink_layout_centered_labels,
+                ink_center_tolerance,
+                &visual_center_labels,
+                &visual_center_layout_labels,
+                visual_center_tolerance,
+                &mut local_visual_center_failed,
+                &mut local_regression_failed,
+                &mut local_centering_failed,
+                &mut local_bounds_failed,
+                &mut local_region_color_failed,
+                max_overflows,
+                max_clipped_text_pixels,
+                &quality_options,
+                &no_overflow_labels,
+                &no_clip_labels,
+                &mut local_overflow_budget_failed,
+                &mut local_overflow_assertion_failed,
+                &mut local_paint_clip_failed,
+                &mut local_text_clip_budget_failed,
+            )?;
+            let mut failures = Vec::new();
+            for (flag, name) in [
+                (local_overflow_budget_failed, "max_overflows"),
+                (local_text_clip_budget_failed, "max_clipped_text_pixels"),
+                (local_overflow_assertion_failed, "assert_no_overflow"),
+                (local_paint_clip_failed, "assert_no_clip"),
+                (local_text_failed, "assert_text"),
+                (local_focus_failed, "assert_focused"),
+                (local_focus_order_failed, "focus_order"),
+                (local_target_state_failed, "assert_target_state"),
+                (local_state_failed, "assert_state"),
+                (local_size_range_failed, "assert_size_range"),
+                (local_alignment_failed, "assert_aligned"),
+                (local_overlap_failed, "assert_no_overlap"),
+                (local_gap_failed, "assert_gap"),
+                (local_centering_failed, "assert_centered"),
+                (local_bounds_failed, "assert_bounds"),
+                (local_visual_center_failed, "assert_visual_center"),
+                (local_regression_failed, "quality_audits"),
+            ] {
+                if flag {
+                    failures.push(name.to_owned());
+                }
+            }
+            let overflows = frame["layout_assertions"]["observed"].as_u64().unwrap_or(0) as usize;
+            let clipped_text_pixels = frame["text_clip_assertions"]["observed"]
+                .as_u64()
+                .unwrap_or(0);
+            Ok(min_width::WidthSample {
+                width: candidate_width,
+                height: base_height,
+                scale,
+                passed: failures.is_empty(),
+                overflows,
+                clipped_text_pixels,
+                failures,
+            })
+        })?;
+        if output_format != "quiet" {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?
+            );
+        }
+        if !found {
+            return Err(format!(
+                "no viewport width in {}..={} satisfied all requested assertions",
+                search_spec.min, search_spec.max
+            ));
+        }
+        return Ok(());
+    }
     let mut reports = Vec::with_capacity(viewports.len() * scales.len());
     // REQ-425: frames are captured once from the first (primary) viewport/scale
     // harness so the requested `frame_0000.png ...` names stay unambiguous.
@@ -608,6 +772,8 @@ mod focus_order;
 mod frame;
 #[path = "measure/interactions.rs"]
 mod interactions;
+#[path = "measure/min_width.rs"]
+pub(crate) mod min_width;
 #[path = "measure/quality_audits.rs"]
 pub(crate) mod quality_audits;
 #[path = "measure/scenario.rs"]
