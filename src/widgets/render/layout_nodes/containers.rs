@@ -273,29 +273,40 @@ impl WidgetRenderer {
                 if child.children.is_empty()
                     && *branch == crate::view::ConditionalBranch::Else)
         };
-        let all_children = node
-            .children
-            .iter()
-            .map(|child| {
-                self.create_layout_node_in_parent(
+        let mut all_children = Vec::with_capacity(node.children.len());
+        let mut wrap_taffy_children = Vec::new();
+        for child in &node.children {
+            if is_wrap && matches!(child.kind, ViewKind::ForEach) {
+                let child_id =
+                    self.collect_wrap_foreach_children(layout, child, &mut wrap_taffy_children)?;
+                all_children.push(child_id);
+            } else {
+                let child_id = self.create_layout_node_in_parent(
                     layout,
                     child,
                     horizontal || grid_columns.is_some(),
-                )
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+                )?;
+                all_children.push(child_id);
+                if is_wrap && !is_invisible_conditional(child) {
+                    wrap_taffy_children.push(child_id);
+                }
+            }
+        }
         let filtered_node_children: Vec<&ViewNode> = node
             .children
             .iter()
             .filter(|child| !is_invisible_conditional(child))
             .collect();
-        let children: Vec<taffy::NodeId> = node
-            .children
-            .iter()
-            .zip(all_children.iter())
-            .filter(|(child, _)| !is_invisible_conditional(child))
-            .map(|(_, id)| *id)
-            .collect();
+        let children: Vec<taffy::NodeId> = if is_wrap {
+            wrap_taffy_children
+        } else {
+            node.children
+                .iter()
+                .zip(all_children.iter())
+                .filter(|(child, _)| !is_invisible_conditional(child))
+                .map(|(_, id)| *id)
+                .collect()
+        };
         // REQ-442: Taffy bottom-aligns row leaves for `align-items: baseline`.
         // Record a corrective paint Y shift that lifts smaller runs onto the largest line.
         if horizontal
@@ -484,5 +495,97 @@ impl WidgetRenderer {
             ..Default::default()
         };
         self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
+    }
+
+    fn collect_wrap_foreach_children(
+        &mut self,
+        layout: &mut LayoutTree,
+        foreach_node: &ViewNode,
+        out_taffy_children: &mut Vec<taffy::NodeId>,
+    ) -> Result<taffy::NodeId, String> {
+        let is_invisible_conditional = |child: &ViewNode| {
+            matches!(&child.kind, ViewKind::Conditional { branch }
+                if child.children.is_empty()
+                    && *branch == crate::view::ConditionalBranch::Else)
+        };
+        for child in &foreach_node.children {
+            if matches!(child.kind, ViewKind::ForEach) {
+                self.collect_wrap_foreach_children(layout, child, out_taffy_children)?;
+            } else {
+                let child_id = self.create_layout_node_in_parent(layout, child, true)?;
+                if !is_invisible_conditional(child) {
+                    out_taffy_children.push(child_id);
+                }
+            }
+        }
+        let layout_node =
+            self.upsert_layout_node(layout, foreach_node, FlexStyle::default(), &[], true)?;
+        self.layout_nodes.insert(foreach_node.id, layout_node);
+        Ok(layout_node)
+    }
+}
+
+#[cfg(test)]
+mod wrap_foreach_tests {
+    use crate::app::Viewport;
+    use crate::lang::compile;
+    use crate::testing::UiTestHarness;
+
+    #[test]
+    fn wrap_flows_children_generated_by_foreach() {
+        let source = r#"
+app WrapForEachRepro {
+  window { title: "Wrap ForEach" size: 640, 300 min_size: 320, 200 }
+  theme dark;
+  record Item { id: String; label: String; }
+  bind items: List<Item> = [
+    { id: "a", label: "Alpha" },
+    { id: "b", label: "Beta" },
+    { id: "c", label: "Gamma" },
+    { id: "d", label: "Delta" }
+  ];
+  action noop;
+  view {
+    VStack(spacing: 8) {
+      Wrap(item_spacing: 6, line_spacing: 6) {
+        ForEach(items, item, key: id) {
+          Button("{item.label}", action: noop, tone: secondary, size: small)
+        }
+      }
+    }
+  }
+}
+"#;
+        let runtime = compile("wrap_foreach.ame", source).expect("compile");
+        let harness = UiTestHarness::new(
+            runtime,
+            Viewport {
+                width: 640,
+                height: 300,
+            },
+        )
+        .expect("harness");
+        let bounds_for = |label: &str| {
+            let id = harness
+                .find_button(label)
+                .unwrap_or_else(|| panic!("missing button `{label}`"));
+            harness.layout_metrics(id).unwrap().bounds
+        };
+
+        let a = bounds_for("Alpha");
+        let b = bounds_for("Beta");
+        let c = bounds_for("Gamma");
+        let d = bounds_for("Delta");
+
+        // All 4 small buttons fit easily on a single 640px row, so they must share the same y
+        // and advance monotonically along x (with item_spacing: 6).
+        assert!(
+            (a[1] - b[1]).abs() < 0.5 && (b[1] - c[1]).abs() < 0.5 && (c[1] - d[1]).abs() < 0.5,
+            "ForEach children inside Wrap stacked vertically instead of flowing horizontally: a={a:?}, b={b:?}, c={c:?}, d={d:?}"
+        );
+        assert!(
+            a[0] + a[2] <= b[0] + 0.5 && b[0] + b[2] <= c[0] + 0.5 && c[0] + c[2] <= d[0] + 0.5,
+            "ForEach children inside Wrap did not advance left-to-right: a={a:?}, b={b:?}, c={c:?}, d={d:?}"
+        );
     }
 }
