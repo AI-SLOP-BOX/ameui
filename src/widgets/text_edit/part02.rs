@@ -530,3 +530,25 @@ mod caret_blink_wiring_tests {
         );
     }
 }
+
+    #[test]
+    fn active_text_overlay_respects_scroll_clip_and_modal_occlusion() {
+        let mut renderer = WidgetRenderer::new();
+        renderer.active_clips.push(ClipBounds {
+            x: 10.0,
+            y: 20.0,
+            width: 80.0,
+            height: 30.0,
+        });
+        let clipped = renderer.intersect_with_active_clips(vello::kurbo::Rect::new(0.0, 0.0, 200.0, 200.0));
+        assert_eq!(clipped, vello::kurbo::Rect::new(10.0, 20.0, 90.0, 50.0));
+
+        renderer.last_focused_caret_overlay = Some(crate::widgets::FocusedCaretOverlay {
+            clip_rect: clipped,
+            caret_rect: vello::kurbo::Rect::new(20.0, 25.0, 21.0, 40.0),
+            color: vello::peniko::Color::WHITE,
+            transform: vello::kurbo::Affine::IDENTITY,
+        });
+        renderer.record_covering_overlay_for_text(vello::kurbo::Rect::new(0.0, 0.0, 400.0, 400.0));
+        assert_eq!(renderer.active_text_covering_rects.len(), 1);
+    }
