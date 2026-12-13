@@ -13,6 +13,37 @@ impl Parser {
         }
     }
 
+    pub(super) fn resolve_svg_source(&mut self, label: &str) -> Result<String, Diagnostic> {
+        let tok = self.current().clone();
+        match tok.kind.clone() {
+            TokenKind::String(value) => {
+                self.advance();
+                Ok(value)
+            }
+            TokenKind::Ident(name) => {
+                if let Some(source) = self.svg_assets.get(&name).cloned() {
+                    self.record_symbol(&name, super::SymbolKind::Constant, &tok, false);
+                    self.advance();
+                    return Ok(source);
+                }
+                match self.constants.get(&name).cloned() {
+                    Some(Value::String(source)) => {
+                        self.record_symbol(&name, super::SymbolKind::Constant, &tok, false);
+                        self.advance();
+                        Ok(source)
+                    }
+                    Some(_) => Err(self.error_here(format!(
+                        "constant `{name}` is not a String for {label}"
+                    ))),
+                    None => Err(self.error_here(format!(
+                        "unknown SVG asset `{name}`; declare `svg {name} = \"<svg...>\"` or `const {name}: String = \"...\"`"
+                    ))),
+                }
+            }
+            _ => Err(self.error_here(format!("expected {label}"))),
+        }
+    }
+
     pub(super) fn take_breakpoint(&mut self, label: &str) -> Result<u32, Diagnostic> {
         let tok = self.current().clone();
         match tok.kind.clone() {

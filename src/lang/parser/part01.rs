@@ -174,6 +174,7 @@ impl Parser {
             expression_parse_depth: 0,
             visible_types: HashMap::new(),
             constants: HashMap::new(),
+            svg_assets: HashMap::new(),
             breakpoints: HashMap::new(),
             host_bindings: HashSet::new(),
             lazy_bindings: HashSet::new(),
