@@ -3,36 +3,24 @@ mod font_setup;
 #[path = "init/hit_and_cursor.rs"]
 mod hit_and_cursor;
 
-use font_setup::prune_unrenderable_colrv1_emoji_faces;
-
 use super::*;
 
 impl Default for WidgetRenderer {
     fn default() -> Self {
         let (asset_decode_sender, asset_decode_receiver) = mpsc::channel();
         let asset_decode_pool = AssetDecodePool::new(4);
-        // Hosts without an OS font database (wasm32, minimal containers, or
-        // fontless Windows/Wine prefixes) would panic in cosmic-text with
-        // "no default font found" unless seeded with the bundled fallback font.
-        let mut font_system = FontSystem::new();
-        if cfg!(target_arch = "wasm32") || font_system.db().is_empty() {
-            font_system.db_mut().load_font_data(
-                include_bytes!("../../tests/fixtures/fonts/FiraMono-Medium.ttf").to_vec(),
-            );
-        }
-        let preferred_sans = super::resolve_ui_font_family_in_cosmic(font_system.db());
-        font_system.db_mut().set_sans_serif_family(preferred_sans);
-        prune_unrenderable_colrv1_emoji_faces(&mut font_system);
+        let mut parley_font_cx = parley::FontContext::default();
+        crate::parley_raster::seed_fallback_font_if_empty(&mut parley_font_cx);
+        let _preferred_sans = crate::parley_raster::resolve_ui_font_family(&mut parley_font_cx);
         Self {
             theme: Theme::default(),
             font_family: None,
             font_profile: None,
             max_content_width: Some(1240.0),
-            font_system,
-            swash_cache: SwashCache::new(),
+            scale_cx: swash::scale::ScaleContext::new(),
             gpu_glyph_cache: render::gpu_glyph::GpuGlyphCache::default(),
             gpu_glyph_text: false,
-            parley_font_cx: parley::FontContext::default(),
+            parley_font_cx,
             parley_layout_cx: parley::LayoutContext::new(),
             button_bounds: Vec::new(),
             card_bounds: Vec::new(),

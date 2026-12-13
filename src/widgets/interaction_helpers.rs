@@ -221,22 +221,8 @@ pub(crate) const FONT_PICKER_MAX_ROWS: usize = 10;
 /// Lists the available font family names from the runtime font system,
 /// deduplicated case-insensitively, alphabetically sorted, and capped so a
 /// pathological system font set cannot explode the tree.
-pub(crate) fn font_picker_families(font_system: &FontSystem) -> Vec<String> {
-    let mut seen = HashSet::new();
-    let mut families = Vec::new();
-    for face in font_system.db().faces() {
-        for (family, _) in &face.families {
-            let key = family.to_lowercase();
-            if seen.insert(key) {
-                families.push(family.clone());
-            }
-        }
-        if families.len() >= 256 {
-            break;
-        }
-    }
-    families.sort_by_key(|family| family.to_lowercase());
-    families
+pub(crate) fn font_picker_families(font_cx: &mut parley::FontContext) -> Vec<String> {
+    crate::parley_raster::font_picker_families(font_cx)
 }
 
 /// Whether IME input is permitted for the current focus owner. Mirrors the
