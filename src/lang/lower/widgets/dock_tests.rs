@@ -484,3 +484,45 @@ fn layout_serialization_round_trips_through_the_shared_state_model() {
         Some(crate::workspace::Rect::new(446.4, 0.0, 273.6, 420.0))
     );
 }
+
+#[test]
+fn dock_panel_title_resolves_binding_interpolation() {
+    let source = r#"
+app DockTitleInterpolationRepro {
+  window { title: "Dock title interpolation" size: 640, 480 min_size: 320, 240 }
+  theme dark;
+  bind workspace_layout: String = "{\"root\":{\"type\":\"tabs\",\"id\":\"main\",\"panels\":[\"interpolated\",\"literal\"],\"active\":\"interpolated\"}}";
+  bind panel_title: String = "翻訳済みパネル名";
+  action docking_changed;
+  view {
+    DockSpace(layout: workspace_layout, action: docking_changed) {
+      DockPanel(interpolated, "{panel_title}") { Text("Interpolated title content") }
+      DockPanel(literal, "Literal title") { Text("Literal title content") }
+    }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("dock_title_interpolation.ame", source).expect("compile");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 480,
+        },
+    )
+    .expect("harness");
+    let report = harness.measurement_report().expect("report");
+    let labels: Vec<&str> = report
+        .nodes
+        .iter()
+        .filter_map(|node| node.label.as_deref())
+        .collect();
+    assert!(
+        labels.contains(&"翻訳済みパネル名"),
+        "expected interpolated DockPanel title in rendered nodes, got: {labels:?}"
+    );
+    assert!(
+        !labels.iter().any(|l| l.contains("{panel_title}")),
+        "unresolved template placeholder remained in labels: {labels:?}"
+    );
+}

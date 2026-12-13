@@ -153,10 +153,11 @@ pub(super) fn lower_containers(
             for child in children {
                 match child {
                     Widget::DockPanel { id, title, child } => {
+                        let resolved_title = render_template(title, states)?;
                         let lowered = lower_widget(child, states, components, component_stack)?;
                         panels.insert(
                             id.clone(),
-                            crate::docking::DockPanel::new(title.clone(), lowered),
+                            crate::docking::DockPanel::new(resolved_title, lowered),
                         );
                     }
                     other => {
