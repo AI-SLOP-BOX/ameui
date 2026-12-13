@@ -852,6 +852,24 @@ pub struct BindingHandle {
     pub generation: u32,
 }
 
+impl BindingHandle {
+    /// Generation reserved for AOT-allocated static slots (`0..static_count`).
+    pub const STATIC_GENERATION: u32 = 0;
+
+    /// Creates a compile-time handle for an AOT-allocated static slot.
+    pub const fn static_slot(slot: u32) -> Self {
+        Self {
+            slot,
+            generation: Self::STATIC_GENERATION,
+        }
+    }
+
+    /// Returns whether this handle refers to an AOT-allocated static slot.
+    pub const fn is_static(self) -> bool {
+        self.generation == Self::STATIC_GENERATION
+    }
+}
+
 #[derive(Debug)]
 struct BindingEntry<T> {
     generation: u32,
@@ -867,6 +885,7 @@ pub struct BindingArena<T> {
     entries: Vec<BindingEntry<T>>,
     path_to_slot: HashMap<StatePath, u32>,
     free: Vec<u32>,
+    static_count: u32,
 }
 
 impl<T: PartialEq> BindingArena<T> {
@@ -875,7 +894,76 @@ impl<T: PartialEq> BindingArena<T> {
             entries: Vec::new(),
             path_to_slot: HashMap::new(),
             free: Vec::new(),
+            static_count: 0,
         }
+    }
+
+    /// Pre-allocates AOT static slots (`0..static_count`, `generation = 0`)
+    /// while registering their `StatePath`s for hybrid dynamic lookups.
+    pub fn with_static_slots(static_bindings: impl IntoIterator<Item = (StatePath, T)>) -> Self {
+        let mut entries = Vec::new();
+        let mut path_to_slot = HashMap::new();
+        for (path, initial) in static_bindings {
+            let slot = entries.len() as u32;
+            path_to_slot.insert(path.clone(), slot);
+            entries.push(BindingEntry {
+                generation: BindingHandle::STATIC_GENERATION,
+                path,
+                value: Some(initial),
+                subscribers: HashSet::new(),
+                dirty: false,
+            });
+        }
+        let static_count = entries.len() as u32;
+        Self {
+            entries,
+            path_to_slot,
+            free: Vec::new(),
+            static_count,
+        }
+    }
+
+    /// Pre-allocates AOT static slots (`0..static_count`, `generation = 0`)
+    /// directly from initial values without runtime path hashing.
+    pub fn from_static_values(values: impl IntoIterator<Item = T>) -> Self {
+        let mut entries = Vec::new();
+        for initial in values {
+            entries.push(BindingEntry {
+                generation: BindingHandle::STATIC_GENERATION,
+                path: StatePath::default(),
+                value: Some(initial),
+                subscribers: HashSet::new(),
+                dirty: false,
+            });
+        }
+        let static_count = entries.len() as u32;
+        Self {
+            entries,
+            path_to_slot: HashMap::new(),
+            free: Vec::new(),
+            static_count,
+        }
+    }
+
+    /// Number of AOT-reserved static slots (`0..static_count`).
+    pub const fn static_count(&self) -> u32 {
+        self.static_count
+    }
+
+    /// O(1) direct array access for an AOT static slot (`slot < static_count`).
+    pub fn get_static(&self, slot: u32) -> Option<&T> {
+        if slot >= self.static_count {
+            return None;
+        }
+        self.entries.get(slot as usize)?.value.as_ref()
+    }
+
+    /// O(1) direct update for an AOT static slot (`slot < static_count`).
+    pub fn set_static(&mut self, slot: u32, next: T) -> Result<bool, &'static str> {
+        if slot >= self.static_count {
+            return Err("invalid static binding slot");
+        }
+        self.set(BindingHandle::static_slot(slot), next)
     }
 
     /// Resolves `path` to a [`BindingHandle`], inserting `initial` if absent.
@@ -961,6 +1049,9 @@ impl<T: PartialEq> BindingArena<T> {
     }
 
     pub fn remove(&mut self, handle: BindingHandle) -> bool {
+        if handle.slot < self.static_count || handle.is_static() {
+            return false;
+        }
         let Some(entry) = self.entries.get_mut(handle.slot as usize) else {
             return false;
         };
@@ -1144,6 +1235,41 @@ mod tests {
 
         assert!(bindings.remove(handle));
         assert!(bindings.set(handle, 1.0).is_err());
+    }
+
+    #[test]
+    fn binding_arena_hybrid_static_and_dynamic_slots() {
+        let mut bindings = BindingArena::with_static_slots([
+            (StatePath::from_dotted("count"), 10_i64),
+            (StatePath::from_dotted("title"), 20_i64),
+        ]);
+        assert_eq!(bindings.static_count(), 2);
+
+        let static_h0 = BindingHandle::static_slot(0);
+        let static_h1 = BindingHandle::static_slot(1);
+        assert!(static_h0.is_static());
+        assert_eq!(bindings.get(static_h0), Some(&10));
+        assert_eq!(bindings.get(static_h1), Some(&20));
+        assert_eq!(bindings.get_static(1), Some(&20));
+        assert_eq!(bindings.set_static(0, 42), Ok(true));
+        assert_eq!(bindings.get_static(0), Some(&42));
+
+        // Hybrid resolution returns the same static handle with generation = 0.
+        let resolved_static = bindings.resolve_or_insert(StatePath::from_dotted("count"), 99);
+        assert_eq!(resolved_static, static_h0);
+        assert_eq!(bindings.get(resolved_static), Some(&42));
+
+        // Static slots cannot be removed.
+        assert!(!bindings.remove(static_h0));
+        assert_eq!(bindings.get_static(0), Some(&42));
+
+        // Dynamic slots live at static_count.. with generation >= 1.
+        let dyn_h = bindings.resolve_or_insert(StatePath::from_dotted("embedded.zoom"), 100);
+        assert!(!dyn_h.is_static());
+        assert_eq!(dyn_h.slot, 2);
+        assert!(dyn_h.generation >= 1);
+        assert!(bindings.remove(dyn_h));
+        assert!(bindings.get(dyn_h).is_none());
     }
 
     #[test]
