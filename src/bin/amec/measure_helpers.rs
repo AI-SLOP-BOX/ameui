@@ -111,6 +111,29 @@ pub(crate) struct FocusRequest {
     pub(super) label: String,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum TargetStateKind {
+    Enabled,
+    Visible,
+    Focusable,
+}
+
+impl TargetStateKind {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Enabled => "enabled",
+            Self::Visible => "visible",
+            Self::Focusable => "focusable",
+        }
+    }
+}
+
+pub(crate) struct TargetStateRequest {
+    pub(super) label: String,
+    pub(super) kind: TargetStateKind,
+    pub(super) expected: bool,
+}
+
 pub(crate) struct StateRequest {
     pub(super) name: String,
     pub(super) expected: serde_json::Value,
@@ -248,6 +271,7 @@ pub(crate) fn build_measurement_output(
     inspect_hud: bool,
     text_assertion_failed: bool,
     focus_assertion_failed: bool,
+    target_state_assertion_failed: bool,
     state_assertion_failed: bool,
     size_range_failed: bool,
     tracked_labels: &Vec<String>,
@@ -323,6 +347,7 @@ pub(crate) fn build_measurement_output(
             "region_color_assertions_passed": !region_color_failed,
             "text_assertions_passed": !text_assertion_failed,
             "focus_assertions_passed": !focus_assertion_failed,
+            "target_state_assertions_passed": !target_state_assertion_failed,
             "state_assertions_passed": !state_assertion_failed,
             "size_range_assertions_passed": !size_range_failed,
             "actions": action_timings,
@@ -373,6 +398,7 @@ pub(crate) fn build_measurement_output(
             "region_color_assertions": report["region_color_assertions"],
             "text_assertions": report["text_assertions"],
             "focus_assertions": report["focus_assertions"],
+            "target_state_assertions": report["target_state_assertions"],
             "state_assertions": report["state_assertions"],
             "size_range_assertions": report["size_range_assertions"],
             "alignment_assertions": report["alignment_assertions"],
@@ -397,6 +423,7 @@ pub(crate) fn build_measurement_output(
             "region_color_assertions_passed": !region_color_failed,
             "text_assertions_passed": !text_assertion_failed,
             "focus_assertions_passed": !focus_assertion_failed,
+            "target_state_assertions_passed": !target_state_assertion_failed,
             "state_assertions_passed": !state_assertion_failed,
             "size_range_assertions_passed": !size_range_failed,
             "actions": action_timings,
@@ -500,6 +527,9 @@ pub(crate) fn build_measurement_output(
     }
     if focus_assertion_failed {
         return Err("one or more requested keyboard-focus assertions failed".into());
+    }
+    if target_state_assertion_failed {
+        return Err("one or more requested target-state assertions failed".into());
     }
     if state_assertion_failed {
         return Err("one or more requested state-value assertions failed".into());
