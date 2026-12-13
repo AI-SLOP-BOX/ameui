@@ -1,4 +1,4 @@
-//! Bridge from the pure [`crate::text_engine`] policy into the live cosmic-text
+//! Bridge from the pure [`crate::text_engine`] policy into the live Parley
 //! paint path (REQ-506 completion).
 //!
 //! The widget renderer used to rely entirely on ad-hoc per-character script
@@ -8,8 +8,7 @@
 //! * [`text_engine::mixed_layout`] supplies the deterministic script-aware
 //!   runs (Latin / CJK / whitespace / other) and per-character byte ranges.
 //! * [`text_engine::select`] resolves the *single* backend that shapes them.
-//!   The paint path carries rich-span overrides, so its preferred backend is
-//!   Cosmic; complex/RTL script requirements fall back to Parley.
+//!   The unified paint path routes all runs through Parley.
 //! * Only then are the runs handed to the shaper, split at engine-reported run
 //!   boundaries when the text is genuinely mixed-script.
 //!
@@ -21,8 +20,7 @@
 use crate::text_engine::{self, EngineFeature, MixedLayout, ScriptClass, TextEngine, TextFeatures};
 use crate::view::TextSpan;
 
-/// The per-span paint path uses font_feature / letter-spacing / per-span metric
-/// overrides, a capability `text_engine` records as Cosmic-only.
+/// All text shaping and painting uses the unified Parley backend.
 #[cfg(test)]
 const PAINT_PREFERRED_ENGINE: TextEngine = TextEngine::Parley;
 
