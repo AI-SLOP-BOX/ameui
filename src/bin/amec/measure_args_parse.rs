@@ -17,6 +17,8 @@ pub(super) struct ParsedArgs {
     pub(super) scroll_x: Option<f32>,
     pub(super) scroll_y: Option<f32>,
     pub(super) frames_dir: Option<PathBuf>,
+    pub(super) scenario_path: Option<PathBuf>,
+    pub(super) scenario_dir: Option<PathBuf>,
     pub(super) sweep_scroll_dir: Option<PathBuf>,
     pub(super) frame_count: usize,
     pub(super) frame_fps: u32,
@@ -102,6 +104,8 @@ impl Default for ParsedArgs {
             scroll_x: None,
             scroll_y: None,
             frames_dir: None,
+            scenario_path: None,
+            scenario_dir: None,
             sweep_scroll_dir: None,
             frame_count: DEFAULT_FRAME_COUNT,
             frame_fps: DEFAULT_FRAME_FPS,
@@ -273,6 +277,18 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                     return Err("--frames-dir path cannot be empty".into());
                 }
                 parsed.frames_dir = Some(PathBuf::from(value));
+            }
+            "--scenario" => {
+                if value.is_empty() {
+                    return Err("--scenario path cannot be empty".into());
+                }
+                parsed.scenario_path = Some(PathBuf::from(value));
+            }
+            "--scenario-dir" => {
+                if value.is_empty() {
+                    return Err("--scenario-dir path cannot be empty".into());
+                }
+                parsed.scenario_dir = Some(PathBuf::from(value));
             }
             "--sweep-scroll-dir" => {
                 if value.is_empty() {
