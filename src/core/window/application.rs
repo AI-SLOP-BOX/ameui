@@ -193,6 +193,7 @@ impl<A: App> AmeApplication<A> {
             last_native_menus: Vec::new(),
             slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer::new(),
             multi_window: multi_window_host::MultiWindowHost::new(),
+            smoke: None,
         }
     }
 

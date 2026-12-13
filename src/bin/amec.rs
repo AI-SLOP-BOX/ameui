@@ -27,6 +27,8 @@ mod measure_ime_flags;
 mod measure_render_parity;
 #[path = "amec/new_cmd.rs"]
 mod new_cmd;
+#[path = "amec/preview_smoke.rs"]
+mod preview_smoke;
 #[path = "amec/record.rs"]
 mod record;
 // REQ-575/REQ-551: make the pure snapshot policy modules reachable from the
@@ -311,21 +313,25 @@ fn run() -> Result<(), String> {
         }
         "preview" => {
             let flags: Vec<_> = args.collect();
-            if flags.iter().any(|flag| {
-                flag != "--watch"
-                    && flag != "--metrics"
-                    && flag != "--inspect"
-                    && flag != "--layout-motion"
-            }) || flags.iter().collect::<std::collections::HashSet<_>>().len() != flags.len()
-            {
-                return Err(usage());
-            }
-            runtime.set_frame_metrics_output(flags.iter().any(|flag| flag == "--metrics"));
-            runtime.set_layout_inspector_output(flags.iter().any(|flag| flag == "--inspect"));
-            if flags.iter().any(|flag| flag == "--layout-motion") {
+            let parsed = preview_smoke::parse_preview_args(&flags).map_err(|error| {
+                format!(
+                    "{error}\n{}",
+                    usage()
+                )
+            })?;
+            runtime.set_frame_metrics_output(parsed.metrics);
+            runtime.set_layout_inspector_output(parsed.inspect);
+            if parsed.layout_motion {
                 runtime.set_layout_motion_interpolation(true);
             }
-            if flags.iter().any(|flag| flag == "--watch") {
+            if let Some(smoke_path) = parsed.smoke_path.as_deref() {
+                preview_smoke::run_preview_smoke(
+                    runtime,
+                    smoke_path,
+                    parsed.output_json,
+                    parsed.timeout_ms,
+                )
+            } else if parsed.watch {
                 runtime
                     .run_with_reload(path, source)
                     .map_err(|error| format!("failed to run native Ame preview: {error}"))

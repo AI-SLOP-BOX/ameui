@@ -245,6 +245,9 @@ impl<A: App> AmeApplication<A> {
                     self.handle_primary_close_requested(Some(event_loop));
                 }
             }
+            RuntimeEvent::SmokeStep => {
+                self.advance_smoke_step(event_loop);
+            }
         }
         self.sync_window_title();
     }
