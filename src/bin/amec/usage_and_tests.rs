@@ -36,6 +36,8 @@ Interactions and assertions:
   --click LABEL|SELECTOR|at:X,Y  click a label, selector (role/name/action/binding/id), or coordinates
   --drag X1,Y1->X2,Y2[@N]    dispatch Down -> N x Move -> Up drag (optional @steps)
   --drag-steps N             default move steps for --drag without @N (1..=500)
+  --scenario PATH            execute a JSON step scenario in order
+  --scenario-dir DIR         save per-step PNGs and scenario_report.json
   --action NAME              dispatch a named action
   --type FIELD|SELECTOR=TEXT type into a field matched by placeholder or selector
   --key-press FIELD=KEY      press a key with modifiers (e.g. Notes=Primary+A)
