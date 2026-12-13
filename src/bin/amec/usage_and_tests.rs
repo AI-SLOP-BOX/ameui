@@ -65,7 +65,8 @@ Quality audits (results are also recorded in the JSON report):
   --min-contrast-ratio R        WCAG contrast floor (default 4.5)
   --dump-a11y                   include the accessibility audit in the report
   --assert-a11y-complete        fail on unlabeled interactive controls
-  --sweep-scroll                scroll the first few scroll regions and re-audit
+  --sweep-scroll [all|SEL]      scroll all or selected ScrollView/VirtualList containers
+  --assert-scroll-isolated      fail if nested scroll leaks to outer or stalls before end
   --sweep-scroll-dir DIR        save a PNG for each scroll sweep step with offset/viewport/scale
   --assert-no-jitter            fail when a re-measure moves layout bounds
   --assert-touch-targets        fail on interactive controls below 44dp
