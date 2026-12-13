@@ -19,6 +19,7 @@ pub(crate) struct PresenceRecord {
     pub(crate) started: Instant,
     pub(crate) duration: std::time::Duration,
     pub(crate) easing: crate::view::Easing,
+    pub(crate) frozen_scene: Option<Scene>,
 }
 
 /// One re-entering subtree kept fading in from its ghost's appearance.
@@ -175,12 +176,17 @@ impl WidgetRenderer {
             if bounds[2] <= 0.0 || bounds[3] <= 0.0 {
                 continue;
             }
+            let frozen_scene = self
+                .node_scene_cache
+                .get(&root.identity)
+                .map(|entry| entry.scene.clone());
             self.presence_records.push(PresenceRecord {
                 subtree: root.clone(),
                 bounds,
                 started: now,
                 duration: PRESENCE_DURATION,
                 easing: crate::view::Easing::EaseOutCubic,
+                frozen_scene,
             });
             self.machines.exit_retention.begin(root.identity.clone());
         }
@@ -274,7 +280,7 @@ impl WidgetRenderer {
         let exiled: Vec<PresenceRecord> = std::mem::take(&mut self.presence_records);
         let mut painted_any = false;
         let mut records_collected: Vec<PresenceRecord> = Vec::new();
-        for record in exiled.into_iter() {
+        for mut record in exiled.into_iter() {
             let progress = (now.saturating_duration_since(record.started).as_secs_f32()
                 / record.duration.as_secs_f32())
             .clamp(0.0, 1.0);
@@ -283,6 +289,25 @@ impl WidgetRenderer {
                 continue;
             }
             painted_any = true;
+            let clip_rect = Rect::new(
+                f64::from(record.bounds[0]),
+                f64::from(record.bounds[1]),
+                f64::from(record.bounds[0] + record.bounds[2]),
+                f64::from(record.bounds[1] + record.bounds[3]),
+            );
+            if let Some(frozen) = record.frozen_scene.as_ref() {
+                scene.push_layer(
+                    Fill::NonZero,
+                    vello::peniko::BlendMode::default(),
+                    alpha,
+                    Affine::IDENTITY,
+                    &clip_rect,
+                );
+                scene.append(frozen, Some(Affine::IDENTITY));
+                scene.pop_layer();
+                records_collected.push(record);
+                continue;
+            }
             // Build a shadow layout for the retained subtree keyed by its
             // stored bounds, paint it into a dedicated scene, then compose it
             // with the main frame.
@@ -352,12 +377,6 @@ impl WidgetRenderer {
                 eprintln!("{error}");
                 continue;
             }
-            let clip_rect = Rect::new(
-                f64::from(record.bounds[0]),
-                f64::from(record.bounds[1]),
-                f64::from(record.bounds[0] + record.bounds[2]),
-                f64::from(record.bounds[1] + record.bounds[3]),
-            );
             scene.push_layer(
                 Fill::NonZero,
                 vello::peniko::BlendMode::default(),
@@ -367,6 +386,7 @@ impl WidgetRenderer {
             );
             scene.append(&exiled_scene, Some(Affine::IDENTITY));
             scene.pop_layer();
+            record.frozen_scene = Some(exiled_scene);
             records_collected.push(record);
         }
         self.presence_records = records_collected;

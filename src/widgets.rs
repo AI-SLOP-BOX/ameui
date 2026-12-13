@@ -239,6 +239,9 @@ pub struct RepaintBoundaryStats {
     pub boundary_misses: usize,
     pub opacity_isolated_replays: usize,
     pub render_pass_boundaries: usize,
+    pub scene_cache_entries: usize,
+    pub scene_cache_bytes: usize,
+    pub scene_cache_evictions: usize,
 }
 
 pub struct WidgetRenderer {
@@ -569,6 +572,7 @@ pub struct WidgetRenderer {
     active_asset_keys: Arc<HashSet<AssetKey>>,
     node_scene_cache: HashMap<crate::view::NodePath, NodeSceneCacheEntry>,
     node_scene_clock: u64,
+    scene_cache_epoch: u64,
     #[cfg(test)]
     retained_scene_hits: usize,
     asset_only_invalidation: bool,

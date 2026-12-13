@@ -280,6 +280,8 @@ pub(crate) struct NodeSceneCacheEntry {
     pub(crate) size: (u32, u32),
     pub(crate) theme: Theme,
     pub(crate) scale_bits: u32,
+    pub(crate) estimated_bytes: usize,
+    pub(crate) pinned_epoch: u64,
     pub(crate) scene: Scene,
 }
 
