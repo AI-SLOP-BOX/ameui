@@ -28,6 +28,7 @@ impl WidgetRenderer {
                     &next_value,
                     (field.width - 24.0).max(1.0),
                     editor.cursor,
+                    field.font_size,
                     editor.preferred_x,
                     key == "Named(ArrowUp)",
                 )
@@ -43,6 +44,7 @@ impl WidgetRenderer {
                         &next_value,
                         (field.width - 24.0).max(1.0),
                         cursor,
+                        field.font_size,
                         preferred_x,
                         upward,
                     ) {
