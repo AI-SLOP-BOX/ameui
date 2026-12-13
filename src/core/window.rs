@@ -194,6 +194,28 @@ pub(crate) fn run_on_event_loop<A: App + 'static>(
     event_loop.run_app(&mut application)
 }
 
+pub(crate) fn run_on_event_loop_with_smoke<A: App + 'static>(
+    event_loop: EventLoop<RuntimeEvent>,
+    app_factory: impl FnOnce(&StateContext) -> A,
+    session: smoke::NativeSmokeSession,
+) -> Result<SmokeReport, winit::error::EventLoopError> {
+    let state_context = StateContext::default();
+    let proxy = event_loop.create_proxy();
+    install_tray_handlers(&proxy);
+    state_context.bind(proxy.clone());
+    let app = app_factory(&state_context);
+    let view_state = state_context.view_state_store();
+    let mut application = AmeApplication::new(app, state_context, view_state);
+    application.set_event_loop_proxy(proxy);
+    application.smoke = Some(session);
+    event_loop.run_app(&mut application)?;
+    Ok(application
+        .smoke
+        .take()
+        .expect("smoke session present")
+        .into_report())
+}
+
 use application::PointerDispatchProfile;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 use touch::TwoFingerTouchGestures;
@@ -222,6 +244,12 @@ mod primary_render;
 mod secondary_canvas;
 #[path = "window/secondary_interactions.rs"]
 mod secondary_interactions;
+#[path = "window/smoke.rs"]
+pub mod smoke;
+pub use smoke::{
+    NATIVE_TIMING_SCOPE, SmokeFlow, SmokeLatencySummary, SmokeReport, SmokeStep, SmokeStepReport,
+    SmokeWindowInfo, run_with_smoke, summarize_native_latencies,
+};
 mod touch;
 #[path = "window/tray_handlers.rs"]
 mod tray_handlers;

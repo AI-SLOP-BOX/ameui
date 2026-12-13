@@ -235,6 +235,7 @@ impl<A: App> AmeApplication<A> {
         let mut physical_scene = Scene::new();
         physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
         let gpu_start = Instant::now();
+        let mut presented_ok = false;
         if let (Some(surface), Some(engine)) = (self.surface.as_mut(), self.engine.as_mut()) {
             #[cfg(target_os = "linux")]
             let use_sw_present = std::env::var_os("AME_SOFTWARE_PRESENT").is_some();
@@ -245,7 +246,7 @@ impl<A: App> AmeApplication<A> {
                 {
                     let device = &self.context.devices[surface.dev_id].device;
                     let queue = &self.context.devices[surface.dev_id].queue;
-                    if let Err(err) = software_present_x11(
+                    match software_present_x11(
                         &window,
                         device,
                         queue,
@@ -255,12 +256,20 @@ impl<A: App> AmeApplication<A> {
                         surf_h,
                         theme.background,
                     ) {
-                        eprintln!("AME_SOFTWARE_PRESENT failed: {err}");
+                        Ok(()) => presented_ok = true,
+                        Err(err) => {
+                            eprintln!("AME_SOFTWARE_PRESENT failed: {err}");
+                            if let Some(smoke) = self.smoke.as_mut() {
+                                smoke.fail(format!("software present failed: {err}"));
+                            }
+                        }
                     }
                 }
             } else {
                 match engine.render(&self.context, surface, &physical_scene, theme.background) {
-                    Ok(true) => {}
+                    Ok(true) => {
+                        presented_ok = true;
+                    }
                     Ok(false) => {
                         if !self.window_occluded {
                             let live = window.inner_size();
@@ -326,6 +335,9 @@ impl<A: App> AmeApplication<A> {
         self.pending_input_releases.reset();
         self.last_frame_metrics = Some(metrics);
         self.app.on_frame_metrics(metrics);
+        if presented_ok && self.smoke.is_some() {
+            self.on_smoke_frame_presented(event_loop);
+        }
         if self.widgets.take_followup_redraw_request() {
             window.request_redraw();
         }
