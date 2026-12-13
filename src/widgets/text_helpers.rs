@@ -10,22 +10,6 @@ pub(super) fn line_end_boundary(value: &str, index: usize) -> usize {
             .unwrap_or(value.len().saturating_sub(start))
 }
 
-pub(super) fn text_cursor(value: &str, index: usize) -> Cursor {
-    let index = clamp_boundary(value, index);
-    let (line, line_start) = line_at_byte(value, index);
-    Cursor::new(line, index.saturating_sub(line_start))
-}
-
-pub(super) fn text_cursor_with_affinity(
-    value: &str,
-    index: usize,
-    affinity: cosmic_text::Affinity,
-) -> Cursor {
-    let mut cursor = text_cursor(value, index);
-    cursor.affinity = affinity;
-    cursor
-}
-
 pub(super) fn vertical_line_target(value: &str, cursor: usize, down: bool) -> usize {
     let (line, line_start) = line_at_byte(value, cursor);
     let current_column = value[line_start..cursor].grapheme_indices(true).count();
@@ -260,7 +244,7 @@ pub(super) fn visible_text_scroll_dir(
 /// Paragraph-level direction for a single-line field: true when the first
 /// strong-directional character (or default paragraph level) is RTL. Used
 /// to pick the negative scroll range for RTL paragraphs — not for glyph
-/// order, which cosmic-text handles internally.
+/// order, which Parley handles internally.
 pub(super) fn paragraph_level_is_rtl(text: &str) -> bool {
     unicode_bidi::InitialInfo::new(text, None)
         .paragraphs

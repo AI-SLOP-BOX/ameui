@@ -1,8 +1,7 @@
 use super::*;
 
 pub(super) struct CanvasTextSystem {
-    font_system: FontSystem,
-    swash_cache: SwashCache,
+    scale_cx: swash::scale::ScaleContext,
     loaded_fonts: usize,
     pub(super) parley_font_cx: parley::FontContext,
     pub(super) parley_layout_cx: parley::LayoutContext<[u8; 4]>,
@@ -10,17 +9,12 @@ pub(super) struct CanvasTextSystem {
 
 impl CanvasTextSystem {
     pub(super) fn new() -> Self {
-        let mut font_system = FontSystem::new();
-        if cfg!(target_arch = "wasm32") || font_system.db().is_empty() {
-            font_system.db_mut().load_font_data(
-                include_bytes!("../../tests/fixtures/fonts/FiraMono-Medium.ttf").to_vec(),
-            );
-        }
+        let mut parley_font_cx = parley::FontContext::default();
+        crate::parley_raster::seed_fallback_font_if_empty(&mut parley_font_cx);
         Self {
-            font_system,
-            swash_cache: SwashCache::new(),
+            scale_cx: swash::scale::ScaleContext::new(),
             loaded_fonts: 0,
-            parley_font_cx: parley::FontContext::default(),
+            parley_font_cx,
             parley_layout_cx: parley::LayoutContext::new(),
         }
     }
@@ -30,7 +24,6 @@ impl CanvasTextSystem {
     pub(super) fn ensure_fonts(&mut self, fonts: &[&[u8]]) {
         while self.loaded_fonts < fonts.len() {
             let data = fonts[self.loaded_fonts];
-            self.font_system.db_mut().load_font_data(data.to_vec());
             self.parley_font_cx
                 .collection
                 .register_fonts(data.to_vec().into(), None);
@@ -75,13 +68,6 @@ pub(super) fn canvas_text_system() -> &'static Mutex<CanvasTextSystem> {
     SHARED.get_or_init(|| Mutex::new(CanvasTextSystem::new()))
 }
 
-fn canvas_font_attrs(family: Option<&str>) -> Attrs<'_> {
-    match family {
-        Some(family) => Attrs::new().family(Family::Name(family)),
-        None => Attrs::new().family(Family::Name(crate::widgets::DEFAULT_UI_FONT_FAMILY)),
-    }
-}
-
 /// Shapes and rasterizes one unwrapped text line into straight-alpha RGBA8
 /// pixels at the given physical font size. Returns
 /// `(width_px, height_px, pixels)`, or `None` for empty or unpainted input.
@@ -98,22 +84,28 @@ pub(crate) fn rasterize_canvas_text(
         .lock()
         .expect("canvas text system lock must not be poisoned");
     let CanvasTextSystem {
-        font_system,
-        swash_cache,
+        scale_cx,
+        parley_font_cx,
+        parley_layout_cx,
         ..
     } = &mut *shared;
     let line_height = font_size_px * 1.35;
-    let mut buffer = Buffer::new(font_system, Metrics::new(font_size_px, line_height));
-    buffer.set_size(Some(16_384.0), Some(line_height));
-    buffer.set_text(text, &canvas_font_attrs(family), Shaping::Advanced, None);
-    // cosmic-text 0.19 no longer shapes in `set_text`; the borrowed-buffer
-    // helpers shape lazily, but the plain `Buffer::layout_runs` used here
-    // returns nothing until shaping is requested explicitly.
-    buffer.shape_until_scroll(font_system, false);
-    let shaped_width = buffer
-        .layout_runs()
-        .map(|run| run.line_w)
-        .fold(0.0_f32, f32::max);
+    let mut builder = parley_layout_cx.ranged_builder(parley_font_cx, text, 1.0, true);
+    if let Some(family_name) = family {
+        builder.push_default(parley::style::FontFamily::named(family_name));
+    } else {
+        builder.push_default(parley::style::FontFamily::named(
+            crate::widgets::DEFAULT_UI_FONT_FAMILY,
+        ));
+    }
+    builder.push_default(parley::style::StyleProperty::FontSize(font_size_px));
+    builder.push_default(parley::style::StyleProperty::LineHeight(
+        parley::style::LineHeight::Absolute(line_height),
+    ));
+    builder.push_default(parley::style::StyleProperty::Brush(color));
+    let mut layout = builder.build(text);
+    layout.break_all_lines(None);
+    let shaped_width = layout.width();
     if !(shaped_width.is_finite() && shaped_width > 0.0) {
         return None;
     }
@@ -122,35 +114,9 @@ pub(crate) fn rasterize_canvas_text(
     if u64::from(width).saturating_mul(u64::from(height)) > 16 * 1024 * 1024 {
         return None;
     }
-    let byte_len = (width as usize)
-        .checked_mul(height as usize)
-        .and_then(|p| p.checked_mul(4))?;
-    let mut pixels = vec![0u8; byte_len];
-    buffer.draw(
-        font_system,
-        swash_cache,
-        cosmic_text::Color::rgba(color[0], color[1], color[2], color[3]),
-        |pixel_x, pixel_y, glyph_width, glyph_height, pixel_color| {
-            let [r, g, b, a] = pixel_color.as_rgba();
-            for dy in 0..glyph_height {
-                for dx in 0..glyph_width {
-                    let target_x = pixel_x + dx as i32;
-                    let target_y = pixel_y + dy as i32;
-                    if target_x < 0
-                        || target_y < 0
-                        || target_x >= width as i32
-                        || target_y >= height as i32
-                    {
-                        continue;
-                    }
-                    let offset = (target_y as usize * width as usize + target_x as usize) * 4;
-                    if a >= pixels[offset + 3] {
-                        pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
-                    }
-                }
-            }
-        },
-    );
+    let pixels = crate::parley_raster::rasterize_layout_rgba(
+        &layout, scale_cx, width, height, 0.0, 0.0, None,
+    )?;
     // Fully transparent rasters mean the text shaped but painted nothing.
     if pixels.iter().all(|&byte| byte == 0) {
         return None;

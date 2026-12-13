@@ -1,19 +1,19 @@
 use super::super::*;
 use crate::text_style::TextPaintStyle;
-use cosmic_text::{Buffer, Color as TextColor, FontSystem, SwashCache};
 use std::sync::Arc;
 use vello::Scene;
 use vello::kurbo::Affine;
 use vello::peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn rasterize_buffer_pixels(
-    font_system: &mut FontSystem,
-    swash_cache: &mut SwashCache,
-    buffer: &mut Buffer,
+pub(super) fn rasterize_layout_pixels(
+    scale_cx: &mut swash::scale::ScaleContext,
+    layout: &parley::Layout<[u8; 4]>,
+    max_lines: Option<usize>,
+    scroll_x: f32,
+    scroll_y: f32,
     raster_width: u32,
     raster_height: u32,
-    rgba: [u8; 4],
     font_size: f32,
     scale_factor: f32,
     paint: Option<&TextPaintStyle>,
@@ -32,42 +32,32 @@ pub(super) fn rasterize_buffer_pixels(
     let has_gradient = gradient.is_some() && gpu_decoration.is_none();
 
     let mut pixels: Vec<u8> = vec![0; byte_len];
-    // Inked device-pixel samples `(rgba_offset, coverage, x, y)` for the
-    // gradient ink-box mapping and stroke/shadow dilation.
     let mut ink: Vec<(usize, u8, u32, u32)> = Vec::new();
-    buffer.draw(
-        font_system,
-        swash_cache,
-        TextColor::rgba(rgba[0], rgba[1], rgba[2], rgba[3]),
-        |pixel_x, pixel_y, glyph_width, glyph_height, pixel_color| {
-            let [r, g, b, a] = pixel_color.as_rgba();
-            for dy in 0..glyph_height {
-                for dx in 0..glyph_width {
-                    let target_x = pixel_x + dx as i32;
-                    let target_y = pixel_y + dy as i32;
-                    if target_x < 0
-                        || target_y < 0
-                        || target_x >= raster_width as i32
-                        || target_y >= raster_height as i32
-                    {
-                        continue;
-                    }
-                    let offset =
-                        (target_y as usize * raster_width as usize + target_x as usize) * 4;
-                    if has_gradient {
-                        // Gradient fill needs the completed ink box before
-                        // it can map x to a stop, so defer these writes.
-                        if a > 0 {
-                            ink.push((offset, a, target_x as u32, target_y as u32));
-                        }
-                    } else {
-                        if a >= pixels[offset + 3] {
-                            pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
-                        }
-                        if a > 0 {
-                            ink.push((offset, a, target_x as u32, target_y as u32));
-                        }
-                    }
+    crate::parley_raster::for_each_layout_pixel(
+        layout,
+        scale_cx,
+        scroll_x,
+        scroll_y,
+        max_lines,
+        |target_x, target_y, [r, g, b, a]| {
+            if target_x < 0
+                || target_y < 0
+                || target_x >= raster_width as i32
+                || target_y >= raster_height as i32
+            {
+                return;
+            }
+            let offset = (target_y as usize * raster_width as usize + target_x as usize) * 4;
+            if has_gradient {
+                if a > 0 {
+                    ink.push((offset, a, target_x as u32, target_y as u32));
+                }
+            } else {
+                if a >= pixels[offset + 3] {
+                    pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
+                }
+                if a > 0 {
+                    ink.push((offset, a, target_x as u32, target_y as u32));
                 }
             }
         },
@@ -123,8 +113,6 @@ impl WidgetRenderer {
             .saturating_mul(4);
         const TEXT_IMAGE_CACHE_LIMIT_BYTES: usize = 16 * 1024 * 1024;
         if image_bytes <= TEXT_IMAGE_CACHE_LIMIT_BYTES {
-            // REQ-507: share the byte/entry LRU policy used by the raster and
-            // SVG caches instead of maintaining a private eviction loop here.
             let usage: Vec<_> = self
                 .text_image_recency
                 .iter()

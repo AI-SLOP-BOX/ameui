@@ -38,14 +38,12 @@ impl WidgetRenderer {
         if data.is_empty() {
             return Err("font data is empty".to_owned());
         }
-        let before = self.font_system.db().faces().count();
-        self.font_system.db_mut().load_font_data(data.to_vec());
         let font_infos = self
             .parley_font_cx
             .collection
             .register_fonts(data.to_vec().into(), None);
-        let loaded = self.font_system.db().faces().count().saturating_sub(before);
-        if loaded == 0 && font_infos.is_empty() {
+        let loaded = font_infos.len();
+        if loaded == 0 {
             return Err("font data contains no readable font faces".to_owned());
         }
         self.text_measurements.clear();
@@ -64,35 +62,7 @@ impl WidgetRenderer {
     }
 
     /// Returns the text attributes using the configured font family.
-    pub fn font_attrs(&self) -> Attrs<'_> {
+    pub fn font_attrs(&self) -> UiFontAttrs<'_> {
         ui_font_attrs_with(self.font_family.as_deref())
-    }
-}
-
-pub(super) fn prune_unrenderable_colrv1_emoji_faces(font_system: &mut FontSystem) {
-    let mut colrv1_ids = Vec::new();
-    let mut has_other_emoji = false;
-    for face in font_system.db().faces() {
-        let is_colrv1 = match &face.source {
-            cosmic_text::fontdb::Source::File(path) => path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|name| name.contains("COLRv1")),
-            _ => false,
-        };
-        if is_colrv1 {
-            colrv1_ids.push(face.id);
-        } else if face
-            .families
-            .iter()
-            .any(|(name, _)| name.contains("Emoji") || name.contains("emoji"))
-        {
-            has_other_emoji = true;
-        }
-    }
-    if has_other_emoji {
-        for id in colrv1_ids {
-            font_system.db_mut().remove_face(id);
-        }
     }
 }
