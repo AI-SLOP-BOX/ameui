@@ -4,9 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use cosmic_text::{
-    Attrs, Buffer, Color as TextColor, Family, FontSystem, Metrics, Shaping, SwashCache, Wrap,
-};
+
 use vello::{
     Scene,
     kurbo::Affine,
@@ -31,8 +29,9 @@ struct LabelCacheKey {
 }
 
 struct TextRasterizer {
-    font_system: FontSystem,
-    swash_cache: SwashCache,
+    font_cx: parley::FontContext,
+    layout_cx: parley::LayoutContext<[u8; 4]>,
+    scale_cx: swash::scale::ScaleContext,
     cache: HashMap<LabelCacheKey, Option<LabelRaster>>,
     order: VecDeque<LabelCacheKey>,
     #[cfg(test)]
@@ -41,12 +40,13 @@ struct TextRasterizer {
 
 impl TextRasterizer {
     fn new() -> Self {
-        let mut font_system = FontSystem::new();
+        let mut font_cx = parley::FontContext::default();
         // Guarantees glyph coverage even on hosts with no usable font database.
-        font_system.db_mut().load_font_data(FALLBACK_FONT.to_vec());
+        font_cx.collection.register_fonts(FALLBACK_FONT.to_vec().into(), None);
         Self {
-            font_system,
-            swash_cache: SwashCache::new(),
+            font_cx,
+            layout_cx: parley::LayoutContext::new(),
+            scale_cx: swash::scale::ScaleContext::new(),
             cache: HashMap::new(),
             order: VecDeque::new(),
             #[cfg(test)]
@@ -115,54 +115,28 @@ pub(super) fn rasterize_label(
 
         let result = {
             let TextRasterizer {
-                font_system,
-                swash_cache,
+                font_cx,
+                layout_cx,
+                scale_cx,
                 ..
             } = &mut *rasterizer;
-            let mut buffer = Buffer::new(font_system, Metrics::new(size, line_height));
-            buffer.set_size(Some(width as f32), Some(height as f32));
-            buffer.set_wrap(Wrap::None);
-            let face = Attrs::new().family(Family::Name(LABEL_FONT));
-            buffer.set_rich_text(
-                [(text.as_str(), face)],
-                &Attrs::new(),
-                Shaping::Advanced,
-                None,
-            );
-
             if u64::from(width).saturating_mul(u64::from(height)) > 16 * 1024 * 1024 {
                 return None;
             }
-            let byte_len = (width as usize)
-                .checked_mul(height as usize)
-                .and_then(|p| p.checked_mul(4))?;
-            let mut pixels = vec![0u8; byte_len];
-            buffer.draw(
-                font_system,
-                swash_cache,
-                TextColor::rgba(rgba.r, rgba.g, rgba.b, rgba.a),
-                |pixel_x, pixel_y, glyph_width, glyph_height, pixel_color| {
-                    let [r, g, b, a] = pixel_color.as_rgba();
-                    for dy in 0..glyph_height {
-                        for dx in 0..glyph_width {
-                            let target_x = pixel_x + dx as i32;
-                            let target_y = pixel_y + dy as i32;
-                            if target_x < 0
-                                || target_y < 0
-                                || target_x >= width as i32
-                                || target_y >= height as i32
-                            {
-                                continue;
-                            }
-                            let offset =
-                                (target_y as usize * width as usize + target_x as usize) * 4;
-                            if a >= pixels[offset + 3] {
-                                pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
-                            }
-                        }
-                    }
-                },
-            );
+            let mut builder = layout_cx.ranged_builder(font_cx, &text, 1.0, true);
+            builder.push_default(parley::style::FontFamily::named(LABEL_FONT));
+            builder.push_default(parley::style::StyleProperty::FontSize(size));
+            builder.push_default(parley::style::StyleProperty::LineHeight(
+                parley::style::LineHeight::Absolute(line_height),
+            ));
+            builder.push_default(parley::style::StyleProperty::Brush([
+                rgba.r, rgba.g, rgba.b, rgba.a,
+            ]));
+            let mut layout = builder.build(&text);
+            layout.break_all_lines(None);
+            let pixels = crate::parley_raster::rasterize_layout_rgba(
+                &layout, scale_cx, width, height, 0.0, 0.0, None,
+            )?;
             if pixels.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0) {
                 None
             } else {

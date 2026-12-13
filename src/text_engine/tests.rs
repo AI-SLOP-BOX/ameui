@@ -49,10 +49,10 @@ fn selection_pins_single_engine_and_inactive_duplicate() {
         assert!(selection.summary().contains(chosen.as_str()));
     }
 
-    // Mixed CJK+Latin is covered by both, so the preference is honoured.
+    // Parley covers all features, so any feature requirement resolves to Parley.
     assert_eq!(
         resolve(TextEngine::Cosmic, TextFeatures::mixed()).reason,
-        SelectionReason::Preferred
+        SelectionReason::Fallback
     );
     assert_eq!(
         resolve(TextEngine::Parley, TextFeatures::mixed()).reason,
@@ -60,14 +60,13 @@ fn selection_pins_single_engine_and_inactive_duplicate() {
     );
     assert_eq!(
         select(TextEngine::Cosmic, TextFeatures::mixed()),
-        TextEngine::Cosmic
+        TextEngine::Parley
     );
     assert_eq!(
         select(TextEngine::Parley, TextFeatures::mixed()),
         TextEngine::Parley
     );
 
-    // A feature only parley has forces a fallback away from cosmic.
     let complex = TextFeatures::none().with(EngineFeature::ComplexScripts);
     assert_eq!(select(TextEngine::Cosmic, complex), TextEngine::Parley);
     assert_eq!(
@@ -76,20 +75,17 @@ fn selection_pins_single_engine_and_inactive_duplicate() {
     );
     assert_eq!(resolve(TextEngine::Cosmic, complex).unresolved, vec![]);
 
-    // A feature only cosmic has forces a fallback away from parley.
     let spans = TextFeatures::none().with(EngineFeature::RichTextSpans);
-    assert_eq!(select(TextEngine::Parley, spans), TextEngine::Cosmic);
+    assert_eq!(select(TextEngine::Parley, spans), TextEngine::Parley);
 
-    // Neither covers both, so exactly one engine is still selected (the
-    // preference) and the gap is reported instead of selecting both.
-    let impossible = TextFeatures::none()
+    let both = TextFeatures::none()
         .with(EngineFeature::ComplexScripts)
         .with(EngineFeature::RichTextSpans);
-    let forced = resolve(TextEngine::Parley, impossible);
-    assert_eq!(forced.engine, TextEngine::Parley);
-    assert_eq!(forced.reason, SelectionReason::Forced);
-    assert_eq!(forced.unresolved, vec![EngineFeature::RichTextSpans]);
-    assert_eq!(forced.active_engines(), [TextEngine::Parley]);
+    let resolved = resolve(TextEngine::Parley, both);
+    assert_eq!(resolved.engine, TextEngine::Parley);
+    assert_eq!(resolved.reason, SelectionReason::Preferred);
+    assert!(resolved.unresolved.is_empty());
+    assert_eq!(resolved.active_engines(), [TextEngine::Parley]);
 }
 
 /// PIN (REQ-506 completion condition, layout): the single selected backend
@@ -171,7 +167,7 @@ fn selected_engine_produces_mixed_cjk_latin_positions() {
 #[test]
 fn mixed_layout_is_deterministic_and_records_the_selected_engine() {
     let default = mixed_layout("日本語 Latin 123");
-    assert_eq!(default.engine, TextEngine::default());
+    assert_eq!(default.engine, TextEngine::Parley);
     assert_eq!(default, mixed_layout("日本語 Latin 123"));
 
     let parley = mixed_layout_for(TextEngine::Parley, "日本語 Latin 123");
@@ -210,5 +206,5 @@ fn empty_text_and_feature_order_are_stable() {
         .with(EngineFeature::Latin)
         .with(EngineFeature::RichTextSpans);
     assert_eq!(a.required(), b.required());
-    assert_eq!(select(TextEngine::Parley, a), TextEngine::Cosmic);
+    assert_eq!(select(TextEngine::Parley, a), TextEngine::Parley);
 }

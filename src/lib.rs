@@ -154,11 +154,11 @@ pub mod fluid_reflow;
 // Renderer/Vello paint wiring is pending; the measurement pin consumes it today.
 pub mod font;
 pub mod form;
+pub mod form_validation;
 pub mod frame_animation_bridge;
 // REQ-514 declarative input validation: pure rule engine + linked error text.
 // Runtime submit-guard API lives in `lang::ame_runtime::form_guard`; `.ame`
 // source-level `validate:` declarations are still pending (see module docs).
-pub mod form_validation;
 // REQ-539 theme-aware frosted-glass Surface: one unified config folds blur +
 // translucent fill + radius + border + highlight into a single surface spec,
 // with a readable opaque fallback on paths without blur/translucency. Pure
@@ -436,6 +436,7 @@ pub mod testing;
 // REQ-506 pure single-backend text-shaping selection + deterministic mixed
 // CJK/Latin runs/positions. Real dependency removal and renderer rewiring are
 // still pending; only this pure profile and its pins are consumed today.
+pub(crate) mod parley_raster;
 pub mod text_engine;
 pub(crate) mod text_measure_gate;
 pub mod theme;

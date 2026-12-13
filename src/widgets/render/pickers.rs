@@ -530,7 +530,7 @@ impl WidgetRenderer {
                 let row_height = crate::widgets::FONT_PICKER_ROW_HEIGHT;
                 if self.font_picker_cache.is_none() {
                     self.font_picker_cache =
-                        Some(crate::widgets::font_picker_families(&self.font_system));
+                        Some(crate::widgets::font_picker_families(&mut self.parley_font_cx));
                 }
                 let families = self.font_picker_cache.clone().unwrap_or_default();
                 let font_size = theme.body_font_size;

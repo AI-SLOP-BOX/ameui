@@ -10,6 +10,7 @@
 /// pixel value straight through made 13px kana advance ~18.2px instead of
 /// ~13.4px, so a five-character headline wrapped after three glyphs.
 /// Neutral (zero) tracking stays exactly zero, including for hostile sizes.
+#[cfg(test)]
 pub(crate) fn tracking_px_to_em(spacing_px: f32, font_size_px: f32) -> f32 {
     if spacing_px == 0.0 || !font_size_px.is_finite() || font_size_px <= 0.0 {
         return 0.0;

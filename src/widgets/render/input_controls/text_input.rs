@@ -130,6 +130,13 @@ impl WidgetRenderer {
         );
         let text_x = x + 12.0 + icon_reserve;
         let content_width = (bounds.size.width - 24.0 - icon_reserve).max(1.0);
+        let preedit_affinity = if !editor_value.preedit.is_empty()
+            && raw_caret > selection_range(&editor_value, value).0
+        {
+            Affinity::After
+        } else {
+            editor_value.cursor_affinity
+        };
         let caret_layout = multiline
             .then(|| {
                 self.text_area_cursor_position(
@@ -137,7 +144,7 @@ impl WidgetRenderer {
                     content_width,
                     caret_index,
                     editor_font_size,
-                    editor_value.cursor_affinity,
+                    preedit_affinity,
                 )
             })
             .flatten();

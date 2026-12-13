@@ -20,14 +20,18 @@
 //!    a CJK face). [`GpuGlyphCache`] keeps one `FontData` per `fontdb` face id
 //!    on the renderer, so the copy happens once per process per face.
 
-use cosmic_text::{Buffer, FontSystem, SwashCache, SwashContent, fontdb};
+use parley::PositionedLayoutItem;
 use std::collections::HashMap;
 use std::sync::Arc;
+use swash::scale::{Render, ScaleContext, Source, StrikeWith, image::Content};
+use swash::zeno::{Format, Vector};
 use vello::Scene;
 use vello::kurbo::{Affine, Rect};
 use vello::peniko::{
     Blob, Color, Fill, FontData, ImageAlphaType, ImageBrush, ImageData, ImageFormat, ImageQuality,
 };
+
+type FaceKey = (u64, u32);
 
 /// One resolved face: the blob handed to Vello plus whether it can be drawn
 /// from outlines at all.
@@ -36,22 +40,19 @@ pub(crate) struct GpuFace {
     outline: bool,
 }
 
-/// Per-renderer face cache. `None` marks a face whose data could not be read,
-/// so a broken face is not re-read every frame.
+/// Per-renderer face cache.
 #[derive(Default)]
 pub(crate) struct GpuGlyphCache {
-    faces: HashMap<fontdb::ID, Option<GpuFace>>,
+    faces: HashMap<FaceKey, GpuFace>,
 }
 
 impl GpuGlyphCache {
-    fn face(&mut self, font_system: &FontSystem, id: fontdb::ID) -> Option<&GpuFace> {
-        self.faces.entry(id).or_insert_with(|| {
-            font_system.db().with_face_data(id, |data, index| GpuFace {
-                outline: outline_capable(data, index),
-                data: FontData::new(Blob::new(Arc::new(data.to_vec())), index),
-            })
-        });
-        self.faces.get(&id).and_then(Option::as_ref)
+    fn face(&mut self, font: &parley::FontData) -> &GpuFace {
+        let key = (font.data.id(), font.index);
+        self.faces.entry(key).or_insert_with(|| GpuFace {
+            outline: outline_capable(font.data.as_ref(), font.index),
+            data: FontData::new(font.data.clone(), font.index),
+        })
     }
 
     /// Drops every cached blob (font hot-reload, backend switch).
@@ -67,7 +68,7 @@ impl GpuGlyphCache {
 
 /// A glyph run sharing one face, size, and colour — the unit Vello batches.
 struct Batch {
-    font_id: fontdb::ID,
+    font_key: FaceKey,
     font_size: f32,
     color: Color,
     glyphs: Vec<vello::Glyph>,
@@ -84,21 +85,29 @@ enum DrawOp {
     Bitmap(BitmapGlyph),
 }
 
-/// Paints `buffer` with vector outlines for scalable faces and individual
+const EMOJI_SWASH_SOURCES: &[Source] = &[
+    Source::ColorOutline(0),
+    Source::ColorBitmap(StrikeWith::BestFit),
+    Source::Outline,
+];
+
+/// Paints `layout` with vector outlines for scalable faces and individual
 /// swash-rasterized images for colour/bitmap emoji faces, returning `true` when
 /// the GPU path handled the node.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn paint(
     scene: &mut Scene,
-    font_system: &mut FontSystem,
-    swash_cache: &mut SwashCache,
+    scale_cx: &mut ScaleContext,
     cache: &mut GpuGlyphCache,
-    buffer: &mut Buffer,
+    layout: &parley::Layout<[u8; 4]>,
+    max_lines: Option<usize>,
+    scroll_x: f32,
+    scroll_y: f32,
     x: f32,
     y: f32,
     width: f32,
     height: f32,
-    color: Color,
+    _color: Color,
     scale_factor: f32,
 ) -> bool {
     let scale_factor = if scale_factor.is_finite() && scale_factor > 0.0 {
@@ -106,90 +115,110 @@ pub(crate) fn paint(
     } else {
         1.0
     };
-    buffer.shape_until_scroll(font_system, false);
     let transform = Affine::translate((f64::from(x), f64::from(y)))
         * Affine::scale(1.0 / f64::from(scale_factor));
     let mut ops: Vec<DrawOp> = Vec::new();
-    for run in buffer.layout_runs() {
-        for glyph in run.glyphs.iter() {
-            let Some(is_outline) = cache
-                .face(font_system, glyph.font_id)
-                .map(|face| face.outline)
-            else {
-                return false;
+    for (line_idx, line) in layout.lines().enumerate() {
+        if max_lines.is_some_and(|limit| line_idx >= limit) {
+            break;
+        }
+        for item in line.items() {
+            let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
+                continue;
             };
-            let glyph_color = glyph.color_opt.map_or(color, |c| {
-                let [r, g, b, a] = c.as_rgba();
-                Color::from_rgba8(r, g, b, a)
-            });
+            let run = glyph_run.run();
+            let font = run.font();
+            let font_key = (font.data.id(), font.index);
+            let is_outline = cache.face(font).outline;
+            let [r, g, b, a] = glyph_run.style().brush;
+            let glyph_color = Color::from_rgba8(r, g, b, a);
+            let font_size = run.font_size();
             if is_outline {
-                let position = vello::Glyph {
-                    id: u32::from(glyph.glyph_id),
-                    x: glyph.x,
-                    // cosmic-text reports the baseline as `line_y` and the glyph
-                    // offset as `y`; Vello wants the glyph origin.
-                    y: run.line_y - glyph.y,
-                };
-                match ops.last_mut() {
-                    Some(DrawOp::Outline(batch))
-                        if batch.font_id == glyph.font_id
-                            && batch.font_size == glyph.font_size
-                            && batch.color == glyph_color =>
-                    {
-                        batch.glyphs.push(position);
+                let mut run_x = glyph_run.offset() - scroll_x;
+                let run_y = glyph_run.baseline() - scroll_y;
+                for glyph in glyph_run.glyphs() {
+                    let position = vello::Glyph {
+                        id: glyph.id,
+                        x: run_x + glyph.x,
+                        y: run_y - glyph.y,
+                    };
+                    run_x += glyph.advance;
+                    match ops.last_mut() {
+                        Some(DrawOp::Outline(batch))
+                            if batch.font_key == font_key
+                                && batch.font_size == font_size
+                                && batch.color == glyph_color =>
+                        {
+                            batch.glyphs.push(position);
+                        }
+                        _ => ops.push(DrawOp::Outline(Batch {
+                            font_key,
+                            font_size,
+                            color: glyph_color,
+                            glyphs: vec![position],
+                        })),
                     }
-                    _ => ops.push(DrawOp::Outline(Batch {
-                        font_id: glyph.font_id,
-                        font_size: glyph.font_size,
-                        color: glyph_color,
-                        glyphs: vec![position],
-                    })),
                 }
             } else {
-                let physical = glyph.physical((0.0, run.line_y), 1.0);
-                let Some(swash_image) =
-                    swash_cache.get_image_uncached(font_system, physical.cache_key)
+                let Some(font_ref) =
+                    swash::FontRef::from_index(font.data.as_ref(), font.index as usize)
                 else {
-                    continue;
+                    return false;
                 };
-                let pw = swash_image.placement.width;
-                let ph = swash_image.placement.height;
-                if pw == 0 || ph == 0 {
-                    continue;
-                }
-                let rgba = match swash_image.content {
-                    SwashContent::Color => swash_image.data,
-                    SwashContent::Mask => {
-                        let c = glyph_color.to_rgba8();
-                        let mut out = Vec::with_capacity((pw * ph * 4) as usize);
-                        for &alpha in &swash_image.data {
-                            let a = ((u16::from(alpha) * u16::from(c.a)) / 255) as u8;
-                            out.extend_from_slice(&[c.r, c.g, c.b, a]);
-                        }
-                        out
+                let mut scaler = scale_cx
+                    .builder(font_ref)
+                    .size(font_size)
+                    .hint(true)
+                    .normalized_coords(run.normalized_coords().iter().map(|c| c.to_bits()))
+                    .build();
+                for glyph in glyph_run.positioned_glyphs() {
+                    let gx = glyph.x - scroll_x;
+                    let gy = glyph.y - scroll_y;
+                    let floor_x = gx.floor();
+                    let floor_y = gy.floor();
+                    let Some(swash_image) = Render::new(EMOJI_SWASH_SOURCES)
+                        .format(Format::Alpha)
+                        .offset(Vector::new(gx - floor_x, gy - floor_y))
+                        .default_color([r, g, b, a])
+                        .render(&mut scaler, glyph.id as u16)
+                    else {
+                        continue;
+                    };
+                    let pw = swash_image.placement.width;
+                    let ph = swash_image.placement.height;
+                    if pw == 0 || ph == 0 {
+                        continue;
                     }
-                    SwashContent::SubpixelMask => return false,
-                };
-                ops.push(DrawOp::Bitmap(BitmapGlyph {
-                    image: ImageData {
-                        data: Blob::new(Arc::new(rgba.into_boxed_slice())),
-                        format: ImageFormat::Rgba8,
-                        alpha_type: ImageAlphaType::Alpha,
-                        width: pw,
-                        height: ph,
-                    },
-                    x_px: f64::from(physical.x + swash_image.placement.left),
-                    y_px: f64::from(physical.y - swash_image.placement.top),
-                }));
+                    let rgba = match swash_image.content {
+                        Content::Color => swash_image.data,
+                        Content::Mask => {
+                            let mut out = Vec::with_capacity((pw * ph * 4) as usize);
+                            for &alpha in &swash_image.data {
+                                let out_a = ((u16::from(alpha) * u16::from(a)) / 255) as u8;
+                                out.extend_from_slice(&[r, g, b, out_a]);
+                            }
+                            out
+                        }
+                        Content::SubpixelMask => return false,
+                    };
+                    ops.push(DrawOp::Bitmap(BitmapGlyph {
+                        image: ImageData {
+                            data: Blob::new(Arc::new(rgba.into_boxed_slice())),
+                            format: ImageFormat::Rgba8,
+                            alpha_type: ImageAlphaType::Alpha,
+                            width: pw,
+                            height: ph,
+                        },
+                        x_px: f64::from(floor_x as i32 + swash_image.placement.left),
+                        y_px: f64::from(floor_y as i32 - swash_image.placement.top),
+                    }));
+                }
             }
         }
     }
     if ops.is_empty() {
         return true;
     }
-    // Clamp to the laid-out box so overflowing shaped text cannot paint outside
-    // its node; the `font_size * 1.35` floor keeps descenders of a tight line
-    // box from being cut.
     let clip = Rect::new(
         f64::from(x),
         f64::from(y),
@@ -200,7 +229,7 @@ pub(crate) fn paint(
     for op in ops {
         match op {
             DrawOp::Outline(batch) => {
-                let Some(face) = cache.face(font_system, batch.font_id) else {
+                let Some(face) = cache.faces.get(&batch.font_key) else {
                     continue;
                 };
                 scene

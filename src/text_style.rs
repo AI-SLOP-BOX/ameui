@@ -210,7 +210,7 @@ mod tests {
 mod offscreen_pins {
     use super::*;
     use crate::widgets::WidgetRenderer;
-    use cosmic_text::Wrap;
+    use crate::widgets::Wrap;
     use vello::Scene;
     use vello::peniko::Color;
 

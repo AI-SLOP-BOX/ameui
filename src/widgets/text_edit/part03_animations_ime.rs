@@ -210,6 +210,13 @@ impl WidgetRenderer {
         } else {
             crate::view::text_field_content_width(field.width, icon)
         };
+        let preedit_affinity = if !editor_value.preedit.is_empty()
+            && raw_caret > selection_range(&editor_value, &field.value).0
+        {
+            Affinity::After
+        } else {
+            editor_value.cursor_affinity
+        };
         let multiline_position = field
             .multiline
             .then(|| {
@@ -218,7 +225,7 @@ impl WidgetRenderer {
                     content_width,
                     caret,
                     field.font_size,
-                    field.editor.get().cursor_affinity,
+                    preedit_affinity,
                 )
             })
             .flatten();

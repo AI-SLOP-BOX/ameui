@@ -29,10 +29,10 @@
 /// The two candidate shaping backends. Only one may ever be selected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TextEngine {
-    /// `cosmic-text` — the per-span paint/rich-text shaping path.
-    #[default]
+    /// Legacy `cosmic-text` variant (retired in #243; kept only for policy pins).
     Cosmic,
-    /// `parley` — the intrinsic measurement / complex-script path.
+    /// `parley` — the unified shaping, layout, and paint backend.
+    #[default]
     Parley,
 }
 
@@ -56,17 +56,13 @@ impl TextEngine {
 
     /// Whether this engine covers `feature` in this crate's build profile.
     /// See the module docs for the rationale behind the one-sided entries.
-    pub const fn supports(self, feature: EngineFeature) -> bool {
-        match (self, feature) {
-            // Both shape plain Latin, CJK and bidirectional text.
-            (_, EngineFeature::Latin | EngineFeature::Cjk | EngineFeature::Bidi) => true,
-            // `parley` is built with the `complex-scripts` cargo feature.
-            (Self::Parley, EngineFeature::ComplexScripts) => true,
-            (Self::Cosmic, EngineFeature::ComplexScripts) => false,
-            // The per-span paint path (font_feature / letter-spacing /
-            // per-span metrics overrides) is wired to `cosmic-text`.
-            (Self::Cosmic, EngineFeature::RichTextSpans) => true,
-            (Self::Parley, EngineFeature::RichTextSpans) => false,
+    pub const fn supports(self, _feature: EngineFeature) -> bool {
+        match self {
+            // Parley is the unified shaping backend with `complex-scripts` and
+            // per-span rich-text overrides.
+            Self::Parley => true,
+            // `cosmic-text` was retired in #243.
+            Self::Cosmic => false,
         }
     }
 }
