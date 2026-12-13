@@ -1,0 +1,300 @@
+//! Declarative URL/deep-link router & navigation history stack (`#![forbid(unsafe_code)]`).
+//!
+//! Supports parameterized routes (`/files/:id`, `/settings/*section`), query
+//! parameters (`?tab=audio&zoom=1.5`), synchronous route guards (`Allow`,
+//! `Redirect`, `Block`), back/forward history stacks, and `BindingArena` sync.
+
+#![forbid(unsafe_code)]
+
+use crate::retained_tree::{BindingArena, StatePath};
+use std::collections::HashMap;
+
+/// Extracted path parameters and query parameters for a matched route.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RouteMatch {
+    pub pattern: String,
+    pub path: String,
+    pub params: HashMap<String, String>,
+    pub query: HashMap<String, String>,
+}
+
+/// Decision returned by a route guard before committing navigation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RouteGuardDecision {
+    Allow,
+    Redirect(String),
+    Block(String),
+}
+
+/// Result of a navigation attempt on [`RouterStack`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NavigationOutcome {
+    Navigated(RouteMatch),
+    Blocked(String),
+    NotFound(String),
+}
+
+/// Matches a concrete path + optional query string against a route pattern.
+pub fn match_route_pattern(pattern: &str, url: &str) -> Option<RouteMatch> {
+    let (raw_path, raw_query) = match url.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (url, None),
+    };
+    let clean_path = normalize_path(raw_path);
+    let pat_segs: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
+    let path_segs: Vec<&str> = clean_path.split('/').filter(|s| !s.is_empty()).collect();
+
+    let mut params = HashMap::new();
+    let mut i = 0;
+    while i < pat_segs.len() {
+        let p = pat_segs[i];
+        if let Some(rest_key) = p.strip_prefix('*') {
+            let joined = path_segs[i..].join("/");
+            params.insert(rest_key.to_owned(), joined);
+            i = path_segs.len();
+            break;
+        }
+        let &actual = path_segs.get(i)?;
+        if let Some(param_key) = p.strip_prefix(':') {
+            params.insert(param_key.to_owned(), actual.to_owned());
+        } else if p != actual {
+            return None;
+        }
+        i += 1;
+    }
+    if i != path_segs.len() && !pat_segs.last().is_some_and(|s| s.starts_with('*')) {
+        return None;
+    }
+
+    let mut query = HashMap::new();
+    if let Some(q) = raw_query {
+        for pair in q.split('&').filter(|s| !s.is_empty()) {
+            let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+            query.insert(k.to_owned(), v.to_owned());
+        }
+    }
+
+    Some(RouteMatch {
+        pattern: normalize_path(pattern),
+        path: clean_path,
+        params,
+        query,
+    })
+}
+
+fn normalize_path(raw: &str) -> String {
+    let stripped = raw
+        .strip_prefix("ame://")
+        .or_else(|| raw.strip_prefix("https://"))
+        .map(|rest| {
+            if let Some(idx) = rest.find('/') {
+                &rest[idx..]
+            } else {
+                "/"
+            }
+        })
+        .unwrap_or(raw);
+    let trimmed = stripped.trim();
+    if trimmed.is_empty() || trimmed == "/" {
+        "/".to_owned()
+    } else {
+        format!("/{}", trimmed.trim_matches('/'))
+    }
+}
+
+type GuardFn = Box<dyn Fn(&RouteMatch) -> RouteGuardDecision + Send + Sync>;
+
+/// Declarative router with history stack, guards, and `BindingArena` sync.
+pub struct RouterStack {
+    patterns: Vec<String>,
+    guards: Vec<GuardFn>,
+    history: Vec<RouteMatch>,
+    cursor: usize,
+    max_history: usize,
+}
+
+impl RouterStack {
+    pub fn new(patterns: impl IntoIterator<Item = String>, initial_url: &str) -> Self {
+        let patterns: Vec<String> = patterns.into_iter().collect();
+        let mut stack = Self {
+            patterns,
+            guards: Vec::new(),
+            history: Vec::new(),
+            cursor: 0,
+            max_history: 64,
+        };
+        if let Some(matched) = stack.resolve(initial_url) {
+            stack.history.push(matched);
+        } else {
+            stack.history.push(RouteMatch {
+                pattern: "/".to_owned(),
+                path: "/".to_owned(),
+                params: HashMap::new(),
+                query: HashMap::new(),
+            });
+        }
+        stack
+    }
+
+    pub fn add_guard(
+        &mut self,
+        guard: impl Fn(&RouteMatch) -> RouteGuardDecision + Send + Sync + 'static,
+    ) {
+        self.guards.push(Box::new(guard));
+    }
+
+    pub fn current(&self) -> &RouteMatch {
+        &self.history[self.cursor]
+    }
+
+    pub fn can_go_back(&self) -> bool {
+        self.cursor > 0
+    }
+
+    pub fn can_go_forward(&self) -> bool {
+        self.cursor + 1 < self.history.len()
+    }
+
+    pub fn resolve(&self, url: &str) -> Option<RouteMatch> {
+        for pat in &self.patterns {
+            if let Some(m) = match_route_pattern(pat, url) {
+                return Some(m);
+            }
+        }
+        None
+    }
+
+    pub fn push(&mut self, url: &str) -> NavigationOutcome {
+        self.navigate_internal(url, false)
+    }
+
+    pub fn replace(&mut self, url: &str) -> NavigationOutcome {
+        self.navigate_internal(url, true)
+    }
+
+    fn navigate_internal(&mut self, url: &str, replace: bool) -> NavigationOutcome {
+        let mut target_url = url.to_owned();
+        let mut redirects = 0;
+        let matched = loop {
+            let Some(candidate) = self.resolve(&target_url) else {
+                return NavigationOutcome::NotFound(target_url);
+            };
+            let mut redirected = None;
+            for guard in &self.guards {
+                match guard(&candidate) {
+                    RouteGuardDecision::Allow => {}
+                    RouteGuardDecision::Block(reason) => {
+                        return NavigationOutcome::Blocked(reason);
+                    }
+                    RouteGuardDecision::Redirect(next) => {
+                        redirected = Some(next);
+                        break;
+                    }
+                }
+            }
+            if let Some(next) = redirected {
+                redirects += 1;
+                if redirects > 8 {
+                    return NavigationOutcome::Blocked("redirect loop detected".to_owned());
+                }
+                target_url = next;
+                continue;
+            }
+            break candidate;
+        };
+
+        if replace {
+            self.history[self.cursor] = matched.clone();
+        } else {
+            self.history.truncate(self.cursor + 1);
+            self.history.push(matched.clone());
+            if self.history.len() > self.max_history {
+                let overflow = self.history.len() - self.max_history;
+                self.history.drain(0..overflow);
+            }
+            self.cursor = self.history.len() - 1;
+        }
+        NavigationOutcome::Navigated(matched)
+    }
+
+    pub fn go_back(&mut self) -> Option<&RouteMatch> {
+        if self.cursor == 0 {
+            return None;
+        }
+        self.cursor -= 1;
+        Some(&self.history[self.cursor])
+    }
+
+    pub fn go_forward(&mut self) -> Option<&RouteMatch> {
+        if self.cursor + 1 >= self.history.len() {
+            return None;
+        }
+        self.cursor += 1;
+        Some(&self.history[self.cursor])
+    }
+
+    /// Synchronizes current route path & pattern into `BindingArena<String>`.
+    pub fn sync_to_binding_arena(&self, arena: &mut BindingArena<String>) {
+        let cur = self.current();
+        let h_path = arena.resolve_or_insert(StatePath::from_dotted("router.path"), String::new());
+        let h_pat = arena.resolve_or_insert(StatePath::from_dotted("router.pattern"), String::new());
+        let _ = arena.set(h_path, cur.path.clone());
+        let _ = arena.set(h_pat, cur.pattern.clone());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn route_matching_extracts_params_wildcard_and_query() {
+        let m = match_route_pattern("/files/:id", "ame://app/files/42?tab=meta&zoom=2")
+            .expect("matches");
+        assert_eq!(m.path, "/files/42");
+        assert_eq!(m.params.get("id").map(String::as_str), Some("42"));
+        assert_eq!(m.query.get("tab").map(String::as_str), Some("meta"));
+        assert_eq!(m.query.get("zoom").map(String::as_str), Some("2"));
+
+        let w = match_route_pattern("/settings/*section", "/settings/audio/devices")
+            .expect("matches wildcard");
+        assert_eq!(
+            w.params.get("section").map(String::as_str),
+            Some("audio/devices")
+        );
+    }
+
+    #[test]
+    fn router_stack_supports_guards_redirects_and_history() {
+        let mut router = RouterStack::new(
+            [
+                "/".to_owned(),
+                "/login".to_owned(),
+                "/admin/:panel".to_owned(),
+                "/files/:id".to_owned(),
+            ],
+            "/",
+        );
+        router.add_guard(|m| {
+            if m.path.starts_with("/admin") {
+                RouteGuardDecision::Redirect("/login".to_owned())
+            } else {
+                RouteGuardDecision::Allow
+            }
+        });
+
+        let res = router.push("/admin/users");
+        assert!(matches!(res, NavigationOutcome::Navigated(ref m) if m.path == "/login"));
+        assert!(router.can_go_back());
+
+        router.push("/files/99");
+        assert_eq!(router.current().path, "/files/99");
+        assert_eq!(router.go_back().unwrap().path, "/login");
+        assert_eq!(router.go_forward().unwrap().path, "/files/99");
+
+        let mut arena = BindingArena::new();
+        router.sync_to_binding_arena(&mut arena);
+        let h_path = arena.resolve_or_insert(StatePath::from_dotted("router.path"), String::new());
+        assert_eq!(arena.get(h_path).map(String::as_str), Some("/files/99"));
+    }
+}
