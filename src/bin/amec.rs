@@ -17,6 +17,8 @@ mod build_profile;
 mod bundle;
 #[path = "amec/doctor.rs"]
 mod doctor;
+#[path = "amec/html_report.rs"]
+mod html_report;
 #[path = "amec/lsp.rs"]
 mod lsp;
 #[path = "amec/measure.rs"]
