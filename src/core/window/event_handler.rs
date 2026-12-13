@@ -49,6 +49,20 @@ impl<A: App> AmeApplication<A> {
 impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let now = Instant::now();
+        let smoke_deadline = if let Some(smoke) = self.smoke.as_mut() {
+            if smoke.is_timed_out(now) {
+                smoke.fail_timeout();
+                event_loop.exit();
+                return;
+            }
+            if smoke.is_finished() {
+                event_loop.exit();
+                return;
+            }
+            Some(smoke.deadline())
+        } else {
+            None
+        };
         let render_paused = self.is_render_paused();
         let canvas_interval = if render_paused {
             None
@@ -102,6 +116,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             self.task_manager
                 .as_ref()
                 .and_then(|tasks| tasks.next_deadline()),
+            smoke_deadline,
         ]
         .into_iter()
         .flatten()
@@ -161,8 +176,18 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if let Err(error) = self.initialize(event_loop) {
             eprintln!("Ame UI could not start: {error}");
+            if let Some(smoke) = self.smoke.as_mut() {
+                smoke.fail(format!("window launch failed: {error}"));
+            }
             event_loop.exit();
         } else {
+            if self.smoke.is_some() {
+                self.widgets.set_accessibility_enabled(true);
+            }
+            let primary_win = self.window.clone();
+            if let Some(smoke) = self.smoke.as_mut() {
+                smoke.note_window_created(primary_win.as_ref());
+            }
             if !self.app_event_sender_ready
                 && let Some(proxy) = self.event_loop_proxy.clone()
             {
@@ -220,7 +245,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         }
         self.hotkey_monitor = None;
         self.accessibility_active = false;
-        self.widgets.set_accessibility_enabled(false);
+        if self.smoke.is_none() {
+            self.widgets.set_accessibility_enabled(false);
+        }
         self.pointer_position = None;
         self.pointer_gestures.active_touch = None;
         #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -646,6 +673,42 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             self.widgets.end_touch_scroll();
             self.pointer_gestures.active_touch = None;
             self.pointer_position = None;
+        }
+        self.sync_window_title();
+    }
+}
+
+impl<A: App> AmeApplication<A> {
+    pub(crate) fn dispatch_smoke_ame_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        ame_event: &AmeEvent,
+    ) {
+        let scale_factor = self
+            .window
+            .as_ref()
+            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()));
+        trace_key_event(ame_event);
+        self.handle_ame_window_event(ame_event, scale_factor, false);
+        self.app.on_event(ame_event);
+        if !self.pre_dispatch_primary_input(ame_event) {
+            self.dispatch_ame_event_pointer(event_loop, ame_event);
+        }
+        if matches!(
+            ame_event,
+            AmeEvent::Key { .. }
+                | AmeEvent::TextInput(_)
+                | AmeEvent::ImeCommit(_)
+                | AmeEvent::ImePreedit { .. }
+        ) && let Some(window) = &self.window
+        {
+            window.request_redraw();
+        }
+        if self.app.exit_requested() {
+            if let Some(window) = &self.window {
+                persist_window_geometry(window, &self.app.window_config());
+            }
+            event_loop.exit();
         }
         self.sync_window_title();
     }
