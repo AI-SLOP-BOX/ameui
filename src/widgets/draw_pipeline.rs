@@ -13,6 +13,23 @@ pub mod effect_dispatch;
 pub mod media_dispatch;
 
 impl WidgetRenderer {
+    fn append_active_text_overlay(&self, scene: &mut Scene) {
+        scene.append(&self.active_text_overlay_scene, None);
+        if self.caret_visible
+            && let Some(caret) = &self.last_focused_caret_overlay
+        {
+            scene.push_clip_layer(vello::peniko::Fill::NonZero, caret.transform, &caret.clip_rect);
+            scene.fill(
+                vello::peniko::Fill::NonZero,
+                caret.transform,
+                caret.color,
+                None,
+                &caret.caret_rect,
+            );
+            scene.pop_layer();
+        }
+    }
+
     /// Returns the persistent retained node tree reconciled across frames.
     pub fn retained_tree(&self) -> &crate::retained_tree::RetainedTree {
         &self.retained_tree
@@ -278,6 +295,7 @@ impl WidgetRenderer {
             }
             self.canvas_frame_dirty_cache.clear();
             scene.append(&self.cached_scene, None);
+            self.append_active_text_overlay(scene);
             self.draw_notification_center(scene, viewport, theme);
             self.draw_pointer_drag_ghost(scene, viewport);
             self.draw_row_reorder_indicator(scene);
@@ -498,6 +516,8 @@ impl WidgetRenderer {
             self.last_dirty_region = crate::dirty_region::DirtyRegion::empty();
         }
         let _ = self.pipeline_guard.begin_paint();
+        self.active_text_overlay_scene.reset();
+        self.last_focused_caret_overlay = None;
         let mut widget_scene = Scene::new();
         self.paint_node(
             &mut widget_scene,
@@ -561,6 +581,7 @@ impl WidgetRenderer {
         // widget scene too so a closing modal's fading copy stays z-ordered
         // above background content instead of vanishing behind it.
         scene.append(&widget_scene, None);
+        self.append_active_text_overlay(scene);
         self.paint_presence_residues(scene, theme, states, assets, state_context, canvas);
         self.draw_toast_overlay(scene, viewport, theme);
         self.draw_notification_center(scene, viewport, theme);

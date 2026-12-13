@@ -715,3 +715,43 @@ app LeafFastPathProbe {
     assert!(dirty.contains(crate::retained_tree::DirtyFlags::NEEDS_PAINT));
     assert!(!dirty.contains(crate::retained_tree::DirtyFlags::NEEDS_LAYOUT));
 }
+
+#[test]
+fn unsubscribe_swept_nodes_cleans_unmounted_if_branch_subscriptions() {
+    let source = r#"
+app SweepApp {
+  window { title: "T" size: 320, 240 min_size: 240, 160 }
+  bind show: Bool = true;
+  bind progress: Int = 20;
+  view {
+    VStack(spacing: 8) {
+      Text("Header")
+      If(show) {
+        ProgressBar(progress)
+      }
+    }
+  }
+}
+"#;
+    let mut runtime = compile("sweep_unsubscribe.ame", source).expect("compiles");
+    let tree1 = runtime.view_tree().expect("initial view_tree");
+    let mut retained = crate::retained_tree::RetainedTree::new();
+    retained.reconcile(&tree1.root, crate::wasm_time::Instant::now());
+    let root_id = retained.root().expect("root");
+    let if_id = retained.get(root_id).unwrap().children[1];
+    let progress_id = retained.get(if_id).unwrap().children[0];
+    let handle = runtime.binding_handle("progress").expect("binding handle");
+    assert!(runtime.subscribe_leaf_binding(
+        handle,
+        progress_id,
+        crate::retained_tree::LeafPropTarget::ProgressBarValue,
+    ));
+
+    runtime.set_binding("show", Value::Bool(false)).expect("hide branch");
+    let tree2 = runtime.view_tree().expect("updated view_tree");
+    retained.reconcile(&tree2.root, crate::wasm_time::Instant::now());
+    assert_eq!(runtime.unsubscribe_swept_nodes(&mut retained), 1);
+
+    assert!(runtime.set_binding_by_handle(handle, Value::Int(80)).expect("set binding"));
+    assert!(!runtime.can_fast_path_leaf_update());
+}
