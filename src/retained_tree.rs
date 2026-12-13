@@ -248,9 +248,11 @@ impl DirtyFlags {
     pub const NEEDS_PAINT: Self = Self(1 << 1);
     pub const CHILD_NEEDS_LAYOUT: Self = Self(1 << 2);
     pub const CHILD_NEEDS_PAINT: Self = Self(1 << 3);
+    pub const NEEDS_A11Y: Self = Self(1 << 4);
+    pub const CHILD_NEEDS_A11Y: Self = Self(1 << 5);
 
     pub fn all_dirty() -> Self {
-        Self(Self::NEEDS_LAYOUT.0 | Self::NEEDS_PAINT.0)
+        Self(Self::NEEDS_LAYOUT.0 | Self::NEEDS_PAINT.0 | Self::NEEDS_A11Y.0)
     }
 
     pub fn contains(self, other: Self) -> bool {
@@ -971,13 +973,12 @@ impl RetainedTree {
         let flags = match target {
             LeafPropTarget::TextContent => {
                 node.cached_text_layout = None;
-                DirtyFlags::NEEDS_LAYOUT | DirtyFlags::NEEDS_PAINT
+                DirtyFlags::NEEDS_LAYOUT | DirtyFlags::NEEDS_PAINT | DirtyFlags::NEEDS_A11Y
             }
             LeafPropTarget::SliderValue
             | LeafPropTarget::ProgressBarValue
-            | LeafPropTarget::ButtonDisabled
-            | LeafPropTarget::ButtonTone
-            | LeafPropTarget::Opacity => DirtyFlags::NEEDS_PAINT,
+            | LeafPropTarget::ButtonDisabled => DirtyFlags::NEEDS_PAINT | DirtyFlags::NEEDS_A11Y,
+            LeafPropTarget::ButtonTone | LeafPropTarget::Opacity => DirtyFlags::NEEDS_PAINT,
         };
         node.dirty.insert(flags);
         let mut seen_layout = HashSet::new();
@@ -988,7 +989,38 @@ impl RetainedTree {
         if flags.contains(DirtyFlags::NEEDS_PAINT) {
             self.bubble_paint(id, &mut seen_paint);
         }
+        if flags.contains(DirtyFlags::NEEDS_A11Y) {
+            self.bubble_a11y(id);
+        }
         flags
+    }
+
+    fn bubble_a11y(&mut self, start_id: RetainedNodeId) {
+        let mut cursor = self.arena.get(start_id).and_then(|n| n.parent);
+        while let Some(pid) = cursor {
+            let Some(parent) = self.arena.get_mut(pid) else {
+                break;
+            };
+            if parent.dirty.contains(DirtyFlags::CHILD_NEEDS_A11Y) {
+                break;
+            }
+            parent.dirty.insert(DirtyFlags::CHILD_NEEDS_A11Y);
+            cursor = parent.parent;
+        }
+    }
+
+    /// Drains all nodes whose accessibility semantics/bounds changed (`NEEDS_A11Y`)
+    /// so AccessKit `TreeUpdate` can apply incremental updates without walking clean subtrees.
+    pub fn drain_dirty_a11y_nodes(&mut self) -> Vec<RetainedNodeId> {
+        let mut out = Vec::new();
+        for (id, node) in self.arena.iter_mut() {
+            if node.dirty.contains(DirtyFlags::NEEDS_A11Y) {
+                out.push(id);
+            }
+            node.dirty
+                .clear(DirtyFlags::NEEDS_A11Y | DirtyFlags::CHILD_NEEDS_A11Y);
+        }
+        out
     }
 
     /// Invalidates all cached repaint boundary scenes (e.g. on global hover/scroll/theme changes).
@@ -1092,6 +1124,10 @@ struct BindingEntry<T> {
     dirty: bool,
 }
 
+/// Maximum reactive propagation hops permitted in a single frame before
+/// halting to prevent circular binding updates from hanging the UI thread.
+pub const MAX_REACTIVE_PROPAGATION_HOPS: usize = 16;
+
 /// Slot-backed runtime binding store enabling O(1) zero-allocation updates.
 #[derive(Debug, Default)]
 pub struct BindingArena<T> {
@@ -1099,6 +1135,8 @@ pub struct BindingArena<T> {
     path_to_slot: HashMap<StatePath, u32>,
     free: Vec<u32>,
     static_count: u32,
+    frame_propagation_hops: usize,
+    last_propagation_warning: Option<String>,
 }
 
 impl<T: PartialEq> BindingArena<T> {
@@ -1108,7 +1146,34 @@ impl<T: PartialEq> BindingArena<T> {
             path_to_slot: HashMap::new(),
             free: Vec::new(),
             static_count: 0,
+            frame_propagation_hops: 0,
+            last_propagation_warning: None,
         }
+    }
+
+    /// Resets the per-frame reactive propagation hop counter.
+    pub fn begin_reactive_frame(&mut self) {
+        self.frame_propagation_hops = 0;
+    }
+
+    /// Returns and clears any diagnostic warning emitted when reactive
+    /// propagation exceeded [`MAX_REACTIVE_PROPAGATION_HOPS`].
+    pub fn take_propagation_warning(&mut self) -> Option<String> {
+        self.last_propagation_warning.take()
+    }
+
+    fn check_propagation_budget(&mut self) -> bool {
+        self.frame_propagation_hops = self.frame_propagation_hops.saturating_add(1);
+        if self.frame_propagation_hops > MAX_REACTIVE_PROPAGATION_HOPS {
+            for entry in &mut self.entries {
+                entry.dirty = false;
+            }
+            self.last_propagation_warning = Some(format!(
+                "reactive propagation exceeded {MAX_REACTIVE_PROPAGATION_HOPS} hops in a single frame; cycle halted"
+            ));
+            return false;
+        }
+        true
     }
 
     /// Pre-allocates AOT static slots (`0..static_count`, `generation = 0`)
@@ -1135,6 +1200,8 @@ impl<T: PartialEq> BindingArena<T> {
             path_to_slot,
             free: Vec::new(),
             static_count,
+            frame_propagation_hops: 0,
+            last_propagation_warning: None,
         }
     }
 
@@ -1159,6 +1226,8 @@ impl<T: PartialEq> BindingArena<T> {
             path_to_slot: HashMap::new(),
             free: Vec::new(),
             static_count,
+            frame_propagation_hops: 0,
+            last_propagation_warning: None,
         }
     }
 
@@ -1333,6 +1402,10 @@ impl<T: PartialEq> BindingArena<T> {
         if !self.can_fast_path_dirty() {
             return None;
         }
+        let any_dirty = self.entries.iter().any(|entry| entry.dirty);
+        if any_dirty && !self.check_propagation_budget() {
+            return Some(Vec::new());
+        }
         let mut updates = Vec::new();
         for (slot, entry) in self.entries.iter_mut().enumerate() {
             if entry.dirty {
@@ -1350,6 +1423,10 @@ impl<T: PartialEq> BindingArena<T> {
     }
 
     pub fn drain_dirty_subscribers(&mut self) -> Vec<RetainedNodeId> {
+        let any_dirty = self.entries.iter().any(|entry| entry.dirty);
+        if any_dirty && !self.check_propagation_budget() {
+            return Vec::new();
+        }
         let mut nodes = Vec::new();
         for entry in &mut self.entries {
             if entry.dirty {
@@ -1740,7 +1817,7 @@ mod tests {
         let updates = arena.drain_dirty_leaf_updates().expect("fast path");
         assert_eq!(updates, vec![(progress_id, h_prog, LeafPropTarget::ProgressBarValue)]);
         let flags = retained.apply_leaf_prop_dirty(progress_id, LeafPropTarget::ProgressBarValue);
-        assert_eq!(flags, DirtyFlags::NEEDS_PAINT);
+        assert_eq!(flags, DirtyFlags::NEEDS_PAINT | DirtyFlags::NEEDS_A11Y);
         assert!(!retained.get(progress_id).unwrap().dirty.contains(DirtyFlags::NEEDS_LAYOUT));
         assert!(retained.get(progress_id).unwrap().dirty.contains(DirtyFlags::NEEDS_PAINT));
 
@@ -1749,7 +1826,43 @@ mod tests {
         let text_updates = arena.drain_dirty_leaf_updates().expect("fast path");
         assert_eq!(text_updates, vec![(text_id, h_time, LeafPropTarget::TextContent)]);
         let text_flags = retained.apply_leaf_prop_dirty(text_id, LeafPropTarget::TextContent);
-        assert_eq!(text_flags, DirtyFlags::NEEDS_LAYOUT | DirtyFlags::NEEDS_PAINT);
+        assert_eq!(text_flags, DirtyFlags::NEEDS_LAYOUT | DirtyFlags::NEEDS_PAINT | DirtyFlags::NEEDS_A11Y);
+    }
+
+    #[test]
+    fn leaf_prop_dirty_sets_needs_a11y_and_drain_clears_it() {
+        let now = Instant::now();
+        let tree_view = View::VStack(vec![View::Text("Hello".into())]).build().unwrap().tree;
+        let mut tree = RetainedTree::new();
+        tree.reconcile(&tree_view.root, now);
+        let root_id = tree.root().unwrap();
+        let text_id = tree.get(root_id).unwrap().children[0];
+        let initial = tree.drain_dirty_a11y_nodes();
+        assert!(initial.contains(&text_id));
+        assert!(tree.drain_dirty_a11y_nodes().is_empty());
+
+        let flags = tree.apply_leaf_prop_dirty(text_id, LeafPropTarget::TextContent);
+        assert!(flags.contains(DirtyFlags::NEEDS_A11Y));
+        assert!(tree.get(root_id).unwrap().dirty.contains(DirtyFlags::CHILD_NEEDS_A11Y));
+        let drained = tree.drain_dirty_a11y_nodes();
+        assert_eq!(drained, vec![text_id]);
+        assert!(!tree.get(root_id).unwrap().dirty.contains(DirtyFlags::CHILD_NEEDS_A11Y));
+    }
+
+    #[test]
+    fn reactive_propagation_halts_after_max_hops() {
+        let mut arena = BindingArena::<i32>::new();
+        let slot = arena.resolve_or_insert(StatePath::default(), 0);
+        arena.begin_reactive_frame();
+        for i in 1..=MAX_REACTIVE_PROPAGATION_HOPS {
+            assert!(arena.set(slot, i as i32).unwrap());
+            let _ = arena.drain_dirty_subscribers();
+        }
+        assert!(arena.take_propagation_warning().is_none());
+        assert!(arena.set(slot, 999).unwrap());
+        let halted = arena.drain_dirty_subscribers();
+        assert!(halted.is_empty());
+        assert!(arena.take_propagation_warning().is_some());
     }
 
     #[test]
