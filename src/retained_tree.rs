@@ -314,7 +314,7 @@ fn is_relayout_boundary(kind: &ViewKind) -> bool {
     )
 }
 
-fn is_repaint_boundary(kind: &ViewKind) -> bool {
+fn is_repaint_boundary(kind: &ViewKind, identity: &NodePath) -> bool {
     matches!(
         kind,
         ViewKind::ScrollView { .. }
@@ -323,9 +323,19 @@ fn is_repaint_boundary(kind: &ViewKind) -> bool {
             | ViewKind::HorizontalVirtualList { .. }
             | ViewKind::Card
             | ViewKind::CardStyled { .. }
-            | ViewKind::Canvas { .. }
             | ViewKind::PaintEffect { .. }
-    )
+    ) || matches!(identity.segments.last(), Some(NodePathSegment::Key(_)))
+}
+
+/// Geometry and styling snapshot required to safely replay a boundary's `vello::Scene`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BoundaryCacheMeta {
+    pub parent_origin: (u32, u32),
+    pub layout_location: (u32, u32),
+    pub size: (u32, u32),
+    pub scale_bits: u32,
+    pub theme: crate::theme::Theme,
+    pub has_interaction_metadata: bool,
 }
 
 fn has_exit_retention(_kind: &ViewKind) -> Option<Duration> {
@@ -353,6 +363,7 @@ pub struct RetainedNode {
     pub is_repaint_boundary: bool,
     pub dirty: DirtyFlags,
     pub cached_scene: Option<vello::Scene>,
+    pub cached_boundary_meta: Option<BoundaryCacheMeta>,
 }
 
 /// Summary of one [`RetainedTree::reconcile`] pass.
@@ -516,7 +527,7 @@ impl RetainedTree {
     ) -> RetainedNodeId {
         let fingerprint = view_kind_fingerprint(view);
         let relayout_boundary = is_relayout_boundary(&view.kind);
-        let repaint_boundary = is_repaint_boundary(&view.kind);
+        let repaint_boundary = is_repaint_boundary(&view.kind, &view.identity);
         let exit_grace = has_exit_retention(&view.kind);
 
         let existing_id = match parent {
@@ -547,6 +558,7 @@ impl RetainedTree {
                 node.props_fingerprint = fingerprint;
                 node.dirty.insert(DirtyFlags::all_dirty());
                 node.cached_scene = None;
+                node.cached_boundary_meta = None;
                 stats.updated_props += 1;
             }
             (id, changed)
@@ -570,6 +582,7 @@ impl RetainedTree {
                 is_repaint_boundary: repaint_boundary,
                 dirty: DirtyFlags::all_dirty(),
                 cached_scene: None,
+                cached_boundary_meta: None,
             });
             if let Some(node) = self.arena.get_mut(id) {
                 node.id = id;
@@ -614,6 +627,7 @@ impl RetainedTree {
                 node.children = new_children;
                 node.dirty.insert(DirtyFlags::all_dirty());
                 node.cached_scene = None;
+                node.cached_boundary_meta = None;
                 props_changed = true;
             }
             node.child_lookup = new_lookup;
@@ -658,6 +672,7 @@ impl RetainedTree {
             }
             if node.is_repaint_boundary {
                 node.cached_scene = None;
+                node.cached_boundary_meta = None;
                 repaint_boundaries.insert(id);
             }
             cursor = node.parent;
@@ -673,10 +688,29 @@ impl RetainedTree {
             return false;
         }
         node.cached_scene = Some(scene);
-        node.dirty
-            .clear(DirtyFlags::NEEDS_PAINT);
-        node.dirty
-            .clear(DirtyFlags::CHILD_NEEDS_PAINT);
+        node.cached_boundary_meta = None;
+        node.dirty.clear(DirtyFlags::NEEDS_PAINT);
+        node.dirty.clear(DirtyFlags::CHILD_NEEDS_PAINT);
+        true
+    }
+
+    /// Stores a recorded `vello::Scene` along with its geometry/theme metadata.
+    pub fn store_boundary_scene_with_meta(
+        &mut self,
+        id: RetainedNodeId,
+        scene: vello::Scene,
+        meta: BoundaryCacheMeta,
+    ) -> bool {
+        let Some(node) = self.arena.get_mut(id) else {
+            return false;
+        };
+        if !node.is_repaint_boundary {
+            return false;
+        }
+        node.cached_scene = Some(scene);
+        node.cached_boundary_meta = Some(meta);
+        node.dirty.clear(DirtyFlags::NEEDS_PAINT);
+        node.dirty.clear(DirtyFlags::CHILD_NEEDS_PAINT);
         true
     }
 
@@ -690,6 +724,38 @@ impl RetainedTree {
             node.cached_scene.as_ref()
         } else {
             None
+        }
+    }
+
+    /// Returns a cached scene only when clean, metadata matches, and no live
+    /// interaction metadata was emitted inside the boundary.
+    pub fn clean_boundary_scene_matching(
+        &self,
+        id: RetainedNodeId,
+        meta: &BoundaryCacheMeta,
+    ) -> Option<&vello::Scene> {
+        let node = self.arena.get(id)?;
+        if node.is_repaint_boundary
+            && !node.dirty.contains(DirtyFlags::NEEDS_PAINT)
+            && !node.dirty.contains(DirtyFlags::CHILD_NEEDS_PAINT)
+            && let Some(stored) = node.cached_boundary_meta.as_ref()
+            && !stored.has_interaction_metadata
+            && stored == meta
+        {
+            node.cached_scene.as_ref()
+        } else {
+            None
+        }
+    }
+
+    /// Invalidates all cached repaint boundary scenes (e.g. on global hover/scroll/theme changes).
+    pub fn invalidate_all_repaint_boundaries(&mut self) {
+        for (_, node) in self.arena.iter_mut() {
+            if node.is_repaint_boundary {
+                node.cached_scene = None;
+                node.cached_boundary_meta = None;
+                node.dirty.insert(DirtyFlags::NEEDS_PAINT);
+            }
         }
     }
 }

@@ -208,10 +208,63 @@ impl AmeRuntime {
             }
             self.states.insert(root_name.to_owned(), root);
         } else {
+            if let Some(&handle) = self.binding_handles.get(name) {
+                let _ = self.binding_arena.set(handle, value.clone());
+            }
             self.states.insert(name.to_owned(), value);
         }
         self.invalidate_view_tree_for_bindings(&[name.to_owned()]);
         Ok(())
+    }
+
+    pub fn resolve_state_path(
+        &mut self,
+        path: &crate::retained_tree::StatePath,
+    ) -> Option<crate::retained_tree::BindingHandle> {
+        let name = path
+            .segments
+            .iter()
+            .map(|seg| match seg {
+                crate::retained_tree::StatePathSegment::Field(f) => f.clone(),
+                crate::retained_tree::StatePathSegment::KeyedId(id) => format!("id:{id}"),
+                crate::retained_tree::StatePathSegment::Index(i) => i.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(".");
+        if let Some(&handle) = self.binding_handles.get(&name) {
+            return Some(handle);
+        }
+        let initial = self.states.get(&name)?.clone();
+        let handle = self.binding_arena.resolve_or_insert(path.clone(), initial);
+        self.binding_handles.insert(name.clone(), handle);
+        self.binding_handle_names.insert(handle, name);
+        Some(handle)
+    }
+
+    pub fn binding_handle(&self, name: &str) -> Option<crate::retained_tree::BindingHandle> {
+        self.binding_handles.get(name).copied()
+    }
+
+    pub fn get_binding_by_handle(
+        &self,
+        handle: crate::retained_tree::BindingHandle,
+    ) -> Option<&Value> {
+        self.binding_arena.get(handle)
+    }
+
+    pub fn set_binding_by_handle(
+        &mut self,
+        handle: crate::retained_tree::BindingHandle,
+        value: Value,
+    ) -> Result<bool, Diagnostic> {
+        let Some(name) = self.binding_handle_names.get(&handle).cloned() else {
+            return Err(self.diagnostic(1, 1, "stale or unknown binding handle".to_owned()));
+        };
+        if self.binding_arena.get(handle) == Some(&value) {
+            return Ok(false);
+        }
+        self.set_binding(&name, value)?;
+        Ok(true)
     }
 
     /// Applies a typed sequence of edits to a host-owned `List<Record>` binding

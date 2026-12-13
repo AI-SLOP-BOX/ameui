@@ -236,6 +236,15 @@ pub(crate) struct DynamicCanvasTooltip {
 }
 
 /// Shapes text with cosmic-text and paints built-in widgets with Vello.
+/// Per-frame Repaint Boundary & `push_layer` isolation counters.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct RepaintBoundaryStats {
+    pub boundary_hits: usize,
+    pub boundary_misses: usize,
+    pub opacity_isolated_replays: usize,
+    pub render_pass_boundaries: usize,
+}
+
 pub struct WidgetRenderer {
     theme: Theme,
     /// GPU decoration pass for real frames (CPU loop is the fallback).
@@ -593,6 +602,7 @@ pub struct WidgetRenderer {
     retained_tree: crate::retained_tree::RetainedTree,
     pipeline_guard: crate::retained_tree::FramePipelineGuard,
     last_reconcile_stats: crate::retained_tree::ReconcileStats,
+    repaint_boundary_stats: RepaintBoundaryStats,
 }
 
 /// Observable state of one opaque app-owned image asset in the widget renderer.

@@ -134,6 +134,7 @@ impl WidgetRenderer {
                     Affine::IDENTITY,
                     &clip,
                 );
+                let boundary_hits_before = self.repaint_boundary_stats.boundary_hits;
                 let result = self.paint_node(
                     scene,
                     layout,
@@ -146,6 +147,9 @@ impl WidgetRenderer {
                     y,
                     canvas,
                 );
+                if self.repaint_boundary_stats.boundary_hits > boundary_hits_before {
+                    self.repaint_boundary_stats.opacity_isolated_replays += 1;
+                }
                 scene.pop_layer();
                 return result;
             }
