@@ -1,6 +1,7 @@
 pub use super::*;
 
 pub const MAX_RUNTIME_STRING_BYTES: usize = 1_048_576;
+pub const DEFAULT_EVAL_BUDGET: usize = 10_000;
 
 impl ExpressionError {
     pub fn new(kind: ExpressionErrorKind, message: impl Into<String>) -> Self {
@@ -26,6 +27,24 @@ impl From<ExpressionError> for String {
 }
 
 pub fn evaluate(expression: &Expr, states: &dyn StateLookup) -> Result<Value, ExpressionError> {
+    let mut budget = DEFAULT_EVAL_BUDGET;
+    evaluate_with_budget(expression, states, &mut budget)
+}
+
+/// Evaluates `expression` with an explicit operation budget to prevent
+/// runaway or deeply nested expressions from hanging the UI thread.
+pub fn evaluate_with_budget(
+    expression: &Expr,
+    states: &dyn StateLookup,
+    budget: &mut usize,
+) -> Result<Value, ExpressionError> {
+    if *budget == 0 {
+        return Err(ExpressionError::new(
+            ExpressionErrorKind::BudgetExceeded,
+            "expression evaluation budget exceeded",
+        ));
+    }
+    *budget -= 1;
     match expression {
         Expr::Literal(value) => Ok(value.clone()),
         Expr::EnumCase { value, .. } => Ok(Value::String(value.clone())),
@@ -38,7 +57,7 @@ pub fn evaluate(expression: &Expr, states: &dyn StateLookup) -> Result<Value, Ex
         }),
         Expr::Modifier(key) => Ok(Value::Bool(states.modifier_pressed(*key))),
         Expr::Arithmetic { op, left, right } => {
-            let (left, right) = (evaluate(left, states)?, evaluate(right, states)?);
+            let (left, right) = (evaluate_with_budget(left, states, budget)?, evaluate_with_budget(right, states, budget)?);
             match (left, right) {
                 (Value::Int(left), Value::Int(right)) => {
                     let value = match op {
@@ -104,7 +123,7 @@ pub fn evaluate(expression: &Expr, states: &dyn StateLookup) -> Result<Value, Ex
                 )),
             }
         }
-        Expr::Negate(value) => match evaluate(value, states)? {
+        Expr::Negate(value) => match evaluate_with_budget(value, states, budget)? {
             Value::Int(value) => value.checked_neg().map(Value::Int).ok_or_else(|| {
                 ExpressionError::new(ExpressionErrorKind::Numeric, "integer negation overflow")
             }),
@@ -126,8 +145,8 @@ pub fn evaluate(expression: &Expr, states: &dyn StateLookup) -> Result<Value, Ex
             )),
         },
         Expr::Compare { op, left, right } => {
-            let left = evaluate(left, states)?;
-            let right = evaluate(right, states)?;
+            let left = evaluate_with_budget(left, states, budget)?;
+            let right = evaluate_with_budget(right, states, budget)?;
             if matches!(left, Value::Optional(_)) || matches!(right, Value::Optional(_)) {
                 if !matches!(op, CompareOp::Equal | CompareOp::NotEqual)
                     || !matches!(left, Value::Optional(_))
@@ -182,7 +201,7 @@ pub fn evaluate(expression: &Expr, states: &dyn StateLookup) -> Result<Value, Ex
             Ok(Value::Bool(value))
         }
         Expr::Logical { op, left, right } => {
-            let left = match evaluate(left, states)? {
+            let left = match evaluate_with_budget(left, states, budget)? {
                 Value::Bool(value) => value,
                 _ => {
                     return Err(ExpressionError::new(
@@ -196,7 +215,7 @@ pub fn evaluate(expression: &Expr, states: &dyn StateLookup) -> Result<Value, Ex
             let value = match (op, left) {
                 (LogicalOp::And, false) => false,
                 (LogicalOp::Or, true) => true,
-                (LogicalOp::And, true) => match evaluate(right, states)? {
+                (LogicalOp::And, true) => match evaluate_with_budget(right, states, budget)? {
                     Value::Bool(value) => value,
                     _ => {
                         return Err(ExpressionError::new(
@@ -205,7 +224,7 @@ pub fn evaluate(expression: &Expr, states: &dyn StateLookup) -> Result<Value, Ex
                         ));
                     }
                 },
-                (LogicalOp::Or, false) => match evaluate(right, states)? {
+                (LogicalOp::Or, false) => match evaluate_with_budget(right, states, budget)? {
                     Value::Bool(value) => value,
                     _ => {
                         return Err(ExpressionError::new(
@@ -217,7 +236,7 @@ pub fn evaluate(expression: &Expr, states: &dyn StateLookup) -> Result<Value, Ex
             };
             Ok(Value::Bool(value))
         }
-        Expr::Not(value) => match evaluate(value, states)? {
+        Expr::Not(value) => match evaluate_with_budget(value, states, budget)? {
             Value::Bool(value) => Ok(Value::Bool(!value)),
             _ => Err(ExpressionError::new(
                 ExpressionErrorKind::TypeMismatch,
@@ -225,7 +244,7 @@ pub fn evaluate(expression: &Expr, states: &dyn StateLookup) -> Result<Value, Ex
             )),
         },
         Expr::Optionalize(value) => {
-            let value = evaluate(value, states)?;
+            let value = evaluate_with_budget(value, states, budget)?;
             let inner = match value {
                 Value::Int(_) => ScalarType::Int,
                 Value::Float(_) => ScalarType::Float,
@@ -240,7 +259,7 @@ pub fn evaluate(expression: &Expr, states: &dyn StateLookup) -> Result<Value, Ex
             };
             Ok(optionalize(AmeType::Optional(inner), value))
         }
-        Expr::Length(value) => match evaluate(value, states)? {
+        Expr::Length(value) => match evaluate_with_budget(value, states, budget)? {
             Value::String(value) => i64::try_from(value.graphemes(true).count())
                 .map(Value::Int)
                 .map_err(|_| {
@@ -257,7 +276,7 @@ pub fn evaluate(expression: &Expr, states: &dyn StateLookup) -> Result<Value, Ex
                 format!("Length requires String or List, got {}", value.type_name()),
             )),
         },
-        Expr::Count(value) => match evaluate(value, states)? {
+        Expr::Count(value) => match evaluate_with_budget(value, states, budget)? {
             Value::List(values) => i64::try_from(values.len()).map(Value::Int).map_err(|_| {
                 ExpressionError::new(ExpressionErrorKind::Numeric, "list is too large to count")
             }),
@@ -266,9 +285,9 @@ pub fn evaluate(expression: &Expr, states: &dyn StateLookup) -> Result<Value, Ex
                 format!("Count requires a List, got {}", value.type_name()),
             )),
         },
-        Expr::Coalesce { left, right } => match evaluate(left, states)? {
+        Expr::Coalesce { left, right } => match evaluate_with_budget(left, states, budget)? {
             Value::Optional(Some(value)) => Ok(*value),
-            Value::Optional(None) => evaluate(right, states),
+            Value::Optional(None) => evaluate_with_budget(right, states, budget),
             _ => Err(ExpressionError::new(
                 ExpressionErrorKind::TypeMismatch,
                 "left side of `??` must be optional",
@@ -278,9 +297,9 @@ pub fn evaluate(expression: &Expr, states: &dyn StateLookup) -> Result<Value, Ex
             condition,
             when_true,
             when_false,
-        } => match evaluate(condition, states)? {
-            Value::Bool(true) => evaluate(when_true, states),
-            Value::Bool(false) => evaluate(when_false, states),
+        } => match evaluate_with_budget(condition, states, budget)? {
+            Value::Bool(true) => evaluate_with_budget(when_true, states, budget),
+            Value::Bool(false) => evaluate_with_budget(when_false, states, budget),
             _ => Err(ExpressionError::new(
                 ExpressionErrorKind::TypeMismatch,
                 "conditional expression requires a Bool condition",

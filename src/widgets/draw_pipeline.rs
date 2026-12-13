@@ -13,20 +13,81 @@ pub mod effect_dispatch;
 pub mod media_dispatch;
 
 impl WidgetRenderer {
+    pub(crate) fn intersect_with_active_clips(
+        &self,
+        rect: vello::kurbo::Rect,
+    ) -> vello::kurbo::Rect {
+        self.active_clips.iter().fold(rect, |acc, clip| {
+            let clip_rect = vello::kurbo::Rect::new(
+                f64::from(clip.x),
+                f64::from(clip.y),
+                f64::from(clip.x + clip.width),
+                f64::from(clip.y + clip.height),
+            );
+            let x0 = acc.x0.max(clip_rect.x0);
+            let y0 = acc.y0.max(clip_rect.y0);
+            let x1 = acc.x1.min(clip_rect.x1).max(x0);
+            let y1 = acc.y1.min(clip_rect.y1).max(y0);
+            vello::kurbo::Rect::new(x0, y0, x1, y1)
+        })
+    }
+
+    pub(crate) fn record_covering_overlay_for_text(&mut self, rect: vello::kurbo::Rect) {
+        if self.last_focused_caret_overlay.is_some() || self.active_text_overlay_clip_rect.is_some()
+        {
+            self.active_text_covering_rects.push(rect);
+        }
+    }
+
     fn append_active_text_overlay(&self, scene: &mut Scene) {
-        scene.append(&self.active_text_overlay_scene, None);
+        if let Some(overlay_clip) = self.active_text_overlay_clip_rect {
+            let has_area = overlay_clip.width() > 0.0 && overlay_clip.height() > 0.0;
+            let covered_by_modal = self.active_text_covering_rects.iter().any(|covering| {
+                covering.x0 <= overlay_clip.x0
+                    && covering.y0 <= overlay_clip.y0
+                    && covering.x1 >= overlay_clip.x1
+                    && covering.y1 >= overlay_clip.y1
+            });
+            if has_area && !covered_by_modal {
+                scene.push_clip_layer(
+                    vello::peniko::Fill::NonZero,
+                    Affine::IDENTITY,
+                    &overlay_clip,
+                );
+                scene.append(&self.active_text_overlay_scene, None);
+                scene.pop_layer();
+            }
+        } else {
+            scene.append(&self.active_text_overlay_scene, None);
+        }
         if self.caret_visible
             && let Some(caret) = &self.last_focused_caret_overlay
+            && caret.clip_rect.width() > 0.0
+            && caret.clip_rect.height() > 0.0
         {
-            scene.push_clip_layer(vello::peniko::Fill::NonZero, caret.transform, &caret.clip_rect);
-            scene.fill(
-                vello::peniko::Fill::NonZero,
-                caret.transform,
-                caret.color,
-                None,
-                &caret.caret_rect,
-            );
-            scene.pop_layer();
+            let caret_world = caret.transform.transform_rect_bbox(caret.caret_rect);
+            let occluded = self.active_text_covering_rects.iter().any(|covering| {
+                let x0 = caret_world.x0.max(covering.x0);
+                let y0 = caret_world.y0.max(covering.y0);
+                let x1 = caret_world.x1.min(covering.x1);
+                let y1 = caret_world.y1.min(covering.y1);
+                x1 > x0 && y1 > y0
+            });
+            if !occluded {
+                scene.push_clip_layer(
+                    vello::peniko::Fill::NonZero,
+                    caret.transform,
+                    &caret.clip_rect,
+                );
+                scene.fill(
+                    vello::peniko::Fill::NonZero,
+                    caret.transform,
+                    caret.color,
+                    None,
+                    &caret.caret_rect,
+                );
+                scene.pop_layer();
+            }
         }
     }
 
@@ -518,6 +579,8 @@ impl WidgetRenderer {
         let _ = self.pipeline_guard.begin_paint();
         self.active_text_overlay_scene.reset();
         self.last_focused_caret_overlay = None;
+        self.active_text_overlay_clip_rect = None;
+        self.active_text_covering_rects.clear();
         let mut widget_scene = Scene::new();
         self.paint_node(
             &mut widget_scene,

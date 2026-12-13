@@ -107,6 +107,9 @@ impl Engine {
         let device = &context.devices[surface.dev_id];
         let width = surface.config.width;
         let height = surface.config.height;
+        if width == 0 || height == 0 {
+            return Ok(false);
+        }
         self.last_render_passes.clear();
 
         let vello_started = crate::wasm_time::Instant::now();
@@ -229,7 +232,32 @@ impl Engine {
         surface: &mut RenderSurface<'static>,
     ) {
         self.surface_retry_count = self.surface_retry_count.saturating_add(1);
+        if surface.config.width == 0 || surface.config.height == 0 {
+            return;
+        }
         context.configure_surface(surface);
+    }
+
+    /// Recreates the internal Vello renderer and clears cached GPU pass
+    /// resources (HDR tone-map / overlay / alpha-mask) after a device reset
+    /// or surface loss while keeping the pipeline cache path intact.
+    pub fn recreate_renderer(&mut self, device: &vello::wgpu::Device) -> Result<(), RenderError> {
+        self.surface_retry_count = self.surface_retry_count.saturating_add(1);
+        self.hdr_tone_map = None;
+        self.pending_hdr_layers.clear();
+        self.hdr_overlay = None;
+        self.alpha_mask = None;
+        self.last_render_passes.clear();
+        self.renderer = vello::Renderer::new(
+            device,
+            vello::RendererOptions {
+                use_cpu: false,
+                antialiasing_support: vello::AaSupport::all(),
+                num_init_threads: None,
+                pipeline_cache: self.pipeline_cache.clone(),
+            },
+        )?;
+        Ok(())
     }
 
     /// Renders a Vello scene into an existing `Rgba8Unorm` storage texture.
@@ -245,6 +273,9 @@ impl Engine {
         height: u32,
         background: Color,
     ) -> Result<(), RenderError> {
+        if width == 0 || height == 0 {
+            return Ok(());
+        }
         static KEEPALIVE: std::sync::OnceLock<vello::peniko::ImageData> =
             std::sync::OnceLock::new();
         let mut keepalive_scene;
@@ -472,5 +503,48 @@ mod hdr_overlay_gpu_tests {
                 vello::peniko::Color::WHITE,
             )
             .expect("direct HDR composite must not fail");
+    }
+
+    #[test]
+    fn zero_dimension_render_and_recreate_renderer_are_safe() {
+        use vello::wgpu::*;
+        let mut context = vello::util::RenderContext::new();
+        let Some(device_id) = pollster::block_on(context.device(None)) else {
+            eprintln!("no wgpu adapter; zero-dimension GPU pin skipped");
+            return;
+        };
+        let device = &context.devices[device_id].device;
+        let queue = &context.devices[device_id].queue;
+        let target = device.create_texture(&TextureDescriptor {
+            label: Some("zero-dim fallback target"),
+            size: Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::STORAGE_BINDING,
+            view_formats: &[],
+        });
+        let view = target.create_view(&TextureViewDescriptor::default());
+        let mut engine = Engine::new(device).expect("engine");
+        engine
+            .render_to_texture(
+                device,
+                queue,
+                &Scene::new(),
+                &view,
+                0,
+                0,
+                vello::peniko::Color::BLACK,
+            )
+            .expect("0x0 render_to_texture must skip cleanly");
+        engine
+            .recreate_renderer(device)
+            .expect("recreate_renderer must succeed");
+        assert_eq!(engine.surface_retry_count(), 1);
     }
 }

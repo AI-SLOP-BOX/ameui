@@ -485,6 +485,10 @@ pub struct WidgetRenderer {
     active_text_overlay_scene: vello::Scene,
     /// Focused caret rect + clip kept separate from `cached_scene` so 500ms blink never invalidates caches.
     last_focused_caret_overlay: Option<FocusedCaretOverlay>,
+    /// Effective clip rect (intersected with ancestor ScrollView/clip layers) for `active_text_overlay_scene`.
+    active_text_overlay_clip_rect: Option<vello::kurbo::Rect>,
+    /// Overlay/modal scrim rects painted *after* the focused text field in Z-order.
+    active_text_covering_rects: Vec<vello::kurbo::Rect>,
     focused_button: Option<crate::view::NodePath>,
     focused_slider: Option<crate::view::NodePath>,
     pub(crate) focused_canvas_item: Option<(String, usize)>,
