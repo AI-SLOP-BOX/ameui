@@ -503,6 +503,12 @@ pub mod native_embed;
 pub mod styled_text;
 pub mod virtual_grid;
 pub mod window_lifecycle;
+pub mod external_texture;
+pub mod pkg_manager;
+pub mod router;
+pub mod tear_off;
+pub mod telemetry;
+pub mod vector_pdf;
 
 pub use ::image::RgbaImage;
 pub use app::{
