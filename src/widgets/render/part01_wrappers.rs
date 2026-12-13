@@ -205,6 +205,10 @@ impl WidgetRenderer {
                 let center_transform = Affine::translate((f64::from(x + cx), f64::from(y + cy)))
                     * Affine::scale(f64::from(factor))
                     * Affine::translate((-f64::from(x + cx), -f64::from(y + cy)));
+                if let Some(rid) = self.retained_tree.node_for_view(node.id) {
+                    self.retained_tree
+                        .set_node_visual_transform(rid, center_transform);
+                }
                 let previous_transform = self.paint_transform;
                 self.paint_transform = previous_transform * center_transform;
                 self.paint_node(
@@ -249,6 +253,9 @@ impl WidgetRenderer {
                     * Affine::translate((-center.0, -center.1));
                 // Keep the presentation transform available to recording paths so
                 // headless reports can distinguish layout slots from visual bounds.
+                if let Some(rid) = self.retained_tree.node_for_view(node.id) {
+                    self.retained_tree.set_node_visual_transform(rid, transform);
+                }
                 let previous_transform = self.paint_transform;
                 self.paint_transform = previous_transform * transform;
                 let painted = self.paint_node(
