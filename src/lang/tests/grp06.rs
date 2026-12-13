@@ -755,3 +755,17 @@ app SweepApp {
     assert!(runtime.set_binding_by_handle(handle, Value::Int(80)).expect("set binding"));
     assert!(!runtime.can_fast_path_leaf_update());
 }
+
+#[test]
+fn eval_with_budget_stops_runaway_expression() {
+    use crate::lang::{Expr, ExpressionErrorKind, Value, evaluate_with_budget};
+    let states = std::collections::HashMap::<String, Value>::new();
+    let expr = Expr::Arithmetic {
+        op: crate::lang::ArithmeticOp::Add,
+        left: Box::new(Expr::Literal(Value::Int(1))),
+        right: Box::new(Expr::Literal(Value::Int(2))),
+    };
+    let mut budget = 1;
+    let err = evaluate_with_budget(&expr, &states, &mut budget).unwrap_err();
+    assert_eq!(err.kind, ExpressionErrorKind::BudgetExceeded);
+}

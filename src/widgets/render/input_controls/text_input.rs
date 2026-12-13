@@ -315,6 +315,7 @@ impl WidgetRenderer {
             f64::from((x + bounds.size.width - 12.0).max(text_x)),
             f64::from(y + bounds.size.height - if multiline { 12.0 } else { 2.0 }),
         );
+        let effective_clip_rect = self.intersect_with_active_clips(clip_rect);
         scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
         let (selection_start, selection_end) = selection_range(&editor_value, value);
         // Keep the single-line caret, selection and composition underline
@@ -501,7 +502,7 @@ impl WidgetRenderer {
                 )
             };
             let mut preedit_scene = Scene::new();
-            preedit_scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+            preedit_scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &effective_clip_rect);
             super::input_controls_preedit::draw_ime_preedit_segments(
                 self,
                 &mut preedit_scene,
@@ -524,6 +525,8 @@ impl WidgetRenderer {
             preedit_scene.pop_layer();
             self.active_text_overlay_scene
                 .append(&preedit_scene, Some(self.paint_transform));
+            self.active_text_overlay_clip_rect =
+                Some(self.paint_transform.transform_rect_bbox(effective_clip_rect));
         }
         if focused && !self.backdrop_skip_pass {
             let caret_x = painted_caret_x;
@@ -541,7 +544,7 @@ impl WidgetRenderer {
                 f64::from(caret_y + editor_line_height),
             );
             self.last_focused_caret_overlay = Some(crate::widgets::FocusedCaretOverlay {
-                clip_rect,
+                clip_rect: effective_clip_rect,
                 caret_rect,
                 color: theme.text,
                 transform: self.paint_transform,
