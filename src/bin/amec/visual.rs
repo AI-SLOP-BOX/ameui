@@ -35,6 +35,7 @@ pub(super) struct VisualArgs {
     pub(super) masks: Vec<String>,
     pub(super) ame_path: Option<PathBuf>,
     pub(super) output: Option<PathBuf>,
+    pub(super) report_html: Option<PathBuf>,
 }
 
 /// Parse flags in any order; the two positional paths must be PNG files.
@@ -51,6 +52,7 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
     let mut masks = Vec::new();
     let mut ame_path = None;
     let mut output = None;
+    let mut report_html = None;
 
     let mut iter = arguments.into_iter();
     while let Some(item) = iter.next() {
@@ -109,6 +111,12 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
                     .ok_or_else(|| "--ame requires a .ame file path".to_owned())?;
                 ame_path = Some(PathBuf::from(value));
             }
+            "--report-html" => {
+                report_html = Some(PathBuf::from(
+                    iter.next()
+                        .ok_or("--report-html requires a file path".to_owned())?,
+                ));
+            }
             "--output" => {
                 output = Some(PathBuf::from(
                     iter.next()
@@ -147,6 +155,7 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
         masks,
         ame_path,
         output,
+        report_html,
     })
 }
 
@@ -255,6 +264,24 @@ fn emit(report: &serde_json::Value, args: &VisualArgs, diff: &VisualDiff) -> Res
         fs::write(path, format!("{json}\n"))
             .map_err(|error| format!("{}: {error}", path.display()))?;
         eprintln!("wrote visual report to {}", path.display());
+    }
+    if let Some(html_path) = &args.report_html {
+        let cmd = format!(
+            "amec visual {} {}",
+            args.baseline.display(),
+            args.actual.display()
+        );
+        let images = vec![
+            ("Baseline".to_owned(), args.baseline.clone()),
+            ("Actual".to_owned(), args.actual.clone()),
+        ];
+        crate::html_report::write_offline_html_report(
+            html_path,
+            &cmd,
+            report,
+            report["passed"].as_bool().unwrap_or(false),
+            &images,
+        )?;
     }
     Ok(())
 }

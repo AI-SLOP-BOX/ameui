@@ -268,6 +268,8 @@ pub(crate) fn build_measurement_output(
     max_click_dispatch_ms: Option<f64>,
     max_headless_frame_ms: Option<f64>,
     output_format: &str,
+    report_html_path: Option<&std::path::Path>,
+    source_path: &str,
     inspect_hud: bool,
     text_assertion_failed: bool,
     focus_assertion_failed: bool,
@@ -526,6 +528,64 @@ pub(crate) fn build_measurement_output(
         for report in output["reports"].as_array().into_iter().flatten() {
             collect_detail(&report["focus_order_probe"], &mut focus_order_details);
         }
+    }
+    let overall_passed = !regression_failed
+        && !focus_order_failed
+        && !centering_failed
+        && !bounds_failed
+        && !region_color_failed
+        && !text_assertion_failed
+        && !focus_assertion_failed
+        && !target_state_assertion_failed
+        && !state_assertion_failed
+        && !size_range_failed
+        && !alignment_failed
+        && !overlap_failed
+        && !gap_failed
+        && !stationary_failed
+        && !motion_failed
+        && !settled_failed
+        && !click_budget_failed
+        && !cursor_assertion_failed
+        && !ime_cursor_area_failed
+        && !ime_input_assertion_failed
+        && !window_title_assertion_failed
+        && !overflow_budget_failed
+        && !overflow_assertion_failed
+        && !paint_clip_assertion_failed
+        && !text_clip_budget_failed
+        && !visual_center_failed
+        && headless_frame_budget_passed;
+    if let Some(html_path) = report_html_path {
+        let mut image_entries = Vec::new();
+        let mut collect_vr = |vr: &serde_json::Value, prefix: &str| {
+            for (k, label) in [
+                ("snapshot", "Snapshot"),
+                ("baseline", "Baseline"),
+                ("diff_image", "Visual Diff"),
+            ] {
+                if let Some(p) = vr[k].as_str() {
+                    image_entries.push((format!("{prefix}{label}"), std::path::PathBuf::from(p)));
+                }
+            }
+        };
+        collect_vr(&output["visual_regression"], "");
+        for (idx, r) in output["reports"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            collect_vr(&r["visual_regression"], &format!("Case #{} ", idx + 1));
+        }
+        let cmd = format!("amec measure {source_path}");
+        crate::html_report::write_offline_html_report(
+            html_path,
+            &cmd,
+            &output,
+            overall_passed,
+            &image_entries,
+        )?;
     }
     if output_format != "quiet" {
         let rendered = if output_format == "summary" {

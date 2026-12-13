@@ -24,6 +24,7 @@ Viewport and output:
                              Float, otherwise String. JSON `[...]`/`{...}` is parsed into
                              List/Record values (quotes inside are JSON strings, e.g.
                              rows=[{id: 1, title: \"Draft\"}])
+  --report-html PATH            write a self-contained offline HTML audit report
   --snapshot PATH            write a PNG capture (requires --width/--height or accepts full-page)
   --full-page / --full-bleed extend the capture beyond the viewport
   --mask SPEC                   exclude rect or target selector from --baseline comparison
