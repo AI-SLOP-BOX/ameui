@@ -345,6 +345,17 @@ fn has_exit_retention(kind: &ViewKind) -> Option<Duration> {
     }
 }
 
+/// Cached Parley text layout embedded directly inside a [`RetainedNode`].
+#[derive(Clone)]
+pub struct CachedTextLayout {
+    pub content_hash: u64,
+    pub available_width_bits: u32,
+    pub scaled_size_bits: u32,
+    pub wrap_tag: u8,
+    pub max_lines: Option<usize>,
+    pub layout: parley::Layout<[u8; 4]>,
+}
+
 /// Frozen visual snapshot captured when an exit-retained node enters its grace window.
 #[derive(Clone)]
 pub struct FrozenSnapshot {
@@ -384,7 +395,9 @@ pub struct RetainedNode {
     pub dirty: DirtyFlags,
     pub cached_scene: Option<vello::Scene>,
     pub cached_boundary_meta: Option<BoundaryCacheMeta>,
+    pub cached_text_layout: Option<CachedTextLayout>,
     pub last_bounds: [f32; 4],
+    pub visual_transform: vello::kurbo::Affine,
     pub lifecycle: NodeLifecycle,
 }
 
@@ -600,6 +613,7 @@ impl RetainedTree {
                 node.dirty.insert(DirtyFlags::all_dirty());
                 node.cached_scene = None;
                 node.cached_boundary_meta = None;
+                node.cached_text_layout = None;
                 stats.updated_props += 1;
             }
             (id, changed)
@@ -624,7 +638,9 @@ impl RetainedTree {
                 dirty: DirtyFlags::all_dirty(),
                 cached_scene: None,
                 cached_boundary_meta: None,
+                cached_text_layout: None,
                 last_bounds: [0.0; 4],
+                visual_transform: vello::kurbo::Affine::IDENTITY,
                 lifecycle: NodeLifecycle::Active,
             });
             if let Some(node) = self.arena.get_mut(id) {
@@ -791,6 +807,179 @@ impl RetainedTree {
         }
     }
 
+    /// Returns the cached Parley text layout stored directly on `id`, if any.
+    pub fn cached_text_layout(&self, id: RetainedNodeId) -> Option<&CachedTextLayout> {
+        self.arena.get(id)?.cached_text_layout.as_ref()
+    }
+
+    /// Stores a shaped Parley text layout directly on `id`.
+    pub fn store_text_layout(&mut self, id: RetainedNodeId, cached: CachedTextLayout) -> bool {
+        let Some(node) = self.arena.get_mut(id) else {
+            return false;
+        };
+        node.cached_text_layout = Some(cached);
+        true
+    }
+
+    /// Records the node's layout bounds (`[x, y, width, height]`) without re-running Taffy.
+    pub fn set_node_bounds(&mut self, id: RetainedNodeId, bounds: [f32; 4]) -> bool {
+        let Some(node) = self.arena.get_mut(id) else {
+            return false;
+        };
+        node.last_bounds = bounds;
+        true
+    }
+
+    /// Records a local visual `Affine` transform on `id` (e.g. from `Scale` / `PaintEffect`).
+    pub fn set_node_visual_transform(
+        &mut self,
+        id: RetainedNodeId,
+        transform: vello::kurbo::Affine,
+    ) -> bool {
+        let Some(node) = self.arena.get_mut(id) else {
+            return false;
+        };
+        node.visual_transform = transform;
+        true
+    }
+
+    /// Maps a world-space pointer coordinate into `id`'s local space using the
+    /// cumulative `Affine` chain from the root down to `id`.
+    pub fn world_to_local(
+        &self,
+        id: RetainedNodeId,
+        world_x: f64,
+        world_y: f64,
+    ) -> Option<(f64, f64)> {
+        if !world_x.is_finite() || !world_y.is_finite() {
+            return None;
+        }
+        let mut chain = Vec::new();
+        let mut cursor = Some(id);
+        while let Some(curr) = cursor {
+            let node = self.arena.get(curr)?;
+            if node.is_exiting() {
+                return None;
+            }
+            chain.push(node.visual_transform);
+            cursor = node.parent;
+        }
+        let mut cumulative = vello::kurbo::Affine::IDENTITY;
+        for transform in chain.into_iter().rev() {
+            cumulative *= transform;
+        }
+        if cumulative == vello::kurbo::Affine::IDENTITY {
+            return Some((world_x, world_y));
+        }
+        let det = cumulative.determinant();
+        if !det.is_finite() || det.abs() <= 1e-12 {
+            return None;
+        }
+        let local = cumulative.inverse() * vello::kurbo::Point::new(world_x, world_y);
+        Some((local.x, local.y))
+    }
+
+    /// Hit-tests `world_x, world_y` across the retained tree in reverse paint
+    /// order using cumulative inverse `Affine` transforms, skipping any nodes
+    /// in `NodeLifecycle::Exiting`.
+    pub fn hit_test_point(&self, world_x: f64, world_y: f64) -> Option<RetainedNodeId> {
+        if !world_x.is_finite() || !world_y.is_finite() {
+            return None;
+        }
+        let root_id = self.root?;
+        self.hit_test_subtree(
+            root_id,
+            vello::kurbo::Affine::IDENTITY,
+            world_x,
+            world_y,
+        )
+    }
+
+    fn hit_test_subtree(
+        &self,
+        id: RetainedNodeId,
+        parent_transform: vello::kurbo::Affine,
+        world_x: f64,
+        world_y: f64,
+    ) -> Option<RetainedNodeId> {
+        let node = self.arena.get(id)?;
+        if node.is_exiting() {
+            return None;
+        }
+        let cumulative = parent_transform * node.visual_transform;
+        for &child_id in node.children.iter().rev() {
+            if let Some(hit) = self.hit_test_subtree(child_id, cumulative, world_x, world_y) {
+                return Some(hit);
+            }
+        }
+        let [x, y, w, h] = node.last_bounds;
+        if w <= 0.0 || h <= 0.0 {
+            return None;
+        }
+        let (local_x, local_y) = if cumulative == vello::kurbo::Affine::IDENTITY {
+            (world_x, world_y)
+        } else {
+            let det = cumulative.determinant();
+            if !det.is_finite() || det.abs() <= 1e-12 {
+                return None;
+            }
+            let pt = cumulative.inverse() * vello::kurbo::Point::new(world_x, world_y);
+            (pt.x, pt.y)
+        };
+        if local_x >= f64::from(x)
+            && local_y >= f64::from(y)
+            && local_x < f64::from(x + w)
+            && local_y < f64::from(y + h)
+        {
+            Some(id)
+        } else {
+            None
+        }
+    }
+
+    /// Invalidates all node-embedded Parley text layouts (e.g. on font setup changes).
+    pub fn invalidate_all_text_layouts(&mut self) {
+        for (_, node) in self.arena.iter_mut() {
+            node.cached_text_layout = None;
+        }
+    }
+
+    /// Applies a leaf-only binding update directly to `id` without full tree
+    /// reconciliation, clearing `cached_scene` (and `cached_text_layout` for
+    /// text changes) and bubbling dirty flags up to relayout/repaint boundaries.
+    pub fn apply_leaf_prop_dirty(
+        &mut self,
+        id: RetainedNodeId,
+        target: LeafPropTarget,
+    ) -> DirtyFlags {
+        let Some(node) = self.arena.get_mut(id) else {
+            return DirtyFlags::NONE;
+        };
+        node.cached_scene = None;
+        node.cached_boundary_meta = None;
+        let flags = match target {
+            LeafPropTarget::TextContent => {
+                node.cached_text_layout = None;
+                DirtyFlags::NEEDS_LAYOUT | DirtyFlags::NEEDS_PAINT
+            }
+            LeafPropTarget::SliderValue
+            | LeafPropTarget::ProgressBarValue
+            | LeafPropTarget::ButtonDisabled
+            | LeafPropTarget::ButtonTone
+            | LeafPropTarget::Opacity => DirtyFlags::NEEDS_PAINT,
+        };
+        node.dirty.insert(flags);
+        let mut seen_layout = HashSet::new();
+        let mut seen_paint = HashSet::new();
+        if flags.contains(DirtyFlags::NEEDS_LAYOUT) {
+            self.bubble_layout(id, &mut seen_layout);
+        }
+        if flags.contains(DirtyFlags::NEEDS_PAINT) {
+            self.bubble_paint(id, &mut seen_paint);
+        }
+        flags
+    }
+
     /// Invalidates all cached repaint boundary scenes (e.g. on global hover/scroll/theme changes).
     pub fn invalidate_all_repaint_boundaries(&mut self) {
         for (_, node) in self.arena.iter_mut() {
@@ -870,12 +1059,25 @@ impl BindingHandle {
     }
 }
 
+/// Leaf widget property targeted by a direct fast-path binding update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LeafPropTarget {
+    TextContent,
+    SliderValue,
+    ProgressBarValue,
+    ButtonDisabled,
+    ButtonTone,
+    Opacity,
+}
+
 #[derive(Debug)]
 struct BindingEntry<T> {
     generation: u32,
     path: StatePath,
     value: Option<T>,
     subscribers: HashSet<RetainedNodeId>,
+    leaf_subscriptions: HashMap<RetainedNodeId, LeafPropTarget>,
+    has_structural_subscribers: bool,
     dirty: bool,
 }
 
@@ -911,6 +1113,8 @@ impl<T: PartialEq> BindingArena<T> {
                 path,
                 value: Some(initial),
                 subscribers: HashSet::new(),
+                leaf_subscriptions: HashMap::new(),
+                has_structural_subscribers: false,
                 dirty: false,
             });
         }
@@ -933,6 +1137,8 @@ impl<T: PartialEq> BindingArena<T> {
                 path: StatePath::default(),
                 value: Some(initial),
                 subscribers: HashSet::new(),
+                leaf_subscriptions: HashMap::new(),
+                has_structural_subscribers: false,
                 dirty: false,
             });
         }
@@ -980,6 +1186,8 @@ impl<T: PartialEq> BindingArena<T> {
             entry.path = path.clone();
             entry.value = Some(initial);
             entry.subscribers.clear();
+            entry.leaf_subscriptions.clear();
+            entry.has_structural_subscribers = false;
             entry.dirty = false;
             self.path_to_slot.insert(path, slot);
             BindingHandle {
@@ -993,6 +1201,8 @@ impl<T: PartialEq> BindingArena<T> {
                 path: path.clone(),
                 value: Some(initial),
                 subscribers: HashSet::new(),
+                leaf_subscriptions: HashMap::new(),
+                has_structural_subscribers: false,
                 dirty: false,
             });
             self.path_to_slot.insert(path, slot);
@@ -1034,7 +1244,66 @@ impl<T: PartialEq> BindingArena<T> {
         if entry.generation != handle.generation || entry.value.is_none() {
             return false;
         }
+        entry.has_structural_subscribers = true;
         entry.subscribers.insert(node)
+    }
+
+    /// Subscribes a retained leaf node's property to `handle` for direct
+    /// in-place fast-path updates that bypass full `ViewTree` re-lowering.
+    pub fn subscribe_leaf_prop(
+        &mut self,
+        handle: BindingHandle,
+        node: RetainedNodeId,
+        target: LeafPropTarget,
+    ) -> bool {
+        let Some(entry) = self.entries.get_mut(handle.slot as usize) else {
+            return false;
+        };
+        if entry.generation != handle.generation || entry.value.is_none() {
+            return false;
+        }
+        entry.subscribers.insert(node);
+        entry.leaf_subscriptions.insert(node, target);
+        true
+    }
+
+    /// Returns `true` when there is at least one dirty binding and every dirty
+    /// binding has exclusively leaf-property subscribers.
+    pub fn can_fast_path_dirty(&self) -> bool {
+        let mut any_dirty = false;
+        for entry in &self.entries {
+            if entry.dirty {
+                any_dirty = true;
+                if entry.has_structural_subscribers || entry.leaf_subscriptions.is_empty() {
+                    return false;
+                }
+            }
+        }
+        any_dirty
+    }
+
+    /// Drains all dirty leaf-property updates when `can_fast_path_dirty()` holds,
+    /// returning `None` if any dirty binding requires a structural re-lower.
+    pub fn drain_dirty_leaf_updates(
+        &mut self,
+    ) -> Option<Vec<(RetainedNodeId, BindingHandle, LeafPropTarget)>> {
+        if !self.can_fast_path_dirty() {
+            return None;
+        }
+        let mut updates = Vec::new();
+        for (slot, entry) in self.entries.iter_mut().enumerate() {
+            if entry.dirty {
+                entry.dirty = false;
+                let handle = BindingHandle {
+                    slot: slot as u32,
+                    generation: entry.generation,
+                };
+                for (&node, &target) in &entry.leaf_subscriptions {
+                    updates.push((node, handle, target));
+                }
+            }
+        }
+        Some(updates)
     }
 
     pub fn drain_dirty_subscribers(&mut self) -> Vec<RetainedNodeId> {
@@ -1061,6 +1330,8 @@ impl<T: PartialEq> BindingArena<T> {
         self.path_to_slot.remove(&entry.path);
         entry.value = None;
         entry.subscribers.clear();
+        entry.leaf_subscriptions.clear();
+        entry.has_structural_subscribers = false;
         entry.dirty = false;
         entry.generation = entry.generation.wrapping_add(1).max(1);
         self.free.push(handle.slot);
@@ -1273,6 +1544,39 @@ mod tests {
     }
 
     #[test]
+    fn retained_node_embedded_text_layout_invalidates_on_props_change() {
+        let now = Instant::now();
+        let tree1 = View::Text("Hello".into()).build().expect("builds").tree;
+        let mut retained = RetainedTree::new();
+        retained.reconcile(&tree1.root, now);
+        let root_id = retained.root().unwrap();
+        assert!(retained.cached_text_layout(root_id).is_none());
+
+        let cached = CachedTextLayout {
+            content_hash: 123,
+            available_width_bits: 100.0_f32.to_bits(),
+            scaled_size_bits: 14.0_f32.to_bits(),
+            wrap_tag: 2,
+            max_lines: None,
+            layout: parley::Layout::new(),
+        };
+        assert!(retained.store_text_layout(root_id, cached));
+        assert_eq!(
+            retained.cached_text_layout(root_id).map(|c| c.content_hash),
+            Some(123)
+        );
+
+        // Same props keep the embedded layout
+        retained.reconcile(&tree1.root, now);
+        assert!(retained.cached_text_layout(root_id).is_some());
+
+        // Changing text invalidates the embedded layout
+        let tree2 = View::Text("World".into()).build().expect("builds").tree;
+        retained.reconcile(&tree2.root, now);
+        assert!(retained.cached_text_layout(root_id).is_none());
+    }
+
+    #[test]
     fn exit_retention_freezes_snapshot_and_resets_on_reentry() {
         let t0 = Instant::now();
         let tree_with = View::VStack(vec![View::AnimatedVisibility {
@@ -1316,5 +1620,92 @@ mod tests {
         assert_eq!(stats_end.exit_retained, 0);
         assert!(retained.get(anim_id).is_none());
         assert!(retained.get(new_anim_id).is_none());
+    }
+
+    #[test]
+    fn retained_tree_hit_test_uses_cumulative_affine_and_skips_exiting() {
+        let now = Instant::now();
+        let tree = View::VStack(vec![
+            View::Text("ChildA".into()),
+            View::AnimatedVisibility {
+                child: Box::new(View::Text("Exiting".into())),
+            },
+        ])
+        .build()
+        .expect("builds")
+        .tree;
+        let mut retained = RetainedTree::new();
+        retained.reconcile(&tree.root, now);
+        let root_id = retained.root().unwrap();
+        let child_a = retained.get(root_id).unwrap().children[0];
+        let anim_id = retained.get(root_id).unwrap().children[1];
+
+        // Root translates by (+100, +50), child_a scales 2x at local (0, 0, 20, 10)
+        retained.set_node_bounds(root_id, [0.0, 0.0, 400.0, 400.0]);
+        retained.set_node_visual_transform(
+            root_id,
+            vello::kurbo::Affine::translate((100.0, 50.0)),
+        );
+        retained.set_node_bounds(child_a, [0.0, 0.0, 20.0, 10.0]);
+        retained.set_node_visual_transform(child_a, vello::kurbo::Affine::scale(2.0));
+        retained.set_node_bounds(anim_id, [0.0, 0.0, 100.0, 100.0]);
+
+        // World point (130, 65) -> root local (30, 15) -> child_a local (15, 7.5), inside [0..20, 0..10]
+        assert_eq!(retained.world_to_local(child_a, 130.0, 65.0), Some((15.0, 7.5)));
+        // Topmost child_a vs anim_id: anim_id is later in children, so at (130, 65) -> root local (30, 15) anim_id hits first while Active
+        assert_eq!(retained.hit_test_point(130.0, 65.0), Some(anim_id));
+
+        // Transition anim_id to Exiting -> hit_test_point must skip Exiting and hit child_a
+        let tree_without_anim = View::VStack(vec![View::Text("ChildA".into())])
+            .build()
+            .expect("builds")
+            .tree;
+        retained.reconcile(&tree_without_anim.root, now + Duration::from_millis(10));
+        assert!(retained.get(anim_id).unwrap().is_exiting());
+        assert_eq!(retained.world_to_local(anim_id, 130.0, 65.0), None);
+        assert_eq!(retained.hit_test_point(130.0, 65.0), Some(child_a));
+    }
+
+    #[test]
+    fn leaf_prop_fast_path_updates_dirty_flags_without_structural_relower() {
+        let now = Instant::now();
+        let tree = View::VStack(vec![
+            View::Text("00:00".into()),
+            View::ProgressBar(10),
+        ])
+        .build()
+        .expect("builds")
+        .tree;
+        let mut retained = RetainedTree::new();
+        retained.reconcile(&tree.root, now);
+        let root_id = retained.root().unwrap();
+        let text_id = retained.get(root_id).unwrap().children[0];
+        let progress_id = retained.get(root_id).unwrap().children[1];
+        retained.clear_dirty_recursive(root_id);
+
+        let mut arena = BindingArena::with_static_slots([
+            (StatePath::from_dotted("progress"), 10_i64),
+            (StatePath::from_dotted("timecode"), 0_i64),
+        ]);
+        let h_prog = BindingHandle::static_slot(0);
+        let h_time = BindingHandle::static_slot(1);
+        assert!(arena.subscribe_leaf_prop(h_prog, progress_id, LeafPropTarget::ProgressBarValue));
+        assert!(arena.subscribe_leaf_prop(h_time, text_id, LeafPropTarget::TextContent));
+
+        arena.set_static(0, 50).unwrap();
+        assert!(arena.can_fast_path_dirty());
+        let updates = arena.drain_dirty_leaf_updates().expect("fast path");
+        assert_eq!(updates, vec![(progress_id, h_prog, LeafPropTarget::ProgressBarValue)]);
+        let flags = retained.apply_leaf_prop_dirty(progress_id, LeafPropTarget::ProgressBarValue);
+        assert_eq!(flags, DirtyFlags::NEEDS_PAINT);
+        assert!(!retained.get(progress_id).unwrap().dirty.contains(DirtyFlags::NEEDS_LAYOUT));
+        assert!(retained.get(progress_id).unwrap().dirty.contains(DirtyFlags::NEEDS_PAINT));
+
+        // TextContent requires NEEDS_LAYOUT | NEEDS_PAINT
+        arena.set_static(1, 42).unwrap();
+        let text_updates = arena.drain_dirty_leaf_updates().expect("fast path");
+        assert_eq!(text_updates, vec![(text_id, h_time, LeafPropTarget::TextContent)]);
+        let text_flags = retained.apply_leaf_prop_dirty(text_id, LeafPropTarget::TextContent);
+        assert_eq!(text_flags, DirtyFlags::NEEDS_LAYOUT | DirtyFlags::NEEDS_PAINT);
     }
 }

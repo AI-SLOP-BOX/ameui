@@ -524,14 +524,122 @@ impl WidgetRenderer {
         };
         let box_w = (width * scale_factor).max(1.0);
         let box_h = (height * scale_factor).max(scaled_font_size);
+        let font_family = self.font_family.clone();
+        let gpu_decoration = self.gpu_text_decoration.clone();
+        let default_rgba = [rgba.r, rgba.g, rgba.b, rgba.a];
+        let decoration_active = paint.is_some_and(|p| p.is_active());
+        let has_line_style = spans.iter().any(|s| {
+            matches!(
+                s.style,
+                TextSpanStyle::Underline | TextSpanStyle::EmphasisUnderline | TextSpanStyle::Link
+            )
+        });
+        let content_hash = {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            signature.hash(&mut hasher);
+            default_rgba.hash(&mut hasher);
+            font_family.hash(&mut hasher);
+            match ellipsize {
+                None => 0u8.hash(&mut hasher),
+                Some(Ellipsize::None) => 1u8.hash(&mut hasher),
+                Some(Ellipsize::End(EllipsizeHeightLimit::Lines(n))) => {
+                    2u8.hash(&mut hasher);
+                    n.hash(&mut hasher);
+                }
+                Some(Ellipsize::End(EllipsizeHeightLimit::Height(h))) => {
+                    3u8.hash(&mut hasher);
+                    h.to_bits().hash(&mut hasher);
+                }
+            }
+            hasher.finish()
+        };
+        let width_bits = box_w.to_bits();
+        let size_bits = scaled_font_size.to_bits();
+        if let Some(rid) = self.current_paint_retained_node {
+            let cache_hit = self
+                .retained_tree
+                .cached_text_layout(rid)
+                .is_some_and(|cached| {
+                    cached.content_hash == content_hash
+                        && cached.available_width_bits == width_bits
+                        && cached.scaled_size_bits == size_bits
+                        && cached.wrap_tag == wrap_tag as u8
+                });
+            if !cache_hit {
+                let entry = build_parley_entry(
+                    &mut self.parley_font_cx,
+                    &mut self.parley_layout_cx,
+                    spans,
+                    font_family.as_deref(),
+                    theme,
+                    default_rgba,
+                    scale_factor,
+                    scaled_font_size,
+                    physical_line_height,
+                    box_w,
+                    wrap,
+                    ellipsize,
+                );
+                self.retained_tree.store_text_layout(
+                    rid,
+                    crate::retained_tree::CachedTextLayout {
+                        content_hash,
+                        available_width_bits: width_bits,
+                        scaled_size_bits: size_bits,
+                        wrap_tag: wrap_tag as u8,
+                        max_lines: entry.max_lines,
+                        layout: entry.layout,
+                    },
+                );
+            }
+            if let Some(cached) = self.retained_tree.cached_text_layout(rid) {
+                if self.gpu_glyph_text
+                    && !decoration_active
+                    && !has_line_style
+                    && gpu_glyph::paint(
+                        scene,
+                        &mut self.scale_cx,
+                        &mut self.gpu_glyph_cache,
+                        &cached.layout,
+                        cached.max_lines,
+                        scroll.horizontal,
+                        scroll.vertical,
+                        x,
+                        y,
+                        width,
+                        height,
+                        color,
+                        scale_factor,
+                    )
+                {
+                    return;
+                }
+                let Some(image) = text_raster::rasterize_layout_pixels(
+                    &mut self.scale_cx,
+                    &cached.layout,
+                    cached.max_lines,
+                    scroll.horizontal,
+                    scroll.vertical,
+                    raster_width,
+                    raster_height,
+                    font_size,
+                    scale_factor,
+                    paint,
+                    gpu_decoration.as_deref(),
+                ) else {
+                    return;
+                };
+                let _ = box_h;
+                self.cache_and_draw_text_image(scene, image_key, image, x, y, scale_factor);
+                return;
+            }
+        }
         let key = (
             format!("{signature}|w:{raster_width}|h:{raster_height}"),
             ((scaled_font_size as u32) << 4) | wrap_tag,
         );
         self.touch_text_buffer(&key);
-        let font_family = self.font_family.clone();
-        let gpu_decoration = self.gpu_text_decoration.clone();
-        let default_rgba = [rgba.r, rgba.g, rgba.b, rgba.a];
         let Self {
             scale_cx,
             parley_font_cx,
@@ -555,13 +663,6 @@ impl WidgetRenderer {
                 box_w,
                 wrap,
                 ellipsize,
-            )
-        });
-        let decoration_active = paint.is_some_and(|p| p.is_active());
-        let has_line_style = spans.iter().any(|s| {
-            matches!(
-                s.style,
-                TextSpanStyle::Underline | TextSpanStyle::EmphasisUnderline | TextSpanStyle::Link
             )
         });
         if *gpu_glyph_text
