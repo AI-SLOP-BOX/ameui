@@ -248,6 +248,69 @@ fn overlay_tall_modal_bounds_stay_inside_viewport() {
         heading[3]
     );
 }
+
+#[test]
+fn modal_base_nested_fill_scroll_view_stays_bounded_inside_viewport() {
+    let source = r#"
+app ModalBaseFillProbe {
+  window { title: "Modal base fill" size: 640, 480 min_size: 640, 480 }
+  bind open: Bool = true;
+  action close;
+  view {
+    Modal(is_open: open, on_close: close) {
+      base: HStack(spacing: 0, align_items: stretch) {
+        Grow(1) { Padding(0) { VStack(spacing: 0, align_items: stretch) {
+          Grow(1) { ScrollView(fill) { VStack(spacing: 8) {
+            Text("Workspace") Text("01") Text("02") Text("03") Text("04")
+            Text("05") Text("06") Text("07") Text("08") Text("09")
+            Text("10") Text("11") Text("12") Text("13") Text("14")
+            Text("15") Text("16") Text("17") Text("18") Text("19")
+            Text("20") Text("21") Text("22") Text("23") Text("24")
+          } } }
+        } } }
+      }
+      content: Center { Card { Text("Dialog") Button("Close", action: close, tone: primary) } }
+    }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("modal_base_fill.ame", source).expect("ModalBaseFillProbe compiles");
+    let harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 480,
+        },
+    )
+    .expect("harness builds");
+    let overflows = harness.layout_overflows();
+    assert!(
+        overflows.is_empty(),
+        "modal base nested fill layout must have zero overflows, got: {overflows:?}"
+    );
+    let overlay_id = harness.tree().root.id;
+    let overlay_bounds = harness
+        .layout_metrics(overlay_id)
+        .expect("overlay metrics")
+        .bounds;
+    fn find_scroll_id(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, ViewKind::ScrollView { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_scroll_id)
+    }
+    let scroll_id = find_scroll_id(&harness.tree().root).expect("scroll view exists");
+    let scroll_bounds = harness
+        .layout_metrics(scroll_id)
+        .expect("scroll metrics")
+        .bounds;
+    assert!(
+        (scroll_bounds[3] - overlay_bounds[3]).abs() <= 1.0,
+        "ScrollView(fill) height ({}) should match overlay height ({})",
+        scroll_bounds[3],
+        overlay_bounds[3]
+    );
+}
 #[test]
 fn selection_rows_announce_as_list_items_with_selected_state() {
     let tree = View::VStack(vec![View::selection_item(

@@ -267,6 +267,16 @@ impl LayoutTree {
         self.tree.set_style(node, style).map_err(Into::into)
     }
 
+    /// Constrains an overlay's base child to the overlay's height when bounded
+    /// while preserving intrinsic height measurement in auto-sized parents.
+    pub fn constrain_overlay_base(&mut self, node: NodeId) -> Result<(), LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        style.flex_shrink = 1.0;
+        style.min_size.height = taffy::style::LengthPercentageAuto::length(0.0);
+        style.max_size.height = taffy::style::LengthPercentageAuto::percent(1.0);
+        self.tree.set_style(node, style).map_err(Into::into)
+    }
+
     /// Returns whether the layout node is currently hidden via `Display::None`.
     pub fn is_display_none(&self, node: NodeId) -> bool {
         self.tree
