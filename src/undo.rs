@@ -354,6 +354,45 @@ impl<T: Clone + PartialEq> UndoHistory<T> {
     }
 }
 
+
+/// Collaborative text history wrapper pairing [`UndoHistory`] with [`crate::crdt_text::CrdtText`].
+#[derive(Debug, Clone)]
+pub struct CrdtUndoDocument {
+    crdt: crate::crdt_text::CrdtText,
+    history: UndoHistory<String>,
+}
+
+impl CrdtUndoDocument {
+    pub fn new(client_id: u64, max_undo: usize) -> Self {
+        let crdt = crate::crdt_text::CrdtText::new(client_id);
+        let history = UndoHistory::new(crdt.text(), max_undo);
+        Self { crdt, history }
+    }
+
+    pub fn insert_char(&mut self, index: usize, ch: char) -> crate::crdt_text::TextOp {
+        let op = self.crdt.insert_at(index, ch);
+        self.history.record("insert", self.crdt.text());
+        op
+    }
+
+    pub fn apply_remote(&mut self, op: &crate::crdt_text::TextOp) {
+        self.crdt.apply(op);
+        self.history.record("remote", self.crdt.text());
+    }
+
+    pub fn text(&self) -> String {
+        self.crdt.text()
+    }
+
+    pub fn undo(&mut self) -> Option<&str> {
+        self.history.undo()
+    }
+
+    pub fn snapshot_text(&self) -> &str {
+        self.history.current()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::UndoHistory;
@@ -517,5 +556,17 @@ mod tests {
         assert_eq!(history.redo_len(), 0);
         assert_eq!(history.retained_history_bytes(), 1);
         assert!(history.retained_history_bytes() <= history.memory_budget_bytes().unwrap());
+    }
+
+    #[test]
+    fn crdt_undo_document_tracks_local_and_remote_edits() {
+        let mut doc_a = crate::undo::CrdtUndoDocument::new(1, 16);
+        let mut doc_b = crate::undo::CrdtUndoDocument::new(2, 16);
+        let op_a = doc_a.insert_char(0, 'A');
+        let op_b = doc_b.insert_char(0, 'B');
+        doc_a.apply_remote(&op_b);
+        doc_b.apply_remote(&op_a);
+        assert_eq!(doc_a.text(), doc_b.text());
+        assert_eq!(doc_a.undo(), Some("remote"));
     }
 }
