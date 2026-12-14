@@ -85,6 +85,8 @@ mod grp01;
 mod grp02;
 #[path = "tests/grp03.rs"]
 mod grp03;
+#[path = "tests/grp03b.rs"]
+mod grp03b;
 #[path = "tests/grp03_extra.rs"]
 mod grp03_extra;
 #[path = "tests/grp04.rs"]
@@ -119,6 +121,8 @@ mod grp17;
 mod grp18;
 #[path = "tests/grp19.rs"]
 mod grp19;
+#[path = "tests/grp19b.rs"]
+mod grp19b;
 #[path = "tests/grp20.rs"]
 mod grp20;
 #[path = "tests/req495_tabs_fallback.rs"]
