@@ -524,6 +524,11 @@ pub mod expression_eval;
 pub mod graph_layout;
 pub mod physics_2d;
 pub mod syntax_highlight;
+pub mod atlas_packer;
+pub mod delta_patch;
+pub mod markdown_lite;
+pub mod midi_clock;
+pub mod spring_solver;
 
 pub use ::image::RgbaImage;
 pub use app::{
