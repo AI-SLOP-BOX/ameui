@@ -522,6 +522,7 @@ pub struct WidgetRenderer {
     last_virtual_ranges: HashMap<crate::view::NodePath, std::ops::Range<usize>>,
     requested_virtual_ranges: HashMap<String, std::ops::Range<usize>>,
     virtual_content_nodes: HashMap<crate::view::NodePath, taffy::NodeId>,
+    virtual_grid_nodes: HashMap<crate::view::NodePath, taffy::NodeId>,
     virtual_leading_nodes: HashMap<crate::view::NodePath, taffy::NodeId>,
     virtual_trailing_nodes: HashMap<crate::view::NodePath, taffy::NodeId>,
     layout_tree: LayoutTree,
