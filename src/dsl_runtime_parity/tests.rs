@@ -161,10 +161,14 @@ fn all_three_semantic_markers_survive_lowering() {
     assert_eq!(bindings.len(), 1);
     assert_eq!(bindings[0].key, "hero_key");
     let marker_node = tree.node(bindings[0].id).expect("binding points at node");
-    assert!(matches!(
-        marker_node.kind,
-        ViewKind::Cursor { ref name } if name == SHARED_ELEMENT_MARKER
-    ));
+    assert_eq!(
+        marker_node
+            .modifiers
+            .as_deref()
+            .and_then(|m| m.shared_element.as_ref())
+            .map(|s| s.key.as_str()),
+        Some("hero_key")
+    );
     assert_eq!(focus_scopes(&tree), vec![focus_scope_of(&tree)]);
     let marker_node = tree.node(transform.id).expect("transform node");
     assert!(
@@ -176,9 +180,12 @@ fn all_three_semantic_markers_survive_lowering() {
 fn focus_scope_of(tree: &ViewTree) -> NodePath {
     let mut found = None;
     fn visit(node: &ViewNode, out: &mut Option<NodePath>) {
-        if matches!(&node.kind, ViewKind::Cursor { name } if name == FOCUS_SCOPE_MARKER)
-            && out.is_none()
-        {
+        let has_scope = node
+            .modifiers
+            .as_deref()
+            .is_some_and(|m| m.focus_scope.is_some())
+            || matches!(&node.kind, ViewKind::Cursor { name } if name == FOCUS_SCOPE_MARKER);
+        if has_scope && out.is_none() {
             *out = Some(node.identity.clone());
         }
         for child in &node.children {
