@@ -442,6 +442,30 @@ pub fn trim_polyline(points: &[Point], trim: &TrimWindow) -> Vec<Point> {
     out
 }
 
+
+/// Flattens a sequence of [`crate::bezier_path::CubicBezier`] segments into a [`Path`] for morphing & trimming.
+pub fn points_from_cubic_beziers(segments: &[crate::bezier_path::CubicBezier], tolerance: f32) -> Vec<Point> {
+    let mut points = Vec::new();
+    for (idx, seg) in segments.iter().enumerate() {
+        let flat = seg.flatten(tolerance);
+        let skip = usize::from(idx > 0 && !points.is_empty());
+        for v in flat.into_iter().skip(skip) {
+            points.push(Point::new(v.x, v.y));
+        }
+    }
+    points
+}
+
+/// Resamples flattened [`crate::bezier_path::CubicBezier`] segments into an arc-length [`Polyline`].
+pub fn polyline_from_cubic_beziers(
+    segments: &[crate::bezier_path::CubicBezier],
+    tolerance: f32,
+    samples: usize,
+) -> Polyline {
+    let pts = points_from_cubic_beziers(segments, tolerance);
+    resample(&pts, samples)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -657,5 +681,19 @@ mod tests {
             Err(ParseError::UnknownCommand('Q'))
         );
         assert_eq!(parse_path(""), Err(ParseError::Empty));
+    }
+
+    #[test]
+    fn path_from_cubic_beziers_flattens_and_supports_trim() {
+        use crate::bezier_path::{CubicBezier, Vec2};
+        let seg = CubicBezier::new(
+            Vec2::new(0.0, 0.0),
+            Vec2::new(0.0, 50.0),
+            Vec2::new(100.0, 50.0),
+            Vec2::new(100.0, 0.0),
+        );
+        let poly = polyline_from_cubic_beziers(&[seg], 0.5, 32);
+        assert_eq!(poly.points.len(), 32);
+        assert!(poly.len() > 100.0);
     }
 }
