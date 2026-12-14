@@ -276,6 +276,7 @@ pub(crate) fn build_node(
         dependencies: Vec::new(),
         kind,
         accessibility: None,
+        modifiers: None,
         children,
     })
 }

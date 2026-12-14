@@ -1,5 +1,42 @@
+use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use super::{AccessibilityProperties, NodePath, StateId, ViewKind};
+
+mod serde_opt_arc {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::sync::Arc;
+
+    pub fn serialize<S, T>(value: &Option<Arc<T>>, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+        T: Serialize,
+    {
+        value.as_deref().serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D, T>(deserializer: D) -> Result<Option<Arc<T>>, D::Error>
+    where
+        D: Deserializer<'de>,
+        T: Deserialize<'de>,
+    {
+        Option::<T>::deserialize(deserializer).map(|opt| opt.map(Arc::new))
+    }
+}
+
+/// Typed extension modifiers attached to a [`ViewNode`] without overloading
+/// `ViewKind::Cursor` or `accessibility.name`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModifierBag {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus_scope: Option<crate::widget_markers::FocusScopeMarker>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transformable: Option<crate::widget_markers::TransformableMarker>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tooltip: Option<crate::widget_markers::TooltipMarkerSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_element: Option<crate::widget_markers::SharedElementMarker>,
+}
 
 /// A tree node with a transient event ID and a structural state identity.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -16,6 +53,9 @@ pub struct ViewNode {
     /// Optional semantic role and spoken text for assistive technologies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessibility: Option<AccessibilityProperties>,
+    /// Optional typed modifier bag (replaces string-encoded `ViewKind::Cursor` markers).
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "serde_opt_arc")]
+    pub modifiers: Option<Arc<ModifierBag>>,
     pub children: Vec<ViewNode>,
 }
 
