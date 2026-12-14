@@ -235,6 +235,30 @@ fn sanitize_damping(value: f32, fallback: f32) -> f32 {
     }
 }
 
+
+impl RetargetSpring {
+    /// Converts this retargetable spring into a [`crate::spring_solver::Spring1D`]
+    /// preserving current position, velocity, target, stiffness, and damping.
+    pub fn to_spring_1d(&self) -> crate::spring_solver::Spring1D {
+        let mut s = crate::spring_solver::Spring1D::new(
+            self.state.position,
+            self.stiffness,
+            self.damping,
+        );
+        s.target = self.target;
+        s.velocity = self.state.velocity;
+        s
+    }
+
+    /// Pairs two [`RetargetSpring`] axes into a [`crate::spring_solver::Spring2D`].
+    pub fn pair_to_spring_2d(x: &Self, y: &Self) -> crate::spring_solver::Spring2D {
+        crate::spring_solver::Spring2D {
+            x: x.to_spring_1d(),
+            y: y.to_spring_1d(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -372,5 +396,23 @@ mod tests {
         spring.advance(DT);
         assert!(spring.position().is_finite());
         assert!(spring.velocity().is_finite());
+    }
+
+    #[test]
+    fn retarget_spring_converts_to_spring_solver_1d_and_2d() {
+        let mut sx = RetargetSpring::with_defaults(10.0, 50.0);
+        sx.state.velocity = 12.5;
+        let mut sy = RetargetSpring::with_defaults(20.0, -30.0);
+        sy.state.velocity = -4.0;
+
+        let s1 = sx.to_spring_1d();
+        assert_eq!(s1.value, 10.0);
+        assert_eq!(s1.target, 50.0);
+        assert_eq!(s1.velocity, 12.5);
+
+        let mut s2 = RetargetSpring::pair_to_spring_2d(&sx, &sy);
+        s2.step(0.016);
+        assert!(s2.x.value > 10.0);
+        assert!(s2.y.value < 20.0);
     }
 }

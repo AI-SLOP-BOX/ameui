@@ -17,6 +17,7 @@ pub(crate) enum GuardOutcome {
 pub(crate) struct AsyncActionGuard {
     registered: HashSet<String>,
     running: HashSet<String>,
+    debounced: DebouncedActionQueue,
 }
 
 impl AsyncActionGuard {
@@ -70,6 +71,60 @@ impl AsyncActionGuard {
     /// True when the guard covered a running action that was just finished.
     pub(crate) fn finish_running(&mut self, action: &str) -> bool {
         self.running.remove(&Self::scoped_key(action, ""))
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn schedule_debounced(&mut self, action: &str, delay_ms: u64) {
+        self.debounced.schedule_debounced(action, delay_ms);
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn advance_debounced(&mut self, dt_ms: u64) -> Vec<String> {
+        self.debounced.advance(dt_ms)
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn has_pending_debounce(&self, action: &str) -> bool {
+        self.debounced.has_pending(action)
+    }
+}
+
+
+/// Deterministic debounced action scheduler backed by [`crate::timer_wheel::TimerScheduler`].
+#[derive(Debug, Default)]
+pub(crate) struct DebouncedActionQueue {
+    scheduler: crate::timer_wheel::TimerScheduler,
+    pending: std::collections::HashMap<String, crate::timer_wheel::TimerHandle>,
+    handles_to_actions: std::collections::HashMap<u64, String>,
+}
+
+impl DebouncedActionQueue {
+    /// Schedules `action` to fire after `delay_ms`, cancelling any prior pending timer for it.
+    pub(crate) fn schedule_debounced(&mut self, action: &str, delay_ms: u64) {
+        if let Some(prev) = self.pending.remove(action) {
+            self.scheduler.cancel(prev);
+            self.handles_to_actions.remove(&prev.0);
+        }
+        let handle = self.scheduler.schedule_once(delay_ms);
+        self.pending.insert(action.to_owned(), handle);
+        self.handles_to_actions.insert(handle.0, action.to_owned());
+    }
+
+    /// Advances the deterministic clock by `dt_ms` and returns all action names whose timers fired.
+    pub(crate) fn advance(&mut self, dt_ms: u64) -> Vec<String> {
+        let fired = self.scheduler.advance(dt_ms);
+        let mut actions = Vec::with_capacity(fired.len());
+        for handle in fired {
+            if let Some(action) = self.handles_to_actions.remove(&handle.0) {
+                self.pending.remove(&action);
+                actions.push(action);
+            }
+        }
+        actions
+    }
+
+    pub(crate) fn has_pending(&self, action: &str) -> bool {
+        self.pending.contains_key(action)
     }
 }
 
@@ -139,5 +194,19 @@ mod scoped_tests {
         let mut guard = AsyncActionGuard::default();
         assert_eq!(guard.try_begin("save"), GuardOutcome::Started);
         assert_eq!(guard.try_begin_scoped("save", ""), GuardOutcome::Duplicate);
+    }
+
+    #[test]
+    fn debounced_action_queue_replaces_prior_pending_timer() {
+        let mut q = DebouncedActionQueue::default();
+        q.schedule_debounced("search", 100);
+        assert!(q.has_pending("search"));
+        assert!(q.advance(60).is_empty());
+
+        // Reschedule resets the 100ms window from now (60ms -> fires at 160ms).
+        q.schedule_debounced("search", 100);
+        assert!(q.advance(50).is_empty());
+        assert_eq!(q.advance(50), vec!["search".to_owned()]);
+        assert!(!q.has_pending("search"));
     }
 }

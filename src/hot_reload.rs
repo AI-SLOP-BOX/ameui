@@ -94,6 +94,39 @@ impl AmeRuntime {
     }
 }
 
+
+/// Line-level diff summary between two `.ame` source revisions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SourceDiffSummary {
+    pub unchanged: usize,
+    pub inserted: usize,
+    pub deleted: usize,
+}
+
+/// Computes line-level diff operations between two `.ame` sources via [`crate::delta_patch::diff_lines`].
+pub fn diff_ame_sources(old_source: &str, new_source: &str) -> Vec<crate::delta_patch::DiffOp> {
+    crate::delta_patch::diff_lines(old_source, new_source)
+}
+
+/// Reconstructs `.ame` source text from diff operations via [`crate::delta_patch::apply_diff_lines`].
+pub fn apply_ame_source_diff(ops: &[crate::delta_patch::DiffOp]) -> String {
+    crate::delta_patch::apply_diff_lines(ops)
+}
+
+/// Summarizes how many lines were kept, inserted, or deleted in a diff.
+pub fn summarize_source_diff(ops: &[crate::delta_patch::DiffOp]) -> SourceDiffSummary {
+    use crate::delta_patch::DiffOp;
+    let mut summary = SourceDiffSummary::default();
+    for op in ops {
+        match op {
+            DiffOp::Equal(_) => summary.unchanged += 1,
+            DiffOp::Insert(_) => summary.inserted += 1,
+            DiffOp::Delete(_) => summary.deleted += 1,
+        }
+    }
+    summary
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,5 +212,17 @@ app ReloadNew {
         // Type-mismatched binding: the new declared default wins, not the old
         // String value and not the new runtime's pre-swap Int value.
         assert_eq!(reloaded.state("draft"), Some(&Value::Int(7)));
+    }
+
+    #[test]
+    fn diff_ame_sources_roundtrips_and_summarizes_changes() {
+        let old = "app A {\n  bind x: Int = 1;\n  view { Text(\"a\") }\n}";
+        let new = "app A {\n  bind x: Int = 2;\n  bind y: Bool = true;\n  view { Text(\"a\") }\n}";
+        let ops = diff_ame_sources(old, new);
+        let summary = summarize_source_diff(&ops);
+        assert_eq!(summary.unchanged, 3);
+        assert_eq!(summary.deleted, 1);
+        assert_eq!(summary.inserted, 2);
+        assert_eq!(apply_ame_source_diff(&ops), new);
     }
 }
