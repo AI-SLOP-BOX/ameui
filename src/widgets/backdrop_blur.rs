@@ -192,7 +192,13 @@ pub(crate) fn blur_panel_regions(
             downsample_rgba(&crop, crop_width, crop_height, downsample);
         // Three box passes at ~ radius/6 of the downsampled resolution.
         let radius = ((f64::from(panel.radius) / f64::from(downsample)).round() as usize).max(1);
-        let blurred = box_blur_rgba(&small, small_width, small_height, radius);
+        let passes = plan_panel_blur_passes(small_width, small_height, 2, radius as f32);
+        let pass_radius = passes
+            .first()
+            .map(|s| s.offset_px.round() as usize)
+            .unwrap_or(radius)
+            .max(1);
+        let blurred = box_blur_rgba(&small, small_width, small_height, pass_radius);
         images.push((
             panel.id,
             ImageData {
@@ -239,6 +245,17 @@ pub(crate) fn preserve_image_atlas(scene: &mut vello::Scene) {
     );
 }
 
+
+/// Plans a Dual-Kawase downsample + upsample pyramid for a backdrop-blur panel.
+pub(crate) fn plan_panel_blur_passes(
+    width: u32,
+    height: u32,
+    iterations: u32,
+    offset_px: f32,
+) -> Vec<crate::compute_fx::BlurPassStep> {
+    crate::compute_fx::plan_dual_kawase_passes(width, height, iterations, offset_px)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,6 +265,16 @@ mod tests {
         assert!(box_blur_rgba(&[], 0, 0, 4).is_empty());
         assert!(blur_panel_regions(&[], 0, 0, &[], 1.0).is_empty());
         assert!(blur_panel_regions(&[0u8; 4], 1, 1, &[], f32::NAN).is_empty());
+    }
+
+    #[test]
+    fn dual_kawase_pass_planner_builds_symmetric_pyramid() {
+        let steps = plan_panel_blur_passes(400, 240, 2, 1.5);
+        assert_eq!(steps.len(), 4);
+        assert_eq!(steps[0].direction, crate::compute_fx::BlurPassDirection::Downsample);
+        assert_eq!(steps[0].dst_size, [200, 120]);
+        assert_eq!(steps[3].direction, crate::compute_fx::BlurPassDirection::Upsample);
+        assert_eq!(steps[3].dst_size, [400, 240]);
     }
 }
 
