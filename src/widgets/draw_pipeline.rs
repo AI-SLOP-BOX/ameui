@@ -282,6 +282,7 @@ impl WidgetRenderer {
             self.layout_nodes.clear();
             self.retained_layout_nodes.clear();
             self.virtual_content_nodes.clear();
+            self.virtual_grid_nodes.clear();
             self.virtual_leading_nodes.clear();
             self.virtual_trailing_nodes.clear();
             self.layout_shell = None;
