@@ -72,6 +72,41 @@ pub struct ImageDecoder {
 /// collector; the tuple stays private to the image module.
 type AnimatedFrames = (Vec<ImageData>, Vec<Duration>, usize);
 
+
+/// Shelf-based texture atlas packer for decoded images & thumbnails backed by [`crate::atlas_packer::AtlasPacker`].
+#[derive(Debug, Clone)]
+pub struct ImageAtlasPacker {
+    width: u32,
+    height: u32,
+    packer: crate::atlas_packer::AtlasPacker,
+    placements: HashMap<String, crate::atlas_packer::AtlasRect>,
+}
+
+impl ImageAtlasPacker {
+    pub fn new(width: u32, height: u32, padding: u32) -> Self {
+        Self {
+            width: width.max(1),
+            height: height.max(1),
+            packer: crate::atlas_packer::AtlasPacker::new(width, height, padding),
+            placements: HashMap::new(),
+        }
+    }
+
+    pub fn allocate_image(&mut self, key: &str, width: u32, height: u32) -> Option<crate::atlas_packer::AtlasRect> {
+        if let Some(&existing) = self.placements.get(key) {
+            return Some(existing);
+        }
+        let rect = self.packer.allocate(width, height)?;
+        self.placements.insert(key.to_owned(), rect);
+        Some(rect)
+    }
+
+    pub fn uv_rect(&self, key: &str) -> Option<[f32; 4]> {
+        let rect = self.placements.get(key)?;
+        Some(rect.normalized_uv(self.width, self.height))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Cursor;
@@ -341,6 +376,17 @@ mod tests {
         let valid_src = image::DynamicImage::ImageRgba8(image::RgbaImage::new(16, 16));
         let out_zero_target = fit_image(valid_src, 0, 16, ImageFit::Contain);
         assert_eq!((out_zero_target.width(), out_zero_target.height()), (0, 16));
+    }
+
+    #[test]
+    fn image_atlas_packer_allocates_and_computes_uvs() {
+        let mut atlas = ImageAtlasPacker::new(256, 256, 2);
+        let r1 = atlas.allocate_image("icon_a", 64, 64).unwrap();
+        let r2 = atlas.allocate_image("icon_b", 64, 64).unwrap();
+        assert_ne!(r1, r2);
+        assert_eq!(atlas.allocate_image("icon_a", 64, 64), Some(r1));
+        let uv = atlas.uv_rect("icon_a").unwrap();
+        assert!(uv[2] > uv[0] && uv[3] > uv[1]);
     }
 }
 

@@ -227,3 +227,45 @@ impl ButtonHitIndex {
         self.by_id.get(&id).copied()
     }
 }
+
+
+/// Spatial-hash index for widget hit targets backed by [`crate::spatial_grid::SpatialHashGrid`].
+#[allow(dead_code)]
+pub(crate) struct SpatialTargetGrid {
+    grid: crate::spatial_grid::SpatialHashGrid<usize>,
+}
+
+#[allow(dead_code)]
+impl SpatialTargetGrid {
+    pub(crate) fn new(cell_size: f32) -> Self {
+        Self {
+            grid: crate::spatial_grid::SpatialHashGrid::new(cell_size),
+        }
+    }
+
+    pub(crate) fn rebuild_from_rects(&mut self, rects: &[(f32, f32, f32, f32)]) {
+        self.grid.clear();
+        for (idx, &(x, y, w, h)) in rects.iter().enumerate() {
+            self.grid.insert(idx, crate::spatial_grid::SpatialRect::new(x, y, w, h));
+        }
+    }
+
+    pub(crate) fn query_rect(&self, x: f32, y: f32, w: f32, h: f32) -> Vec<usize> {
+        let mut hits = self.grid.query_rect(crate::spatial_grid::SpatialRect::new(x, y, w, h));
+        hits.sort_unstable();
+        hits
+    }
+}
+
+#[cfg(test)]
+mod spatial_tests {
+    use super::*;
+
+    #[test]
+    fn spatial_target_grid_finds_overlapping_targets() {
+        let mut grid = SpatialTargetGrid::new(64.0);
+        grid.rebuild_from_rects(&[(0.0, 0.0, 40.0, 40.0), (200.0, 200.0, 40.0, 40.0)]);
+        assert_eq!(grid.query_rect(10.0, 10.0, 20.0, 20.0), vec![0]);
+        assert_eq!(grid.query_rect(190.0, 190.0, 30.0, 30.0), vec![1]);
+    }
+}

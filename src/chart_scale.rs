@@ -355,6 +355,22 @@ pub fn series_bounds<S: AsRef<[f64]>>(series: &[S]) -> Bounds {
     }
 }
 
+
+/// Evaluates a formula `expr` with variable `x` via [`crate::expression_eval::eval_expression`]
+/// and maps the result through `scale` on `[min, max]`.
+pub fn map_expression_value(
+    scale: AxisScale,
+    expr: &str,
+    x: f64,
+    min: f64,
+    max: f64,
+) -> Result<f64, String> {
+    let mut vars = std::collections::HashMap::new();
+    vars.insert("x", x);
+    let y = crate::expression_eval::eval_expression(expr, &vars)?;
+    Ok(map_value(y, min, max, scale))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -554,5 +570,11 @@ mod tests {
         }
         // Count-0 category is repaired to a single bucket.
         assert_eq!(AxisScale::category(0).sanitized().category_count(), Some(1));
+    }
+
+    #[test]
+    fn map_expression_value_evaluates_and_normalizes() {
+        let norm = map_expression_value(AxisScale::linear(), "x * 2 + 10", 20.0, 0.0, 100.0).unwrap();
+        assert!((norm - 0.5).abs() < 1e-9);
     }
 }
