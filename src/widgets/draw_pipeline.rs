@@ -7,7 +7,7 @@ mod anim_active_override;
 mod draw_frame_prep;
 #[path = "draw_post_paint.rs"]
 mod draw_post_paint;
-#[path = "render/effect_dispatch.rs"]
+#[path = "render/effect_dispatch/mod.rs"]
 pub mod effect_dispatch;
 #[path = "render/media_dispatch.rs"]
 pub mod media_dispatch;
