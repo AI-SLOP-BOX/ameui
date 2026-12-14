@@ -608,3 +608,60 @@ app ScenarioProbe {
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
+
+    #[test]
+    fn issue_267_scroll_sweep_passes_on_nested_scroll_views() {
+        let source = r#"
+app NestedScrollProbe {
+  window { title: "Nested scroll probe" size: 640, 480 min_size: 640, 480 }
+  view {
+    ScrollView(180) {
+      VStack(spacing: 6) {
+        Text("Parent before")
+        Text("Parent 1")
+        Text("Parent 2")
+        ScrollView(100) {
+          VStack(spacing: 4) {
+            Text("Nested 1")
+            Text("Nested 2")
+            Text("Nested 3")
+            Text("Nested 4")
+            Text("Nested 5")
+            Text("Nested 6")
+            Text("Nested 7")
+            Text("Nested 8")
+            Text("Nested 9")
+            Text("Nested 10")
+            Text("Nested 11")
+            Text("Nested 12")
+          }
+        }
+        Text("Parent after 1")
+        Text("Parent after 2")
+        Text("Parent after 3")
+        Text("Parent after 4")
+        Text("Parent after 5")
+        Text("Parent after 6")
+      }
+    }
+  }
+}
+"#;
+        let compile = || ame_ui::lang::compile("nested_scroll_267.ame", source).unwrap();
+        run(
+            "nested_scroll_267.ame".into(),
+            source.into(),
+            compile(),
+            0.0,
+            vec![
+                "--viewport".into(),
+                "640x480".into(),
+                "--sweep-scroll".into(),
+                "all".into(),
+                "--assert-scroll-isolated".into(),
+                "--output".into(),
+                "quiet".into(),
+            ],
+        )
+        .expect("nested scroll sweep should pass");
+    }
