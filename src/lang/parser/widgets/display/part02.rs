@@ -278,7 +278,8 @@ impl Parser {
             }
             "IconButton" => {
                 self.expect_symbol('(')?;
-                let icon_name = self.take_string("icon name")?;
+                let (icon_line, icon_column) = self.location();
+                let icon_expr = self.parse_expression()?;
                 let mut tone = EnumExpr::Literal(ButtonTone::Secondary);
                 let mut size = EnumExpr::Literal(ButtonSize::Regular);
                 let mut disabled = None;
@@ -306,18 +307,28 @@ impl Parser {
                         .insert(action.clone(), (action_line, action_column));
                     action
                 };
-                if !crate::icons::names().any(|known| known == icon_name) {
-                    return Err(self.error_here(format!("unknown Ame icon `{icon_name}`")));
+                if let Expr::Literal(Value::String(ref icon_name)) = icon_expr
+                    && !crate::icons::names().any(|known| known == icon_name)
+                {
+                    return Err(self.error_at(
+                        icon_line,
+                        icon_column,
+                        format!("unknown Ame icon `{icon_name}`"),
+                    ));
                 }
+                let label = match &icon_expr {
+                    Expr::Literal(Value::String(name)) => name.clone(),
+                    _ => String::new(),
+                };
                 Ok(Widget::Button {
-                    label: icon_name.clone(),
+                    label,
                     action,
                     tone,
                     size,
                     tooltip: None,
                     disabled,
                     loading,
-                    icon_name: Some(icon_name),
+                    icon_name: Some(icon_expr),
                     content: None,
                 })
             }
@@ -394,7 +405,7 @@ impl Parser {
                 let mut size = EnumExpr::Literal(ButtonSize::Regular);
                 let mut disabled = None;
                 let mut loading = None;
-                let mut icon_name: Option<String> = None;
+                let mut icon_name: Option<Expr> = None;
                 let action = if self.at_symbol(',') {
                     self.advance();
                     self.expect_keyword("action")?;
