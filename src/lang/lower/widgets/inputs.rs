@@ -33,11 +33,28 @@ pub(super) fn lower_inputs(
                 },
                 None => false,
             };
-            let mut button = ButtonView::new(render_template(label, states)?)
+            let resolved_icon = match icon_name {
+                Some(expr) => match evaluate(expr, states)? {
+                    Value::String(name) => {
+                        if !crate::icons::names().any(|known| known == name) {
+                            return Err(format!("unknown Ame icon `{name}`"));
+                        }
+                        Some(name)
+                    }
+                    _ => return Err("Button icon expression must be String".to_owned()),
+                },
+                None => None,
+            };
+            let resolved_label = if label.is_empty() {
+                resolved_icon.clone().unwrap_or_default()
+            } else {
+                render_template(label, states)?
+            };
+            let mut button = ButtonView::new(resolved_label)
                 .action_id(resolve_action_id(states, action))
                 .disabled(is_disabled)
                 .loading(is_loading);
-            if let Some(icon_name) = icon_name {
+            if let Some(icon_name) = resolved_icon {
                 button = button.icon(icon_name);
             }
             let button = button;
@@ -212,19 +229,25 @@ pub(super) fn lower_inputs(
                 .map(|expression| evaluate(expression, states).map(|value| value.display()))
                 .transpose()?,
         },
-        Widget::Icon { name, size, color } => View::Svg {
-            source: if let Some(color) = color {
-                crate::icons::svg_with_color(name, *size, color)?
-            } else {
-                crate::icons::svg(name, *size)
-                    .ok_or_else(|| format!("unknown Ame icon `{name}`"))?
-            },
-            width: *size,
-            height: *size,
-            fit: ImageFit::Contain,
-            primary: None,
-            secondary: None,
-        },
+        Widget::Icon { name, size, color } => {
+            let resolved_name = match evaluate(name, states)? {
+                Value::String(s) => s,
+                _ => return Err("Icon name expression must be String".to_owned()),
+            };
+            View::Svg {
+                source: if let Some(color) = color {
+                    crate::icons::svg_with_color(&resolved_name, *size, color)?
+                } else {
+                    crate::icons::svg(&resolved_name, *size)
+                        .ok_or_else(|| format!("unknown Ame icon `{resolved_name}`"))?
+                },
+                width: *size,
+                height: *size,
+                fit: ImageFit::Contain,
+                primary: None,
+                secondary: None,
+            }
+        }
         Widget::Image {
             source,
             width,
