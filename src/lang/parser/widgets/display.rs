@@ -7,7 +7,7 @@ pub(crate) struct ButtonOptions {
     pub size: EnumExpr<ButtonSize>,
     pub disabled: Option<Expr>,
     pub loading: Option<Expr>,
-    pub icon_name: Option<String>,
+    pub icon_name: Option<Expr>,
 }
 
 #[path = "display/palette_nodes.rs"]

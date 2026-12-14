@@ -6,49 +6,9 @@ pub(crate) use dock_decl::*;
 mod widget_menu_specs;
 pub(crate) use widget_menu_specs::{CommandNodeSpec, ContextMenuNodeSpec, SelectOptionNode};
 
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum EnumExpr<T> {
-    Literal(T),
-    Conditional {
-        condition: Expr,
-        when_true: Box<EnumExpr<T>>,
-        when_false: Box<EnumExpr<T>>,
-    },
-}
-
-impl<T: Copy> EnumExpr<T> {
-    pub(crate) fn check(&self, types: &HashMap<String, AmeType>, label: &str) -> Result<(), String> {
-        match self {
-            Self::Literal(_) => Ok(()),
-            Self::Conditional {
-                condition,
-                when_true,
-                when_false,
-            } => {
-                if check_expression(condition, types).map_err(|e| e.message)? != AmeType::Bool {
-                    return Err(format!("{label} condition must have type Bool"));
-                }
-                when_true.check(types, label)?;
-                when_false.check(types, label)
-            }
-        }
-    }
-
-    pub(crate) fn evaluate(&self, states: &dyn StateLookup, label: &str) -> Result<T, String> {
-        match self {
-            Self::Literal(value) => Ok(*value),
-            Self::Conditional {
-                condition,
-                when_true,
-                when_false,
-            } => match evaluate(condition, states).map_err(|e| e.message)? {
-                Value::Bool(true) => when_true.evaluate(states, label),
-                Value::Bool(false) => when_false.evaluate(states, label),
-                _ => Err(format!("{label} condition must evaluate to Bool")),
-            },
-        }
-    }
-}
+#[path = "widget_enum_expr.rs"]
+mod enum_expr;
+pub(crate) use enum_expr::EnumExpr;
 
 #[derive(Debug, Clone)]
 #[rustfmt::skip]
@@ -93,10 +53,7 @@ pub(crate) enum Widget {
         animation: Option<AnimationSpec>,
         child: Box<Widget>,
     },
-    Cursor {
-        name: String,
-        child: Box<Widget>,
-    },
+    Cursor { name: String, child: Box<Widget> },
     Scale {
         factor: Expr,
         animation: Option<AnimationSpec>,
@@ -513,7 +470,7 @@ pub(crate) enum Widget {
         tooltip: Option<String>,
         disabled: Option<Expr>,
         loading: Option<Expr>,
-        icon_name: Option<String>,
+        icon_name: Option<Expr>,
         content: Option<Box<Widget>>,
     },
     RadioGroup {
@@ -556,7 +513,7 @@ pub(crate) enum Widget {
         secondary: Option<Expr>,
     },
     Icon {
-        name: String,
+        name: Expr,
         size: u32,
         color: Option<String>,
     },
@@ -788,10 +745,7 @@ pub(crate) enum Widget {
         cancel_action: Option<String>,
         child: Box<Widget>,
     },
-    CompositeInput {
-        label: String,
-        children: Vec<Widget>,
-    },
+    CompositeInput { label: String, children: Vec<Widget> },
     VirtualList {
         collection: String,
         item_name: String,
@@ -826,21 +780,9 @@ pub(crate) enum Widget {
         id: Option<String>,
         body: Box<Widget>,
     },
-    Magnify {
-        max_scale: Expr,
-        radius: Expr,
-        child: Box<Widget>,
-    },
-    DockSpace {
-        binding: String,
-        action: Option<String>,
-        children: Vec<Widget>,
-    },
-    DockPanel {
-        id: String,
-        title: String,
-        child: Box<Widget>,
-    },
+    Magnify { max_scale: Expr, radius: Expr, child: Box<Widget> },
+    DockSpace { binding: String, action: Option<String>, children: Vec<Widget> },
+    DockPanel { id: String, title: String, child: Box<Widget> },
     DockWorkspace(Box<DockWorkspaceDecl>),
     Misc(Box<crate::lang::WidgetMisc>),
 }

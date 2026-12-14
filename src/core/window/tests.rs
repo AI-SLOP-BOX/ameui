@@ -133,5 +133,9 @@ impl App for RecordingCanvasKeyboardApp {
 
 #[path = "tests/grp01.rs"]
 mod grp01;
+#[path = "tests/grp01b.rs"]
+mod grp01b;
 #[path = "tests/grp02.rs"]
 mod grp02;
+#[path = "tests/grp02b.rs"]
+mod grp02b;

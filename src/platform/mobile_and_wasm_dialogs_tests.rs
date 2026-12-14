@@ -1,0 +1,141 @@
+use super::*;
+
+    use crate::platform::{MessageDialogButtons, MessageDialogLevel};
+
+    struct MockDialogHandler;
+
+    impl PlatformDialogHandler for MockDialogHandler {
+        fn show_message(&self, dialog: &NativeMessageDialog) -> Option<bool> {
+            Some(
+                dialog.title() == Some("Confirm")
+                    && dialog.message() == "Proceed?"
+                    && dialog.level() == MessageDialogLevel::Warning
+                    && dialog.buttons() == MessageDialogButtons::OkCancel,
+            )
+        }
+
+        fn pick_file(&self, dialog: &NativeFileDialog) -> Option<Result<Option<PathBuf>, String>> {
+            Some(Ok(Some(
+                dialog
+                    .directory()
+                    .unwrap_or_else(|| std::path::Path::new("/mock"))
+                    .join("picked.txt"),
+            )))
+        }
+
+        fn pick_files(&self, _dialog: &NativeFileDialog) -> Option<Result<Vec<PathBuf>, String>> {
+            Some(Ok(vec![
+                PathBuf::from("/mock/a.png"),
+                PathBuf::from("/mock/b.png"),
+            ]))
+        }
+
+        fn pick_folder(
+            &self,
+            _dialog: &NativeFileDialog,
+        ) -> Option<Result<Option<PathBuf>, String>> {
+            Some(Ok(Some(PathBuf::from("/mock/folder"))))
+        }
+
+        fn save_file(&self, dialog: &NativeFileDialog) -> Option<Result<Option<PathBuf>, String>> {
+            Some(Ok(Some(PathBuf::from(
+                dialog.file_name().unwrap_or("untitled.txt"),
+            ))))
+        }
+    }
+
+    #[test]
+    fn platform_dialog_handler_overrides_message_and_file_dialogs() {
+        set_platform_dialog_handler(Arc::new(MockDialogHandler));
+        let msg = NativeMessageDialog::new("Proceed?")
+            .set_title("Confirm")
+            .set_level(MessageDialogLevel::Warning)
+            .set_buttons(MessageDialogButtons::OkCancel);
+        assert!(msg.show());
+
+        let file = NativeFileDialog::new()
+            .set_directory("/workspace")
+            .pick_file_result()
+            .unwrap();
+        assert_eq!(file, Some(PathBuf::from("/workspace/picked.txt")));
+
+        let files = NativeFileDialog::new().pick_files_result().unwrap();
+        assert_eq!(
+            files,
+            vec![PathBuf::from("/mock/a.png"), PathBuf::from("/mock/b.png")]
+        );
+
+        let folder = NativeFileDialog::new().pick_folder_result().unwrap();
+        assert_eq!(folder, Some(PathBuf::from("/mock/folder")));
+
+        let saved = NativeFileDialog::new()
+            .set_file_name("export.json")
+            .save_file_result()
+            .unwrap();
+        assert_eq!(saved, Some(PathBuf::from("export.json")));
+
+        clear_platform_dialog_handler();
+    }
+
+    #[test]
+    fn wasm_helpers_format_message_accept_and_relative_root() {
+        assert_eq!(
+            format_wasm_message(Some("Alert"), "Saved!"),
+            "Alert\n\nSaved!"
+        );
+        assert_eq!(format_wasm_message(Some("  "), "Saved!"), "Saved!");
+        assert_eq!(format_wasm_message(None, "Saved!"), "Saved!");
+
+        let filters = vec![
+            FileDialogFilter::new("Images", &["png", ".jpg"]),
+            FileDialogFilter::new("Docs", &["pdf"]),
+        ];
+        assert_eq!(
+            wasm_accept_attribute(&filters).as_deref(),
+            Some(".png,.jpg,.pdf")
+        );
+        assert_eq!(wasm_accept_attribute(&[]), None);
+
+        assert_eq!(
+            wasm_webkit_relative_root("photos/2026/a.png").as_deref(),
+            Some("photos")
+        );
+        assert_eq!(wasm_webkit_relative_root("/leading"), None);
+    }
+
+    #[test]
+    fn android_mime_and_activity_result_roundtrip() {
+        let img_filters = vec![FileDialogFilter::new("Images", &["png", "webp"])];
+        assert_eq!(android_mime_type_for_filters(&img_filters), "image/*");
+        let mixed = vec![
+            FileDialogFilter::new("Images", &["png"]),
+            FileDialogFilter::new("Docs", &["pdf"]),
+        ];
+        assert_eq!(android_mime_type_for_filters(&mixed), "*/*");
+        assert_eq!(android_mime_type_for_filters(&[]), "*/*");
+
+        let code1 = allocate_android_request_code();
+        let slot1 = register_pending_android_dialog(code1);
+        assert!(complete_android_file_dialog(
+            code1,
+            vec![PathBuf::from("content://doc/1")]
+        ));
+        assert_eq!(
+            *slot1.0.lock().unwrap(),
+            Some(DialogOutcome::Picked(PathBuf::from("content://doc/1")))
+        );
+        assert!(!complete_android_file_dialog(code1, vec![]));
+
+        let code2 = allocate_android_request_code();
+        let slot2 = register_pending_android_dialog(code2);
+        assert!(cancel_android_file_dialog(code2));
+        assert_eq!(*slot2.0.lock().unwrap(), Some(DialogOutcome::Cancelled));
+
+        let code3 = allocate_android_request_code();
+        let slot3 = register_pending_android_dialog(code3);
+        assert!(fail_android_file_dialog(code3, "permission denied"));
+        assert_eq!(
+            *slot3.0.lock().unwrap(),
+            Some(DialogOutcome::Error("permission denied".to_owned()))
+        );
+    }

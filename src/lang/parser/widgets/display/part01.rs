@@ -86,15 +86,17 @@ impl Parser {
                     ));
                 }
                 let (icon_line, icon_column) = self.location();
-                let name = self.take_string("icon name")?;
-                if !crate::icons::names().any(|known| known == name) {
+                let expr = self.parse_expression()?;
+                if let Expr::Literal(Value::String(ref name)) = expr
+                    && !crate::icons::names().any(|known| known == name)
+                {
                     return Err(self.error_at(
                         icon_line,
                         icon_column,
                         format!("unknown Ame icon `{name}`"),
                     ));
                 }
-                icon_name = Some(name);
+                icon_name = Some(expr);
                 continue;
             }
             match option.as_str() {
