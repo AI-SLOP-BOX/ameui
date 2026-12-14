@@ -109,6 +109,36 @@ impl Theme {
         self
     }
 
+    /// Extracts a dominant accent color from `rgba` pixel bytes and sets
+    /// `accent`, `accent_hover`, `accent_pressed`, `focus_ring`, and WCAG-readable
+    /// `accent_text`.
+    pub fn with_adaptive_accent_from_rgba(mut self, rgba: &[u8]) -> Self {
+        let swatches = crate::color_quantize::extract_dominant_palette(rgba, 4);
+        let Some(top) = swatches.first() else {
+            return self;
+        };
+        let [r, g, b] = top.rgb;
+        self.accent = Color::from_rgb8(r, g, b);
+        self.accent_hover = Color::from_rgb8(
+            r.saturating_add(16),
+            g.saturating_add(16),
+            b.saturating_add(16),
+        );
+        self.accent_pressed = Color::from_rgb8(
+            r.saturating_sub(18),
+            g.saturating_sub(18),
+            b.saturating_sub(18),
+        );
+        self.focus_ring = Color::from_rgba8(r, g, b, 180);
+        self.selection = Color::from_rgba8(r, g, b, 72);
+        let fg = crate::color_wheel::best_readable_foreground(
+            crate::color_wheel::RgbColor::from_u8(r, g, b),
+        )
+        .to_u8();
+        self.accent_text = Color::from_rgb8(fg[0], fg[1], fg[2]);
+        self
+    }
+
     /// Calm, light palette for productivity apps and the Ame starter app.
     ///
     /// Linear's inverse tokens: a near-white canvas with surfaces one step
@@ -445,5 +475,21 @@ mod default_palette_tests {
         assert_eq!(dark.control_radius, 6.0);
         assert_eq!(dark.input_radius, 6.0);
         assert_eq!(Theme::orange_soft().accent, Color::from_rgb8(245, 130, 68));
+    }
+}
+
+#[cfg(test)]
+mod adaptive_theme_tests {
+    use super::*;
+
+    #[test]
+    fn adaptive_accent_picks_dominant_color_and_readable_foreground() {
+        let mut rgba = Vec::new();
+        for _ in 0..16 {
+            rgba.extend_from_slice(&[240, 220, 40, 255]);
+        }
+        let themed = Theme::dark().with_adaptive_accent_from_rgba(&rgba);
+        assert_eq!(themed.accent, Color::from_rgb8(240, 220, 40));
+        assert_eq!(themed.accent_text, Color::from_rgb8(0, 0, 0));
     }
 }
