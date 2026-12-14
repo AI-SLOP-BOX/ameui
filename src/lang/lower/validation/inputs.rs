@@ -23,6 +23,7 @@ pub(super) fn validate_inputs(
             size,
             disabled,
             loading,
+            icon_name,
             content,
             ..
         } => {
@@ -41,6 +42,11 @@ pub(super) fn validate_inputs(
                 && check_expression(loading, state_types)? != AmeType::Bool
             {
                 return Err("Button loading expression must have type Bool".to_owned());
+            }
+            if let Some(icon_name) = icon_name
+                && check_expression(icon_name, state_types)? != AmeType::String
+            {
+                return Err("Button icon expression must have type String".to_owned());
             }
             if let Some(content) = content {
                 validate_widget(

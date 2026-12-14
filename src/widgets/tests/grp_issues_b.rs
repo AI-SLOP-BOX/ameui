@@ -580,3 +580,206 @@ app NestedScrollChainProbe {
     assert!(offsets_after_up[1].abs() < 0.5, "inner should return to top: {offsets_after_up:?}");
     assert!(offsets_after_up[0] < outer_peak, "outer should scroll back up once inner reaches top: {offsets_after_up:?}");
 }
+
+#[test]
+fn issue_260_virtual_list_lazy_window_advance_does_not_underflow() {
+    let src = r#"
+app VirtualListRangeProbe {
+  window { title: "VirtualList Range Probe" size: 640, 480 min_size: 320, 240 }
+  theme dark;
+  record Item { id: Int; label: String; }
+  bind items: List<Item> = [];
+  view {
+    VirtualList(items, item, key: id, height: 300, row_height: 118,
+      overscan: 2, lazy: true) {
+      Text("{item.label}")
+    }
+  }
+}
+"#;
+    let mut runtime = crate::lang::compile("issue_260.ame", src).expect("compiles");
+    let rows: Vec<crate::lang::Value> = (0..25)
+        .map(|i| {
+            let mut m = std::collections::BTreeMap::new();
+            m.insert("id".to_owned(), crate::lang::Value::Int(i));
+            m.insert(
+                "label".to_owned(),
+                crate::lang::Value::String(format!("Row {i}")),
+            );
+            crate::lang::Value::Record(m)
+        })
+        .collect();
+
+    runtime
+        .set_virtual_list_window("items", 10, 25, rows[10..22].to_vec())
+        .expect("set window 10..22");
+    let tree1 = runtime.view_tree().expect("first view_tree");
+    assert!(!tree1.root.children.is_empty());
+
+    // Simulate advancing host window to 12..25 while a stale local range (e.g. 14..20)
+    // exceeds the new window length (13), which previously caused end_index < start_index.
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 480,
+        },
+    )
+    .expect("harness initializes");
+    let list_id = harness
+        .scroll_containers()
+        .into_iter()
+        .next()
+        .expect("virtual list scroll container")
+        .identity;
+    let _ = harness.set_scroll_offset(&list_id, 1800.0);
+    harness
+        .app_mut()
+        .set_virtual_list_window("items", 12, 25, rows[12..25].to_vec())
+        .expect("advance window 12..25");
+    let tree2 = harness.app().view_tree().expect("second view_tree must not panic");
+    assert!(!tree2.root.children.is_empty());
+}
+
+#[test]
+fn issue_261_dynamic_icon_names_in_icon_and_icon_button() {
+    let src = r#"
+app DynamicIconProbe {
+  window { title: "Dynamic icon" size: 320, 200 min_size: 240, 120 }
+  state active_icon: String = "check";
+  action toggle;
+  component Tool(icon: String) {
+    HStack(spacing: 8) {
+      Icon(icon, 16)
+      IconButton(icon, action: toggle)
+      Button("Tool", action: toggle, icon: icon)
+    }
+  }
+  view {
+    VStack(spacing: 8) {
+      Tool(icon: "cursor")
+      Icon(active_icon, 16)
+    }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("issue_261.ame", src).expect("dynamic icon names compile");
+    let tree = runtime.view_tree().expect("dynamic icon names lower");
+    let mut svg_count = 0usize;
+    let mut button_with_icon_count = 0usize;
+    fn walk(
+        node: &crate::view::ViewNode,
+        svg_count: &mut usize,
+        button_with_icon_count: &mut usize,
+    ) {
+        match &node.kind {
+            ViewKind::Svg { .. } => *svg_count += 1,
+            ViewKind::Button { icon_name: Some(_), .. } => *button_with_icon_count += 1,
+            _ => {}
+        }
+        for child in &node.children {
+            walk(child, svg_count, button_with_icon_count);
+        }
+    }
+    walk(&tree.root, &mut svg_count, &mut button_with_icon_count);
+    assert_eq!(svg_count, 2);
+    assert_eq!(button_with_icon_count, 2);
+
+    // Unknown dynamic icon name must return a diagnostic error rather than rendering empty.
+    let bad_src = r#"
+app BadDynamicIcon {
+  window { title: "Bad" size: 320, 200 min_size: 240, 120 }
+  state bad_name: String = "no_such_icon_xyz";
+  view { Icon(bad_name, 16) }
+}
+"#;
+    let bad_rt = crate::lang::compile("bad_dynamic.ame", bad_src).expect("parses");
+    let err = bad_rt.view_tree().expect_err("unknown dynamic icon must fail");
+    assert!(err.message.contains("unknown Ame icon"));
+}
+
+#[test]
+fn issue_279_scroll_to_reapplies_same_offset_after_none() {
+    use crate::app::Viewport;
+
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let theme = Theme::dark();
+    let viewport = Viewport {
+        width: 320,
+        height: 160,
+    };
+    let make_row = || {
+        View::HStack(
+            (0..12)
+                .map(|i| View::Text(format!("Strip {i:02} Channel")))
+                .collect(),
+        )
+    };
+
+    // 1. Apply scroll_to = Some(90)
+    let tree1 = crate::view::controlled_horizontal_scroll_view(200, Some(90), vec![make_row()])
+        .build()
+        .unwrap();
+    let mut scene = Scene::new();
+    renderer
+        .draw_with_assets_and_canvas(
+            &mut scene,
+            &tree1.tree,
+            viewport,
+            &mut states,
+            &theme,
+            1.0,
+            false,
+            &AssetStore::default(),
+            &context,
+            &mut NoCanvasDispatch,
+        )
+        .unwrap();
+    let id = renderer.horizontal_scroll_offsets()[0].0.clone();
+    assert!((renderer.horizontal_scroll_offsets()[0].1 - 90.0).abs() < 0.5);
+
+    // 2. Simulate manual user pan to 180 while app clears one-shot command to None.
+    renderer.set_scroll_offset(&id, 180.0);
+    let tree2 = crate::view::controlled_horizontal_scroll_view(200, None, vec![make_row()])
+        .build()
+        .unwrap();
+    let mut scene2 = Scene::new();
+    renderer
+        .draw_with_assets_and_canvas(
+            &mut scene2,
+            &tree2.tree,
+            viewport,
+            &mut states,
+            &theme,
+            1.0,
+            false,
+            &AssetStore::default(),
+            &context,
+            &mut NoCanvasDispatch,
+        )
+        .unwrap();
+    assert!((renderer.horizontal_scroll_offsets()[0].1 - 180.0).abs() < 0.5);
+
+    // 3. Re-sending Some(90) must re-apply 90 instead of being ignored.
+    let tree3 = crate::view::controlled_horizontal_scroll_view(200, Some(90), vec![make_row()])
+        .build()
+        .unwrap();
+    let mut scene3 = Scene::new();
+    renderer
+        .draw_with_assets_and_canvas(
+            &mut scene3,
+            &tree3.tree,
+            viewport,
+            &mut states,
+            &theme,
+            1.0,
+            false,
+            &AssetStore::default(),
+            &context,
+            &mut NoCanvasDispatch,
+        )
+        .unwrap();
+    assert!((renderer.horizontal_scroll_offsets()[0].1 - 90.0).abs() < 0.5);
+}
