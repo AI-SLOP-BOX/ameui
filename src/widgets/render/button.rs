@@ -61,10 +61,24 @@ impl WidgetRenderer {
                     f64::from(y + bounds.size.height),
                     corner_radius,
                 );
+                let locked = *disabled || *loading;
+                let hover_t = self.sample_control_transition(
+                    crate::widgets::animation_sampling::TweenMap::ControlHover,
+                    &node.identity,
+                    if !locked && hovered.get() { 1.0 } else { 0.0 },
+                    110,
+                );
+                let press_t = self.sample_control_transition(
+                    crate::widgets::animation_sampling::TweenMap::ControlPress,
+                    &node.identity,
+                    if !locked && pressed.get() { 1.0 } else { 0.0 },
+                    75,
+                );
                 // REQ-430: the pure press-scale math drives a presentation-only
                 // transform of the button body; hit bounds stay at full size.
-                let body_transform = press_transform(*press_scale, pressed.get(), x, y, bounds);
-                let locked = *disabled || *loading;
+                let effective_press_scale = press_scale.unwrap_or(0.97);
+                let body_transform =
+                    press_transform_progress(Some(effective_press_scale), press_t, x, y, bounds);
                 let focused = !locked && self.focused_button.as_ref() == Some(&node.identity);
                 if focused {
                     if swatch_color.is_some() {
@@ -109,41 +123,44 @@ impl WidgetRenderer {
                 }
                 let mut fill = if *disabled {
                     theme.disabled_button
-                } else if pressed.get() {
-                    match tone {
-                        ButtonTone::Primary => theme.accent_pressed,
-                        ButtonTone::Secondary => theme.secondary_button_pressed,
-                        ButtonTone::Destructive => theme.destructive_button_pressed,
-                        ButtonTone::Ghost | ButtonTone::Overlay => {
-                            let t = theme.text.to_rgba8();
-                            vello::peniko::Color::from_rgba8(t.r, t.g, t.b, 36)
-                        }
-                    }
                 } else {
-                    if selection_group.is_some() {
-                        match (*selected, hovered.get()) {
-                            (true, false) => theme.accent,
-                            (true, true) => theme.accent_hover,
-                            (false, false) => theme.secondary_button,
-                            (false, true) => theme.secondary_button_hover,
+                    let (idle_fill, hover_fill, pressed_fill) = if selection_group.is_some() {
+                        if *selected {
+                            (theme.accent, theme.accent_hover, theme.accent_pressed)
+                        } else {
+                            (
+                                theme.secondary_button,
+                                theme.secondary_button_hover,
+                                theme.secondary_button_pressed,
+                            )
                         }
                     } else {
-                        match (tone, hovered.get()) {
-                            (ButtonTone::Primary, false) => theme.accent,
-                            (ButtonTone::Primary, true) => theme.accent_hover,
-                            (ButtonTone::Secondary, false) => theme.secondary_button,
-                            (ButtonTone::Secondary, true) => theme.secondary_button_hover,
-                            (ButtonTone::Destructive, false) => theme.destructive_button,
-                            (ButtonTone::Destructive, true) => theme.destructive_button_hover,
-                            (ButtonTone::Ghost, false) | (ButtonTone::Overlay, false) => {
-                                vello::peniko::Color::from_rgba8(0, 0, 0, 0)
+                        match tone {
+                            ButtonTone::Primary => {
+                                (theme.accent, theme.accent_hover, theme.accent_pressed)
                             }
-                            (ButtonTone::Ghost, true) | (ButtonTone::Overlay, true) => {
+                            ButtonTone::Secondary => (
+                                theme.secondary_button,
+                                theme.secondary_button_hover,
+                                theme.secondary_button_pressed,
+                            ),
+                            ButtonTone::Destructive => (
+                                theme.destructive_button,
+                                theme.destructive_button_hover,
+                                theme.destructive_button_pressed,
+                            ),
+                            ButtonTone::Ghost | ButtonTone::Overlay => {
                                 let t = theme.text.to_rgba8();
-                                vello::peniko::Color::from_rgba8(t.r, t.g, t.b, 20)
+                                (
+                                    vello::peniko::Color::from_rgba8(t.r, t.g, t.b, 0),
+                                    vello::peniko::Color::from_rgba8(t.r, t.g, t.b, 20),
+                                    vello::peniko::Color::from_rgba8(t.r, t.g, t.b, 36),
+                                )
                             }
                         }
-                    }
+                    };
+                    let hovered_mix = super::color::lerp_color(idle_fill, hover_fill, hover_t);
+                    super::color::lerp_color(hovered_mix, pressed_fill, press_t)
                 };
                 let rating_preview = tooltip
                     .as_deref()
@@ -246,6 +263,27 @@ impl WidgetRenderer {
                             ButtonTone::Ghost | ButtonTone::Overlay => None,
                         }
                     };
+                    if !*disabled
+                        && matches!(tone, ButtonTone::Primary | ButtonTone::Secondary)
+                        && bounds.size.width > 8.0
+                        && bounds.size.height > 8.0
+                    {
+                        let inset_x = (corner_radius as f32 * 0.55).max(3.0);
+                        if bounds.size.width > inset_x * 2.0 {
+                            let top_edge = vello::kurbo::Line::new(
+                                (f64::from(x + inset_x), f64::from(y + 1.0)),
+                                (f64::from(x + bounds.size.width - inset_x), f64::from(y + 1.0)),
+                            );
+                            let highlight_alpha = if bg_luma > 128.0 { 95 } else { 26 };
+                            scene.stroke(
+                                &vello::kurbo::Stroke::new(1.0),
+                                body_transform,
+                                Color::from_rgba8(255, 255, 255, highlight_alpha),
+                                None,
+                                &top_edge,
+                            );
+                        }
+                    }
                     if let Some(border) = border_color {
                         scene.stroke(
                             &vello::kurbo::Stroke::new(1.0),
@@ -257,7 +295,7 @@ impl WidgetRenderer {
                     }
                     // REQ-430: pointer-as-light-source reveal. The falloff
                     // comes from the shared pure glow math; no layout changes.
-                    if hovered.get()
+                    if hover_t > 0.0
                         && !locked
                         && node.children.is_empty()
                         && let Some((pointer_x, pointer_y)) = self.pointer_position
@@ -271,7 +309,7 @@ impl WidgetRenderer {
                                 pointer_y as f32,
                             ),
                             crate::micro_interaction::Point::new(cx as f32, cy as f32),
-                        );
+                        ) * hover_t;
                         if alpha > 0.0 {
                             let rgba = fill.to_rgba8();
                             let (r, g, b) = (rgba.r, rgba.g, rgba.b);
@@ -429,10 +467,14 @@ impl WidgetRenderer {
                         let iy = f64::from(y + (bounds.size.height - logical_icon_size) * 0.5);
                         match icon_rendered {
                             Some(crate::svg::SvgVectorOrRaster::Vector(vscene)) => {
-                                scene.append(&vscene, Some(Affine::translate((ix, iy))));
+                                scene.append(
+                                    &vscene,
+                                    Some(body_transform * Affine::translate((ix, iy))),
+                                );
                             }
                             Some(crate::svg::SvgVectorOrRaster::Raster(image)) => {
-                                let transform = Affine::translate((ix, iy))
+                                let transform = body_transform
+                                    * Affine::translate((ix, iy))
                                     * Affine::scale(1.0 / f64::from(self.scale_factor));
                                 scene.draw_image(
                                     &ImageBrush::new(image)
@@ -580,9 +622,20 @@ mod button_tooltip_tests {
 /// Presentation-only transform for a pressed button body. The scale is taken
 /// from the pure `micro_interaction::press_scale` helper; the rest state is
 /// always an identity transform.
+#[cfg(test)]
 pub(crate) fn press_transform(
     min_scale: Option<f32>,
     is_pressed: bool,
+    x: f32,
+    y: f32,
+    bounds: &crate::layout::LayoutBox,
+) -> vello::kurbo::Affine {
+    press_transform_progress(min_scale, if is_pressed { 1.0 } else { 0.0 }, x, y, bounds)
+}
+
+pub(crate) fn press_transform_progress(
+    min_scale: Option<f32>,
+    progress: f32,
     x: f32,
     y: f32,
     bounds: &crate::layout::LayoutBox,
@@ -591,12 +644,10 @@ pub(crate) fn press_transform(
     let Some(min_scale) = min_scale else {
         return Affine::IDENTITY;
     };
-    // The top-level eased press-state model produces the same transform a
-    // host renderer applies to a pressed control.
-    let state = if is_pressed {
-        crate::micro_interaction::PressState::pressed()
-    } else {
+    let state = if progress <= 0.0 {
         crate::micro_interaction::PressState::idle()
+    } else {
+        crate::micro_interaction::PressState::pressing(progress)
     };
     let scale = crate::micro_interaction::press_transform_scale(
         state,
