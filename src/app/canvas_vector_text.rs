@@ -59,7 +59,9 @@ fn build_parley_layout(
     if let Some(family_name) = style.family {
         builder.push_default(parley::style::FontFamily::named(family_name));
     } else {
-        builder.push_default(parley::style::FontFamily::named("sans-serif"));
+        builder.push_default(parley::style::FontFamily::named(
+            crate::widgets::DEFAULT_UI_FONT_FAMILY,
+        ));
     }
     builder.push_default(parley::style::StyleProperty::FontSize(style.font_size));
     if style.letter_spacing.is_finite() && style.letter_spacing != 0.0 {
@@ -88,9 +90,77 @@ fn build_parley_layout(
     Some(layout)
 }
 
+fn draw_text_glyphs_into_scene(
+    scene: &mut vello::Scene,
+    text: &str,
+    x: f64,
+    y: f64,
+    font_size: f32,
+    color: vello::peniko::Color,
+    family: Option<&str>,
+) {
+    if text.is_empty() || !font_size.is_finite() || font_size <= 0.0 {
+        return;
+    }
+    let mut sys = canvas_text_system()
+        .lock()
+        .expect("canvas text system lock must not be poisoned");
+    let sys_ref = &mut *sys;
+    let line_height = font_size * 1.35;
+    let mut builder =
+        sys_ref
+            .parley_layout_cx
+            .ranged_builder(&mut sys_ref.parley_font_cx, text, 1.0, true);
+    if let Some(family_name) = family {
+        builder.push_default(parley::style::FontFamily::named(family_name));
+    } else {
+        builder.push_default(parley::style::FontFamily::named(
+            crate::widgets::DEFAULT_UI_FONT_FAMILY,
+        ));
+    }
+    builder.push_default(parley::style::StyleProperty::FontSize(font_size));
+    builder.push_default(parley::style::StyleProperty::LineHeight(
+        parley::style::LineHeight::Absolute(line_height),
+    ));
+    let mut layout = builder.build(text);
+    layout.break_all_lines(None);
+
+    let origin_x = x as f32;
+    let origin_y = y as f32;
+    for line in layout.lines() {
+        for item in line.items() {
+            let parley::PositionedLayoutItem::GlyphRun(glyph_run) = item else {
+                continue;
+            };
+            let mut run_x = origin_x + glyph_run.offset();
+            let run_y = origin_y + glyph_run.baseline();
+            let run = glyph_run.run();
+            let font = run.font();
+            let vello_font = vello::peniko::FontData::new(font.data.clone(), font.index);
+            let glyphs = glyph_run.glyphs().map(|glyph| {
+                let gx = run_x + glyph.x;
+                let gy = run_y - glyph.y;
+                run_x += glyph.advance;
+                vello::Glyph {
+                    id: glyph.id,
+                    x: gx,
+                    y: gy,
+                }
+            });
+            scene
+                .draw_glyphs(&vello_font)
+                .font_size(run.font_size())
+                .brush(color)
+                .draw(vello::peniko::Fill::NonZero, glyphs);
+        }
+    }
+}
+
 impl CanvasContext<'_> {
     /// Measures vector text in logical pixels using the exact same Parley
     /// layout configuration as [`Self::draw_vector_text_in_rect`].
+    /// `style.font_size` and returned dimensions are in logical pixels
+    /// (`family: None` resolves to [`crate::widgets::DEFAULT_UI_FONT_FAMILY`]).
     pub fn measure_vector_text(
         &self,
         text: &str,
@@ -105,6 +175,11 @@ impl CanvasContext<'_> {
 
     /// Draws crisp resolution-independent vector glyphs directly into `scene`
     /// within the logical rect `(x, y, width, height)`.
+    ///
+    /// Coordinates and `style.font_size` are in logical pixels; `_bounds`
+    /// (`scale_factor`) is not applied because Vello's scene transform already
+    /// scales logical coordinates. `style.family: None` resolves to
+    /// [`crate::widgets::DEFAULT_UI_FONT_FAMILY`].
     #[allow(clippy::too_many_arguments)]
     pub fn draw_vector_text_in_rect(
         &self,
@@ -156,6 +231,140 @@ impl CanvasContext<'_> {
                     .draw(vello::peniko::Fill::NonZero, glyphs);
             }
         }
+    }
+
+    /// Draws a single-line text run as vector glyph runs (`Scene::draw_glyphs`)
+    /// using the same line-box positioning and font resolution as
+    /// [`Self::draw_text`], so scenes retain font/glyph data for vector export.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_text_glyphs(
+        &self,
+        scene: &mut vello::Scene,
+        _bounds: &CanvasBounds,
+        text: &str,
+        x: f64,
+        y: f64,
+        font_size: f32,
+        color: vello::peniko::Color,
+        family: Option<&str>,
+    ) {
+        draw_text_glyphs_into_scene(scene, text, x, y, font_size, color, family);
+    }
+
+    /// Vector glyph-run equivalent of [`Self::draw_text_clipped`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_text_glyphs_clipped(
+        &self,
+        scene: &mut vello::Scene,
+        bounds: &CanvasBounds,
+        text: &str,
+        x: f64,
+        y: f64,
+        font_size: f32,
+        color: vello::peniko::Color,
+        family: Option<&str>,
+        max_width: Option<f32>,
+        ellipsis: bool,
+    ) {
+        let Some(max_w) = max_width else {
+            self.draw_text_glyphs(scene, bounds, text, x, y, font_size, color, family);
+            return;
+        };
+        if !max_w.is_finite() || max_w <= 0.0 {
+            return;
+        }
+        let overflow = if ellipsis {
+            crate::view::TextOverflow::Ellipsis
+        } else {
+            crate::view::TextOverflow::Clip
+        };
+        let fitted =
+            self.elide_text_with_overflow(text, max_w, font_size, bounds, family, overflow);
+        if fitted.is_empty() {
+            return;
+        }
+        let line_height = f64::from(self.measure_text(&fitted, font_size, bounds, family).1)
+            .max(f64::from(font_size) * 1.5);
+        let clip_rect = vello::kurbo::Rect::new(x, y, x + f64::from(max_w), y + line_height);
+        scene.push_clip_layer(
+            vello::peniko::Fill::NonZero,
+            vello::kurbo::Affine::IDENTITY,
+            &clip_rect,
+        );
+        self.draw_text_glyphs(scene, bounds, &fitted, x, y, font_size, color, family);
+        scene.pop_layer();
+    }
+
+    /// Vector glyph-run equivalent of [`Self::draw_text_in_rect`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_text_glyphs_in_rect(
+        &self,
+        scene: &mut vello::Scene,
+        bounds: &CanvasBounds,
+        text: &str,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        font_size: f32,
+        color: vello::peniko::Color,
+        family: Option<&str>,
+        valign: super::canvas::CanvasTextVAlign,
+    ) {
+        self.draw_text_glyphs_in_rect_with_overflow(
+            scene,
+            bounds,
+            text,
+            x,
+            y,
+            width,
+            height,
+            font_size,
+            color,
+            family,
+            valign,
+            crate::view::TextOverflow::Ellipsis,
+        );
+    }
+
+    /// Vector glyph-run equivalent of [`Self::draw_text_in_rect_with_overflow`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_text_glyphs_in_rect_with_overflow(
+        &self,
+        scene: &mut vello::Scene,
+        bounds: &CanvasBounds,
+        text: &str,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        font_size: f32,
+        color: vello::peniko::Color,
+        family: Option<&str>,
+        valign: super::canvas::CanvasTextVAlign,
+        overflow: crate::view::TextOverflow,
+    ) {
+        let elided =
+            self.elide_text_with_overflow(text, width as f32, font_size, bounds, family, overflow);
+        if elided.is_empty() {
+            return;
+        }
+        let line_height = f64::from(self.measure_text(&elided, font_size, bounds, family).1);
+        let offset_y = match valign {
+            super::canvas::CanvasTextVAlign::Top => 0.0,
+            super::canvas::CanvasTextVAlign::Center => (height - line_height) / 2.0,
+            super::canvas::CanvasTextVAlign::Bottom => height - line_height,
+        };
+        self.draw_text_glyphs(
+            scene,
+            bounds,
+            &elided,
+            x,
+            y + offset_y,
+            font_size,
+            color,
+            family,
+        );
     }
 }
 
@@ -210,5 +419,42 @@ mod tests {
             }
         }
         assert_eq!(glyph_count, 8);
+    }
+
+    #[test]
+    fn vector_text_none_family_matches_default_ui_font_family() {
+        let none_style = CanvasTextStyle {
+            font_size: 14.0,
+            family: None,
+            ..Default::default()
+        };
+        let explicit_style = CanvasTextStyle {
+            font_size: 14.0,
+            family: Some(crate::widgets::DEFAULT_UI_FONT_FAMILY),
+            ..Default::default()
+        };
+        let a = build_parley_layout("Mixer Channel 01", Some(240.0), &none_style)
+            .expect("none family builds");
+        let b = build_parley_layout("Mixer Channel 01", Some(240.0), &explicit_style)
+            .expect("default family builds");
+        assert!((a.width() - b.width()).abs() < 0.01);
+        assert!((a.height() - b.height()).abs() < 0.01);
+    }
+
+    #[test]
+    fn draw_text_glyphs_emits_vector_glyphs_without_images() {
+        let mut scene = vello::Scene::new();
+        draw_text_glyphs_into_scene(
+            &mut scene,
+            "Track 01",
+            8.0,
+            10.0,
+            13.0,
+            vello::peniko::Color::WHITE,
+            None,
+        );
+        let enc = scene.encoding();
+        assert!(!enc.draw_tags.is_empty() || !enc.path_data.is_empty());
+        assert!(!enc.resources.patches.is_empty());
     }
 }

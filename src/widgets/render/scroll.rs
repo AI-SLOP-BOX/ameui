@@ -240,7 +240,7 @@ impl WidgetRenderer {
                         current_motion.snap_target
                     },
                     last_max_offset: max_offset,
-                    last_command: scroll_to.or(current_motion.last_command),
+                    last_command: *scroll_to,
                 };
                 if next_motion != current_motion {
                     motion.set(next_motion);
@@ -388,7 +388,7 @@ impl WidgetRenderer {
                         current_motion.snap_target
                     },
                     last_max_offset: max_offset,
-                    last_command: scroll_to.or(current_motion.last_command),
+                    last_command: *scroll_to,
                 };
                 if next_motion != current_motion {
                     motion.set(next_motion);
