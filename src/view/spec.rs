@@ -297,6 +297,33 @@ pub struct CurvePoint {
     pub y: f32,
 }
 
+impl CurvePoint {
+    /// Converts this control point into [`vello::kurbo::Point`].
+    pub fn to_kurbo(self) -> vello::kurbo::Point {
+        vello::kurbo::Point::new(f64::from(self.x), f64::from(self.y))
+    }
+
+    /// Creates a [`CurvePoint`] from [`vello::kurbo::Point`].
+    pub fn from_kurbo(point: vello::kurbo::Point) -> Self {
+        Self {
+            x: point.x as f32,
+            y: point.y as f32,
+        }
+    }
+}
+
+impl From<CurvePoint> for vello::kurbo::Point {
+    fn from(point: CurvePoint) -> Self {
+        point.to_kurbo()
+    }
+}
+
+impl From<vello::kurbo::Point> for CurvePoint {
+    fn from(point: vello::kurbo::Point) -> Self {
+        Self::from_kurbo(point)
+    }
+}
+
 /// Easing preset one can apply to a [`CurveEditorView`] with one click. The
 /// preset row painted at the bottom of the editor exposes these buttons.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -278,12 +278,46 @@ impl ScrubState {
         self.release()
     }
 
+    /// Returns the current `(progress, velocity)` snapshot as a [`MotionState1D`]
+    /// handoff token.
+    pub fn state(&self) -> crate::motion::MotionState1D {
+        crate::motion::MotionState1D::new(self.progress, self.velocity).sanitized()
+    }
+
+    /// Seeds the scrub snapshot from an external [`MotionState1D`] handoff token.
+    /// The gesture phase remains idle until [`Self::begin`] is called.
+    pub fn resume_from(&mut self, state: crate::motion::MotionState1D) {
+        let clean = state.sanitized();
+        self.phase = Phase::Idle;
+        self.progress = clean.position.clamp(0.0, 1.0);
+        self.velocity = clean.velocity;
+    }
+
+    /// Ends the gesture like [`Self::release`] and returns both the release
+    /// outcome and the [`MotionState1D`] handoff token.
+    pub fn release_motion(&mut self) -> (ReleaseOutcome, crate::motion::MotionState1D) {
+        let outcome = self.release();
+        (outcome, self.state())
+    }
+
     /// Aborts the gesture without producing a decision, resetting progress and
     /// velocity to zero (e.g. when the pointer is cancelled by the system).
     pub fn cancel(&mut self) {
         self.phase = Phase::Idle;
         self.progress = 0.0;
         self.velocity = 0.0;
+    }
+}
+
+impl From<&ScrubState> for crate::motion::MotionState1D {
+    fn from(scrub: &ScrubState) -> Self {
+        scrub.state()
+    }
+}
+
+impl From<ScrubState> for crate::motion::MotionState1D {
+    fn from(scrub: ScrubState) -> Self {
+        scrub.state()
     }
 }
 

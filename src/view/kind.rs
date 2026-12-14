@@ -2,7 +2,7 @@ use super::*;
 
 #[path = "kind_types.rs"]
 mod kind_types;
-pub use kind_types::{ScrollbarVisibility, ViewId, ViewNode};
+pub use kind_types::{ModifierBag, ScrollbarVisibility, ViewId, ViewNode};
 use kind_types::{default_true, is_default_scrollbar};
 #[path = "kind_a11y.rs"]
 mod kind_a11y;

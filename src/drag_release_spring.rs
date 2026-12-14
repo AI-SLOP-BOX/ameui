@@ -175,6 +175,18 @@ impl DragReleaseSpring {
         self.state
     }
 
+    /// Current kinematics snapshot as a [`crate::motion::MotionState1D`].
+    pub fn state(&self) -> crate::motion::MotionState1D {
+        self.state.into()
+    }
+
+    /// Resumes the spring from a [`crate::motion::MotionState1D`] handoff token
+    /// (for example emitted by `ScrubState::release_motion`).
+    pub fn resume_from(&mut self, state: crate::motion::MotionState1D) -> SpringState {
+        let clean = state.sanitized();
+        self.release_from(clean.position as f32, clean.velocity as f32)
+    }
+
     /// Whether the spring is within rest thresholds of its target.
     pub fn is_settled(&self) -> bool {
         (self.state.position - self.target).abs() <= self.rest_position
@@ -559,5 +571,47 @@ mod tests {
         assert_eq!(initial.position, 50.0);
         assert_eq!(initial.velocity, RELEASE);
         assert!(spring.position().is_finite());
+    }
+
+    /// PIN: `ScrubState::release_motion` -> `DragReleaseSpring::resume_from`
+    /// hands off both position and velocity without dropping momentum.
+    #[test]
+    fn scrub_release_hands_off_motion_state_to_drag_release_spring() {
+        let mut scrub = crate::gesture_scrub::ScrubState::with_defaults();
+        scrub.begin(0.0, 0.0);
+        scrub.update(60.0, 0.1);
+        let (outcome, token) = scrub.release_motion();
+        assert!((token.position - outcome.progress).abs() < 1e-12);
+        assert!(token.velocity > 0.0);
+
+        let target = match outcome.decision {
+            crate::gesture_scrub::ScrubDecision::Commit => 1.0_f32,
+            crate::gesture_scrub::ScrubDecision::SnapBack => 0.0_f32,
+        };
+        let mut spring = DragReleaseSpring::with_defaults(target);
+        let seeded = spring.resume_from(token);
+        assert!((seeded.position - outcome.progress as f32).abs() < 1e-6);
+        assert!(seeded.velocity > 0.0);
+
+        let round_trip: crate::motion::MotionState1D = spring.state();
+        assert!((round_trip.position - f64::from(seeded.position)).abs() < 1e-6);
+        assert!((round_trip.velocity - f64::from(seeded.velocity)).abs() < 1e-6);
+
+        let trace = simulate(&mut spring, 2_000);
+        assert!(trace.settled);
+        assert_eq!(trace.final_position, target);
+    }
+}
+
+impl From<SpringState> for crate::motion::MotionState1D {
+    fn from(state: SpringState) -> Self {
+        Self::new(f64::from(state.position), f64::from(state.velocity)).sanitized()
+    }
+}
+
+impl From<crate::motion::MotionState1D> for SpringState {
+    fn from(state: crate::motion::MotionState1D) -> Self {
+        let clean = state.sanitized();
+        Self::new(clean.position as f32, clean.velocity as f32)
     }
 }

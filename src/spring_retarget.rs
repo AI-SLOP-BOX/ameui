@@ -108,6 +108,19 @@ impl RetargetSpring {
         self.state.velocity
     }
 
+    /// Current kinematics snapshot as a [`crate::motion::MotionState1D`].
+    pub fn state(&self) -> crate::motion::MotionState1D {
+        self.state.into()
+    }
+
+    /// Resumes the spring from a [`crate::motion::MotionState1D`] handoff token,
+    /// sanitizing non-finite values.
+    pub fn resume_from(&mut self, state: crate::motion::MotionState1D) -> SpringState {
+        let clean = state.sanitized();
+        self.state = SpringState::new(clean.position as f32, clean.velocity as f32);
+        self.state
+    }
+
     /// Retarget the running spring to a new equilibrium and (optionally) new
     /// physical parameters, **preserving the current velocity**.
     ///
@@ -414,5 +427,28 @@ mod tests {
         s2.step(0.016);
         assert!(s2.x.value > 10.0);
         assert!(s2.y.value < 20.0);
+    }
+
+    #[test]
+    fn retarget_spring_round_trips_motion_state_1d() {
+        let mut spring = RetargetSpring::with_defaults(0.0, 100.0);
+        let token = crate::motion::MotionState1D::new(24.5, 180.0);
+        let seeded = spring.resume_from(token);
+        assert_eq!(seeded.position, 24.5);
+        assert_eq!(seeded.velocity, 180.0);
+        assert_eq!(spring.state(), token);
+    }
+}
+
+impl From<SpringState> for crate::motion::MotionState1D {
+    fn from(state: SpringState) -> Self {
+        Self::new(f64::from(state.position), f64::from(state.velocity)).sanitized()
+    }
+}
+
+impl From<crate::motion::MotionState1D> for SpringState {
+    fn from(state: crate::motion::MotionState1D) -> Self {
+        let clean = state.sanitized();
+        Self::new(clean.position as f32, clean.velocity as f32)
     }
 }
