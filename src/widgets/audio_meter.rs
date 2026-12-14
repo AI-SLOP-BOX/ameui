@@ -103,6 +103,125 @@ impl Default for PeakHold {
     }
 }
 
+
+/// DSP-conditioned channel strip combining biquad filtering, soft clipping,
+/// equal-power stereo panning, and peak-hold metering.
+#[derive(Debug, Clone)]
+pub(crate) struct DspMeterChannel {
+    pub filter: crate::audio_dsp::BiquadFilter,
+    pub pan: f32,
+    pub drive: f32,
+    pub ceiling: f32,
+    pub min_db: f32,
+    pub max_db: f32,
+    pub peak: PeakHold,
+}
+
+impl DspMeterChannel {
+    pub(crate) fn new(
+        mode: crate::audio_dsp::BiquadMode,
+        sample_rate_hz: f32,
+        cutoff_hz: f32,
+        q: f32,
+    ) -> Self {
+        Self {
+            filter: crate::audio_dsp::BiquadFilter::design(mode, sample_rate_hz, cutoff_hz, q),
+            pan: 0.0,
+            drive: 1.0,
+            ceiling: 1.0,
+            min_db: -60.0,
+            max_db: 0.0,
+            peak: PeakHold::new(),
+        }
+    }
+
+    /// Processes one mono sample into `[left, right]` and returns the normalized peak-hold meter value.
+    pub(crate) fn process_sample_stereo(
+        &mut self,
+        sample: f32,
+        now_ms: u64,
+        hold_ms: u64,
+        decay_ms: u64,
+    ) -> ([f32; 2], f32) {
+        let filtered = self.filter.process_sample(sample);
+        let clipped = crate::audio_dsp::soft_clip(filtered, self.drive, self.ceiling);
+        let stereo = crate::audio_dsp::equal_power_pan(clipped, self.pan);
+        let amp = stereo[0].abs().max(stereo[1].abs());
+        let db = linear_to_db(amp);
+        let norm = db_to_normalized(db, self.min_db, self.max_db);
+        let held = self.peak.update(norm, now_ms, hold_ms, decay_ms);
+        (stereo, held)
+    }
+}
+
+/// Combined waveform mipmap and log-band spectrum analyzer for audio meter widgets.
+#[derive(Debug, Clone)]
+pub(crate) struct AudioVizMeter {
+    pub mipmap: crate::audio_viz::WaveformPeakMipmap,
+    pub spectrum: crate::audio_viz::SpectrumAnalyzer,
+}
+
+impl AudioVizMeter {
+    pub(crate) fn from_samples(samples: &[f32], num_bands: usize) -> Self {
+        Self {
+            mipmap: crate::audio_viz::WaveformPeakMipmap::from_mono_samples(samples),
+            spectrum: crate::audio_viz::SpectrumAnalyzer::new(num_bands),
+        }
+    }
+
+    pub(crate) fn waveform_bars(
+        &self,
+        start_sample: usize,
+        end_sample: usize,
+        pixel_width: usize,
+        height: f32,
+    ) -> Vec<crate::audio_viz::WaveformBar> {
+        self.mipmap
+            .build_bars(start_sample, end_sample, pixel_width, height)
+    }
+
+    pub(crate) fn analyze_window(&mut self, samples: &[f32], sample_rate_hz: f32) -> &[f32] {
+        self.spectrum.process_frame(samples, sample_rate_hz)
+    }
+}
+
+/// MIDI beat-clock and note-frequency tracker for beat-synced audio meters.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MidiBeatMeter {
+    pub clock: crate::midi_clock::BeatClock,
+    pub last_note_hz: Option<f32>,
+}
+
+impl MidiBeatMeter {
+    pub(crate) fn new(bpm: f64) -> Self {
+        Self {
+            clock: crate::midi_clock::BeatClock::new(bpm),
+            last_note_hz: None,
+        }
+    }
+
+    pub(crate) fn feed_midi(&mut self, bytes: &[u8]) -> Option<crate::midi_clock::MidiMessage> {
+        let msg = crate::midi_clock::parse_midi_bytes(bytes)?;
+        match msg {
+            crate::midi_clock::MidiMessage::ClockTick => self.clock.advance_tick(),
+            crate::midi_clock::MidiMessage::Start => self.clock.ticks = 0,
+            crate::midi_clock::MidiMessage::NoteOn { note, .. } => {
+                self.last_note_hz = Some(crate::midi_clock::midi_note_to_hz(note));
+            }
+            _ => {}
+        }
+        Some(msg)
+    }
+
+    pub(crate) fn beats(&self) -> f64 {
+        self.clock.beats()
+    }
+
+    pub(crate) fn seconds(&self) -> f64 {
+        self.clock.seconds()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,5 +326,40 @@ mod tests {
         assert!(close(backwards.update(0.7, 100, 10, 10), 0.7));
         assert!(close(backwards.update(0.0, 50, 10, 10), 0.7));
         assert!(close(backwards.update(0.0, 60, 10, 10), 0.7));
+    }
+
+    #[test]
+    fn dsp_viz_and_midi_meter_integrations_work() {
+        let mut ch = DspMeterChannel::new(
+            crate::audio_dsp::BiquadMode::LowPass,
+            48_000.0,
+            1_000.0,
+            0.707,
+        );
+        let mut peak = 0.0_f32;
+        for i in 0..64 {
+            let s = (std::f32::consts::TAU * 220.0 * (i as f32) / 48_000.0).sin() * 0.5;
+            let (_stereo, held) = ch.process_sample_stereo(s, i as u64, 50, 100);
+            peak = peak.max(held);
+        }
+        assert!(peak > 0.1);
+
+        let samples: Vec<f32> = (0..1024)
+            .map(|i| (std::f32::consts::TAU * 440.0 * (i as f32) / 48_000.0).sin() * 0.8)
+            .collect();
+        let mut viz = AudioVizMeter::from_samples(&samples, 12);
+        let bars = viz.waveform_bars(0, 1024, 32, 64.0);
+        assert_eq!(bars.len(), 32);
+        let bands = viz.analyze_window(&samples[..512], 48_000.0);
+        assert_eq!(bands.len(), 12);
+
+        let mut midi = MidiBeatMeter::new(120.0);
+        assert!(midi.feed_midi(&[0x90, 69, 100]).is_some());
+        assert!((midi.last_note_hz.unwrap() - 440.0).abs() < 1e-2);
+        for _ in 0..24 {
+            midi.feed_midi(&[0xF8]);
+        }
+        assert!((midi.beats() - 1.0).abs() < 1e-9);
+        assert!((midi.seconds() - 0.5).abs() < 1e-9);
     }
 }

@@ -483,6 +483,32 @@ impl GraphModel {
         self.edges.remove(&edge).is_some()
     }
 
+
+    /// Computes a deterministic layered DAG layout via `crate::graph_layout::layout_layered_dag`
+    /// and updates every node's position in the model.
+    pub fn auto_layout_dag(
+        &mut self,
+        layer_spacing: f32,
+        node_spacing: f32,
+    ) -> Vec<crate::graph_layout::LayoutNodePos> {
+        let node_ids: Vec<u64> = self.nodes.keys().map(|id| id.0).collect();
+        let edges: Vec<(u64, u64)> = self
+            .edges
+            .values()
+            .filter_map(|e| {
+                let from_node = self.ports.get(&e.from)?.owner.0;
+                let to_node = self.ports.get(&e.to)?.owner.0;
+                Some((from_node, to_node))
+            })
+            .collect();
+        let positions =
+            crate::graph_layout::layout_layered_dag(&node_ids, &edges, layer_spacing, node_spacing);
+        for pos in &positions {
+            self.move_node(NodeId(pos.id), Point::new(pos.x, pos.y));
+        }
+        positions
+    }
+
     fn take_node_id(&mut self) -> u64 {
         let id = self.next_node;
         self.next_node += 1;

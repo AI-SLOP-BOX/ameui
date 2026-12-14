@@ -172,6 +172,110 @@ impl<T> CanvasScene<T> {
     }
 }
 
+
+/// Deterministic 2D circle physics world backed by `physics_2d` that projects
+/// into a `CanvasScene` for camera culling and pointer hit-testing.
+#[derive(Debug, Clone)]
+pub struct ScenePhysicsWorld {
+    pub bodies: Vec<crate::physics_2d::CircleBody>,
+    pub bounds: [f32; 4],
+    pub gravity: [f32; 2],
+    pub restitution: f32,
+}
+
+impl ScenePhysicsWorld {
+    pub fn new(bounds: [f32; 4], gravity: [f32; 2], restitution: f32) -> Self {
+        Self {
+            bodies: Vec::new(),
+            bounds,
+            gravity,
+            restitution,
+        }
+    }
+
+    pub fn push_body(&mut self, body: crate::physics_2d::CircleBody) -> usize {
+        let idx = self.bodies.len();
+        self.bodies.push(body);
+        idx
+    }
+
+    pub fn step(&mut self, dt_sec: f32) {
+        crate::physics_2d::step_physics_world(
+            &mut self.bodies,
+            self.bounds,
+            self.gravity,
+            self.restitution,
+            dt_sec,
+        );
+    }
+
+    /// Projects each circle body's horizontal `[x - radius, x + radius]` span into a `CanvasScene`.
+    pub fn to_canvas_scene(&self) -> CanvasScene<usize> {
+        let items = self
+            .bodies
+            .iter()
+            .enumerate()
+            .map(|(i, b)| {
+                CanvasItem::new(
+                    i as u64,
+                    f64::from(b.x - b.radius),
+                    f64::from(b.x + b.radius),
+                    i,
+                )
+            })
+            .collect();
+        CanvasScene::with_items(items)
+    }
+}
+
+/// 2D particle emitter backed by `compute_fx::ParticlePool` that projects
+/// active particles into a `CanvasScene`.
+#[derive(Debug, Clone)]
+pub struct SceneParticleEmitter {
+    pub pool: crate::compute_fx::ParticlePool,
+}
+
+impl SceneParticleEmitter {
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            pool: crate::compute_fx::ParticlePool::new(capacity),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn(
+        &mut self,
+        x: f32,
+        y: f32,
+        vx: f32,
+        vy: f32,
+        lifetime: f32,
+        start_size: f32,
+        end_size: f32,
+        color: [f32; 4],
+    ) {
+        self.pool
+            .spawn(x, y, vx, vy, lifetime, start_size, end_size, color);
+    }
+
+    pub fn step(&mut self, dt_sec: f32) {
+        self.pool.step(dt_sec);
+    }
+
+    pub fn to_canvas_scene(&self) -> CanvasScene<[f32; 4]> {
+        let items = self
+            .pool
+            .iter_active()
+            .enumerate()
+            .map(|(i, (x, _y, size, color))| {
+                let half = f64::from(size * 0.5);
+                CanvasItem::new(i as u64, f64::from(x) - half, f64::from(x) + half, color)
+            })
+            .collect();
+        CanvasScene::with_items(items)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,5 +407,21 @@ mod tests {
         let [wx, _] = cam.screen_to_world(250.0, 300.0);
         assert!((mapping.value_at_screen_x(250.0) - f64::from(wx)).abs() < 1e-3);
         assert!((mapping.screen_x_at_value(f64::from(wx)) - 250.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn scene_physics_world_and_particle_emitter_project_into_canvas_scene() {
+        let mut world = ScenePhysicsWorld::new([0.0, 0.0, 800.0, 400.0], [0.0, 0.0], 0.8);
+        world.push_body(crate::physics_2d::CircleBody::new(490.0, 200.0, 20.0, 1.0));
+        world.push_body(crate::physics_2d::CircleBody::new(505.0, 200.0, 20.0, 1.0));
+        world.step(0.016);
+        let phys_scene = world.to_canvas_scene();
+        assert_eq!(phys_scene.visible(camera()).len(), 2);
+
+        let mut emitter = SceneParticleEmitter::new(8);
+        emitter.spawn(500.0, 200.0, 10.0, 0.0, 1.0, 12.0, 4.0, [1.0, 0.5, 0.0, 1.0]);
+        emitter.step(0.1);
+        let particle_scene = emitter.to_canvas_scene();
+        assert_eq!(particle_scene.visible(camera()).len(), 1);
     }
 }
