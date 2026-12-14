@@ -246,14 +246,13 @@ impl WidgetRenderer {
         self.virtual_leading_nodes
             .insert(node.identity.clone(), leading);
 
-        let mut content_children = Vec::with_capacity(range.len() + 2);
-        content_children.push(leading);
+        let mut item_children = Vec::with_capacity(range.len());
         for child in &node.children[range.clone()] {
             let child_layout = self.create_layout_node_in_parent(layout, child, false)?;
             if grid.is_none() && !variable_height {
                 layout.set_fixed_height(child_layout, row_height_f)?;
             }
-            content_children.push(child_layout);
+            item_children.push(child_layout);
         }
 
         let trailing_style = FlexStyle {
@@ -271,56 +270,68 @@ impl WidgetRenderer {
         )?;
         self.virtual_trailing_nodes
             .insert(node.identity.clone(), trailing);
-        content_children.push(trailing);
 
-        let content_style = if grid.is_some() {
-            let track = match grid.and_then(|spec| spec.max_item_width) {
+        let content_children = if let Some(spec) = grid {
+            let track = match spec.max_item_width {
                 Some(maximum) => taffy::prelude::minmax(
-                    taffy::prelude::length(grid.map_or(0.0, |spec| spec.min_item_width as f32)),
+                    taffy::prelude::length(spec.min_item_width as f32),
                     taffy::prelude::length(maximum as f32),
                 ),
                 None => taffy::prelude::fr(1.0),
             };
-            FlexStyle {
+            let grid_style = FlexStyle {
                 display: taffy::Display::Grid,
                 grid_template_columns: vec![track; columns],
                 grid_auto_flow: taffy::style::GridAutoFlow::Row,
                 grid_auto_rows: vec![taffy::prelude::auto()],
                 gap: taffy::geometry::Size {
-                    width: taffy::style::LengthPercentage::length(
-                        grid.map_or(0.0, |spec| spec.spacing as f32),
-                    ),
-                    height: taffy::style::LengthPercentage::length(
-                        grid.map_or(0.0, |spec| spec.spacing as f32),
-                    ),
+                    width: taffy::style::LengthPercentage::length(spec.spacing as f32),
+                    height: taffy::style::LengthPercentage::length(spec.spacing as f32),
                 },
                 align_items: taffy::AlignItems::STRETCH,
                 size: LayoutSize {
                     width: taffy::style::Dimension::percent(1.0),
-                    height: length(content_height),
+                    height: taffy::style::Dimension::auto(),
                 },
                 min_size: LayoutSize {
                     width: length(0.0),
-                    height: taffy::style::LengthPercentageAuto::length(content_height),
+                    height: taffy::style::LengthPercentageAuto::auto(),
                 },
                 flex_shrink: 0.0,
                 ..Default::default()
-            }
+            };
+            let grid_node = layout.upsert(
+                self.virtual_grid_nodes.get(&node.identity).copied(),
+                grid_style,
+                &item_children,
+            )?;
+            self.virtual_grid_nodes
+                .insert(node.identity.clone(), grid_node);
+            vec![leading, grid_node, trailing]
         } else {
-            FlexStyle {
-                flex_direction: taffy::FlexDirection::Column,
-                align_items: taffy::AlignItems::STRETCH,
-                size: LayoutSize {
-                    width: taffy::style::Dimension::percent(1.0),
-                    height: length(content_height),
-                },
-                min_size: LayoutSize {
-                    width: length(0.0),
-                    height: taffy::style::LengthPercentageAuto::length(content_height),
-                },
-                flex_shrink: 0.0,
-                ..Default::default()
+            if let Some(old_grid) = self.virtual_grid_nodes.remove(&node.identity) {
+                layout.remove(old_grid)?;
             }
+            let mut combined = Vec::with_capacity(item_children.len() + 2);
+            combined.push(leading);
+            combined.extend(item_children);
+            combined.push(trailing);
+            combined
+        };
+
+        let content_style = FlexStyle {
+            flex_direction: taffy::FlexDirection::Column,
+            align_items: taffy::AlignItems::STRETCH,
+            size: LayoutSize {
+                width: taffy::style::Dimension::percent(1.0),
+                height: length(content_height),
+            },
+            min_size: LayoutSize {
+                width: length(0.0),
+                height: taffy::style::LengthPercentageAuto::length(content_height),
+            },
+            flex_shrink: 0.0,
+            ..Default::default()
         };
         let content = layout.upsert(
             self.virtual_content_nodes.get(&node.identity).copied(),
