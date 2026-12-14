@@ -88,6 +88,236 @@ pub fn gutter_width_px(line_count: usize, char_width_px: f32, padding_px: f32) -
     gutter_digits(line_count) as f32 * cw + pad * 2.0
 }
 
+
+/// Color and style mapping for [`crate::syntax_highlight::TokenKind`] spans.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SyntaxPalette {
+    pub keyword: TextSpanStyle,
+    pub string: TextSpanStyle,
+    pub comment: TextSpanStyle,
+    pub number: TextSpanStyle,
+    pub identifier: TextSpanStyle,
+    pub punctuation: TextSpanStyle,
+}
+
+impl Default for SyntaxPalette {
+    fn default() -> Self {
+        Self {
+            keyword: TextSpanStyle {
+                fg_rgba: Some([198, 120, 221, 255]),
+                bold: true,
+                ..Default::default()
+            },
+            string: TextSpanStyle {
+                fg_rgba: Some([152, 195, 121, 255]),
+                ..Default::default()
+            },
+            comment: TextSpanStyle {
+                fg_rgba: Some([127, 132, 142, 255]),
+                italic: true,
+                ..Default::default()
+            },
+            number: TextSpanStyle {
+                fg_rgba: Some([209, 154, 102, 255]),
+                ..Default::default()
+            },
+            identifier: TextSpanStyle {
+                fg_rgba: Some([224, 228, 236, 255]),
+                ..Default::default()
+            },
+            punctuation: TextSpanStyle {
+                fg_rgba: Some([171, 178, 191, 255]),
+                ..Default::default()
+            },
+        }
+    }
+}
+
+impl SyntaxPalette {
+    pub const fn style_for(&self, kind: crate::syntax_highlight::TokenKind) -> TextSpanStyle {
+        use crate::syntax_highlight::TokenKind;
+        match kind {
+            TokenKind::Keyword => self.keyword,
+            TokenKind::String => self.string,
+            TokenKind::Comment => self.comment,
+            TokenKind::Number => self.number,
+            TokenKind::Identifier => self.identifier,
+            TokenKind::Punctuation => self.punctuation,
+        }
+    }
+}
+
+/// Visual styling used when converting [`crate::markdown_lite`] blocks into [`StyledLine`]s.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MarkdownTextStyle {
+    pub heading_fg: [u8; 4],
+    pub code_fg: [u8; 4],
+    pub code_bg: [u8; 4],
+    pub link_fg: [u8; 4],
+}
+
+impl Default for MarkdownTextStyle {
+    fn default() -> Self {
+        Self {
+            heading_fg: [130, 170, 255, 255],
+            code_fg: [230, 192, 123, 255],
+            code_bg: [44, 49, 60, 255],
+            link_fg: [97, 175, 239, 255],
+        }
+    }
+}
+
+impl StyledLine {
+    /// Tokenizes a single line of source code using [`crate::syntax_highlight::tokenize`].
+    pub fn from_syntax_line(
+        line: &str,
+        lang: crate::syntax_highlight::SyntaxLanguage,
+        palette: &SyntaxPalette,
+    ) -> Self {
+        let spans = crate::syntax_highlight::tokenize(line, lang)
+            .into_iter()
+            .map(|tok| StyledSpan {
+                start: tok.start,
+                end: tok.end,
+                style: palette.style_for(tok.kind),
+            })
+            .collect();
+        Self::new(line, spans)
+    }
+
+    /// Converts inline [`crate::markdown_lite::InlineSpan`] items into a [`StyledLine`].
+    pub fn from_markdown_spans(
+        spans: &[crate::markdown_lite::InlineSpan],
+        style: &MarkdownTextStyle,
+        base_fg: Option<[u8; 4]>,
+        force_bold: bool,
+    ) -> Self {
+        use crate::markdown_lite::InlineSpan;
+        let mut text = String::new();
+        let mut out_spans = Vec::new();
+        for span in spans {
+            let start = text.len();
+            match span {
+                InlineSpan::Text(s) => {
+                    text.push_str(s);
+                    if base_fg.is_some() || force_bold {
+                        out_spans.push(StyledSpan {
+                            start,
+                            end: text.len(),
+                            style: TextSpanStyle {
+                                fg_rgba: base_fg,
+                                bold: force_bold,
+                                ..Default::default()
+                            },
+                        });
+                    }
+                }
+                InlineSpan::Bold(s) => {
+                    text.push_str(s);
+                    out_spans.push(StyledSpan {
+                        start,
+                        end: text.len(),
+                        style: TextSpanStyle {
+                            fg_rgba: base_fg,
+                            bold: true,
+                            ..Default::default()
+                        },
+                    });
+                }
+                InlineSpan::Code(s) => {
+                    text.push_str(s);
+                    out_spans.push(StyledSpan {
+                        start,
+                        end: text.len(),
+                        style: TextSpanStyle {
+                            fg_rgba: Some(style.code_fg),
+                            bg_rgba: Some(style.code_bg),
+                            bold: force_bold,
+                            ..Default::default()
+                        },
+                    });
+                }
+                InlineSpan::Link { label, .. } => {
+                    text.push_str(label);
+                    out_spans.push(StyledSpan {
+                        start,
+                        end: text.len(),
+                        style: TextSpanStyle {
+                            fg_rgba: Some(style.link_fg),
+                            underline: true,
+                            bold: force_bold,
+                            ..Default::default()
+                        },
+                    });
+                }
+            }
+        }
+        Self::new(text, out_spans)
+    }
+}
+
+/// Tokenizes multi-line source code into [`StyledLine`] entries.
+pub fn styled_lines_from_syntax(
+    source: &str,
+    lang: crate::syntax_highlight::SyntaxLanguage,
+    palette: &SyntaxPalette,
+) -> Vec<StyledLine> {
+    source
+        .lines()
+        .map(|line| StyledLine::from_syntax_line(line, lang, palette))
+        .collect()
+}
+
+/// Parses a Markdown document via [`crate::markdown_lite::parse_markdown`] into [`StyledLine`]s.
+pub fn styled_lines_from_markdown(
+    input: &str,
+    style: &MarkdownTextStyle,
+) -> Vec<StyledLine> {
+    use crate::markdown_lite::MarkdownBlock;
+    let mut lines = Vec::new();
+    for block in crate::markdown_lite::parse_markdown(input) {
+        match block {
+            MarkdownBlock::Heading { spans, .. } => {
+                lines.push(StyledLine::from_markdown_spans(
+                    &spans,
+                    style,
+                    Some(style.heading_fg),
+                    true,
+                ));
+            }
+            MarkdownBlock::Paragraph(spans) => {
+                lines.push(StyledLine::from_markdown_spans(&spans, style, None, false));
+            }
+            MarkdownBlock::BulletItem(spans) => {
+                let mut prefixed = vec![crate::markdown_lite::InlineSpan::Text("• ".to_owned())];
+                prefixed.extend(spans);
+                lines.push(StyledLine::from_markdown_spans(&prefixed, style, None, false));
+            }
+            MarkdownBlock::CodeBlock { code, .. } => {
+                let code_style = TextSpanStyle {
+                    fg_rgba: Some(style.code_fg),
+                    bg_rgba: Some(style.code_bg),
+                    ..Default::default()
+                };
+                for raw in code.lines() {
+                    let len = raw.len();
+                    let spans = if len > 0 {
+                        vec![StyledSpan {
+                            start: 0,
+                            end: len,
+                            style: code_style,
+                        }]
+                    } else {
+                        Vec::new()
+                    };
+                    lines.push(StyledLine::new(raw, spans));
+                }
+            }
+        }
+    }
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,5 +355,28 @@ mod tests {
         assert_eq!(gutter_digits(9), 2);
         assert_eq!(gutter_digits(100), 3);
         assert_eq!(gutter_width_px(100, 8.0, 6.0), 36.0);
+    }
+
+    #[test]
+    fn syntax_highlight_and_markdown_produce_styled_lines() {
+        let palette = SyntaxPalette::default();
+        let code_lines = styled_lines_from_syntax(
+            "let x = 42;",
+            crate::syntax_highlight::SyntaxLanguage::Rust,
+            &palette,
+        );
+        assert_eq!(code_lines.len(), 1);
+        assert_eq!(code_lines[0].spans[0].style, palette.keyword);
+
+        let md_style = MarkdownTextStyle::default();
+        let md_lines = styled_lines_from_markdown(
+            "# Title\n- **Bold** `code` [link](https://example.com)",
+            &md_style,
+        );
+        assert_eq!(md_lines.len(), 2);
+        assert!(md_lines[0].spans[0].style.bold);
+        assert_eq!(md_lines[0].spans[0].style.fg_rgba, Some(md_style.heading_fg));
+        assert!(md_lines[1].text.starts_with("• Bold code link"));
+        assert!(md_lines[1].spans.iter().any(|s| s.style.underline));
     }
 }

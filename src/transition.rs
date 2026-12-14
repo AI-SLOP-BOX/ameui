@@ -83,14 +83,16 @@ impl Ease {
         }
         let t = t.clamp(0.0, 1.0);
         match self {
-            Ease::Linear => t,
-            Ease::In => t * t,
-            Ease::Out => {
-                let u = 1.0 - t;
-                1.0 - u * u
-            }
+            Ease::Linear => crate::easing_curves::sample_easing(crate::easing_curves::EaseKind::Linear, t),
+            Ease::In => crate::easing_curves::sample_easing(crate::easing_curves::EaseKind::QuadIn, t),
+            Ease::Out => crate::easing_curves::sample_easing(crate::easing_curves::EaseKind::QuadOut, t),
             Ease::InOut => t * t * (3.0 - 2.0 * t),
         }
+    }
+
+    /// Evaluates an extended [`crate::easing_curves::EaseKind`] curve at `t`.
+    pub fn apply_curve(kind: crate::easing_curves::EaseKind, t: f32) -> f32 {
+        crate::easing_curves::sample_easing(kind, t)
     }
 }
 
@@ -199,6 +201,17 @@ impl Transition {
         // Unreachable for well-formed windows (the last window ends at the
         // total duration), but fail closed rather than panic if it ever is.
         None
+    }
+
+    /// Samples the transition at `elapsed_ms` using an extended [`crate::easing_curves::EaseKind`].
+    pub fn sample_with_curve(
+        &self,
+        kind: crate::easing_curves::EaseKind,
+        elapsed_ms: u64,
+    ) -> Option<PhaseSample> {
+        let mut sample = self.sample(elapsed_ms)?;
+        sample.progress = Ease::apply_curve(kind, sample.linear);
+        Some(sample)
     }
 }
 
@@ -413,5 +426,15 @@ mod tests {
         assert_eq!(Ease::Out.apply(4.0), 1.0);
         assert_eq!(Ease::InOut.apply(f32::NAN), 0.0);
         assert_eq!(Ease::Linear.apply(f32::INFINITY), 0.0);
+    }
+
+    #[test]
+    fn sample_with_curve_uses_extended_easing_curves() {
+        let t = Transition::new(200, 0, 0);
+        let s = t
+            .sample_with_curve(crate::easing_curves::EaseKind::BackOut, 100)
+            .unwrap();
+        assert_eq!(s.phase, Phase::Enter);
+        assert!(s.progress > 0.5);
     }
 }
