@@ -78,7 +78,8 @@ pub fn hit_transform_handle(
 }
 
 /// Paint the declared handles on `scene`. Called by the renderer only for a
-/// `ViewKind::Cursor` carrying `TRANSFORMABLE_MARKER`, so unmarked trees paint
+/// node carrying `ModifierBag::transformable` (or legacy `ViewKind::Cursor`
+/// with `TRANSFORMABLE_MARKER`), so unmarked trees paint
 /// exactly as before. Fills are opaque: these are affordances, not a
 /// simulation of a transformed child subtree.
 pub fn paint_transform_handles_with_transform(

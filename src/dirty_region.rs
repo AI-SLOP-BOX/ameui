@@ -94,6 +94,17 @@ impl DirtyRect {
         self.y + self.height
     }
 
+    /// Converts this rectangle to [`vello::kurbo::Rect`].
+    pub fn to_kurbo(self) -> vello::kurbo::Rect {
+        let clean = self.sanitized();
+        vello::kurbo::Rect::from_origin_size((clean.x, clean.y), (clean.width, clean.height))
+    }
+
+    /// Builds a sanitized [`DirtyRect`] from a [`vello::kurbo::Rect`].
+    pub fn from_kurbo(rect: vello::kurbo::Rect) -> Self {
+        Self::new(rect.x0, rect.y0, rect.width(), rect.height())
+    }
+
     /// Covered area (zero for an empty rectangle).
     pub fn area(self) -> f64 {
         if self.is_empty() {
@@ -145,6 +156,18 @@ impl DirtyRect {
             width: (right - x).max(0.0),
             height: (bottom - y).max(0.0),
         }
+    }
+}
+
+impl From<DirtyRect> for vello::kurbo::Rect {
+    fn from(rect: DirtyRect) -> Self {
+        rect.to_kurbo()
+    }
+}
+
+impl From<vello::kurbo::Rect> for DirtyRect {
+    fn from(rect: vello::kurbo::Rect) -> Self {
+        Self::from_kurbo(rect)
     }
 }
 
