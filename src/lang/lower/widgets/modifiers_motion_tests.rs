@@ -122,15 +122,15 @@ Text("probe").tooltip("Help text", shortcut: "Ctrl+H", delay: 250)
         capability.role,
         Some(crate::view::AccessibilityRole::Status)
     );
-    let marker = tree.node(capability.id).expect("marker node");
-    assert!(matches!(
-        marker.kind,
-        ViewKind::Cursor { ref name } if name == crate::dsl_runtime_parity::TOOLTIP_MARKER
-    ));
-
-    // The audit fix: options live on a real, pinnable wrapper node,
-    // immediately inside the marker, not only in an a11y string.
-    let tooltip = marker.children.first().expect("marker wraps a tooltip");
+    let tooltip = tree.node(capability.id).expect("tooltip node");
+    let bag_tooltip = tooltip
+        .modifiers
+        .as_deref()
+        .and_then(|m| m.tooltip.as_ref())
+        .expect("typed tooltip modifier on ViewKind::Tooltip node");
+    assert_eq!(bag_tooltip.text, "Help text");
+    assert_eq!(bag_tooltip.shortcut.as_deref(), Some("Ctrl+H"));
+    assert_eq!(bag_tooltip.delay_ms, Some(250));
     match &tooltip.kind {
         ViewKind::Tooltip {
             text,

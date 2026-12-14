@@ -80,6 +80,36 @@ impl Rect {
             && self.width.is_finite()
             && self.height.is_finite()
     }
+
+    /// Converts this rectangle to [`vello::kurbo::Rect`].
+    pub fn to_kurbo(self) -> vello::kurbo::Rect {
+        vello::kurbo::Rect::from_origin_size(
+            (f64::from(self.x), f64::from(self.y)),
+            (f64::from(self.width), f64::from(self.height)),
+        )
+    }
+
+    /// Builds a [`Rect`] from a [`vello::kurbo::Rect`].
+    pub fn from_kurbo(rect: vello::kurbo::Rect) -> Self {
+        Self::new(
+            rect.x0 as f32,
+            rect.y0 as f32,
+            rect.width() as f32,
+            rect.height() as f32,
+        )
+    }
+}
+
+impl From<Rect> for vello::kurbo::Rect {
+    fn from(rect: Rect) -> Self {
+        rect.to_kurbo()
+    }
+}
+
+impl From<vello::kurbo::Rect> for Rect {
+    fn from(rect: vello::kurbo::Rect) -> Self {
+        Self::from_kurbo(rect)
+    }
 }
 
 /// A point in the same pixel coordinate space as [`Rect`].
@@ -96,6 +126,28 @@ impl Point {
 
     pub fn is_finite(self) -> bool {
         self.x.is_finite() && self.y.is_finite()
+    }
+
+    /// Converts this point to [`vello::kurbo::Point`].
+    pub fn to_kurbo(self) -> vello::kurbo::Point {
+        vello::kurbo::Point::new(f64::from(self.x), f64::from(self.y))
+    }
+
+    /// Builds a [`Point`] from a [`vello::kurbo::Point`].
+    pub fn from_kurbo(point: vello::kurbo::Point) -> Self {
+        Self::new(point.x as f32, point.y as f32)
+    }
+}
+
+impl From<Point> for vello::kurbo::Point {
+    fn from(point: Point) -> Self {
+        point.to_kurbo()
+    }
+}
+
+impl From<vello::kurbo::Point> for Point {
+    fn from(point: vello::kurbo::Point) -> Self {
+        Self::from_kurbo(point)
     }
 }
 

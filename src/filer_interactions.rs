@@ -95,6 +95,28 @@ impl Rect {
             && self.width.is_finite()
             && self.height.is_finite()
     }
+
+    /// Converts this rectangle to [`vello::kurbo::Rect`].
+    pub fn to_kurbo(self) -> vello::kurbo::Rect {
+        vello::kurbo::Rect::from_origin_size((self.x, self.y), (self.width, self.height))
+    }
+
+    /// Builds a [`Rect`] from a [`vello::kurbo::Rect`].
+    pub fn from_kurbo(rect: vello::kurbo::Rect) -> Self {
+        Self::new(rect.x0, rect.y0, rect.width(), rect.height())
+    }
+}
+
+impl From<Rect> for vello::kurbo::Rect {
+    fn from(rect: Rect) -> Self {
+        rect.to_kurbo()
+    }
+}
+
+impl From<vello::kurbo::Rect> for Rect {
+    fn from(rect: vello::kurbo::Rect) -> Self {
+        Self::from_kurbo(rect)
+    }
 }
 
 fn finite(v: f64) -> f64 {
