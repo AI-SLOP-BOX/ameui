@@ -519,6 +519,11 @@ pub mod color_wheel;
 pub mod crdt_text;
 pub mod tile_cache;
 pub mod timeline_tracks;
+pub mod audio_dsp;
+pub mod expression_eval;
+pub mod graph_layout;
+pub mod physics_2d;
+pub mod syntax_highlight;
 
 pub use ::image::RgbaImage;
 pub use app::{
