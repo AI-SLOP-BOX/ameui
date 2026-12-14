@@ -38,6 +38,24 @@ pub struct ModifierBag {
     pub shared_element: Option<crate::widget_markers::SharedElementMarker>,
 }
 
+impl ModifierBag {
+    /// Merges non-`None` fields from `other` into `self` (`other` wins on conflict).
+    pub fn merge_from(&mut self, other: Self) {
+        if other.focus_scope.is_some() {
+            self.focus_scope = other.focus_scope;
+        }
+        if other.transformable.is_some() {
+            self.transformable = other.transformable;
+        }
+        if other.tooltip.is_some() {
+            self.tooltip = other.tooltip;
+        }
+        if other.shared_element.is_some() {
+            self.shared_element = other.shared_element;
+        }
+    }
+}
+
 /// A tree node with a transient event ID and a structural state identity.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

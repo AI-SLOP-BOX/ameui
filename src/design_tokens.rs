@@ -118,6 +118,22 @@ impl Color {
             a: lerp_component(self.a, other.a, t),
         }
     }
+
+    /// Converts this color to [`vello::peniko::Color`] after finite-safe clamping.
+    pub fn to_peniko(self) -> vello::peniko::Color {
+        vello::peniko::Color::from_rgba8(
+            (finite_unit(self.r) * 255.0).round() as u8,
+            (finite_unit(self.g) * 255.0).round() as u8,
+            (finite_unit(self.b) * 255.0).round() as u8,
+            (finite_unit(self.a) * 255.0).round() as u8,
+        )
+    }
+}
+
+impl From<Color> for vello::peniko::Color {
+    fn from(color: Color) -> Self {
+        color.to_peniko()
+    }
 }
 
 impl Default for Color {

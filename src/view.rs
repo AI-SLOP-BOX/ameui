@@ -49,6 +49,10 @@ pub enum View {
         child: Box<View>,
         properties: AccessibilityProperties,
     },
+    WithModifiers {
+        child: Box<View>,
+        modifiers: ModifierBag,
+    },
     /// Invisible hit target on top of a child subtree: registers it in hit
     /// testing and the accessibility tree without painting any material of
     /// its own. Combine with visible children for icon-only aliases.
