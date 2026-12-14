@@ -282,4 +282,49 @@ mod tests {
         // The handle square itself is 8px regardless of the dragged scale.
         assert_eq!(HANDLE_SIZE, 8.0);
     }
+
+    #[test]
+    fn modifier_bag_transformable_persists_drag_and_affine() {
+        let tree = View::Card(vec![View::Text("transform me".to_owned())])
+            .with_modifiers(crate::view::ModifierBag {
+                transformable: Some(crate::widget_markers::TransformableMarker {
+                    handles: vec!["se".to_owned(), "rotate".to_owned()],
+                    preserve_aspect: true,
+                    snap_grid: Some(8),
+                }),
+                ..Default::default()
+            })
+            .build()
+            .unwrap()
+            .tree;
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut renderer = WidgetRenderer::default();
+        renderer
+            .draw(
+                &mut Scene::new(),
+                &tree,
+                Viewport {
+                    width: 400,
+                    height: 300,
+                },
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
+            .unwrap();
+        assert_eq!(renderer.transform_markers.len(), 1);
+        let (identity, start) = renderer.transform_markers.iter().next().unwrap();
+        let (identity, initial) = (identity.clone(), start.clone());
+        let (px, py) = press_point(start, TransformHandleKind::SouthEast);
+        assert!(renderer.begin_slider_drag(px, py).is_some());
+        renderer.update_slider_drag(px + 16.0, py + 8.0);
+        renderer.end_slider_drag();
+        let after = renderer
+            .transform_markers
+            .get(&identity)
+            .expect("persisted");
+        assert_ne!(after.handle, initial.handle);
+        assert!(!after.is_default());
+    }
 }

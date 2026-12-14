@@ -82,6 +82,36 @@ impl Rect {
             && dy >= 0.0
             && dy < self.height
     }
+
+    /// Converts this rectangle to [`vello::kurbo::Rect`].
+    pub fn to_kurbo(self) -> vello::kurbo::Rect {
+        vello::kurbo::Rect::from_origin_size(
+            (f64::from(self.x), f64::from(self.y)),
+            (f64::from(self.width), f64::from(self.height)),
+        )
+    }
+
+    /// Builds a [`Rect`] from a [`vello::kurbo::Rect`].
+    pub fn from_kurbo(rect: vello::kurbo::Rect) -> Self {
+        Self::new(
+            rect.x0 as f32,
+            rect.y0 as f32,
+            rect.width() as f32,
+            rect.height() as f32,
+        )
+    }
+}
+
+impl From<Rect> for vello::kurbo::Rect {
+    fn from(rect: Rect) -> Self {
+        rect.to_kurbo()
+    }
+}
+
+impl From<vello::kurbo::Rect> for Rect {
+    fn from(rect: vello::kurbo::Rect) -> Self {
+        Self::from_kurbo(rect)
+    }
 }
 
 /// The pointer button a press arrived on. Only [`PointerButton::Left`] may
