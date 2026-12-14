@@ -21,6 +21,24 @@ impl AtlasRect {
             (self.y + self.height) as f32 / ah,
         ]
     }
+
+    /// Converts this atlas rectangle into [`vello::kurbo::Rect`].
+    pub fn to_kurbo(self) -> vello::kurbo::Rect {
+        let x0 = f64::from(self.x);
+        let y0 = f64::from(self.y);
+        vello::kurbo::Rect::new(
+            x0,
+            y0,
+            x0 + f64::from(self.width),
+            y0 + f64::from(self.height),
+        )
+    }
+}
+
+impl From<AtlasRect> for vello::kurbo::Rect {
+    fn from(rect: AtlasRect) -> Self {
+        rect.to_kurbo()
+    }
 }
 
 #[derive(Debug, Clone)]

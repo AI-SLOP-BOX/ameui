@@ -26,6 +26,18 @@ pub struct Point {
     pub y: f64,
 }
 
+impl From<Point> for vello::kurbo::Point {
+    fn from(point: Point) -> Self {
+        point.to_kurbo()
+    }
+}
+
+impl From<vello::kurbo::Point> for Point {
+    fn from(point: vello::kurbo::Point) -> Self {
+        Self::from_kurbo(point)
+    }
+}
+
 impl Point {
     pub fn new(x: f64, y: f64) -> Self {
         Self { x, y }
@@ -43,6 +55,16 @@ impl Point {
     /// Raw bits, used by fingerprints so any numeric mutation is detectable.
     fn bits(self) -> (u64, u64) {
         (self.x.to_bits(), self.y.to_bits())
+    }
+
+    /// Converts this world-space point into [`vello::kurbo::Point`].
+    pub fn to_kurbo(self) -> vello::kurbo::Point {
+        vello::kurbo::Point::new(self.x, self.y)
+    }
+
+    /// Creates a [`Point`] from [`vello::kurbo::Point`].
+    pub fn from_kurbo(point: vello::kurbo::Point) -> Self {
+        Self::new(point.x, point.y)
     }
 }
 

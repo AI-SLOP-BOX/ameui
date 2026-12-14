@@ -284,6 +284,24 @@ impl PixelRect {
     pub const fn is_empty(self) -> bool {
         self.width == 0 || self.height == 0
     }
+
+    /// Converts this pixel rectangle into [`vello::kurbo::Rect`].
+    pub fn to_kurbo(self) -> vello::kurbo::Rect {
+        let x0 = f64::from(self.x);
+        let y0 = f64::from(self.y);
+        vello::kurbo::Rect::new(
+            x0,
+            y0,
+            x0 + f64::from(self.width),
+            y0 + f64::from(self.height),
+        )
+    }
+}
+
+impl From<PixelRect> for vello::kurbo::Rect {
+    fn from(rect: PixelRect) -> Self {
+        rect.to_kurbo()
+    }
 }
 
 /// The outcome of comparing two RGBA8 snapshots.

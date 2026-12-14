@@ -9,6 +9,18 @@ pub struct RgbColor {
     pub b: f32,
 }
 
+impl From<RgbColor> for vello::peniko::Color {
+    fn from(color: RgbColor) -> Self {
+        color.to_peniko()
+    }
+}
+
+impl From<vello::peniko::Color> for RgbColor {
+    fn from(color: vello::peniko::Color) -> Self {
+        Self::from_peniko(color)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HsvColor {
     pub h_deg: f32,
@@ -27,6 +39,18 @@ impl RgbColor {
 
     pub fn from_u8(r: u8, g: u8, b: u8) -> Self {
         Self::new(f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0)
+    }
+
+    /// Converts this opaque RGB color into [`vello::peniko::Color`].
+    pub fn to_peniko(self) -> vello::peniko::Color {
+        let [r, g, b] = self.to_u8();
+        vello::peniko::Color::from_rgba8(r, g, b, 255)
+    }
+
+    /// Creates an [`RgbColor`] from [`vello::peniko::Color`] (dropping alpha).
+    pub fn from_peniko(color: vello::peniko::Color) -> Self {
+        let c = color.to_rgba8();
+        Self::from_u8(c.r, c.g, c.b)
     }
 
     pub fn to_u8(self) -> [u8; 3] {

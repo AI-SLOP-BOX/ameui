@@ -48,6 +48,38 @@ impl Rgba {
     pub const fn new(r: f32, g: f32, b: f32, a: f32) -> Self {
         Self { r, g, b, a }
     }
+
+    /// Converts this color into [`vello::peniko::Color`] after finite-safe clamping.
+    pub fn to_peniko(self) -> vello::peniko::Color {
+        let c = |v: f32| {
+            let v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+            (v * 255.0).round() as u8
+        };
+        vello::peniko::Color::from_rgba8(c(self.r), c(self.g), c(self.b), c(self.a))
+    }
+
+    /// Creates an [`Rgba`] from [`vello::peniko::Color`].
+    pub fn from_peniko(color: vello::peniko::Color) -> Self {
+        let c = color.to_rgba8();
+        Self::new(
+            f32::from(c.r) / 255.0,
+            f32::from(c.g) / 255.0,
+            f32::from(c.b) / 255.0,
+            f32::from(c.a) / 255.0,
+        )
+    }
+}
+
+impl From<Rgba> for vello::peniko::Color {
+    fn from(color: Rgba) -> Self {
+        color.to_peniko()
+    }
+}
+
+impl From<vello::peniko::Color> for Rgba {
+    fn from(color: vello::peniko::Color) -> Self {
+        Self::from_peniko(color)
+    }
 }
 
 impl Default for Rgba {
