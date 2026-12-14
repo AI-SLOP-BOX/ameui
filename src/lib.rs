@@ -529,6 +529,11 @@ pub mod delta_patch;
 pub mod markdown_lite;
 pub mod midi_clock;
 pub mod spring_solver;
+pub mod camera_2d;
+pub mod color_quantize;
+pub mod easing_curves;
+pub mod rle_codec;
+pub mod timer_wheel;
 
 pub use ::image::RgbaImage;
 pub use app::{
