@@ -137,6 +137,15 @@ impl StateSnapshot {
         }
         Ok(Self { epoch, entries })
     }
+
+    pub fn encode_compressed(&self) -> Vec<u8> {
+        crate::rle_codec::encode_rle(&self.encode())
+    }
+
+    pub fn decode_compressed(bytes: &[u8], max_output_bytes: usize) -> Result<Self, String> {
+        let raw = crate::rle_codec::decode_rle(bytes, max_output_bytes)?;
+        Self::decode(&raw)
+    }
 }
 
 fn read_slice<'a>(buf: &'a [u8], cur: &mut usize, len: usize) -> Result<&'a [u8], String> {
@@ -190,5 +199,9 @@ mod tests {
         let last = encoded.len() - 1;
         encoded[last] ^= 0xFF;
         assert!(StateSnapshot::decode(&encoded).unwrap_err().contains("checksum"));
+
+        let compressed = snap.encode_compressed();
+        let restored = StateSnapshot::decode_compressed(&compressed, 4096).unwrap();
+        assert_eq!(restored, snap);
     }
 }
