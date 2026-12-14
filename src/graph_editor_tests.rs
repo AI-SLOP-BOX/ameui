@@ -248,4 +248,29 @@ mod tests {
             Rect::new(0.0, 0.0, 0.0, 0.0)
         );
     }
+
+    #[test]
+    fn auto_layout_dag_positions_nodes_by_topological_layer() {
+        let mut model = GraphModel::new();
+        let a = model.add_node("A", Point::new(0.0, 0.0), [PortSpec::output("out", PortType::Any)]);
+        let b = model.add_node(
+            "B",
+            Point::new(0.0, 0.0),
+            [PortSpec::input("in", PortType::Any), PortSpec::output("out", PortType::Any)],
+        );
+        let c = model.add_node("C", Point::new(0.0, 0.0), [PortSpec::input("in", PortType::Any)]);
+        let a_out = model.node(a).unwrap().ports[0];
+        let b_in = model.node(b).unwrap().ports[0];
+        let b_out = model.node(b).unwrap().ports[1];
+        let c_in = model.node(c).unwrap().ports[0];
+        model.connect(a_out, b_in).unwrap();
+        model.connect(b_out, c_in).unwrap();
+
+        let layout = model.auto_layout_dag(180.0, 90.0);
+        assert_eq!(layout.len(), 3);
+        let pa = model.node(a).unwrap().position;
+        let pb = model.node(b).unwrap().position;
+        let pc = model.node(c).unwrap().position;
+        assert!(pc.x > pb.x && pb.x > pa.x);
+    }
 }

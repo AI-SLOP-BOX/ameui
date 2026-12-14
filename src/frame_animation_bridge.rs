@@ -268,3 +268,66 @@ fn lerp_offset(start: f32, end: f32, t: f32) -> f32 {
     let to = f64::from(end);
     (from + f64::from(t) * (to - from)) as f32
 }
+
+/// Evaluates a keyframe curve from `crate::timeline_tracks` at `clock` relative to `start_ms`.
+pub fn evaluate_keyframes_at(
+    clock: FrameClock,
+    start_ms: i64,
+    keyframes: &[crate::timeline_tracks::Keyframe],
+) -> Option<f64> {
+    let elapsed_sec = (clock.now_ms().saturating_sub(start_ms) as f64) / 1000.0;
+    crate::timeline_tracks::evaluate_keyframes(keyframes, elapsed_sec)
+}
+
+/// Snaps a candidate millisecond timestamp against a playhead, timeline clips, and a beat/grid step.
+pub fn snap_clock_ms(
+    candidate_ms: i64,
+    playhead_ms: i64,
+    clips: &[crate::timeline_tracks::TimelineClip],
+    grid_step_sec: f64,
+    threshold_sec: f64,
+) -> (i64, bool) {
+    let (snapped_sec, hit) = crate::timeline_tracks::snap_time(
+        (candidate_ms as f64) / 1000.0,
+        (playhead_ms as f64) / 1000.0,
+        clips,
+        grid_step_sec,
+        threshold_sec,
+    );
+    ((snapped_sec * 1000.0).round() as i64, hit)
+}
+
+#[cfg(test)]
+mod timeline_bridge_tests {
+    use super::*;
+    use crate::timeline_tracks::{EasingCurve, Keyframe, TimelineClip};
+
+    #[test]
+    fn frame_clock_evaluates_and_snaps_timeline_tracks() {
+        let kfs = [
+            Keyframe {
+                time_sec: 0.0,
+                value: 0.0,
+                curve: EasingCurve::Linear,
+            },
+            Keyframe {
+                time_sec: 2.0,
+                value: 100.0,
+                curve: EasingCurve::Linear,
+            },
+        ];
+        let val = evaluate_keyframes_at(FrameClock::at(1500), 500, &kfs).unwrap();
+        assert!((val - 50.0).abs() < 1e-6);
+
+        let clips = [TimelineClip {
+            id: 1,
+            track_index: 0,
+            start_sec: 2.0,
+            duration_sec: 1.0,
+            source_offset_sec: 0.0,
+        }];
+        let (snapped_ms, hit) = snap_clock_ms(2960, 0, &clips, 0.5, 0.05);
+        assert!(hit);
+        assert_eq!(snapped_ms, 3000);
+    }
+}
