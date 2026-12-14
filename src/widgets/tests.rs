@@ -314,16 +314,22 @@ fn harness_bg_color() -> [u8; 4] {
 
 #[path = "tests/grp01.rs"]
 mod grp01;
+#[path = "tests/grp01b.rs"]
+mod grp01b;
 #[path = "tests/grp02.rs"]
 mod grp02;
 #[path = "tests/grp03.rs"]
 mod grp03;
 #[path = "tests/grp04.rs"]
 mod grp04;
+#[path = "tests/grp04b.rs"]
+mod grp04b;
 #[path = "tests/grp05.rs"]
 mod grp05;
 #[path = "tests/grp06.rs"]
 mod grp06;
+#[path = "tests/grp06b.rs"]
+mod grp06b;
 #[path = "tests/grp07.rs"]
 mod grp07;
 #[path = "tests/grp07b.rs"]
@@ -350,7 +356,11 @@ mod req503_row_reorder;
 
 #[path = "tests/grp_issues.rs"]
 mod grp_issues;
+#[path = "tests/grp_issues_part2.rs"]
+mod grp_issues_part2;
 #[path = "tests/grp_issues_b.rs"]
 mod grp_issues_b;
 #[path = "tests/grp_issues_c.rs"]
 mod grp_issues_c;
+#[path = "tests/grp_issues_c_part2.rs"]
+mod grp_issues_c_part2;
