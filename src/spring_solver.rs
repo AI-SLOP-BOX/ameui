@@ -35,6 +35,31 @@ impl Spring1D {
     pub fn is_settled(&self, epsilon: f32) -> bool {
         (self.value - self.target).abs() <= epsilon && self.velocity.abs() <= epsilon
     }
+
+    /// Current kinematics snapshot as a [`crate::motion::MotionState1D`].
+    pub fn state(&self) -> crate::motion::MotionState1D {
+        crate::motion::MotionState1D::new(f64::from(self.value), f64::from(self.velocity))
+            .sanitized()
+    }
+
+    /// Resumes position and velocity from a [`crate::motion::MotionState1D`] handoff token.
+    pub fn resume_from(&mut self, state: crate::motion::MotionState1D) {
+        let clean = state.sanitized();
+        self.value = clean.position as f32;
+        self.velocity = clean.velocity as f32;
+    }
+}
+
+impl From<&Spring1D> for crate::motion::MotionState1D {
+    fn from(spring: &Spring1D) -> Self {
+        spring.state()
+    }
+}
+
+impl From<Spring1D> for crate::motion::MotionState1D {
+    fn from(spring: Spring1D) -> Self {
+        spring.state()
+    }
 }
 
 /// 2D spring follower for smooth pointer tracking, cards, and camera pan inertia.
@@ -81,5 +106,13 @@ mod tests {
         assert!(s.is_settled(0.1));
         assert!((s.x.value - 100.0).abs() < 0.1);
         assert!((s.y.value + 50.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn spring1d_round_trips_motion_state_1d() {
+        let mut s = Spring1D::new(0.0, 220.0, 28.0);
+        let token = crate::motion::MotionState1D::new(18.0, -45.0);
+        s.resume_from(token);
+        assert_eq!(s.state(), token);
     }
 }

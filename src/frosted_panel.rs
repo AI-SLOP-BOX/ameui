@@ -122,6 +122,22 @@ impl Rgba {
     pub fn rgb(self) -> [f32; 3] {
         [self.r, self.g, self.b]
     }
+
+    /// Converts this color to [`vello::peniko::Color`] after finite-safe clamping.
+    pub fn to_peniko(self) -> vello::peniko::Color {
+        vello::peniko::Color::from_rgba8(
+            (finite_unit(self.r) * 255.0).round() as u8,
+            (finite_unit(self.g) * 255.0).round() as u8,
+            (finite_unit(self.b) * 255.0).round() as u8,
+            (finite_unit(self.a) * 255.0).round() as u8,
+        )
+    }
+}
+
+impl From<Rgba> for vello::peniko::Color {
+    fn from(color: Rgba) -> Self {
+        color.to_peniko()
+    }
 }
 
 /// Border stroke of the surface. `width == 0` means "no stroke".
