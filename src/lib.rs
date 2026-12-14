@@ -514,6 +514,11 @@ pub mod compute_fx;
 pub mod fuzzy_palette;
 pub mod spatial_grid;
 pub mod state_snapshot;
+pub mod bezier_path;
+pub mod color_wheel;
+pub mod crdt_text;
+pub mod tile_cache;
+pub mod timeline_tracks;
 
 pub use ::image::RgbaImage;
 pub use app::{
