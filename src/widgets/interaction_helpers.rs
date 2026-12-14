@@ -71,8 +71,8 @@ pub(crate) fn palette_filter(
                 } else {
                     1.0 + position as f64 * 0.01
                 }
-            } else if crate::widgets::is_ordered_subsequence(&query, &label) {
-                2.0
+            } else if let Some(m) = crate::fuzzy_palette::fuzzy_match(&query, &command.label) {
+                2.0 - (m.score.max(0) as f64) * 0.0001
             } else {
                 let hint = command
                     .hint
