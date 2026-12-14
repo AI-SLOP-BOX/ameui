@@ -77,16 +77,17 @@ pub(super) fn lower_virtual_list(
                 .min(selected_indices.len());
             let abs_start_limit = window_start.saturating_add(window_len);
             let start_index = if lazy {
-                requested.start.saturating_add(window_start)
+                local_start.saturating_add(window_start)
             } else {
                 local_start
             };
             let _end_index = if lazy {
-                abs_start_limit.min(start_index.saturating_add(local_end - local_start))
+                abs_start_limit
+                    .min(start_index.saturating_add(local_end.saturating_sub(local_start)))
             } else {
                 local_end
             };
-            let mut rows = Vec::with_capacity(local_end - local_start);
+            let mut rows = Vec::with_capacity(local_end.saturating_sub(local_start));
             for index in &selected_indices[local_start..local_end] {
                 let Some(item) = items.get(*index) else {
                     return Err(format!(
@@ -265,16 +266,17 @@ pub(super) fn lower_virtual_list(
                 .min(selected_indices.len());
             let abs_start_limit = window_start.saturating_add(window_len);
             let start_index = if lazy {
-                requested.start.saturating_add(window_start)
+                local_start.saturating_add(window_start)
             } else {
                 local_start
             };
             let end_index = if lazy {
-                abs_start_limit.min(start_index.saturating_add(local_end - local_start))
+                abs_start_limit
+                    .min(start_index.saturating_add(local_end.saturating_sub(local_start)))
             } else {
                 local_end
             };
-            let mut rows = Vec::with_capacity(end_index - start_index);
+            let mut rows = Vec::with_capacity(end_index.saturating_sub(start_index));
             for index in &selected_indices[local_start..local_end] {
                 let Some(item) = items.get(*index) else {
                     return Err(format!(
