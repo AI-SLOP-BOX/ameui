@@ -464,6 +464,37 @@ impl CacheStats {
     }
 }
 
+
+/// 2D tiled offscreen cache backed by [`crate::tile_cache::TileCache`] with parent-level fallback.
+#[derive(Debug, Clone)]
+pub struct OffscreenTileCache<T> {
+    inner: crate::tile_cache::TileCache<T>,
+}
+
+impl<T> OffscreenTileCache<T> {
+    pub fn new(max_bytes: usize) -> Self {
+        Self {
+            inner: crate::tile_cache::TileCache::new(max_bytes),
+        }
+    }
+
+    pub fn advance_frame(&mut self) {
+        self.inner.advance_frame();
+    }
+
+    pub fn insert_tile(&mut self, key: crate::tile_cache::TileKey, data: T, bytes: usize) {
+        self.inner.insert(key, data, bytes);
+    }
+
+    pub fn get_or_parent(&mut self, key: crate::tile_cache::TileKey) -> Option<(crate::tile_cache::TileKey, &T)> {
+        self.inner.get_with_fallback(key)
+    }
+
+    pub fn used_bytes(&self) -> usize {
+        self.inner.used_bytes()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -650,5 +681,17 @@ mod tests {
         cache.lookup(&k);
         assert_eq!(cache.entry(&k).unwrap().last_frame(), 3);
         assert_eq!(cache.stats().frame, 3);
+    }
+
+    #[test]
+    fn offscreen_tile_cache_falls_back_to_parent_tile() {
+        let mut cache = OffscreenTileCache::new(4096);
+        let parent = crate::tile_cache::TileKey { level: 0, tx: 1, ty: 2 };
+        let child = crate::tile_cache::TileKey { level: 1, tx: 2, ty: 4 };
+        cache.insert_tile(parent, TextureId::new(99), 512);
+        let (found_key, tex) = cache.get_or_parent(child).unwrap();
+        assert_eq!(found_key, parent);
+        assert_eq!(*tex, TextureId::new(99));
+        assert_eq!(cache.used_bytes(), 512);
     }
 }
