@@ -319,6 +319,7 @@ impl WidgetRenderer {
             // start from an empty namespace with no stale key references.
             let saved_retained = std::mem::take(&mut self.retained_layout_nodes);
             let saved_virtual = std::mem::take(&mut self.virtual_content_nodes);
+            let saved_virtual_grid = std::mem::take(&mut self.virtual_grid_nodes);
             let saved_virtual_leading = std::mem::take(&mut self.virtual_leading_nodes);
             let saved_virtual_trailing = std::mem::take(&mut self.virtual_trailing_nodes);
             let saved_active_clips = std::mem::take(&mut self.active_clips);
@@ -369,6 +370,7 @@ impl WidgetRenderer {
             self.layout_tree_valid = saved_layout_tree_valid;
             self.retained_layout_nodes = saved_retained;
             self.virtual_content_nodes = saved_virtual;
+            self.virtual_grid_nodes = saved_virtual_grid;
             self.virtual_leading_nodes = saved_virtual_leading;
             self.virtual_trailing_nodes = saved_virtual_trailing;
             self.active_clips = saved_active_clips;

@@ -242,6 +242,7 @@ impl Default for WidgetRenderer {
             last_virtual_ranges: HashMap::new(),
             requested_virtual_ranges: HashMap::new(),
             virtual_content_nodes: HashMap::new(),
+            virtual_grid_nodes: HashMap::new(),
             virtual_leading_nodes: HashMap::new(),
             virtual_trailing_nodes: HashMap::new(),
             layout_tree: LayoutTree::new(),

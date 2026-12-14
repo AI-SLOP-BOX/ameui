@@ -18,6 +18,9 @@ impl WidgetRenderer {
                 if let Some(node) = self.virtual_content_nodes.remove(&path) {
                     layout.remove(node)?;
                 }
+                if let Some(node) = self.virtual_grid_nodes.remove(&path) {
+                    layout.remove(node)?;
+                }
                 if let Some(node) = self.virtual_leading_nodes.remove(&path) {
                     layout.remove(node)?;
                 }

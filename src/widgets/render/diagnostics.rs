@@ -92,24 +92,55 @@ impl WidgetRenderer {
         node: &crate::view::ViewNode,
         bounds: [f32; 4],
     ) -> Option<TextRasterDiagnostics> {
-        let (text, font_size, layout_width) = match &node.kind {
+        let (text, font_size, layout_width, single_line_centered) = match &node.kind {
             crate::view::ViewKind::Text(text) | crate::view::ViewKind::SelectableText(text) => {
-                (text.clone(), self.theme.body_font_size, bounds[2])
+                (text.clone(), self.theme.body_font_size, bounds[2], false)
             }
             crate::view::ViewKind::Title(text) => {
-                (text.clone(), self.theme.title_font_size, bounds[2])
+                (text.clone(), self.theme.title_font_size, bounds[2], false)
             }
             crate::view::ViewKind::Caption(text) => {
-                (text.clone(), self.theme.caption_font_size, bounds[2])
+                (text.clone(), self.theme.caption_font_size, bounds[2], false)
             }
             crate::view::ViewKind::TextSized { text, size, .. }
             | crate::view::ViewKind::TextWeighted { text, size, .. } => {
-                (text.clone(), *size as f32, bounds[2])
+                (text.clone(), *size as f32, bounds[2], false)
             }
-            crate::view::ViewKind::Button { label, .. }
-            | crate::view::ViewKind::Checkbox { label, .. }
+            crate::view::ViewKind::Button {
+                label,
+                icon_name,
+                size,
+                ..
+            } => {
+                let is_icon_only = icon_name.is_some()
+                    && (label.is_empty() || icon_name.as_deref() == Some(label.as_str()));
+                if is_icon_only || !node.children.is_empty() {
+                    return None;
+                }
+                let button_font_size = match size {
+                    crate::view::ButtonSize::Small => self.theme.body_font_size * 0.75,
+                    crate::view::ButtonSize::Regular => self.theme.body_font_size * 0.875,
+                    crate::view::ButtonSize::Large => self.theme.body_font_size,
+                };
+                let icon_reserve = if icon_name.is_some() {
+                    let logical_icon_size = (bounds[3] * 0.58)
+                        .clamp(15.0, 24.0)
+                        .min(bounds[2].max(0.0))
+                        .min(bounds[3].max(0.0));
+                    logical_icon_size + 8.0
+                } else {
+                    0.0
+                };
+                (
+                    label.clone(),
+                    button_font_size,
+                    (bounds[2] - icon_reserve).max(1.0),
+                    true,
+                )
+            }
+            crate::view::ViewKind::Checkbox { label, .. }
             | crate::view::ViewKind::Switch { label, .. } => {
-                (label.clone(), self.theme.body_font_size, bounds[2])
+                (label.clone(), self.theme.body_font_size, bounds[2], false)
             }
             crate::view::ViewKind::TextField {
                 value,
@@ -150,7 +181,7 @@ impl WidgetRenderer {
                     placeholder.clone()
                 };
                 let cw = crate::view::text_field_content_width(bounds[2], leading_icon.as_deref());
-                (raw, self.theme.body_font_size, cw.max(1.0))
+                (raw, self.theme.body_font_size, cw.max(1.0), false)
             }
             crate::view::ViewKind::TextArea {
                 value, placeholder, ..
@@ -173,7 +204,7 @@ impl WidgetRenderer {
                 } else {
                     placeholder.clone()
                 };
-                (raw, self.theme.body_font_size, (bounds[2] - 24.0).max(1.0))
+                (raw, self.theme.body_font_size, (bounds[2] - 24.0).max(1.0), false)
             }
             _ => return None,
         };
@@ -209,11 +240,19 @@ impl WidgetRenderer {
             parley::style::LineHeight::Absolute(font_size * 1.35),
         ));
         builder.push_default(parley::style::StyleProperty::OverflowWrap(
-            parley::style::OverflowWrap::BreakWord,
+            if single_line_centered {
+                parley::style::OverflowWrap::Normal
+            } else {
+                parley::style::OverflowWrap::BreakWord
+            },
         ));
         builder.push_default(parley::style::StyleProperty::Brush([255, 255, 255, 255]));
         let mut layout = builder.build(&text);
-        layout.break_all_lines(Some((layout_width * scale).max(1.0)));
+        layout.break_all_lines(if single_line_centered {
+            None
+        } else {
+            Some((layout_width * scale).max(1.0))
+        });
         let mut missing_glyphs = layout
             .lines()
             .flat_map(|line| line.items())
@@ -224,11 +263,19 @@ impl WidgetRenderer {
             .flat_map(|run| run.glyphs().collect::<Vec<_>>())
             .filter(|glyph| glyph.id == 0)
             .count() as u64;
+        let (offset_x, offset_y) = if single_line_centered {
+            (
+                ((width as f32 - layout.width()) * 0.5).max(0.0),
+                ((height as f32 - layout.height()) * 0.5).max(0.0),
+            )
+        } else {
+            (0.0, 0.0)
+        };
         crate::parley_raster::for_each_layout_pixel(
             &layout,
             &mut self.scale_cx,
-            0.0,
-            0.0,
+            -offset_x,
+            -offset_y,
             None,
             |sample_x, sample_y, [_, _, _, alpha]| {
                 if alpha == 0 {

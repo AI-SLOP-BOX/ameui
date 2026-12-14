@@ -187,8 +187,13 @@ impl WidgetRenderer {
                 (*total_count).max(1),
             )
             .map_or(1, |metrics| metrics.columns);
+            let grid_layout = self
+                .virtual_grid_nodes
+                .get(&node.identity)
+                .copied()
+                .unwrap_or(content_layout);
             let cols_changed = layout.set_grid_columns(
-                content_layout,
+                grid_layout,
                 columns,
                 spec.min_item_width as f32,
                 spec.max_item_width.map(|value| value as f32),
