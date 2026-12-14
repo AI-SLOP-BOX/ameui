@@ -298,3 +298,285 @@ app ToggleProbe {
         other => panic!("expected plain checked checkbox, got {other:?}"),
     }
 }
+
+#[test]
+fn issue_275_virtual_list_lays_out_rows_vertically() {
+    let source = r#"
+app VirtualListProbe {
+  window { title: "VirtualList" size: 640, 480 min_size: 400, 300 }
+  record Row { id: String; label: String; }
+  bind rows: List<Row> = [];
+  view {
+    Surface {
+      ScrollView(300) {
+        VirtualList(rows, row, key: id, height: 300, row_height: 40, overscan: 1) {
+          Text("{row.label}")
+        }
+      }
+    }
+  }
+}
+"#;
+    let mut runtime = crate::lang::compile("virtual275.ame", source).expect("ame compiles");
+    let rows: Vec<crate::lang::Value> = (0..3)
+        .map(|i| {
+            crate::lang::Value::Record(std::collections::BTreeMap::from([
+                ("id".to_owned(), crate::lang::Value::String(i.to_string())),
+                ("label".to_owned(), crate::lang::Value::String(format!("Row {i}"))),
+            ]))
+        })
+        .collect();
+    runtime.set_binding("rows", crate::lang::Value::List(rows)).expect("set rows");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 480,
+        },
+    )
+    .expect("harness initializes");
+    let report = harness.measurement_report().expect("measurement report");
+    let mut rows: Vec<_> = report
+        .nodes
+        .iter()
+        .filter(|n| n.label.as_deref().is_some_and(|l| l.starts_with("Row ")))
+        .collect();
+    rows.sort_by(|a, b| a.label.cmp(&b.label));
+    assert_eq!(rows.len(), 3, "expected 3 VirtualList rows");
+    let x0 = rows[0].geometry.unwrap().bounds[0];
+    let y0 = rows[0].geometry.unwrap().bounds[1];
+    for (idx, row) in rows.iter().enumerate() {
+        let bounds = row.geometry.unwrap().bounds;
+        assert!(
+            (bounds[0] - x0).abs() < 0.5,
+            "row {idx} x={} should align with x0={x0}",
+            bounds[0]
+        );
+        let expected_y = y0 + (idx as f32) * 40.0;
+        assert!(
+            (bounds[1] - expected_y).abs() < 0.5,
+            "row {idx} y={} should equal {expected_y}",
+            bounds[1]
+        );
+    }
+}
+
+#[test]
+fn issue_256_for_each_adaptive_grid_places_first_item_in_cell_0_0() {
+    let source = r#"
+app AdaptiveGridProbe {
+  window { title: "AdaptiveGrid" size: 1024, 600 min_size: 400, 300 }
+  record GridItem { id: String; label: String; }
+  bind items: List<GridItem> = [];
+  view {
+    ScrollView(480) {
+      ForEach(items, item, key: id, height: 480, row_height: 56, overscan: 2, min_item_width: 240, spacing: 12) {
+        Text("{item.label}")
+      }
+    }
+  }
+}
+"#;
+    let make_items = || {
+        crate::lang::Value::List(
+            (0..4)
+                .map(|i| {
+                    crate::lang::Value::Record(std::collections::BTreeMap::from([
+                        ("id".to_owned(), crate::lang::Value::String(i.to_string())),
+                        ("label".to_owned(), crate::lang::Value::String(format!("Item {i}"))),
+                    ]))
+                })
+                .collect(),
+        )
+    };
+    // 1024px wide => 3 columns
+    let mut runtime = crate::lang::compile("grid256.ame", source).expect("ame compiles");
+    runtime.set_binding("items", make_items()).expect("set items");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 1024,
+            height: 600,
+        },
+    )
+    .expect("harness initializes");
+    let report = harness.measurement_report().expect("measurement report");
+    let item = |idx: usize| {
+        let label = format!("Item {idx}");
+        report
+            .nodes
+            .iter()
+            .find(|n| n.label.as_deref() == Some(label.as_str()))
+            .unwrap_or_else(|| panic!("missing {label}"))
+            .geometry
+            .unwrap()
+            .bounds
+    };
+    let b0 = item(0);
+    let b1 = item(1);
+    let b2 = item(2);
+    let b3 = item(3);
+    assert!((b0[1] - b1[1]).abs() < 0.5 && (b1[1] - b2[1]).abs() < 0.5, "first 3 items share row 0");
+    assert!(b0[0] < b1[0] && b1[0] < b2[0], "first 3 items advance left-to-right: {b0:?} {b1:?} {b2:?}");
+    assert!((b3[0] - b0[0]).abs() < 0.5, "item 3 wraps to column 0: b0={b0:?}, b3={b3:?}");
+    assert!(b3[1] > b0[1] + 20.0, "item 3 sits on row 1: b0={b0:?}, b3={b3:?}");
+
+    // 600px wide => 2 columns
+    let mut runtime_narrow = crate::lang::compile("grid256_narrow.ame", source).expect("ame compiles");
+    runtime_narrow.set_binding("items", make_items()).expect("set items");
+    let mut harness_narrow = crate::testing::UiTestHarness::new(
+        runtime_narrow,
+        crate::app::Viewport {
+            width: 600,
+            height: 600,
+        },
+    )
+    .expect("harness initializes");
+    let report_narrow = harness_narrow.measurement_report().expect("measurement report");
+    let item_n = |idx: usize| {
+        let label = format!("Item {idx}");
+        report_narrow
+            .nodes
+            .iter()
+            .find(|n| n.label.as_deref() == Some(label.as_str()))
+            .unwrap()
+            .geometry
+            .unwrap()
+            .bounds
+    };
+    let n0 = item_n(0);
+    let n1 = item_n(1);
+    let n2 = item_n(2);
+    let n3 = item_n(3);
+    assert!((n0[1] - n1[1]).abs() < 0.5 && n0[0] < n1[0], "2-col row 0: {n0:?} {n1:?}");
+    assert!((n2[0] - n0[0]).abs() < 0.5 && (n3[0] - n1[0]).abs() < 0.5, "2-col row 1 aligns with cols 0 & 1");
+    assert!(n2[1] > n0[1] + 20.0);
+}
+
+#[test]
+fn issue_255_button_labels_do_not_false_clip_while_cramped_text_clips() {
+    let source = r#"
+app ButtonClipProbe {
+  window { title: "ButtonClip" size: 640, 480 min_size: 400, 300 }
+  action clicked;
+  view {
+    VStack(spacing: 12) {
+      Button("Visible text button", action: clicked)
+      Button("Small button", action: clicked, size: small)
+      IconButton("settings", action: clicked)
+      Text("VeryLongUnbreakableWordThatShouldDefinitelyClip").frame(width: 24, height: 16)
+    }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("btn255.ame", source).expect("ame compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 480,
+        },
+    )
+    .expect("harness initializes");
+    let report = harness.measurement_report().expect("measurement report");
+    let find_node = |label: &str| {
+        report
+            .nodes
+            .iter()
+            .find(|n| n.label.as_deref() == Some(label))
+            .unwrap_or_else(|| panic!("missing node {label}"))
+            .id
+    };
+    let find_raster = |id: crate::view::ViewId| report.text_rasters.iter().find(|r| r.node == id);
+
+    let reg_id = find_node("Visible text button");
+    let small_id = find_node("Small button");
+    let cramped_id = find_node("VeryLongUnbreakableWordThatShouldDefinitelyClip");
+
+    assert_eq!(find_raster(reg_id).unwrap().clipped_pixels, 0, "regular button must not clip");
+    assert_eq!(find_raster(small_id).unwrap().clipped_pixels, 0, "small button must not clip");
+    assert!(find_raster(cramped_id).unwrap().clipped_pixels > 0, "genuinely cramped text should still report clipped pixels");
+}
+
+#[test]
+fn issue_267_nested_scroll_view_wheel_chains_to_parent_at_edges() {
+    let source = r#"
+app NestedScrollChainProbe {
+  window { title: "NestedScrollChain" size: 640, 480 min_size: 400, 300 }
+  view {
+    ScrollView(180) {
+      VStack(spacing: 6) {
+        Text("Parent before")
+        Text("Parent 1")
+        Text("Parent 2")
+        ScrollView(100) {
+          VStack(spacing: 4) {
+            Text("Nested 1")
+            Text("Nested 2")
+            Text("Nested 3")
+            Text("Nested 4")
+            Text("Nested 5")
+            Text("Nested 6")
+            Text("Nested 7")
+            Text("Nested 8")
+            Text("Nested 9")
+            Text("Nested 10")
+            Text("Nested 11")
+            Text("Nested 12")
+          }
+        }
+        Text("Parent after 1")
+        Text("Parent after 2")
+        Text("Parent after 3")
+        Text("Parent after 4")
+        Text("Parent after 5")
+        Text("Parent after 6")
+      }
+    }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("nested267.ame", source).expect("ame compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 480,
+        },
+    )
+    .expect("harness initializes");
+    let report = harness.measurement_report().expect("measurement report");
+    let nested = report
+        .nodes
+        .iter()
+        .filter(|n| n.kind == "scroll_view")
+        .nth(1)
+        .expect("nested scroll view exists");
+    let nested_bounds = nested.geometry.unwrap().bounds;
+    let wx = nested_bounds[0] + nested_bounds[2] * 0.5;
+    let wy = nested_bounds[1] + nested_bounds[3] * 0.5;
+
+    for _ in 0..8 {
+        harness.scroll_at(f64::from(wx), f64::from(wy), 0.0, -80.0, false).unwrap();
+    }
+    let offsets_after_down: Vec<f32> = harness
+        .scroll_containers()
+        .into_iter()
+        .map(|s| s.offset)
+        .collect();
+    assert_eq!(offsets_after_down.len(), 2);
+    assert!(offsets_after_down[1] > 0.0, "inner scroll view should have scrolled: {offsets_after_down:?}");
+    assert!(offsets_after_down[0] > 0.0, "outer scroll view should chain once inner reaches bottom: {offsets_after_down:?}");
+
+    let outer_peak = offsets_after_down[0];
+    for _ in 0..10 {
+        harness.scroll_at(f64::from(wx), f64::from(wy), 0.0, 80.0, false).unwrap();
+    }
+    let offsets_after_up: Vec<f32> = harness
+        .scroll_containers()
+        .into_iter()
+        .map(|s| s.offset)
+        .collect();
+    assert!(offsets_after_up[1].abs() < 0.5, "inner should return to top: {offsets_after_up:?}");
+    assert!(offsets_after_up[0] < outer_peak, "outer should scroll back up once inner reaches top: {offsets_after_up:?}");
+}

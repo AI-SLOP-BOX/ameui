@@ -132,7 +132,7 @@ impl WidgetRenderer {
                 .into_iter()
                 .collect()
         };
-        for bounds in scroll_candidates
+        let matching_bounds: Vec<_> = scroll_candidates
             .into_iter()
             .rev()
             .filter_map(|index| self.scroll_bounds.get(index))
@@ -146,7 +146,8 @@ impl WidgetRenderer {
                     && ly < f64::from(bounds.y + bounds.height)
                     && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
             })
-        {
+            .collect();
+        for (pos, bounds) in matching_bounds.iter().enumerate() {
             let scroll_delta = if bounds.horizontal {
                 &mut remaining_x
             } else {
@@ -164,7 +165,22 @@ impl WidgetRenderer {
             } else {
                 bounds.height
             };
-            let next_overscroll = elastic_overscroll(raw_overscroll, extent);
+            let has_scrollable_ancestor = matching_bounds[pos + 1..].iter().any(|ancestor| {
+                if ancestor.horizontal != bounds.horizontal {
+                    return false;
+                }
+                let offset = ancestor.motion.get().offset;
+                if *scroll_delta < 0.0 {
+                    offset + 0.001 < ancestor.max_offset
+                } else {
+                    offset > 0.001
+                }
+            });
+            let next_overscroll = if has_scrollable_ancestor && raw_overscroll != 0.0 {
+                0.0
+            } else {
+                elastic_overscroll(raw_overscroll, extent)
+            };
             let actual_delta =
                 next_offset + next_overscroll - previous.offset - previous.overscroll;
             if actual_delta == 0.0 {

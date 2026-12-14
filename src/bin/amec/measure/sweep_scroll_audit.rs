@@ -164,8 +164,41 @@ pub(super) fn run_sweep_scroll_audit(
             let _ = harness.set_scroll_offset(id, 0.0);
         }
 
-        let cx = f64::from(target.x + target.width * 0.5);
-        let cy = f64::from(target.y + target.height * 0.5);
+        let (cx, cy) = {
+            let default = (
+                f64::from(target.x + target.width * 0.5),
+                f64::from(target.y + target.height * 0.5),
+            );
+            let obscured_by_child = |px: f64, py: f64| {
+                containers.iter().enumerate().any(|(idx, other)| {
+                    idx != *container_idx
+                        && ame_ui::dsl_runtime_parity::scope_contains(
+                            &other.identity,
+                            &target.identity,
+                        )
+                        && px >= f64::from(other.x)
+                        && px < f64::from(other.x + other.width)
+                        && py >= f64::from(other.y)
+                        && py < f64::from(other.y + other.height)
+                })
+            };
+            if !obscured_by_child(default.0, default.1) {
+                default
+            } else {
+                let mut picked = None;
+                'probe: for yi in [0.1, 0.9, 0.25, 0.75, 0.5] {
+                    for xi in [0.5, 0.1, 0.9, 0.25, 0.75] {
+                        let px = f64::from(target.x + target.width * xi);
+                        let py = f64::from(target.y + target.height * yi);
+                        if !obscured_by_child(px, py) {
+                            picked = Some((px, py));
+                            break 'probe;
+                        }
+                    }
+                }
+                picked.unwrap_or(default)
+            }
+        };
         let mut leaked_to_outer = false;
         let mut stalled_before_end = false;
         let mut consumed_containers: Vec<String> = Vec::new();
