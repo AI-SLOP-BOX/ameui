@@ -44,6 +44,31 @@ impl SceneMapping {
         }
     }
 
+    /// Builds the 1-D scene mapping from a [`crate::camera_2d::Camera2D`] and `[width, height]` viewport.
+    pub fn from_camera_2d(camera: crate::camera_2d::Camera2D, viewport: [f32; 2]) -> Self {
+        let vw = if viewport[0].is_finite() && viewport[0] > 0.0 {
+            viewport[0]
+        } else {
+            1.0
+        };
+        let cy = if viewport[1].is_finite() {
+            viewport[1] * 0.5
+        } else {
+            0.0
+        };
+        let [left_wx, _] = camera.screen_to_world(0.0, cy);
+        let [right_wx, _] = camera.screen_to_world(vw, cy);
+        let (min, max) = if left_wx.is_finite() && right_wx.is_finite() && right_wx > left_wx {
+            (f64::from(left_wx), f64::from(right_wx))
+        } else {
+            (0.0, f64::from(vw))
+        };
+        Self {
+            space: CoordSpace::linear(min, max),
+            view: ViewportTransform::new(f64::from(vw)),
+        }
+    }
+
     /// Screen pixel -> real world value on this axis.
     pub fn value_at_screen_x(&self, screen_x: f64) -> f64 {
         self.view.value_at_screen(screen_x, &self.space)
@@ -267,5 +292,16 @@ mod tests {
             Some(7)
         );
         assert_eq!(CanvasScene::<u8>::new().items().len(), 0);
+    }
+
+    #[test]
+    fn from_camera_2d_tracks_pan_and_zoom() {
+        let mut cam = crate::camera_2d::Camera2D::default();
+        cam.pan_by(-100.0, 0.0);
+        cam.zoom_at(400.0, 300.0, 2.0);
+        let mapping = SceneMapping::from_camera_2d(cam, [800.0, 600.0]);
+        let [wx, _] = cam.screen_to_world(250.0, 300.0);
+        assert!((mapping.value_at_screen_x(250.0) - f64::from(wx)).abs() < 1e-3);
+        assert!((mapping.screen_x_at_value(f64::from(wx)) - 250.0).abs() < 1e-3);
     }
 }
