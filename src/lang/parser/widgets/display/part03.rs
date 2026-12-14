@@ -142,7 +142,8 @@ impl Parser {
             }
             "Icon" => {
                 self.expect_symbol('(')?;
-                let name = self.take_string("icon name")?;
+                let (icon_line, icon_column) = self.location();
+                let name = self.parse_expression()?;
                 self.expect_symbol(',')?;
                 let size = self.take_u32("icon size")?;
                 let color = if self.at_symbol(',') {
@@ -169,8 +170,14 @@ impl Parser {
                 if !(8..=256).contains(&size) {
                     return Err(self.error_here("icon size must be between 8 and 256"));
                 }
-                if crate::icons::svg(&name, size).is_none() {
-                    return Err(self.error_here(format!("unknown Ame icon `{name}`")));
+                if let Expr::Literal(Value::String(ref static_name)) = name
+                    && crate::icons::svg(static_name, size).is_none()
+                {
+                    return Err(self.error_at(
+                        icon_line,
+                        icon_column,
+                        format!("unknown Ame icon `{static_name}`"),
+                    ));
                 }
                 Ok(Widget::Icon { name, size, color })
             }
