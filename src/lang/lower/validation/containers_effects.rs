@@ -148,8 +148,18 @@ pub(super) fn validate_containers_effects(
             }
         }
         Widget::Icon { name, size, .. } => {
-            if !(8..=256).contains(size) || crate::icons::svg(name, *size).is_none() {
-                return Err(format!("invalid Ame icon `{name}` or icon size `{size}`"));
+            if !(8..=256).contains(size) {
+                return Err(format!("invalid Ame icon size `{size}`"));
+            }
+            if check_expression(name, state_types)? != AmeType::String {
+                return Err("Icon name expression must have type String".to_owned());
+            }
+            if let Expr::Literal(Value::String(static_name)) = name
+                && crate::icons::svg(static_name, *size).is_none()
+            {
+                return Err(format!(
+                    "invalid Ame icon `{static_name}` or icon size `{size}`"
+                ));
             }
         }
         Widget::Image {
