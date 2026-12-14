@@ -7,6 +7,9 @@ pub(crate) enum TweenMap {
     Scale,
     SplitPane,
     CardHover,
+    ControlHover,
+    ControlPress,
+    ControlValue,
 }
 
 impl WidgetRenderer {
@@ -35,6 +38,9 @@ impl WidgetRenderer {
             TweenMap::Scale => self.scale_tweens.get_mut(identity),
             TweenMap::SplitPane => self.split_pane_tweens.get_mut(identity),
             TweenMap::CardHover => self.card_hover_tweens.get_mut(identity),
+            TweenMap::ControlHover => self.control_hover_tweens.get_mut(identity),
+            TweenMap::ControlPress => self.control_press_tweens.get_mut(identity),
+            TweenMap::ControlValue => self.control_value_tweens.get_mut(identity),
         };
         let mismatch = existing
             .as_deref()
@@ -66,6 +72,9 @@ impl WidgetRenderer {
                 TweenMap::Scale => self.scale_tweens.insert(identity.clone(), tween),
                 TweenMap::SplitPane => self.split_pane_tweens.insert(identity.clone(), tween),
                 TweenMap::CardHover => self.card_hover_tweens.insert(identity.clone(), tween),
+                TweenMap::ControlHover => self.control_hover_tweens.insert(identity.clone(), tween),
+                TweenMap::ControlPress => self.control_press_tweens.insert(identity.clone(), tween),
+                TweenMap::ControlValue => self.control_value_tweens.insert(identity.clone(), tween),
             };
         } else if existing.is_none() {
             // REQ-356 phase 3: a SplitPane released with a flick must
@@ -90,6 +99,9 @@ impl WidgetRenderer {
                     TweenMap::Scale => self.scale_tweens.insert(identity.clone(), tween),
                     TweenMap::SplitPane => self.split_pane_tweens.insert(identity.clone(), tween),
                     TweenMap::CardHover => self.card_hover_tweens.insert(identity.clone(), tween),
+                    TweenMap::ControlHover => self.control_hover_tweens.insert(identity.clone(), tween),
+                    TweenMap::ControlPress => self.control_press_tweens.insert(identity.clone(), tween),
+                    TweenMap::ControlValue => self.control_value_tweens.insert(identity.clone(), tween),
                 };
                 return self
                     .split_pane_tweens
@@ -104,6 +116,9 @@ impl WidgetRenderer {
                 TweenMap::Scale => self.scale_tweens.insert(identity.clone(), tween),
                 TweenMap::SplitPane => self.split_pane_tweens.insert(identity.clone(), tween),
                 TweenMap::CardHover => self.card_hover_tweens.insert(identity.clone(), tween),
+                TweenMap::ControlHover => self.control_hover_tweens.insert(identity.clone(), tween),
+                TweenMap::ControlPress => self.control_press_tweens.insert(identity.clone(), tween),
+                TweenMap::ControlValue => self.control_value_tweens.insert(identity.clone(), tween),
             };
         }
         let tween = match which {
@@ -111,6 +126,9 @@ impl WidgetRenderer {
             TweenMap::Scale => self.scale_tweens.get_mut(identity),
             TweenMap::SplitPane => self.split_pane_tweens.get_mut(identity),
             TweenMap::CardHover => self.card_hover_tweens.get_mut(identity),
+            TweenMap::ControlHover => self.control_hover_tweens.get_mut(identity),
+            TweenMap::ControlPress => self.control_press_tweens.get_mut(identity),
+            TweenMap::ControlValue => self.control_value_tweens.get_mut(identity),
         };
         let Some(tween) = tween else {
             return target;
@@ -121,6 +139,9 @@ impl WidgetRenderer {
                 TweenMap::Scale => self.scale_tweens.remove(identity),
                 TweenMap::SplitPane => self.split_pane_tweens.remove(identity),
                 TweenMap::CardHover => self.card_hover_tweens.remove(identity),
+                TweenMap::ControlHover => self.control_hover_tweens.remove(identity),
+                TweenMap::ControlPress => self.control_press_tweens.remove(identity),
+                TweenMap::ControlValue => self.control_value_tweens.remove(identity),
             };
             return target;
         }
@@ -219,6 +240,34 @@ impl WidgetRenderer {
         let _ = self.scalar_tween_step(TweenMap::CardHover, identity, target, animation, now);
     }
 
+    pub(crate) fn sample_control_transition(
+        &mut self,
+        which: TweenMap,
+        identity: &crate::view::NodePath,
+        target: f32,
+        duration_ms: u32,
+    ) -> f32 {
+        if self.reduced_motion {
+            match which {
+                TweenMap::ControlHover => {
+                    self.control_hover_tweens.remove(identity);
+                }
+                TweenMap::ControlPress => {
+                    self.control_press_tweens.remove(identity);
+                }
+                TweenMap::ControlValue => {
+                    self.control_value_tweens.remove(identity);
+                }
+                _ => {}
+            }
+            return target;
+        }
+        let now = self.animation_now();
+        let spec = crate::view::AnimationSpec::new(duration_ms, crate::view::Easing::EaseOut);
+        self.scalar_tween_step(which, identity, target, spec, now)
+            .clamp(0.0, 1.0)
+    }
+
     pub(crate) fn sample_card_hover(&mut self, identity: &crate::view::NodePath) -> f32 {
         let target = if self.hovered_card.as_ref() == Some(identity) {
             1.0
@@ -260,6 +309,9 @@ impl WidgetRenderer {
                 .chain(self.opacity_tweens.values())
                 .chain(self.scale_tweens.values())
                 .chain(self.card_hover_tweens.values())
+                .chain(self.control_hover_tweens.values())
+                .chain(self.control_press_tweens.values())
+                .chain(self.control_value_tweens.values())
                 .any(|tween| tween.spring.is_some() || tween.from != tween.target)
             || self
                 .frame_tweens

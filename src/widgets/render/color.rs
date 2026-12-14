@@ -40,3 +40,31 @@ pub(crate) fn hsv_to_rgb(hue: f32, saturation: f32, value: f32) -> [u8; 3] {
     };
     [channel(r), channel(g), channel(b)]
 }
+
+/// Linearly interpolates two sRGBA colors in 8-bit space.
+pub(crate) fn lerp_color(
+    a: vello::peniko::Color,
+    b: vello::peniko::Color,
+    t: f32,
+) -> vello::peniko::Color {
+    let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 };
+    if t <= 0.0 {
+        return a;
+    }
+    if t >= 1.0 {
+        return b;
+    }
+    let ca = a.to_rgba8();
+    let cb = b.to_rgba8();
+    let mix = |x: u8, y: u8| -> u8 {
+        (f32::from(x) + (f32::from(y) - f32::from(x)) * t)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+    vello::peniko::Color::from_rgba8(
+        mix(ca.r, cb.r),
+        mix(ca.g, cb.g),
+        mix(ca.b, cb.b),
+        mix(ca.a, cb.a),
+    )
+}
