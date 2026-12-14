@@ -79,6 +79,64 @@ pub struct CandidateRect {
     pub height: f64,
 }
 
+impl CaretGeometry {
+    /// Converts this caret rectangle into [`vello::kurbo::Rect`].
+    pub fn to_kurbo(self) -> vello::kurbo::Rect {
+        vello::kurbo::Rect::new(self.x, self.y, self.x + self.width, self.y + self.height)
+    }
+
+    /// Creates a [`CaretGeometry`] from [`vello::kurbo::Rect`].
+    pub fn from_kurbo(rect: vello::kurbo::Rect) -> Self {
+        Self {
+            x: rect.x0,
+            y: rect.y0,
+            width: rect.width(),
+            height: rect.height(),
+        }
+    }
+}
+
+impl From<CaretGeometry> for vello::kurbo::Rect {
+    fn from(rect: CaretGeometry) -> Self {
+        rect.to_kurbo()
+    }
+}
+
+impl From<vello::kurbo::Rect> for CaretGeometry {
+    fn from(rect: vello::kurbo::Rect) -> Self {
+        Self::from_kurbo(rect)
+    }
+}
+
+impl CandidateRect {
+    /// Converts this candidate rectangle into [`vello::kurbo::Rect`].
+    pub fn to_kurbo(self) -> vello::kurbo::Rect {
+        vello::kurbo::Rect::new(self.x, self.y, self.x + self.width, self.y + self.height)
+    }
+
+    /// Creates a [`CandidateRect`] from [`vello::kurbo::Rect`].
+    pub fn from_kurbo(rect: vello::kurbo::Rect) -> Self {
+        Self {
+            x: rect.x0,
+            y: rect.y0,
+            width: rect.width(),
+            height: rect.height(),
+        }
+    }
+}
+
+impl From<CandidateRect> for vello::kurbo::Rect {
+    fn from(rect: CandidateRect) -> Self {
+        rect.to_kurbo()
+    }
+}
+
+impl From<vello::kurbo::Rect> for CandidateRect {
+    fn from(rect: vello::kurbo::Rect) -> Self {
+        Self::from_kurbo(rect)
+    }
+}
+
 /// Builds the candidate-window anchor rectangle from caret geometry.
 ///
 /// The candidate window sits directly below the caret (`y = caret.y +

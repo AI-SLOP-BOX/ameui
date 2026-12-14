@@ -56,6 +56,21 @@ pub(crate) fn retarget_spring_position(
     (start_position, carried_velocity)
 }
 
+/// Motion-handoff wrapper around [`retarget_spring_position`].
+pub(crate) fn retarget_motion_state(
+    state: crate::motion::MotionState1D,
+    new_target: f32,
+    now_ms: u64,
+) -> crate::motion::MotionState1D {
+    let (pos, vel) = retarget_spring_position(
+        state.position as f32,
+        state.velocity as f32,
+        new_target,
+        now_ms,
+    );
+    crate::motion::MotionState1D::new(f64::from(pos), f64::from(vel))
+}
+
 /// The damped spring's animated scalar at `t_secs`, in closed form.
 ///
 /// Models unit mass with `y = position - target`, solving

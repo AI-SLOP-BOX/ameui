@@ -47,6 +47,35 @@ impl HeroRect {
             h: lerp_component(self.h, other.h, t),
         }
     }
+
+    /// Converts this rectangle into [`vello::kurbo::Rect`].
+    pub fn to_kurbo(self) -> vello::kurbo::Rect {
+        let x0 = f64::from(self.x);
+        let y0 = f64::from(self.y);
+        vello::kurbo::Rect::new(x0, y0, x0 + f64::from(self.w), y0 + f64::from(self.h))
+    }
+
+    /// Creates a [`HeroRect`] from [`vello::kurbo::Rect`].
+    pub fn from_kurbo(rect: vello::kurbo::Rect) -> Self {
+        Self::new(
+            rect.x0 as f32,
+            rect.y0 as f32,
+            rect.width() as f32,
+            rect.height() as f32,
+        )
+    }
+}
+
+impl From<HeroRect> for vello::kurbo::Rect {
+    fn from(rect: HeroRect) -> Self {
+        rect.to_kurbo()
+    }
+}
+
+impl From<vello::kurbo::Rect> for HeroRect {
+    fn from(rect: vello::kurbo::Rect) -> Self {
+        Self::from_kurbo(rect)
+    }
 }
 
 /// Straight (non-premultiplied) RGBA colour, each channel in `0..=1`.
@@ -82,6 +111,39 @@ impl HeroColor {
             b: lerp_component(self.b, other.b, t),
             a: lerp_component(self.a, other.a, t),
         }
+    }
+
+    /// Converts this color into [`vello::peniko::Color`] after finite-safe clamping.
+    pub fn to_peniko(self) -> vello::peniko::Color {
+        vello::peniko::Color::from_rgba8(
+            (unit(self.r) * 255.0).round() as u8,
+            (unit(self.g) * 255.0).round() as u8,
+            (unit(self.b) * 255.0).round() as u8,
+            (unit(self.a) * 255.0).round() as u8,
+        )
+    }
+
+    /// Creates a [`HeroColor`] from [`vello::peniko::Color`].
+    pub fn from_peniko(color: vello::peniko::Color) -> Self {
+        let c = color.to_rgba8();
+        Self::new(
+            f32::from(c.r) / 255.0,
+            f32::from(c.g) / 255.0,
+            f32::from(c.b) / 255.0,
+            f32::from(c.a) / 255.0,
+        )
+    }
+}
+
+impl From<HeroColor> for vello::peniko::Color {
+    fn from(color: HeroColor) -> Self {
+        color.to_peniko()
+    }
+}
+
+impl From<vello::peniko::Color> for HeroColor {
+    fn from(color: vello::peniko::Color) -> Self {
+        Self::from_peniko(color)
     }
 }
 

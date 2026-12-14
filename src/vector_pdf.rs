@@ -40,6 +40,33 @@ impl PdfColor {
             a: f32::from(a) / 255.0,
         }
     }
+
+    /// Converts this PDF color into [`vello::peniko::Color`].
+    pub fn to_peniko(self) -> vello::peniko::Color {
+        let c = |v: f32| {
+            let v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+            (v * 255.0).round() as u8
+        };
+        vello::peniko::Color::from_rgba8(c(self.r), c(self.g), c(self.b), c(self.a))
+    }
+
+    /// Creates a [`PdfColor`] from [`vello::peniko::Color`].
+    pub fn from_peniko(color: vello::peniko::Color) -> Self {
+        let c = color.to_rgba8();
+        Self::from_rgba8(c.r, c.g, c.b, c.a)
+    }
+}
+
+impl From<PdfColor> for vello::peniko::Color {
+    fn from(color: PdfColor) -> Self {
+        color.to_peniko()
+    }
+}
+
+impl From<vello::peniko::Color> for PdfColor {
+    fn from(color: vello::peniko::Color) -> Self {
+        Self::from_peniko(color)
+    }
 }
 
 /// Vector drawing command recorded into a [`PdfPage`].

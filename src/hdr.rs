@@ -30,6 +30,18 @@ pub struct Point {
     pub y: f32,
 }
 
+impl From<Point> for vello::kurbo::Point {
+    fn from(point: Point) -> Self {
+        point.to_kurbo()
+    }
+}
+
+impl From<vello::kurbo::Point> for Point {
+    fn from(point: vello::kurbo::Point) -> Self {
+        Self::from_kurbo(point)
+    }
+}
+
 impl Point {
     pub fn new(x: f32, y: f32) -> Self {
         Self { x, y }
@@ -37,6 +49,16 @@ impl Point {
 
     pub fn is_finite(self) -> bool {
         self.x.is_finite() && self.y.is_finite()
+    }
+
+    /// Converts this point into [`vello::kurbo::Point`].
+    pub fn to_kurbo(self) -> vello::kurbo::Point {
+        vello::kurbo::Point::new(f64::from(self.x), f64::from(self.y))
+    }
+
+    /// Creates a [`Point`] from [`vello::kurbo::Point`].
+    pub fn from_kurbo(point: vello::kurbo::Point) -> Self {
+        Self::new(point.x as f32, point.y as f32)
     }
 
     /// Finite-safe Euclidean distance, computed in `f64` so even opposite
@@ -65,6 +87,18 @@ pub struct HdrColor {
     pub a: f32,
 }
 
+impl From<HdrColor> for vello::peniko::Color {
+    fn from(color: HdrColor) -> Self {
+        color.to_peniko()
+    }
+}
+
+impl From<vello::peniko::Color> for HdrColor {
+    fn from(color: vello::peniko::Color) -> Self {
+        Self::from_peniko(color)
+    }
+}
+
 impl HdrColor {
     pub const fn new(r: f32, g: f32, b: f32, a: f32) -> Self {
         Self { r, g, b, a }
@@ -90,6 +124,24 @@ impl HdrColor {
 
     pub fn is_finite(self) -> bool {
         self.r.is_finite() && self.g.is_finite() && self.b.is_finite() && self.a.is_finite()
+    }
+
+    /// Converts this HDR color into SDR [`vello::peniko::Color`] by sanitizing and clamping to `0.0..=1.0`.
+    pub fn to_peniko(self) -> vello::peniko::Color {
+        let clean = self.sanitized();
+        let c = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        vello::peniko::Color::from_rgba8(c(clean.r), c(clean.g), c(clean.b), c(clean.a))
+    }
+
+    /// Creates an [`HdrColor`] from [`vello::peniko::Color`].
+    pub fn from_peniko(color: vello::peniko::Color) -> Self {
+        let c = color.to_rgba8();
+        Self::new(
+            f32::from(c.r) / 255.0,
+            f32::from(c.g) / 255.0,
+            f32::from(c.b) / 255.0,
+            f32::from(c.a) / 255.0,
+        )
     }
 
     /// Replace non-finite RGB channels with black and clamp alpha; the safe
