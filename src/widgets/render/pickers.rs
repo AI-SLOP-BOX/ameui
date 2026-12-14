@@ -121,20 +121,53 @@ impl WidgetRenderer {
                         &active,
                     );
                 }
+                let slider_hovered = !*disabled
+                    && self.pointer_position.is_some_and(|(px, py)| {
+                        px >= f64::from(x)
+                            && px <= f64::from(x + width)
+                            && py >= f64::from(y)
+                            && py <= f64::from(y + bounds.size.height)
+                    });
+                let cue_t = self.sample_control_transition(
+                    crate::widgets::animation_sampling::TweenMap::ControlHover,
+                    &node.identity,
+                    if slider_hovered || focused { 1.0 } else { 0.0 },
+                    110,
+                );
+                let visual_thumb_radius = thumb_radius + 1.5 * cue_t;
+                if !*disabled && cue_t > 0.02 {
+                    let halo_radius = visual_thumb_radius + 5.0 * cue_t;
+                    let halo = RoundedRect::new(
+                        f64::from(thumb_x - halo_radius),
+                        f64::from(center_y - halo_radius),
+                        f64::from(thumb_x + halo_radius),
+                        f64::from(center_y + halo_radius),
+                        f64::from(halo_radius),
+                    );
+                    let ac = theme.accent.to_rgba8();
+                    let halo_alpha = (44.0 * cue_t).round().clamp(0.0, 255.0) as u8;
+                    scene.fill(
+                        Fill::NonZero,
+                        Affine::IDENTITY,
+                        Color::from_rgba8(ac.r, ac.g, ac.b, halo_alpha),
+                        None,
+                        &halo,
+                    );
+                }
                 let thumb = RoundedRect::new(
-                    f64::from(thumb_x - thumb_radius),
-                    f64::from(center_y - thumb_radius),
-                    f64::from(thumb_x + thumb_radius),
-                    f64::from(center_y + thumb_radius),
-                    f64::from(thumb_radius),
+                    f64::from(thumb_x - visual_thumb_radius),
+                    f64::from(center_y - visual_thumb_radius),
+                    f64::from(thumb_x + visual_thumb_radius),
+                    f64::from(center_y + visual_thumb_radius),
+                    f64::from(visual_thumb_radius),
                 );
                 if !*disabled {
                     let thumb_shadow = RoundedRect::new(
-                        f64::from(thumb_x - thumb_radius),
-                        f64::from(center_y - thumb_radius + 1.0),
-                        f64::from(thumb_x + thumb_radius),
-                        f64::from(center_y + thumb_radius + 1.0),
-                        f64::from(thumb_radius),
+                        f64::from(thumb_x - visual_thumb_radius),
+                        f64::from(center_y - visual_thumb_radius + 1.0),
+                        f64::from(thumb_x + visual_thumb_radius),
+                        f64::from(center_y + visual_thumb_radius + 1.0),
+                        f64::from(visual_thumb_radius),
                     );
                     scene.fill(
                         Fill::NonZero,
