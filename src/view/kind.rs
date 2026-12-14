@@ -792,7 +792,7 @@ pub enum ViewKind {
     },
 }
 
-#[path = "paint_effect.rs"]
+#[path = "paint_effect/mod.rs"]
 mod paint_effect;
 pub use paint_effect::*;
 #[path = "lottie_view.rs"]
