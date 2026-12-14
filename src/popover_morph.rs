@@ -43,9 +43,38 @@ pub struct MorphRect {
     pub radius: f32,
 }
 
+impl From<MorphRect> for vello::kurbo::Rect {
+    fn from(rect: MorphRect) -> Self {
+        rect.to_kurbo()
+    }
+}
+
+impl From<MorphRect> for vello::kurbo::RoundedRect {
+    fn from(rect: MorphRect) -> Self {
+        rect.to_kurbo_rounded()
+    }
+}
+
 impl MorphRect {
     pub const fn new(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Self {
         Self { x, y, w, h, radius }
+    }
+
+    /// Converts the box bounds into [`vello::kurbo::Rect`].
+    pub fn to_kurbo(self) -> vello::kurbo::Rect {
+        let x0 = f64::from(self.x);
+        let y0 = f64::from(self.y);
+        vello::kurbo::Rect::new(x0, y0, x0 + f64::from(self.w), y0 + f64::from(self.h))
+    }
+
+    /// Converts the rounded bounds into [`vello::kurbo::RoundedRect`].
+    pub fn to_kurbo_rounded(self) -> vello::kurbo::RoundedRect {
+        let r = if self.radius.is_finite() {
+            f64::from(self.radius.max(0.0))
+        } else {
+            0.0
+        };
+        vello::kurbo::RoundedRect::from_rect(self.to_kurbo(), r)
     }
 
     /// True when all five components are finite.

@@ -172,6 +172,30 @@ impl Point {
     }
 }
 
+impl Point {
+    /// Converts this point into [`vello::kurbo::Point`].
+    pub fn to_kurbo(self) -> vello::kurbo::Point {
+        vello::kurbo::Point::new(f64::from(self.x), f64::from(self.y))
+    }
+
+    /// Creates a [`Point`] from [`vello::kurbo::Point`].
+    pub fn from_kurbo(point: vello::kurbo::Point) -> Self {
+        Self::new(point.x as f32, point.y as f32)
+    }
+}
+
+impl From<Point> for vello::kurbo::Point {
+    fn from(point: Point) -> Self {
+        point.to_kurbo()
+    }
+}
+
+impl From<vello::kurbo::Point> for Point {
+    fn from(point: vello::kurbo::Point) -> Self {
+        Self::from_kurbo(point)
+    }
+}
+
 /// Radial falloff curve for a pointer glow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GlowFalloff {

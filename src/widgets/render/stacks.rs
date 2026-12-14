@@ -93,7 +93,11 @@ impl WidgetRenderer {
                 // produces a non-identity affine for the wrapped child only;
                 // unmarked trees skip this branch entirely.
                 let mut transformable_affine = None;
-                if matches!(&node.kind, ViewKind::Cursor { .. })
+                if (node
+                    .modifiers
+                    .as_deref()
+                    .is_some_and(|m| m.transformable.is_some())
+                    || matches!(&node.kind, ViewKind::Cursor { .. }))
                     && let Some((spec, seed)) = crate::dsl_runtime_parity::transformable_marker(
                         node,
                         [x, y, bounds.size.width, bounds.size.height],

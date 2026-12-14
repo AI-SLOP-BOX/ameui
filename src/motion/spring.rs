@@ -250,6 +250,19 @@ impl SpringDriver {
         self.state.velocity
     }
 
+    /// Current kinematics snapshot as a [`crate::motion::MotionState1D`].
+    pub fn state(&self) -> crate::motion::MotionState1D {
+        self.state.into()
+    }
+
+    /// Resumes the driver from a [`crate::motion::MotionState1D`] handoff token,
+    /// sanitizing non-finite values.
+    pub fn resume_from(&mut self, state: crate::motion::MotionState1D) -> SpringState {
+        let clean = state.sanitized();
+        self.state = SpringState::new(clean.position as f32, clean.velocity as f32);
+        self.state
+    }
+
     /// Change the goal without touching `x`/`v`. The body keeps its
     /// rightward speed at the retarget moment and curves toward the new
     /// target, exactly the behavior `.ame` motion consumers need.
@@ -420,5 +433,28 @@ mod tests {
             }
         }
         panic!("overdamped spring never settled");
+    }
+
+    #[test]
+    fn spring_driver_round_trips_motion_state_1d() {
+        let mut driver = SpringDriver::new(Spring::with_defaults(), 0.0, 100.0);
+        let token = crate::motion::MotionState1D::new(32.5, 240.0);
+        let seeded = driver.resume_from(token);
+        assert_eq!(seeded.position, 32.5);
+        assert_eq!(seeded.velocity, 240.0);
+        assert_eq!(driver.state(), token);
+    }
+}
+
+impl From<SpringState> for crate::motion::MotionState1D {
+    fn from(state: SpringState) -> Self {
+        Self::new(f64::from(state.position), f64::from(state.velocity)).sanitized()
+    }
+}
+
+impl From<crate::motion::MotionState1D> for SpringState {
+    fn from(state: crate::motion::MotionState1D) -> Self {
+        let clean = state.sanitized();
+        Self::new(clean.position as f32, clean.velocity as f32)
     }
 }

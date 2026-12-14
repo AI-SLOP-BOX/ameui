@@ -247,11 +247,9 @@ pub(super) fn lower_modifiers(
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
-        // REQ-560/audit: `.tooltip()` now lowers to a real, single-child
-        // `ViewKind::Tooltip` that carries the declared options as typed
-        // properties and paints the shared hover bubble. The reserved cursor
-        // marker is kept *outside* it for `dsl_runtime_parity::query` pins and
-        // to expose the marker identity to the hover machine.
+        // REQ-560/audit: `.tooltip()` lowers to a real, single-child
+        // `ViewKind::Tooltip` carrying a typed `ModifierBag::tooltip` slot
+        // instead of overloading `ViewKind::Cursor` and `accessibility.name`.
         Widget::Tooltip {
             text,
             shortcut,
@@ -259,46 +257,40 @@ pub(super) fn lower_modifiers(
             child,
         } => {
             let child = lower_widget(child, states, components, component_stack)?;
-            let detail = crate::widget_markers::encode(&crate::widget_markers::TooltipMarkerSpec {
+            let spec = crate::widget_markers::TooltipMarkerSpec {
                 text: text.clone(),
                 shortcut: shortcut.clone(),
                 delay_ms: *delay_ms,
-            });
+            };
             let tooltip = View::Tooltip {
                 text: text.clone(),
                 shortcut: shortcut.clone(),
                 delay_ms: *delay_ms,
                 child: Box::new(child),
             };
-            View::accessible(
-                tooltip.cursor(crate::dsl_runtime_parity::TOOLTIP_MARKER),
-                crate::view::AccessibilityRole::Status,
-                detail,
-            )
+            tooltip.with_modifiers(crate::view::ModifierBag {
+                tooltip: Some(spec),
+                ..Default::default()
+            })
         }
         Widget::FocusScope { trap, child } => {
             let child = lower_widget(child, states, components, component_stack)?;
-            View::accessible(
-                child.cursor(crate::dsl_runtime_parity::FOCUS_SCOPE_MARKER),
-                crate::view::AccessibilityRole::Group,
-                crate::widget_markers::encode(&crate::widget_markers::FocusScopeMarker {
-                    trap: *trap,
-                }),
-            )
+            child.with_modifiers(crate::view::ModifierBag {
+                focus_scope: Some(crate::widget_markers::FocusScopeMarker { trap: *trap }),
+                ..Default::default()
+            })
         }
-        // REQ-363: the stable key now survives into the tree on a reserved
-        // cursor marker (like the other REQ-560 wrappers), so the hero scene
-        // matcher can register the node by id. `hero_transition` consumes the
-        // binding; no dedicated ViewKind/wire change is needed.
+        // REQ-363: the stable key is stored on the node's typed `ModifierBag`
+        // so `hero_transition` and `dsl_runtime_parity` read it directly
+        // without polluting `accessibility.name`.
         Widget::SharedElement { key, child } => {
             let child = lower_widget(child, states, components, component_stack)?;
-            View::accessible(
-                child.cursor(crate::dsl_runtime_parity::SHARED_ELEMENT_MARKER),
-                crate::view::AccessibilityRole::Group,
-                crate::widget_markers::encode(&crate::widget_markers::SharedElementMarker {
+            child.with_modifiers(crate::view::ModifierBag {
+                shared_element: Some(crate::widget_markers::SharedElementMarker {
                     key: key.clone(),
                 }),
-            )
+                ..Default::default()
+            })
         }
         Widget::CanvasCursor { name, child } => {
             lower_widget(child, states, components, component_stack)?.cursor(name.clone())
@@ -322,17 +314,14 @@ pub(super) fn lower_modifiers(
             child,
         } => {
             let child = lower_widget(child, states, components, component_stack)?;
-            let detail =
-                crate::widget_markers::encode(&crate::widget_markers::TransformableMarker {
+            child.with_modifiers(crate::view::ModifierBag {
+                transformable: Some(crate::widget_markers::TransformableMarker {
                     handles: handles.clone(),
                     preserve_aspect: *preserve_aspect,
                     snap_grid: *snap_grid,
-                });
-            View::accessible(
-                child.cursor(crate::dsl_runtime_parity::TRANSFORMABLE_MARKER),
-                crate::view::AccessibilityRole::Group,
-                detail,
-            )
+                }),
+                ..Default::default()
+            })
         }
         Widget::NotificationToast { child, .. } => {
             // The toast binding itself is collected by `collect_toast_proposals`

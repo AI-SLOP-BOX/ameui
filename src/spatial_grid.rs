@@ -28,6 +28,35 @@ impl SpatialRect {
             && self.y < other.y + other.height
             && self.y + self.height > other.y
     }
+
+    /// Converts this rectangle into [`vello::kurbo::Rect`].
+    pub fn to_kurbo(self) -> vello::kurbo::Rect {
+        let x0 = f64::from(self.x);
+        let y0 = f64::from(self.y);
+        vello::kurbo::Rect::new(x0, y0, x0 + f64::from(self.width), y0 + f64::from(self.height))
+    }
+
+    /// Creates a [`SpatialRect`] from [`vello::kurbo::Rect`].
+    pub fn from_kurbo(rect: vello::kurbo::Rect) -> Self {
+        Self::new(
+            rect.x0 as f32,
+            rect.y0 as f32,
+            rect.width() as f32,
+            rect.height() as f32,
+        )
+    }
+}
+
+impl From<SpatialRect> for vello::kurbo::Rect {
+    fn from(rect: SpatialRect) -> Self {
+        rect.to_kurbo()
+    }
+}
+
+impl From<vello::kurbo::Rect> for SpatialRect {
+    fn from(rect: vello::kurbo::Rect) -> Self {
+        Self::from_kurbo(rect)
+    }
 }
 
 /// 2D uniform-cell spatial hash index for fast viewport culling and marquee selection.

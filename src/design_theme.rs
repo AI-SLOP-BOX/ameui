@@ -88,6 +88,17 @@ impl Rgba {
         }
     }
 
+    /// Converts this color to [`vello::peniko::Color`] after finite-safe clamping.
+    pub fn to_peniko(self) -> vello::peniko::Color {
+        let clean = self.sanitized();
+        vello::peniko::Color::from_rgba8(
+            (clean.r * 255.0).round() as u8,
+            (clean.g * 255.0).round() as u8,
+            (clean.b * 255.0).round() as u8,
+            (clean.a * 255.0).round() as u8,
+        )
+    }
+
     /// Composite this translucent color over opaque black, yielding an opaque
     /// color suitable for a renderer that cannot blend (e.g. `Theme::background`).
     pub fn over_black(self) -> Self {
@@ -380,14 +391,7 @@ impl ResolvedTheme {
     /// is no real backdrop-blur capture, dedicated `View` variant or `.ame`
     /// modifier, and hosts must wire these tokens into their own paint path.
     pub fn to_ame_theme(&self) -> crate::Theme {
-        let rgba = |c: Rgba| {
-            vello::peniko::Color::from_rgba8(
-                (c.r * 255.0).round() as u8,
-                (c.g * 255.0).round() as u8,
-                (c.b * 255.0).round() as u8,
-                (c.a * 255.0).round() as u8,
-            )
-        };
+        let rgba = Rgba::to_peniko;
         let mut theme = crate::Theme::dark();
         theme.density = match self.density {
             DesignDensity::Compact => crate::theme::UiDensity::Compact,
@@ -555,5 +559,11 @@ impl ThemeDigest {
 impl std::fmt::Display for ThemeDigest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.to_hex())
+    }
+}
+
+impl From<Rgba> for vello::peniko::Color {
+    fn from(color: Rgba) -> Self {
+        color.to_peniko()
     }
 }

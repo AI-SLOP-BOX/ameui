@@ -23,6 +23,26 @@ pub(crate) struct TokenRect {
     pub height: f32,
 }
 
+impl TokenRect {
+    /// Converts this token's layout bounds into [`vello::kurbo::Rect`].
+    pub fn to_kurbo(&self) -> vello::kurbo::Rect {
+        let x0 = f64::from(self.x);
+        let y0 = f64::from(self.y);
+        vello::kurbo::Rect::new(
+            x0,
+            y0,
+            x0 + f64::from(self.width),
+            y0 + f64::from(self.height),
+        )
+    }
+}
+
+impl From<&TokenRect> for vello::kurbo::Rect {
+    fn from(rect: &TokenRect) -> Self {
+        rect.to_kurbo()
+    }
+}
+
 /// Result of pairing two wrapped layouts.
 ///
 /// `matched` holds `(old_index, new_index)` pairs in **new layout order**.

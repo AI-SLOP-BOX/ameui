@@ -25,7 +25,14 @@ where
         node: &'a crate::view::ViewNode,
         out: &mut Vec<(&'a crate::view::ViewNode, String)>,
     ) {
-        if let crate::view::ViewKind::Cursor { name } = &node.kind
+        if let Some(marker) = node
+            .modifiers
+            .as_deref()
+            .and_then(|m| m.shared_element.as_ref())
+            && !marker.key.is_empty()
+        {
+            out.push((node, marker.key.clone()));
+        } else if let crate::view::ViewKind::Cursor { name } = &node.kind
             && name == crate::dsl_runtime_parity::SHARED_ELEMENT_MARKER
             && let Some(key) = node
                 .accessibility
@@ -110,4 +117,37 @@ pub fn hero_frames(flights: &[HeroFlight]) -> Vec<HeroFrame> {
 /// The frames come from [`hero_frames`] after `HeroFlight::update(dt_ms)`.
 pub fn paint_flight_frames(scene: &mut vello::Scene, frames: &[HeroFrame]) {
     crate::widgets::inspector_helpers::hero_flight::paint_hero_frames(scene, frames);
+}
+
+#[cfg(test)]
+mod modifier_tests {
+    use super::*;
+    use crate::hero_transition::types::{HeroColor, HeroLayer, HeroRect};
+    use crate::view::{ModifierBag, View};
+    use crate::widget_markers::SharedElementMarker;
+
+    #[test]
+    fn hero_scene_from_node_reads_modifier_bag_shared_element() {
+        let tree = View::Text("Hero".to_owned())
+            .with_modifiers(ModifierBag {
+                shared_element: Some(SharedElementMarker {
+                    key: "card_1".to_owned(),
+                }),
+                ..Default::default()
+            })
+            .build()
+            .expect("tree builds")
+            .tree;
+
+        let scene = hero_scene_from_tree(&tree, |_node, _key| {
+            Some(HeroSnapshot::source(
+                HeroRect::new(0.0, 0.0, 120.0, 80.0),
+                12.0,
+                HeroColor::WHITE,
+                HeroLayer::Scene(0),
+                0,
+            ))
+        });
+        assert!(scene.get(&HeroId::new("card_1")).is_some());
+    }
 }

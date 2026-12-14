@@ -390,6 +390,12 @@ pub struct GlassLensSpring {
     pub damping: f32,
 }
 
+impl From<&GlassLensSpring> for crate::motion::MotionState1D {
+    fn from(spring: &GlassLensSpring) -> Self {
+        spring.state()
+    }
+}
+
 impl Default for GlassLensSpring {
     fn default() -> Self {
         Self {
@@ -447,6 +453,25 @@ impl GlassLensSpring {
     /// True when the lens has effectively settled on `target`.
     pub fn is_settled(&self) -> bool {
         (self.value - self.target).abs() < 1e-3 && self.velocity.abs() < 1e-3
+    }
+
+    /// Returns the current value and velocity as a [`crate::motion::MotionState1D`] handoff token.
+    pub fn state(&self) -> crate::motion::MotionState1D {
+        crate::motion::MotionState1D::new(f64::from(self.value), f64::from(self.velocity))
+    }
+
+    /// Resumes this spring from a [`crate::motion::MotionState1D`] handoff token.
+    pub fn resume_from(&mut self, state: crate::motion::MotionState1D) {
+        self.value = if state.position.is_finite() {
+            state.position as f32
+        } else {
+            0.0
+        };
+        self.velocity = if state.velocity.is_finite() {
+            state.velocity as f32
+        } else {
+            0.0
+        };
     }
 }
 

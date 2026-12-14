@@ -52,7 +52,10 @@ pub(crate) fn build_node(
 ) -> Result<ViewNode, ViewBuildError> {
     let mut wrapper_depth = 0usize;
     let mut unwrapped = &view;
-    while let View::Accessible { child, .. } | View::Tracked { view: child, .. } = unwrapped {
+    while let View::Accessible { child, .. }
+        | View::Tracked { view: child, .. }
+        | View::WithModifiers { child, .. } = unwrapped
+    {
         wrapper_depth += 1;
         if identity.segments.len().saturating_add(wrapper_depth) > super::MAX_VIEW_TREE_DEPTH {
             return Err(ViewBuildError::InvalidTree(format!(
@@ -77,6 +80,13 @@ pub(crate) fn build_node(
         View::Tracked { view, dependencies } => {
             let mut node = build_node(*view, next_id, actions, identity)?;
             node.dependencies = dependencies;
+            return Ok(node);
+        }
+        View::WithModifiers { child, modifiers } => {
+            let mut node = build_node(*child, next_id, actions, identity)?;
+            let mut merged = node.modifiers.as_deref().cloned().unwrap_or_default();
+            merged.merge_from(modifiers);
+            node.modifiers = Some(std::sync::Arc::new(merged));
             return Ok(node);
         }
         View::EmbeddedTree(mut tree) => {
@@ -155,6 +165,11 @@ pub(crate) fn build_node(
         View::Accessible { .. } => {
             return Err(ViewBuildError::InvalidTree(
                 "accessibility wrapper was not unwrapped before node construction".to_owned(),
+            ));
+        }
+        View::WithModifiers { .. } => {
+            return Err(ViewBuildError::InvalidTree(
+                "modifier wrapper was not unwrapped before node construction".to_owned(),
             ));
         }
         View::EmbeddedTree(_) | View::EmbeddedArc(_) => {
@@ -276,6 +291,7 @@ pub(crate) fn build_node(
         dependencies: Vec::new(),
         kind,
         accessibility: None,
+        modifiers: None,
         children,
     })
 }

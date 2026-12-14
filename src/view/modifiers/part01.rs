@@ -1,6 +1,15 @@
 use super::*;
 
 impl View {
+    /// Attaches typed extension modifiers to this view node without wrapping it
+    /// in a `ViewKind::Cursor` marker or touching `accessibility.name`.
+    pub fn with_modifiers(self, modifiers: ModifierBag) -> Self {
+        View::WithModifiers {
+            child: Box::new(self),
+            modifiers,
+        }
+    }
+
     /// Shifts this view in logical pixels without moving its siblings. The
     /// layout slot is unchanged for flow purposes; paint and hit testing
     /// follow the shift.
