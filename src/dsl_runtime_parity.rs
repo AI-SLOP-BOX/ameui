@@ -142,7 +142,56 @@ impl RuntimeCapability {
     }
 }
 
+fn capability_from_modifiers(
+    node: &ViewNode,
+    declaration: DeclarationKind,
+) -> Option<RuntimeCapability> {
+    let bag = node.modifiers.as_deref()?;
+    let detail = match declaration {
+        DeclarationKind::FocusScope => bag.focus_scope.as_ref().map(crate::widget_markers::encode)?,
+        DeclarationKind::Transformable => bag
+            .transformable
+            .as_ref()
+            .map(crate::widget_markers::encode)?,
+        DeclarationKind::Tooltip => bag.tooltip.as_ref().map(crate::widget_markers::encode)?,
+    };
+    Some(RuntimeCapability {
+        declaration,
+        id: node.id,
+        marker: declaration.marker_name().to_owned(),
+        role: Some(declaration.role()),
+        detail,
+    })
+}
+
+fn node_capabilities(node: &ViewNode) -> Vec<RuntimeCapability> {
+    let mut caps = Vec::new();
+    for declaration in DeclarationKind::ALL {
+        if let Some(cap) = capability_from_modifiers(node, declaration) {
+            caps.push(cap);
+        }
+    }
+    if caps.is_empty()
+        && let ViewKind::Cursor { name } = &node.kind
+        && let Some(declaration) = DeclarationKind::ALL
+            .iter()
+            .copied()
+            .find(|kind| kind.marker_name() == name)
+    {
+        caps.push(RuntimeCapability::new(node, declaration, name));
+    }
+    caps
+}
+
 fn matches_marker(node: &ViewNode, marker: &str) -> Option<RuntimeCapability> {
+    if let Some(declaration) = DeclarationKind::ALL
+        .iter()
+        .copied()
+        .find(|kind| kind.marker_name() == marker)
+        && let Some(cap) = capability_from_modifiers(node, declaration)
+    {
+        return Some(cap);
+    }
     if let ViewKind::Cursor { name } = &node.kind
         && name == marker
     {
@@ -166,14 +215,7 @@ pub fn query(tree: &ViewTree, declaration: DeclarationKind) -> Option<RuntimeCap
 /// Query every lowered REQ-560 declaration, in source/preorder order.
 pub fn query_all(tree: &ViewTree) -> Vec<RuntimeCapability> {
     fn visit(node: &ViewNode, out: &mut Vec<RuntimeCapability>) {
-        if let ViewKind::Cursor { name } = &node.kind
-            && let Some(declaration) = DeclarationKind::ALL
-                .iter()
-                .copied()
-                .find(|kind| kind.marker_name() == name)
-        {
-            out.push(RuntimeCapability::new(node, declaration, name));
-        }
+        out.extend(node_capabilities(node));
         for child in &node.children {
             visit(child, out);
         }
@@ -249,7 +291,11 @@ pub fn cycle_focus_index(current: Option<usize>, len: usize, reverse: bool) -> O
 /// Every trapping `.focus_scope` marker path in a built tree, in preorder.
 pub fn focus_scopes(tree: &ViewTree) -> Vec<NodePath> {
     fn visit(node: &ViewNode, out: &mut Vec<NodePath>) {
-        if let ViewKind::Cursor { name } = &node.kind
+        if let Some(scope) = node.modifiers.as_deref().and_then(|m| m.focus_scope) {
+            if scope.trap {
+                out.push(node.identity.clone());
+            }
+        } else if let ViewKind::Cursor { name } = &node.kind
             && name == FOCUS_SCOPE_MARKER
             && node
                 .accessibility
@@ -455,6 +501,23 @@ pub fn transformable_marker(
     node: &ViewNode,
     bounds: [f32; 4],
 ) -> Option<(TransformSpec, TransformHandle)> {
+    if let Some(marker) = node
+        .modifiers
+        .as_deref()
+        .and_then(|m| m.transformable.as_ref())
+    {
+        let handles = marker
+            .handles
+            .iter()
+            .filter_map(|name| TransformHandleKind::parse(name))
+            .collect();
+        let spec = TransformSpec {
+            handles,
+            preserve_aspect: marker.preserve_aspect,
+            snap_grid: marker.snap_grid,
+        };
+        return Some((spec, TransformHandle::new(bounds[0], bounds[1], 1.0, 0.0)));
+    }
     if !matches!(&node.kind, ViewKind::Cursor { name } if name == TRANSFORMABLE_MARKER) {
         return None;
     }
@@ -489,7 +552,19 @@ pub fn parse_shared_element_detail(detail: &str) -> Option<String> {
 /// Every shared-element marker in a built tree, in preorder.
 pub fn shared_element_bindings(tree: &ViewTree) -> Vec<SharedElementBinding> {
     fn visit(node: &ViewNode, out: &mut Vec<SharedElementBinding>) {
-        if let ViewKind::Cursor { name } = &node.kind
+        if let Some(marker) = node
+            .modifiers
+            .as_deref()
+            .and_then(|m| m.shared_element.as_ref())
+        {
+            if !marker.key.is_empty() {
+                out.push(SharedElementBinding {
+                    id: node.id,
+                    identity: node.identity.clone(),
+                    key: marker.key.clone(),
+                });
+            }
+        } else if let ViewKind::Cursor { name } = &node.kind
             && name == SHARED_ELEMENT_MARKER
             && let Some(key) = node
                 .accessibility
@@ -514,3 +589,55 @@ pub fn shared_element_bindings(tree: &ViewTree) -> Vec<SharedElementBinding> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod modifier_bag_tests {
+    use super::*;
+    use crate::view::{ModifierBag, View};
+    use crate::widget_markers::{
+        FocusScopeMarker, SharedElementMarker, TooltipMarkerSpec, TransformableMarker,
+    };
+    use std::sync::Arc;
+
+    #[test]
+    fn modifier_bag_slot_resolves_without_cursor_marker_and_round_trips_serde() {
+        let mut tree = View::Text("Hello".to_owned())
+            .build()
+            .expect("text tree builds")
+            .tree;
+        tree.root.modifiers = Some(Arc::new(ModifierBag {
+            focus_scope: Some(FocusScopeMarker { trap: true }),
+            transformable: Some(TransformableMarker {
+                handles: vec!["nw".to_owned(), "se".to_owned()],
+                preserve_aspect: true,
+                snap_grid: Some(8),
+            }),
+            tooltip: Some(TooltipMarkerSpec {
+                text: "Inspect".to_owned(),
+                shortcut: None,
+                delay_ms: Some(150),
+            }),
+            shared_element: Some(SharedElementMarker {
+                key: "hero".to_owned(),
+            }),
+        }));
+
+        let caps = query_all(&tree);
+        assert_eq!(caps.len(), 3);
+        assert!(query(&tree, DeclarationKind::FocusScope).is_some());
+        assert_eq!(focus_scopes(&tree), vec![tree.root.identity.clone()]);
+        let (spec, handle) =
+            transformable_marker(&tree.root, [12.0, 24.0, 100.0, 50.0]).expect("transformable");
+        assert!(spec.preserve_aspect);
+        assert_eq!(spec.snap_grid, Some(8));
+        assert_eq!(handle.x, 12.0);
+        assert_eq!(handle.y, 24.0);
+        let shared = shared_element_bindings(&tree);
+        assert_eq!(shared.len(), 1);
+        assert_eq!(shared[0].key, "hero");
+
+        let json = serde_json::to_string(&tree.root).expect("serialize ViewNode");
+        let decoded: ViewNode = serde_json::from_str(&json).expect("deserialize ViewNode");
+        assert_eq!(decoded.modifiers, tree.root.modifiers);
+    }
+}
