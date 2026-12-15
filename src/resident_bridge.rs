@@ -11,7 +11,7 @@ mod macos;
 mod windows;
 
 #[cfg(target_os = "linux")]
-pub use linux::LinuxX11ResidentBackend;
+pub use linux::{LinuxSessionKind, LinuxX11ResidentBackend, detect_session_kind};
 #[cfg(target_os = "macos")]
 pub use macos::MacOsResidentBackend;
 #[cfg(target_os = "windows")]
