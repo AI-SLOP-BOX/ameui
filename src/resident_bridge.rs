@@ -3,6 +3,67 @@
 
 use std::fmt;
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "windows")]
+mod windows;
+
+#[cfg(target_os = "linux")]
+pub use linux::LinuxX11ResidentBackend;
+#[cfg(target_os = "macos")]
+pub use macos::MacOsResidentBackend;
+#[cfg(target_os = "windows")]
+pub use windows::WindowsResidentBackend;
+
+/// Deep-linkable OS settings pane for resident permission/onboarding flows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SystemSettingsPane {
+    ScreenCapture,
+    Accessibility,
+    Microphone,
+    Camera,
+    Privacy,
+    Custom(String),
+}
+
+/// Metadata & screen bounds for an external OS window tracked by an overlay.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackedWindow {
+    pub title: String,
+    pub app_id: String,
+    pub pid: u32,
+    pub bounds: ScreenRect,
+}
+
+/// Abstract clipboard read/write adapter for temporary paste-and-restore flows.
+pub trait ClipboardStore {
+    fn get_text(&mut self) -> Result<Option<String>, BridgeError>;
+    fn set_text(&mut self, text: &str) -> Result<(), BridgeError>;
+}
+
+/// Temporarily replaces the clipboard with `text`, invokes `paste_to_previous_app()`,
+/// waits `restore_delay` so the target app can read the clipboard asynchronously,
+/// and restores the previous clipboard text if one existed.
+pub fn paste_text_preserving_clipboard<C: ClipboardStore>(
+    backend: &dyn ResidentSystemBackend,
+    clipboard: &mut C,
+    text: &str,
+    restore_delay: std::time::Duration,
+) -> Result<(), BridgeError> {
+    let previous = clipboard.get_text()?;
+    clipboard.set_text(text)?;
+    let paste_res = backend.paste_to_previous_app();
+    if !restore_delay.is_zero() {
+        std::thread::sleep(restore_delay);
+    }
+    if let Some(prev) = previous {
+        let _ = clipboard.set_text(&prev);
+    }
+    paste_res
+}
+
 /// Logical or physical screen-space rectangle used for caret/cursor anchoring
 /// and OCR region selection.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -162,6 +223,14 @@ pub trait ResidentSystemBackend: Send + Sync {
         Err(BridgeError::Unsupported("paste_to_previous_app"))
     }
 
+    fn open_system_settings_pane(&self, _pane: SystemSettingsPane) -> Result<(), BridgeError> {
+        Err(BridgeError::Unsupported("open_system_settings_pane"))
+    }
+
+    fn find_window(&self, _app_id_or_title: &str) -> Result<Option<TrackedWindow>, BridgeError> {
+        Err(BridgeError::Unsupported("find_window"))
+    }
+
     /// Resolves a popup anchor using `system_caret_rect`, falling back to
     /// `cursor_screen_position` when the caret is unavailable.
     fn resolve_anchor_for_popup(
@@ -189,6 +258,28 @@ pub trait ResidentSystemBackend: Send + Sync {
 pub struct NoopResidentSystemBackend;
 
 impl ResidentSystemBackend for NoopResidentSystemBackend {}
+
+/// Returns the native [`ResidentSystemBackend`] for the current operating system.
+#[must_use]
+pub fn default_resident_backend() -> Box<dyn ResidentSystemBackend> {
+    #[cfg(target_os = "macos")]
+    {
+        Box::new(MacOsResidentBackend)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Box::new(WindowsResidentBackend)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        Box::new(LinuxX11ResidentBackend)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        Box::new(NoopResidentSystemBackend)
+    }
+}
+
 
 #[cfg(test)]
 mod tests {
@@ -286,4 +377,67 @@ mod tests {
         mock.paste_to_previous_app().unwrap();
         assert!(mock.pasted.load(std::sync::atomic::Ordering::SeqCst));
     }
+
+    struct MemoryClipboard {
+        text: Option<String>,
+    }
+
+    impl ClipboardStore for MemoryClipboard {
+        fn get_text(&mut self) -> Result<Option<String>, BridgeError> {
+            Ok(self.text.clone())
+        }
+
+        fn set_text(&mut self, text: &str) -> Result<(), BridgeError> {
+            self.text = Some(text.to_owned());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn paste_text_preserving_clipboard_restores_previous_value() {
+        let backend = MockBackend {
+            caret: Ok(None),
+            cursor: Ok((0.0, 0.0)),
+            pasted: std::sync::atomic::AtomicBool::new(false),
+        };
+        let mut clipboard = MemoryClipboard {
+            text: Some("original-secret".to_owned()),
+        };
+        paste_text_preserving_clipboard(
+            &backend,
+            &mut clipboard,
+            "temporary-snippet",
+            std::time::Duration::from_millis(0),
+        )
+        .expect("paste must succeed");
+        assert!(backend.pasted.load(std::sync::atomic::Ordering::SeqCst));
+        assert_eq!(clipboard.text.as_deref(), Some("original-secret"));
+    }
+
+    #[test]
+    fn default_resident_backend_handles_headless_environment_without_panicking() {
+        let backend = default_resident_backend();
+        let _ = backend.cursor_screen_position();
+        let _ = backend.find_window("System Settings");
+    }
+
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_x11_backend_reads_cursor_and_display_when_display_env_is_set() {
+        if std::env::var_os("DISPLAY").is_none() {
+            return;
+        }
+        let backend = LinuxX11ResidentBackend;
+        let (x, y) = backend
+            .cursor_screen_position()
+            .expect("X11 query_pointer should succeed under Xvfb");
+        assert!(x >= 0.0 && y >= 0.0);
+        let cap = backend
+            .capture_display(None)
+            .expect("X11 capture_display should succeed under Xvfb");
+        assert!(cap.width > 0 && cap.height > 0);
+        assert_eq!(cap.rgba_bytes.len(), (cap.width as usize) * (cap.height as usize) * 4);
+    }
+
 }
