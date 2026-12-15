@@ -330,6 +330,12 @@ impl MultiWindowHost {
         {
             eprintln!("Ame UI could not install native CSD on secondary window: {error}");
         }
+        if config.nonactivating
+            && let Err(error) =
+                super::application::nonactivating::apply_nonactivating_window_style(&window)
+        {
+            eprintln!("Ame UI could not apply nonactivating style on secondary window: {error}");
+        }
         if physical_pos.is_none()
             && config.placement == crate::WindowPlacement::Center
             && let Some(monitor) = window

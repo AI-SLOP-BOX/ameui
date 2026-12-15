@@ -355,7 +355,6 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
-
     pub(crate) fn enter_tray_standby(&mut self) {
         self.tray_standby = true;
         self.canvas_redraw_due = None;
@@ -415,8 +414,9 @@ impl<A: App> AmeApplication<A> {
             if let Some(config) = &self.window_config {
                 if let crate::app::WindowPlacement::AtPhysical { x, y } = config.placement {
                     window.set_outer_position(PhysicalPosition::new(x, y));
-                } else if let Some(monitor) =
-                    window.current_monitor().or_else(|| window.primary_monitor())
+                } else if let Some(monitor) = window
+                    .current_monitor()
+                    .or_else(|| window.primary_monitor())
                 {
                     let origin = monitor.position();
                     let area = monitor.size();
@@ -436,8 +436,11 @@ impl<A: App> AmeApplication<A> {
                     }
                 }
             }
+            let nonactivating = self.window_config.as_ref().is_some_and(|c| c.nonactivating);
             window.set_visible(true);
-            window.focus_window();
+            if !nonactivating {
+                window.focus_window();
+            }
             window.request_redraw();
         }
     }
@@ -656,7 +659,9 @@ mod tray_standby_tests {
         let mut app = AmeApplication::new(DummyApp, state_context, view_state);
         app.canvas_redraw_due = Some(Instant::now());
         app.canvas_only_redraw = true;
-        let built = crate::view::View::Text("standby".to_string()).build().unwrap();
+        let built = crate::view::View::Text("standby".to_string())
+            .build()
+            .unwrap();
         app.last_view_tree = Some(Arc::new(built.tree));
 
         app.enter_tray_standby();
