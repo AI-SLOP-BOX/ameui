@@ -50,28 +50,50 @@ impl WidgetRenderer {
             f64::from(track_y + 22.0),
             11.0,
         );
+        let checked_t = self.sample_control_transition(
+            crate::widgets::animation_sampling::TweenMap::ControlValue,
+            &node.identity,
+            if checked { 1.0 } else { 0.0 },
+            150,
+        );
+        let hover_t = self.sample_control_transition(
+            crate::widgets::animation_sampling::TweenMap::ControlHover,
+            &node.identity,
+            if !disabled && hovered.get() { 1.0 } else { 0.0 },
+            110,
+        );
+        let press_t = self.sample_control_transition(
+            crate::widgets::animation_sampling::TweenMap::ControlPress,
+            &node.identity,
+            if !disabled && pressed.get() { 1.0 } else { 0.0 },
+            75,
+        );
         let track_fill = if disabled {
             theme.disabled_button
-        } else if pressed.get() {
-            if checked {
-                theme.accent_pressed
-            } else {
-                theme.secondary_button_pressed
-            }
-        } else if checked {
+        } else {
             let a = theme.accent.to_rgba8();
             let a_luma = 0.299 * f64::from(a.r) + 0.587 * f64::from(a.g) + 0.114 * f64::from(a.b);
-            if a_luma > 180.0 {
+            let on_idle = if a_luma > 180.0 {
                 theme.focus_ring
-            } else if hovered.get() {
-                theme.accent_hover
             } else {
                 theme.accent
-            }
-        } else if hovered.get() {
-            theme.secondary_button_hover
-        } else {
-            theme.secondary_button
+            };
+            let on_hover = if a_luma > 180.0 {
+                theme.focus_ring
+            } else {
+                theme.accent_hover
+            };
+            let off_fill = super::color::lerp_color(
+                super::color::lerp_color(theme.secondary_button, theme.secondary_button_hover, hover_t),
+                theme.secondary_button_pressed,
+                press_t,
+            );
+            let on_fill = super::color::lerp_color(
+                super::color::lerp_color(on_idle, on_hover, hover_t),
+                theme.accent_pressed,
+                press_t,
+            );
+            super::color::lerp_color(off_fill, on_fill, checked_t)
         };
         scene.fill(
             Fill::NonZero,
@@ -80,25 +102,30 @@ impl WidgetRenderer {
             None,
             &track_rect,
         );
-        if !checked && !disabled {
-            scene.stroke(
-                &vello::kurbo::Stroke::new(1.4),
-                Affine::IDENTITY,
-                theme.input_border,
-                None,
-                &track_rect,
-            );
+        if !disabled && checked_t < 0.99 {
+            let ib = theme.input_border.to_rgba8();
+            let border_alpha = ((f32::from(ib.a)) * (1.0 - checked_t))
+                .round()
+                .clamp(0.0, 255.0) as u8;
+            if border_alpha > 0 {
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.4),
+                    Affine::IDENTITY,
+                    Color::from_rgba8(ib.r, ib.g, ib.b, border_alpha),
+                    None,
+                    &track_rect,
+                );
+            }
         }
-        let knob_x = if checked {
-            x + 38.0 - 6.0 - 16.0
-        } else {
-            x + 6.0
-        };
+        let knob_w = 16.0 + 3.5 * press_t;
+        let off_x = x + 6.0;
+        let on_x = x + 38.0 - 6.0 - knob_w;
+        let knob_x = off_x + (on_x - off_x) * checked_t;
         let knob_y = track_y + 3.0;
         let knob_rect = RoundedRect::new(
             f64::from(knob_x),
             f64::from(knob_y),
-            f64::from(knob_x + 16.0),
+            f64::from(knob_x + knob_w),
             f64::from(knob_y + 16.0),
             8.0,
         );
@@ -106,7 +133,7 @@ impl WidgetRenderer {
             let knob_shadow = RoundedRect::new(
                 f64::from(knob_x),
                 f64::from(knob_y + 1.0),
-                f64::from(knob_x + 16.0),
+                f64::from(knob_x + knob_w),
                 f64::from(knob_y + 17.0),
                 8.0,
             );

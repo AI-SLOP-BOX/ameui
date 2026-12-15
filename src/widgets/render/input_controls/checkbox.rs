@@ -50,30 +50,56 @@ impl WidgetRenderer {
             f64::from(box_y + 20.0),
             5.0,
         );
+        let check_t = self.sample_control_transition(
+            crate::widgets::animation_sampling::TweenMap::ControlValue,
+            &node.identity,
+            if *checked || *indeterminate { 1.0 } else { 0.0 },
+            120,
+        );
+        let hover_t = self.sample_control_transition(
+            crate::widgets::animation_sampling::TweenMap::ControlHover,
+            &node.identity,
+            if !*disabled && hovered.get() { 1.0 } else { 0.0 },
+            110,
+        );
+        let press_t = self.sample_control_transition(
+            crate::widgets::animation_sampling::TweenMap::ControlPress,
+            &node.identity,
+            if !*disabled && pressed.get() { 1.0 } else { 0.0 },
+            75,
+        );
+        let box_scale = f64::from(1.0 - 0.08 * press_t);
+        let box_transform = if (box_scale - 1.0).abs() < 1e-5 {
+            Affine::IDENTITY
+        } else {
+            let cx = f64::from(x + 10.0);
+            let cy = f64::from(box_y + 10.0);
+            Affine::translate((cx, cy)) * Affine::scale(box_scale) * Affine::translate((-cx, -cy))
+        };
         let fill = if *disabled {
             theme.disabled_button
-        } else if pressed.get() {
-            if *checked {
-                theme.accent_pressed
-            } else {
-                theme.secondary_button_pressed
-            }
-        } else if *checked {
-            if hovered.get() {
-                theme.accent_hover
-            } else {
-                theme.accent
-            }
-        } else if hovered.get() {
-            theme.secondary_button_hover
         } else {
-            theme.input_background
+            let unchecked_fill = super::super::color::lerp_color(
+                super::super::color::lerp_color(
+                    theme.input_background,
+                    theme.secondary_button_hover,
+                    hover_t,
+                ),
+                theme.secondary_button_pressed,
+                press_t,
+            );
+            let checked_fill = super::super::color::lerp_color(
+                super::super::color::lerp_color(theme.accent, theme.accent_hover, hover_t),
+                theme.accent_pressed,
+                press_t,
+            );
+            super::super::color::lerp_color(unchecked_fill, checked_fill, check_t)
         };
-        scene.fill(Fill::NonZero, Affine::IDENTITY, fill, None, &box_rect);
-        if !checked && !indeterminate {
+        scene.fill(Fill::NonZero, box_transform, fill, None, &box_rect);
+        if !checked && !indeterminate && check_t <= 0.02 {
             scene.stroke(
                 &vello::kurbo::Stroke::new(1.4),
-                Affine::IDENTITY,
+                box_transform,
                 if *disabled {
                     theme.disabled_text
                 } else {
@@ -94,50 +120,59 @@ impl WidgetRenderer {
             } else {
                 Color::from_rgba8(255, 255, 255, 92)
             };
+            let unchecked_border = if *disabled {
+                theme.disabled_text
+            } else {
+                theme.input_border
+            };
+            let active_border =
+                super::super::color::lerp_color(unchecked_border, checked_border, check_t);
             scene.stroke(
-                &vello::kurbo::Stroke::new(1.0),
-                Affine::IDENTITY,
-                checked_border,
+                &vello::kurbo::Stroke::new(if check_t < 0.5 { 1.4 } else { 1.0 }),
+                box_transform,
+                active_border,
                 None,
                 &box_rect,
             );
-            if *indeterminate {
-                let mixed = vello::kurbo::BezPath::from_vec(vec![
-                    vello::kurbo::PathEl::MoveTo((x + 4.5, box_y + 10.0).into()),
-                    vello::kurbo::PathEl::LineTo((x + 15.5, box_y + 10.0).into()),
-                ]);
-                scene.stroke(
-                    &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 })
-                        .with_caps(vello::kurbo::Cap::Round)
-                        .with_join(vello::kurbo::Join::Round),
-                    Affine::IDENTITY,
-                    if *disabled {
-                        theme.disabled_text
-                    } else {
-                        theme.accent_text
-                    },
-                    None,
-                    &mixed,
-                );
+            let mark_base = if *disabled {
+                theme.disabled_text
             } else {
-                let check = vello::kurbo::BezPath::from_vec(vec![
-                    vello::kurbo::PathEl::MoveTo((x + 4.5, box_y + 10.5).into()),
-                    vello::kurbo::PathEl::LineTo((x + 8.5, box_y + 14.0).into()),
-                    vello::kurbo::PathEl::LineTo((x + 16.0, box_y + 6.0).into()),
-                ]);
-                scene.stroke(
-                    &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 })
-                        .with_caps(vello::kurbo::Cap::Round)
-                        .with_join(vello::kurbo::Join::Round),
-                    Affine::IDENTITY,
-                    if *disabled {
-                        theme.disabled_text
-                    } else {
-                        theme.accent_text
-                    },
-                    None,
-                    &check,
-                );
+                theme.accent_text
+            };
+            let mc = mark_base.to_rgba8();
+            let mark_alpha = ((f32::from(mc.a)) * check_t).round().clamp(0.0, 255.0) as u8;
+            let mark_color = Color::from_rgba8(mc.r, mc.g, mc.b, mark_alpha);
+            if mark_alpha > 0 {
+                if *indeterminate {
+                    let mixed = vello::kurbo::BezPath::from_vec(vec![
+                        vello::kurbo::PathEl::MoveTo((x + 4.5, box_y + 10.0).into()),
+                        vello::kurbo::PathEl::LineTo((x + 15.5, box_y + 10.0).into()),
+                    ]);
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 })
+                            .with_caps(vello::kurbo::Cap::Round)
+                            .with_join(vello::kurbo::Join::Round),
+                        box_transform,
+                        mark_color,
+                        None,
+                        &mixed,
+                    );
+                } else {
+                    let check = vello::kurbo::BezPath::from_vec(vec![
+                        vello::kurbo::PathEl::MoveTo((x + 4.5, box_y + 10.5).into()),
+                        vello::kurbo::PathEl::LineTo((x + 8.5, box_y + 14.0).into()),
+                        vello::kurbo::PathEl::LineTo((x + 16.0, box_y + 6.0).into()),
+                    ]);
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 })
+                            .with_caps(vello::kurbo::Cap::Round)
+                            .with_join(vello::kurbo::Join::Round),
+                        box_transform,
+                        mark_color,
+                        None,
+                        &check,
+                    );
+                }
             }
         }
         if !self.preserve_interaction_metadata {
