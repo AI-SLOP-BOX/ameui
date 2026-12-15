@@ -132,8 +132,8 @@ impl<A: App> AmeApplication<A> {
         if self.handle_canvas_accessibility_action(&request) {
             return;
         }
-        if request.target.0 & (1_u64 << 63) != 0 {
-            let Some(raw_id) = (request.target.0 & !(1_u64 << 63)).checked_sub(1) else {
+        if request.target_node.0 & (1_u64 << 63) != 0 {
+            let Some(raw_id) = (request.target_node.0 & !(1_u64 << 63)).checked_sub(1) else {
                 return;
             };
             if request.action == Action::Click
@@ -146,7 +146,7 @@ impl<A: App> AmeApplication<A> {
             }
             return;
         }
-        let Some(raw_id) = request.target.0.checked_sub(1) else {
+        let Some(raw_id) = request.target_node.0.checked_sub(1) else {
             return;
         };
         let id = crate::view::ViewId(raw_id);

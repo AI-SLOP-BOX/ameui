@@ -57,7 +57,7 @@ impl<A: App> AmeApplication<A> {
         let Some((canvas_id, item_index)) = self
             .widgets
             .canvas_item_a11y_targets
-            .get(&request.target)
+            .get(&request.target_node)
             .cloned()
         else {
             return false;
@@ -346,14 +346,16 @@ mod tests {
 
         app.handle_accessibility_action(accesskit::ActionRequest {
             action: accesskit::Action::Click,
-            target: button_node_id,
+            target_tree: accesskit::TreeId::ROOT,
+            target_node: button_node_id,
             data: None,
         });
         assert_eq!(app.app.clicks, 1);
 
         app.handle_accessibility_action(accesskit::ActionRequest {
             action: accesskit::Action::Increment,
-            target: slider_node_id,
+            target_tree: accesskit::TreeId::ROOT,
+            target_node: slider_node_id,
             data: None,
         });
         assert_eq!(app.app.slider_value, -5);

@@ -138,7 +138,7 @@ pub(crate) fn handle_a11y_action(
     let Some((canvas_id, item_index)) = state
         .widgets
         .canvas_item_a11y_targets
-        .get(&request.target)
+        .get(&request.target_node)
         .cloned()
     else {
         return false;
