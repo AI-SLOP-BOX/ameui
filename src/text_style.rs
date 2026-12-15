@@ -218,18 +218,19 @@ mod offscreen_pins {
 
     fn raster(marker: &str, paint: &TextPaintStyle) -> (u32, u32, Vec<u8>) {
         let mut renderer = WidgetRenderer::new();
-        renderer.draw_text_with_paint(
-            &mut Scene::new(),
-            LABEL,
-            1.0,
-            1.0,
-            180.0,
-            28.0,
-            16.0,
-            Color::from_rgb8(30, 30, 30),
-            Wrap::None,
-            paint,
-        );
+        renderer.draw_text_with_paint(crate::widgets::TextDrawRequest {
+            scene: &mut Scene::new(),
+            text: LABEL,
+            x: 1.0,
+            y: 1.0,
+            width: 180.0,
+            height: 28.0,
+            font_size: 16.0,
+            color: Color::from_rgb8(30, 30, 30),
+            wrap: Wrap::None,
+            line_height: None,
+            paint: Some(paint),
+        });
         renderer
             .text_raster_rgba(marker)
             .expect("text raster cached")
