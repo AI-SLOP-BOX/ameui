@@ -1,7 +1,10 @@
 use std::ffi::c_void;
 use std::ptr::null_mut;
 
-use super::{BridgeError, ResidentSystemBackend, ScreenRect, SystemSettingsPane};
+use super::{
+    BridgeError, CapturedDisplay, ResidentSystemBackend, ScreenRect, SystemSettingsPane,
+    TrackedWindow,
+};
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -57,11 +60,79 @@ struct Input {
     u: InputUnion,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Guid {
+    data1: u32,
+    data2: u16,
+    data3: u16,
+    data4: [u8; 8],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct BitmapInfoHeader {
+    bi_size: u32,
+    bi_width: i32,
+    bi_height: i32,
+    bi_planes: u16,
+    bi_bit_count: u16,
+    bi_compression: u32,
+    bi_size_image: u32,
+    bi_x_pels_per_meter: i32,
+    bi_y_pels_per_meter: i32,
+    bi_clr_used: u32,
+    bi_clr_important: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct BitmapInfo {
+    bmi_header: BitmapInfoHeader,
+    bmi_colors: [u32; 1],
+}
+
 const INPUT_KEYBOARD: u32 = 1;
 const KEYEVENTF_KEYUP: u32 = 0x0002;
 const VK_CONTROL: u16 = 0x11;
 const VK_V: u16 = 0x56;
 const SW_SHOWNORMAL: i32 = 1;
+
+const COINIT_APARTMENTTHREADED: u32 = 0x2;
+const CLSCTX_INPROC_SERVER: u32 = 0x1;
+const UIA_TEXT_PATTERN2_ID: i32 = 10024;
+const S_OK: i32 = 0;
+const S_FALSE: i32 = 1;
+
+const SM_CXSCREEN: i32 = 0;
+const SM_CYSCREEN: i32 = 1;
+const SRCCOPY: u32 = 0x00CC_0020;
+const BI_RGB: u32 = 0;
+const DIB_RGB_COLORS: u32 = 0;
+
+// CLSID_CUIAutomation: {ff48dba4-60ef-4201-aa87-54103eef594e}
+const CLSID_CUI_AUTOMATION: Guid = Guid {
+    data1: 0xff48_dba4,
+    data2: 0x60ef,
+    data3: 0x4201,
+    data4: [0xaa, 0x87, 0x54, 0x10, 0x3e, 0xef, 0x59, 0x4e],
+};
+
+// IID_IUIAutomation: {30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}
+const IID_IUI_AUTOMATION: Guid = Guid {
+    data1: 0x30cb_e57d,
+    data2: 0xd9d0,
+    data3: 0x452a,
+    data4: [0xab, 0x13, 0x7a, 0xc5, 0xac, 0x48, 0x25, 0xee],
+};
+
+// IID_IUIAutomationTextPattern2: {506a921a-fcc9-409f-b23b-37eb74106872}
+const IID_IUI_AUTOMATION_TEXT_PATTERN2: Guid = Guid {
+    data1: 0x506a_921a,
+    data2: 0xfcc9,
+    data3: 0x409f,
+    data4: [0xb2, 0x3b, 0x37, 0xeb, 0x74, 0x10, 0x68, 0x72],
+};
 
 #[link(name = "user32")]
 unsafe extern "system" {
@@ -69,6 +140,68 @@ unsafe extern "system" {
     fn GetGUIThreadInfo(id_thread: u32, pgui: *mut GuiThreadInfo) -> i32;
     fn ClientToScreen(hwnd: *mut c_void, lp_point: *mut Point) -> i32;
     fn SendInput(c_inputs: u32, p_inputs: *const Input, cb_size: i32) -> u32;
+    fn GetSystemMetrics(n_index: i32) -> i32;
+    fn GetDC(hwnd: *mut c_void) -> *mut c_void;
+    fn ReleaseDC(hwnd: *mut c_void, hdc: *mut c_void) -> i32;
+    fn EnumWindows(
+        lp_enum_func: unsafe extern "system" fn(*mut c_void, isize) -> i32,
+        l_param: isize,
+    ) -> i32;
+    fn IsWindowVisible(hwnd: *mut c_void) -> i32;
+    fn GetWindowTextW(hwnd: *mut c_void, lp_string: *mut u16, n_max_count: i32) -> i32;
+    fn GetWindowThreadProcessId(hwnd: *mut c_void, lpdw_process_id: *mut u32) -> u32;
+    fn GetWindowRect(hwnd: *mut c_void, lp_rect: *mut Rect) -> i32;
+}
+
+#[link(name = "gdi32")]
+unsafe extern "system" {
+    fn CreateCompatibleDC(hdc: *mut c_void) -> *mut c_void;
+    fn DeleteDC(hdc: *mut c_void) -> i32;
+    fn CreateCompatibleBitmap(hdc: *mut c_void, cx: i32, cy: i32) -> *mut c_void;
+    fn SelectObject(hdc: *mut c_void, h: *mut c_void) -> *mut c_void;
+    fn DeleteObject(ho: *mut c_void) -> i32;
+    fn BitBlt(
+        hdc: *mut c_void,
+        x: i32,
+        y: i32,
+        cx: i32,
+        cy: i32,
+        hdc_src: *mut c_void,
+        x1: i32,
+        y1: i32,
+        rop: u32,
+    ) -> i32;
+    fn GetDIBits(
+        hdc: *mut c_void,
+        hbm: *mut c_void,
+        start: u32,
+        c_lines: u32,
+        lpv_bits: *mut c_void,
+        lpbmi: *mut BitmapInfo,
+        usage: u32,
+    ) -> i32;
+}
+
+#[link(name = "ole32")]
+unsafe extern "system" {
+    fn CoInitializeEx(pv_reserved: *mut c_void, dw_co_init: u32) -> i32;
+    fn CoUninitialize();
+    fn CoCreateInstance(
+        rclsid: *const Guid,
+        p_unk_outer: *mut c_void,
+        dw_cls_context: u32,
+        riid: *const Guid,
+        ppv: *mut *mut c_void,
+    ) -> i32;
+}
+
+#[link(name = "oleaut32")]
+unsafe extern "system" {
+    fn SafeArrayGetLBound(psa: *mut c_void, n_dim: u32, pl_lbound: *mut i32) -> i32;
+    fn SafeArrayGetUBound(psa: *mut c_void, n_dim: u32, pl_ubound: *mut i32) -> i32;
+    fn SafeArrayAccessData(psa: *mut c_void, ppv_data: *mut *mut c_void) -> i32;
+    fn SafeArrayUnaccessData(psa: *mut c_void) -> i32;
+    fn SafeArrayDestroy(psa: *mut c_void) -> i32;
 }
 
 #[link(name = "shell32")]
@@ -83,14 +216,175 @@ unsafe extern "system" {
     ) -> isize;
 }
 
-/// Windows native resident backend using Win32 `user32` / `shell32` APIs.
+struct ComGuard {
+    should_uninit: bool,
+}
+
+impl ComGuard {
+    unsafe fn init_apartment() -> Result<Self, i32> {
+        let hr = unsafe { CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED) };
+        if hr == S_OK || hr == S_FALSE {
+            Ok(Self {
+                should_uninit: true,
+            })
+        } else if hr == -2147417850 {
+            // RPC_E_CHANGED_MODE: COM already initialized on this thread with another model.
+            Ok(Self {
+                should_uninit: false,
+            })
+        } else {
+            Err(hr)
+        }
+    }
+}
+
+impl Drop for ComGuard {
+    fn drop(&mut self) {
+        if self.should_uninit {
+            unsafe { CoUninitialize() };
+        }
+    }
+}
+
+#[inline]
+unsafe fn com_vtable(obj: *mut c_void) -> *const *const c_void {
+    unsafe { *(obj as *const *const *const c_void) }
+}
+
+unsafe fn com_release(obj: *mut c_void) {
+    if obj.is_null() {
+        return;
+    }
+    unsafe {
+        let release: unsafe extern "system" fn(*mut c_void) -> u32 =
+            std::mem::transmute(*com_vtable(obj).add(2));
+        release(obj);
+    }
+}
+
+unsafe fn com_query_interface(obj: *mut c_void, iid: &Guid) -> Option<*mut c_void> {
+    if obj.is_null() {
+        return None;
+    }
+    let mut out: *mut c_void = null_mut();
+    let hr = unsafe {
+        let qi: unsafe extern "system" fn(*mut c_void, *const Guid, *mut *mut c_void) -> i32 =
+            std::mem::transmute(*com_vtable(obj).add(0));
+        qi(obj, iid, &mut out)
+    };
+    if hr >= 0 && !out.is_null() {
+        Some(out)
+    } else {
+        None
+    }
+}
+
+/// UI Automation fallback for Chromium/Electron/VSCode/WinUI apps where
+/// `GetGUIThreadInfo` does not report a Win32 caret HWND.
+unsafe fn uia_caret_rect() -> Option<ScreenRect> {
+    let _com = unsafe { ComGuard::init_apartment().ok()? };
+
+    let mut uia: *mut c_void = null_mut();
+    let hr = unsafe {
+        CoCreateInstance(
+            &CLSID_CUI_AUTOMATION,
+            null_mut(),
+            CLSCTX_INPROC_SERVER,
+            &IID_IUI_AUTOMATION,
+            &mut uia,
+        )
+    };
+    if hr < 0 || uia.is_null() {
+        return None;
+    }
+
+    let mut focused: *mut c_void = null_mut();
+    let hr_focus = unsafe {
+        let get_focused: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32 =
+            std::mem::transmute(*com_vtable(uia).add(8));
+        get_focused(uia, &mut focused)
+    };
+    unsafe { com_release(uia) };
+    if hr_focus < 0 || focused.is_null() {
+        return None;
+    }
+
+    let mut pattern_unk: *mut c_void = null_mut();
+    let hr_pat = unsafe {
+        let get_pattern: unsafe extern "system" fn(*mut c_void, i32, *mut *mut c_void) -> i32 =
+            std::mem::transmute(*com_vtable(focused).add(16));
+        get_pattern(focused, UIA_TEXT_PATTERN2_ID, &mut pattern_unk)
+    };
+    unsafe { com_release(focused) };
+    if hr_pat < 0 || pattern_unk.is_null() {
+        return None;
+    }
+
+    let text_pat2 = unsafe { com_query_interface(pattern_unk, &IID_IUI_AUTOMATION_TEXT_PATTERN2) };
+    unsafe { com_release(pattern_unk) };
+    let text_pat2 = text_pat2?;
+
+    let mut is_active: i32 = 0;
+    let mut range: *mut c_void = null_mut();
+    let hr_caret = unsafe {
+        let get_caret_range: unsafe extern "system" fn(
+            *mut c_void,
+            *mut i32,
+            *mut *mut c_void,
+        ) -> i32 = std::mem::transmute(*com_vtable(text_pat2).add(10));
+        get_caret_range(text_pat2, &mut is_active, &mut range)
+    };
+    unsafe { com_release(text_pat2) };
+    if hr_caret < 0 || range.is_null() {
+        return None;
+    }
+
+    let mut rects_sa: *mut c_void = null_mut();
+    let hr_rects = unsafe {
+        let get_rects: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32 =
+            std::mem::transmute(*com_vtable(range).add(10));
+        get_rects(range, &mut rects_sa)
+    };
+    unsafe { com_release(range) };
+    if hr_rects < 0 || rects_sa.is_null() {
+        return None;
+    }
+
+    let mut lbound = 0i32;
+    let mut ubound = -1i32;
+    let mut result = None;
+    unsafe {
+        if SafeArrayGetLBound(rects_sa, 1, &mut lbound) >= 0
+            && SafeArrayGetUBound(rects_sa, 1, &mut ubound) >= 0
+            && ubound - lbound + 1 >= 4
+        {
+            let mut raw: *mut c_void = null_mut();
+            if SafeArrayAccessData(rects_sa, &mut raw) >= 0 && !raw.is_null() {
+                let coords = std::slice::from_raw_parts(raw as *const f64, 4);
+                let w = coords[2].max(1.0);
+                let h = coords[3].max(1.0);
+                if coords[0].is_finite() && coords[1].is_finite() {
+                    result = Some(ScreenRect::new(coords[0], coords[1], w, h));
+                }
+                let _ = SafeArrayUnaccessData(rects_sa);
+            }
+        }
+        let _ = SafeArrayDestroy(rects_sa);
+    }
+    result
+}
+
+/// Windows native resident backend using Win32 `user32` / `gdi32` / `shell32`
+/// and COM UI Automation (`IUIAutomationTextPattern2`) APIs.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct WindowsResidentBackend;
 
 impl WindowsResidentBackend {
     fn settings_uri(pane: &SystemSettingsPane) -> String {
         match pane {
-            SystemSettingsPane::ScreenCapture => "ms-settings:privacy-broadfilesystemaccess".to_owned(),
+            SystemSettingsPane::ScreenCapture => {
+                "ms-settings:privacy-broadfilesystemaccess".to_owned()
+            }
             SystemSettingsPane::Accessibility => "ms-settings:easeofaccess".to_owned(),
             SystemSettingsPane::Microphone => "ms-settings:privacy-microphone".to_owned(),
             SystemSettingsPane::Camera => "ms-settings:privacy-webcam".to_owned(),
@@ -105,30 +399,29 @@ impl ResidentSystemBackend for WindowsResidentBackend {
         unsafe {
             let mut info: GuiThreadInfo = std::mem::zeroed();
             info.cb_size = std::mem::size_of::<GuiThreadInfo>() as u32;
-            if GetGUIThreadInfo(0, &mut info) == 0 || info.hwnd_caret.is_null() {
-                return Ok(None);
+            if GetGUIThreadInfo(0, &mut info) != 0 && !info.hwnd_caret.is_null() {
+                let mut top_left = Point {
+                    x: info.rc_caret.left,
+                    y: info.rc_caret.top,
+                };
+                let mut bottom_right = Point {
+                    x: info.rc_caret.right,
+                    y: info.rc_caret.bottom,
+                };
+                if ClientToScreen(info.hwnd_caret, &mut top_left) != 0
+                    && ClientToScreen(info.hwnd_caret, &mut bottom_right) != 0
+                {
+                    let w = (bottom_right.x - top_left.x).max(1);
+                    let h = (bottom_right.y - top_left.y).max(1);
+                    return Ok(Some(ScreenRect::new(
+                        f64::from(top_left.x),
+                        f64::from(top_left.y),
+                        f64::from(w),
+                        f64::from(h),
+                    )));
+                }
             }
-            let mut top_left = Point {
-                x: info.rc_caret.left,
-                y: info.rc_caret.top,
-            };
-            let mut bottom_right = Point {
-                x: info.rc_caret.right,
-                y: info.rc_caret.bottom,
-            };
-            if ClientToScreen(info.hwnd_caret, &mut top_left) == 0
-                || ClientToScreen(info.hwnd_caret, &mut bottom_right) == 0
-            {
-                return Ok(None);
-            }
-            let w = (bottom_right.x - top_left.x).max(1);
-            let h = (bottom_right.y - top_left.y).max(1);
-            Ok(Some(ScreenRect::new(
-                f64::from(top_left.x),
-                f64::from(top_left.y),
-                f64::from(w),
-                f64::from(h),
-            )))
+            Ok(uia_caret_rect())
         }
     }
 
@@ -139,6 +432,81 @@ impl ResidentSystemBackend for WindowsResidentBackend {
                 return Err(BridgeError::Failed("GetCursorPos failed".to_owned()));
             }
             Ok((f64::from(pt.x), f64::from(pt.y)))
+        }
+    }
+
+    fn capture_display(&self, _display_id: Option<u32>) -> Result<CapturedDisplay, BridgeError> {
+        unsafe {
+            let width = GetSystemMetrics(SM_CXSCREEN);
+            let height = GetSystemMetrics(SM_CYSCREEN);
+            if width <= 0 || height <= 0 {
+                return Err(BridgeError::Failed(
+                    "GetSystemMetrics returned non-positive screen size".to_owned(),
+                ));
+            }
+            let screen_dc = GetDC(null_mut());
+            if screen_dc.is_null() {
+                return Err(BridgeError::Failed("GetDC(NULL) failed".to_owned()));
+            }
+            let mem_dc = CreateCompatibleDC(screen_dc);
+            if mem_dc.is_null() {
+                ReleaseDC(null_mut(), screen_dc);
+                return Err(BridgeError::Failed("CreateCompatibleDC failed".to_owned()));
+            }
+            let bmp = CreateCompatibleBitmap(screen_dc, width, height);
+            if bmp.is_null() {
+                DeleteDC(mem_dc);
+                ReleaseDC(null_mut(), screen_dc);
+                return Err(BridgeError::Failed(
+                    "CreateCompatibleBitmap failed".to_owned(),
+                ));
+            }
+            let old_obj = SelectObject(mem_dc, bmp);
+            let blt_ok = BitBlt(mem_dc, 0, 0, width, height, screen_dc, 0, 0, SRCCOPY);
+            let mut rgba_bytes = vec![0u8; (width as usize) * (height as usize) * 4];
+            let mut bmi = BitmapInfo {
+                bmi_header: BitmapInfoHeader {
+                    bi_size: std::mem::size_of::<BitmapInfoHeader>() as u32,
+                    bi_width: width,
+                    bi_height: -height, // top-down DIB
+                    bi_planes: 1,
+                    bi_bit_count: 32,
+                    bi_compression: BI_RGB,
+                    ..Default::default()
+                },
+                bmi_colors: [0],
+            };
+            let lines = if blt_ok != 0 {
+                GetDIBits(
+                    mem_dc,
+                    bmp,
+                    0,
+                    height as u32,
+                    rgba_bytes.as_mut_ptr().cast::<c_void>(),
+                    &mut bmi,
+                    DIB_RGB_COLORS,
+                )
+            } else {
+                0
+            };
+            SelectObject(mem_dc, old_obj);
+            DeleteObject(bmp);
+            DeleteDC(mem_dc);
+            ReleaseDC(null_mut(), screen_dc);
+
+            if blt_ok == 0 || lines == 0 {
+                return Err(BridgeError::Failed("BitBlt/GetDIBits failed".to_owned()));
+            }
+            for px in rgba_bytes.chunks_exact_mut(4) {
+                px.swap(0, 2); // BGRA -> RGBA
+                px[3] = 255;
+            }
+            Ok(CapturedDisplay {
+                width: width as u32,
+                height: height as u32,
+                scale_factor: 1.0,
+                rgba_bytes,
+            })
         }
     }
 
@@ -197,5 +565,59 @@ impl ResidentSystemBackend for WindowsResidentBackend {
             }
         }
         Ok(())
+    }
+
+    fn find_window(&self, app_id_or_title: &str) -> Result<Option<TrackedWindow>, BridgeError> {
+        struct SearchState {
+            needle_lower: String,
+            found: Option<TrackedWindow>,
+        }
+
+        unsafe extern "system" fn enum_proc(hwnd: *mut c_void, l_param: isize) -> i32 {
+            let state = unsafe { &mut *(l_param as *mut SearchState) };
+            if unsafe { IsWindowVisible(hwnd) } == 0 {
+                return 1;
+            }
+            let mut buf = [0u16; 512];
+            let len = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+            if len <= 0 {
+                return 1;
+            }
+            let title = String::from_utf16_lossy(&buf[..len as usize]);
+            if !title.to_lowercase().contains(&state.needle_lower) {
+                return 1;
+            }
+            let mut rect = Rect::default();
+            if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
+                return 1;
+            }
+            let mut pid = 0u32;
+            unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+            state.found = Some(TrackedWindow {
+                title,
+                app_id: String::new(),
+                pid,
+                bounds: ScreenRect::new(
+                    f64::from(rect.left),
+                    f64::from(rect.top),
+                    f64::from((rect.right - rect.left).max(0)),
+                    f64::from((rect.bottom - rect.top).max(0)),
+                ),
+            });
+            0
+        }
+
+        let needle_lower = app_id_or_title.trim().to_lowercase();
+        if needle_lower.is_empty() {
+            return Ok(None);
+        }
+        let mut state = SearchState {
+            needle_lower,
+            found: None,
+        };
+        unsafe {
+            EnumWindows(enum_proc, (&mut state as *mut SearchState) as isize);
+        }
+        Ok(state.found)
     }
 }

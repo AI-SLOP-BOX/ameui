@@ -1,10 +1,10 @@
-use std::ffi::{c_void, CStr};
+use std::ffi::{CStr, c_void};
 use std::ptr::null_mut;
 
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSString, NSURL};
 
-use super::{BridgeError, ResidentSystemBackend, ScreenRect, SystemSettingsPane};
+use super::{BridgeError, CapturedDisplay, ResidentSystemBackend, ScreenRect, SystemSettingsPane};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -38,6 +38,15 @@ unsafe extern "C" {
     ) -> *mut c_void;
     fn CGEventSetFlags(event: *mut c_void, flags: u64);
     fn CGEventPost(tap: u32, event: *mut c_void);
+    fn CGMainDisplayID() -> u32;
+    fn CGDisplayPixelsWide(display: u32) -> usize;
+    fn CGDisplayCreateImage(display: u32) -> *mut c_void;
+    fn CGImageGetWidth(image: *const c_void) -> usize;
+    fn CGImageGetHeight(image: *const c_void) -> usize;
+    fn CGImageGetBytesPerRow(image: *const c_void) -> usize;
+    fn CGImageGetDataProvider(image: *const c_void) -> *const c_void;
+    fn CGDataProviderCopyData(provider: *const c_void) -> *const c_void;
+    fn CGImageRelease(image: *mut c_void);
     fn CFRelease(cf: *const c_void);
 }
 
@@ -48,10 +57,13 @@ unsafe extern "C" {
         c_str: *const i8,
         encoding: u32,
     ) -> *const c_void;
+    fn CFDataGetBytePtr(the_data: *const c_void) -> *const u8;
+    fn CFDataGetLength(the_data: *const c_void) -> isize;
 }
 
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
+    fn AXIsProcessTrusted() -> bool;
     fn AXUIElementCreateSystemWide() -> *mut c_void;
     fn AXUIElementCopyAttributeValue(
         element: *const c_void,
@@ -82,6 +94,12 @@ fn cf_str(c_str: &CStr) -> *const c_void {
 pub struct MacOsResidentBackend;
 
 impl MacOsResidentBackend {
+    /// Returns whether the current process is trusted for macOS Accessibility APIs.
+    #[must_use]
+    pub fn has_accessibility_permission() -> bool {
+        unsafe { AXIsProcessTrusted() }
+    }
+
     fn settings_url(pane: &SystemSettingsPane) -> String {
         match pane {
             SystemSettingsPane::ScreenCapture => {
@@ -183,6 +201,62 @@ impl ResidentSystemBackend for MacOsResidentBackend {
             let loc = CGEventGetLocation(event);
             CFRelease(event);
             Ok((loc.x, loc.y))
+        }
+    }
+
+    fn capture_display(&self, display_id: Option<u32>) -> Result<CapturedDisplay, BridgeError> {
+        unsafe {
+            let did = display_id.unwrap_or_else(|| CGMainDisplayID());
+            let image = CGDisplayCreateImage(did);
+            if image.is_null() {
+                return Err(BridgeError::PermissionDenied(
+                    "CGDisplayCreateImage returned null (Screen Recording permission may be required)".to_owned(),
+                ));
+            }
+            let width = CGImageGetWidth(image);
+            let height = CGImageGetHeight(image);
+            let bytes_per_row = CGImageGetBytesPerRow(image);
+            let logical_wide = CGDisplayPixelsWide(did).max(1);
+            let scale_factor = (width as f64 / logical_wide as f64).max(1.0);
+            let provider = CGImageGetDataProvider(image);
+            if provider.is_null() {
+                CGImageRelease(image);
+                return Err(BridgeError::Failed(
+                    "CGImageGetDataProvider returned null".to_owned(),
+                ));
+            }
+            let data = CGDataProviderCopyData(provider);
+            if data.is_null() {
+                CGImageRelease(image);
+                return Err(BridgeError::Failed(
+                    "CGDataProviderCopyData returned null".to_owned(),
+                ));
+            }
+            let ptr = CFDataGetBytePtr(data);
+            let len = CFDataGetLength(data).max(0) as usize;
+            let raw = std::slice::from_raw_parts(ptr, len);
+            let mut rgba_bytes = Vec::with_capacity(width * height * 4);
+            for y in 0..height {
+                let row_start = y * bytes_per_row;
+                for x in 0..width {
+                    let idx = row_start + x * 4;
+                    if idx + 3 < raw.len() {
+                        // CGDisplayCreateImage returns BGRA8
+                        rgba_bytes.push(raw[idx + 2]);
+                        rgba_bytes.push(raw[idx + 1]);
+                        rgba_bytes.push(raw[idx]);
+                        rgba_bytes.push(raw[idx + 3]);
+                    }
+                }
+            }
+            CFRelease(data);
+            CGImageRelease(image);
+            Ok(CapturedDisplay {
+                width: width as u32,
+                height: height as u32,
+                scale_factor,
+                rgba_bytes,
+            })
         }
     }
 
