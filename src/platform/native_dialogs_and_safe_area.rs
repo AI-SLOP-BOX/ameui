@@ -131,11 +131,11 @@ impl NativeMessageDialog {
                 .creation_flags(0x0800_0000)
                 .output()
                 .ok();
-            if let Some(output) = output {
-                if output.status.success() {
-                    let out = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                    return out == "OK" || out == "Yes";
-                }
+            if let Some(output) = output
+                && output.status.success()
+            {
+                let out = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                return out == "OK" || out == "Yes";
             }
             false
         }
@@ -639,14 +639,14 @@ pub fn detect_os_high_contrast_uncached() -> bool {
                     .split("REG_")
                     .nth(1)
                     .and_then(|s| s.split_whitespace().nth(1));
-                if let Some(raw) = value {
-                    if let Ok(flags) = u32::from_str_radix(raw.trim_start_matches("0x"), 16) {
-                        return flags & 0x1 != 0;
-                    }
+                if let Some(raw) = value
+                    && let Ok(flags) = u32::from_str_radix(raw.trim_start_matches("0x"), 16)
+                {
+                    return flags & 0x1 != 0;
                 }
             }
         }
-        return false;
+        false
     }
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
