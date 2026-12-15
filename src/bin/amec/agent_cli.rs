@@ -56,6 +56,7 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
     }
     let dry_run = rest.iter().any(|item| item == "--dry-run");
     let strict_locales = rest.iter().any(|item| item == "--strict-locales");
+    let strict_lint = rest.iter().any(|item| item == "--strict");
     let scenario = parse_option(rest, "--scenario");
     let translation_files = parse_all_options(rest, "--translations");
     let locales_dirs = parse_all_options(rest, "--locales");
@@ -85,7 +86,7 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
         }
         match item.as_str() {
             "--format" | "--scenario" | "--translations" | "--locales" | "--dry-run"
-            | "--strict-locales" => {}
+            | "--strict-locales" | "--strict" => {}
             other if other.ends_with(".ame") && path_opt.is_none() => {
                 path_opt = Some(item);
             }
@@ -195,6 +196,36 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
             return Err(String::new());
         }
         return Err(diagnostic.to_string());
+    }
+
+    let gui_lints = runtime.check_gui_lints(strict_lint);
+    if !gui_lints.is_empty() {
+        let diagnostics: Vec<serde_json::Value> = gui_lints
+            .iter()
+            .map(|lint| {
+                json!({
+                    "source": path,
+                    "line": 1,
+                    "column": 1,
+                    "code": lint.code,
+                    "message": lint.message,
+                })
+            })
+            .collect();
+        if format == "json" {
+            print_json(&json!({
+                "status": "error",
+                "format": "json",
+                "diagnostics": diagnostics,
+            }));
+            return Err(String::new());
+        }
+        let summary = gui_lints
+            .iter()
+            .map(|lint| format!("[{}] {}", lint.code, lint.message))
+            .collect::<Vec<_>>()
+            .join(" | ");
+        return Err(format!("gui lint check failed: {summary}"));
     }
 
     let parity_issues = runtime.check_locale_parity();
@@ -425,4 +456,78 @@ mod tests {
         .expect_err("--scenario without --dry-run must fail");
         assert!(err.contains("--scenario requires --dry-run"));
     }
+
+    #[test]
+    fn check_command_catches_gui_lints_and_strict_i18n_literals() {
+        let dir = std::env::temp_dir().join(format!(
+            "amec-gui-lint-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let probe_path = dir.join("probe.ame");
+        std::fs::write(
+            &probe_path,
+            r#"
+app SelectIfMismatchProbe {
+  window { title: "Select mismatch probe" size: 640, 480 min_size: 320, 240 }
+  action change_fill;
+  bind locked: Bool = false;
+  bind fill_type: String = "solid";
+  view {
+    VStack(spacing: 8) {
+      If(locked) {
+        Caption("{fill_type}")
+      } else {
+        Select(fill_type, action: change_fill) {
+          Option("solid", "Solid")
+          Option("radial", "Radial")
+        }
+      }
+      If(fill_type == "circle") {
+        Caption("Radius: 100px")
+      }
+    }
+  }
+}
+"#,
+        )
+        .expect("write probe");
+
+        let err = check_command(&[probe_path.to_string_lossy().into_owned()])
+            .expect_err("probe must fail gui lint check");
+        assert!(err.contains("select_if_literal_mismatch"));
+        assert!(err.contains("raw_select_binding_display"));
+
+        let i18n_path = dir.join("i18n.ame");
+        std::fs::write(
+            &i18n_path,
+            r#"
+app LocalizedProbe {
+  window { title: "{t.title}" size: 640, 480 min_size: 320, 240 }
+  translations(locale: "en", fallback: "en") {
+    locale "en" { title: "App" }
+  }
+  view {
+    VStack(spacing: 8) {
+      Text("Raw English")
+    }
+  }
+}
+"#,
+        )
+        .expect("write i18n");
+        check_command(&[i18n_path.to_string_lossy().into_owned()])
+            .expect("non-strict check should pass");
+        let strict_err = check_command(&[
+            i18n_path.to_string_lossy().into_owned(),
+            "--strict".to_owned(),
+        ])
+        .expect_err("--strict must flag non-i18n literal");
+        assert!(strict_err.contains("non_i18n_literal_in_localized_app"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
 }
