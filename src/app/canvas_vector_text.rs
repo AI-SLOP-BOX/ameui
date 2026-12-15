@@ -86,7 +86,7 @@ fn build_parley_layout(
         CanvasTextAlign::Center => parley::Alignment::Center,
         CanvasTextAlign::Right => parley::Alignment::End,
     };
-    layout.align(parley_align, parley::AlignmentOptions::default());
+    layout.set_alignment(parley_align, parley::AlignmentOptions::default());
     Some(layout)
 }
 

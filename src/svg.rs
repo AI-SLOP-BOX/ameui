@@ -159,14 +159,18 @@ impl SvgRasterizer {
                 // Keep SVG text aligned with Ame's platform default instead of
                 // forcing a macOS-only family on Windows, Linux, or Android.
                 font_family: crate::widgets::DEFAULT_UI_FONT_FAMILY.to_owned(),
-                fontdb: self.fontdb.clone(),
-                image_href_resolver: resvg::usvg::ImageHrefResolver {
-                    resolve_data: resvg::usvg::ImageHrefResolver::default_data_resolver(),
-                    resolve_string: Box::new(|_, _| None),
-                },
                 ..Default::default()
             };
-            let tree = resvg::usvg::Tree::from_str(source, &options)
+            let db = self.fontdb.clone();
+            let font_resolver = resvg::usvg::FontdbResolver::new(move || db);
+            let resolvers = resvg::usvg::Resolvers {
+                image_href: resvg::usvg::ImageHrefResolver {
+                    resolve_data: resvg::usvg::ImageHrefResolver::default_data_resolver(),
+                    resolve_string: Box::new(|_, _, _| None),
+                },
+                font: &font_resolver,
+            };
+            let tree = resvg::usvg::Tree::from_str(source, &options, &resolvers)
                 .map_err(|error| format!("invalid SVG: {error:?}"))?;
             let size = tree.size();
             if !size.width().is_finite()
@@ -278,14 +282,18 @@ impl SvgRasterizer {
         {
             let options = resvg::usvg::Options {
                 font_family: crate::widgets::DEFAULT_UI_FONT_FAMILY.to_owned(),
-                fontdb: self.fontdb.clone(),
-                image_href_resolver: resvg::usvg::ImageHrefResolver {
-                    resolve_data: resvg::usvg::ImageHrefResolver::default_data_resolver(),
-                    resolve_string: Box::new(|_, _| None),
-                },
                 ..Default::default()
             };
-            let tree = resvg::usvg::Tree::from_str(&bound, &options)
+            let db = self.fontdb.clone();
+            let font_resolver = resvg::usvg::FontdbResolver::new(move || db);
+            let resolvers = resvg::usvg::Resolvers {
+                image_href: resvg::usvg::ImageHrefResolver {
+                    resolve_data: resvg::usvg::ImageHrefResolver::default_data_resolver(),
+                    resolve_string: Box::new(|_, _, _| None),
+                },
+                font: &font_resolver,
+            };
+            let tree = resvg::usvg::Tree::from_str(&bound, &options, &resolvers)
                 .map_err(|error| format!("invalid SVG: {error:?}"))?;
 
             if let Some(scene) = vello_vector::try_build_vector_scene(&tree, draw_w, draw_h, fit) {
