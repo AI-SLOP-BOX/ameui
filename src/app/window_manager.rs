@@ -252,6 +252,10 @@ pub enum WindowCommand {
     },
     InvalidateCanvas(String),
     RefreshNativeMenus,
+    /// Wake the primary window from tray standby and restore its GPU resources.
+    ShowPrimary,
+    /// Hide the primary window into tray standby and release its GPU resources.
+    HideToTray,
 }
 
 // `new` and the registry publishers are driven by the managed multi-window
@@ -304,6 +308,18 @@ impl WindowManager {
     /// Requests re-syncing `App::native_menus()` with the OS menu bar (#108).
     pub fn refresh_native_menus(&self) -> bool {
         (self.send)(WindowCommand::RefreshNativeMenus)
+    }
+
+    /// Show and focus the primary window, restoring GPU resources if it was in
+    /// tray standby.
+    pub fn show_primary(&self) -> bool {
+        (self.send)(WindowCommand::ShowPrimary)
+    }
+
+    /// Hide the primary window into tray standby and release its GPU surface
+    /// and retained render caches.
+    pub fn hide_to_tray(&self) -> bool {
+        (self.send)(WindowCommand::HideToTray)
     }
 
     /// Look up a registered native window. Kept public so hosts can route
