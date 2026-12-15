@@ -1,0 +1,306 @@
+use std::ffi::{CStr, c_void};
+use std::ptr::null_mut;
+
+use objc2_app_kit::NSWorkspace;
+use objc2_foundation::{NSString, NSURL};
+
+use super::{BridgeError, CapturedDisplay, ResidentSystemBackend, ScreenRect, SystemSettingsPane};
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct CGPoint {
+    x: f64,
+    y: f64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct CGSize {
+    width: f64,
+    height: f64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct CGRect {
+    origin: CGPoint,
+    size: CGSize,
+}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGEventCreate(source: *const c_void) -> *mut c_void;
+    fn CGEventGetLocation(event: *const c_void) -> CGPoint;
+    fn CGEventCreateKeyboardEvent(
+        source: *const c_void,
+        virtual_key: u16,
+        key_down: bool,
+    ) -> *mut c_void;
+    fn CGEventSetFlags(event: *mut c_void, flags: u64);
+    fn CGEventPost(tap: u32, event: *mut c_void);
+    fn CGMainDisplayID() -> u32;
+    fn CGDisplayPixelsWide(display: u32) -> usize;
+    fn CGDisplayCreateImage(display: u32) -> *mut c_void;
+    fn CGImageGetWidth(image: *const c_void) -> usize;
+    fn CGImageGetHeight(image: *const c_void) -> usize;
+    fn CGImageGetBytesPerRow(image: *const c_void) -> usize;
+    fn CGImageGetDataProvider(image: *const c_void) -> *const c_void;
+    fn CGDataProviderCopyData(provider: *const c_void) -> *const c_void;
+    fn CGImageRelease(image: *mut c_void);
+    fn CFRelease(cf: *const c_void);
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFStringCreateWithCString(
+        alloc: *const c_void,
+        c_str: *const i8,
+        encoding: u32,
+    ) -> *const c_void;
+    fn CFDataGetBytePtr(the_data: *const c_void) -> *const u8;
+    fn CFDataGetLength(the_data: *const c_void) -> isize;
+}
+
+#[link(name = "ApplicationServices", kind = "framework")]
+unsafe extern "C" {
+    fn AXIsProcessTrusted() -> bool;
+    fn AXUIElementCreateSystemWide() -> *mut c_void;
+    fn AXUIElementCopyAttributeValue(
+        element: *const c_void,
+        attribute: *const c_void,
+        value: *mut *mut c_void,
+    ) -> i32;
+    fn AXUIElementCopyParameterizedAttributeValue(
+        element: *const c_void,
+        parameterized_attribute: *const c_void,
+        parameter: *const c_void,
+        result: *mut *mut c_void,
+    ) -> i32;
+    fn AXValueGetValue(value: *const c_void, value_type: i32, value_ptr: *mut c_void) -> bool;
+}
+
+const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+const K_CG_HID_EVENT_TAP: u32 = 0;
+const K_CG_EVENT_FLAG_MASK_COMMAND: u64 = 0x0010_0000;
+const K_AX_VALUE_CGRECT_TYPE: i32 = 3;
+const K_VK_ANSI_V: u16 = 0x09;
+
+fn cf_str(c_str: &CStr) -> *const c_void {
+    unsafe { CFStringCreateWithCString(null_mut(), c_str.as_ptr(), K_CF_STRING_ENCODING_UTF8) }
+}
+
+/// macOS native resident backend using CoreGraphics, ApplicationServices AX, and NSWorkspace.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct MacOsResidentBackend;
+
+impl MacOsResidentBackend {
+    /// Returns whether the current process is trusted for macOS Accessibility APIs.
+    #[must_use]
+    pub fn has_accessibility_permission() -> bool {
+        unsafe { AXIsProcessTrusted() }
+    }
+
+    fn settings_url(pane: &SystemSettingsPane) -> String {
+        match pane {
+            SystemSettingsPane::ScreenCapture => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+                    .to_owned()
+            }
+            SystemSettingsPane::Accessibility => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+                    .to_owned()
+            }
+            SystemSettingsPane::Microphone => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+                    .to_owned()
+            }
+            SystemSettingsPane::Camera => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera".to_owned()
+            }
+            SystemSettingsPane::Privacy => {
+                "x-apple.systempreferences:com.apple.preference.security".to_owned()
+            }
+            SystemSettingsPane::Custom(uri) => uri.clone(),
+        }
+    }
+}
+
+impl ResidentSystemBackend for MacOsResidentBackend {
+    fn system_caret_rect(&self) -> Result<Option<ScreenRect>, BridgeError> {
+        unsafe {
+            let sys = AXUIElementCreateSystemWide();
+            if sys.is_null() {
+                return Ok(None);
+            }
+            let attr_focused = cf_str(c"AXFocusedUIElement");
+            let mut focused: *mut c_void = null_mut();
+            let err = AXUIElementCopyAttributeValue(sys, attr_focused, &mut focused);
+            CFRelease(attr_focused);
+            CFRelease(sys);
+            if err != 0 || focused.is_null() {
+                return Ok(None);
+            }
+
+            let attr_range = cf_str(c"AXSelectedTextRange");
+            let mut range_val: *mut c_void = null_mut();
+            let err = AXUIElementCopyAttributeValue(focused, attr_range, &mut range_val);
+            CFRelease(attr_range);
+            if err != 0 || range_val.is_null() {
+                CFRelease(focused);
+                return Ok(None);
+            }
+
+            let attr_bounds = cf_str(c"AXBoundsForRange");
+            let mut bounds_val: *mut c_void = null_mut();
+            let err = AXUIElementCopyParameterizedAttributeValue(
+                focused,
+                attr_bounds,
+                range_val,
+                &mut bounds_val,
+            );
+            CFRelease(attr_bounds);
+            CFRelease(range_val);
+            CFRelease(focused);
+            if err != 0 || bounds_val.is_null() {
+                return Ok(None);
+            }
+
+            let mut rect = CGRect {
+                origin: CGPoint { x: 0.0, y: 0.0 },
+                size: CGSize {
+                    width: 0.0,
+                    height: 0.0,
+                },
+            };
+            let ok = AXValueGetValue(
+                bounds_val,
+                K_AX_VALUE_CGRECT_TYPE,
+                (&mut rect as *mut CGRect).cast::<c_void>(),
+            );
+            CFRelease(bounds_val);
+            if !ok {
+                return Ok(None);
+            }
+            Ok(Some(ScreenRect::new(
+                rect.origin.x,
+                rect.origin.y,
+                rect.size.width,
+                rect.size.height,
+            )))
+        }
+    }
+
+    fn cursor_screen_position(&self) -> Result<(f64, f64), BridgeError> {
+        unsafe {
+            let event = CGEventCreate(null_mut());
+            if event.is_null() {
+                return Err(BridgeError::Failed(
+                    "CGEventCreate returned null".to_owned(),
+                ));
+            }
+            let loc = CGEventGetLocation(event);
+            CFRelease(event);
+            Ok((loc.x, loc.y))
+        }
+    }
+
+    fn capture_display(&self, display_id: Option<u32>) -> Result<CapturedDisplay, BridgeError> {
+        unsafe {
+            let did = display_id.unwrap_or_else(|| CGMainDisplayID());
+            let image = CGDisplayCreateImage(did);
+            if image.is_null() {
+                return Err(BridgeError::PermissionDenied(
+                    "CGDisplayCreateImage returned null (Screen Recording permission may be required)".to_owned(),
+                ));
+            }
+            let width = CGImageGetWidth(image);
+            let height = CGImageGetHeight(image);
+            let bytes_per_row = CGImageGetBytesPerRow(image);
+            let logical_wide = CGDisplayPixelsWide(did).max(1);
+            let scale_factor = (width as f64 / logical_wide as f64).max(1.0);
+            let provider = CGImageGetDataProvider(image);
+            if provider.is_null() {
+                CGImageRelease(image);
+                return Err(BridgeError::Failed(
+                    "CGImageGetDataProvider returned null".to_owned(),
+                ));
+            }
+            let data = CGDataProviderCopyData(provider);
+            if data.is_null() {
+                CGImageRelease(image);
+                return Err(BridgeError::Failed(
+                    "CGDataProviderCopyData returned null".to_owned(),
+                ));
+            }
+            let ptr = CFDataGetBytePtr(data);
+            let len = CFDataGetLength(data).max(0) as usize;
+            let raw = std::slice::from_raw_parts(ptr, len);
+            let mut rgba_bytes = Vec::with_capacity(width * height * 4);
+            for y in 0..height {
+                let row_start = y * bytes_per_row;
+                for x in 0..width {
+                    let idx = row_start + x * 4;
+                    if idx + 3 < raw.len() {
+                        // CGDisplayCreateImage returns BGRA8
+                        rgba_bytes.push(raw[idx + 2]);
+                        rgba_bytes.push(raw[idx + 1]);
+                        rgba_bytes.push(raw[idx]);
+                        rgba_bytes.push(raw[idx + 3]);
+                    }
+                }
+            }
+            CFRelease(data);
+            CGImageRelease(image);
+            Ok(CapturedDisplay {
+                width: width as u32,
+                height: height as u32,
+                scale_factor,
+                rgba_bytes,
+            })
+        }
+    }
+
+    fn paste_to_previous_app(&self) -> Result<(), BridgeError> {
+        unsafe {
+            let down = CGEventCreateKeyboardEvent(null_mut(), K_VK_ANSI_V, true);
+            let up = CGEventCreateKeyboardEvent(null_mut(), K_VK_ANSI_V, false);
+            if down.is_null() || up.is_null() {
+                if !down.is_null() {
+                    CFRelease(down);
+                }
+                if !up.is_null() {
+                    CFRelease(up);
+                }
+                return Err(BridgeError::Failed(
+                    "CGEventCreateKeyboardEvent returned null".to_owned(),
+                ));
+            }
+            CGEventSetFlags(down, K_CG_EVENT_FLAG_MASK_COMMAND);
+            CGEventSetFlags(up, K_CG_EVENT_FLAG_MASK_COMMAND);
+            CGEventPost(K_CG_HID_EVENT_TAP, down);
+            CGEventPost(K_CG_HID_EVENT_TAP, up);
+            CFRelease(down);
+            CFRelease(up);
+            Ok(())
+        }
+    }
+
+    fn open_system_settings_pane(&self, pane: SystemSettingsPane) -> Result<(), BridgeError> {
+        let url_string = Self::settings_url(&pane);
+        unsafe {
+            let ns_str = NSString::from_str(&url_string);
+            let Some(url) = NSURL::URLWithString(&ns_str) else {
+                return Err(BridgeError::Failed(format!(
+                    "invalid system settings URL `{url_string}`"
+                )));
+            };
+            let ws = NSWorkspace::sharedWorkspace();
+            if !ws.openURL(&url) {
+                return Err(BridgeError::Failed(format!(
+                    "NSWorkspace failed to open `{url_string}`"
+                )));
+            }
+        }
+        Ok(())
+    }
+}
