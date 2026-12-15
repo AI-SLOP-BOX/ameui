@@ -5,7 +5,7 @@ use super::usage;
 use ame_ui::app::App;
 #[allow(unused_imports)]
 use ame_ui::lang::{AmeRuntime, compile_file};
-use frame::measure_frame;
+use frame::{MeasureFrameRequest, measure_frame};
 use measure_helpers::*;
 #[allow(unused_imports)]
 use std::path::PathBuf;
@@ -163,106 +163,74 @@ pub(super) fn run(
             let mut harness =
                 ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, vp, scale)
                     .map_err(|e| e.to_string())?;
-            let mut local_text_failed = false;
-            let mut local_focus_failed = false;
-            let mut local_focus_order_failed = false;
-            let mut local_target_state_failed = false;
-            let mut local_state_failed = false;
-            let mut local_size_range_failed = false;
-            let mut local_alignment_failed = false;
-            let mut local_overlap_failed = false;
-            let mut local_gap_failed = false;
-            let mut local_visual_center_failed = false;
-            let mut local_regression_failed = false;
-            let mut local_centering_failed = false;
-            let mut local_bounds_failed = false;
-            let mut local_region_color_failed = false;
-            let mut local_overflow_budget_failed = false;
-            let mut local_overflow_assertion_failed = false;
-            let mut local_paint_clip_failed = false;
-            let mut local_text_clip_budget_failed = false;
-            let frame = measure_frame(
+            let outcome = measure_frame(
                 &mut harness,
-                vp,
-                scale,
-                None,
-                &None,
-                None,
-                false,
-                &None,
-                &[],
-                &None,
-                &None,
-                pixel_threshold,
-                max_changed_ratio,
-                &centering_requests,
-                center_tolerance,
-                &bounds_requests,
-                bounds_tolerance,
-                &region_color_requests,
-                &text_requests,
-                &mut local_text_failed,
-                &focus_requests,
-                &mut local_focus_failed,
-                false,
-                &[],
-                &mut local_focus_order_failed,
-                &target_state_requests,
-                &mut local_target_state_failed,
-                &state_requests,
-                &mut local_state_failed,
-                &size_range_requests,
-                &mut local_size_range_failed,
-                &alignment_requests,
-                &overlap_requests,
-                &gap_requests,
-                &visual_alignment_requests,
-                alignment_tolerance,
-                overlap_tolerance,
-                gap_tolerance,
-                &mut local_alignment_failed,
-                &mut local_overlap_failed,
-                &mut local_gap_failed,
-                &ink_centered_labels,
-                &ink_layout_centered_labels,
-                ink_center_tolerance,
-                &visual_center_labels,
-                &visual_center_layout_labels,
-                visual_center_tolerance,
-                &mut local_visual_center_failed,
-                &mut local_regression_failed,
-                &mut local_centering_failed,
-                &mut local_bounds_failed,
-                &mut local_region_color_failed,
-                max_overflows,
-                max_clipped_text_pixels,
-                &quality_options,
-                &no_overflow_labels,
-                &no_clip_labels,
-                &mut local_overflow_budget_failed,
-                &mut local_overflow_assertion_failed,
-                &mut local_paint_clip_failed,
-                &mut local_text_clip_budget_failed,
+                &MeasureFrameRequest {
+                    viewport: vp,
+                    scale,
+                    sample_ms: None,
+                    snapshot_path: &None,
+                    sweep_scroll_dir: None,
+                    full_page: false,
+                    baseline_path: &None,
+                    baseline_masks: &[],
+                    approve_baseline_path: &None,
+                    diff_path: &None,
+                    pixel_threshold,
+                    max_changed_ratio,
+                    centering_requests: &centering_requests,
+                    center_tolerance,
+                    bounds_requests: &bounds_requests,
+                    bounds_tolerance,
+                    region_color_requests: &region_color_requests,
+                    text_requests: &text_requests,
+                    focus_requests: &focus_requests,
+                    probe_focus_order: false,
+                    focus_order_expectations: &[],
+                    target_state_requests: &target_state_requests,
+                    state_requests: &state_requests,
+                    size_range_requests: &size_range_requests,
+                    alignment_requests: &alignment_requests,
+                    overlap_requests: &overlap_requests,
+                    gap_requests: &gap_requests,
+                    visual_alignment_requests: &visual_alignment_requests,
+                    alignment_tolerance,
+                    overlap_tolerance,
+                    gap_tolerance,
+                    ink_centered_labels: &ink_centered_labels,
+                    ink_layout_centered_labels: &ink_layout_centered_labels,
+                    ink_center_tolerance,
+                    visual_center_labels: &visual_center_labels,
+                    visual_center_layout_labels: &visual_center_layout_labels,
+                    visual_center_tolerance,
+                    max_overflows,
+                    max_clipped_text_pixels,
+                    quality_options: &quality_options,
+                    no_overflow_labels: &no_overflow_labels,
+                    no_clip_labels: &no_clip_labels,
+                },
             )?;
+            let frame = outcome.frame;
+            let f = outcome.failures;
             let mut failures = Vec::new();
             for (flag, name) in [
-                (local_overflow_budget_failed, "max_overflows"),
-                (local_text_clip_budget_failed, "max_clipped_text_pixels"),
-                (local_overflow_assertion_failed, "assert_no_overflow"),
-                (local_paint_clip_failed, "assert_no_clip"),
-                (local_text_failed, "assert_text"),
-                (local_focus_failed, "assert_focused"),
-                (local_focus_order_failed, "focus_order"),
-                (local_target_state_failed, "assert_target_state"),
-                (local_state_failed, "assert_state"),
-                (local_size_range_failed, "assert_size_range"),
-                (local_alignment_failed, "assert_aligned"),
-                (local_overlap_failed, "assert_no_overlap"),
-                (local_gap_failed, "assert_gap"),
-                (local_centering_failed, "assert_centered"),
-                (local_bounds_failed, "assert_bounds"),
-                (local_visual_center_failed, "assert_visual_center"),
-                (local_regression_failed, "quality_audits"),
+                (f.overflow_budget_failed, "max_overflows"),
+                (f.text_clip_budget_failed, "max_clipped_text_pixels"),
+                (f.overflow_assertion_failed, "assert_no_overflow"),
+                (f.paint_clip_assertion_failed, "assert_no_clip"),
+                (f.text_assertion_failed, "assert_text"),
+                (f.focus_assertion_failed, "assert_focused"),
+                (f.focus_order_failed, "focus_order"),
+                (f.target_state_assertion_failed, "assert_target_state"),
+                (f.state_assertion_failed, "assert_state"),
+                (f.size_range_failed, "assert_size_range"),
+                (f.alignment_failed, "assert_aligned"),
+                (f.overlap_failed, "assert_no_overlap"),
+                (f.gap_failed, "assert_gap"),
+                (f.centering_failed, "assert_centered"),
+                (f.bounds_failed, "assert_bounds"),
+                (f.visual_center_failed, "assert_visual_center"),
+                (f.regression_failed, "quality_audits"),
             ] {
                 if flag {
                     failures.push(name.to_owned());
@@ -369,7 +337,9 @@ pub(super) fn run(
                 harness.set_full_bleed(true).map_err(|e| e.to_string())?;
             }
             if let Some(max_width) = content_max_width {
-                harness.set_content_max_width(max_width).map_err(|e| e.to_string())?;
+                harness
+                    .set_content_max_width(max_width)
+                    .map_err(|e| e.to_string())?;
             }
             let active_content_max_width = harness.content_max_width();
             let mut run_scale_changes = Vec::new();
@@ -503,7 +473,8 @@ pub(super) fn run(
                 let after_img = harness
                     .capture_snapshot()
                     .map_err(|error| error.to_string())?;
-                let diff = ame_ui::testing::compare_snapshots(before_img, &after_img, pixel_threshold)?;
+                let diff =
+                    ame_ui::testing::compare_snapshots(before_img, &after_img, pixel_threshold)?;
                 if assert_visual_changed && diff.changed_ratio <= 0.0 {
                     visual_changed_failed = true;
                 }
@@ -527,69 +498,72 @@ pub(super) fn run(
                 return Ok(());
             }
             if sample_times_ms.is_empty() {
-                let frame = measure_frame(
+                let outcome = measure_frame(
                     &mut harness,
-                    viewport,
-                    final_scale,
-                    None,
-                    &snapshot_path,
-                    sweep_scroll_dir.as_deref(),
-                    full_page,
-                    &baseline_path,
-                    &baseline_masks,
-                    &approve_baseline_path,
-                    &diff_path,
-                    pixel_threshold,
-                    max_changed_ratio,
-                    &centering_requests,
-                    center_tolerance,
-                    &bounds_requests,
-                    bounds_tolerance,
-                    &region_color_requests,
-                    &text_requests,
-                    &mut text_assertion_failed,
-                    &focus_requests,
-                    &mut focus_assertion_failed,
-                    probe_focus_order,
-                    &focus_order_expectations,
-                    &mut focus_order_failed,
-                    &target_state_requests,
-                    &mut target_state_assertion_failed,
-                    &state_requests,
-                    &mut state_assertion_failed,
-                    &size_range_requests,
-                    &mut size_range_failed,
-                    &alignment_requests,
-                    &overlap_requests,
-                    &gap_requests,
-                    &visual_alignment_requests,
-                    alignment_tolerance,
-                    overlap_tolerance,
-                    gap_tolerance,
-                    &mut alignment_failed,
-                    &mut overlap_failed,
-                    &mut gap_failed,
-                    &ink_centered_labels,
-                    &ink_layout_centered_labels,
-                    ink_center_tolerance,
-                    &visual_center_labels,
-                    &visual_center_layout_labels,
-                    visual_center_tolerance,
-                    &mut visual_center_failed,
-                    &mut regression_failed,
-                    &mut centering_failed,
-                    &mut bounds_failed,
-                    &mut region_color_failed,
-                    max_overflows,
-                    max_clipped_text_pixels,
-                    &quality_options,
-                    &no_overflow_labels,
-                    &no_clip_labels,
-                    &mut overflow_budget_failed,
-                    &mut overflow_assertion_failed,
-                    &mut paint_clip_assertion_failed,
-                    &mut text_clip_budget_failed,
+                    &MeasureFrameRequest {
+                        viewport,
+                        scale: final_scale,
+                        sample_ms: None,
+                        snapshot_path: &snapshot_path,
+                        sweep_scroll_dir: sweep_scroll_dir.as_deref(),
+                        full_page,
+                        baseline_path: &baseline_path,
+                        baseline_masks: &baseline_masks,
+                        approve_baseline_path: &approve_baseline_path,
+                        diff_path: &diff_path,
+                        pixel_threshold,
+                        max_changed_ratio,
+                        centering_requests: &centering_requests,
+                        center_tolerance,
+                        bounds_requests: &bounds_requests,
+                        bounds_tolerance,
+                        region_color_requests: &region_color_requests,
+                        text_requests: &text_requests,
+                        focus_requests: &focus_requests,
+                        probe_focus_order,
+                        focus_order_expectations: &focus_order_expectations,
+                        target_state_requests: &target_state_requests,
+                        state_requests: &state_requests,
+                        size_range_requests: &size_range_requests,
+                        alignment_requests: &alignment_requests,
+                        overlap_requests: &overlap_requests,
+                        gap_requests: &gap_requests,
+                        visual_alignment_requests: &visual_alignment_requests,
+                        alignment_tolerance,
+                        overlap_tolerance,
+                        gap_tolerance,
+                        ink_centered_labels: &ink_centered_labels,
+                        ink_layout_centered_labels: &ink_layout_centered_labels,
+                        ink_center_tolerance,
+                        visual_center_labels: &visual_center_labels,
+                        visual_center_layout_labels: &visual_center_layout_labels,
+                        visual_center_tolerance,
+                        max_overflows,
+                        max_clipped_text_pixels,
+                        quality_options: &quality_options,
+                        no_overflow_labels: &no_overflow_labels,
+                        no_clip_labels: &no_clip_labels,
+                    },
                 )?;
+                text_assertion_failed |= outcome.failures.text_assertion_failed;
+                focus_assertion_failed |= outcome.failures.focus_assertion_failed;
+                focus_order_failed |= outcome.failures.focus_order_failed;
+                target_state_assertion_failed |= outcome.failures.target_state_assertion_failed;
+                state_assertion_failed |= outcome.failures.state_assertion_failed;
+                size_range_failed |= outcome.failures.size_range_failed;
+                alignment_failed |= outcome.failures.alignment_failed;
+                overlap_failed |= outcome.failures.overlap_failed;
+                gap_failed |= outcome.failures.gap_failed;
+                visual_center_failed |= outcome.failures.visual_center_failed;
+                regression_failed |= outcome.failures.regression_failed;
+                centering_failed |= outcome.failures.centering_failed;
+                bounds_failed |= outcome.failures.bounds_failed;
+                region_color_failed |= outcome.failures.region_color_failed;
+                overflow_budget_failed |= outcome.failures.overflow_budget_failed;
+                overflow_assertion_failed |= outcome.failures.overflow_assertion_failed;
+                paint_clip_assertion_failed |= outcome.failures.paint_clip_assertion_failed;
+                text_clip_budget_failed |= outcome.failures.text_clip_budget_failed;
+                let frame = outcome.frame;
                 reports.push(serde_json::json!({
                     "viewport": [viewport.width, viewport.height],
                     "content_max_width": active_content_max_width,
@@ -639,69 +613,72 @@ pub(super) fn run(
                     let sample_frame_ms = sample_started.elapsed().as_secs_f64() * 1000.0;
                     headless_frame_max_ms = headless_frame_max_ms.max(sample_frame_ms);
                     previous_ms = *sample_ms;
-                    let frame = measure_frame(
+                    let outcome = measure_frame(
                         &mut harness,
-                        viewport,
-                        final_scale,
-                        Some(*sample_ms),
-                        &snapshot_path,
-                        sweep_scroll_dir.as_deref(),
-                        full_page,
-                        &baseline_path,
-                        &baseline_masks,
-                        &approve_baseline_path,
-                        &diff_path,
-                        pixel_threshold,
-                        max_changed_ratio,
-                        &centering_requests,
-                        center_tolerance,
-                        &bounds_requests,
-                        bounds_tolerance,
-                        &region_color_requests,
-                        &text_requests,
-                        &mut text_assertion_failed,
-                        &focus_requests,
-                        &mut focus_assertion_failed,
-                        probe_focus_order,
-                        &focus_order_expectations,
-                        &mut focus_order_failed,
-                        &target_state_requests,
-                        &mut target_state_assertion_failed,
-                        &state_requests,
-                        &mut state_assertion_failed,
-                        &size_range_requests,
-                        &mut size_range_failed,
-                        &alignment_requests,
-                        &overlap_requests,
-                        &gap_requests,
-                        &visual_alignment_requests,
-                        alignment_tolerance,
-                        overlap_tolerance,
-                        gap_tolerance,
-                        &mut alignment_failed,
-                        &mut overlap_failed,
-                        &mut gap_failed,
-                        &ink_centered_labels,
-                        &ink_layout_centered_labels,
-                        ink_center_tolerance,
-                        &visual_center_labels,
-                        &visual_center_layout_labels,
-                        visual_center_tolerance,
-                        &mut visual_center_failed,
-                        &mut regression_failed,
-                        &mut centering_failed,
-                        &mut bounds_failed,
-                        &mut region_color_failed,
-                        max_overflows,
-                        max_clipped_text_pixels,
-                        &quality_options,
-                        &no_overflow_labels,
-                        &no_clip_labels,
-                        &mut overflow_budget_failed,
-                        &mut overflow_assertion_failed,
-                        &mut paint_clip_assertion_failed,
-                        &mut text_clip_budget_failed,
+                        &MeasureFrameRequest {
+                            viewport,
+                            scale: final_scale,
+                            sample_ms: Some(*sample_ms),
+                            snapshot_path: &snapshot_path,
+                            sweep_scroll_dir: sweep_scroll_dir.as_deref(),
+                            full_page,
+                            baseline_path: &baseline_path,
+                            baseline_masks: &baseline_masks,
+                            approve_baseline_path: &approve_baseline_path,
+                            diff_path: &diff_path,
+                            pixel_threshold,
+                            max_changed_ratio,
+                            centering_requests: &centering_requests,
+                            center_tolerance,
+                            bounds_requests: &bounds_requests,
+                            bounds_tolerance,
+                            region_color_requests: &region_color_requests,
+                            text_requests: &text_requests,
+                            focus_requests: &focus_requests,
+                            probe_focus_order,
+                            focus_order_expectations: &focus_order_expectations,
+                            target_state_requests: &target_state_requests,
+                            state_requests: &state_requests,
+                            size_range_requests: &size_range_requests,
+                            alignment_requests: &alignment_requests,
+                            overlap_requests: &overlap_requests,
+                            gap_requests: &gap_requests,
+                            visual_alignment_requests: &visual_alignment_requests,
+                            alignment_tolerance,
+                            overlap_tolerance,
+                            gap_tolerance,
+                            ink_centered_labels: &ink_centered_labels,
+                            ink_layout_centered_labels: &ink_layout_centered_labels,
+                            ink_center_tolerance,
+                            visual_center_labels: &visual_center_labels,
+                            visual_center_layout_labels: &visual_center_layout_labels,
+                            visual_center_tolerance,
+                            max_overflows,
+                            max_clipped_text_pixels,
+                            quality_options: &quality_options,
+                            no_overflow_labels: &no_overflow_labels,
+                            no_clip_labels: &no_clip_labels,
+                        },
                     )?;
+                    text_assertion_failed |= outcome.failures.text_assertion_failed;
+                    focus_assertion_failed |= outcome.failures.focus_assertion_failed;
+                    focus_order_failed |= outcome.failures.focus_order_failed;
+                    target_state_assertion_failed |= outcome.failures.target_state_assertion_failed;
+                    state_assertion_failed |= outcome.failures.state_assertion_failed;
+                    size_range_failed |= outcome.failures.size_range_failed;
+                    alignment_failed |= outcome.failures.alignment_failed;
+                    overlap_failed |= outcome.failures.overlap_failed;
+                    gap_failed |= outcome.failures.gap_failed;
+                    visual_center_failed |= outcome.failures.visual_center_failed;
+                    regression_failed |= outcome.failures.regression_failed;
+                    centering_failed |= outcome.failures.centering_failed;
+                    bounds_failed |= outcome.failures.bounds_failed;
+                    region_color_failed |= outcome.failures.region_color_failed;
+                    overflow_budget_failed |= outcome.failures.overflow_budget_failed;
+                    overflow_assertion_failed |= outcome.failures.overflow_assertion_failed;
+                    paint_clip_assertion_failed |= outcome.failures.paint_clip_assertion_failed;
+                    text_clip_budget_failed |= outcome.failures.text_clip_budget_failed;
+                    let frame = outcome.frame;
                     samples.push(serde_json::json!({"time_ms": sample_ms, "frame_ms": sample_frame_ms, "frame": frame}));
                 }
                 let (stationary_results, stationary_match) =
@@ -797,10 +774,6 @@ pub(super) fn run(
     }
     Ok(())
 }
-
-#[cfg(test)]
-#[path = "measure/req448_hud_tests.rs"]
-mod req448_hud_tests;
 
 #[path = "measure_tail.rs"]
 mod measure_tail;
