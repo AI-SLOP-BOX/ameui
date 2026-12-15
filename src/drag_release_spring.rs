@@ -314,6 +314,19 @@ fn sanitize_release_velocity(velocity: f32) -> f32 {
     }
 }
 
+impl From<SpringState> for crate::motion::MotionState1D {
+    fn from(state: SpringState) -> Self {
+        Self::new(f64::from(state.position), f64::from(state.velocity)).sanitized()
+    }
+}
+
+impl From<crate::motion::MotionState1D> for SpringState {
+    fn from(state: crate::motion::MotionState1D) -> Self {
+        let clean = state.sanitized();
+        Self::new(clean.position as f32, clean.velocity as f32)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -600,18 +613,5 @@ mod tests {
         let trace = simulate(&mut spring, 2_000);
         assert!(trace.settled);
         assert_eq!(trace.final_position, target);
-    }
-}
-
-impl From<SpringState> for crate::motion::MotionState1D {
-    fn from(state: SpringState) -> Self {
-        Self::new(f64::from(state.position), f64::from(state.velocity)).sanitized()
-    }
-}
-
-impl From<crate::motion::MotionState1D> for SpringState {
-    fn from(state: crate::motion::MotionState1D) -> Self {
-        let clean = state.sanitized();
-        Self::new(clean.position as f32, clean.velocity as f32)
     }
 }
