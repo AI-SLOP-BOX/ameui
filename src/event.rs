@@ -10,7 +10,7 @@ pub(crate) use timeline::{TimelineInput, timeline_action_invoked};
 
 use crate::deep_link::DeepLink;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PointerButton {
     Primary,
     Secondary,
@@ -37,7 +37,7 @@ pub enum StylusPointerPhase {
     Cancelled,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct KeyModifiers {
     pub shift: bool,
     pub control: bool,

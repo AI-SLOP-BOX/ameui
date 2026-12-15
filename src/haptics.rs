@@ -53,3 +53,28 @@ impl std::fmt::Debug for HapticSink {
         f.write_str("<haptic sink>")
     }
 }
+
+impl HapticKind {
+    /// Canonical macOS `NSHapticFeedbackPattern` identifier for hosts bridging
+    /// `HapticEvent` to AppKit's `NSHapticFeedbackManager`.
+    pub const fn macos_feedback_pattern_name(self) -> &'static str {
+        match self {
+            Self::Tap | Self::Commit | Self::Warning | Self::Error => "generic",
+            Self::Selection => "alignment",
+            Self::Step => "levelChange",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::HapticKind;
+
+    #[test]
+    fn haptic_kind_maps_to_macos_feedback_patterns() {
+        assert_eq!(HapticKind::Tap.macos_feedback_pattern_name(), "generic");
+        assert_eq!(HapticKind::Selection.macos_feedback_pattern_name(), "alignment");
+        assert_eq!(HapticKind::Step.macos_feedback_pattern_name(), "levelChange");
+        assert_eq!(HapticKind::Commit.macos_feedback_pattern_name(), "generic");
+    }
+}
