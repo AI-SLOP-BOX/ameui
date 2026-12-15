@@ -185,6 +185,8 @@ pub(crate) mod inspector_overlay;
 mod menu;
 #[path = "widgets/render.rs"]
 mod render;
+#[cfg(test)]
+pub(crate) use render::TextDrawRequest;
 // REQ-432 / REQ-552: headless Vello paint adapters (path morph, GPU effects).
 #[path = "widgets/render/gpu_effect_paint.rs"]
 pub mod gpu_effect_paint;

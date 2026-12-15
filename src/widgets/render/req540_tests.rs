@@ -1,3 +1,4 @@
+use crate::widgets::render::text::StyledTextDrawRequest;
 // REQ-540 regression pin. Lives in its own file to keep text.rs under the
 // 800-line budget. The test rasterizes the REQ-540 headline through the real
 // WidgetRenderer paint path (no GUI, offscreen Vello scene) and checks the
@@ -20,21 +21,22 @@ fn headline_ink_width(text: &str, width: f32, font_size: f32, height: f32) -> (u
         font_feature: None,
         color: None,
     }];
-    renderer.draw_styled_text_with_scroll(
-        &mut Scene::new(),
-        &spans,
-        0.0,
-        0.0,
+    renderer.draw_styled_text_with_scroll(StyledTextDrawRequest {
+        scene: &mut Scene::new(),
+        spans: &spans,
+        x: 0.0,
+        y: 0.0,
         width,
         height,
         font_size,
-        Color::from_rgb8(255, 255, 255),
-        Wrap::WordOrGlyph,
-        Scroll::default(),
-        None,
-        Some(Ellipsize::End(EllipsizeHeightLimit::Height(height))),
-        None,
-    );
+        color: Color::from_rgb8(255, 255, 255),
+        wrap: Wrap::WordOrGlyph,
+        scroll: Scroll::default(),
+        theme: None,
+        ellipsize: Some(Ellipsize::End(EllipsizeHeightLimit::Height(height))),
+        line_height: None,
+        paint: None,
+    });
     let (image_width, image_height, pixels) = renderer
         .text_raster_rgba(text)
         .expect("headline raster must be cached");

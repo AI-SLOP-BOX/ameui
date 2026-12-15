@@ -2,6 +2,7 @@
 #![allow(clippy::too_many_arguments)]
 
 use super::*;
+use crate::widgets::render::text::{MarkdownDrawRequest, StyledTextDrawRequest, TextDrawRequest};
 
 /// Convert a declarative text decoration into the renderer's paint style.
 fn paint_from_decoration(
@@ -45,16 +46,16 @@ impl WidgetRenderer {
     ) -> Result<bool, String> {
         match &node.kind {
             ViewKind::Markdown { spans } => {
-                self.draw_markdown(
+                self.draw_markdown(MarkdownDrawRequest {
                     scene,
                     spans,
-                    x + 1.0,
+                    x: x + 1.0,
                     y,
-                    bounds.size.width,
-                    bounds.size.height,
-                    markdown_font_size(spans, theme),
+                    width: bounds.size.width,
+                    height: bounds.size.height,
+                    font_size: markdown_font_size(spans, theme),
                     theme,
-                );
+                });
                 Ok(true)
             }
             ViewKind::Text(text)
@@ -262,18 +263,19 @@ impl WidgetRenderer {
                             &rect,
                         );
                     }
-                    self.draw_text_with_paint(
+                    self.draw_text_with_paint(TextDrawRequest {
                         scene,
-                        fitted_text.as_deref().unwrap_or(text.as_str()),
-                        x + 1.0,
+                        text: fitted_text.as_deref().unwrap_or(text.as_str()),
+                        x: x + 1.0,
                         y,
-                        bounds.size.width,
-                        bounds.size.height,
+                        width: bounds.size.width,
+                        height: bounds.size.height,
                         font_size,
                         color,
                         wrap,
-                        &paint,
-                    );
+                        line_height: None,
+                        paint: Some(&paint),
+                    });
                     if clip {
                         scene.pop_layer();
                     }
@@ -329,9 +331,9 @@ impl WidgetRenderer {
                             &rect,
                         );
                     }
-                    self.draw_styled_text_with_scroll(
+                    self.draw_styled_text_with_scroll(StyledTextDrawRequest {
                         scene,
-                        &[TextSpan {
+                        spans: &[TextSpan {
                             text: fitted_text.unwrap_or_else(|| text.clone()),
                             style,
                             role: None,
@@ -350,18 +352,19 @@ impl WidgetRenderer {
                             font_feature: None,
                             color: None,
                         }],
-                        x + 1.0,
+                        x: x + 1.0,
                         y,
-                        bounds.size.width,
-                        bounds.size.height,
+                        width: bounds.size.width,
+                        height: bounds.size.height,
                         font_size,
                         color,
                         wrap,
-                        Scroll::default(),
-                        None,
+                        scroll: Scroll::default(),
+                        theme: None,
                         ellipsize,
-                        text_line_height,
-                    );
+                        line_height: text_line_height,
+                        paint: None,
+                    });
                     if clip {
                         scene.pop_layer();
                     }
@@ -377,18 +380,19 @@ impl WidgetRenderer {
                         font_size,
                         crate::view::TextOverflow::Ellipsis,
                     );
-                    self.draw_text_with_line_height(
+                    self.draw_text_with_line_height(TextDrawRequest {
                         scene,
-                        &fitted,
-                        x + 1.0,
-                        y + cell_y_offset,
-                        bounds.size.width,
-                        bounds.size.height,
+                        text: &fitted,
+                        x: x + 1.0,
+                        y: y + cell_y_offset,
+                        width: bounds.size.width,
+                        height: bounds.size.height,
                         font_size,
                         color,
-                        text_line_height,
-                        Wrap::None,
-                    );
+                        wrap: Wrap::None,
+                        line_height: text_line_height,
+                        paint: None,
+                    });
                 } else if let Some(overflow) = single_line_overflow {
                     let fitted = self.fit_text_with_overflow(
                         text,
@@ -396,18 +400,19 @@ impl WidgetRenderer {
                         font_size,
                         overflow,
                     );
-                    self.draw_text_with_line_height(
+                    self.draw_text_with_line_height(TextDrawRequest {
                         scene,
-                        &fitted,
-                        x + 1.0,
-                        y + cell_y_offset,
-                        bounds.size.width,
-                        bounds.size.height,
+                        text: &fitted,
+                        x: x + 1.0,
+                        y: y + cell_y_offset,
+                        width: bounds.size.width,
+                        height: bounds.size.height,
                         font_size,
                         color,
-                        text_line_height,
-                        Wrap::None,
-                    );
+                        wrap: Wrap::None,
+                        line_height: text_line_height,
+                        paint: None,
+                    });
                 } else if !selectable
                     && (text_overflow == Some(crate::view::TextOverflow::Ellipsis)
                         || (max_lines.is_some()
@@ -419,9 +424,9 @@ impl WidgetRenderer {
                                 )
                             )))
                 {
-                    self.draw_styled_text_with_scroll(
+                    self.draw_styled_text_with_scroll(StyledTextDrawRequest {
                         scene,
-                        &[TextSpan {
+                        spans: &[TextSpan {
                             text: text.clone(),
                             style: TextSpanStyle::Plain,
                             role: None,
@@ -433,27 +438,28 @@ impl WidgetRenderer {
                             font_feature: None,
                             color: None,
                         }],
-                        x + 1.0,
-                        y + cell_y_offset,
-                        bounds.size.width,
-                        bounds.size.height,
+                        x: x + 1.0,
+                        y: y + cell_y_offset,
+                        width: bounds.size.width,
+                        height: bounds.size.height,
                         font_size,
                         color,
-                        if max_lines == Some(1) {
+                        wrap: if max_lines == Some(1) {
                             Wrap::None
                         } else {
                             Wrap::WordOrGlyph
                         },
-                        Scroll::default(),
-                        None,
-                        Some(Ellipsize::End(match max_lines {
+                        scroll: Scroll::default(),
+                        theme: None,
+                        ellipsize: Some(Ellipsize::End(match max_lines {
                             Some(n) => EllipsizeHeightLimit::Lines(n as usize),
                             None => {
                                 EllipsizeHeightLimit::Height(bounds.size.height * self.scale_factor)
                             }
                         })),
-                        text_line_height,
-                    );
+                        line_height: text_line_height,
+                        paint: None,
+                    });
                 } else {
                     let clip = text_overflow == Some(crate::view::TextOverflow::Clip);
                     if clip {
@@ -469,17 +475,16 @@ impl WidgetRenderer {
                             &rect,
                         );
                     }
-                    self.draw_text_with_line_height(
+                    self.draw_text_with_line_height(TextDrawRequest {
                         scene,
                         text,
-                        x + 1.0,
-                        y + cell_y_offset,
-                        bounds.size.width,
-                        bounds.size.height,
+                        x: x + 1.0,
+                        y: y + cell_y_offset,
+                        width: bounds.size.width,
+                        height: bounds.size.height,
                         font_size,
                         color,
-                        text_line_height,
-                        if selectable
+                        wrap: if selectable
                             || max_lines == Some(1)
                             || bounds.size.width <= font_size * 4.0
                         {
@@ -487,7 +492,9 @@ impl WidgetRenderer {
                         } else {
                             Wrap::WordOrGlyph
                         },
-                    );
+                        line_height: text_line_height,
+                        paint: None,
+                    });
                     if clip {
                         scene.pop_layer();
                     }
