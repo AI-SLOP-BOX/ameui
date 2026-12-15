@@ -226,6 +226,34 @@ impl WidgetRenderer {
                 scene.fill(Fill::EvenOdd, Affine::IDENTITY, border_color, None, &rim);
             }
             scene.fill(Fill::NonZero, Affine::IDENTITY, background, None, &card);
+            // Pointer-following radial specular highlight on translucent frosted/glass
+            // CardStyled surfaces (such as `View::frosted`), matching the
+            // backdrop/glass specular treatment while staying quiet on opaque cards.
+            let bg_alpha = background.to_rgba8().a;
+            if matches!(&node.kind, ViewKind::CardStyled { .. })
+                && bg_alpha > 0
+                && bg_alpha < 255
+                && !self.high_contrast
+                && self.quality_tier().allows_specular()
+                && let Some((pointer_x, pointer_y)) = self.pointer_position
+            {
+                let px = pointer_x as f32;
+                let py = pointer_y as f32;
+                if px >= x
+                    && py >= y
+                    && px <= x + bounds.size.width
+                    && py <= y + bounds.size.height
+                {
+                    let spec_r =
+                        (bounds.size.width.max(bounds.size.height) * 0.45).clamp(64.0, 220.0);
+                    let spec = vello::peniko::Gradient::new_radial((px, py), spec_r).with_stops([
+                        (0.0, Color::from_rgba8(255, 255, 255, 36)),
+                        (0.55, Color::from_rgba8(255, 255, 255, 12)),
+                        (1.0, Color::from_rgba8(255, 255, 255, 0)),
+                    ]);
+                    scene.fill(Fill::NonZero, Affine::IDENTITY, &spec, None, &card);
+                }
+            }
             // REQ-449: the inset shadow darkens pixels just inside the
             // border. It is painted before children so content stays
             // untouched, and the luminance falloff is observable in
@@ -305,5 +333,63 @@ impl WidgetRenderer {
             }
         }
         (concentric_context, card_clip_shape)
+    }
+}
+
+#[cfg(test)]
+mod frosted_specular_tests {
+    use super::*;
+    use crate::frosted_panel::{FrostedSpec, FrostedTheme};
+    use crate::state::StateContext;
+    use crate::view::View;
+
+    #[test]
+    fn frosted_surface_adds_radial_specular_when_pointer_inside() {
+        let view = View::frosted(
+            FrostedSpec::default(),
+            FrostedTheme::Dark,
+            View::Text("Launcher".to_string()),
+        )
+        .frame(Some(320), Some(180));
+        let built = view.build().expect("valid frosted tree");
+        let viewport = Viewport {
+            width: 400,
+            height: 300,
+        };
+        let theme = Theme::dark();
+
+        let mut without_pointer = WidgetRenderer::new();
+        let mut scene_idle = Scene::new();
+        let mut state_idle = StateContext::default().view_state_store();
+        without_pointer
+            .draw(&mut scene_idle, &built.tree, viewport, &mut state_idle, &theme, 1.0)
+            .expect("idle draw");
+
+        let mut with_pointer = WidgetRenderer::new();
+        with_pointer.pointer_position = Some((80.0, 60.0));
+        let mut scene_hover = Scene::new();
+        let mut state_hover = StateContext::default().view_state_store();
+        with_pointer
+            .draw(&mut scene_hover, &built.tree, viewport, &mut state_hover, &theme, 1.0)
+            .expect("hover draw");
+
+        assert!(
+            scene_hover.encoding().n_paths > scene_idle.encoding().n_paths,
+            "pointer inside frosted surface should emit radial specular fill"
+        );
+
+        let mut high_contrast = WidgetRenderer::new();
+        high_contrast.set_high_contrast(true);
+        high_contrast.pointer_position = Some((80.0, 60.0));
+        let mut scene_hc = Scene::new();
+        let mut state_hc = StateContext::default().view_state_store();
+        high_contrast
+            .draw(&mut scene_hc, &built.tree, viewport, &mut state_hc, &theme, 1.0)
+            .expect("high contrast draw");
+        assert_eq!(
+            scene_hc.encoding().n_paths,
+            scene_idle.encoding().n_paths,
+            "high contrast mode must suppress radial specular highlight"
+        );
     }
 }
