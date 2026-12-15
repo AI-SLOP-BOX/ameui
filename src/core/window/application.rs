@@ -162,6 +162,7 @@ impl<A: App> AmeApplication<A> {
             surface_stall_count: 0,
             canvas_only_redraw: false,
             window_occluded: false,
+            tray_standby: false,
             debounce_due: None,
             text_change_debounces: std::collections::HashMap::new(),
             event_entry_instant: Instant::now(),

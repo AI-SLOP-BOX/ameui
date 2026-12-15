@@ -210,23 +210,21 @@ impl<A: App> AmeApplication<A> {
             }
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             RuntimeEvent::TrayIconActivated => {
-                if let Some(window) = &self.window {
-                    window.set_visible(true);
-                    window.focus_window();
-                    window.request_redraw();
-                }
+                self.wake_from_tray_standby();
                 self.app.on_tray_icon_activated();
             }
             RuntimeEvent::GlobalHotkey { chord_id } => {
                 super::native_hotkey::dispatch_global_hotkey(&mut self.app, chord_id);
-                if let Some(window) = &self.window {
-                    window.set_visible(true);
-                    window.focus_window();
-                    window.request_redraw();
-                }
+                self.wake_from_tray_standby();
             }
             RuntimeEvent::WindowCommand(crate::app::WindowCommand::RefreshNativeMenus) => {
                 self.refresh_native_menus();
+            }
+            RuntimeEvent::WindowCommand(crate::app::WindowCommand::ShowPrimary) => {
+                self.wake_from_tray_standby();
+            }
+            RuntimeEvent::WindowCommand(crate::app::WindowCommand::HideToTray) => {
+                self.enter_tray_standby();
             }
             RuntimeEvent::WindowCommand(crate::app::WindowCommand::InvalidateCanvas(canvas_id)) => {
                 self.widgets.invalidate_canvas(&canvas_id);
