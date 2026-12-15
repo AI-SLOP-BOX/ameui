@@ -292,6 +292,8 @@ pub(super) mod remeasure;
 
 #[path = "render/text.rs"]
 pub(crate) mod text;
+#[cfg(test)]
+pub(crate) use text::TextDrawRequest;
 
 // REQ-709: outline glyphs painted straight into the Vello scene (plain text
 // only), with a per-renderer face cache and a CPU-raster fallback for

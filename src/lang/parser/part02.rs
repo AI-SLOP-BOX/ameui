@@ -548,17 +548,17 @@ impl Parser {
         // time instead of failing later when the view tree is lowered.
         super::lower::validate_curve_editor_literals(&view, &states)
             .map_err(|message| self.validation_error(message))?;
-        self.validate_view_and_components(
-            &view,
-            &components,
-            &state_types,
-            &actions,
-            &host_actions,
-            &mut host_action_types,
-            &bindings,
-            &records,
-            &collection_types,
-        )?;
+        self.validate_view_and_components(super::validation::ViewValidationCtx {
+            view: &view,
+            components: &components,
+            state_types: &state_types,
+            actions: &actions,
+            host_actions: &host_actions,
+            host_action_types: &mut host_action_types,
+            bindings: &bindings,
+            records: &records,
+            collection_types: &collection_types,
+        })?;
         let mut virtual_list_key_fields = HashMap::new();
         super::collect_virtual_list_key_fields(&view, &mut virtual_list_key_fields);
         let mut select_option_ids = HashMap::new();

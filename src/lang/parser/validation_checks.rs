@@ -1,8 +1,28 @@
 //! Action, view/component, translation/menu, and state/collection validation checks.
 
-#![allow(clippy::too_many_arguments)]
 
 use super::*;
+
+pub(crate) struct ActionBlockCheckCtx<'a> {
+    pub action_name: &'a str,
+    pub action_lines: &'a HashMap<String, (usize, usize)>,
+    pub state_types: &'a HashMap<String, AmeType>,
+    pub working_types: &'a mut HashMap<String, AmeType>,
+    pub local_names: &'a mut std::collections::HashSet<String>,
+    pub diagnostics: &'a mut Vec<Diagnostic>,
+}
+
+pub(crate) struct ViewValidationCtx<'a> {
+    pub view: &'a Widget,
+    pub components: &'a HashMap<String, Component>,
+    pub state_types: &'a HashMap<String, AmeType>,
+    pub actions: &'a HashMap<String, Vec<ActionStatement>>,
+    pub host_actions: &'a HashSet<String>,
+    pub host_action_types: &'a mut HashMap<String, Vec<AmeType>>,
+    pub bindings: &'a HashSet<String>,
+    pub records: &'a HashMap<String, HashMap<String, AmeType>>,
+    pub collection_types: &'a HashMap<String, String>,
+}
 
 impl Parser {
     pub(crate) fn validate_actions_and_assignments(
@@ -22,12 +42,14 @@ impl Parser {
             let mut local_names = std::collections::HashSet::new();
             self.check_action_block(
                 statements,
-                action_name,
-                action_lines,
-                state_types,
-                &mut working_types,
-                &mut local_names,
-                &mut action_diagnostics,
+                &mut ActionBlockCheckCtx {
+                    action_name,
+                    action_lines,
+                    state_types,
+                    working_types: &mut working_types,
+                    local_names: &mut local_names,
+                    diagnostics: &mut action_diagnostics,
+                },
             );
         }
         if !action_diagnostics.is_empty() {
@@ -38,17 +60,20 @@ impl Parser {
         Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn check_action_block(
         &self,
         statements: &[ActionStatement],
-        action_name: &str,
-        action_lines: &HashMap<String, (usize, usize)>,
-        state_types: &HashMap<String, AmeType>,
-        working_types: &mut HashMap<String, AmeType>,
-        local_names: &mut std::collections::HashSet<String>,
-        diagnostics: &mut Vec<Diagnostic>,
+        ctx: &mut ActionBlockCheckCtx<'_>,
     ) {
+        let ActionBlockCheckCtx {
+            action_name,
+            action_lines,
+            state_types,
+            working_types,
+            local_names,
+            diagnostics,
+        } = ctx;
+        let action_name = *action_name;
         for statement in statements {
             let (line, column) = action_lines[action_name];
             match statement {
@@ -162,23 +187,27 @@ impl Parser {
                     let mut then_locals = local_names.clone();
                     self.check_action_block(
                         then_branch,
-                        action_name,
-                        action_lines,
-                        state_types,
-                        &mut then_types,
-                        &mut then_locals,
-                        diagnostics,
+                        &mut ActionBlockCheckCtx {
+                            action_name,
+                            action_lines,
+                            state_types,
+                            working_types: &mut then_types,
+                            local_names: &mut then_locals,
+                            diagnostics,
+                        },
                     );
                     let mut else_types = working_types.clone();
                     let mut else_locals = local_names.clone();
                     self.check_action_block(
                         else_branch,
-                        action_name,
-                        action_lines,
-                        state_types,
-                        &mut else_types,
-                        &mut else_locals,
-                        diagnostics,
+                        &mut ActionBlockCheckCtx {
+                            action_name,
+                            action_lines,
+                            state_types,
+                            working_types: &mut else_types,
+                            local_names: &mut else_locals,
+                            diagnostics,
+                        },
                     );
                 }
             }
@@ -187,19 +216,21 @@ impl Parser {
 }
 
 impl Parser {
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn validate_view_and_components(
         &self,
-        view: &Widget,
-        components: &HashMap<String, Component>,
-        state_types: &HashMap<String, AmeType>,
-        actions: &HashMap<String, Vec<ActionStatement>>,
-        host_actions: &HashSet<String>,
-        host_action_types: &mut HashMap<String, Vec<AmeType>>,
-        bindings: &HashSet<String>,
-        records: &HashMap<String, HashMap<String, AmeType>>,
-        collection_types: &HashMap<String, String>,
+        ctx: ViewValidationCtx<'_>,
     ) -> Result<(), Diagnostic> {
+        let ViewValidationCtx {
+            view,
+            components,
+            state_types,
+            actions,
+            host_actions,
+            host_action_types,
+            bindings,
+            records,
+            collection_types,
+        } = ctx;
         if let Err(message) = super::lower::validate_widget(
             view,
             state_types,

@@ -1,3 +1,4 @@
+use crate::widgets::render::part02::PaintNodeRequest;
 use super::*;
 
 impl WidgetRenderer {
@@ -188,10 +189,11 @@ impl WidgetRenderer {
                 if (factor - 1.0).abs() < f32::EPSILON {
                     // No magnification to apply — reuse the unscaled paint path so
                     // the child scene is not composited twice.
-                    return self.paint_node_uncached(
+                    return self.paint_node_uncached(PaintNodeRequest {
                         scene,
                         layout,
                         node,
+                        cached_bounds: None,
                         states,
                         theme,
                         assets,
@@ -199,7 +201,7 @@ impl WidgetRenderer {
                         parent_x,
                         parent_y,
                         canvas,
-                    );
+                    });
                 }
                 let mut child_scene = Scene::new();
                 let center_transform = Affine::translate((f64::from(x + cx), f64::from(y + cy)))
@@ -292,10 +294,11 @@ impl WidgetRenderer {
                 // Keep the card's layout and pointer bounds stable; only the painted
                 // subtree follows the hover tween, matching the standalone Scale API.
                 let mut card_scene = Scene::new();
-                self.paint_node_uncached(
-                    &mut card_scene, // card hover scale must not double-wrap reentry alpha; uncached is correct here
+                self.paint_node_uncached(PaintNodeRequest {
+                    scene: &mut card_scene, // card hover scale must not double-wrap reentry alpha; uncached is correct here
                     layout,
                     node,
+                    cached_bounds: None,
                     states,
                     theme,
                     assets,
@@ -303,7 +306,7 @@ impl WidgetRenderer {
                     parent_x,
                     parent_y,
                     canvas,
-                )?;
+                })?;
                 let center = (
                     f64::from(x + bounds.size.width * 0.5),
                     f64::from(y + bounds.size.height * 0.5),

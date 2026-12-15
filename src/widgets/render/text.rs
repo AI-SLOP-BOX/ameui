@@ -30,6 +30,48 @@ pub(crate) use super::text_metrics::tracking_px_to_em;
 #[path = "req540_tests.rs"]
 mod req540_tests;
 
+pub(crate) struct TextDrawRequest<'a> {
+    pub scene: &'a mut Scene,
+    pub text: &'a str,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub font_size: f32,
+    pub color: Color,
+    pub wrap: Wrap,
+    pub line_height: Option<f32>,
+    pub paint: Option<&'a TextPaintStyle>,
+}
+
+pub(crate) struct StyledTextDrawRequest<'a> {
+    pub scene: &'a mut Scene,
+    pub spans: &'a [TextSpan],
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub font_size: f32,
+    pub color: Color,
+    pub wrap: Wrap,
+    pub scroll: Scroll,
+    pub theme: Option<&'a Theme>,
+    pub ellipsize: Option<Ellipsize>,
+    pub line_height: Option<f32>,
+    pub paint: Option<&'a TextPaintStyle>,
+}
+
+pub(crate) struct MarkdownDrawRequest<'a> {
+    pub scene: &'a mut Scene,
+    pub spans: &'a [TextSpan],
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub font_size: f32,
+    pub theme: &'a Theme,
+}
+
 impl WidgetRenderer {
     /// Test accessor: raster width of the cached text image whose text
     /// contains `needle`, to verify labels are ellipsized to control width.
@@ -178,9 +220,9 @@ impl WidgetRenderer {
         }];
         // Ordinary labels should signal hidden overflow instead of silently
         // ending mid-word; scrollable editors use the separate non-ellipsized path.
-        self.draw_styled_text_with_scroll(
+        self.draw_styled_text_with_scroll(StyledTextDrawRequest {
             scene,
-            &spans,
+            spans: &spans,
             x,
             y,
             width,
@@ -188,32 +230,20 @@ impl WidgetRenderer {
             font_size,
             color,
             wrap,
-            Scroll::default(),
-            None,
-            Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+            scroll: Scroll::default(),
+            theme: None,
+            ellipsize: Some(Ellipsize::End(EllipsizeHeightLimit::Height(
                 height * self.scale_factor,
             ))),
-            None,
-        );
+            line_height: None,
+            paint: None,
+        });
     }
 
     /// Paints text like `draw_text` but honors an explicit line-height override.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn draw_text_with_line_height(
-        &mut self,
-        scene: &mut Scene,
-        text: &str,
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        font_size: f32,
-        color: Color,
-        line_height: Option<f32>,
-        wrap: Wrap,
-    ) {
+    pub(crate) fn draw_text_with_line_height(&mut self, req: TextDrawRequest<'_>) {
         let spans = [TextSpan {
-            text: text.to_owned(),
+            text: req.text.to_owned(),
             style: TextSpanStyle::Plain,
             role: None,
             target: None,
@@ -224,23 +254,24 @@ impl WidgetRenderer {
             font_feature: None,
             color: None,
         }];
-        self.draw_styled_text_with_scroll(
-            scene,
-            &spans,
-            x,
-            y,
-            width,
-            height,
-            font_size,
-            color,
-            wrap,
-            Scroll::default(),
-            None,
-            Some(Ellipsize::End(EllipsizeHeightLimit::Height(
-                height * self.scale_factor,
+        self.draw_styled_text_with_scroll(StyledTextDrawRequest {
+            scene: req.scene,
+            spans: &spans,
+            x: req.x,
+            y: req.y,
+            width: req.width,
+            height: req.height,
+            font_size: req.font_size,
+            color: req.color,
+            wrap: req.wrap,
+            scroll: Scroll::default(),
+            theme: None,
+            ellipsize: Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+                req.height * self.scale_factor,
             ))),
-            line_height,
-        );
+            line_height: req.line_height,
+            paint: None,
+        });
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -269,60 +300,89 @@ impl WidgetRenderer {
             font_feature: None,
             color: None,
         }];
-        self.draw_styled_text_with_scroll(
-            scene, &spans, x, y, width, height, font_size, color, wrap, scroll, None, None, None,
-        );
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn draw_markdown(
-        &mut self,
-        scene: &mut Scene,
-        spans: &[TextSpan],
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        font_size: f32,
-        theme: &Theme,
-    ) {
-        self.draw_styled_text_with_scroll(
+        self.draw_styled_text_with_scroll(StyledTextDrawRequest {
             scene,
-            spans,
+            spans: &spans,
             x,
             y,
             width,
             height,
             font_size,
-            theme.text,
-            Wrap::WordOrGlyph,
-            Scroll::default(),
-            Some(theme),
-            Some(Ellipsize::End(EllipsizeHeightLimit::Height(
-                height * self.scale_factor,
-            ))),
-            None,
-        );
+            color,
+            wrap,
+            scroll,
+            theme: None,
+            ellipsize: None,
+            line_height: None,
+            paint: None,
+        });
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn draw_styled_text_with_scroll(
-        &mut self,
-        scene: &mut Scene,
-        spans: &[TextSpan],
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        font_size: f32,
-        color: Color,
-        wrap: Wrap,
-        scroll: Scroll,
-        theme: Option<&Theme>,
-        ellipsize: Option<Ellipsize>,
-        line_height: Option<f32>,
-    ) {
-        self.draw_styled_text_with_scroll_and_paint(
+    pub(crate) fn draw_markdown(&mut self, req: MarkdownDrawRequest<'_>) {
+        self.draw_styled_text_with_scroll(StyledTextDrawRequest {
+            scene: req.scene,
+            spans: req.spans,
+            x: req.x,
+            y: req.y,
+            width: req.width,
+            height: req.height,
+            font_size: req.font_size,
+            color: req.theme.text,
+            wrap: Wrap::WordOrGlyph,
+            scroll: Scroll::default(),
+            theme: Some(req.theme),
+            ellipsize: Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+                req.height * self.scale_factor,
+            ))),
+            line_height: None,
+            paint: None,
+        });
+    }
+
+    pub(crate) fn draw_styled_text_with_scroll(&mut self, req: StyledTextDrawRequest<'_>) {
+        self.draw_styled_text_with_scroll_and_paint(req);
+    }
+
+    /// REQ-457 entry point: paint a plain label with gradient/stroke/shadow
+    /// decorations applied per glyph pixel. Kept separate from the ordinary
+    /// label path so all existing callers keep their byte-for-byte raster and
+    /// cache behavior when no style is requested. Decorated `TextSized` views
+    /// reach this path through `text_leaf::paint_text_or_progress`.
+    pub(crate) fn draw_text_with_paint(&mut self, req: TextDrawRequest<'_>) {
+        let spans = [TextSpan {
+            text: req.text.to_owned(),
+            style: TextSpanStyle::Plain,
+            role: None,
+            target: None,
+            letter_spacing: None,
+            letter_spacing_milli: None,
+            font_family: None,
+            font_scale_per_mille: None,
+            font_feature: None,
+            color: None,
+        }];
+        self.draw_styled_text_with_scroll_and_paint(StyledTextDrawRequest {
+            scene: req.scene,
+            spans: &spans,
+            x: req.x,
+            y: req.y,
+            width: req.width,
+            height: req.height,
+            font_size: req.font_size,
+            color: req.color,
+            wrap: req.wrap,
+            scroll: Scroll::default(),
+            theme: None,
+            ellipsize: Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+                req.height * self.scale_factor,
+            ))),
+            line_height: req.line_height,
+            paint: req.paint,
+        });
+    }
+
+    fn draw_styled_text_with_scroll_and_paint(&mut self, req: StyledTextDrawRequest<'_>) {
+        let StyledTextDrawRequest {
             scene,
             spans,
             x,
@@ -336,79 +396,8 @@ impl WidgetRenderer {
             theme,
             ellipsize,
             line_height,
-            None,
-        );
-    }
-
-    /// REQ-457 entry point: paint a plain label with gradient/stroke/shadow
-    /// decorations applied per glyph pixel. Kept separate from the ordinary
-    /// label path so all existing callers keep their byte-for-byte raster and
-    /// cache behavior when no style is requested. Decorated `TextSized` views
-    /// reach this path through `text_leaf::paint_text_or_progress`.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn draw_text_with_paint(
-        &mut self,
-        scene: &mut Scene,
-        text: &str,
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        font_size: f32,
-        color: Color,
-        wrap: Wrap,
-        paint: &TextPaintStyle,
-    ) {
-        let spans = [TextSpan {
-            text: text.to_owned(),
-            style: TextSpanStyle::Plain,
-            role: None,
-            target: None,
-            letter_spacing: None,
-            letter_spacing_milli: None,
-            font_family: None,
-            font_scale_per_mille: None,
-            font_feature: None,
-            color: None,
-        }];
-        self.draw_styled_text_with_scroll_and_paint(
-            scene,
-            &spans,
-            x,
-            y,
-            width,
-            height,
-            font_size,
-            color,
-            wrap,
-            Scroll::default(),
-            None,
-            Some(Ellipsize::End(EllipsizeHeightLimit::Height(
-                height * self.scale_factor,
-            ))),
-            None,
-            Some(paint),
-        );
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn draw_styled_text_with_scroll_and_paint(
-        &mut self,
-        scene: &mut Scene,
-        spans: &[TextSpan],
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        font_size: f32,
-        color: Color,
-        wrap: Wrap,
-        scroll: Scroll,
-        theme: Option<&Theme>,
-        ellipsize: Option<Ellipsize>,
-        line_height: Option<f32>,
-        paint: Option<&TextPaintStyle>,
-    ) {
+            paint,
+        } = req;
         // REQ-506: every paint run first passes through `text_engine` — its
         // mixed_layout supplies script-aware runs and `select` resolves the one
         // backend. Mixed Japanese+Latin / RTL runs arrive pre-split at the

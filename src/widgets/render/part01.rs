@@ -1,3 +1,4 @@
+use crate::widgets::render::part02::PaintNodeRequest;
 use super::*;
 
 #[path = "part01_wrappers.rs"]
@@ -321,11 +322,11 @@ impl WidgetRenderer {
             let text_before = self.text_field_bounds.len();
             let anim_before = self.active_time_animations.get();
             let mut boundary_scene = Scene::new();
-            self.paint_node_uncached_with_bounds(
-                &mut boundary_scene,
+            self.paint_node_uncached_with_bounds(PaintNodeRequest {
+                scene: &mut boundary_scene,
                 layout,
                 node,
-                Some(bounds),
+                cached_bounds: Some(bounds),
                 states,
                 theme,
                 assets,
@@ -333,7 +334,7 @@ impl WidgetRenderer {
                 parent_x,
                 parent_y,
                 canvas,
-            )?;
+            })?;
             scene.append(&boundary_scene, None);
             let has_interaction_metadata = self.button_bounds.len() != btn_before
                 || self.focus_order.len() != focus_before
@@ -353,7 +354,7 @@ impl WidgetRenderer {
         {
             // Paint bypassing the scene cache entirely; the outer paint_node
             // wrapper still applies presence re-entry fades around this body.
-            return self.paint_node_uncached_with_bounds(
+            return self.paint_node_uncached_with_bounds(PaintNodeRequest {
                 scene,
                 layout,
                 node,
@@ -365,7 +366,7 @@ impl WidgetRenderer {
                 parent_x,
                 parent_y,
                 canvas,
-            );
+            });
         }
         let bounds = cached_bounds
             .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
@@ -412,11 +413,11 @@ impl WidgetRenderer {
             return Ok(());
         }
         let mut node_scene = Scene::new();
-        self.paint_node_uncached_with_bounds(
-            &mut node_scene,
+        self.paint_node_uncached_with_bounds(PaintNodeRequest {
+            scene: &mut node_scene,
             layout,
             node,
-            Some(bounds),
+            cached_bounds: Some(bounds),
             states,
             theme,
             assets,
@@ -424,7 +425,7 @@ impl WidgetRenderer {
             parent_x,
             parent_y,
             canvas,
-        )?;
+        })?;
         scene.append(&node_scene, None);
         const NODE_SCENE_CACHE_BUDGET: crate::memory_budget::Budget =
             crate::memory_budget::Budget {
