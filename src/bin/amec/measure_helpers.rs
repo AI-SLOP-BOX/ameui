@@ -33,6 +33,18 @@ pub enum MeasureInteraction {
         end_y: f64,
         steps: Option<usize>,
     },
+    DragCanvas {
+        canvas_id: String,
+        dx: f64,
+        dy: f64,
+        steps: Option<usize>,
+    },
+    DragWidget {
+        label: String,
+        dx: f64,
+        dy: f64,
+        steps: Option<usize>,
+    },
     ScaleChange {
         scale_factor: f32,
     },

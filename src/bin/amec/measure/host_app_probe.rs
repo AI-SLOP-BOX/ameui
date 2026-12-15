@@ -1,0 +1,319 @@
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+
+use serde_json::{Value, json};
+
+use super::measure_args::parse_arguments;
+use super::measure_helpers::MeasureInteraction;
+
+struct ProbeClient {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+}
+
+impl ProbeClient {
+    fn spawn(app_bin: &Path) -> Result<Self, String> {
+        let mut child = Command::new(app_bin)
+            .arg("--ame-headless-probe")
+            .env("AME_HEADLESS_PROBE", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|err| format!("failed to launch host app binary `{}`: {err}", app_bin.display()))?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| "host app binary stdin was not piped".to_owned())?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| "host app binary stdout was not piped".to_owned())?;
+        Ok(Self {
+            child,
+            stdin,
+            stdout: BufReader::new(stdout),
+        })
+    }
+
+    fn call(&mut self, request: Value) -> Result<Value, String> {
+        writeln!(self.stdin, "{request}").map_err(|err| format!("probe write failed: {err}"))?;
+        self.stdin
+            .flush()
+            .map_err(|err| format!("probe flush failed: {err}"))?;
+        let mut line = String::new();
+        let read = self
+            .stdout
+            .read_line(&mut line)
+            .map_err(|err| format!("probe read failed: {err}"))?;
+        if read == 0 {
+            return Err("host app binary closed probe stdout unexpectedly".to_owned());
+        }
+        let resp: Value = serde_json::from_str(line.trim())
+            .map_err(|err| format!("invalid probe JSON response `{}`: {err}", line.trim()))?;
+        if resp["ok"].as_bool() != Some(true) {
+            let msg = resp["error"]
+                .as_str()
+                .unwrap_or("unknown probe error")
+                .to_owned();
+            return Err(msg);
+        }
+        Ok(resp["data"].clone())
+    }
+
+    fn shutdown(mut self) -> Result<(), String> {
+        let _ = self.call(json!({ "op": "quit" }));
+        let _ = self.child.wait();
+        Ok(())
+    }
+}
+
+pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Result<(), String> {
+    let parsed = parse_arguments(arguments)?;
+    let viewport = parsed
+        .viewports
+        .first()
+        .copied()
+        .unwrap_or(ame_ui::app::Viewport {
+            width: parsed.width,
+            height: parsed.height,
+        });
+    let scale_factor = parsed.scales.first().copied().unwrap_or(1.0);
+
+    let mut client = ProbeClient::spawn(&app_bin)?;
+    let init_state = client.call(json!({
+        "op": "init",
+        "width": viewport.width,
+        "height": viewport.height,
+        "scale_factor": scale_factor,
+    }))?;
+
+    let needs_visual_diff = parsed.assert_visual_changed || parsed.min_changed_ratio.is_some();
+    let temp_dir = if needs_visual_diff {
+        let dir = std::env::temp_dir().join(format!(
+            "amec-host-probe-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).map_err(|err| format!("failed to create temp dir: {err}"))?;
+        Some(dir)
+    } else {
+        None
+    };
+
+    let before_png_path = temp_dir.as_ref().map(|d| d.join("before.png"));
+    if let Some(before_path) = &before_png_path {
+        client.call(json!({
+            "op": "snapshot",
+            "path": before_path.to_string_lossy(),
+            "full_page": parsed.full_page,
+        }))?;
+    }
+
+    let mut click_timings = Vec::new();
+    let mut pointer_timings = Vec::new();
+    let mut drag_timings = Vec::new();
+    let mut scroll_timings = Vec::new();
+
+    for interaction in &parsed.interactions {
+        match interaction {
+            MeasureInteraction::Click(target) => {
+                let data = if let Some((x_raw, y_raw)) = target.split_once(',')
+                    && let (Ok(x), Ok(y)) = (x_raw.trim().parse::<f64>(), y_raw.trim().parse::<f64>())
+                {
+                    client.call(json!({ "op": "click", "x": x, "y": y }))?
+                } else {
+                    client.call(json!({ "op": "click_label", "label": target }))?
+                };
+                click_timings.push(data);
+            }
+            MeasureInteraction::PointerMove { x, y } => {
+                let data = client.call(json!({ "op": "move_pointer", "x": x, "y": y }))?;
+                pointer_timings.push(data);
+            }
+            MeasureInteraction::Drag {
+                start_x,
+                start_y,
+                end_x,
+                end_y,
+                steps,
+            } => {
+                let data = client.call(json!({
+                    "op": "drag",
+                    "x1": start_x,
+                    "y1": start_y,
+                    "x2": end_x,
+                    "y2": end_y,
+                    "steps": steps.unwrap_or(parsed.drag_steps),
+                }))?;
+                drag_timings.push(data);
+            }
+            MeasureInteraction::DragCanvas {
+                canvas_id,
+                dx,
+                dy,
+                steps,
+            } => {
+                let data = client.call(json!({
+                    "op": "drag_canvas",
+                    "canvas_id": canvas_id,
+                    "dx": dx,
+                    "dy": dy,
+                    "steps": steps.unwrap_or(parsed.drag_steps),
+                }))?;
+                drag_timings.push(data);
+            }
+            MeasureInteraction::DragWidget {
+                label,
+                dx,
+                dy,
+                steps,
+            } => {
+                let data = client.call(json!({
+                    "op": "drag_widget",
+                    "label": label,
+                    "dx": dx,
+                    "dy": dy,
+                    "steps": steps.unwrap_or(parsed.drag_steps),
+                }))?;
+                drag_timings.push(data);
+            }
+            _ => {}
+        }
+    }
+
+    for [x, y, dx, dy] in &parsed.scrolls {
+        let data = client.call(json!({
+            "op": "scroll",
+            "x": x,
+            "y": y,
+            "dx": dx,
+            "dy": dy,
+        }))?;
+        scroll_timings.push(data);
+    }
+
+    let bench_frames = if parsed.frame_count > 0 {
+        Some(client.call(json!({
+            "op": "bench_frames",
+            "frames": parsed.frame_count,
+        }))?)
+    } else {
+        None
+    };
+
+    let final_snapshot_path = if let Some(path) = &parsed.snapshot_path {
+        Some(path.clone())
+    } else {
+        temp_dir.as_ref().map(|d| d.join("after.png"))
+    };
+    let final_snapshot_info = if let Some(path) = &final_snapshot_path {
+        Some(client.call(json!({
+            "op": "snapshot",
+            "path": path.to_string_lossy(),
+            "full_page": parsed.full_page,
+        }))?)
+    } else {
+        None
+    };
+
+    let final_state = client.call(json!({ "op": "state" }))?;
+    client.shutdown()?;
+
+    let mut visual_changed_ratio = None;
+    let mut visual_changed_failed = false;
+    if let (Some(before_path), Some(after_path)) = (&before_png_path, &final_snapshot_path) {
+        let before = image::open(before_path)
+            .map_err(|e| format!("failed to open initial snapshot: {e}"))?
+            .to_rgba8();
+        let after = image::open(after_path)
+            .map_err(|e| format!("failed to open final snapshot: {e}"))?
+            .to_rgba8();
+        let diff = ame_ui::testing::compare_snapshots(&before, &after, parsed.pixel_threshold)?;
+        visual_changed_ratio = Some(diff.changed_ratio);
+        if parsed.assert_visual_changed && diff.changed_ratio <= 0.0 {
+            visual_changed_failed = true;
+        }
+        if let Some(min_ratio) = parsed.min_changed_ratio
+            && diff.changed_ratio < min_ratio
+        {
+            visual_changed_failed = true;
+        }
+    }
+
+    let mut text_failed = false;
+    let texts: Vec<String> = final_state["texts"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut text_assertions = Vec::new();
+    for req in &parsed.text_requests {
+        let joined = texts.join("\n");
+        let passed = joined.contains(&req.expected);
+        if !passed {
+            text_failed = true;
+        }
+        text_assertions.push(json!({
+            "expected": req.expected,
+            "passed": passed,
+        }));
+    }
+
+    if let Some(dir) = &temp_dir {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    let report = json!({
+        "mode": "host_app_probe",
+        "app_bin": app_bin,
+        "viewport": [viewport.width, viewport.height],
+        "scale_factor": scale_factor,
+        "initial_state": init_state,
+        "final_state": final_state,
+        "click_timings": click_timings,
+        "pointer_timings": pointer_timings,
+        "drag_timings": drag_timings,
+        "scroll_timings": scroll_timings,
+        "bench_frames": bench_frames,
+        "snapshot": final_snapshot_info,
+        "visual_changed_ratio": visual_changed_ratio,
+        "visual_changed_failed": visual_changed_failed,
+        "text_assertions": text_assertions,
+    });
+
+    if parsed.output_format == "json" {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_owned())
+        );
+    } else {
+        println!(
+            "host-app-probe {}: viewport={}x{} drags={} scrolls={} visual_changed_ratio={:?}",
+            app_bin.display(),
+            viewport.width,
+            viewport.height,
+            drag_timings.len(),
+            scroll_timings.len(),
+            visual_changed_ratio,
+        );
+    }
+
+    if visual_changed_failed {
+        return Err(format!(
+            "visual-changed assertion failed (changed_ratio={:?}, min_required={:?})",
+            visual_changed_ratio, parsed.min_changed_ratio
+        ));
+    }
+    if text_failed {
+        return Err("one or more text assertions failed in host app probe".to_owned());
+    }
+
+    Ok(())
+}

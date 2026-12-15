@@ -209,6 +209,19 @@ fn run() -> Result<(), String> {
             let mut all: Vec<String> = Vec::new();
             all.push(path.clone());
             all.extend(args);
+            if let Some(app_bin_idx) = all.iter().position(|item| item == "--app-bin") {
+                let app_bin = all
+                    .get(app_bin_idx + 1)
+                    .ok_or_else(|| "--app-bin requires a binary path".to_owned())?
+                    .clone();
+                let mut rest = Vec::with_capacity(all.len().saturating_sub(2));
+                for (idx, item) in all.into_iter().enumerate() {
+                    if idx != app_bin_idx && idx != app_bin_idx + 1 {
+                        rest.push(item);
+                    }
+                }
+                return measure::run_host_app_probe(std::path::PathBuf::from(app_bin), rest);
+            }
             let ame_idx = all.iter().position(|item| item.ends_with(".ame"));
             let (path, arguments) = if let Some(idx) = ame_idx {
                 let file = all.remove(idx);
