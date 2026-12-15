@@ -412,6 +412,30 @@ impl<A: App> AmeApplication<A> {
             eprintln!("Ame UI could not restore GPU resources from standby: {error}");
         }
         if let Some(window) = &self.window {
+            if let Some(config) = &self.window_config {
+                if let crate::app::WindowPlacement::AtPhysical { x, y } = config.placement {
+                    window.set_outer_position(PhysicalPosition::new(x, y));
+                } else if let Some(monitor) =
+                    window.current_monitor().or_else(|| window.primary_monitor())
+                {
+                    let origin = monitor.position();
+                    let area = monitor.size();
+                    let outer = window.outer_size();
+                    let scale = valid_scale_factor(window.scale_factor());
+                    if let Some((x, y)) = super::application::wake_placement_position(
+                        config.placement,
+                        origin.x,
+                        origin.y,
+                        area.width,
+                        area.height,
+                        outer.width,
+                        outer.height,
+                        scale,
+                    ) {
+                        window.set_outer_position(PhysicalPosition::new(x, y));
+                    }
+                }
+            }
             window.set_visible(true);
             window.focus_window();
             window.request_redraw();

@@ -127,6 +127,7 @@ pub(crate) mod drag_machine;
 // Host event / paint / DSL wiring is still pending; tests consume this slice.
 pub mod drag_release_spring;
 pub mod event;
+pub mod input_shortcut;
 pub(crate) mod exit_retention_machine;
 // REQ-505 pure modular Cargo feature/preset resolver + dependency-delta estimate.
 // The Cargo.toml features are declared with empty activation today (no module
@@ -322,6 +323,8 @@ pub mod oklch;
 // fallbacks. No real menu/tray/URL-scheme OS wiring here.
 pub mod os_feature_matrix;
 pub mod outbound_drag;
+pub mod overlay_passthrough;
+pub mod resident_bridge;
 // REQ-433 opt-in 3-D perspective math: perspective projection matrix, quad ->
 // trapezoid corners and projective-inverse hit testing. Pure slice; Vello paint,
 // widget/DSL and event wiring are pending. Registered here so only lib.rs needs
@@ -536,6 +539,11 @@ pub mod rle_codec;
 pub mod timer_wheel;
 
 pub use ::image::RgbaImage;
+pub use overlay_passthrough::{OverlayHitRect, OverlayPassthroughController};
+pub use resident_bridge::{
+    BridgeError, CapturedDisplay, NoopResidentSystemBackend, OcrTextBlock, ResidentSystemBackend,
+    ScreenRect, resolve_popup_anchor,
+};
 pub use app::{
     AppEventSender, CacheMetrics, CanvasAccessibilityAction, CanvasAccessibilityItem, CanvasBounds,
     CanvasCaret, CanvasContext, CanvasGestureEvent, CanvasGestureKind, CanvasImeEvent,
@@ -548,6 +556,7 @@ pub use app::{
 };
 pub use clipboard::{Clipboard, ClipboardImage};
 pub use event::{KeyModifiers, Shortcut, StylusPointerPhase};
+pub use input_shortcut::{InputShortcut, InputShortcutRegistry, InputTrigger, WheelDirection};
 pub use font::{FontFaceSpec, FontProfile, FontRegistrationError, FontRegistry, FontScript};
 pub use platform::{
     DialogOutcome, FileDialogFilter, FileDialogHandle, MessageDialogButtons, MessageDialogLevel,

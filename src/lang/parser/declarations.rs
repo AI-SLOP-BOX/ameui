@@ -201,6 +201,8 @@ impl Parser {
             safe_area,
             close_action,
             pause_when_occluded: true,
+            cursor_hittest: true,
+            nonactivating: false,
             icon: None,
             text_direction: crate::rtl_layout::TextDirection::Ltr,
             present_mode: crate::app::PresentModePreference::AutoVsync,

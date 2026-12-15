@@ -71,6 +71,7 @@ pub(crate) fn window_attributes(config: &WindowConfig) -> WindowAttributes {
         .with_title(config.title.clone())
         .with_decorations(!config.titlebar_hidden)
         .with_transparent(config.transparent)
+        .with_active(!config.nonactivating)
         .with_window_level(if config.always_on_top {
             WindowLevel::AlwaysOnTop
         } else {
