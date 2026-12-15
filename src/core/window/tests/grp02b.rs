@@ -92,7 +92,8 @@ fn disabled_slider_ignores_increment_and_decrement_actions() {
     app.last_view_tree = Some(std::sync::Arc::new(tree));
     app.handle_accessibility_action(accesskit::ActionRequest {
         action: accesskit::Action::Increment,
-        target: accesskit::NodeId(slider_id.0),
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: accesskit::NodeId(slider_id.0),
         data: None,
     });
     assert!(

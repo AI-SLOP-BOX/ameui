@@ -34,7 +34,7 @@ impl MultiWindowHost {
                 if super::secondary_canvas::handle_a11y_action(state, app, &request) {
                     return true;
                 }
-                let Some(raw_id) = request.target.0.checked_sub(1) else {
+                let Some(raw_id) = request.target_node.0.checked_sub(1) else {
                     return true;
                 };
                 let target_id = crate::view::ViewId(raw_id);
