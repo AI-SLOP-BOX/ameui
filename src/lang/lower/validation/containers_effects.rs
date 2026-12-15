@@ -133,7 +133,8 @@ pub(super) fn validate_containers_effects(
             #[cfg(feature = "svg")]
             if !source.contains('{') {
                 let options = resvg::usvg::Options::default();
-                let tree = resvg::usvg::Tree::from_str(source, &options)
+                let resolvers = resvg::usvg::Resolvers::default();
+                let tree = resvg::usvg::Tree::from_str(source, &options, &resolvers)
                     .map_err(|error| format!("invalid SVG: {error:?}"))?;
                 let size = tree.size();
                 if !size.width().is_finite()

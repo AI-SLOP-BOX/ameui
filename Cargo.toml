@@ -54,14 +54,14 @@ desktop = ["aot-runtime", "compiler", "svg", "tray", "ffi"]
 studio = ["aot-runtime", "compiler", "watch", "svg", "tray", "ffi", "motion-fx"]
 
 [dependencies]
-accesskit = "0.22"
-accesskit_winit = "0.30"
+accesskit = "0.25"
+accesskit_winit = "0.34"
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 notify = { version = "8.2", optional = true }
-parley = { version = "0.12", features = ["complex-scripts"] }
+parley = { version = "0.13", features = ["complex-scripts"] }
 pollster = "1.0"
-resvg = { version = "0.48.1", optional = true }
+resvg = { version = "0.51.0", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 swash = "0.2"
