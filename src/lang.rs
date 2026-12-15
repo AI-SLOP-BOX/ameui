@@ -117,6 +117,7 @@ mod aot;
 mod ast;
 mod compile;
 mod diagnostic;
+mod gui_lint;
 mod list_binding;
 mod runtime_app;
 mod specs;
@@ -282,6 +283,7 @@ pub use compile::{
     compile_file_with_translations, compile_with_edition,
 };
 pub use diagnostic::Diagnostic;
+pub use gui_lint::GuiLintDiagnostic;
 pub use runtime_app::LocaleParityIssue;
 pub use value::Value;
 pub(crate) use value::collect_record_paths_for;
