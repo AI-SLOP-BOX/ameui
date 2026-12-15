@@ -16,9 +16,9 @@
 //! [`FrostedSpec::fallback`] / [`FrostedSpec::resolve_for`] for an opaque,
 //! readable surface instead of rejecting the view tree.
 //!
-//! Residual (honest): the radial pointer-following specular highlight from the
-//! web reference is approximated by the static top highlight line; a shader
-//! uniform for pointer position is not wired yet.
+//! The radial pointer-following specular highlight is wired in the card
+//! renderer (`widgets/render/stacks/card.rs`) for translucent `CardStyled`
+//! surfaces using `WidgetRenderer::pointer_position`.
 
 use crate::oklch::contrast_ratio;
 
