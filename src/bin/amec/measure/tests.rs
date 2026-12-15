@@ -665,3 +665,127 @@ app NestedScrollProbe {
         )
         .expect("nested scroll sweep should pass");
     }
+#[test]
+fn content_max_width_supports_default_numeric_and_unbounded_modes() {
+    let source = r#"
+app MeasureContentWidthProbe {
+  window { title: "Measure content width probe" size: 1600, 1000 min_size: 320, 240 }
+  action noop;
+  theme dark;
+  view {
+    HStack(spacing: 8) {
+      Button("Left", action: noop)
+      Spacer
+      Button("Right", action: noop)
+    }
+  }
+}
+"#;
+    let measure_root_width = |extra: &[&str], expected_cap: Option<f32>| -> f32 {
+        let mut args: Vec<String> = ["--width", "1600", "--height", "1000", "--full-bleed", "--output", "quiet"].into_iter().map(str::to_owned).collect();
+        args.extend(extra.iter().map(|s| (*s).to_owned()));
+        let rt = ame_ui::lang::compile("cw_probe.ame", source).unwrap();
+        let parsed = parse_measure_args(args.clone(), rt, 0.0).unwrap();
+        let expected_parsed = (!extra.is_empty()).then_some(expected_cap);
+        assert_eq!(parsed.content_max_width, expected_parsed);
+        let rt_cli = ame_ui::lang::compile("cw_probe.ame", source).unwrap();
+        run("cw_probe.ame".into(), source.into(), rt_cli, 0.0, args).expect("CLI run succeeds");
+
+        let mut harness = ame_ui::testing::UiTestHarness::new(
+            ame_ui::lang::compile("cw_probe.ame", source).unwrap(),
+            ame_ui::app::Viewport { width: 1600, height: 1000 },
+        )
+        .unwrap();
+        harness.set_full_bleed(true).unwrap();
+        if let Some(cap) = parsed.content_max_width {
+            harness.set_content_max_width(cap).unwrap();
+        }
+        assert_eq!(harness.content_max_width(), expected_cap);
+        harness.layout_metrics(harness.tree().root.id).unwrap().bounds[2]
+    };
+
+    assert_eq!(measure_root_width(&[], Some(1240.0)), 1240.0);
+    assert_eq!(measure_root_width(&["--content-max-width", "800"], Some(800.0)), 800.0);
+    assert_eq!(measure_root_width(&["--content-max-width", "none"], None), 1600.0);
+}
+
+#[test]
+fn assert_no_overlap_pairwise_cli_syntax_works_end_to_end() {
+    let source = r#"
+app OverlapSyntaxProbe {
+  window { title: "Overlap syntax probe" size: 480, 240 min_size: 320, 120 }
+  action noop;
+  view {
+    HStack(spacing: 12) {
+      Button("Left", action: noop)
+      Button("Right", action: noop)
+    }
+  }
+}
+"#;
+    let rt = ame_ui::lang::compile("overlap_probe.ame", source).unwrap();
+    run(
+        "overlap_probe.ame".into(),
+        source.into(),
+        rt,
+        0.0,
+        vec![
+            "--assert-no-overlap".into(),
+            "Left::Right".into(),
+            "--output".into(),
+            "quiet".into(),
+        ],
+    )
+    .expect("pairwise --assert-no-overlap FIRST::SECOND should pass");
+}
+
+#[test]
+fn hit_area_a11y_label_overrides_button_name_in_measure_dump_a11y() {
+    let source = r#"
+app HitAreaA11yLabelProbe {
+  window { title: "HitArea accessibility label probe" size: 480, 240 min_size: 320, 120 }
+  action go_home;
+  theme dark;
+  view {
+    VStack(spacing: 8) {
+      HitArea("ホーム", action: go_home) { Text("⌂") }
+        .a11y_label("Home")
+    }
+  }
+}
+"#;
+    let rt = ame_ui::lang::compile("hitarea_probe.ame", source).unwrap();
+    run(
+        "hitarea_probe.ame".into(),
+        source.into(),
+        rt,
+        0.0,
+        vec![
+            "--width".into(),
+            "480".into(),
+            "--height".into(),
+            "240".into(),
+            "--dump-a11y".into(),
+            "--assert-a11y-complete".into(),
+            "--output".into(),
+            "quiet".into(),
+        ],
+    )
+    .expect("measure with --dump-a11y succeeds");
+
+    let mut harness = ame_ui::testing::UiTestHarness::new(
+        ame_ui::lang::compile("hitarea_probe.ame", source).unwrap(),
+        ame_ui::app::Viewport { width: 480, height: 240 },
+    )
+    .unwrap();
+    let audit_val = serde_json::to_value(harness.audit_accessibility()).unwrap();
+    let audit_str = audit_val.to_string();
+    assert!(
+        audit_str.contains("\"Home\"") && audit_str.contains("Button"),
+        "expected interactive Button named Home in a11y_audit: {audit_str}"
+    );
+    assert!(
+        !audit_str.contains("ホーム"),
+        "old HitArea name must be overridden by .a11y_label: {audit_str}"
+    );
+}

@@ -15,6 +15,7 @@ pub(super) struct ParsedArgs {
     pub(super) assets_dir: Option<PathBuf>,
     pub(super) full_page: bool,
     pub(super) full_bleed: bool,
+    pub(super) content_max_width: Option<Option<f32>>,
     pub(super) scroll_x: Option<f32>,
     pub(super) scroll_y: Option<f32>,
     pub(super) frames_dir: Option<PathBuf>,
@@ -108,6 +109,7 @@ impl Default for ParsedArgs {
             assets_dir: None,
             full_page: false,
             full_bleed: false,
+            content_max_width: None,
             scroll_x: None,
             scroll_y: None,
             frames_dir: None,
@@ -400,6 +402,23 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                     return Err("--full-bleed expects `true`".into());
                 }
                 parsed.full_bleed = true;
+            }
+            "--content-max-width" => {
+                let trimmed = value.trim();
+                if trimmed.eq_ignore_ascii_case("none") {
+                    parsed.content_max_width = Some(None);
+                } else {
+                    let width: f32 = trimmed.parse().map_err(|_| {
+                        "--content-max-width expects a positive number in logical px or `none`"
+                    })?;
+                    if !width.is_finite() || width <= 0.0 || width > 32_768.0 {
+                        return Err(
+                            "--content-max-width must be finite and within (0, 32768] or `none`"
+                                .into(),
+                        );
+                    }
+                    parsed.content_max_width = Some(Some(width));
+                }
             }
             "--inspect" | "--inspect-hud" => {
                 if value != "true" {
