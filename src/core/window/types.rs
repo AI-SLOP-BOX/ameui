@@ -154,6 +154,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) surface_stall_count: u32,
     pub(crate) canvas_only_redraw: bool,
     pub(crate) window_occluded: bool,
+    pub(crate) tray_standby: bool,
     /// Expiry of the soonest `TextField` debounce window (`debounce_ms`).
     pub(crate) debounce_due: Option<Instant>,
     /// Latest pending debounced change per node id: `(expiries, value)`.
