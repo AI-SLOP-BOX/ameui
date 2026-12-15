@@ -149,7 +149,7 @@ mod tests {
         let a = packer.allocate(32, 24).unwrap();
         let b = packer.allocate(48, 24).unwrap();
         assert_eq!(a.y, b.y);
-        assert!(b.x >= a.x + a.width + 1);
+        assert!(b.x > a.x + a.width);
         assert!(packer.occupancy() > 0.0);
         assert!(packer.allocate(200, 10).is_none());
     }
