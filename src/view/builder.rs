@@ -72,9 +72,28 @@ pub(crate) fn build_node(
         )));
     }
     let view = match view {
-        View::Accessible { child, properties } => {
+        View::Accessible {
+            child,
+            mut properties,
+        } => {
             let mut node = build_node(*child, next_id, actions, identity)?;
-            node.accessibility = Some(properties);
+            if matches!(node.kind, ViewKind::AccessibleHitArea { .. })
+                && let Some(override_name) = properties.name.take()
+                && let Some(hit_child) = node.children.first_mut()
+            {
+                let child_props = hit_child.accessibility.get_or_insert_with(Default::default);
+                child_props.name = Some(override_name);
+                if properties.role.is_some()
+                    || properties.description.is_some()
+                    || properties.fallback_name.is_some()
+                    || properties.reading_order.is_some()
+                    || properties.live.is_some()
+                {
+                    node.accessibility = Some(properties);
+                }
+            } else {
+                node.accessibility = Some(properties);
+            }
             return Ok(node);
         }
         View::Tracked { view, dependencies } => {

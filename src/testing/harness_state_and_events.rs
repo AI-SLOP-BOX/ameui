@@ -154,7 +154,7 @@ impl<A: App> UiTestHarness<A> {
             self.renderer.invalidate_paint_cache();
         }
         self.renderer
-            .set_max_content_width(self.app.content_max_width());
+            .set_max_content_width(self.content_max_width());
     }
 
     pub(crate) fn draw_current(&mut self) -> Result<(), UiTestError> {
@@ -185,7 +185,7 @@ impl<A: App> UiTestHarness<A> {
         let mut scene = vello::Scene::new();
         let mut dispatch = HeadlessA11yCanvasDispatch { app: &self.app };
         self.renderer
-            .set_max_content_width(self.app.content_max_width());
+            .set_max_content_width(self.content_max_width());
         self.renderer
             .draw_with_assets_and_canvas(
                 &mut scene,
