@@ -324,7 +324,7 @@ pub mod oklch;
 pub mod os_feature_matrix;
 pub mod outbound_drag;
 pub mod overlay_passthrough;
-pub mod resident_bridge;
+pub use ameui_resident as resident_bridge;
 // REQ-433 opt-in 3-D perspective math: perspective projection matrix, quad ->
 // trapezoid corners and projective-inverse hit testing. Pure slice; Vello paint,
 // widget/DSL and event wiring are pending. Registered here so only lib.rs needs

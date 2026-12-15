@@ -1,3 +1,6 @@
+[workspace]
+members = [".", "crates/ameui-resident"]
+
 [package]
 name = "ame-ui"
 version = "0.1.0"
@@ -54,6 +57,7 @@ desktop = ["aot-runtime", "compiler", "svg", "tray", "ffi"]
 studio = ["aot-runtime", "compiler", "watch", "svg", "tray", "ffi", "motion-fx"]
 
 [dependencies]
+ameui-resident = { path = "crates/ameui-resident" }
 accesskit = "0.25"
 accesskit_winit = "0.34"
 base64 = "0.22"
