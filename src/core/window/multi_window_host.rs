@@ -445,7 +445,10 @@ fn command_target_key(command: &WindowCommand) -> Option<&str> {
         | WindowCommand::SetMinimized { key, .. }
         | WindowCommand::SetIcon { key, .. }
         | WindowCommand::SetProgress { key, .. }
-        | WindowCommand::SetAlwaysOnTop { key, .. } => Some(key.as_str()),
+        | WindowCommand::SetBadgeLabel { key, .. }
+        | WindowCommand::SetRepresentedFile { key, .. }
+        | WindowCommand::SetAlwaysOnTop { key, .. }
+        | WindowCommand::SetCursorHittest { key, .. } => Some(key.as_str()),
         _ => None,
     }
 }
