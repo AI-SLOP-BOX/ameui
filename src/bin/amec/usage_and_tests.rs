@@ -27,6 +27,7 @@ Viewport and output:
   --report-html PATH            write a self-contained offline HTML audit report
   --snapshot PATH            write a PNG capture (requires --width/--height or accepts full-page)
   --full-page / --full-bleed extend the capture beyond the viewport
+  --content-max-width PX|none override centered content max width (default 1240; `none` for full width)
   --mask SPEC                   exclude rect or target selector from --baseline comparison
   --baseline PATH            compare against a stored baseline
   --approve-baseline PATH    bless the current capture as the baseline
@@ -58,7 +59,8 @@ Interactions and assertions:
   --assert-state NAME=VALUE  expect a bound state value
   --assert-centered[-x|-y]   centered within viewport
   --assert-aligned-x|--assert-aligned-y / --assert-gap-x|--assert-gap-y
-  --assert-no-overflow LABEL / --assert-no-clip LABEL / --assert-no-overlap LABEL
+  --assert-no-overflow LABEL / --assert-no-clip LABEL / --assert-no-overlap FIRST::SECOND
+                             (e.g. --assert-no-overlap Left::Right)
   --assert-stationary|--assert-motion|--assert-settled
   --assert-window-title TEXT --assert-cursor LABEL --assert-ime-* ...
 
@@ -152,5 +154,7 @@ mod drag_cli_tests {
         assert!(usage.contains("--drag X1,Y1->X2,Y2[@N]"));
         assert!(usage.contains("--assert-region-color"));
         assert!(usage.contains("--drag-steps N"));
+        assert!(usage.contains("--assert-no-overlap FIRST::SECOND"));
+        assert!(usage.contains("--content-max-width PX|none"));
     }
 }
