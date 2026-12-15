@@ -51,6 +51,8 @@ pub(super) fn run(
         diff_path,
         pixel_threshold,
         max_changed_ratio,
+        assert_visual_changed,
+        min_changed_ratio,
         max_click_dispatch_ms,
         max_headless_frame_ms,
         max_overflows,
@@ -300,6 +302,7 @@ pub(super) fn run(
     let mut frames_summary: Option<serde_json::Value> = None;
     let mut scenario_report: Option<serde_json::Value> = None;
     let mut regression_failed = false;
+    let mut visual_changed_failed = false;
     let mut centering_failed = false;
     let mut bounds_failed = false;
     let mut region_color_failed = false;
@@ -376,6 +379,15 @@ pub(super) fn run(
             if !sample_times_ms.is_empty() {
                 harness.reset_animation_clock();
             }
+            let initial_visual_snapshot = if assert_visual_changed || min_changed_ratio.is_some() {
+                Some(
+                    harness
+                        .capture_snapshot()
+                        .map_err(|error| error.to_string())?,
+                )
+            } else {
+                None
+            };
             interactions::run_measure_interactions(
                 &mut harness,
                 &interactions,
@@ -485,6 +497,20 @@ pub(super) fn run(
                     }));
                 } else {
                     return Err("--scroll-x requires a horizontal scroll view".into());
+                }
+            }
+            if let Some(before_img) = initial_visual_snapshot.as_ref() {
+                let after_img = harness
+                    .capture_snapshot()
+                    .map_err(|error| error.to_string())?;
+                let diff = ame_ui::testing::compare_snapshots(before_img, &after_img, pixel_threshold)?;
+                if assert_visual_changed && diff.changed_ratio <= 0.0 {
+                    visual_changed_failed = true;
+                }
+                if let Some(min_ratio) = min_changed_ratio
+                    && diff.changed_ratio < min_ratio
+                {
+                    visual_changed_failed = true;
                 }
             }
             if list_targets {
@@ -766,8 +792,15 @@ pub(super) fn run(
         visual_center_failed,
         headless_frame_budget_passed,
     )?;
+    if visual_changed_failed {
+        return Err("visual-changed assertion failed".to_owned());
+    }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "measure/req448_hud_tests.rs"]
+mod req448_hud_tests;
 
 #[path = "measure_tail.rs"]
 mod measure_tail;
@@ -778,6 +811,9 @@ mod assertions;
 mod focus_order;
 #[path = "measure/frame.rs"]
 mod frame;
+#[path = "measure/host_app_probe.rs"]
+mod host_app_probe;
+pub(crate) use host_app_probe::run_host_app_probe;
 #[path = "measure/interactions.rs"]
 mod interactions;
 #[path = "measure/min_width.rs"]

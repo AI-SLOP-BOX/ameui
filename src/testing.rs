@@ -463,6 +463,7 @@ pub struct HeadlessNodeMeasurement {
 }
 
 mod headless_measure_report;
+mod headless_probe;
 
 /// Pixel-level comparison result for two same-sized UI snapshots.
 #[derive(Debug, Clone, PartialEq)]
@@ -556,6 +557,7 @@ mod gpu_probe;
 pub use a11y_audit::{A11yAuditReport, A11yNodeSummary};
 pub use contrast::{ContrastAuditReport, TextContrastIssue, audit_text_contrast, contrast_ratio};
 pub use gpu_probe::{GpuProbeReport, probe_headless_wgpu};
+pub use headless_probe::{headless_probe_requested, resolve_canvas_bounds_any, resolve_widget_bounds_any, serve_headless_probe_io, serve_headless_probe_stdio};
 
 #[cfg(test)]
 mod tests;

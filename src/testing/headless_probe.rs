@@ -1,0 +1,642 @@
+use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+
+use super::*;
+use crate::view::{ViewId, ViewKind, ViewNode};
+
+/// Returns `true` when the host binary was launched for headless probing by
+/// `amec measure --app-bin` (`AME_HEADLESS_PROBE=1` or `--ame-headless-probe`).
+pub fn headless_probe_requested() -> bool {
+    std::env::var_os("AME_HEADLESS_PROBE").is_some_and(|v| v != "0" && !v.is_empty())
+        || std::env::args().any(|arg| arg == "--ame-headless-probe")
+}
+
+/// Serve the newline-delimited JSON-RPC headless probe protocol over stdio for
+/// a compiled Rust `App`, allowing `amec measure --app-bin <path>` to drive
+/// interactions, capture snapshots, and benchmark frames.
+pub fn serve_headless_probe_stdio<A: App>(app: A) -> Result<(), String> {
+    let stdin = std::io::stdin();
+    let stdout = std::io::stdout();
+    let reader = BufReader::new(stdin.lock());
+    let writer = std::io::BufWriter::new(stdout.lock());
+    serve_headless_probe_io(app, reader, writer)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+enum ProbeRequest {
+    Init {
+        width: Option<u32>,
+        height: Option<u32>,
+        scale_factor: Option<f32>,
+    },
+    Click {
+        x: f64,
+        y: f64,
+    },
+    ClickLabel {
+        label: String,
+    },
+    MovePointer {
+        x: f64,
+        y: f64,
+    },
+    Drag {
+        x1: f64,
+        y1: f64,
+        x2: f64,
+        y2: f64,
+        steps: Option<usize>,
+    },
+    DragCanvas {
+        canvas_id: String,
+        dx: f64,
+        dy: f64,
+        steps: Option<usize>,
+    },
+    DragWidget {
+        label: String,
+        dx: f64,
+        dy: f64,
+        steps: Option<usize>,
+    },
+    Scroll {
+        x: f64,
+        y: f64,
+        dx: f64,
+        dy: f64,
+    },
+    AdvanceMs {
+        ms: u64,
+    },
+    Snapshot {
+        path: Option<String>,
+        full_page: Option<bool>,
+    },
+    BenchFrames {
+        frames: usize,
+    },
+    State,
+    Quit,
+}
+
+#[derive(Debug, Serialize)]
+struct ProbeResponse {
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data: Option<serde_json::Value>,
+}
+
+impl ProbeResponse {
+    fn ok(data: serde_json::Value) -> Self {
+        Self {
+            ok: true,
+            error: None,
+            data: Some(data),
+        }
+    }
+
+    fn err(message: impl Into<String>) -> Self {
+        Self {
+            ok: false,
+            error: Some(message.into()),
+            data: None,
+        }
+    }
+}
+
+
+fn find_canvas_at<A: App>(
+    harness: &UiTestHarness<A>,
+    node: &ViewNode,
+    x: f32,
+    y: f32,
+) -> Option<(String, [f32; 4])> {
+    for child in node.children.iter().rev() {
+        if let Some(hit) = find_canvas_at(harness, child, x, y) {
+            return Some(hit);
+        }
+    }
+    if let ViewKind::Canvas { canvas_id } = &node.kind
+        && let Some(bounds) = harness.layout_bounds(node.id)
+        && x >= bounds[0]
+        && x <= bounds[0] + bounds[2]
+        && y >= bounds[1]
+        && y <= bounds[1] + bounds[3]
+    {
+        return Some((canvas_id.clone(), bounds));
+    }
+    None
+}
+
+pub(crate) fn find_canvas_node_id(node: &ViewNode, wanted: &str) -> Option<ViewId> {
+    if let ViewKind::Canvas { canvas_id } = &node.kind
+        && (wanted == "*" || canvas_id == wanted)
+    {
+        return Some(node.id);
+    }
+    node.children
+        .iter()
+        .find_map(|child| find_canvas_node_id(child, wanted))
+}
+
+pub(crate) fn find_widget_by_label<A: App>(
+    harness: &UiTestHarness<A>,
+    label: &str,
+) -> Option<ViewId> {
+    if let Some(id) = harness.find_button(label) {
+        return Some(id);
+    }
+    fn find_text_or_label(node: &ViewNode, wanted: &str) -> Option<ViewId> {
+        let matched = match &node.kind {
+            ViewKind::Text(text) | ViewKind::SelectableText(text) => text == wanted,
+            ViewKind::Button { label, .. } => label == wanted,
+            ViewKind::Badge { text, .. } => text == wanted,
+            ViewKind::TextField { value, placeholder, .. } => {
+                value == wanted || placeholder == wanted
+            }
+            ViewKind::TextArea { value, placeholder, .. } => {
+                value == wanted || placeholder == wanted
+            }
+            ViewKind::Checkbox { label, .. } | ViewKind::Switch { label, .. } => label == wanted,
+            _ => false,
+        };
+        if matched {
+            return Some(node.id);
+        }
+        node.children
+            .iter()
+            .find_map(|child| find_text_or_label(child, wanted))
+    }
+    find_text_or_label(&harness.tree().root, label)
+}
+
+pub fn resolve_canvas_bounds_any<A: App>(
+    harness: &UiTestHarness<A>,
+    canvas_id: &str,
+) -> Result<[f32; 4], String> {
+    if canvas_id != "*"
+        && let Some(bounds) = harness.renderer().canvas_bounds(canvas_id)
+    {
+        return Ok([bounds.x, bounds.y, bounds.width, bounds.height]);
+    }
+    let node_id = find_canvas_node_id(&harness.tree().root, canvas_id)
+        .ok_or_else(|| format!("canvas `{canvas_id}` not found in view tree"))?;
+    harness
+        .layout_bounds(node_id)
+        .ok_or_else(|| format!("canvas `{canvas_id}` has no layout bounds"))
+}
+
+pub fn resolve_widget_bounds_any<A: App>(
+    harness: &UiTestHarness<A>,
+    label: &str,
+) -> Result<[f32; 4], String> {
+    let node_id = find_widget_by_label(harness, label)
+        .ok_or_else(|| format!("widget `{label}` not found in view tree"))?;
+    harness
+        .layout_bounds(node_id)
+        .ok_or_else(|| format!("widget `{label}` has no layout bounds"))
+}
+
+pub fn serve_headless_probe_io<A: App, R: BufRead, W: Write>(
+    app: A,
+    reader: R,
+    mut writer: W,
+) -> Result<(), String> {
+    let mut harness = UiTestHarness::new(app, Viewport { width: 1280, height: 800 })
+        .map_err(|e| format!("failed to initialize headless harness: {e}"))?;
+
+    for line_res in reader.lines() {
+        let line = line_res.map_err(|e| format!("failed reading probe stdin: {e}"))?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let req: ProbeRequest = match serde_json::from_str(trimmed) {
+            Ok(req) => req,
+            Err(err) => {
+                let resp = ProbeResponse::err(format!("invalid probe request: {err}"));
+                writeln!(
+                    writer,
+                    "{}",
+                    serde_json::to_string(&resp).map_err(|e| e.to_string())?
+                )
+                .map_err(|e| e.to_string())?;
+                writer.flush().map_err(|e| e.to_string())?;
+                continue;
+            }
+        };
+
+        let should_quit = matches!(req, ProbeRequest::Quit);
+        let resp = handle_request(&mut harness, req);
+        writeln!(
+            writer,
+            "{}",
+            serde_json::to_string(&resp).map_err(|e| e.to_string())?
+        )
+        .map_err(|e| e.to_string())?;
+        writer.flush().map_err(|e| e.to_string())?;
+        if should_quit {
+            break;
+        }
+    }
+
+    Ok(())
+}
+
+fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> ProbeResponse {
+    match req {
+        ProbeRequest::Init {
+            width,
+            height,
+            scale_factor,
+        } => {
+            if let Some(scale) = scale_factor
+                && let Err(err) = harness.set_scale_factor(scale)
+            {
+                return ProbeResponse::err(err.to_string());
+            }
+            if width.is_some() || height.is_some() {
+                let current = harness.viewport;
+                let next = Viewport {
+                    width: width.unwrap_or(current.width),
+                    height: height.unwrap_or(current.height),
+                };
+                if let Err(err) = harness.resize(next) {
+                    return ProbeResponse::err(err.to_string());
+                }
+            }
+            ProbeResponse::ok(state_json(harness))
+        }
+        ProbeRequest::Click { x, y } => {
+            let started = Instant::now();
+            match harness.click_at(x, y) {
+                Ok(changed) => ProbeResponse::ok(serde_json::json!({
+                    "changed": changed,
+                    "dispatch_ms": started.elapsed().as_secs_f64() * 1000.0,
+                })),
+                Err(err) => ProbeResponse::err(err.to_string()),
+            }
+        }
+        ProbeRequest::ClickLabel { label } => {
+            let bounds = match resolve_widget_bounds_any(harness, &label) {
+                Ok(b) => b,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            let cx = f64::from(bounds[0] + bounds[2] * 0.5);
+            let cy = f64::from(bounds[1] + bounds[3] * 0.5);
+            let started = Instant::now();
+            match harness.click_at(cx, cy) {
+                Ok(changed) => ProbeResponse::ok(serde_json::json!({
+                    "position": [cx, cy],
+                    "changed": changed,
+                    "dispatch_ms": started.elapsed().as_secs_f64() * 1000.0,
+                })),
+                Err(err) => ProbeResponse::err(err.to_string()),
+            }
+        }
+        ProbeRequest::MovePointer { x, y } => {
+            let started = Instant::now();
+            match harness.move_pointer(x, y) {
+                Ok(hover_changed) => ProbeResponse::ok(serde_json::json!({
+                    "hover_changed": hover_changed,
+                    "dispatch_ms": started.elapsed().as_secs_f64() * 1000.0,
+                })),
+                Err(err) => ProbeResponse::err(err.to_string()),
+            }
+        }
+        ProbeRequest::Drag {
+            x1,
+            y1,
+            x2,
+            y2,
+            steps,
+        } => {
+            let steps = steps.unwrap_or(16).clamp(1, 500);
+            match harness.drag_pointer_timed(x1, y1, x2, y2, steps, false) {
+                Ok(trace) => ProbeResponse::ok(drag_trace_json([x1, y1], [x2, y2], &trace)),
+                Err(err) => ProbeResponse::err(err.to_string()),
+            }
+        }
+        ProbeRequest::DragCanvas {
+            canvas_id,
+            dx,
+            dy,
+            steps,
+        } => {
+            let bounds = match resolve_canvas_bounds_any(harness, &canvas_id) {
+                Ok(b) => b,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            let cx = f64::from(bounds[0] + bounds[2] * 0.5);
+            let cy = f64::from(bounds[1] + bounds[3] * 0.5);
+            let ex = cx + dx;
+            let ey = cy + dy;
+            let steps = steps.unwrap_or(16).clamp(1, 500);
+            match harness.drag_pointer_timed(cx, cy, ex, ey, steps, false) {
+                Ok(trace) => ProbeResponse::ok(drag_trace_json([cx, cy], [ex, ey], &trace)),
+                Err(err) => ProbeResponse::err(err.to_string()),
+            }
+        }
+        ProbeRequest::DragWidget {
+            label,
+            dx,
+            dy,
+            steps,
+        } => {
+            let bounds = match resolve_widget_bounds_any(harness, &label) {
+                Ok(b) => b,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            let cx = f64::from(bounds[0] + bounds[2] * 0.5);
+            let cy = f64::from(bounds[1] + bounds[3] * 0.5);
+            let ex = cx + dx;
+            let ey = cy + dy;
+            let steps = steps.unwrap_or(16).clamp(1, 500);
+            match harness.drag_pointer_timed(cx, cy, ex, ey, steps, false) {
+                Ok(trace) => ProbeResponse::ok(drag_trace_json([cx, cy], [ex, ey], &trace)),
+                Err(err) => ProbeResponse::err(err.to_string()),
+            }
+        }
+        ProbeRequest::Scroll { x, y, dx, dy } => {
+            let started = Instant::now();
+            let canvas_consumed = if let Some((canvas_id, bounds)) =
+                find_canvas_at(harness, &harness.tree().root, x as f32, y as f32)
+            {
+                let local_x = x - f64::from(bounds[0]);
+                let local_y = y - f64::from(bounds[1]);
+                match harness.canvas_scroll(
+                    &canvas_id,
+                    local_x,
+                    local_y,
+                    dx,
+                    dy,
+                    crate::event::KeyModifiers::default(),
+                ) {
+                    Ok(consumed) => consumed,
+                    Err(err) => return ProbeResponse::err(err.to_string()),
+                }
+            } else {
+                false
+            };
+            if canvas_consumed {
+                ProbeResponse::ok(serde_json::json!({
+                    "changed": true,
+                    "dispatch_ms": started.elapsed().as_secs_f64() * 1000.0,
+                }))
+            } else {
+                match harness.scroll_at(x, y, dx, dy, true) {
+                    Ok(changed) => ProbeResponse::ok(serde_json::json!({
+                        "changed": changed,
+                        "dispatch_ms": started.elapsed().as_secs_f64() * 1000.0,
+                    })),
+                    Err(err) => ProbeResponse::err(err.to_string()),
+                }
+            }
+        }
+        ProbeRequest::AdvanceMs { ms } => {
+            match harness.advance_time_by(Duration::from_millis(ms)) {
+                Ok(changed) => ProbeResponse::ok(serde_json::json!({ "changed": changed })),
+                Err(err) => ProbeResponse::err(err.to_string()),
+            }
+        }
+        ProbeRequest::Snapshot { path, full_page } => {
+            let img = if full_page.unwrap_or(false) {
+                harness.capture_full_page_snapshot()
+            } else {
+                harness.capture_snapshot()
+            };
+            let img = match img {
+                Ok(img) => img,
+                Err(err) => return ProbeResponse::err(err.to_string()),
+            };
+            let (width, height) = img.dimensions();
+            if let Some(out_path) = path {
+                if let Err(err) = save_snapshot_png(&img, Path::new(&out_path)) {
+                    return ProbeResponse::err(err);
+                }
+                ProbeResponse::ok(serde_json::json!({
+                    "path": out_path,
+                    "width": width,
+                    "height": height,
+                }))
+            } else {
+                let mut png_bytes = Vec::new();
+                if let Err(err) = image::DynamicImage::ImageRgba8(img)
+                    .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+                {
+                    return ProbeResponse::err(format!("failed to encode png: {err}"));
+                }
+                let encoded = base64::Engine::encode(
+                    &base64::engine::general_purpose::STANDARD,
+                    &png_bytes,
+                );
+                ProbeResponse::ok(serde_json::json!({
+                    "width": width,
+                    "height": height,
+                    "png_base64": encoded,
+                }))
+            }
+        }
+        ProbeRequest::BenchFrames { frames } => {
+            let count = frames.max(1);
+            let mut times = Vec::with_capacity(count);
+            for _ in 0..count {
+                harness.invalidate_for_benchmark_frame();
+                let started = Instant::now();
+                if let Err(err) = harness.refresh() {
+                    return ProbeResponse::err(err.to_string());
+                }
+                times.push(started.elapsed().as_secs_f64() * 1000.0);
+            }
+            times.sort_by(|a, b| a.total_cmp(b));
+            let sum: f64 = times.iter().sum();
+            let mean_ms = sum / times.len() as f64;
+            let p50_ms = times[times.len() / 2];
+            let p95_idx = ((times.len() as f64) * 0.95).ceil() as usize;
+            let p95_ms = times[p95_idx.saturating_sub(1).min(times.len() - 1)];
+            let max_ms = *times.last().unwrap_or(&0.0);
+            ProbeResponse::ok(serde_json::json!({
+                "frames": count,
+                "p50_ms": p50_ms,
+                "p95_ms": p95_ms,
+                "max_ms": max_ms,
+                "mean_ms": mean_ms,
+            }))
+        }
+        ProbeRequest::State => ProbeResponse::ok(state_json(harness)),
+        ProbeRequest::Quit => ProbeResponse::ok(serde_json::json!({ "bye": true })),
+    }
+}
+
+fn state_json<A: App>(harness: &UiTestHarness<A>) -> serde_json::Value {
+    let vp = harness.viewport;
+    serde_json::json!({
+        "viewport": [vp.width, vp.height],
+        "scale_factor": harness.scale_factor(),
+        "content_max_width": harness.content_max_width(),
+        "texts": harness.texts(),
+        "overflow_count": harness.layout_overflows().len(),
+    })
+}
+
+fn drag_trace_json(from: [f64; 2], to: [f64; 2], trace: &DragStepTrace) -> serde_json::Value {
+    serde_json::json!({
+        "from": from,
+        "to": to,
+        "steps": trace.steps,
+        "p50_ms": trace.p50_ms,
+        "p95_ms": trace.p95_ms,
+        "max_ms": trace.max_ms,
+        "mean_ms": trace.mean_ms,
+        "layout_jitter_count": trace.layout_jitter_count,
+        "layout_overflow_steps": trace.layout_overflow_steps,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::view::View;
+
+    struct CanvasProbeApp {
+        scrubbed_x: f32,
+        scroll_y: f32,
+    }
+
+    impl App for CanvasProbeApp {
+        fn view(&mut self) -> View {
+            View::VStack(vec![
+                View::Text(format!("x={:.0},y={:.0}", self.scrubbed_x, self.scroll_y)),
+                View::canvas("probe.timeline").frame(None, Some(120)),
+            ])
+            .padding(12)
+        }
+
+        fn draw_canvas(
+            &mut self,
+            canvas_id: &str,
+            scene: &mut vello::Scene,
+            bounds: crate::app::CanvasBounds,
+            _context: &mut crate::app::CanvasContext<'_>,
+            _viewport: Viewport,
+            _tree: &ViewTree,
+        ) {
+            if canvas_id == "probe.timeline" {
+                let x = self.scrubbed_x.clamp(4.0, (bounds.width - 20.0).max(4.0));
+                let rect = vello::kurbo::Rect::new(
+                    f64::from(bounds.x + x),
+                    f64::from(bounds.y + 12.0),
+                    f64::from(bounds.x + x + 16.0),
+                    f64::from(bounds.y + 92.0),
+                );
+                scene.fill(
+                    vello::peniko::Fill::NonZero,
+                    vello::kurbo::Affine::IDENTITY,
+                    vello::peniko::Color::from_rgba8(240, 90, 40, 255),
+                    None,
+                    &rect,
+                );
+            }
+        }
+
+        fn on_canvas_pointer_event(
+            &mut self,
+            canvas_id: &str,
+            event: crate::app::CanvasPointerEvent,
+        ) -> bool {
+            if canvas_id == "probe.timeline" {
+                match event.phase {
+                    crate::app::CanvasPointerPhase::Down
+                    | crate::app::CanvasPointerPhase::Moved => {
+                        self.scrubbed_x = event.x as f32;
+                        return true;
+                    }
+                    _ => {}
+                }
+            }
+            false
+        }
+
+        fn on_canvas_scroll(
+            &mut self,
+            canvas_id: &str,
+            event: crate::app::CanvasScrollEvent,
+        ) -> bool {
+            if canvas_id == "probe.timeline" {
+                self.scroll_y += (event.delta_y + event.delta_x) as f32;
+                return true;
+            }
+            false
+        }
+    }
+
+    #[test]
+    fn headless_probe_drives_canvas_drag_scroll_and_snapshot_diff() {
+        let dir = std::env::temp_dir().join(format!(
+            "ame-headless-probe-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let before_png = dir.join("before.png");
+        let after_png = dir.join("after.png");
+
+        let commands = [
+            serde_json::json!({"op": "init", "width": 640, "height": 360}),
+            serde_json::json!({"op": "snapshot", "path": before_png.to_string_lossy()}),
+            serde_json::json!({"op": "drag_canvas", "canvas_id": "probe.timeline", "dx": 80.0, "dy": 0.0, "steps": 6}),
+            serde_json::json!({"op": "scroll", "x": 100.0, "y": 80.0, "dx": 0.0, "dy": 24.0}),
+            serde_json::json!({"op": "snapshot", "path": after_png.to_string_lossy()}),
+            serde_json::json!({"op": "bench_frames", "frames": 3}),
+            serde_json::json!({"op": "state"}),
+            serde_json::json!({"op": "quit"}),
+        ]
+        .iter()
+        .map(|v| v.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+
+        let mut output = Vec::new();
+        serve_headless_probe_io(
+            CanvasProbeApp {
+                scrubbed_x: 10.0,
+                scroll_y: 0.0,
+            },
+            std::io::Cursor::new(commands.into_bytes()),
+            &mut output,
+        )
+        .expect("probe io must succeed");
+
+        let lines: Vec<serde_json::Value> = String::from_utf8(output)
+            .expect("utf8")
+            .lines()
+            .map(|l| serde_json::from_str(l).expect("json"))
+            .collect();
+        assert_eq!(lines.len(), 8);
+        assert!(lines.iter().all(|l| l["ok"] == true), "responses: {lines:?}");
+
+        let before = image::open(&before_png).expect("before png").to_rgba8();
+        let after = image::open(&after_png).expect("after png").to_rgba8();
+        let diff = compare_snapshots(&before, &after, 2).expect("diff");
+        assert!(
+            diff.changed_ratio > 0.0,
+            "canvas drag should change rendered pixels"
+        );
+        let state_texts = lines[6]["data"]["texts"].as_array().expect("texts");
+        assert!(
+            state_texts
+                .iter()
+                .any(|t| t.as_str().unwrap_or("").contains("y=24")),
+            "expected scroll state in texts: {state_texts:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
