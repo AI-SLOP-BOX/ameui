@@ -11,7 +11,7 @@ pub(super) mod csd_native;
 mod platform_menus;
 #[path = "window_placement.rs"]
 mod window_placement;
-pub(crate) use window_placement::centered_outer_position;
+pub(crate) use window_placement::{centered_outer_position, wake_placement_position};
 
 #[derive(Default)]
 pub(crate) struct PointerDispatchProfile {
@@ -363,12 +363,17 @@ impl<A: App> AmeApplication<A> {
                 window.set_outer_position(PhysicalPosition::new(x, y));
             }
         }
+        if !config.cursor_hittest {
+            let _ = window.set_cursor_hittest(false);
+        }
         window.set_visible(true);
         // A freshly mapped winit window is not guaranteed to be the OS key
         // window (notably on macOS). Without this, keyboard events never
         // reach the app until the user clicks, which breaks focus-free
         // global-hotkey apps and any app that relies on global keys at startup.
-        window.focus_window();
+        if !config.nonactivating {
+            window.focus_window();
+        }
         window.set_fullscreen(None);
         let restored_maximized = restored.as_ref().is_some_and(|g| g.maximized);
         window.set_maximized(restored_maximized);
