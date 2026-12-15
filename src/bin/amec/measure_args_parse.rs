@@ -7,96 +7,99 @@ mod interactions;
 mod layout_assertions;
 
 #[allow(dead_code)]
-pub(super) struct ParsedArgs {
-    pub(super) scales: Vec<f32>,
-    pub(super) viewports: Vec<ame_ui::app::Viewport>,
-    pub(super) snapshot_path: Option<PathBuf>,
-    pub(super) report_html_path: Option<PathBuf>,
-    pub(super) assets_dir: Option<PathBuf>,
-    pub(super) full_page: bool,
-    pub(super) full_bleed: bool,
-    pub(super) content_max_width: Option<Option<f32>>,
-    pub(super) scroll_x: Option<f32>,
-    pub(super) scroll_y: Option<f32>,
-    pub(super) frames_dir: Option<PathBuf>,
-    pub(super) scenario_path: Option<PathBuf>,
-    pub(super) scenario_dir: Option<PathBuf>,
-    pub(super) sweep_scroll_dir: Option<PathBuf>,
-    pub(super) frame_count: usize,
-    pub(super) frame_fps: u32,
-    pub(super) baseline_path: Option<PathBuf>,
-    pub(super) baseline_masks: Vec<String>,
-    pub(super) approve_baseline_path: Option<PathBuf>,
-    pub(super) diff_path: Option<PathBuf>,
-    pub(super) pixel_threshold: u8,
-    pub(super) max_changed_ratio: f64,
-    pub(super) max_click_dispatch_ms: Option<f64>,
-    pub(super) max_headless_frame_ms: Option<f64>,
-    pub(super) max_overflows: Option<usize>,
-    pub(super) max_clipped_text_pixels: Option<u64>,
-    pub(super) quality_options: super::super::QualityAuditOptions,
-    pub(super) no_overflow_labels: Vec<String>,
-    pub(super) no_clip_labels: Vec<String>,
-    pub(super) output_format: &'static str,
-    pub(super) inspect_hud: bool,
-    pub(super) list_targets: bool,
-    pub(super) injection_bindings: Vec<(String, String)>,
-    pub(super) expected_window_title: Option<String>,
-    pub(super) translation_sources: ame_ui::lang::ExternalTranslationSources,
-    pub(super) centering_requests: Vec<CenteringRequest>,
-    pub(super) bounds_requests: Vec<BoundsRequest>,
-    pub(super) region_color_requests: Vec<RegionColorRequest>,
-    pub(super) text_requests: Vec<TextRequest>,
-    pub(super) text_assertion_failed: bool,
-    pub(super) focus_requests: Vec<FocusRequest>,
-    pub(super) focus_assertion_failed: bool,
-    pub(super) probe_focus_order: bool,
-    pub(super) focus_order_expectations: Vec<super::super::focus_order::FocusOrderExpectation>,
-    pub(super) focus_order_failed: bool,
-    pub(super) target_state_requests: Vec<TargetStateRequest>,
-    pub(super) target_state_assertion_failed: bool,
-    pub(super) state_requests: Vec<StateRequest>,
-    pub(super) state_assertion_failed: bool,
-    pub(super) size_range_requests: Vec<SizeRangeRequest>,
-    pub(super) size_range_failed: bool,
-    pub(super) alignment_requests: Vec<AlignmentRequest>,
-    pub(super) overlap_requests: Vec<OverlapRequest>,
-    pub(super) gap_requests: Vec<GapRequest>,
-    pub(super) visual_alignment_requests: Vec<AlignmentRequest>,
-    pub(super) ink_centered_labels: Vec<String>,
-    pub(super) ink_layout_centered_labels: Vec<String>,
-    pub(super) visual_center_labels: Vec<String>,
-    pub(super) visual_center_layout_labels: Vec<String>,
-    pub(super) tracked_labels: Vec<String>,
-    pub(super) stationary_labels: Vec<String>,
-    pub(super) motion_labels: Vec<String>,
-    pub(super) settled_labels: Vec<String>,
-    pub(super) center_tolerance: f32,
-    pub(super) bounds_tolerance: f32,
-    pub(super) alignment_tolerance: f32,
-    pub(super) overlap_tolerance: f32,
-    pub(super) gap_tolerance: f32,
-    pub(super) ink_center_tolerance: f32,
-    pub(super) visual_center_tolerance: f32,
-    pub(super) stationary_tolerance: f32,
-    pub(super) motion_tolerance: f32,
-    pub(super) settled_tolerance: f32,
-    pub(super) interactions: Vec<MeasureInteraction>,
-    pub(super) pointer_timings: Vec<serde_json::Value>,
-    pub(super) drag_timings: Vec<serde_json::Value>,
-    pub(super) drag_steps: usize,
-    pub(super) has_explicit_drag_steps: bool,
-    pub(super) has_per_drag_steps: bool,
-    pub(super) gesture_timings: Vec<serde_json::Value>,
-    pub(super) focus_timings: Vec<serde_json::Value>,
-    pub(super) sample_times_ms: Vec<u64>,
-    pub(super) scrolls: Vec<[f64; 4]>,
-    pub(super) width: u32,
-    pub(super) height: u32,
-    pub(super) width_sweep: Option<Vec<u32>>,
-    pub(super) find_min_width: Option<crate::measure::min_width::MinWidthSearchSpec>,
-    pub(super) explicit_width: bool,
-    pub(super) explicit_width_or_height: bool,
+pub(crate) struct ParsedArgs {
+    pub(crate) scales: Vec<f32>,
+    pub(crate) viewports: Vec<ame_ui::app::Viewport>,
+    pub(crate) snapshot_path: Option<PathBuf>,
+    pub(crate) report_html_path: Option<PathBuf>,
+    pub(crate) assets_dir: Option<PathBuf>,
+    pub(crate) full_page: bool,
+    pub(crate) full_bleed: bool,
+    pub(crate) content_max_width: Option<Option<f32>>,
+    pub(crate) scroll_x: Option<f32>,
+    pub(crate) scroll_y: Option<f32>,
+    pub(crate) frames_dir: Option<PathBuf>,
+    pub(crate) scenario_path: Option<PathBuf>,
+    pub(crate) scenario_dir: Option<PathBuf>,
+    pub(crate) sweep_scroll_dir: Option<PathBuf>,
+    pub(crate) frame_count: usize,
+    pub(crate) frame_fps: u32,
+    pub(crate) baseline_path: Option<PathBuf>,
+    pub(crate) baseline_masks: Vec<String>,
+    pub(crate) approve_baseline_path: Option<PathBuf>,
+    pub(crate) diff_path: Option<PathBuf>,
+    pub(crate) pixel_threshold: u8,
+    pub(crate) max_changed_ratio: f64,
+    pub(crate) app_bin: Option<PathBuf>,
+    pub(crate) assert_visual_changed: bool,
+    pub(crate) min_changed_ratio: Option<f64>,
+    pub(crate) max_click_dispatch_ms: Option<f64>,
+    pub(crate) max_headless_frame_ms: Option<f64>,
+    pub(crate) max_overflows: Option<usize>,
+    pub(crate) max_clipped_text_pixels: Option<u64>,
+    pub(crate) quality_options: super::super::QualityAuditOptions,
+    pub(crate) no_overflow_labels: Vec<String>,
+    pub(crate) no_clip_labels: Vec<String>,
+    pub(crate) output_format: &'static str,
+    pub(crate) inspect_hud: bool,
+    pub(crate) list_targets: bool,
+    pub(crate) injection_bindings: Vec<(String, String)>,
+    pub(crate) expected_window_title: Option<String>,
+    pub(crate) translation_sources: ame_ui::lang::ExternalTranslationSources,
+    pub(crate) centering_requests: Vec<CenteringRequest>,
+    pub(crate) bounds_requests: Vec<BoundsRequest>,
+    pub(crate) region_color_requests: Vec<RegionColorRequest>,
+    pub(crate) text_requests: Vec<TextRequest>,
+    pub(crate) text_assertion_failed: bool,
+    pub(crate) focus_requests: Vec<FocusRequest>,
+    pub(crate) focus_assertion_failed: bool,
+    pub(crate) probe_focus_order: bool,
+    pub(crate) focus_order_expectations: Vec<super::super::focus_order::FocusOrderExpectation>,
+    pub(crate) focus_order_failed: bool,
+    pub(crate) target_state_requests: Vec<TargetStateRequest>,
+    pub(crate) target_state_assertion_failed: bool,
+    pub(crate) state_requests: Vec<StateRequest>,
+    pub(crate) state_assertion_failed: bool,
+    pub(crate) size_range_requests: Vec<SizeRangeRequest>,
+    pub(crate) size_range_failed: bool,
+    pub(crate) alignment_requests: Vec<AlignmentRequest>,
+    pub(crate) overlap_requests: Vec<OverlapRequest>,
+    pub(crate) gap_requests: Vec<GapRequest>,
+    pub(crate) visual_alignment_requests: Vec<AlignmentRequest>,
+    pub(crate) ink_centered_labels: Vec<String>,
+    pub(crate) ink_layout_centered_labels: Vec<String>,
+    pub(crate) visual_center_labels: Vec<String>,
+    pub(crate) visual_center_layout_labels: Vec<String>,
+    pub(crate) tracked_labels: Vec<String>,
+    pub(crate) stationary_labels: Vec<String>,
+    pub(crate) motion_labels: Vec<String>,
+    pub(crate) settled_labels: Vec<String>,
+    pub(crate) center_tolerance: f32,
+    pub(crate) bounds_tolerance: f32,
+    pub(crate) alignment_tolerance: f32,
+    pub(crate) overlap_tolerance: f32,
+    pub(crate) gap_tolerance: f32,
+    pub(crate) ink_center_tolerance: f32,
+    pub(crate) visual_center_tolerance: f32,
+    pub(crate) stationary_tolerance: f32,
+    pub(crate) motion_tolerance: f32,
+    pub(crate) settled_tolerance: f32,
+    pub(crate) interactions: Vec<MeasureInteraction>,
+    pub(crate) pointer_timings: Vec<serde_json::Value>,
+    pub(crate) drag_timings: Vec<serde_json::Value>,
+    pub(crate) drag_steps: usize,
+    pub(crate) has_explicit_drag_steps: bool,
+    pub(crate) has_per_drag_steps: bool,
+    pub(crate) gesture_timings: Vec<serde_json::Value>,
+    pub(crate) focus_timings: Vec<serde_json::Value>,
+    pub(crate) sample_times_ms: Vec<u64>,
+    pub(crate) scrolls: Vec<[f64; 4]>,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) width_sweep: Option<Vec<u32>>,
+    pub(crate) find_min_width: Option<crate::measure::min_width::MinWidthSearchSpec>,
+    pub(crate) explicit_width: bool,
+    pub(crate) explicit_width_or_height: bool,
 }
 
 impl Default for ParsedArgs {
@@ -124,6 +127,9 @@ impl Default for ParsedArgs {
             diff_path: None,
             pixel_threshold: 2,
             max_changed_ratio: 0.0,
+            app_bin: None,
+            assert_visual_changed: false,
+            min_changed_ratio: None,
             max_click_dispatch_ms: None,
             max_headless_frame_ms: None,
             max_overflows: None,
@@ -196,7 +202,7 @@ impl Default for ParsedArgs {
 }
 
 #[allow(clippy::too_many_lines)]
-pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, String> {
+pub(crate) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, String> {
     let mut parsed = ParsedArgs::default();
     let remaining: Vec<_> = arguments;
     let mut normalized = Vec::with_capacity(remaining.len() + 1);
@@ -222,6 +228,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                 | "--strict-locales"
                 | "--list-targets"
                 | "--probe-focus-order"
+                | "--assert-visual-changed"
         ) || super::super::quality_audits::is_boolean_flag(remaining[index].as_str())
         {
             normalized.push(remaining[index].clone());
@@ -347,6 +354,27 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
             "--scale" => parsed
                 .scales
                 .push(value.parse().map_err(|_| "invalid scale")?),
+            "--app-bin" => {
+                if value.trim().is_empty() {
+                    return Err("--app-bin path cannot be empty".into());
+                }
+                parsed.app_bin = Some(PathBuf::from(value));
+            }
+            "--assert-visual-changed" => {
+                if value != "true" {
+                    return Err("--assert-visual-changed expects `true`".into());
+                }
+                parsed.assert_visual_changed = true;
+            }
+            "--min-changed-ratio" => {
+                let ratio: f64 = value
+                    .parse()
+                    .map_err(|_| "min-changed-ratio must be a float in [0.0, 1.0]")?;
+                if !ratio.is_finite() || !(0.0..=1.0).contains(&ratio) {
+                    return Err("min-changed-ratio must be in [0.0, 1.0]".into());
+                }
+                parsed.min_changed_ratio = Some(ratio);
+            }
             "--snapshot" => parsed.snapshot_path = Some(PathBuf::from(value)),
             "--report-html" => parsed.report_html_path = Some(PathBuf::from(value)),
             "--frames-dir" => {
@@ -637,4 +665,45 @@ mod req737_tests {
         .expect("parses --assert-region-color");
         assert_eq!(region.region_color_requests.len(), 1);
     }
+
+    #[test]
+    fn parses_host_app_probe_and_relative_drag_flags() {
+        let parsed = parse_arguments(vec![
+            "--app-bin".into(),
+            "/tmp/my_host_app".into(),
+            "--drag-canvas".into(),
+            "probe.timeline:80,0@10".into(),
+            "--drag-widget".into(),
+            "Scrubber:-20,5".into(),
+            "--assert-visual-changed".into(),
+            "--min-changed-ratio".into(),
+            "0.02".into(),
+        ])
+        .expect("parses host app probe and relative drag flags");
+        assert_eq!(
+            parsed.app_bin.as_deref(),
+            Some(std::path::Path::new("/tmp/my_host_app"))
+        );
+        assert!(parsed.assert_visual_changed);
+        assert_eq!(parsed.min_changed_ratio, Some(0.02));
+        assert!(matches!(
+            &parsed.interactions[0],
+            MeasureInteraction::DragCanvas {
+                canvas_id,
+                dx,
+                dy,
+                steps: Some(10),
+            } if canvas_id == "probe.timeline" && (*dx - 80.0).abs() < 1e-6 && dy.abs() < 1e-6
+        ));
+        assert!(matches!(
+            &parsed.interactions[1],
+            MeasureInteraction::DragWidget {
+                label,
+                dx,
+                dy,
+                steps: None,
+            } if label == "Scrubber" && (*dx + 20.0).abs() < 1e-6 && (*dy - 5.0).abs() < 1e-6
+        ));
+    }
+
 }

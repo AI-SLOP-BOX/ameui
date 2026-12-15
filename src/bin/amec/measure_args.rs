@@ -4,7 +4,8 @@ use std::path::PathBuf;
 
 #[path = "measure_args_parse.rs"]
 mod measure_args_parse;
-use measure_args_parse::{ParsedArgs, parse_arguments};
+use measure_args_parse::ParsedArgs;
+pub(super) use measure_args_parse::parse_arguments;
 
 #[allow(dead_code)]
 pub(super) struct MeasureArgs {
@@ -31,6 +32,8 @@ pub(super) struct MeasureArgs {
     pub(super) diff_path: Option<PathBuf>,
     pub(super) pixel_threshold: u8,
     pub(super) max_changed_ratio: f64,
+    pub(super) assert_visual_changed: bool,
+    pub(super) min_changed_ratio: Option<f64>,
     pub(super) max_click_dispatch_ms: Option<f64>,
     pub(super) max_headless_frame_ms: Option<f64>,
     pub(super) max_overflows: Option<usize>,
@@ -141,6 +144,8 @@ pub(super) fn parse_measure_args(
         diff_path,
         pixel_threshold,
         max_changed_ratio,
+        assert_visual_changed,
+        min_changed_ratio,
         max_click_dispatch_ms,
         max_headless_frame_ms,
         max_overflows,
@@ -429,6 +434,8 @@ pub(super) fn parse_measure_args(
         diff_path,
         pixel_threshold,
         max_changed_ratio,
+        assert_visual_changed,
+        min_changed_ratio,
         max_click_dispatch_ms,
         max_headless_frame_ms,
         max_overflows,
