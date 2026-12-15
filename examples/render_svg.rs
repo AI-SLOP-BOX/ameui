@@ -16,10 +16,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut svg_data = Vec::new();
     file.read_to_end(&mut svg_data)?;
 
-    let mut opt = resvg::usvg::Options::default();
-    opt.fontdb_mut().load_system_fonts();
+    let opt = resvg::usvg::Options::default();
+    let mut db = resvg::usvg::fontdb::Database::new();
+    db.load_system_fonts();
+    let db = std::sync::Arc::new(db);
+    let font_resolver = resvg::usvg::FontdbResolver::new(move || db);
+    let resolvers = resvg::usvg::Resolvers {
+        font: &font_resolver,
+        ..Default::default()
+    };
 
-    let tree = resvg::usvg::Tree::from_data(&svg_data, &opt)?;
+    let tree = resvg::usvg::Tree::from_data(&svg_data, &opt, &resolvers)?;
     let pixmap_size = tree.size().to_int_size();
     let mut pixmap = resvg::tiny_skia::Pixmap::new(pixmap_size.width(), pixmap_size.height())
         .ok_or("Failed to create pixmap")?;

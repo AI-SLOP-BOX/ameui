@@ -272,6 +272,19 @@ impl RetargetSpring {
     }
 }
 
+impl From<SpringState> for crate::motion::MotionState1D {
+    fn from(state: SpringState) -> Self {
+        Self::new(f64::from(state.position), f64::from(state.velocity)).sanitized()
+    }
+}
+
+impl From<crate::motion::MotionState1D> for SpringState {
+    fn from(state: crate::motion::MotionState1D) -> Self {
+        let clean = state.sanitized();
+        Self::new(clean.position as f32, clean.velocity as f32)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -437,18 +450,5 @@ mod tests {
         assert_eq!(seeded.position, 24.5);
         assert_eq!(seeded.velocity, 180.0);
         assert_eq!(spring.state(), token);
-    }
-}
-
-impl From<SpringState> for crate::motion::MotionState1D {
-    fn from(state: SpringState) -> Self {
-        Self::new(f64::from(state.position), f64::from(state.velocity)).sanitized()
-    }
-}
-
-impl From<crate::motion::MotionState1D> for SpringState {
-    fn from(state: crate::motion::MotionState1D) -> Self {
-        let clean = state.sanitized();
-        Self::new(clean.position as f32, clean.velocity as f32)
     }
 }
