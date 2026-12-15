@@ -7,6 +7,8 @@ use std::collections::HashMap;
 // directory, i.e. src/core/window/csd_native.rs.
 #[path = "csd_native.rs"]
 pub(super) mod csd_native;
+#[path = "nonactivating.rs"]
+pub(super) mod nonactivating;
 #[path = "platform_menus.rs"]
 mod platform_menus;
 #[path = "window_placement.rs"]
@@ -281,6 +283,11 @@ impl<A: App> AmeApplication<A> {
             && let Err(error) = csd_native::apply_native_csd(&window, csd_spec)
         {
             eprintln!("Ame UI could not install native CSD: {error}");
+        }
+        if config.nonactivating
+            && let Err(error) = nonactivating::apply_nonactivating_window_style(&window)
+        {
+            eprintln!("Ame UI could not apply nonactivating window style: {error}");
         }
         #[cfg(target_os = "ios")]
         {

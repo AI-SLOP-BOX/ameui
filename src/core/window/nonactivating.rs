@@ -1,0 +1,113 @@
+//! OS-level non-activating floating window style (`NSPanel` / `WS_EX_NOACTIVATE`).
+//!
+//! `winit`'s `with_active(false)` only prevents activation when the window is
+//! first mapped; clicking the window still activates the application on macOS
+//! and Windows. Applying the native non-activating style keeps resident HUDs,
+//! launch bars, and overlay palettes from stealing focus from the target app.
+
+#[cfg(target_os = "macos")]
+pub(crate) fn apply_nonactivating_window_style(
+    window: &winit::window::Window,
+) -> Result<(), String> {
+    use objc2::{msg_send, runtime::AnyObject};
+    use objc2_app_kit::NSView;
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    const NS_WINDOW_STYLE_MASK_NONACTIVATING_PANEL: usize = 1 << 7;
+    const NS_WINDOW_COLLECTION_BEHAVIOR_CAN_JOIN_ALL_SPACES: usize = 1 << 0;
+    const NS_WINDOW_COLLECTION_BEHAVIOR_FULL_SCREEN_AUXILIARY: usize = 1 << 8;
+
+    let handle = window
+        .window_handle()
+        .map_err(|error| format!("failed to read window handle: {error}"))?;
+    let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
+        return Ok(());
+    };
+    let ns_view_ptr = appkit.ns_view.as_ptr();
+    unsafe {
+        let ns_view = &*(ns_view_ptr as *const NSView);
+        let Some(ns_window) = ns_view.window() else {
+            return Ok(());
+        };
+        let ns_win_obj: &AnyObject = &*(&*ns_window as *const _ as *const AnyObject);
+        let style_mask: usize = msg_send![ns_win_obj, styleMask];
+        let _: () = msg_send![
+            ns_win_obj,
+            setStyleMask: style_mask | NS_WINDOW_STYLE_MASK_NONACTIVATING_PANEL
+        ];
+        let _: () = msg_send![ns_win_obj, setHidesOnDeactivate: false];
+        let behavior: usize = msg_send![ns_win_obj, collectionBehavior];
+        let _: () = msg_send![
+            ns_win_obj,
+            setCollectionBehavior: behavior
+                | NS_WINDOW_COLLECTION_BEHAVIOR_CAN_JOIN_ALL_SPACES
+                | NS_WINDOW_COLLECTION_BEHAVIOR_FULL_SCREEN_AUXILIARY
+        ];
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn apply_nonactivating_window_style(
+    window: &winit::window::Window,
+) -> Result<(), String> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_NOACTIVATE: isize = 0x0800_0000;
+    const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_FRAMECHANGED: u32 = 0x0020;
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetWindowLongPtrW(hwnd: *mut std::ffi::c_void, n_index: i32) -> isize;
+        fn SetWindowLongPtrW(
+            hwnd: *mut std::ffi::c_void,
+            n_index: i32,
+            dw_new_long: isize,
+        ) -> isize;
+        fn SetWindowPos(
+            hwnd: *mut c_void,
+            hwnd_insert_after: *mut std::ffi::c_void,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            u_flags: u32,
+        ) -> i32;
+    }
+
+    let handle = window
+        .window_handle()
+        .map_err(|error| format!("failed to read window handle: {error}"))?;
+    let RawWindowHandle::Win32(win32) = handle.as_raw() else {
+        return Ok(());
+    };
+    let hwnd = win32.hwnd.get() as *mut std::ffi::c_void;
+    unsafe {
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let next_style = ex_style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next_style);
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+    }
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub(crate) fn apply_nonactivating_window_style(
+    _window: &winit::window::Window,
+) -> Result<(), String> {
+    Ok(())
+}
