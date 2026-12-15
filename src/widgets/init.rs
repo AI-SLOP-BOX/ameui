@@ -460,7 +460,12 @@ impl WidgetRenderer {
     /// Set the centered content width cap. `None` lets desktop workspaces use
     /// every available logical pixel in the native window.
     pub fn set_max_content_width(&mut self, max_width: Option<f32>) {
-        self.max_content_width = max_width.filter(|width| width.is_finite() && *width > 0.0);
+        let next = max_width.filter(|width| width.is_finite() && *width > 0.0);
+        if self.max_content_width != next {
+            self.max_content_width = next;
+            self.layout_tree_valid = false;
+            self.invalidate_paint_cache();
+        }
     }
 
     /// Invalidates the retained widget display list after input or state changes.

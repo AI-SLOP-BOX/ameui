@@ -49,6 +49,8 @@ pub struct UiTestHarness<A: App> {
     viewport: Viewport,
     /// Device pixel ratio used for snapshots and physical-pixel metrics.
     scale_factor: f32,
+    /// Optional headless override for maximum logical content width.
+    content_max_width_override: Option<Option<f32>>,
     /// Render snapshots with a fully transparent canvas (REQ-559).
     transparent_background: bool,
     /// The Arc behind `tree`, kept to skip revalidation of unchanged trees.
