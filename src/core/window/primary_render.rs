@@ -67,6 +67,9 @@ impl<A: App> AmeApplication<A> {
     }
 
     pub(crate) fn render_primary_window(&mut self, event_loop: Option<&ActiveEventLoop>) {
+        if self.tray_standby {
+            return;
+        }
         let Some(window) = self.window.clone() else {
             return;
         };
@@ -352,6 +355,69 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
+
+    pub(crate) fn enter_tray_standby(&mut self) {
+        self.tray_standby = true;
+        self.canvas_redraw_due = None;
+        self.canvas_only_redraw = false;
+        self.slider_undo_coalescer.cancel_all();
+        self.widgets.clear_standby_resources();
+        self.last_view_tree = None;
+        if let Some(window) = &self.window {
+            window.set_visible(false);
+        }
+        // Drop the wgpu surface and Vello engine so tray-resident standby
+        // releases GPU/VRAM resources while keeping the hidden window handle.
+        self.surface = None;
+        self.engine = None;
+    }
+
+    pub(crate) fn ensure_primary_gpu_resources(&mut self) -> Result<(), String> {
+        if self.surface.is_some() && self.engine.is_some() {
+            return Ok(());
+        }
+        let Some(window) = self.window.clone() else {
+            return Ok(());
+        };
+        let size = window.inner_size();
+        let present_mode = self
+            .window_config
+            .as_ref()
+            .map_or(WindowConfig::default().present_mode, |c| c.present_mode);
+        if self.surface.is_none() {
+            let surface = pollster::block_on(self.context.create_surface(
+                window,
+                size.width.max(1),
+                size.height.max(1),
+                present_mode.to_wgpu(),
+            ))
+            .map_err(|error| format!("failed to recreate wgpu surface: {error}"))?;
+            self.surface = Some(surface);
+        }
+        if self.engine.is_none()
+            && let Some(surface) = &self.surface
+        {
+            let device = &self.context.devices[surface.dev_id].device;
+            let engine = Engine::new(device)
+                .map_err(|error| format!("failed to reinitialize Vello: {error}"))?;
+            self.engine = Some(engine);
+        }
+        self.widgets.invalidate_paint_cache();
+        Ok(())
+    }
+
+    pub(crate) fn wake_from_tray_standby(&mut self) {
+        self.tray_standby = false;
+        if let Err(error) = self.ensure_primary_gpu_resources() {
+            eprintln!("Ame UI could not restore GPU resources from standby: {error}");
+        }
+        if let Some(window) = &self.window {
+            window.set_visible(true);
+            window.focus_window();
+            window.request_redraw();
+        }
+    }
+
     pub(crate) fn handle_primary_close_requested(&mut self, event_loop: Option<&ActiveEventLoop>) {
         #[cfg(all(
             feature = "tray",
@@ -365,9 +431,7 @@ impl<A: App> AmeApplication<A> {
         let has_tray = false;
 
         if has_tray && self.app.close_to_tray() {
-            if let Some(window) = &self.window {
-                window.set_visible(false);
-            }
+            self.enter_tray_standby();
             return;
         }
         if self.app.on_close_requested() || self.app.exit_requested() {
@@ -552,4 +616,34 @@ fn software_present_x11(
     conn.free_gc(gc).map_err(|e| e.to_string())?;
     conn.flush().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tray_standby_tests {
+    use super::*;
+
+    struct DummyApp;
+    impl App for DummyApp {}
+
+    #[test]
+    fn tray_standby_clears_caches_and_wakes_cleanly() {
+        let state_context = StateContext::default();
+        let view_state = state_context.view_state_store();
+        let mut app = AmeApplication::new(DummyApp, state_context, view_state);
+        app.canvas_redraw_due = Some(Instant::now());
+        app.canvas_only_redraw = true;
+        let built = crate::view::View::Text("standby".to_string()).build().unwrap();
+        app.last_view_tree = Some(Arc::new(built.tree));
+
+        app.enter_tray_standby();
+        assert!(app.tray_standby);
+        assert!(app.last_view_tree.is_none());
+        assert!(app.surface.is_none());
+        assert!(app.engine.is_none());
+        assert!(app.canvas_redraw_due.is_none());
+        assert!(!app.canvas_only_redraw);
+
+        app.wake_from_tray_standby();
+        assert!(!app.tray_standby);
+    }
 }
