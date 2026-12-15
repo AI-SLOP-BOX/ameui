@@ -268,6 +268,10 @@ pub struct WindowConfig {
     pub transparent: bool,
     /// Request that the window remain above normal windows. The OS may ignore it.
     pub always_on_top: bool,
+    /// Whether pointer events hit this window (`false` enables click-through overlays).
+    pub cursor_hittest: bool,
+    /// Prevent the window from stealing OS active/key focus when shown (for popups/HUDs).
+    pub nonactivating: bool,
     /// Name of a registered custom cursor (`AmeApplication::register_custom_cursor`)
     /// to use as the default pointer cursor for this window. `None` keeps the OS default.
     pub default_cursor: Option<String>,
@@ -291,8 +295,8 @@ pub struct WindowConfig {
     /// title gains a trailing `*`. `None` (default) keeps all apps unchanged.
     pub modified_binding: Option<String>,
     /// Name of a Float binding holding the app's current zoom scale.
-    /// `AmeRuntime::zoom_scale()` reports it so `ZoomLod` branches can select
-    /// their visible child. `None` (default) keeps the scale at `1.0`.
+    /// `AmeRuntime::zoom_scale()` reports it so `ZoomLod` branches can gate their
+    /// detail child. Non-finite values fall back to `1.0` at read time.
     pub zoom_binding: Option<String>,
     /// Explicit logical-pixel safe-area insets `[top, right, bottom, left]`.
     /// Merged with OS safe-area every frame by the runtime. `None` (default)
@@ -594,6 +598,8 @@ impl Default for WindowConfig {
             csd_shadow: true,
             transparent: false,
             always_on_top: false,
+            cursor_hittest: true,
+            nonactivating: false,
             default_cursor: None,
             placement: WindowPlacement::Current,
             locale: None,

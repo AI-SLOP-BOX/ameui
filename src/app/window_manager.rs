@@ -107,7 +107,9 @@ pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
             window.set_window_icon(winit_icon);
             true
         }
-        WindowCommand::SetProgress { .. } => true,
+        WindowCommand::SetProgress { .. }
+        | WindowCommand::SetBadgeLabel { .. }
+        | WindowCommand::SetRepresentedFile { .. } => true,
         WindowCommand::SetAlwaysOnTop { always_on_top, .. } => {
             window.set_window_level(if *always_on_top {
                 winit::window::WindowLevel::AlwaysOnTop
@@ -115,6 +117,9 @@ pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
                 winit::window::WindowLevel::Normal
             });
             true
+        }
+        WindowCommand::SetCursorHittest { hittest, .. } => {
+            window.set_cursor_hittest(*hittest).is_ok()
         }
         _ => false,
     }
@@ -147,9 +152,21 @@ pub fn apply_registered_command(command: WindowCommand) -> bool {
             key.clone(),
             format!("SetProgress {key} -> {fraction:?} ({state:?})"),
         ),
+        WindowCommand::SetBadgeLabel { key, label } => (
+            key.clone(),
+            format!("SetBadgeLabel {key} -> {label:?}"),
+        ),
+        WindowCommand::SetRepresentedFile { key, path } => (
+            key.clone(),
+            format!("SetRepresentedFile {key} -> {path:?}"),
+        ),
         WindowCommand::SetAlwaysOnTop { key, always_on_top } => (
             key.clone(),
             format!("SetAlwaysOnTop {key} -> {always_on_top}"),
+        ),
+        WindowCommand::SetCursorHittest { key, hittest } => (
+            key.clone(),
+            format!("SetCursorHittest {key} -> {hittest}"),
         ),
         _ => return false,
     };
@@ -240,10 +257,26 @@ pub enum WindowCommand {
         fraction: Option<f64>,
         state: TaskbarProgressState,
     },
+    /// Update or clear the dock/taskbar badge label (for example `"3"` or `None`).
+    SetBadgeLabel {
+        key: String,
+        label: Option<String>,
+    },
+    /// Associate or clear the document file path for a window's titlebar proxy
+    /// icon and document path menu (macOS `NSWindow.representedURL`).
+    SetRepresentedFile {
+        key: String,
+        path: Option<std::path::PathBuf>,
+    },
     /// Toggle runtime always-on-top window level (`REQ-665`).
     SetAlwaysOnTop {
         key: String,
         always_on_top: bool,
+    },
+    /// Toggle whether pointer events hit the window (`false` = click-through).
+    SetCursorHittest {
+        key: String,
+        hittest: bool,
     },
     Close(String),
     SendMessage {
@@ -447,6 +480,40 @@ impl WindowManager {
         })
     }
 
+    /// Update or clear the dock/taskbar badge label for an open window.
+    /// Empty or whitespace-only labels are normalized to `None` (cleared).
+    pub fn set_badge_label(&self, key: impl Into<String>, label: Option<String>) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        let normalized = label
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+        (self.send)(WindowCommand::SetBadgeLabel {
+            key,
+            label: normalized,
+        })
+    }
+
+    /// Associate or clear the document file path for a window's titlebar proxy
+    /// icon and document path menu. Empty paths are normalized to `None`.
+    pub fn set_represented_file(
+        &self,
+        key: impl Into<String>,
+        path: Option<std::path::PathBuf>,
+    ) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        let normalized = path.filter(|p| !p.as_os_str().is_empty());
+        (self.send)(WindowCommand::SetRepresentedFile {
+            key,
+            path: normalized,
+        })
+    }
+
     /// Toggle always-on-top window level for the primary window (`REQ-665`).
     pub fn set_always_on_top(&self, always_on_top: bool) -> bool {
         self.set_window_always_on_top(PRIMARY_WINDOW_KEY, always_on_top)
@@ -459,6 +526,16 @@ impl WindowManager {
             return false;
         }
         (self.send)(WindowCommand::SetAlwaysOnTop { key, always_on_top })
+    }
+
+    /// Toggle whether pointer events hit a named window (`false` enables
+    /// click-through for transparent HUDs and onboarding overlays).
+    pub fn set_cursor_hittest(&self, key: impl Into<String>, hittest: bool) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        (self.send)(WindowCommand::SetCursorHittest { key, hittest })
     }
 
     /// Request a window close. The target app's `on_close_requested` policy is

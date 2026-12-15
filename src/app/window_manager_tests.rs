@@ -222,3 +222,71 @@ fn window_manager_queues_show_primary_and_hide_to_tray() {
     assert!(matches!(recorded[0], WindowCommand::ShowPrimary));
     assert!(matches!(recorded[1], WindowCommand::HideToTray));
 }
+
+#[test]
+fn set_cursor_hittest_emits_window_command() {
+    let commands = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&commands);
+    let manager = WindowManager::new(move |cmd| {
+        sink.lock().unwrap().push(cmd);
+        true
+    });
+
+    assert!(!manager.set_cursor_hittest("  ", false));
+    assert!(manager.set_cursor_hittest("overlay", false));
+    assert!(manager.set_cursor_hittest(PRIMARY_WINDOW_KEY, true));
+
+    let recorded = commands.lock().unwrap();
+    assert_eq!(recorded.len(), 2);
+    assert!(matches!(
+        &recorded[0],
+        WindowCommand::SetCursorHittest { key, hittest: false } if key == "overlay"
+    ));
+    assert!(matches!(
+        &recorded[1],
+        WindowCommand::SetCursorHittest { key, hittest: true } if key == PRIMARY_WINDOW_KEY
+    ));
+}
+
+#[test]
+fn manager_normalizes_and_emits_badge_label_and_represented_file() {
+    use std::path::PathBuf;
+
+    let commands = Arc::new(Mutex::new(Vec::new()));
+    let target = Arc::clone(&commands);
+    let manager = WindowManager::new(move |command| {
+        target.lock().unwrap().push(command);
+        true
+    });
+
+    assert!(!manager.set_badge_label(" ", Some("5".to_owned())));
+    assert!(!manager.set_represented_file("", Some(PathBuf::from("/tmp/doc.ame"))));
+    assert!(manager.set_badge_label(PRIMARY_WINDOW_KEY, Some(" 12 ".to_owned())));
+    assert!(manager.set_badge_label(PRIMARY_WINDOW_KEY, Some("   ".to_owned())));
+    assert!(manager.set_represented_file(
+        PRIMARY_WINDOW_KEY,
+        Some(PathBuf::from("/Users/demo/Notes.ame")),
+    ));
+    assert!(manager.set_represented_file(PRIMARY_WINDOW_KEY, Some(PathBuf::new())));
+
+    let commands = commands.lock().unwrap();
+    assert_eq!(commands.len(), 4);
+    assert!(matches!(
+        &commands[0],
+        WindowCommand::SetBadgeLabel { key, label: Some(label) }
+            if key == PRIMARY_WINDOW_KEY && label == "12"
+    ));
+    assert!(matches!(
+        &commands[1],
+        WindowCommand::SetBadgeLabel { key, label: None } if key == PRIMARY_WINDOW_KEY
+    ));
+    assert!(matches!(
+        &commands[2],
+        WindowCommand::SetRepresentedFile { key, path: Some(path) }
+            if key == PRIMARY_WINDOW_KEY && path == &PathBuf::from("/Users/demo/Notes.ame")
+    ));
+    assert!(matches!(
+        &commands[3],
+        WindowCommand::SetRepresentedFile { key, path: None } if key == PRIMARY_WINDOW_KEY
+    ));
+}
