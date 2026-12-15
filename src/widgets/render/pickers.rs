@@ -1,3 +1,4 @@
+use crate::widgets::render::text::StyledTextDrawRequest;
 use super::*;
 use crate::layout::LayoutBox;
 
@@ -627,23 +628,24 @@ impl WidgetRenderer {
                     let preview_height = row_height - 8.0;
                     let clipped = row_y + row_height <= y + bounds.size.height;
                     if clipped {
-                        self.draw_styled_text_with_scroll(
+                        self.draw_styled_text_with_scroll(StyledTextDrawRequest {
                             scene,
-                            &preview_spans,
-                            preview_x,
-                            preview_y,
-                            preview_width,
-                            preview_height,
+                            spans: &preview_spans,
+                            x: preview_x,
+                            y: preview_y,
+                            width: preview_width,
+                            height: preview_height,
                             font_size,
-                            theme.text,
-                            Wrap::None,
-                            Scroll::default(),
-                            Some(theme),
-                            Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+                            color: theme.text,
+                            wrap: Wrap::None,
+                            scroll: Scroll::default(),
+                            theme: Some(theme),
+                            ellipsize: Some(Ellipsize::End(EllipsizeHeightLimit::Height(
                                 preview_height * self.scale_factor,
                             ))),
-                            None,
-                        );
+                            line_height: None,
+                            paint: None,
+                        });
                     }
                     let _ = name_height;
                     if !self.preserve_interaction_metadata {

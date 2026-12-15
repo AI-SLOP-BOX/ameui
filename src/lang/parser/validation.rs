@@ -301,3 +301,4 @@ pub(crate) use super::reader::widget_templates;
 
 #[path = "validation_checks.rs"]
 mod validation_checks;
+pub(crate) use validation_checks::ViewValidationCtx;

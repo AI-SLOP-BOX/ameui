@@ -12,54 +12,42 @@ pub(crate) fn skeleton_shimmer_phase(elapsed_ms: f32, duration_ms: f32) -> f32 {
     (elapsed_ms % duration_ms) / duration_ms
 }
 
+pub(crate) struct PaintNodeRequest<'a> {
+    pub scene: &'a mut Scene,
+    pub layout: &'a LayoutTree,
+    pub node: &'a ViewNode,
+    pub cached_bounds: Option<crate::layout::LayoutBox>,
+    pub states: &'a mut ViewStateStore,
+    pub theme: &'a Theme,
+    pub assets: &'a AssetStore,
+    pub state_context: &'a StateContext,
+    pub parent_x: f32,
+    pub parent_y: f32,
+    pub canvas: &'a mut dyn crate::app::CanvasSlotDispatch,
+}
+
 impl WidgetRenderer {
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn paint_node_uncached(
-        &mut self,
-        scene: &mut Scene,
-        layout: &LayoutTree,
-        node: &ViewNode,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        parent_x: f32,
-        parent_y: f32,
-        canvas: &mut dyn crate::app::CanvasSlotDispatch,
-    ) -> Result<(), String> {
-        self.paint_node_uncached_with_bounds(
-            scene,
-            layout,
-            node,
-            None,
-            states,
-            theme,
-            assets,
-            state_context,
-            parent_x,
-            parent_y,
-            canvas,
-        )
+    pub(crate) fn paint_node_uncached(&mut self, mut req: PaintNodeRequest<'_>) -> Result<(), String> {
+        req.cached_bounds = None;
+        self.paint_node_uncached_with_bounds(req)
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn paint_node_uncached_with_bounds(
         &mut self,
-        scene: &mut Scene,
-        layout: &LayoutTree,
-        node: &ViewNode,
-        cached_bounds: Option<crate::layout::LayoutBox>,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        parent_x: f32,
-        parent_y: f32,
-        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+        req: PaintNodeRequest<'_>,
     ) -> Result<(), String> {
         let prev_retained_node = self.current_paint_retained_node;
-        self.current_paint_retained_node = self.retained_tree.node_for_view(node.id);
-        let result = self.paint_node_uncached_with_bounds_inner(
+        self.current_paint_retained_node = self.retained_tree.node_for_view(req.node.id);
+        let result = self.paint_node_uncached_with_bounds_inner(req);
+        self.current_paint_retained_node = prev_retained_node;
+        result
+    }
+
+    fn paint_node_uncached_with_bounds_inner(
+        &mut self,
+        req: PaintNodeRequest<'_>,
+    ) -> Result<(), String> {
+        let PaintNodeRequest {
             scene,
             layout,
             node,
@@ -71,26 +59,7 @@ impl WidgetRenderer {
             parent_x,
             parent_y,
             canvas,
-        );
-        self.current_paint_retained_node = prev_retained_node;
-        result
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn paint_node_uncached_with_bounds_inner(
-        &mut self,
-        scene: &mut Scene,
-        layout: &LayoutTree,
-        node: &ViewNode,
-        cached_bounds: Option<crate::layout::LayoutBox>,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        parent_x: f32,
-        parent_y: f32,
-        canvas: &mut dyn crate::app::CanvasSlotDispatch,
-    ) -> Result<(), String> {
+        } = req;
         let bounds = match cached_bounds {
             Some(bounds) => bounds,
             None => {
