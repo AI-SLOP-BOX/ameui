@@ -81,7 +81,7 @@ impl WidgetRenderer {
             };
             layout.break_all_lines(max_advance);
             if width_px.is_some() {
-                layout.align(
+                layout.set_alignment(
                     parley::Alignment::Start,
                     parley::AlignmentOptions::default(),
                 );

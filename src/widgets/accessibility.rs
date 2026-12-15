@@ -213,7 +213,8 @@ impl WidgetRenderer {
         }
         accesskit::TreeUpdate {
             nodes,
-            tree: Some(accesskit::Tree::new(accesskit::NodeId(0))),
+            tree: Some(accesskit::TreeInfo::new(accesskit::NodeId(0))),
+            tree_id: accesskit::TreeId::ROOT,
             focus,
         }
     }
