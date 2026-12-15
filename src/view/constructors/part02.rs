@@ -161,17 +161,22 @@ impl View {
 
     /// Attaches an explicit accessible name/label to a view (for sliders, checkboxes, etc.).
     pub fn with_accessibility_name(mut self, name: impl Into<String>) -> Self {
-        if let Self::Accessible { properties, .. } = &mut self {
-            properties.name = Some(name.into());
-            self
-        } else {
-            Self::Accessible {
+        match &mut self {
+            Self::Accessible { properties, .. } => {
+                properties.name = Some(name.into());
+                self
+            }
+            Self::AccessibleHitArea { name: hit_name, .. } => {
+                *hit_name = name.into();
+                self
+            }
+            _ => Self::Accessible {
                 child: Box::new(self),
                 properties: AccessibilityProperties {
                     name: Some(name.into()),
                     ..Default::default()
                 },
-            }
+            },
         }
     }
 

@@ -396,6 +396,7 @@ pub(crate) fn build_measurement_output(
             "headless_build_layout_and_record_ms": build_layout_ms,
             "diagnostics_ms": report["diagnostics_ms"],
             "window_title": report["window_title"],
+            "content_max_width": report["content_max_width"],
             "timing_scope": "CPU wall time; excludes GPU execution, native event loop and presentation",
             "inspect_hud": inspect_hud,
             "report": report["report"],

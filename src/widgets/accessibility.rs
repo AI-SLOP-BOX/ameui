@@ -285,7 +285,58 @@ mod a11y_label_fallback_tests {
             ]
         );
     }
+
+    #[test]
+    fn hit_area_a11y_label_overrides_interactive_button_name_without_wrapper_label() {
+        let direct = View::accessible_hit_area(
+            View::Text("⌂".to_owned()),
+            crate::view::AccessibilityRole::Button,
+            "ホーム",
+            "go_home",
+        )
+        .with_accessibility_name("Home")
+        .build()
+        .expect("direct tree builds")
+        .tree;
+
+        let chained = View::accessible_hit_area(
+            View::Text("⌂".to_owned()),
+            crate::view::AccessibilityRole::Button,
+            "ホーム",
+            "go_home",
+        )
+        .with_accessibility_description("Go home")
+        .with_accessibility_name("Home")
+        .build()
+        .expect("chained tree builds")
+        .tree;
+
+        for tree in [&direct, &chained] {
+            let mut renderer = WidgetRenderer::new();
+            let update = renderer.accessibility_tree_update(tree, "Probe", &HashMap::new());
+            let buttons: Vec<Option<String>> = update
+                .nodes
+                .iter()
+                .filter(|(_, n)| n.role() == accesskit::Role::Button)
+                .map(|(_, n)| n.label().map(str::to_owned))
+                .collect();
+            assert_eq!(buttons, vec![Some("Home".to_owned())]);
+
+            let containers_named_home = update
+                .nodes
+                .iter()
+                .filter(|(_, n)| {
+                    n.role() == accesskit::Role::GenericContainer && n.label() == Some("Home")
+                })
+                .count();
+            assert_eq!(
+                containers_named_home, 0,
+                ".a11y_label must not attach Home to a non-interactive wrapper"
+            );
+        }
+    }
 }
+
 
 #[cfg(test)]
 mod a11y_bridge_wiring_tests {

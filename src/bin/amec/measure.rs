@@ -36,6 +36,7 @@ pub(super) fn run(
         assets_dir,
         full_page,
         full_bleed,
+        content_max_width,
         scroll_x,
         scroll_y,
         frames_dir,
@@ -362,10 +363,12 @@ pub(super) fn run(
                 ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, scale)
                     .map_err(|error| error.to_string())?;
             if full_bleed {
-                harness
-                    .set_full_bleed(true)
-                    .map_err(|error| error.to_string())?;
+                harness.set_full_bleed(true).map_err(|e| e.to_string())?;
             }
+            if let Some(max_width) = content_max_width {
+                harness.set_content_max_width(max_width).map_err(|e| e.to_string())?;
+            }
+            let active_content_max_width = harness.content_max_width();
             let mut run_scale_changes = Vec::new();
             let initial_frame_ms = started.elapsed().as_secs_f64() * 1000.0;
             build_layout_ms += initial_frame_ms;
@@ -429,6 +432,7 @@ pub(super) fn run(
                     "actual": actual_window_title,
                     "passed": passed,
                     "viewport": [viewport.width, viewport.height],
+                    "content_max_width": active_content_max_width,
                     "scale_factor": harness.scale_factor(),
                 }));
             }
@@ -562,6 +566,7 @@ pub(super) fn run(
                 )?;
                 reports.push(serde_json::json!({
                     "viewport": [viewport.width, viewport.height],
+                    "content_max_width": active_content_max_width,
                     "window_title": actual_window_title,
                     "within_minimum_window_size": within_minimum_window_size,
                     "initial_scale_factor": scale,
@@ -682,7 +687,7 @@ pub(super) fn run(
                 let (settled_results, settled_match) =
                     settled_assertions(&samples, &settled_labels, settled_tolerance);
                 settled_failed |= !settled_match;
-                reports.push(serde_json::json!({"viewport": [viewport.width, viewport.height], "window_title": actual_window_title, "within_minimum_window_size": within_minimum_window_size, "initial_scale_factor": scale, "scale_factor": final_scale, "scale_changes": run_scale_changes, "initial_build_layout_record_ms": initial_frame_ms, "animation_samples": samples, "stationary_assertions": stationary_results, "motion_assertions": motion_results, "settled_assertions": settled_results}));
+                reports.push(serde_json::json!({"viewport": [viewport.width, viewport.height], "content_max_width": active_content_max_width, "window_title": actual_window_title, "within_minimum_window_size": within_minimum_window_size, "initial_scale_factor": scale, "scale_factor": final_scale, "scale_changes": run_scale_changes, "initial_build_layout_record_ms": initial_frame_ms, "animation_samples": samples, "stationary_assertions": stationary_results, "motion_assertions": motion_results, "settled_assertions": settled_results}));
             }
             if frames_summary.is_none()
                 && let Some(dir) = frames_dir.as_ref()

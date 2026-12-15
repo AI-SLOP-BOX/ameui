@@ -38,6 +38,7 @@ impl<A: App> UiTestHarness<A> {
             app,
             viewport,
             scale_factor: scale_factor.max(0.1),
+            content_max_width_override: None,
             shared_tree: None,
             renderer,
             state_context,
@@ -317,6 +318,21 @@ impl<A: App> UiTestHarness<A> {
     pub fn set_full_bleed(&mut self, full_bleed: bool) -> Result<(), UiTestError> {
         self.renderer.set_full_bleed(full_bleed);
         self.draw_current()
+    }
+
+    /// Override the maximum logical content width for headless measurement
+    /// (e.g. `Some(1240.0)` for the centered cap or `None` for unbounded full-width
+    /// host parity). Redraw immediately so bounds reflect the selected width.
+    pub fn set_content_max_width(&mut self, width: Option<f32>) -> Result<(), UiTestError> {
+        self.content_max_width_override = Some(width);
+        self.renderer.set_max_content_width(width);
+        self.draw_current()
+    }
+
+    /// Active maximum logical content width after any headless override.
+    pub fn content_max_width(&self) -> Option<f32> {
+        self.content_max_width_override
+            .unwrap_or_else(|| self.app.content_max_width())
     }
 
     /// Clicks a date-picker day cell (or a nav button) at logical coordinates
