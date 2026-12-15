@@ -9,7 +9,8 @@ pub(crate) fn should_pause_render_for_occlusion(
 
 impl<A: App> AmeApplication<A> {
     pub(crate) fn is_render_paused(&self) -> bool {
-        should_pause_render_for_occlusion(self.window_occluded, self.window_config.as_ref())
+        self.tray_standby
+            || should_pause_render_for_occlusion(self.window_occluded, self.window_config.as_ref())
     }
 
     pub(crate) fn handle_window_occlusion(&mut self, occluded: bool) {
@@ -50,5 +51,20 @@ mod tests {
 
         let opt_out_cfg = WindowConfig::default().pause_when_occluded(false);
         assert!(!should_pause_render_for_occlusion(true, Some(&opt_out_cfg)));
+    }
+
+    struct StandbyTestApp;
+    impl App for StandbyTestApp {}
+
+    #[test]
+    fn tray_standby_pauses_render_and_timers_even_when_not_occluded() {
+        let state_context = StateContext::default();
+        let view_state = state_context.view_state_store();
+        let mut app = AmeApplication::new(StandbyTestApp, state_context, view_state);
+        assert!(!app.is_render_paused());
+        app.enter_tray_standby();
+        assert!(app.is_render_paused());
+        app.wake_from_tray_standby();
+        assert!(!app.is_render_paused());
     }
 }

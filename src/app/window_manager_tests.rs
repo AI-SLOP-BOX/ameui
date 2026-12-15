@@ -207,3 +207,18 @@ fn set_always_on_top_emits_window_command() {
         WindowCommand::SetAlwaysOnTop { key, always_on_top: false } if key == "pip"
     ));
 }
+
+#[test]
+fn window_manager_queues_show_primary_and_hide_to_tray() {
+    let commands = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = std::sync::Arc::clone(&commands);
+    let manager = WindowManager::new(move |cmd| {
+        sink.lock().unwrap().push(cmd);
+        true
+    });
+    assert!(manager.show_primary());
+    assert!(manager.hide_to_tray());
+    let recorded = commands.lock().unwrap();
+    assert!(matches!(recorded[0], WindowCommand::ShowPrimary));
+    assert!(matches!(recorded[1], WindowCommand::HideToTray));
+}
