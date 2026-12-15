@@ -212,6 +212,61 @@ pub(super) fn try_parse_interaction(
                 steps,
             });
         }
+        "--drag-canvas" | "--drag-widget" => {
+            let (spec_raw, steps) = match value.split_once('@') {
+                Some((spec, steps_raw)) => {
+                    let steps = steps_raw.trim().parse::<usize>().map_err(|_| {
+                        "drag steps must be a positive integer (1..=500)".to_owned()
+                    })?;
+                    if steps == 0 || steps > 500 {
+                        return Err("drag steps must be between 1 and 500".into());
+                    }
+                    if parsed.has_explicit_drag_steps {
+                        return Err(
+                            "conflicting drag step specifications: cannot combine per-drag @STEPS with global --drag-steps"
+                                .into(),
+                        );
+                    }
+                    parsed.has_per_drag_steps = true;
+                    (spec, Some(steps))
+                }
+                None => (value, None),
+            };
+            let (target, delta_raw) = spec_raw
+                .rsplit_once(':')
+                .ok_or_else(|| format!("{flag} must be TARGET:DX,DY[@STEPS]"))?;
+            let target = target.trim();
+            if target.is_empty() {
+                return Err(format!("{flag} target cannot be empty"));
+            }
+            let vals = delta_raw
+                .trim()
+                .split(',')
+                .map(|v| v.trim().parse::<f64>())
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| format!("{flag} must be TARGET:DX,DY[@STEPS]"))?;
+            let [dx, dy]: [f64; 2] = vals
+                .try_into()
+                .map_err(|_| format!("{flag} must be TARGET:DX,DY[@STEPS]"))?;
+            if !dx.is_finite() || !dy.is_finite() {
+                return Err("drag delta values must be finite".into());
+            }
+            if flag == "--drag-canvas" {
+                parsed.interactions.push(MeasureInteraction::DragCanvas {
+                    canvas_id: target.to_owned(),
+                    dx,
+                    dy,
+                    steps,
+                });
+            } else {
+                parsed.interactions.push(MeasureInteraction::DragWidget {
+                    label: target.to_owned(),
+                    dx,
+                    dy,
+                    steps,
+                });
+            }
+        }
         "--drag-steps" => {
             if parsed.has_per_drag_steps {
                 return Err(

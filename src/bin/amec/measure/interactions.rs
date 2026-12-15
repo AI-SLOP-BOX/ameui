@@ -252,6 +252,90 @@ pub(super) fn run_measure_interactions(
                     "scale_factor": harness.scale_factor(),
                 }));
             }
+            MeasureInteraction::DragCanvas {
+                canvas_id,
+                dx,
+                dy,
+                steps,
+            } => {
+                let bounds = ame_ui::testing::resolve_canvas_bounds_any(harness, canvas_id)?;
+                let start_x = f64::from(bounds[0] + bounds[2] * 0.5);
+                let start_y = f64::from(bounds[1] + bounds[3] * 0.5);
+                let end_x = start_x + *dx;
+                let end_y = start_y + *dy;
+                pointer_position = Some((end_x, end_y));
+                let trace = harness
+                    .drag_pointer_timed(
+                        start_x,
+                        start_y,
+                        end_x,
+                        end_y,
+                        steps.unwrap_or(ctx.drag_steps),
+                        ctx.gpu_probe,
+                    )
+                    .map_err(|error| error.to_string())?;
+                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(trace.max_ms);
+                ctx.drag_timings.push(serde_json::json!({
+                    "kind": "canvas",
+                    "canvas_id": canvas_id,
+                    "from": [start_x, start_y],
+                    "to": [end_x, end_y],
+                    "steps": trace.steps,
+                    "p50_ms": trace.p50_ms,
+                    "p95_ms": trace.p95_ms,
+                    "max_ms": trace.max_ms,
+                    "mean_ms": trace.mean_ms,
+                    "layout_jitter_count": trace.layout_jitter_count,
+                    "layout_overflow_steps": trace.layout_overflow_steps,
+                    "gpu_p50_ms": trace.gpu_p50_ms,
+                    "gpu_p95_ms": trace.gpu_p95_ms,
+                    "timing_scope": trace.timing_scope,
+                    "viewport": [viewport.width, viewport.height],
+                    "scale_factor": harness.scale_factor(),
+                }));
+            }
+            MeasureInteraction::DragWidget {
+                label,
+                dx,
+                dy,
+                steps,
+            } => {
+                let bounds = ame_ui::testing::resolve_widget_bounds_any(harness, label)?;
+                let start_x = f64::from(bounds[0] + bounds[2] * 0.5);
+                let start_y = f64::from(bounds[1] + bounds[3] * 0.5);
+                let end_x = start_x + *dx;
+                let end_y = start_y + *dy;
+                pointer_position = Some((end_x, end_y));
+                let trace = harness
+                    .drag_pointer_timed(
+                        start_x,
+                        start_y,
+                        end_x,
+                        end_y,
+                        steps.unwrap_or(ctx.drag_steps),
+                        ctx.gpu_probe,
+                    )
+                    .map_err(|error| error.to_string())?;
+                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(trace.max_ms);
+                ctx.drag_timings.push(serde_json::json!({
+                    "kind": "widget",
+                    "label": label,
+                    "from": [start_x, start_y],
+                    "to": [end_x, end_y],
+                    "steps": trace.steps,
+                    "p50_ms": trace.p50_ms,
+                    "p95_ms": trace.p95_ms,
+                    "max_ms": trace.max_ms,
+                    "mean_ms": trace.mean_ms,
+                    "layout_jitter_count": trace.layout_jitter_count,
+                    "layout_overflow_steps": trace.layout_overflow_steps,
+                    "gpu_p50_ms": trace.gpu_p50_ms,
+                    "gpu_p95_ms": trace.gpu_p95_ms,
+                    "timing_scope": trace.timing_scope,
+                    "viewport": [viewport.width, viewport.height],
+                    "scale_factor": harness.scale_factor(),
+                }));
+            }
             MeasureInteraction::ScaleChange { scale_factor } => {
                 if !scale_factor.is_finite() || !(0.25..=8.0).contains(scale_factor) {
                     return Err("scale change factors must be between 0.25 and 8".into());
