@@ -76,7 +76,7 @@ mod tests {
     fn rle_roundtrips_and_enforces_output_cap() {
         let mut raw = vec![0xAA_u8; 200];
         raw.extend_from_slice(&[1, 2, 3, 4, 5]);
-        raw.extend_from_slice(&vec![0x00_u8; 60]);
+        raw.extend_from_slice(&[0x00_u8; 60]);
 
         let enc = encode_rle(&raw);
         assert!(enc.len() < raw.len() / 2);
