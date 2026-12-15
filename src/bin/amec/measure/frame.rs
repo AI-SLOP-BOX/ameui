@@ -1,69 +1,144 @@
 use super::*;
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct MeasureFrameRequest<'a> {
+    pub viewport: ame_ui::app::Viewport,
+    pub scale: f32,
+    pub sample_ms: Option<u64>,
+    pub snapshot_path: &'a Option<PathBuf>,
+    pub sweep_scroll_dir: Option<&'a std::path::Path>,
+    pub full_page: bool,
+    pub baseline_path: &'a Option<PathBuf>,
+    pub baseline_masks: &'a [String],
+    pub approve_baseline_path: &'a Option<PathBuf>,
+    pub diff_path: &'a Option<PathBuf>,
+    pub pixel_threshold: u8,
+    pub max_changed_ratio: f64,
+    pub centering_requests: &'a [CenteringRequest],
+    pub center_tolerance: f32,
+    pub bounds_requests: &'a [BoundsRequest],
+    pub bounds_tolerance: f32,
+    pub region_color_requests: &'a [RegionColorRequest],
+    pub text_requests: &'a [TextRequest],
+    pub focus_requests: &'a [FocusRequest],
+    pub probe_focus_order: bool,
+    pub focus_order_expectations: &'a [focus_order::FocusOrderExpectation],
+    pub target_state_requests: &'a [TargetStateRequest],
+    pub state_requests: &'a [StateRequest],
+    pub size_range_requests: &'a [SizeRangeRequest],
+    pub alignment_requests: &'a [AlignmentRequest],
+    pub overlap_requests: &'a [OverlapRequest],
+    pub gap_requests: &'a [GapRequest],
+    pub visual_alignment_requests: &'a [AlignmentRequest],
+    pub alignment_tolerance: f32,
+    pub overlap_tolerance: f32,
+    pub gap_tolerance: f32,
+    pub ink_centered_labels: &'a [String],
+    pub ink_layout_centered_labels: &'a [String],
+    pub ink_center_tolerance: f32,
+    pub visual_center_labels: &'a [String],
+    pub visual_center_layout_labels: &'a [String],
+    pub visual_center_tolerance: f32,
+    pub max_overflows: Option<usize>,
+    pub max_clipped_text_pixels: Option<u64>,
+    pub quality_options: &'a QualityAuditOptions,
+    pub no_overflow_labels: &'a [String],
+    pub no_clip_labels: &'a [String],
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub(super) struct MeasureFrameFailures {
+    pub text_assertion_failed: bool,
+    pub focus_assertion_failed: bool,
+    pub focus_order_failed: bool,
+    pub target_state_assertion_failed: bool,
+    pub state_assertion_failed: bool,
+    pub size_range_failed: bool,
+    pub alignment_failed: bool,
+    pub overlap_failed: bool,
+    pub gap_failed: bool,
+    pub visual_center_failed: bool,
+    pub regression_failed: bool,
+    pub centering_failed: bool,
+    pub bounds_failed: bool,
+    pub region_color_failed: bool,
+    pub overflow_budget_failed: bool,
+    pub overflow_assertion_failed: bool,
+    pub paint_clip_assertion_failed: bool,
+    pub text_clip_budget_failed: bool,
+}
+
+pub(super) struct MeasureFrameOutcome {
+    pub frame: serde_json::Value,
+    pub failures: MeasureFrameFailures,
+}
+
 pub(super) fn measure_frame(
     harness: &mut ame_ui::testing::UiTestHarness<ame_ui::lang::AmeRuntime>,
-    viewport: ame_ui::app::Viewport,
-    scale: f32,
-    sample_ms: Option<u64>,
-    snapshot_path: &Option<PathBuf>,
-    sweep_scroll_dir: Option<&std::path::Path>,
-    full_page: bool,
-    baseline_path: &Option<PathBuf>,
-    baseline_masks: &[String],
-    approve_baseline_path: &Option<PathBuf>,
-    diff_path: &Option<PathBuf>,
-    pixel_threshold: u8,
-    max_changed_ratio: f64,
-    centering_requests: &[CenteringRequest],
-    center_tolerance: f32,
-    bounds_requests: &[BoundsRequest],
-    bounds_tolerance: f32,
-    region_color_requests: &[RegionColorRequest],
-    text_requests: &[TextRequest],
-    text_assertion_failed: &mut bool,
-    focus_requests: &[FocusRequest],
-    focus_assertion_failed: &mut bool,
-    probe_focus_order: bool,
-    focus_order_expectations: &[focus_order::FocusOrderExpectation],
-    focus_order_failed: &mut bool,
-    target_state_requests: &[TargetStateRequest],
-    target_state_assertion_failed: &mut bool,
-    state_requests: &[StateRequest],
-    state_assertion_failed: &mut bool,
-    size_range_requests: &[SizeRangeRequest],
-    size_range_failed: &mut bool,
-    alignment_requests: &[AlignmentRequest],
-    overlap_requests: &[OverlapRequest],
-    gap_requests: &[GapRequest],
-    visual_alignment_requests: &[AlignmentRequest],
-    alignment_tolerance: f32,
-    overlap_tolerance: f32,
-    gap_tolerance: f32,
-    alignment_failed: &mut bool,
-    overlap_failed: &mut bool,
-    gap_failed: &mut bool,
-    ink_centered_labels: &[String],
-    ink_layout_centered_labels: &[String],
-    ink_center_tolerance: f32,
-    visual_center_labels: &[String],
-    visual_center_layout_labels: &[String],
-    visual_center_tolerance: f32,
-    visual_center_failed: &mut bool,
-    regression_failed: &mut bool,
-    centering_failed: &mut bool,
-    bounds_failed: &mut bool,
-    region_color_failed: &mut bool,
-    max_overflows: Option<usize>,
-    max_clipped_text_pixels: Option<u64>,
-    quality_options: &QualityAuditOptions,
-    no_overflow_labels: &[String],
-    no_clip_labels: &[String],
-    overflow_budget_failed: &mut bool,
-    overflow_assertion_failed: &mut bool,
-    paint_clip_assertion_failed: &mut bool,
-    text_clip_budget_failed: &mut bool,
-) -> Result<serde_json::Value, String> {
+    req: &MeasureFrameRequest<'_>,
+) -> Result<MeasureFrameOutcome, String> {
+    let MeasureFrameRequest {
+        viewport,
+        scale,
+        sample_ms,
+        snapshot_path,
+        sweep_scroll_dir,
+        full_page,
+        baseline_path,
+        baseline_masks,
+        approve_baseline_path,
+        diff_path,
+        pixel_threshold,
+        max_changed_ratio,
+        centering_requests,
+        center_tolerance,
+        bounds_requests,
+        bounds_tolerance,
+        region_color_requests,
+        text_requests,
+        focus_requests,
+        probe_focus_order,
+        focus_order_expectations,
+        target_state_requests,
+        state_requests,
+        size_range_requests,
+        alignment_requests,
+        overlap_requests,
+        gap_requests,
+        visual_alignment_requests,
+        alignment_tolerance,
+        overlap_tolerance,
+        gap_tolerance,
+        ink_centered_labels,
+        ink_layout_centered_labels,
+        ink_center_tolerance,
+        visual_center_labels,
+        visual_center_layout_labels,
+        visual_center_tolerance,
+        max_overflows,
+        max_clipped_text_pixels,
+        quality_options,
+        no_overflow_labels,
+        no_clip_labels,
+    } = *req;
+    let mut failures = MeasureFrameFailures::default();
+    let text_assertion_failed = &mut failures.text_assertion_failed;
+    let focus_assertion_failed = &mut failures.focus_assertion_failed;
+    let focus_order_failed = &mut failures.focus_order_failed;
+    let target_state_assertion_failed = &mut failures.target_state_assertion_failed;
+    let state_assertion_failed = &mut failures.state_assertion_failed;
+    let size_range_failed = &mut failures.size_range_failed;
+    let alignment_failed = &mut failures.alignment_failed;
+    let overlap_failed = &mut failures.overlap_failed;
+    let gap_failed = &mut failures.gap_failed;
+    let visual_center_failed = &mut failures.visual_center_failed;
+    let regression_failed = &mut failures.regression_failed;
+    let centering_failed = &mut failures.centering_failed;
+    let bounds_failed = &mut failures.bounds_failed;
+    let region_color_failed = &mut failures.region_color_failed;
+    let overflow_budget_failed = &mut failures.overflow_budget_failed;
+    let overflow_assertion_failed = &mut failures.overflow_assertion_failed;
+    let paint_clip_assertion_failed = &mut failures.paint_clip_assertion_failed;
+    let text_clip_budget_failed = &mut failures.text_clip_budget_failed;
     let report_started = std::time::Instant::now();
     let report = harness
         .measurement_report()
@@ -404,7 +479,7 @@ pub(super) fn measure_frame(
         sweep_scroll_dir,
     )?;
     *regression_failed |= !quality_passed;
-    Ok(serde_json::json!({
+    let payload = serde_json::json!({
         "report": report,
         "diagnostics_ms": report_started.elapsed().as_secs_f64() * 1000.0,
         "visual_regression": snapshot_result,
@@ -432,5 +507,9 @@ pub(super) fn measure_frame(
         "contrast_audit": quality_json["contrast_audit"],
         "a11y_audit": quality_json["a11y_audit"],
         "failed_quality_assertions": failed_quality_assertions,
-    }))
+    });
+    Ok(MeasureFrameOutcome {
+        frame: payload,
+        failures,
+    })
 }
