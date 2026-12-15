@@ -1,0 +1,16 @@
+[package]
+name = "ameui-resident"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+description = "OS resident bridge abstractions and native platform backends for AmeUI."
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = { version = "0.13.2", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.2.2", features = ["NSString", "NSURL"] }
+objc2-app-kit = { version = "0.2.2", features = ["NSWorkspace"] }
