@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/ameui-motion", "crates/ameui-resident"]
+members = [".", "crates/ameui-color", "crates/ameui-motion", "crates/ameui-resident"]
 
 [package]
 name = "ame-ui"
@@ -57,6 +57,7 @@ desktop = ["aot-runtime", "compiler", "svg", "tray", "ffi"]
 studio = ["aot-runtime", "compiler", "watch", "svg", "tray", "ffi", "motion-fx"]
 
 [dependencies]
+ameui-color = { path = "crates/ameui-color" }
 ameui-motion = { path = "crates/ameui-motion" }
 ameui-resident = { path = "crates/ameui-resident" }
 accesskit = "0.25"

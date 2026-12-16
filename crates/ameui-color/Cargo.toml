@@ -1,0 +1,10 @@
+[package]
+name = "ameui-color"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+description = "Pure OKLCH, HDR tone mapping, color wheel, and quantization primitives for AmeUI."
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+vello = "0.11"
