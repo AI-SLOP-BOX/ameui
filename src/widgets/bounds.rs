@@ -46,6 +46,7 @@ pub(crate) struct CardBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 /// Hover target exposed by a `.tooltip()` marker: the identity of its real
@@ -67,6 +68,7 @@ pub(crate) struct CursorBounds {
     /// Present when this cursor node is a REQ-560 tooltip marker; the hover
     /// machine uses it to time the bubble the wrapped Tooltip node paints.
     pub(crate) tooltip: Option<TooltipMarker>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 /// A subtree whose pointer enter/exit drives named actions.
@@ -82,6 +84,7 @@ pub(crate) struct HoverActionBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 /// Runtime state for one currently hovered hover-action target.

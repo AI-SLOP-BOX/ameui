@@ -766,3 +766,76 @@ fn transformed_selection_item_hit_test_and_center_use_paint_transform() {
     assert!(hit.is_some(), "expected transformed selection item to hit");
     assert_eq!(renderer.interactive_center(id), Some((360.0, 196.0)));
 }
+
+#[test]
+fn transformed_card_hover_action_context_menu_and_cursor_use_paint_transform() {
+    let mut renderer = WidgetRenderer::new();
+    let transform = vello::kurbo::Affine::translate((280.0, 190.0));
+    let card_id = crate::view::ViewId(801);
+    let hover_id = crate::view::ViewId(802);
+    let menu_id = crate::view::ViewId(803);
+    let path = crate::view::NodePath::default();
+
+    renderer.card_bounds.push(CardBounds {
+        id: card_id,
+        identity: path.clone(),
+        radius: 8.0,
+        hover_duration_ms: 140,
+        hover_easing: crate::view::Easing::EaseOut,
+        x: 0.0,
+        y: 0.0,
+        width: 100.0,
+        height: 40.0,
+        clips: Vec::new(),
+        paint_transform: transform,
+    });
+    renderer.hover_action_bounds.push(HoverActionBounds {
+        id: hover_id,
+        identity: path.clone(),
+        enter_action_id: Some("enter".to_owned()),
+        exit_action_id: Some("exit".to_owned()),
+        exit_delay_ms: 0,
+        hover_group_id: None,
+        x: 0.0,
+        y: 0.0,
+        width: 100.0,
+        height: 40.0,
+        clips: Vec::new(),
+        paint_transform: transform,
+    });
+    renderer.context_menu_bounds.push(ContextMenuBounds {
+        id: menu_id,
+        identity: path.clone(),
+        items: vec![ContextMenuItem::new("a", "Alpha")],
+        x: 0.0,
+        y: 0.0,
+        width: 100.0,
+        height: 40.0,
+        clips: Vec::new(),
+        paint_transform: transform,
+    });
+    renderer.cursor_bounds.push(CursorBounds {
+        name: crate::app::CANVAS_POINTER_LOCK_MARKER.to_owned(),
+        x: 0.0,
+        y: 0.0,
+        width: 100.0,
+        height: 40.0,
+        tooltip: None,
+        paint_transform: transform,
+    });
+
+    // Local coordinate must miss
+    assert!(!renderer.pointer_lock_marker_at(20.0, 20.0));
+    assert!(!renderer.open_context_menu_at(20.0, 20.0));
+    renderer.update_hover(20.0, 20.0);
+    assert!(renderer.hovered_card.is_none());
+    assert!(renderer.active_hover_actions.is_empty());
+
+    // World coordinate must hit
+    assert!(renderer.pointer_lock_marker_at(300.0, 210.0));
+    assert!(renderer.open_context_menu_at(300.0, 210.0));
+    renderer.close_context_menu();
+    renderer.update_hover(300.0, 210.0);
+    assert_eq!(renderer.hovered_card, Some(path.clone()));
+    assert!(renderer.active_hover_actions.contains_key(&path));
+}

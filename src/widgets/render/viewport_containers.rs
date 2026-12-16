@@ -174,6 +174,7 @@ impl WidgetRenderer {
                                     identity: item_identity.clone(),
                                     delay_ms: None,
                                 }),
+                                paint_transform: self.paint_transform,
                             });
                         }
                         if self.machines.hover.shown_target() == Some(&item_identity) {
