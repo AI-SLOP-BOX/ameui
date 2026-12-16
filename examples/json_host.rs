@@ -236,7 +236,7 @@ mod tests {
         );
         assert_eq!(
             theme.accent_hover,
-            vello::peniko::Color::from_rgb8(0xE9u8 + 22, 0x82 + 22, 0x45 + 22)
+            vello::peniko::Color::from_rgb8(0xE9u8 + 14, 0x82 + 14, 0x45 + 14)
         );
         assert_eq!(
             theme.accent_text,
