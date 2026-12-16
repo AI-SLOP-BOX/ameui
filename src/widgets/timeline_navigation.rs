@@ -245,8 +245,9 @@ impl WidgetRenderer {
                 })
             .max(0.0)
         };
+        let (local_x, _) = paint_local_point(target.paint_transform, x, y);
         let next = if zoom_modifier {
-            let anchor_local = (x - f64::from(target.x + target.header_indent)).max(0.0);
+            let anchor_local = (local_x - f64::from(target.x + target.header_indent)).max(0.0);
             let anchor_time = navigation.offset + anchor_local / f64::from(navigation.zoom);
             let factor = (1.0 - delta_y / 400.0) as f32;
             let zoom = if factor.is_finite() {

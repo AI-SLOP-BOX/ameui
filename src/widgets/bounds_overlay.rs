@@ -51,6 +51,7 @@ pub(crate) struct SelectionBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 #[derive(Clone)]

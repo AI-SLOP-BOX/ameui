@@ -10,10 +10,11 @@ pub mod transform_handle_paint;
 pub mod hero_flight;
 
 pub(crate) fn contains_timeline(bounds: &TimelineBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
+    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
+    rect_x >= f64::from(bounds.x)
+        && rect_y >= f64::from(bounds.y)
+        && rect_x < f64::from(bounds.x + bounds.width)
+        && rect_y < f64::from(bounds.y + bounds.height)
 }
 
 /// Ranks commands against a query. Empty queries list recently activated
