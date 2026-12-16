@@ -325,7 +325,6 @@ impl WidgetRenderer {
             let scroll_before = self.scroll_bounds.len();
             let text_before = self.text_field_bounds.len();
             let hover_action_before = self.hover_action_bounds.len();
-            let card_before = self.card_bounds.len();
             let cursor_before = self.cursor_bounds.len();
             let modal_before = self.painted_modal_paths.len();
             let anim_before = self.active_time_animations.get();
@@ -349,7 +348,6 @@ impl WidgetRenderer {
                 || self.scroll_bounds.len() != scroll_before
                 || self.text_field_bounds.len() != text_before
                 || self.hover_action_bounds.len() != hover_action_before
-                || self.card_bounds.len() != card_before
                 || self.cursor_bounds.len() != cursor_before
                 || self.painted_modal_paths.len() != modal_before
                 || (!anim_before && self.active_time_animations.get());
