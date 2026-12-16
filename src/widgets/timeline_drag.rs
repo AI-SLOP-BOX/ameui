@@ -8,9 +8,9 @@ impl WidgetRenderer {
         &mut self,
         states: &mut ViewStateStore,
         x: f64,
-        _y: f64,
+        y: f64,
     ) -> Option<TimelineDragUpdate> {
-        if !x.is_finite() {
+        if !x.is_finite() || !y.is_finite() {
             return None;
         }
         let (identity, mode) = match self.active_timeline.as_ref() {
@@ -22,6 +22,7 @@ impl WidgetRenderer {
             .iter()
             .position(|bounds| bounds.identity == identity)?;
         let target = self.timeline_bounds[index].clone();
+        let (x, _) = paint_local_point(target.paint_transform, x, y);
         match mode {
             TimelineDragMode::Scrub => {
                 let time = self.timeline_scrub_to(states, &target, x)?;
