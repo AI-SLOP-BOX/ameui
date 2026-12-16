@@ -497,3 +497,16 @@ app AotBindings {
     );
     assert!(code.contains("BindingArena::from_static_values"), "{code}");
 }
+
+#[test]
+fn sanitize_binding_const_ident_avoids_duplicate_names_across_slots() {
+    let mut used = std::collections::HashSet::new();
+    let a = super::aot::sanitize_binding_const_ident("foo_2", 0, &mut used);
+    let b = super::aot::sanitize_binding_const_ident("foo", 1, &mut used);
+    let c = super::aot::sanitize_binding_const_ident("foo!", 2, &mut used);
+    assert_eq!(a, "FOO_2");
+    assert_eq!(b, "FOO");
+    assert_ne!(c, "FOO_2");
+    assert_ne!(c, "FOO");
+    assert_eq!(used.len(), 3);
+}

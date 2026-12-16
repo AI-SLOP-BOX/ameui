@@ -36,7 +36,7 @@ pub(crate) fn emit_static_view_tree_for_test(
     Ok(emitter.output)
 }
 
-fn sanitize_binding_const_ident(name: &str, slot: u32, used: &mut std::collections::HashSet<String>) -> String {
+pub(super) fn sanitize_binding_const_ident(name: &str, slot: u32, used: &mut std::collections::HashSet<String>) -> String {
     let mut ident = String::with_capacity(name.len());
     let mut prev_underscore = false;
     for ch in name.chars() {
@@ -59,8 +59,19 @@ fn sanitize_binding_const_ident(name: &str, slot: u32, used: &mut std::collectio
         };
     }
     if !used.insert(ident.clone()) {
-        ident = format!("{ident}_{slot}");
-        used.insert(ident.clone());
+        let base = ident;
+        ident = format!("{base}_{slot}");
+        if !used.insert(ident.clone()) {
+            let mut suffix = 2u32;
+            loop {
+                let candidate = format!("{base}_{slot}_{suffix}");
+                if used.insert(candidate.clone()) {
+                    ident = candidate;
+                    break;
+                }
+                suffix += 1;
+            }
+        }
     }
     ident
 }
