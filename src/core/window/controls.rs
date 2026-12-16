@@ -390,22 +390,37 @@ impl<A: App> AmeApplication<A> {
     }
 }
 
+pub(crate) struct BackdropBlurCaptureCtx<'a, A: App> {
+    pub(crate) widgets: &'a mut WidgetRenderer,
+    pub(crate) app: &'a mut A,
+    pub(crate) view_state: &'a mut ViewStateStore,
+    pub(crate) state_context: &'a crate::state::StateContext,
+    pub(crate) device: &'a wgpu::Device,
+    pub(crate) queue: &'a wgpu::Queue,
+    pub(crate) engine: &'a mut Engine,
+    pub(crate) tree: &'a crate::view::ViewTree,
+    pub(crate) viewport: Viewport,
+    pub(crate) theme: &'a Theme,
+    pub(crate) scale_factor: f64,
+    pub(crate) assets: &'a crate::asset::AssetStore,
+}
+
 impl<A: App> AmeApplication<A> {
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn capture_backdrop_blur(
-        widgets: &mut WidgetRenderer,
-        app: &mut A,
-        view_state: &mut ViewStateStore,
-        state_context: &crate::state::StateContext,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        engine: &mut Engine,
-        tree: &crate::view::ViewTree,
-        viewport: Viewport,
-        theme: &Theme,
-        scale_factor: f64,
-        assets: &crate::asset::AssetStore,
-    ) {
+    pub(crate) fn capture_backdrop_blur(ctx: BackdropBlurCaptureCtx<'_, A>) {
+        let BackdropBlurCaptureCtx {
+            widgets,
+            app,
+            view_state,
+            state_context,
+            device,
+            queue,
+            engine,
+            tree,
+            viewport,
+            theme,
+            scale_factor,
+            assets,
+        } = ctx;
         widgets.invalidate_paint_cache();
         let mut scratch = vello::Scene::new();
         widgets.set_backdrop_skip_pass(true);

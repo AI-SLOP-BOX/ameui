@@ -77,16 +77,18 @@ impl MultiWindowHost {
         let assets = app.asset_store();
         if let Err(error) = super::secondary_canvas::render_with_canvas(
             state,
-            context,
-            engine,
-            app,
-            view_state,
-            state_context,
-            &built.tree,
-            viewport,
-            &theme,
-            scale_factor,
-            &assets,
+            super::secondary_canvas::SecondaryCanvasRenderCtx {
+                context,
+                engine,
+                app,
+                view_state,
+                state_context,
+                tree: &built.tree,
+                viewport,
+                theme: &theme,
+                scale_factor,
+                assets: &assets,
+            },
             &mut logical_scene,
         ) {
             render_failure_frame(context, &mut state.surface, engine, &error);

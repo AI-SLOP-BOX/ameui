@@ -84,22 +84,26 @@ pub(crate) fn spec_from_config(config: &WindowConfig) -> CsdSpec {
 /// Pure drag predicate. A press may start an OS window drag only when CSD is
 /// actually active, the button is primary/left, no interactive widget was hit,
 /// and the point is not in a rounded-corner cutout.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DragStartQuery {
+    pub(crate) csd_active: bool,
+    pub(crate) spec: CsdSpec,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) widget_hit: bool,
+    pub(crate) left_button: bool,
+}
+
 #[inline]
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn should_start_drag(
-    csd_active: bool,
-    spec: CsdSpec,
-    width: f32,
-    height: f32,
-    x: f64,
-    y: f64,
-    widget_hit: bool,
-    left_button: bool,
-) -> bool {
-    csd_active
-        && left_button
-        && !widget_hit
-        && !spec.outside_visible_shape(x as f32, y as f32, width, height)
+pub(crate) fn should_start_drag(query: DragStartQuery) -> bool {
+    query.csd_active
+        && query.left_button
+        && !query.widget_hit
+        && !query
+            .spec
+            .outside_visible_shape(query.x as f32, query.y as f32, query.width, query.height)
 }
 
 /// Install native CSD on a live winit window. macOS only; other targets are a
@@ -280,16 +284,16 @@ mod tests {
         assert!(config.csd_shadow);
         // The pure predicate is false for an app that never opted in, even on
         // an otherwise perfect drag point.
-        assert!(!should_start_drag(
-            false,
-            active_spec(),
-            100.0,
-            100.0,
-            50.0,
-            8.0,
-            false,
-            true
-        ));
+        assert!(!should_start_drag(DragStartQuery {
+            csd_active: false,
+            spec: active_spec(),
+            width: 100.0,
+            height: 100.0,
+            x: 50.0,
+            y: 8.0,
+            widget_hit: false,
+            left_button: true,
+        }));
     }
 
     #[test]
@@ -316,41 +320,97 @@ mod tests {
     #[test]
     fn drag_requires_csd_enabled() {
         let spec = active_spec();
-        assert!(!should_start_drag(
-            false, spec, 300.0, 200.0, 120.0, 12.0, false, true
-        ));
-        assert!(should_start_drag(
-            true, spec, 300.0, 200.0, 120.0, 12.0, false, true
-        ));
+        assert!(!should_start_drag(DragStartQuery {
+            csd_active: false,
+            spec,
+            width: 300.0,
+            height: 200.0,
+            x: 120.0,
+            y: 12.0,
+            widget_hit: false,
+            left_button: true,
+        }));
+        assert!(should_start_drag(DragStartQuery {
+            csd_active: true,
+            spec,
+            width: 300.0,
+            height: 200.0,
+            x: 120.0,
+            y: 12.0,
+            widget_hit: false,
+            left_button: true,
+        }));
     }
 
     #[test]
     fn drag_requires_left_button_and_no_widget_hit() {
         let spec = active_spec();
-        assert!(!should_start_drag(
-            true, spec, 300.0, 200.0, 120.0, 12.0, false, false
-        ));
-        assert!(!should_start_drag(
-            true, spec, 300.0, 200.0, 120.0, 12.0, true, true
-        ));
-        assert!(should_start_drag(
-            true, spec, 300.0, 200.0, 120.0, 12.0, false, true
-        ));
+        assert!(!should_start_drag(DragStartQuery {
+            csd_active: true,
+            spec,
+            width: 300.0,
+            height: 200.0,
+            x: 120.0,
+            y: 12.0,
+            widget_hit: false,
+            left_button: false,
+        }));
+        assert!(!should_start_drag(DragStartQuery {
+            csd_active: true,
+            spec,
+            width: 300.0,
+            height: 200.0,
+            x: 120.0,
+            y: 12.0,
+            widget_hit: true,
+            left_button: true,
+        }));
+        assert!(should_start_drag(DragStartQuery {
+            csd_active: true,
+            spec,
+            width: 300.0,
+            height: 200.0,
+            x: 120.0,
+            y: 12.0,
+            widget_hit: false,
+            left_button: true,
+        }));
     }
 
     #[test]
     fn drag_never_starts_in_a_rounded_corner_cutout() {
         let spec = CsdSpec::new(20.0, true).expect("valid spec");
         let (width, height) = (100.0, 100.0);
-        assert!(!should_start_drag(
-            true, spec, width, height, 1.0, 1.0, false, true
-        ));
-        assert!(!should_start_drag(
-            true, spec, width, height, -1.0, 50.0, false, true
-        ));
-        assert!(should_start_drag(
-            true, spec, width, height, 50.0, 5.0, false, true
-        ));
+        assert!(!should_start_drag(DragStartQuery {
+            csd_active: true,
+            spec,
+            width,
+            height,
+            x: 1.0,
+            y: 1.0,
+            widget_hit: false,
+            left_button: true,
+        }));
+        assert!(!should_start_drag(DragStartQuery {
+            csd_active: true,
+            spec,
+            width,
+            height,
+            x: -1.0,
+            y: 50.0,
+            widget_hit: false,
+            left_button: true,
+        }));
+        assert!(should_start_drag(DragStartQuery {
+            csd_active: true,
+            spec,
+            width,
+            height,
+            x: 50.0,
+            y: 5.0,
+            widget_hit: false,
+            left_button: true,
+        }));
         assert_eq!(spec.effective_corner_radius(width, height), 20.0);
     }
 

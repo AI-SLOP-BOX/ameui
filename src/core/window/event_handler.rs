@@ -290,12 +290,14 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             let _ = self.multi_window.handle_secondary_window_event(
                 window_id,
                 event,
-                &mut self.context,
-                self.engine.as_mut(),
-                self.window.as_ref(),
-                &mut self.app,
-                &self.state_context,
-                &mut self.view_state,
+                crate::core::window::multi_window_host::events::SecondaryWindowEventCtx {
+                    context: &mut self.context,
+                    engine: self.engine.as_mut(),
+                    primary_window: self.window.as_ref(),
+                    app: &mut self.app,
+                    state_context: &self.state_context,
+                    view_state: &mut self.view_state,
+                },
             );
             return;
         }
