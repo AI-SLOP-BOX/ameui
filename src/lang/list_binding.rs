@@ -12,21 +12,6 @@ pub(crate) struct ForEachSelectionSpec<'a> {
     pub(crate) validate_keys: bool,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct TreeVisibilitySpec<'a> {
-    pub(crate) source_id: &'a str,
-    pub(crate) collection: &'a str,
-    pub(crate) key_field: &'a str,
-    pub(crate) depth_field: &'a str,
-    pub(crate) label_field: &'a str,
-    pub(crate) has_children_field: &'a str,
-    pub(crate) expanded_field: &'a str,
-    pub(crate) selected_field: &'a str,
-    pub(crate) filter: Option<&'a Expr>,
-    pub(crate) sort_by: Option<&'a str>,
-    pub(crate) sort_descending: bool,
-}
-
 pub(crate) trait StateLookup {
     fn get(&self, name: &str) -> Option<&Value>;
     /// Records a non-fatal lowering diagnostic for the host to inspect

@@ -601,22 +601,24 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                 })
                 .collect::<Vec<_>>();
             Ok(collections_table_tail::assemble_table_view(
-                source_id,
-                *height,
-                *row_height,
-                *overscan,
-                filtered_count,
-                start_index,
-                first_visible_id,
-                columns.len(),
-                *frozen_columns,
-                *horizontal_scroll,
-                pinned_width,
-                scrolling_content_width,
-                table_content_width,
-                header_cell_views,
-                row_scroll_ids,
-                rows,
+                collections_table_tail::TableViewSpec {
+                    source_id,
+                    height: *height,
+                    row_height: *row_height,
+                    overscan: *overscan,
+                    filtered_count,
+                    start_index,
+                    first_visible_id,
+                    columns_len: columns.len(),
+                    frozen_columns: *frozen_columns,
+                    horizontal_scroll: *horizontal_scroll,
+                    pinned_width,
+                    scrolling_content_width,
+                    table_content_width,
+                    header_cell_views,
+                    row_scroll_ids,
+                    rows,
+                },
             ))
         }
 
