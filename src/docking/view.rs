@@ -71,16 +71,15 @@ impl DockLayout {
             })
         });
         let render_root = maximized_root.as_ref().unwrap_or(&self.root);
-        build_action_node(
-            render_root,
-            &mut panels,
+        let ctx = ActionNodeBuildCtx {
             state_binding,
             on_change_action,
-            expected.len() > 1,
-            expected.len() > 1 || self.maximized_panel.is_some(),
-            self.maximized_panel.is_some(),
-            &closed_panels,
-        )
+            show_close_buttons: expected.len() > 1,
+            show_maximize_button: expected.len() > 1 || self.maximized_panel.is_some(),
+            is_maximized: self.maximized_panel.is_some(),
+            closed_panels: &closed_panels,
+        };
+        build_action_node(render_root, &mut panels, &ctx)
     }
 }
 
@@ -211,17 +210,28 @@ fn dock_action_id(binding: &str, action: &str, kind: &str, node: &str) -> String
     format!("__ame_dock__{binding}|{action}|{kind}|{node}")
 }
 
-#[allow(clippy::too_many_arguments)]
-fn build_action_node(
-    node: &DockNode,
-    panels: &mut HashMap<String, DockPanel>,
-    state_binding: &str,
-    on_change_action: &str,
+struct ActionNodeBuildCtx<'a> {
+    state_binding: &'a str,
+    on_change_action: &'a str,
     show_close_buttons: bool,
     show_maximize_button: bool,
     is_maximized: bool,
-    closed_panels: &[(String, String)],
+    closed_panels: &'a [(String, String)],
+}
+
+fn build_action_node(
+    node: &DockNode,
+    panels: &mut HashMap<String, DockPanel>,
+    ctx: &ActionNodeBuildCtx<'_>,
 ) -> Result<View, DockError> {
+    let ActionNodeBuildCtx {
+        state_binding,
+        on_change_action,
+        show_close_buttons,
+        show_maximize_button,
+        is_maximized,
+        closed_panels,
+    } = *ctx;
     match node {
         DockNode::Tabs {
             id,
@@ -343,26 +353,8 @@ fn build_action_node(
             first,
             second,
         } => {
-            let first = build_action_node(
-                first,
-                panels,
-                state_binding,
-                on_change_action,
-                show_close_buttons,
-                show_maximize_button,
-                is_maximized,
-                closed_panels,
-            )?;
-            let second = build_action_node(
-                second,
-                panels,
-                state_binding,
-                on_change_action,
-                show_close_buttons,
-                show_maximize_button,
-                is_maximized,
-                closed_panels,
-            )?;
+            let first = build_action_node(first, panels, ctx)?;
+            let second = build_action_node(second, panels, ctx)?;
             Ok(SplitPaneView::new(*axis, *ratio, first, second)
                 .action_id(dock_action_id(
                     state_binding,

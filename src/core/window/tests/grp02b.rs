@@ -31,11 +31,30 @@ fn csd_should_start_drag_honors_resized_window_dimensions() {
     let spec = super::super::application::csd_native::spec_from_config(&WindowConfig::default());
     // Initial config might be 800x600, but after resizing to 1400x900, dragging
     // at (1200, 40) must be allowed.
+    use super::super::application::csd_native::DragStartQuery;
     assert!(super::super::application::csd_native::should_start_drag(
-        true, spec, 1400.0, 900.0, 1200.0, 40.0, false, true,
+        DragStartQuery {
+            csd_active: true,
+            spec,
+            width: 1400.0,
+            height: 900.0,
+            x: 1200.0,
+            y: 40.0,
+            widget_hit: false,
+            left_button: true,
+        }
     ));
     assert!(!super::super::application::csd_native::should_start_drag(
-        true, spec, 800.0, 600.0, 1200.0, 40.0, false, true,
+        DragStartQuery {
+            csd_active: true,
+            spec,
+            width: 800.0,
+            height: 600.0,
+            x: 1200.0,
+            y: 40.0,
+            widget_hit: false,
+            left_button: true,
+        }
     ));
 }
 

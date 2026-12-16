@@ -66,40 +66,44 @@ pub(crate) fn bottom_right_outer_position(
 /// Resolves the physical outer position to apply when waking a primary window
 /// from tray standby, honoring `WindowPlacement` presets used by launcher and
 /// tray-utility apps (`Center`, `BottomRight`, `AtPhysical`).
-#[allow(clippy::too_many_arguments)]
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct WakePlacementBounds {
+    pub(crate) work_area_x: i32,
+    pub(crate) work_area_y: i32,
+    pub(crate) work_area_w: u32,
+    pub(crate) work_area_h: u32,
+    pub(crate) window_w: u32,
+    pub(crate) window_h: u32,
+    pub(crate) scale_factor: f64,
+}
+
 pub(crate) fn wake_placement_position(
     placement: crate::app::WindowPlacement,
-    work_area_x: i32,
-    work_area_y: i32,
-    work_area_w: u32,
-    work_area_h: u32,
-    window_w: u32,
-    window_h: u32,
-    scale_factor: f64,
+    bounds: WakePlacementBounds,
 ) -> Option<(i32, i32)> {
     match placement {
         crate::app::WindowPlacement::Center => Some(centered_outer_position(
-            work_area_x,
-            work_area_y,
-            work_area_w,
-            work_area_h,
-            window_w,
-            window_h,
+            bounds.work_area_x,
+            bounds.work_area_y,
+            bounds.work_area_w,
+            bounds.work_area_h,
+            bounds.window_w,
+            bounds.window_h,
         )),
         crate::app::WindowPlacement::BottomRight => {
-            let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
-                scale_factor
+            let scale = if bounds.scale_factor.is_finite() && bounds.scale_factor > 0.0 {
+                bounds.scale_factor
             } else {
                 1.0
             };
             let margin = (16.0 * scale).round().max(0.0) as u32;
             Some(bottom_right_outer_position(
-                work_area_x,
-                work_area_y,
-                work_area_w,
-                work_area_h,
-                window_w,
-                window_h,
+                bounds.work_area_x,
+                bounds.work_area_y,
+                bounds.work_area_w,
+                bounds.work_area_h,
+                bounds.window_w,
+                bounds.window_h,
                 margin,
             ))
         }
@@ -166,70 +170,38 @@ mod centered_outer_position_tests {
 
     #[test]
     fn wake_placement_position_handles_all_presets() {
+        use super::WakePlacementBounds;
         use crate::app::WindowPlacement;
+        let desktop = |window_w, window_h, scale_factor| WakePlacementBounds {
+            work_area_x: 0,
+            work_area_y: 0,
+            work_area_w: 1920,
+            work_area_h: 1080,
+            window_w,
+            window_h,
+            scale_factor,
+        };
         assert_eq!(
-            super::wake_placement_position(
-                WindowPlacement::Center,
-                0,
-                0,
-                1920,
-                1080,
-                680,
-                420,
-                2.0,
-            ),
+            super::wake_placement_position(WindowPlacement::Center, desktop(680, 420, 2.0)),
             Some((620, 330))
         );
         assert_eq!(
-            super::wake_placement_position(
-                WindowPlacement::BottomRight,
-                0,
-                0,
-                1920,
-                1080,
-                400,
-                300,
-                2.0,
-            ),
+            super::wake_placement_position(WindowPlacement::BottomRight, desktop(400, 300, 2.0)),
             Some((1488, 748))
         );
         assert_eq!(
             super::wake_placement_position(
                 WindowPlacement::AtPhysical { x: 120, y: 240 },
-                0,
-                0,
-                1920,
-                1080,
-                400,
-                300,
-                1.0,
+                desktop(400, 300, 1.0),
             ),
             Some((120, 240))
         );
         assert_eq!(
-            super::wake_placement_position(
-                WindowPlacement::Current,
-                0,
-                0,
-                1920,
-                1080,
-                400,
-                300,
-                1.0,
-            ),
+            super::wake_placement_position(WindowPlacement::Current, desktop(400, 300, 1.0)),
             None
         );
         assert_eq!(
-            super::wake_placement_position(
-                WindowPlacement::Restore,
-                0,
-                0,
-                1920,
-                1080,
-                400,
-                300,
-                1.0,
-            ),
+            super::wake_placement_position(WindowPlacement::Restore, desktop(400, 300, 1.0)),
             None
         );
     }

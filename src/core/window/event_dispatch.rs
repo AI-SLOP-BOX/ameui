@@ -355,16 +355,16 @@ impl<A: App> AmeApplication<A> {
                             || self.widgets.select_menu_contains(*x, *y);
                         let (win_w, win_h) = self.current_logical_window_size();
                         let start_drag = self.window_config.as_ref().is_some_and(|config| {
-                            csd_native::should_start_drag(
-                                config.csd && config.titlebar_hidden,
-                                csd_native::spec_from_config(config),
-                                win_w,
-                                win_h,
-                                *x,
-                                *y,
+                            csd_native::should_start_drag(csd_native::DragStartQuery {
+                                csd_active: config.csd && config.titlebar_hidden,
+                                spec: csd_native::spec_from_config(config),
+                                width: win_w,
+                                height: win_h,
+                                x: *x,
+                                y: *y,
                                 widget_hit,
-                                true,
-                            )
+                                left_button: true,
+                            })
                         });
                         if start_drag && let Some(window) = &self.window {
                             let _ = window.drag_window();

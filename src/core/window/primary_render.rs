@@ -144,20 +144,20 @@ impl<A: App> AmeApplication<A> {
         {
             let device = &self.context.devices[surface.dev_id].device;
             let queue = &self.context.devices[surface.dev_id].queue;
-            Self::capture_backdrop_blur(
-                &mut self.widgets,
-                &mut self.app,
-                &mut self.view_state,
-                &self.state_context,
+            Self::capture_backdrop_blur(super::controls::BackdropBlurCaptureCtx {
+                widgets: &mut self.widgets,
+                app: &mut self.app,
+                view_state: &mut self.view_state,
+                state_context: &self.state_context,
                 device,
                 queue,
                 engine,
-                &tree,
+                tree: &tree,
                 viewport,
-                &theme,
+                theme: &theme,
                 scale_factor,
-                &assets,
-            );
+                assets: &assets,
+            });
         }
         let mut logical_scene = Scene::new();
         let ui_start = Instant::now();
@@ -249,16 +249,16 @@ impl<A: App> AmeApplication<A> {
                 {
                     let device = &self.context.devices[surface.dev_id].device;
                     let queue = &self.context.devices[surface.dev_id].queue;
-                    match software_present_x11(
-                        &window,
+                    match software_present_x11(SoftwarePresentX11Ctx {
+                        window: &window,
                         device,
                         queue,
                         engine,
-                        &physical_scene,
-                        surf_w,
-                        surf_h,
-                        theme.background,
-                    ) {
+                        scene: &physical_scene,
+                        width: surf_w,
+                        height: surf_h,
+                        background: theme.background,
+                    }) {
                         Ok(()) => presented_ok = true,
                         Err(err) => {
                             eprintln!("AME_SOFTWARE_PRESENT failed: {err}");
@@ -424,13 +424,15 @@ impl<A: App> AmeApplication<A> {
                     let scale = valid_scale_factor(window.scale_factor());
                     if let Some((x, y)) = super::application::wake_placement_position(
                         config.placement,
-                        origin.x,
-                        origin.y,
-                        area.width,
-                        area.height,
-                        outer.width,
-                        outer.height,
-                        scale,
+                        super::application::WakePlacementBounds {
+                            work_area_x: origin.x,
+                            work_area_y: origin.y,
+                            work_area_w: area.width,
+                            work_area_h: area.height,
+                            window_w: outer.width,
+                            window_h: outer.height,
+                            scale_factor: scale,
+                        },
                     ) {
                         window.set_outer_position(PhysicalPosition::new(x, y));
                     }
@@ -574,17 +576,29 @@ fn count_view_nodes(node: &crate::view::ViewNode) -> usize {
 }
 
 #[cfg(target_os = "linux")]
-#[allow(clippy::too_many_arguments)]
-fn software_present_x11(
-    window: &Window,
-    device: &vello::wgpu::Device,
-    queue: &vello::wgpu::Queue,
-    engine: &mut crate::core::engine::Engine,
-    scene: &Scene,
+struct SoftwarePresentX11Ctx<'a> {
+    window: &'a Window,
+    device: &'a vello::wgpu::Device,
+    queue: &'a vello::wgpu::Queue,
+    engine: &'a mut crate::core::engine::Engine,
+    scene: &'a Scene,
     width: u32,
     height: u32,
     background: Color,
-) -> Result<(), String> {
+}
+
+#[cfg(target_os = "linux")]
+fn software_present_x11(ctx: SoftwarePresentX11Ctx<'_>) -> Result<(), String> {
+    let SoftwarePresentX11Ctx {
+        window,
+        device,
+        queue,
+        engine,
+        scene,
+        width,
+        height,
+        background,
+    } = ctx;
     use x11rb::connection::Connection as _;
     use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat};
 
