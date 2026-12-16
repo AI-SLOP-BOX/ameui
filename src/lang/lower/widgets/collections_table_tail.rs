@@ -1,24 +1,43 @@
 use crate::view::View;
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn assemble_table_view(
-    source_id: &str,
-    height: u32,
-    row_height: u32,
-    overscan: u32,
-    filtered_count: usize,
-    start_index: usize,
-    first_visible_id: String,
-    columns_len: usize,
-    frozen_columns: usize,
-    horizontal_scroll: Option<u32>,
-    pinned_width: u32,
-    scrolling_content_width: u32,
-    table_content_width: u32,
-    mut header_cell_views: Vec<View>,
-    mut row_scroll_ids: Vec<String>,
-    rows: Vec<(crate::view::StableKey, View)>,
-) -> View {
+pub(super) struct TableViewSpec<'a> {
+    pub(super) source_id: &'a str,
+    pub(super) height: u32,
+    pub(super) row_height: u32,
+    pub(super) overscan: u32,
+    pub(super) filtered_count: usize,
+    pub(super) start_index: usize,
+    pub(super) first_visible_id: String,
+    pub(super) columns_len: usize,
+    pub(super) frozen_columns: usize,
+    pub(super) horizontal_scroll: Option<u32>,
+    pub(super) pinned_width: u32,
+    pub(super) scrolling_content_width: u32,
+    pub(super) table_content_width: u32,
+    pub(super) header_cell_views: Vec<View>,
+    pub(super) row_scroll_ids: Vec<String>,
+    pub(super) rows: Vec<(crate::view::StableKey, View)>,
+}
+
+pub(super) fn assemble_table_view(spec: TableViewSpec<'_>) -> View {
+    let TableViewSpec {
+        source_id,
+        height,
+        row_height,
+        overscan,
+        filtered_count,
+        start_index,
+        first_visible_id,
+        columns_len,
+        frozen_columns,
+        horizontal_scroll,
+        pinned_width,
+        scrolling_content_width,
+        table_content_width,
+        mut header_cell_views,
+        mut row_scroll_ids,
+        rows,
+    } = spec;
     let header_cells = if let Some(viewport_width) = horizontal_scroll {
         if frozen_columns > 0 {
             let split_at = frozen_columns.min(header_cell_views.len());
