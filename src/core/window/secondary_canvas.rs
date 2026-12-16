@@ -42,21 +42,36 @@ pub(crate) fn collect_a11y_items<A: App>(
     map
 }
 
-#[allow(clippy::too_many_arguments)]
+pub(crate) struct SecondaryCanvasRenderCtx<'a, A: App> {
+    pub(crate) context: &'a RenderContext,
+    pub(crate) engine: &'a mut Engine,
+    pub(crate) app: &'a mut A,
+    pub(crate) view_state: &'a mut ViewStateStore,
+    pub(crate) state_context: &'a StateContext,
+    pub(crate) tree: &'a crate::view::ViewTree,
+    pub(crate) viewport: Viewport,
+    pub(crate) theme: &'a Theme,
+    pub(crate) scale_factor: f64,
+    pub(crate) assets: &'a crate::asset::AssetStore,
+}
+
 pub(crate) fn render_with_canvas<A: App>(
     state: &mut SecondaryWindowState,
-    context: &RenderContext,
-    engine: &mut Engine,
-    app: &mut A,
-    view_state: &mut ViewStateStore,
-    state_context: &StateContext,
-    tree: &crate::view::ViewTree,
-    viewport: Viewport,
-    theme: &Theme,
-    scale_factor: f64,
-    assets: &crate::asset::AssetStore,
+    ctx: SecondaryCanvasRenderCtx<'_, A>,
     logical_scene: &mut Scene,
 ) -> Result<(), String> {
+    let SecondaryCanvasRenderCtx {
+        context,
+        engine,
+        app,
+        view_state,
+        state_context,
+        tree,
+        viewport,
+        theme,
+        scale_factor,
+        assets,
+    } = ctx;
     state.widgets.set_host_zoom_scale(app.zoom_scale());
     state.widgets.set_gpu_glyph_text(true);
     let device = &context.devices[state.surface.dev_id].device;

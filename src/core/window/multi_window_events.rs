@@ -5,6 +5,15 @@ use crate::app::PRIMARY_WINDOW_KEY;
 mod secondary_keyboard;
 pub(crate) use secondary_keyboard::{notify_secondary_text_change, sync_secondary_ime_cursor_area};
 
+pub(crate) struct SecondaryWindowEventCtx<'a, A: App> {
+    pub(crate) context: &'a mut RenderContext,
+    pub(crate) engine: Option<&'a mut Engine>,
+    pub(crate) primary_window: Option<&'a Arc<Window>>,
+    pub(crate) app: &'a mut A,
+    pub(crate) state_context: &'a StateContext,
+    pub(crate) view_state: &'a mut ViewStateStore,
+}
+
 impl MultiWindowHost {
     pub(crate) fn handle_accessibility_event<A: App>(
         &mut self,
@@ -92,18 +101,20 @@ impl MultiWindowHost {
         true
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn handle_secondary_window_event<A: App>(
         &mut self,
         winit_id: WindowId,
         event: WindowEvent,
-        context: &mut RenderContext,
-        engine: Option<&mut Engine>,
-        primary_window: Option<&Arc<Window>>,
-        app: &mut A,
-        state_context: &StateContext,
-        view_state: &mut ViewStateStore,
+        ctx: SecondaryWindowEventCtx<'_, A>,
     ) -> bool {
+        let SecondaryWindowEventCtx {
+            context,
+            engine,
+            primary_window,
+            app,
+            state_context,
+            view_state,
+        } = ctx;
         let Some(key) = self.winit_to_key.get(&winit_id).cloned() else {
             return false;
         };

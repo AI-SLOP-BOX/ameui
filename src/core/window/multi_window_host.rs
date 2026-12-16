@@ -53,6 +53,13 @@ pub(crate) struct MultiWindowHost {
     event_loop_proxy: Option<EventLoopProxy<RuntimeEvent>>,
 }
 
+struct SecondaryWindowOpenSpec<'a> {
+    key: String,
+    parent_key: Option<&'a str>,
+    kind: WindowKind,
+    physical_pos: Option<(i32, i32)>,
+}
+
 impl MultiWindowHost {
     pub(crate) fn new() -> Self {
         Self::default()
@@ -193,7 +200,6 @@ impl MultiWindowHost {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn handle_command<A: App>(
         &mut self,
         command: WindowCommand,
@@ -205,10 +211,12 @@ impl MultiWindowHost {
         match command {
             WindowCommand::Open(key) => {
                 self.open_secondary(
-                    key,
-                    None,
-                    WindowKind::Normal,
-                    None,
+                    SecondaryWindowOpenSpec {
+                        key,
+                        parent_key: None,
+                        kind: WindowKind::Normal,
+                        physical_pos: None,
+                    },
                     event_loop,
                     context,
                     app,
@@ -216,10 +224,12 @@ impl MultiWindowHost {
             }
             WindowCommand::OpenModalChild { parent, key } => {
                 self.open_secondary(
-                    key,
-                    Some(&parent),
-                    WindowKind::Modal,
-                    None,
+                    SecondaryWindowOpenSpec {
+                        key,
+                        parent_key: Some(&parent),
+                        kind: WindowKind::Modal,
+                        physical_pos: None,
+                    },
                     event_loop,
                     context,
                     app,
@@ -227,10 +237,12 @@ impl MultiWindowHost {
             }
             WindowCommand::OpenAtPhysical { key, x, y } => {
                 self.open_secondary(
-                    key,
-                    None,
-                    WindowKind::Normal,
-                    Some((x, y)),
+                    SecondaryWindowOpenSpec {
+                        key,
+                        parent_key: None,
+                        kind: WindowKind::Normal,
+                        physical_pos: Some((x, y)),
+                    },
                     event_loop,
                     context,
                     app,
@@ -267,17 +279,19 @@ impl MultiWindowHost {
         false
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn open_secondary<A: App>(
         &mut self,
-        key: String,
-        parent_key: Option<&str>,
-        kind: WindowKind,
-        physical_pos: Option<(i32, i32)>,
+        spec: SecondaryWindowOpenSpec<'_>,
         event_loop: &ActiveEventLoop,
         context: &mut RenderContext,
         app: &mut A,
     ) {
+        let SecondaryWindowOpenSpec {
+            key,
+            parent_key,
+            kind,
+            physical_pos,
+        } = spec;
         if key.trim().is_empty() || key == PRIMARY_WINDOW_KEY {
             return;
         }
