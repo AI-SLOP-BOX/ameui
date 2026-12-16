@@ -3,27 +3,48 @@
 use super::widget_misc::WidgetMisc;
 use super::*;
 
+pub(super) struct WidgetDiagnosticsCtx<'a> {
+    pub(super) state_types: &'a HashMap<String, AmeType>,
+    pub(super) actions: &'a HashMap<String, Vec<ActionStatement>>,
+    pub(super) host_actions: &'a HashSet<String>,
+    pub(super) host_action_types: &'a HashMap<String, Vec<AmeType>>,
+    pub(super) bindings: &'a HashSet<String>,
+    pub(super) components: &'a HashMap<String, Component>,
+    pub(super) records: &'a HashMap<String, HashMap<String, AmeType>>,
+    pub(super) collection_types: &'a HashMap<String, String>,
+}
+
 impl Parser {
     pub(super) fn collect_widget_diagnostics(
         &self,
         widget: &Widget,
-        ctx: &super::lower::WidgetValidationCtx<'_>,
+        ctx: &WidgetDiagnosticsCtx<'_>,
     ) -> Vec<Diagnostic> {
+        let WidgetDiagnosticsCtx {
+            state_types,
+            actions,
+            host_actions,
+            host_action_types,
+            bindings,
+            components,
+            records,
+            collection_types,
+        } = *ctx;
         const MAX_DIAGNOSTICS: usize = 32;
-        let mut local_host_types = ctx.host_action_types.clone();
+        let mut local_host_types = host_action_types.clone();
         let mut component_stack = Vec::new();
         let result = super::lower::validate_widget(
             widget,
             &mut super::lower::WidgetValidationCtx {
-                state_types: ctx.state_types,
-                actions: ctx.actions,
-                host_actions: ctx.host_actions,
+                state_types,
+                actions,
+                host_actions,
                 host_action_types: &mut local_host_types,
-                bindings: ctx.bindings,
-                components: ctx.components,
+                bindings,
+                components,
                 component_stack: &mut component_stack,
-                records: ctx.records,
-                collection_types: ctx.collection_types,
+                records,
+                collection_types,
             },
         );
         let Err(message) = result else {
@@ -50,30 +71,28 @@ impl Parser {
                 body,
                 ..
             } => {
-                if let Some(fields) = ctx
-                    .collection_types
+                if let Some(fields) = collection_types
                     .get(collection)
-                    .and_then(|record_name| ctx.records.get(record_name))
+                    .and_then(|record_name| records.get(record_name))
                 {
-                    let mut item_types = ctx.state_types.clone();
+                    let mut item_types = state_types.clone();
                     item_types.insert(item_name.clone(), AmeType::ListRecord);
                     for (field, ty) in fields {
                         item_types.insert(format!("{item_name}.{field}"), *ty);
                     }
-                    let mut item_host_types = ctx.host_action_types.clone();
-                    let mut item_stack = Vec::new();
-                    let item_ctx = super::lower::WidgetValidationCtx {
-                        state_types: &item_types,
-                        actions: ctx.actions,
-                        host_actions: ctx.host_actions,
-                        host_action_types: &mut item_host_types,
-                        bindings: ctx.bindings,
-                        components: ctx.components,
-                        component_stack: &mut item_stack,
-                        records: ctx.records,
-                        collection_types: ctx.collection_types,
-                    };
-                    nested.extend(self.collect_widget_diagnostics(body, &item_ctx));
+                    nested.extend(self.collect_widget_diagnostics(
+                        body,
+                        &WidgetDiagnosticsCtx {
+                            state_types: &item_types,
+                            actions,
+                            host_actions,
+                            host_action_types,
+                            bindings,
+                            components,
+                            records,
+                            collection_types,
+                        },
+                    ));
                 }
             }
             _ => {}
@@ -287,4 +306,5 @@ pub(crate) use super::reader::widget_templates;
 
 #[path = "validation_checks.rs"]
 mod validation_checks;
-pub(crate) use validation_checks::{TranslationMenuValidationCtx, ViewValidationCtx};
+pub(super) use validation_checks::TranslationMenuValidationSpec;
+pub(crate) use validation_checks::ViewValidationCtx;

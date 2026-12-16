@@ -232,19 +232,33 @@ impl Parser {
             collection_types,
         } = ctx;
         let mut component_stack = Vec::new();
-        let mut validation_ctx = super::lower::WidgetValidationCtx {
-            state_types,
-            actions,
-            host_actions,
-            host_action_types,
-            bindings,
-            components,
-            component_stack: &mut component_stack,
-            records,
-            collection_types,
-        };
-        if let Err(message) = super::lower::validate_widget(view, &mut validation_ctx) {
-            let mut diagnostics = self.collect_widget_diagnostics(view, &validation_ctx);
+        if let Err(message) = super::lower::validate_widget(
+            view,
+            &mut super::lower::WidgetValidationCtx {
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack: &mut component_stack,
+                records,
+                collection_types,
+            },
+        ) {
+            let mut diagnostics = self.collect_widget_diagnostics(
+                view,
+                &WidgetDiagnosticsCtx {
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    records,
+                    collection_types,
+                },
+            );
             if diagnostics.is_empty() {
                 diagnostics.push(self.validation_error(message));
             }
@@ -286,20 +300,33 @@ impl Parser {
             // REQ-632: push the component name so `register_host_action_type`
             // can key `Action` parameter payloads per component parameter.
             let mut body_stack = vec![component_name.clone()];
-            let mut body_ctx = super::lower::WidgetValidationCtx {
-                state_types: &component_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings: &component_bindings,
-                components,
-                component_stack: &mut body_stack,
-                records,
-                collection_types: &component_collection_types,
-            };
-            if let Err(message) = super::lower::validate_widget(&component.body, &mut body_ctx) {
-                let mut diagnostics =
-                    self.collect_widget_diagnostics(&component.body, &body_ctx);
+            if let Err(message) = super::lower::validate_widget(
+                &component.body,
+                &mut super::lower::WidgetValidationCtx {
+                    state_types: &component_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings: &component_bindings,
+                    components,
+                    component_stack: &mut body_stack,
+                    records,
+                    collection_types: &component_collection_types,
+                },
+            ) {
+                let mut diagnostics = self.collect_widget_diagnostics(
+                    &component.body,
+                    &WidgetDiagnosticsCtx {
+                        state_types: &component_types,
+                        actions,
+                        host_actions,
+                        host_action_types,
+                        bindings: &component_bindings,
+                        components,
+                        records,
+                        collection_types: &component_collection_types,
+                    },
+                );
                 if diagnostics.is_empty() {
                     diagnostics.push(self.validation_error(message));
                 }
@@ -317,7 +344,7 @@ impl Parser {
     }
 }
 
-pub(crate) struct TranslationMenuValidationCtx<'a> {
+pub(crate) struct TranslationMenuValidationSpec<'a> {
     pub(crate) translation_locale_binding: Option<&'a str>,
     pub(crate) translation_literal_locale: Option<&'a str>,
     pub(crate) translation_fallback_locale: Option<&'a str>,
@@ -334,9 +361,9 @@ pub(crate) struct TranslationMenuValidationCtx<'a> {
 impl Parser {
     pub(crate) fn validate_translations_and_menus(
         &self,
-        ctx: TranslationMenuValidationCtx<'_>,
+        spec: TranslationMenuValidationSpec<'_>,
     ) -> Result<(), Diagnostic> {
-        let TranslationMenuValidationCtx {
+        let TranslationMenuValidationSpec {
             translation_locale_binding,
             translation_literal_locale,
             translation_fallback_locale,
@@ -348,7 +375,7 @@ impl Parser {
             shortcuts,
             native_menus,
             actions,
-        } = ctx;
+        } = spec;
         if let Some(locale_binding) = translation_locale_binding
             && state_types.get(locale_binding) != Some(&AmeType::String)
         {
