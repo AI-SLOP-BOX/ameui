@@ -311,9 +311,25 @@ impl WidgetRenderer {
         modifiers: KeyModifiers,
         platform: crate::platform::DesktopPlatform,
     ) -> Option<(ViewId, crate::event::ActionValue)> {
-        let selection_index = self
-            .selection_hit_index
-            .candidates(
+        let selection_index = if self
+            .selection_bounds
+            .iter()
+            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
+        {
+            self.selection_hit_index.candidates_transformed(
+                self.selection_bounds.len(),
+                |index| {
+                    let bounds = &self.selection_bounds[index];
+                    (
+                        [bounds.x, bounds.y, bounds.width, bounds.height],
+                        bounds.paint_transform,
+                    )
+                },
+                x,
+                y,
+            )
+        } else {
+            self.selection_hit_index.candidates(
                 self.selection_bounds.len(),
                 |index| {
                     let bounds = &self.selection_bounds[index];
@@ -322,13 +338,14 @@ impl WidgetRenderer {
                 x,
                 y,
             )
-            .into_iter()
-            .rev()
-            .find(|index| {
-                self.selection_bounds
-                    .get(*index)
-                    .is_some_and(|bounds| contains_selection(bounds, x, y))
-            });
+        }
+        .into_iter()
+        .rev()
+        .find(|index| {
+            self.selection_bounds
+                .get(*index)
+                .is_some_and(|bounds| contains_selection(bounds, x, y))
+        });
         if let Some(bounds) = selection_index.and_then(|index| self.selection_bounds.get(index)) {
             let id = bounds.id;
             let group = bounds.group.clone();
@@ -453,6 +470,10 @@ impl WidgetRenderer {
                 bounds.height,
                 &bounds.clips,
             )
+            .map(|(cx, cy)| {
+                let point = bounds.paint_transform * vello::kurbo::Point::new(cx, cy);
+                (point.x, point.y)
+            })
         } else if let Some(bounds) = self
             .button_bounds
             .iter()
@@ -505,16 +526,16 @@ impl WidgetRenderer {
                     .iter()
                     .rev()
                     .find(|bounds| {
-                        let (rect_x, rect_y) = super::paint_local_point(
-                            bounds.paint_transform,
-                            center.0,
-                            center.1,
-                        );
+                        let (rect_x, rect_y) =
+                            super::paint_local_point(bounds.paint_transform, center.0, center.1);
                         rect_x >= f64::from(bounds.x)
                             && rect_y >= f64::from(bounds.y)
                             && rect_x < f64::from(bounds.x + bounds.width)
                             && rect_y < f64::from(bounds.y + bounds.header_height)
-                            && bounds.clips.iter().all(|clip| contains_clip(clip, center.0, center.1))
+                            && bounds
+                                .clips
+                                .iter()
+                                .all(|clip| contains_clip(clip, center.0, center.1))
                     })
                     .map(|bounds| bounds.id);
                 if topmost_accordion == Some(id) && self.button_at(center.0, center.1).is_none() {

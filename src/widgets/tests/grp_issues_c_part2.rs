@@ -665,3 +665,104 @@ fn transformed_drag_value_double_click_focuses_text_field() {
     assert_eq!(editor.get().anchor, 0);
     assert_eq!(editor.get().cursor, 4);
 }
+
+#[test]
+fn transformed_timeline_scrub_pan_and_zoom_use_paint_transform() {
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let path = crate::view::NodePath::default();
+    let transform = vello::kurbo::Affine::translate((220.0, 140.0));
+    renderer.timeline_bounds.push(TimelineBounds {
+        id: crate::view::ViewId(701),
+        identity: path.clone(),
+        playhead: 0.0,
+        duration: 10.0,
+        zoom: None,
+        offset: None,
+        header_indent: 0.0,
+        axis: crate::view::TimelineTimeAxis::Seconds,
+        markers: Vec::new(),
+        loop_region: None,
+        loop_gesture_band: false,
+        selection: None,
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 60.0,
+        ruler_height: 24.0,
+        disabled: false,
+        clips: Vec::new(),
+        paint_transform: transform,
+    });
+
+    // Click in ruler at local (100, 10) -> world (320, 150)
+    let press = renderer
+        .begin_timeline_drag(&mut states, 320.0, 150.0)
+        .expect("ruler scrub starts on translated timeline");
+    let TimelinePressOutcome::Drag {
+        scrub_time: Some(t0),
+        ..
+    } = press
+    else {
+        panic!("expected scrub outcome, got {press:?}");
+    };
+    assert!(
+        (t0 - (100.0 / 60.0)).abs() < 1e-6,
+        "unexpected initial scrub time {t0}"
+    );
+
+    // Drag to local (150, 10) -> world (370, 150)
+    let update = renderer
+        .update_timeline_drag(&mut states, 370.0, 150.0)
+        .expect("scrub update");
+    assert!((update.scrub_time.unwrap() - 2.5).abs() < 1e-6);
+    renderer.end_timeline_drag(&mut states);
+
+    // Zoom with modifier at local (100, 30) -> world (320, 170)
+    let (consumed, nav) = renderer.scroll_timeline_at(&mut states, 320.0, 170.0, 0.0, -200.0, true);
+    assert!(consumed);
+    assert!(nav.is_some());
+}
+
+#[test]
+fn transformed_selection_item_hit_test_and_center_use_paint_transform() {
+    let mut renderer = WidgetRenderer::new();
+    let id = crate::view::ViewId(702);
+    let path = crate::view::NodePath::default();
+    let transform = vello::kurbo::Affine::translate((300.0, 180.0));
+    renderer.selection_bounds.push(SelectionBounds {
+        id,
+        identity: path,
+        group: "items".to_string(),
+        key: "alpha".to_string(),
+        x: 0.0,
+        y: 0.0,
+        width: 120.0,
+        height: 32.0,
+        clips: Vec::new(),
+        paint_transform: transform,
+    });
+
+    // Un-transformed local coordinate must miss
+    assert!(
+        renderer
+            .selection_action_at(
+                60.0,
+                16.0,
+                KeyModifiers::default(),
+                crate::platform::DesktopPlatform::Linux,
+            )
+            .is_none()
+    );
+
+    // Transformed world coordinate must hit
+    let hit = renderer.selection_action_at(
+        360.0,
+        196.0,
+        KeyModifiers::default(),
+        crate::platform::DesktopPlatform::Linux,
+    );
+    assert!(hit.is_some(), "expected transformed selection item to hit");
+    assert_eq!(renderer.interactive_center(id), Some((360.0, 196.0)));
+}
