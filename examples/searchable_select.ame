@@ -12,7 +12,19 @@ app SearchableSelectExample {
         Option("tw", "Taiwan")
         Option("us", "United States")
       }
-      Text("Selected: {region}")
+      If(region == "jp") {
+        Text("Selected: Japan")
+      } else {
+        If(region == "kr") {
+          Text("Selected: Korea")
+        } else {
+          If(region == "tw") {
+            Text("Selected: Taiwan")
+          } else {
+            Text("Selected: United States")
+          }
+        }
+      }
     }
   }
 }
