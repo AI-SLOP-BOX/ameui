@@ -122,11 +122,14 @@ impl WidgetRenderer {
     /// must not activate the content underneath it.
     pub fn stop_scroll_animation_at(&mut self, x: f64, y: f64) -> bool {
         let mut stopped = false;
-        let candidates = self.scroll_hit_index.candidates(
+        let candidates = self.scroll_hit_index.candidates_transformed(
             self.scroll_bounds.len(),
             |index| {
                 let bounds = &self.scroll_bounds[index];
-                [bounds.x, bounds.y, bounds.width, bounds.height]
+                (
+                    [bounds.x, bounds.y, bounds.width, bounds.height],
+                    bounds.paint_transform,
+                )
             },
             x,
             y,
@@ -136,10 +139,16 @@ impl WidgetRenderer {
             .rev()
             .filter_map(|index| self.scroll_bounds.get(index))
             .filter(|bounds| {
-                x >= f64::from(bounds.x)
-                    && y >= f64::from(bounds.y)
-                    && x < f64::from(bounds.x + bounds.width)
-                    && y < f64::from(bounds.y + bounds.height)
+                let (lx, ly) =
+                    crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+                lx >= f64::from(bounds.x)
+                    && ly >= f64::from(bounds.y)
+                    && lx < f64::from(bounds.x + bounds.width)
+                    && ly < f64::from(bounds.y + bounds.height)
+                    && bounds
+                        .clips
+                        .iter()
+                        .all(|clip| super::contains_clip(clip, x, y))
             })
         {
             let motion = bounds.motion.get();

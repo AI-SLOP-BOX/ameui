@@ -134,11 +134,14 @@ impl WidgetRenderer {
         }
         let split = self
             .split_pane_hit_index
-            .candidates(
+            .candidates_transformed(
                 self.split_pane_bounds.len(),
                 |index| {
                     let bounds = &self.split_pane_bounds[index];
-                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                    (
+                        [bounds.x, bounds.y, bounds.width, bounds.height],
+                        bounds.paint_transform,
+                    )
                 },
                 x,
                 y,
