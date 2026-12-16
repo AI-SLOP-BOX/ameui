@@ -84,10 +84,11 @@ pub(super) fn visible_interaction_center(
 }
 
 pub(super) fn contains_selection(bounds: &SelectionBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
+    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
+    rect_x >= f64::from(bounds.x)
+        && rect_y >= f64::from(bounds.y)
+        && rect_x < f64::from(bounds.x + bounds.width)
+        && rect_y < f64::from(bounds.y + bounds.height)
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 

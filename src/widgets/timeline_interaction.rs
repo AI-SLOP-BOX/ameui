@@ -39,6 +39,7 @@ impl WidgetRenderer {
                         && (x - px) * (x - px) + (y - py) * (y - py) <= 16.0
                 });
         self.last_timeline_press = Some((now, x, y, target.identity.clone()));
+        let (local_x, local_y) = paint_local_point(target.paint_transform, x, y);
         let navigation = self.timeline_navigation(
             states,
             &target.identity,
@@ -51,13 +52,13 @@ impl WidgetRenderer {
             f64::from(target.x + target.header_indent)
                 + (t - navigation.offset) * f64::from(navigation.zoom)
         };
-        let time_at_x = |x: f64| -> f64 {
+        let time_at_x = |lx: f64| -> f64 {
             navigation.offset
-                + (x - f64::from(target.x + target.header_indent)) / f64::from(navigation.zoom)
+                + (lx - f64::from(target.x + target.header_indent)) / f64::from(navigation.zoom)
         };
-        if y < f64::from(target.y + target.ruler_height) {
+        if local_y < f64::from(target.y + target.ruler_height) {
             if let Some((marker_index, start_time)) =
-                Self::hit_test_marker_end_edge(&target.markers, x, time_to_x)
+                Self::hit_test_marker_end_edge(&target.markers, local_x, time_to_x)
             {
                 self.active_timeline = Some((
                     target.identity.clone(),
@@ -75,7 +76,7 @@ impl WidgetRenderer {
             let mut hit_marker: Option<usize> = None;
             for (index, marker) in target.markers.iter().enumerate().rev() {
                 let mx = time_to_x(marker.time);
-                if x >= mx - 4.0 && x <= mx + 40.0 {
+                if local_x >= mx - 4.0 && local_x <= mx + 40.0 {
                     hit_marker = Some(index);
                     break;
                 }
@@ -98,7 +99,7 @@ impl WidgetRenderer {
                 });
             }
 
-            if let Some(mode) = Self::hit_test_region_edges(&target, x, &time_to_x) {
+            if let Some(mode) = Self::hit_test_region_edges(&target, local_x, &time_to_x) {
                 self.active_timeline = Some((target.identity.clone(), mode));
                 return Some(TimelinePressOutcome::Drag {
                     id: target.id,
@@ -108,14 +109,14 @@ impl WidgetRenderer {
 
             if is_double_click {
                 self.last_timeline_press = None;
-                let time = self.timeline_time_at(states, &target, x);
+                let time = self.timeline_time_at(states, &target, local_x);
                 return Some(TimelinePressOutcome::MarkerAdd {
                     id: target.id,
                     time,
                 });
             }
             self.active_timeline = Some((target.identity.clone(), TimelineDragMode::Scrub));
-            let time = self.timeline_scrub_to(states, &target, x)?;
+            let time = self.timeline_scrub_to(states, &target, local_x)?;
             Some(TimelinePressOutcome::Drag {
                 id: target.id,
                 scrub_time: Some(time),
@@ -123,7 +124,7 @@ impl WidgetRenderer {
         } else {
             // The painted bands own their edges and interior in the track
             // area; dragging outside any region pans the view.
-            if let Some(mode) = Self::hit_test_region_edges(&target, x, &time_to_x) {
+            if let Some(mode) = Self::hit_test_region_edges(&target, local_x, &time_to_x) {
                 self.active_timeline = Some((target.identity.clone(), mode));
                 return Some(TimelinePressOutcome::Drag {
                     id: target.id,
@@ -133,14 +134,14 @@ impl WidgetRenderer {
             // Selection is painted above the loop band, so its interior wins
             // the hit test where the two overlap.
             if let Some((s_start, s_end)) = target.selection
-                && x > time_to_x(s_start) + 5.0
-                && x < time_to_x(s_end) - 5.0
+                && local_x > time_to_x(s_start) + 5.0
+                && local_x < time_to_x(s_end) - 5.0
             {
                 self.active_timeline = Some((
                     target.identity.clone(),
                     TimelineDragMode::MoveSelection {
                         selection_length: s_end - s_start,
-                        offset_to_start: time_at_x(x) - s_start,
+                        offset_to_start: time_at_x(local_x) - s_start,
                     },
                 ));
                 return Some(TimelinePressOutcome::Drag {
@@ -149,14 +150,14 @@ impl WidgetRenderer {
                 });
             }
             if let Some((l_start, l_end)) = target.loop_region
-                && x > time_to_x(l_start) + 5.0
-                && x < time_to_x(l_end) - 5.0
+                && local_x > time_to_x(l_start) + 5.0
+                && local_x < time_to_x(l_end) - 5.0
             {
                 self.active_timeline = Some((
                     target.identity.clone(),
                     TimelineDragMode::MoveLoop {
                         loop_length: l_end - l_start,
-                        offset_to_start: time_at_x(x) - l_start,
+                        offset_to_start: time_at_x(local_x) - l_start,
                     },
                 ));
                 return Some(TimelinePressOutcome::Drag {
@@ -165,7 +166,7 @@ impl WidgetRenderer {
                 });
             }
             if target.loop_gesture_band {
-                let anchor_time = self.timeline_time_at(states, &target, x);
+                let anchor_time = self.timeline_time_at(states, &target, local_x);
                 self.active_timeline = Some((
                     target.identity.clone(),
                     TimelineDragMode::CreateLoop { anchor_time },
@@ -178,7 +179,7 @@ impl WidgetRenderer {
             self.active_timeline = Some((
                 target.identity.clone(),
                 TimelineDragMode::Pan {
-                    start_x: x,
+                    start_x: local_x,
                     start_offset: navigation.offset,
                 },
             ));
