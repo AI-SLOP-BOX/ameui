@@ -14,7 +14,7 @@
 //!   `draw_pointer_drag_ghost`, `end_pointer_drag_inner`).
 //! - `active_ref()` — `Some(&Self)` when Active; replaces
 //!   `.pending_pointer_drag.as_ref().filter(|d| d.active)` sites.
-//! - `cancel()` — replaces `cancel_pointer_drag().
+//! - `cancel()` — replaces `cancel_pointer_drag().`
 //! - `end()` — returns `(was_active, Some((source_id, action_id, payload)))`
 //!   or `(false, None)` when idle, mirroring `end_pointer_drag_inner`.
 //! - `current_x()/current_y()/payload()/source_width()/source_height()`
@@ -51,33 +51,33 @@ pub(crate) enum DragMachine {
     },
 }
 
+pub(crate) struct DragStartSpec {
+    pub(crate) source_id: ViewId,
+    pub(crate) action_id: String,
+    pub(crate) payload: String,
+    pub(crate) source_width: f32,
+    pub(crate) source_height: f32,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+}
+
 impl DragMachine {
     /// Historical activation threshold: pointer at 5.0px hypot from drag start.
     pub(crate) const ACTIVATION_THRESHOLD: f64 = 5.0;
 
     /// Records pointer-down on the given DragSource and starts `Pending`.
     /// Mirrors the old `begin_pointer_drag` assignment.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn begin(
-        &mut self,
-        source_id: ViewId,
-        action_id: String,
-        payload: String,
-        source_width: f32,
-        source_height: f32,
-        x: f64,
-        y: f64,
-    ) {
+    pub(crate) fn begin(&mut self, spec: DragStartSpec) {
         *self = DragMachine::Pending {
-            source_id,
-            action_id,
-            payload,
-            source_width,
-            source_height,
-            start_x: x,
-            start_y: y,
-            current_x: x,
-            current_y: y,
+            source_id: spec.source_id,
+            action_id: spec.action_id,
+            payload: spec.payload,
+            source_width: spec.source_width,
+            source_height: spec.source_height,
+            start_x: spec.x,
+            start_y: spec.y,
+            current_x: spec.x,
+            current_y: spec.y,
         };
     }
 
@@ -241,15 +241,15 @@ mod tests {
 
     fn active_with(x: f64, y: f64) -> DragMachine {
         let mut m = DragMachine::Idle;
-        m.begin(
-            ViewId(7),
-            "activate".to_owned(),
-            "payload".to_owned(),
-            12.0,
-            30.0,
-            0.0,
-            0.0,
-        );
+        m.begin(DragStartSpec {
+            source_id: ViewId(7),
+            action_id: "activate".to_owned(),
+            payload: "payload".to_owned(),
+            source_width: 12.0,
+            source_height: 30.0,
+            x: 0.0,
+            y: 0.0,
+        });
         m.update(x, y);
         m
     }
@@ -257,15 +257,15 @@ mod tests {
     #[test]
     fn drags_below_threshold_stay_pending() {
         let mut m = DragMachine::Idle;
-        m.begin(
-            ViewId(1),
-            "act".to_owned(),
-            "pay".to_owned(),
-            10.0,
-            5.0,
-            0.0,
-            0.0,
-        );
+        m.begin(DragStartSpec {
+            source_id: ViewId(1),
+            action_id: "act".to_owned(),
+            payload: "pay".to_owned(),
+            source_width: 10.0,
+            source_height: 5.0,
+            x: 0.0,
+            y: 0.0,
+        });
         assert!(m.has_pending());
         assert!(!m.is_active());
         assert_eq!(m.update(2.0, 2.0), None); // hypot(2,2) = 2.83 < 5.0
@@ -276,15 +276,15 @@ mod tests {
     #[test]
     fn drag_activates_at_5px_threshold() {
         let mut m = DragMachine::Idle;
-        m.begin(
-            ViewId(1),
-            "act".to_owned(),
-            "pay".to_owned(),
-            10.0,
-            5.0,
-            0.0,
-            0.0,
-        );
+        m.begin(DragStartSpec {
+            source_id: ViewId(1),
+            action_id: "act".to_owned(),
+            payload: "pay".to_owned(),
+            source_width: 10.0,
+            source_height: 5.0,
+            x: 0.0,
+            y: 0.0,
+        });
         assert_eq!(
             m.update(5.0, 0.0),
             Some((ViewId(1), "act".to_owned(), "pay".to_owned()))
@@ -299,15 +299,15 @@ mod tests {
     fn cancel_returns_whether_anything_was_dropped() {
         let mut m = DragMachine::Idle;
         assert!(!m.cancel());
-        m.begin(
-            ViewId(2),
-            "act".to_owned(),
-            "pay".to_owned(),
-            10.0,
-            5.0,
-            0.0,
-            0.0,
-        );
+        m.begin(DragStartSpec {
+            source_id: ViewId(2),
+            action_id: "act".to_owned(),
+            payload: "pay".to_owned(),
+            source_width: 10.0,
+            source_height: 5.0,
+            x: 0.0,
+            y: 0.0,
+        });
         assert!(m.cancel());
         assert!(!m.has_pending());
     }
@@ -330,15 +330,15 @@ mod tests {
     #[test]
     fn end_while_pending_returns_payload_without_active() {
         let mut m = DragMachine::Idle;
-        m.begin(
-            ViewId(3),
-            "act".to_owned(),
-            "pay".to_owned(),
-            10.0,
-            5.0,
-            0.0,
-            0.0,
-        );
+        m.begin(DragStartSpec {
+            source_id: ViewId(3),
+            action_id: "act".to_owned(),
+            payload: "pay".to_owned(),
+            source_width: 10.0,
+            source_height: 5.0,
+            x: 0.0,
+            y: 0.0,
+        });
         assert_eq!(
             m.end(),
             (false, Some((ViewId(3), "act".to_owned(), "pay".to_owned())))

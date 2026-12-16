@@ -51,22 +51,28 @@ fn resolve_accessibility_role(view: &ViewNode, declared_role: Option<Accessibili
     )
 }
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct A11yWalkCtx<'a> {
+    pub(super) scale: f32,
+    pub(super) bounds: &'a HashMap<ViewId, &'a InspectorNodeBounds>,
+    pub(super) canvas_items: &'a HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
+    pub(super) canvas_slots: &'a [(String, crate::app::CanvasBounds)],
+    pub(super) canvas_transforms: &'a [vello::kurbo::Affine],
+    pub(super) canvas_item_targets: &'a mut HashMap<accesskit::NodeId, (String, usize)>,
+    pub(super) output: &'a mut Vec<(accesskit::NodeId, Node)>,
+}
+
 fn append_canvas_item_nodes(
     view_id: ViewId,
     canvas_id: &str,
     scale: f32,
-    canvas_items: &HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
-    canvas_slots: &[(String, crate::app::CanvasBounds)],
-    canvas_transforms: &[vello::kurbo::Affine],
     child_ids: &mut Vec<accesskit::NodeId>,
-    canvas_item_targets: &mut HashMap<accesskit::NodeId, (String, usize)>,
-    output: &mut Vec<(accesskit::NodeId, Node)>,
+    ctx: &mut A11yWalkCtx<'_>,
 ) {
-    let Some(items) = canvas_items.get(canvas_id) else {
+    let Some(items) = ctx.canvas_items.get(canvas_id) else {
         return;
     };
-    let Some((slot_idx, (_, slot))) = canvas_slots
+    let Some((slot_idx, (_, slot))) = ctx
+        .canvas_slots
         .iter()
         .enumerate()
         .find(|(_, (id, _))| id == canvas_id)
@@ -78,7 +84,8 @@ fn append_canvas_item_nodes(
     } else {
         1.0
     };
-    let slot_transform = canvas_transforms
+    let slot_transform = ctx
+        .canvas_transforms
         .get(slot_idx)
         .copied()
         .unwrap_or(vello::kurbo::Affine::IDENTITY);
@@ -130,30 +137,24 @@ fn append_canvas_item_nodes(
             item_node.set_description(tooltip.to_owned());
         }
         let item_id = canvas_item_accesskit_id(view_id, item_index);
-        canvas_item_targets.insert(item_id, (canvas_id.to_owned(), item_index));
+        ctx.canvas_item_targets
+            .insert(item_id, (canvas_id.to_owned(), item_index));
         child_ids.push(item_id);
-        output.push((item_id, item_node));
+        ctx.output.push((item_id, item_node));
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn append_accessibility_nodes(
     view: &ViewNode,
-    scale: f32,
-    bounds: &HashMap<ViewId, &InspectorNodeBounds>,
-    canvas_items: &HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
-    canvas_slots: &[(String, crate::app::CanvasBounds)],
-    canvas_transforms: &[vello::kurbo::Affine],
     inherited_name: Option<&str>,
-    canvas_item_targets: &mut HashMap<accesskit::NodeId, (String, usize)>,
-    output: &mut Vec<(accesskit::NodeId, Node)>,
+    ctx: &mut A11yWalkCtx<'_>,
 ) {
     let declared_role = view
         .accessibility
         .as_ref()
         .and_then(|properties| properties.role);
     let mut node = Node::new(resolve_accessibility_role(view, declared_role));
-    let position = bounds.get(&view.id).copied();
+    let position = ctx.bounds.get(&view.id).copied();
     let logical_rect = position.map_or((0.0, 0.0, 0.0, 0.0), |position| {
         if position.is_clipped {
             (
@@ -166,8 +167,8 @@ pub(super) fn append_accessibility_nodes(
             (position.x, position.y, position.width, position.height)
         }
     });
-    let scale = if scale.is_finite() && scale > 0.0 {
-        scale
+    let scale = if ctx.scale.is_finite() && ctx.scale > 0.0 {
+        ctx.scale
     } else {
         1.0
     };
@@ -221,17 +222,7 @@ pub(super) fn append_accessibility_nodes(
     // the slot's on-screen position so screen readers can navigate canvas
     // content even though pixels are not views.
     if let ViewKind::Canvas { canvas_id } = &view.kind {
-        append_canvas_item_nodes(
-            view.id,
-            canvas_id,
-            scale,
-            canvas_items,
-            canvas_slots,
-            canvas_transforms,
-            &mut child_ids,
-            canvas_item_targets,
-            output,
-        );
+        append_canvas_item_nodes(view.id, canvas_id, scale, &mut child_ids, ctx);
     }
     node.set_children(child_ids);
 
@@ -287,7 +278,7 @@ pub(super) fn append_accessibility_nodes(
 
     apply_kind_accessibility_state(&view.kind, &mut node);
 
-    output.push((accesskit_id(view.id), node));
+    ctx.output.push((accesskit_id(view.id), node));
     if matches!(
         view.kind,
         ViewKind::TextField {
@@ -304,20 +295,11 @@ pub(super) fn append_accessibility_nodes(
             y1: physical(y + height),
         });
         reveal.add_action(Action::Click);
-        output.push((password_reveal_accesskit_id(view.id), reveal));
+        ctx.output
+            .push((password_reveal_accesskit_id(view.id), reveal));
     }
     for child in &view.children {
-        append_accessibility_nodes(
-            child,
-            scale,
-            bounds,
-            canvas_items,
-            canvas_slots,
-            canvas_transforms,
-            child_fallback,
-            canvas_item_targets,
-            output,
-        );
+        append_accessibility_nodes(child, child_fallback, ctx);
     }
 }
 
