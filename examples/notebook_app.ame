@@ -222,7 +222,9 @@ app NotebookApp {
                 Option("IME", "IME")
                 Option("Search tips", "Search tips")
               }
-              Text("Selected: {selected_title}")
+              ForEach(notes, note, key: id, where: note.title == selected_title) {
+                Text("Selected: {note.title}")
+              }
             }
           } else {
             If(screen == "editor") {
