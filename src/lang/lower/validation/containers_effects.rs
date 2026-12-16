@@ -17,18 +17,7 @@ pub(crate) fn clamp_split_pane_ratio(ratio: f64) -> f32 {
     ratio.clamp(0.05, 0.95)
 }
 
-pub(super) fn validate_containers_effects(
-    widget: &Widget,
-    state_types: &HashMap<String, AmeType>,
-    actions: &HashMap<String, Vec<ActionStatement>>,
-    host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, Vec<AmeType>>,
-    bindings: &HashSet<String>,
-    components: &HashMap<String, Component>,
-    component_stack: &mut Vec<String>,
-    records: &HashMap<String, HashMap<String, AmeType>>,
-    collection_types: &HashMap<String, String>,
-) -> Result<bool, String> {
+pub(super) fn validate_containers_effects(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
     match widget {
         Widget::ScrollView {
             height,
@@ -44,32 +33,21 @@ pub(super) fn validate_containers_effects(
                 );
             }
             if let Some(binding) = follow_binding
-                && state_types.get(binding) != Some(&AmeType::Bool)
+                && ctx.state_types.get(binding) != Some(&AmeType::Bool)
             {
                 return Err(format!(
                     "ScrollView follow binding `{binding}` must be Bool"
                 ));
             }
             if let Some(binding) = scroll_binding
-                && state_types.get(binding) != Some(&AmeType::Int)
+                && ctx.state_types.get(binding) != Some(&AmeType::Int)
             {
                 return Err(format!(
                     "ScrollView scroll_to binding `{binding}` must be Int"
                 ));
             }
             for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::HorizontalScrollView {
@@ -84,25 +62,14 @@ pub(super) fn validate_containers_effects(
                 );
             }
             if let Some(binding) = scroll_binding
-                && state_types.get(binding) != Some(&AmeType::Int)
+                && ctx.state_types.get(binding) != Some(&AmeType::Int)
             {
                 return Err(format!(
                     "HorizontalScrollView scroll_to binding `{binding}` must be Int"
                 ));
             }
             for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::Spacer => {}
@@ -152,7 +119,7 @@ pub(super) fn validate_containers_effects(
             if !(8..=256).contains(size) {
                 return Err(format!("invalid Ame icon size `{size}`"));
             }
-            if check_expression(name, state_types)? != AmeType::String {
+            if check_expression(name, ctx.state_types)? != AmeType::String {
                 return Err("Icon name expression must have type String".to_owned());
             }
             if let Expr::Literal(Value::String(static_name)) = name
@@ -208,18 +175,7 @@ pub(super) fn validate_containers_effects(
                 return Err("Stack spacing must not exceed 16384 logical pixels".to_owned());
             }
             for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::Wrap {
@@ -231,34 +187,12 @@ pub(super) fn validate_containers_effects(
                 return Err("Wrap spacing must not exceed 16384 logical pixels".to_owned());
             }
             for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::ZStack(children) => {
             for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::Positioned {
@@ -275,18 +209,7 @@ pub(super) fn validate_containers_effects(
             {
                 return Err("Positioned offsets must be at most 32768 logical pixels".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::SplitPane {
             binding,
@@ -295,8 +218,8 @@ pub(super) fn validate_containers_effects(
             second,
             ..
         } => {
-            validate_numeric_control_value_path(binding, "SplitPane", state_types, bindings)?;
-            if !known_action(action, actions, host_actions, state_types) {
+            validate_numeric_control_value_path(binding, "SplitPane", ctx.state_types, ctx.bindings)?;
+            if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!(
                     "SplitPane requires a declared host action `{action}`"
                 ));
@@ -305,23 +228,12 @@ pub(super) fn validate_containers_effects(
                 action,
                 AmeType::Float,
                 "SplitPane",
-                host_action_types,
-                state_types,
-                component_stack,
+                ctx.host_action_types,
+                ctx.state_types,
+                ctx.component_stack,
             )?;
             for child in [first.as_ref(), second.as_ref()] {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::MultiSplit {
@@ -330,7 +242,7 @@ pub(super) fn validate_containers_effects(
             children,
             ..
         } => {
-            if !known_action(action, actions, host_actions, state_types) {
+            if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!(
                     "MultiSplit requires a declared host action `{action}`"
                 ));
@@ -339,9 +251,9 @@ pub(super) fn validate_containers_effects(
                 action,
                 AmeType::Float,
                 "MultiSplit",
-                host_action_types,
-                state_types,
-                component_stack,
+                ctx.host_action_types,
+                ctx.state_types,
+                ctx.component_stack,
             )?;
             if children.len() < 2 || children.len() != ratio_bindings.len() + 1 {
                 return Err(format!(
@@ -354,23 +266,12 @@ pub(super) fn validate_containers_effects(
                 validate_numeric_control_value_path(
                     binding,
                     "MultiSplit divider",
-                    state_types,
-                    bindings,
+                    ctx.state_types,
+                    ctx.bindings,
                 )?;
             }
             for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::TextWeight { child, .. }
@@ -378,53 +279,20 @@ pub(super) fn validate_containers_effects(
         | Widget::LineHeight { child, .. }
         | Widget::Decorate { child, .. }
         | Widget::TextDecoration { child, .. }
-        | Widget::Cursor { child, .. } => validate_widget(
-            child,
-            state_types,
-            actions,
-            host_actions,
-            host_action_types,
-            bindings,
-            components,
-            component_stack,
-            records,
-            collection_types,
-        )?,
+        | Widget::Cursor { child, .. } => validate_widget(child, ctx)?,
         Widget::Opacity { binding, child, .. } => {
-            validate_control_value_path(binding, AmeType::Float, "Opacity", state_types, bindings)?;
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_control_value_path(binding, AmeType::Float, "Opacity", ctx.state_types, ctx.bindings)?;
+            validate_widget(child, ctx)?;
         }
         Widget::Scale { factor, child, .. } => {
-            if check_expression(factor, state_types)? != AmeType::Float {
+            if check_expression(factor, ctx.state_types)? != AmeType::Float {
                 return Err("Scale factor must have type Float".to_owned());
             }
             if matches!(factor, Expr::Literal(Value::Float(value)) if !value.is_finite() || !(0.01..=100.0).contains(value))
             {
                 return Err("Scale factor must be between 0.01 and 100".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::Pendulum {
             frequency_hz,
@@ -441,35 +309,13 @@ pub(super) fn validate_containers_effects(
             if *damping_seconds <= 0.0 {
                 return Err("Pendulum damping must be greater than zero".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::Reveal { duration_ms, child } => {
             if *duration_ms == 0 || *duration_ms > 10_000 {
                 return Err("Reveal duration must be in (0, 10000] milliseconds".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::Haze {
             amplitude_rad,
@@ -482,49 +328,16 @@ pub(super) fn validate_containers_effects(
             if !(0.02..=4.0).contains(frequency_hz) {
                 return Err("Haze frequency must be in [0.02, 4] Hz".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::BackdropBlur { radius, child } => {
             if !(1..=128).contains(radius) {
                 return Err("BackdropBlur radius must be in 1..=128 pixels".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         _ => {
-            return containers_effects_tail::validate_containers_effects_tail(
-                widget,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            );
+            return containers_effects_tail::validate_containers_effects_tail(widget, ctx);
         }
     }
     Ok(true)

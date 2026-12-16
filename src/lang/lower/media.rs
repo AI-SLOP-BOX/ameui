@@ -520,19 +520,7 @@ fn validate_meter_arguments(
 
 /// Validate a built-in media call, including its child subtree. Returns
 /// `Ok(true)` when the widget was handled here.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn validate_media_call(
-    widget: &Widget,
-    state_types: &HashMap<String, AmeType>,
-    actions: &HashMap<String, Vec<ActionStatement>>,
-    host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, Vec<AmeType>>,
-    bindings: &HashSet<String>,
-    components: &HashMap<String, Component>,
-    component_stack: &mut Vec<String>,
-    records: &HashMap<String, HashMap<String, AmeType>>,
-    collection_types: &HashMap<String, String>,
-) -> Result<bool, String> {
+pub(super) fn validate_media_call(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
     let Widget::ComponentCall {
         name,
         arguments,
@@ -545,23 +533,12 @@ pub(super) fn validate_media_call(
         return Ok(false);
     }
     if is_meter_call(name) {
-        validate_meter_arguments(arguments, state_types)?;
+        validate_meter_arguments(arguments, ctx.state_types)?;
     } else {
-        validate_lottie_arguments(name, arguments, state_types)?;
+        validate_lottie_arguments(name, arguments, ctx.state_types)?;
     }
     if let Some(children) = children {
-        super::validate_widget(
-            children,
-            state_types,
-            actions,
-            host_actions,
-            host_action_types,
-            bindings,
-            components,
-            component_stack,
-            records,
-            collection_types,
-        )?;
+        super::validate_widget(children, ctx)?;
     }
     Ok(true)
 }

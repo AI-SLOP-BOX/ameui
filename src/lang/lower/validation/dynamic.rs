@@ -1,81 +1,23 @@
-// Keep the shared validation context explicit at this module boundary.
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
 
-pub(super) fn validate_dynamic(
-    widget: &Widget,
-    state_types: &HashMap<String, AmeType>,
-    actions: &HashMap<String, Vec<ActionStatement>>,
-    host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, Vec<AmeType>>,
-    bindings: &HashSet<String>,
-    components: &HashMap<String, Component>,
-    component_stack: &mut Vec<String>,
-    records: &HashMap<String, HashMap<String, AmeType>>,
-    collection_types: &HashMap<String, String>,
-) -> Result<bool, String> {
+pub(super) fn validate_dynamic(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
     match widget {
         Widget::If {
             condition,
             then_widget,
             else_widget,
         } => {
-            if check_expression(condition, state_types)? != AmeType::Bool {
+            if check_expression(condition, ctx.state_types)? != AmeType::Bool {
                 return Err("If condition must evaluate to Bool".to_owned());
             }
-            validate_widget(
-                then_widget,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(then_widget, ctx)?;
             if let Some(widget) = else_widget {
-                validate_widget(
-                    widget,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(widget, ctx)?;
             }
         }
         Widget::Responsive { narrow, wide, .. } => {
-            validate_widget(
-                narrow,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
-            validate_widget(
-                wide,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(narrow, ctx)?;
+            validate_widget(wide, ctx)?;
         }
 
         _ => return Ok(false),

@@ -1,6 +1,3 @@
-// Keep the shared validation context explicit at this module boundary.
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
 
 #[path = "knob_args.rs"]
@@ -37,18 +34,7 @@ pub(crate) fn clamp_slider_value(value: f64, min: f64, max: f64) -> f32 {
     value.clamp(lo, hi)
 }
 
-pub(super) fn validate_pickers(
-    widget: &Widget,
-    state_types: &HashMap<String, AmeType>,
-    actions: &HashMap<String, Vec<ActionStatement>>,
-    host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, Vec<AmeType>>,
-    bindings: &HashSet<String>,
-    components: &HashMap<String, Component>,
-    component_stack: &mut Vec<String>,
-    records: &HashMap<String, HashMap<String, AmeType>>,
-    collection_types: &HashMap<String, String>,
-) -> Result<bool, String> {
+pub(super) fn validate_pickers(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
     match widget {
         Widget::Stepper {
             binding,
@@ -57,14 +43,14 @@ pub(super) fn validate_pickers(
             max,
             ..
         } => {
-            match state_types.get(binding) {
+            match ctx.state_types.get(binding) {
                 Some(AmeType::Float | AmeType::Int) => {}
                 Some(other) => {
                     return Err(format!(
                         "Stepper binding `{binding}` must be Float or Int, got {other:?}"
                     ));
                 }
-                None if bindings.contains(binding) => {}
+                None if ctx.bindings.contains(binding) => {}
                 None => return Err(format!("unknown Stepper binding `{binding}`")),
             }
             if *step <= 0.0 || !step.is_finite() {
@@ -74,14 +60,14 @@ pub(super) fn validate_pickers(
                 return Err("Stepper bounds must be finite with min <= max".to_owned());
             }
         }
-        Widget::ColorPicker { binding, .. } => match state_types.get(binding) {
+        Widget::ColorPicker { binding, .. } => match ctx.state_types.get(binding) {
             Some(AmeType::String) => {}
             Some(other) => {
                 return Err(format!(
                     "ColorPicker binding `{binding}` must be String, got {other:?}"
                 ));
             }
-            None if bindings.contains(binding) => {}
+            None if ctx.bindings.contains(binding) => {}
             None => {
                 return Err(format!("unknown ColorPicker binding `{binding}`"));
             }
@@ -94,7 +80,7 @@ pub(super) fn validate_pickers(
             disabled,
             ..
         } => {
-            validate_numeric_control_value_path(binding, "Slider", state_types, bindings)?;
+            validate_numeric_control_value_path(binding, "Slider", ctx.state_types, ctx.bindings)?;
             if !min.is_finite()
                 || !max.is_finite()
                 || min >= max
@@ -104,12 +90,12 @@ pub(super) fn validate_pickers(
                 return Err("Slider bounds must be finite f32 values with min < max".to_owned());
             }
             if let Some(disabled) = disabled
-                && check_expression(disabled, state_types)? != AmeType::Bool
+                && check_expression(disabled, ctx.state_types)? != AmeType::Bool
             {
                 return Err("Slider disabled expression must have type Bool".to_owned());
             }
             if !is_implicit_binding_action(action)
-                && !known_action(action, actions, host_actions, state_types)
+                && !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types)
             {
                 return Err(format!("Slider requires a declared host action `{action}`"));
             }
@@ -118,9 +104,9 @@ pub(super) fn validate_pickers(
                     action,
                     AmeType::Float,
                     "Slider",
-                    host_action_types,
-                    state_types,
-                    component_stack,
+                    ctx.host_action_types,
+                    ctx.state_types,
+                    ctx.component_stack,
                 )?;
             }
         }
@@ -132,7 +118,7 @@ pub(super) fn validate_pickers(
             precision,
             action,
         } => {
-            validate_numeric_control_value_path(binding, "ValueSlider", state_types, bindings)?;
+            validate_numeric_control_value_path(binding, "ValueSlider", ctx.state_types, ctx.bindings)?;
             if !min.is_finite()
                 || !max.is_finite()
                 || min >= max
@@ -147,7 +133,7 @@ pub(super) fn validate_pickers(
                 return Err("ValueSlider unit or precision is invalid".to_owned());
             }
             if !is_implicit_binding_action(action)
-                && !known_action(action, actions, host_actions, state_types)
+                && !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types)
             {
                 return Err(format!(
                     "ValueSlider requires a declared host action `{action}`"
@@ -158,9 +144,9 @@ pub(super) fn validate_pickers(
                     action,
                     AmeType::Float,
                     "ValueSlider",
-                    host_action_types,
-                    state_types,
-                    component_stack,
+                    ctx.host_action_types,
+                    ctx.state_types,
+                    ctx.component_stack,
                 )?;
             }
         }
@@ -175,7 +161,7 @@ pub(super) fn validate_pickers(
             precision,
             ..
         } => {
-            validate_numeric_control_value_path(binding, "DragValue", state_types, bindings)?;
+            validate_numeric_control_value_path(binding, "DragValue", ctx.state_types, ctx.bindings)?;
             if !min.is_finite()
                 || !max.is_finite()
                 || min >= max
@@ -184,13 +170,13 @@ pub(super) fn validate_pickers(
             {
                 return Err("DragValue bounds must be finite f32 values with min < max".to_owned());
             }
-            if !known_action(action, actions, host_actions, state_types) {
+            if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!("DragValue requires a declared action `{action}`"));
             }
             // REQ-542: reject malformed compact-mode options with an honest
             // diagnostic instead of silently ignoring them at lowering time.
             if let Some(compact) = compact
-                && check_expression(compact, state_types)? != AmeType::Bool
+                && check_expression(compact, ctx.state_types)? != AmeType::Bool
             {
                 return Err("DragValue compact expression must be Bool".to_owned());
             }
@@ -200,7 +186,7 @@ pub(super) fn validate_pickers(
             ] {
                 if let Some(expression) = expression
                     && !matches!(
-                        check_expression(expression, state_types)?,
+                        check_expression(expression, ctx.state_types)?,
                         AmeType::Float | AmeType::Int
                     )
                 {
@@ -208,7 +194,7 @@ pub(super) fn validate_pickers(
                 }
             }
             if let Some(precision) = precision
-                && check_expression(precision, state_types)? != AmeType::Int
+                && check_expression(precision, ctx.state_types)? != AmeType::Int
             {
                 return Err("DragValue precision expression must be Int 0..=6".to_owned());
             }
@@ -216,19 +202,19 @@ pub(super) fn validate_pickers(
                 action,
                 AmeType::Float,
                 "DragValue",
-                host_action_types,
-                state_types,
-                component_stack,
+                ctx.host_action_types,
+                ctx.state_types,
+                ctx.component_stack,
             )?;
         }
         Widget::Knob { .. } => knob_args::validate_knob(
             widget,
-            state_types,
-            actions,
-            host_actions,
-            host_action_types,
-            bindings,
-            component_stack,
+            ctx.state_types,
+            ctx.actions,
+            ctx.host_actions,
+            ctx.host_action_types,
+            ctx.bindings,
+            ctx.component_stack,
         )?,
         Widget::NodeGraph {
             nodes,
@@ -239,11 +225,11 @@ pub(super) fn validate_pickers(
                 nodes,
                 AmeType::ListRecord,
                 "NodeGraph",
-                state_types,
-                bindings,
+                ctx.state_types,
+                ctx.bindings,
             )?;
             for action in [on_move, on_connect] {
-                if !known_action(action, actions, host_actions, state_types) {
+                if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                     return Err(format!("NodeGraph requires a declared action `{action}`"));
                 }
             }
@@ -260,18 +246,18 @@ pub(super) fn validate_pickers(
             action,
             ..
         } => {
-            validate_numeric_control_value_path(x_binding, "Vec2Pad", state_types, bindings)?;
-            validate_numeric_control_value_path(y_binding, "Vec2Pad", state_types, bindings)?;
-            if !known_action(action, actions, host_actions, state_types) {
+            validate_numeric_control_value_path(x_binding, "Vec2Pad", ctx.state_types, ctx.bindings)?;
+            validate_numeric_control_value_path(y_binding, "Vec2Pad", ctx.state_types, ctx.bindings)?;
+            if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!("2D widget requires a declared action `{action}`"));
             }
             register_host_action_type(
                 action,
                 AmeType::Float,
                 "Vec2Pad",
-                host_action_types,
-                state_types,
-                component_stack,
+                ctx.host_action_types,
+                ctx.state_types,
+                ctx.component_stack,
             )?;
         }
         Widget::UnitPicker {
@@ -286,15 +272,15 @@ pub(super) fn validate_pickers(
             validate_numeric_control_value_path(
                 value_binding,
                 "UnitPicker value",
-                state_types,
-                bindings,
+                ctx.state_types,
+                ctx.bindings,
             )?;
             validate_control_value_path(
                 unit_binding,
                 AmeType::String,
                 "UnitPicker unit",
-                state_types,
-                bindings,
+                ctx.state_types,
+                ctx.bindings,
             )?;
             if !min.is_finite()
                 || !max.is_finite()
@@ -304,12 +290,12 @@ pub(super) fn validate_pickers(
             {
                 return Err("UnitPicker bounds must be finite f32 values with min < max".to_owned());
             }
-            if !known_action(value_action, actions, host_actions, state_types) {
+            if !known_action(value_action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!(
                     "UnitPicker requires a declared value action `{value_action}`"
                 ));
             }
-            if !known_action(unit_action, actions, host_actions, state_types) {
+            if !known_action(unit_action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!(
                     "UnitPicker requires a declared unit action `{unit_action}`"
                 ));
@@ -318,17 +304,17 @@ pub(super) fn validate_pickers(
                 value_action,
                 AmeType::Float,
                 "UnitPicker",
-                host_action_types,
-                state_types,
-                component_stack,
+                ctx.host_action_types,
+                ctx.state_types,
+                ctx.component_stack,
             )?;
             register_host_action_type(
                 unit_action,
                 AmeType::String,
                 "UnitPicker",
-                host_action_types,
-                state_types,
-                component_stack,
+                ctx.host_action_types,
+                ctx.state_types,
+                ctx.component_stack,
             )?;
             if options.is_empty() || options.len() > 64 {
                 return Err("UnitPicker must contain 1–64 unit options".to_owned());
@@ -340,7 +326,7 @@ pub(super) fn validate_pickers(
                 return Err("UnitPicker labels must contain 1–1024 characters".to_owned());
             }
             for option in options {
-                validate_template(&option.label, state_types)?;
+                validate_template(&option.label, ctx.state_types)?;
             }
         }
         Widget::ColorSwatches { binding, colors } => {
@@ -348,8 +334,8 @@ pub(super) fn validate_pickers(
                 binding,
                 AmeType::String,
                 "ColorSwatches",
-                state_types,
-                bindings,
+                ctx.state_types,
+                ctx.bindings,
             )?;
             if colors.is_empty() || colors.len() > 32 {
                 return Err("ColorSwatches must contain 1–32 colors".to_owned());
@@ -379,18 +365,18 @@ pub(super) fn validate_pickers(
                 category_binding,
                 AmeType::String,
                 "ShortcutEditor category",
-                state_types,
-                bindings,
+                ctx.state_types,
+                ctx.bindings,
             )?;
             validate_control_value_path(
                 search_binding,
                 AmeType::String,
                 "ShortcutEditor search",
-                state_types,
-                bindings,
+                ctx.state_types,
+                ctx.bindings,
             )?;
             for action in [reset_action, import_action, export_action] {
-                if !known_action(action, actions, host_actions, state_types) {
+                if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                     return Err(format!(
                         "ShortcutEditor requires declared action `{action}`"
                     ));
@@ -427,10 +413,10 @@ pub(super) fn validate_pickers(
                             &item.binding,
                             AmeType::String,
                             "ShortcutEditor keybinding",
-                            state_types,
-                            bindings,
+                            ctx.state_types,
+                            ctx.bindings,
                         )?;
-                        if !known_action(&item.record_action, actions, host_actions, state_types) {
+                        if !known_action(&item.record_action, ctx.actions, ctx.host_actions, ctx.state_types) {
                             return Err(format!(
                                 "ShortcutEditor requires declared recording action `{}`",
                                 item.record_action
@@ -462,32 +448,21 @@ pub(super) fn validate_pickers(
             keep_alive: _,
             tabs,
         } => {
-            validate_control_value_path(binding, AmeType::String, "Tabs", state_types, bindings)?;
-            if !known_action(action, actions, host_actions, state_types) {
+            validate_control_value_path(binding, AmeType::String, "Tabs", ctx.state_types, ctx.bindings)?;
+            if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!("Tabs requires a declared action `{action}`"));
             }
             register_host_action_type(
                 action,
                 AmeType::String,
                 "Tabs",
-                host_action_types,
-                state_types,
-                component_stack,
+                ctx.host_action_types,
+                ctx.state_types,
+                ctx.component_stack,
             )?;
             for tab in tabs {
-                validate_template(&tab.label, state_types)?;
-                validate_widget(
-                    &tab.content,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_template(&tab.label, ctx.state_types)?;
+                validate_widget(&tab.content, ctx)?;
             }
         }
         Widget::Select {
@@ -498,9 +473,9 @@ pub(super) fn validate_pickers(
             searchable: _,
             disabled,
         } => {
-            validate_control_value_path(binding, AmeType::String, "Select", state_types, bindings)?;
+            validate_control_value_path(binding, AmeType::String, "Select", ctx.state_types, ctx.bindings)?;
             if let Some(source) = options_source {
-                let source_ty = check_expression(source, state_types)?;
+                let source_ty = check_expression(source, ctx.state_types)?;
                 if source_ty != AmeType::ListRecord {
                     return Err(format!(
                         "Select `options` source must have type List<Record>, got {source_ty:?}"
@@ -511,20 +486,20 @@ pub(super) fn validate_pickers(
                 let untyped_items = HashSet::new();
                 super::menu_validation::validate_select_option_nodes(
                     options,
-                    state_types,
-                    records,
-                    collection_types,
+                    ctx.state_types,
+                    ctx.records,
+                    ctx.collection_types,
                     &untyped_items,
                     &mut ids,
                 )?;
             }
             if let Some(disabled) = disabled
-                && check_expression(disabled, state_types)? != AmeType::Bool
+                && check_expression(disabled, ctx.state_types)? != AmeType::Bool
             {
                 return Err("Select disabled expression must have type Bool".to_owned());
             }
             if !is_implicit_binding_action(action)
-                && !known_action(action, actions, host_actions, state_types)
+                && !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types)
             {
                 return Err(format!("Select requires a declared host action `{action}`"));
             }
@@ -533,9 +508,9 @@ pub(super) fn validate_pickers(
                     action,
                     AmeType::String,
                     "Select",
-                    host_action_types,
-                    state_types,
-                    component_stack,
+                    ctx.host_action_types,
+                    ctx.state_types,
+                    ctx.component_stack,
                 )?;
             }
         }
@@ -544,19 +519,19 @@ pub(super) fn validate_pickers(
                 binding,
                 AmeType::String,
                 "CurveEditor",
-                state_types,
-                bindings,
+                ctx.state_types,
+                ctx.bindings,
             )?;
-            if !known_action(action, actions, host_actions, state_types) {
+            if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!("CurveEditor requires a declared action `{action}`"));
             }
             register_host_action_type(
                 action,
                 AmeType::String,
                 "CurveEditor",
-                host_action_types,
-                state_types,
-                component_stack,
+                ctx.host_action_types,
+                ctx.state_types,
+                ctx.component_stack,
             )?;
         }
         Widget::GradientPicker { binding, action } => {
@@ -564,10 +539,10 @@ pub(super) fn validate_pickers(
                 binding,
                 AmeType::String,
                 "GradientPicker",
-                state_types,
-                bindings,
+                ctx.state_types,
+                ctx.bindings,
             )?;
-            if !known_action(action, actions, host_actions, state_types) {
+            if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!(
                     "GradientPicker requires a declared action `{action}`"
                 ));
@@ -576,9 +551,9 @@ pub(super) fn validate_pickers(
                 action,
                 AmeType::String,
                 "GradientPicker",
-                host_action_types,
-                state_types,
-                component_stack,
+                ctx.host_action_types,
+                ctx.state_types,
+                ctx.component_stack,
             )?;
         }
         Widget::FontPicker { binding, action } => {
@@ -586,29 +561,29 @@ pub(super) fn validate_pickers(
                 binding,
                 AmeType::String,
                 "FontPicker",
-                state_types,
-                bindings,
+                ctx.state_types,
+                ctx.bindings,
             )?;
-            if !known_action(action, actions, host_actions, state_types) {
+            if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!("FontPicker requires a declared action `{action}`"));
             }
             register_host_action_type(
                 action,
                 AmeType::String,
                 "FontPicker",
-                host_action_types,
-                state_types,
-                component_stack,
+                ctx.host_action_types,
+                ctx.state_types,
+                ctx.component_stack,
             )?;
         }
         Widget::Diff { old, new, mode: _ } => match (old, new) {
             (DiffSource::Template(old), DiffSource::Template(new)) => {
-                validate_template(old, state_types)?;
-                validate_template(new, state_types)?;
+                validate_template(old, ctx.state_types)?;
+                validate_template(new, ctx.state_types)?;
             }
             (DiffSource::Expression(old), DiffSource::Expression(new)) => {
                 for expression in [old, new] {
-                    if check_expression(expression, state_types)? == AmeType::ListRecord {
+                    if check_expression(expression, ctx.state_types)? == AmeType::ListRecord {
                         return Err("Diff expressions must produce scalar values".to_owned());
                     }
                 }
@@ -624,11 +599,11 @@ pub(super) fn validate_pickers(
             autofocus,
         } => {
             if let Some(autofocus) = autofocus
-                && check_expression(autofocus, state_types)? != AmeType::Bool
+                && check_expression(autofocus, ctx.state_types)? != AmeType::Bool
             {
                 return Err("CommandPalette autofocus expression must have type Bool".to_owned());
             }
-            if !known_action(action, actions, host_actions, state_types) {
+            if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!(
                     "CommandPalette requires a declared host action `{action}`"
                 ));
@@ -637,9 +612,9 @@ pub(super) fn validate_pickers(
                 action,
                 AmeType::String,
                 "CommandPalette",
-                host_action_types,
-                state_types,
-                component_stack,
+                ctx.host_action_types,
+                ctx.state_types,
+                ctx.component_stack,
             )?;
             if commands.is_empty() || commands.len() > 1024 {
                 return Err("CommandPalette must contain between 1 and 1024 commands".to_owned());
@@ -647,9 +622,9 @@ pub(super) fn validate_pickers(
             let mut ids = HashSet::new();
             super::menu_validation::validate_command_palette_nodes(
                 commands,
-                state_types,
-                records,
-                collection_types,
+                ctx.state_types,
+                ctx.records,
+                ctx.collection_types,
                 &mut ids,
             )?;
             if let Some(placeholder) = placeholder
