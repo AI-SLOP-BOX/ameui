@@ -144,17 +144,16 @@ impl WidgetRenderer {
         root.set_children(vec![accesskit_id(tree.root.id)]);
         let mut nodes = vec![(accesskit::NodeId(0), root)];
         self.canvas_item_a11y_targets.clear();
-        a11y_nodes::append_accessibility_nodes(
-            &tree.root,
-            self.scale_factor,
-            &bounds,
+        let mut walk_ctx = a11y_nodes::A11yWalkCtx {
+            scale: self.scale_factor,
+            bounds: &bounds,
             canvas_items,
-            &self.canvas_bounds,
-            &self.canvas_paint_transforms,
-            None,
-            &mut self.canvas_item_a11y_targets,
-            &mut nodes,
-        );
+            canvas_slots: &self.canvas_bounds,
+            canvas_transforms: &self.canvas_paint_transforms,
+            canvas_item_targets: &mut self.canvas_item_a11y_targets,
+            output: &mut nodes,
+        };
+        a11y_nodes::append_accessibility_nodes(&tree.root, None, &mut walk_ctx);
         let focused_identity = self
             .focused_text_field
             .as_ref()

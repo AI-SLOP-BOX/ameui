@@ -23,6 +23,17 @@
 
 use super::*;
 
+#[derive(Clone, Copy)]
+pub(super) struct VisualMoveSpec<'a> {
+    pub(super) text: &'a str,
+    pub(super) font_size: f32,
+    pub(super) width: f32,
+    pub(super) index: usize,
+    pub(super) affinity: Affinity,
+    pub(super) left: bool,
+    pub(super) multiline: bool,
+}
+
 impl WidgetRenderer {
     /// Returns whether `text` contains any character whose Unicode BiDi level
     /// is odd (RTL embedding). Mixed-direction carets only need the visual
@@ -143,17 +154,19 @@ impl WidgetRenderer {
     /// Move the caret one visual glyph edge. `left = true` is ArrowLeft.
     /// Returns the new (index, affinity) or `None` when the boundary step
     /// lands outside the shaped content (callers fall back to logical).
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn visual_caret_move(
         &mut self,
-        text: &str,
-        font_size: f32,
-        width: f32,
-        index: usize,
-        affinity: Affinity,
-        left: bool,
-        multiline: bool,
+        spec: VisualMoveSpec<'_>,
     ) -> Option<(usize, Affinity)> {
+        let VisualMoveSpec {
+            text,
+            font_size,
+            width,
+            index,
+            affinity,
+            left,
+            multiline,
+        } = spec;
         let scale = self.scale_factor;
         // Use the real content width from the caller for both paths. For
         // RTL paragraphs the layout right-aligns inside the buffer; a
@@ -190,17 +203,19 @@ impl WidgetRenderer {
     /// Mirrors `next_word_boundary`/`previous_word_boundary` but walks the
     /// shaped glyph boundary list instead of logical byte indices, so Ctrl+Arrow
     /// stays consistent with what the user sees.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn visual_word_move(
         &mut self,
-        text: &str,
-        font_size: f32,
-        width: f32,
-        index: usize,
-        affinity: Affinity,
-        left: bool,
-        multiline: bool,
+        spec: VisualMoveSpec<'_>,
     ) -> Option<(usize, Affinity)> {
+        let VisualMoveSpec {
+            text,
+            font_size,
+            width,
+            index,
+            affinity,
+            left,
+            multiline,
+        } = spec;
         let wrap = if multiline {
             Wrap::WordOrGlyph
         } else {

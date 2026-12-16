@@ -82,15 +82,15 @@ impl WidgetRenderer {
         if let Some(source) = source {
             self.drag_release_source = Some(source.identity.clone());
             self.drag_release_samples.push((Instant::now(), (x, y)));
-            self.machines.drag.begin(
-                source.id,
-                source.action_id.clone(),
-                source.payload.clone(),
-                source.width,
-                source.height,
+            self.machines.drag.begin(crate::drag_machine::DragStartSpec {
+                source_id: source.id,
+                action_id: source.action_id.clone(),
+                payload: source.payload.clone(),
+                source_width: source.width,
+                source_height: source.height,
                 x,
                 y,
-            );
+            });
         }
         self.last_drag_autoscroll_tick = None;
         self.machines.drag.has_pending()

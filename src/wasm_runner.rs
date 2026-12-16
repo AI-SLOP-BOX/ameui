@@ -151,10 +151,10 @@ impl WebHost {
         alt: bool,
         meta: bool,
     ) {
-        use crate::dom_event_map::dom_key_composed;
-        if let Some(event) = dom_key_composed(
+        use crate::dom_event_map::{ComposedKeyInput, dom_key_composed};
+        if let Some(event) = dom_key_composed(ComposedKeyInput {
             key,
-            code.as_deref(),
+            code: code.as_deref(),
             is_composing,
             pressed,
             repeat,
@@ -162,7 +162,7 @@ impl WebHost {
             ctrl,
             alt,
             meta,
-        ) {
+        }) {
             self.dispatch(event);
         }
     }

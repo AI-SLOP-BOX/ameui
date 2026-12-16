@@ -192,15 +192,15 @@ mod tests {
     fn pointer_cancel_aborts_drag_and_requests_redraw() {
         let mut machines = InteractionMachines::default();
         // Activate the drag by crossing the 5px threshold.
-        machines.drag.begin(
-            ViewId(1),
-            "move".to_owned(),
-            "payload".to_owned(),
-            10.0,
-            10.0,
-            0.0,
-            0.0,
-        );
+        machines.drag.begin(crate::drag_machine::DragStartSpec {
+            source_id: ViewId(1),
+            action_id: "move".to_owned(),
+            payload: "payload".to_owned(),
+            source_width: 10.0,
+            source_height: 10.0,
+            x: 0.0,
+            y: 0.0,
+        });
         let e = step(
             &mut machines,
             InteractionEvent::PointerMove { x: 10.0, y: 0.0 },
