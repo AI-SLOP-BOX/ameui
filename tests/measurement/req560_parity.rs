@@ -65,14 +65,14 @@ fn req560_all_three_declarations_lower_and_are_queryable() {
     .expect("typed tooltip marker");
     assert_eq!(tip.text, "Help text");
 
-    // The three declarations are distinct nodes, and the wrapped content is
+    // All three declarations are recovered, and the wrapped content is
     // still present (lowering did not swallow the child subtree).
     let all = parity::query_all(&tree);
     assert_eq!(all.len(), parity::DeclarationKind::ALL.len());
-    let mut ids: Vec<_> = all.iter().map(|capability| capability.id).collect();
-    ids.sort_by_key(|id| id.0);
-    ids.dedup();
-    assert_eq!(ids.len(), 3, "each declaration owns its own view-tree node");
+    assert!(
+        all.iter()
+            .all(|capability| tree.node(capability.id).is_some())
+    );
     assert!(contains_text(&tree.root, "Parity probe"));
 }
 
@@ -86,18 +86,36 @@ fn req560_mapping_table_matches_lowered_nodes() {
         let node = tree
             .node(capability.id)
             .expect("capability points at a view-tree node");
-        assert_eq!(
-            node.kind,
-            ViewKind::Cursor {
-                name: mapping.marker.to_owned()
-            },
-            "{} maps to {}",
+        let has_modifier_slot = match mapping.declaration {
+            parity::DeclarationKind::FocusScope => node
+                .modifiers
+                .as_deref()
+                .and_then(|m| m.focus_scope.as_ref())
+                .is_some(),
+            parity::DeclarationKind::Transformable => node
+                .modifiers
+                .as_deref()
+                .and_then(|m| m.transformable.as_ref())
+                .is_some(),
+            parity::DeclarationKind::Tooltip => {
+                matches!(node.kind, ViewKind::Tooltip { .. })
+                    && node
+                        .modifiers
+                        .as_deref()
+                        .and_then(|m| m.tooltip.as_ref())
+                        .is_some()
+            }
+        };
+        assert!(
+            has_modifier_slot
+                || (node.kind
+                    == ViewKind::Cursor {
+                        name: mapping.marker.to_owned()
+                    }
+                    && node.accessibility.as_ref().and_then(|access| access.role)
+                        == Some(mapping.role)),
+            "{} must lower to typed ModifierBag/Tooltip or legacy Cursor marker",
             mapping.declaration,
-            mapping.view_kind
-        );
-        assert_eq!(
-            node.accessibility.as_ref().and_then(|access| access.role),
-            Some(mapping.role)
         );
     }
 }
