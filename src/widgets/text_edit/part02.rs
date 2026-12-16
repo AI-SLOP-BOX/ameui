@@ -219,11 +219,12 @@ impl WidgetRenderer {
 
     pub fn toggle_password_reveal_at(&mut self, x: f64, y: f64) -> bool {
         let Some(field) = self.text_field_bounds.iter().find(|field| {
+            let (lx, ly) = crate::widgets::hit_test::paint_local_point(field.paint_transform, x, y);
             field.allow_reveal
-                && x >= f64::from(field.x + field.width - 38.0)
-                && x <= f64::from(field.x + field.width)
-                && y >= f64::from(field.y)
-                && y <= f64::from(field.y + field.height)
+                && lx >= f64::from(field.x + field.width - 38.0)
+                && lx <= f64::from(field.x + field.width)
+                && ly >= f64::from(field.y)
+                && ly <= f64::from(field.y + field.height)
                 && field.clips.iter().all(|clip| {
                     x >= f64::from(clip.x)
                         && x <= f64::from(clip.x + clip.width)

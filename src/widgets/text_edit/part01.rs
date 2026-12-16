@@ -160,7 +160,11 @@ impl WidgetRenderer {
         let Some(field) = self.focused_field().cloned() else {
             return false;
         };
-        self.select_to_point(x, f64::from(field.y + field.height / 2.0))
+        let (local_x, _) =
+            crate::widgets::hit_test::paint_local_point(field.paint_transform, x, 0.0);
+        let world_point = field.paint_transform
+            * vello::kurbo::Point::new(local_x, f64::from(field.y + field.height / 2.0));
+        self.select_to_point(x, world_point.y)
     }
 
     pub fn select_to_point(&mut self, x: f64, y: f64) -> bool {
@@ -262,7 +266,11 @@ impl WidgetRenderer {
             .selection
             .origin()
             .unwrap_or([anchor_x, anchor_y]);
-        let cursor = self.cursor_index_at(&field, x, y);
+        let (local_anchor_x, local_anchor_y) =
+            crate::widgets::hit_test::paint_local_point(field.paint_transform, anchor_x, anchor_y);
+        let (local_x, local_y) =
+            crate::widgets::hit_test::paint_local_point(field.paint_transform, x, y);
+        let cursor = self.cursor_index_at_local(&field, local_x, local_y);
         let row_height = f64::from((field.font_size * 1.35).max(1.0));
         let vertical_scroll = f64::from(field.editor.get().vertical_scroll);
         let content_top = f64::from(field.y + 12.0) - vertical_scroll;
@@ -274,15 +282,15 @@ impl WidgetRenderer {
                 .floor()
                 .clamp(0.0, f64::from(max_row)) as i32
         };
-        let first_row = row_for(anchor_y).min(row_for(y));
-        let last_row = row_for(anchor_y).max(row_for(y));
-        let left_x = anchor_x.min(x);
-        let right_x = anchor_x.max(x);
+        let first_row = row_for(local_anchor_y).min(row_for(local_y));
+        let last_row = row_for(local_anchor_y).max(row_for(local_y));
+        let left_x = local_anchor_x.min(local_x);
+        let right_x = local_anchor_x.max(local_x);
         let mut ranges = Vec::with_capacity((last_row - first_row + 1) as usize);
         for row in first_row..=last_row {
             let row_y = content_top + (f64::from(row) + 0.5) * row_height;
-            let start = self.cursor_index_at(&field, left_x, row_y);
-            let end = self.cursor_index_at(&field, right_x, row_y);
+            let start = self.cursor_index_at_local(&field, left_x, row_y);
+            let end = self.cursor_index_at_local(&field, right_x, row_y);
             ranges.push(start.min(end)..start.max(end));
         }
         field.editor.update(|editor| {
@@ -302,23 +310,15 @@ impl WidgetRenderer {
         let compact = self
             .slider_bounds
             .iter()
-            .find(|bounds| {
-                bounds.scrub.is_some()
-                    && x >= f64::from(bounds.x)
-                    && x <= f64::from(bounds.x + bounds.width)
-                    && y >= f64::from(bounds.y)
-                    && y <= f64::from(bounds.y + bounds.height)
-            })
+            .find(|bounds| bounds.scrub.is_some() && contains_slider(bounds, x, y))
             .map(|bounds| bounds.identity.clone());
         if let Some(identity) = compact {
             return self.focus_compact_drag_value(&identity);
         }
-        let slider = self.slider_bounds.iter().find(|bounds| {
-            x >= f64::from(bounds.x)
-                && x <= f64::from(bounds.x + bounds.width)
-                && y >= f64::from(bounds.y)
-                && y <= f64::from(bounds.y + bounds.height)
-        });
+        let slider = self
+            .slider_bounds
+            .iter()
+            .find(|bounds| contains_slider(bounds, x, y));
         let Some(slider) = slider else {
             return false;
         };
@@ -328,9 +328,11 @@ impl WidgetRenderer {
             .text_field_bounds
             .iter()
             .filter(|field| {
+                let (_, ly) =
+                    crate::widgets::hit_test::paint_local_point(field.paint_transform, x, y);
                 let top = f64::from(field.y);
                 let bottom = f64::from(field.y + field.height);
-                y >= top && y <= bottom
+                ly >= top && ly <= bottom
             })
             .filter(|field| f64::from(field.x + field.width) <= f64::from(slider.x) + 4.0)
             .max_by(|a, b| {
@@ -341,11 +343,12 @@ impl WidgetRenderer {
         let Some(field) = field.cloned() else {
             return false;
         };
-        let center = (
-            f64::from(field.x) + f64::from(field.width) / 2.0,
-            f64::from(field.y) + f64::from(field.height) / 2.0,
-        );
-        if !self.set_focus_at(center.0, center.1) {
+        let center = field.paint_transform
+            * vello::kurbo::Point::new(
+                f64::from(field.x) + f64::from(field.width) / 2.0,
+                f64::from(field.y) + f64::from(field.height) / 2.0,
+            );
+        if !self.set_focus_at(center.x, center.y) {
             return false;
         }
         let Some(field) = self.focused_field().cloned() else {
@@ -372,11 +375,12 @@ impl WidgetRenderer {
         else {
             return false;
         };
-        let center = (
-            f64::from(field.x) + f64::from(field.width) / 2.0,
-            f64::from(field.y) + f64::from(field.height) / 2.0,
-        );
-        if !self.set_focus_at(center.0, center.1) {
+        let center = field.paint_transform
+            * vello::kurbo::Point::new(
+                f64::from(field.x) + f64::from(field.width) / 2.0,
+                f64::from(field.y) + f64::from(field.height) / 2.0,
+            );
+        if !self.set_focus_at(center.x, center.y) {
             return false;
         }
         let Some(field) = self.focused_field().cloned() else {
@@ -485,8 +489,19 @@ impl WidgetRenderer {
     }
 
     pub(crate) fn cursor_index_at(&mut self, field: &TextFieldBounds, x: f64, y: f64) -> usize {
+        let (local_x, local_y) =
+            crate::widgets::hit_test::paint_local_point(field.paint_transform, x, y);
+        self.cursor_index_at_local(field, local_x, local_y)
+    }
+
+    pub(crate) fn cursor_index_at_local(
+        &mut self,
+        field: &TextFieldBounds,
+        x: f64,
+        y: f64,
+    ) -> usize {
         if field.multiline {
-            return self.text_area_cursor_index_at(field, x, y);
+            return self.text_area_cursor_index_at_local(field, x, y);
         }
         let editor = field.editor.get();
         let icon = self
@@ -531,7 +546,7 @@ impl WidgetRenderer {
         nearest
     }
 
-    pub(crate) fn text_area_cursor_index_at(
+    pub(crate) fn text_area_cursor_index_at_local(
         &mut self,
         field: &TextFieldBounds,
         x: f64,

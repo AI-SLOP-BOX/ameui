@@ -243,7 +243,16 @@ impl WidgetRenderer {
             .iter()
             .find(|bounds| &bounds.identity == identity)
             .cloned()?;
-        let (lx, _) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, 0.0);
+        let track_center_world = bounds.paint_transform
+            * vello::kurbo::Point::new(
+                f64::from(bounds.x + bounds.width * 0.5),
+                f64::from(bounds.y + bounds.height * 0.5),
+            );
+        let (lx, _) = crate::widgets::hit_test::paint_local_point(
+            bounds.paint_transform,
+            x,
+            track_center_world.y,
+        );
         let track_x = f64::from(bounds.x + 12.0);
         let track_w = f64::from((bounds.width - 24.0).max(1.0));
         let position = (((lx - track_x) / track_w) * 100.0).clamp(0.0, 100.0) as f32;
