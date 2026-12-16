@@ -260,21 +260,10 @@ impl StateLookup for RuntimeLookup<'_> {
         result
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn tree_visible_indices(
         &self,
-        source_id: &str,
-        collection: &str,
         items: &[Value],
-        key_field: &str,
-        depth_field: &str,
-        label_field: &str,
-        has_children_field: &str,
-        expanded_field: &str,
-        selected_field: &str,
-        filter: Option<&Expr>,
-        sort_by: Option<&str>,
-        sort_descending: bool,
+        spec: TreeVisibilitySpec<'_>,
     ) -> Result<Arc<[usize]>, String> {
         let dependency_generations = |names: BTreeSet<String>| {
             names
@@ -289,29 +278,19 @@ impl StateLookup for RuntimeLookup<'_> {
                 })
                 .collect::<Vec<_>>()
         };
-        let generations =
-            dependency_generations(tree_visibility_dependencies(collection, filter, "row"));
+        let generations = dependency_generations(tree_visibility_dependencies(
+            spec.collection,
+            spec.filter,
+            "row",
+        ));
         let mut cache = self.tree_visibility_cache.borrow_mut();
-        if let Some((cached_generations, cached_result)) = cache.get(source_id)
+        if let Some((cached_generations, cached_result)) = cache.get(spec.source_id)
             && *cached_generations == generations
         {
             return cached_result.clone();
         }
-        let result = compute_tree_visible_indices(
-            self,
-            items,
-            key_field,
-            depth_field,
-            label_field,
-            has_children_field,
-            expanded_field,
-            selected_field,
-            filter,
-            sort_by,
-            sort_descending,
-        )
-        .map(Arc::<[usize]>::from);
-        cache.insert(source_id.to_owned(), (generations, result.clone()));
+        let result = compute_tree_visible_indices(self, items, spec).map(Arc::<[usize]>::from);
+        cache.insert(spec.source_id.to_owned(), (generations, result.clone()));
         result
     }
 }

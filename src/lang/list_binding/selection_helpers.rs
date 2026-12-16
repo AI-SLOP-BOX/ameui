@@ -63,19 +63,10 @@ pub fn tree_visibility_dependencies(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn compute_tree_visible_indices(
     states: &dyn StateLookup,
     items: &[Value],
-    key_field: &str,
-    depth_field: &str,
-    label_field: &str,
-    has_children_field: &str,
-    expanded_field: &str,
-    selected_field: &str,
-    filter: Option<&Expr>,
-    sort_by: Option<&str>,
-    sort_descending: bool,
+    spec: TreeVisibilitySpec<'_>,
 ) -> Result<Vec<usize>, String> {
     const MAX_TREE_ROWS: usize = 1_000_000;
     if items.len() > MAX_TREE_ROWS {
@@ -89,10 +80,10 @@ pub fn compute_tree_visible_indices(
             return Err("Tree source contains a non-record item".to_owned());
         };
         let Value::Int(depth) = fields
-            .get(depth_field)
-            .ok_or_else(|| format!("Tree row is missing depth field `{depth_field}`"))?
+            .get(spec.depth_field)
+            .ok_or_else(|| format!("Tree row is missing depth field `{}`", spec.depth_field))?
         else {
-            return Err(format!("Tree depth field `{depth_field}` must be Int"));
+            return Err(format!("Tree depth field `{}` must be Int", spec.depth_field));
         };
         if !(0..=64).contains(depth) {
             return Err("Tree row depth must be between 0 and 64".to_owned());
@@ -111,8 +102,8 @@ pub fn compute_tree_visible_indices(
             return Err("Tree source contains a non-record item".to_owned());
         };
         let key_value = fields
-            .get(key_field)
-            .ok_or_else(|| format!("Tree row is missing key field `{key_field}`"))?;
+            .get(spec.key_field)
+            .ok_or_else(|| format!("Tree row is missing key field `{}`", spec.key_field))?;
         let key = match key_value {
             Value::String(value) => StableKey::from(value.clone()),
             Value::Int(value) => StableKey::from(*value),
@@ -124,10 +115,10 @@ pub fn compute_tree_visible_indices(
         depths.push(depth_of(item)?);
 
         let Value::String(label) = fields
-            .get(label_field)
-            .ok_or_else(|| format!("Tree row is missing label field `{label_field}`"))?
+            .get(spec.label_field)
+            .ok_or_else(|| format!("Tree row is missing label field `{}`", spec.label_field))?
         else {
-            return Err(format!("Tree label field `{label_field}` must be String"));
+            return Err(format!("Tree label field `{}` must be String", spec.label_field));
         };
         if label.is_empty() || label.chars().count() > 1024 {
             return Err("Tree labels must contain 1–1024 characters".to_owned());
@@ -139,17 +130,17 @@ pub fn compute_tree_visible_indices(
                 None => Err(format!("Tree row is missing field `{field}`")),
             }
         };
-        let has_children = read_bool(has_children_field)?;
-        let expanded = read_bool(expanded_field)?;
+        let has_children = read_bool(spec.has_children_field)?;
+        let expanded = read_bool(spec.expanded_field)?;
         has_children_flags.push(has_children);
         expanded_flags.push(expanded);
-        let _selected = read_bool(selected_field)?;
+        let _selected = read_bool(spec.selected_field)?;
     }
     // Pass 2 — filter. A row survives when it matches the predicate or when
     // a descendant of it does, so surviving parents carry their filtered
     // children with them (preorder structure is preserved).
     let mut keep = vec![false; items.len()];
-    if let Some(filter) = filter {
+    if let Some(filter) = spec.filter {
         for (index, item) in items.iter().enumerate() {
             let row_states = RecordScope::new(states, "row", item);
             match evaluate(filter, &row_states)? {
@@ -180,9 +171,9 @@ pub fn compute_tree_visible_indices(
     // Pass 3 — sort siblings. Children always follow their (sorted) parent,
     // so the preorder shape — and the depth interpretation the visibility
     // pass relies on — is preserved.
-    let order = match sort_by {
+    let order = match spec.sort_by {
         Some(sort_field) => {
-            sort_tree_siblings(items, &kept, &depth_of, sort_field, sort_descending)?
+            sort_tree_siblings(items, &kept, &depth_of, sort_field, spec.sort_descending)?
         }
         None => kept,
     };

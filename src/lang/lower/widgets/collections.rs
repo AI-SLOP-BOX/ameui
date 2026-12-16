@@ -33,18 +33,20 @@ pub(super) fn lower_collections(
                 return Err(format!("Tree source `{collection}` is not a List<Record>"));
             };
             let visible_items = states.tree_visible_indices(
-                source_id,
-                collection,
                 items,
-                key_field,
-                depth_field,
-                label_field,
-                has_children_field,
-                expanded_field,
-                selected_field,
-                filter.as_ref(),
-                sort_by.as_deref(),
-                *sort_descending,
+                TreeVisibilitySpec {
+                    source_id,
+                    collection,
+                    key_field,
+                    depth_field,
+                    label_field,
+                    has_children_field,
+                    expanded_field,
+                    selected_field,
+                    filter: filter.as_ref(),
+                    sort_by: sort_by.as_deref(),
+                    sort_descending: *sort_descending,
+                },
             )?;
             let total_count = visible_items.len();
             let initial_count = ((*height as usize).div_ceil(*row_height as usize))
