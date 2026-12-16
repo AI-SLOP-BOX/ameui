@@ -322,6 +322,7 @@ pub(crate) struct TimelineBounds {
     pub(crate) ruler_height: f32,
     pub(crate) disabled: bool,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 pub(crate) struct PaginationBounds {

@@ -456,6 +456,7 @@ fn timeline_knob_picker_tooltip_and_ink_handle_non_finite_or_degenerate_inputs()
         ruler_height: 24.0,
         disabled: false,
         clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
     });
     assert_eq!(
         renderer.scroll_timeline_at(&mut states, 50.0, 30.0, 0.0, f64::NAN, true),
