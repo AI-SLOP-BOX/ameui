@@ -151,6 +151,7 @@ impl WidgetRenderer {
                     width: bounds.size.width,
                     height: bounds.size.height,
                     clips: self.active_clips.clone(),
+                    paint_transform: self.paint_transform,
                 });
                 if !self.preserve_interaction_metadata {
                     self.focus_order.push(FocusTarget {
