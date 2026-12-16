@@ -320,14 +320,7 @@ impl WidgetRenderer {
                 }
                 return Ok(());
             }
-            let btn_before = self.button_bounds.len();
-            let focus_before = self.focus_order.len();
-            let scroll_before = self.scroll_bounds.len();
-            let text_before = self.text_field_bounds.len();
-            let hover_action_before = self.hover_action_bounds.len();
-            let cursor_before = self.cursor_bounds.len();
-            let modal_before = self.painted_modal_paths.len();
-            let canvas_before = self.canvas_bounds.len();
+            let meta_before = self.interaction_metadata_counts();
             let anim_before = self.active_time_animations.get();
             let mut boundary_scene = Scene::new();
             self.paint_node_uncached_with_bounds(PaintNodeRequest {
@@ -344,14 +337,7 @@ impl WidgetRenderer {
                 canvas,
             })?;
             scene.append(&boundary_scene, None);
-            let has_interaction_metadata = self.button_bounds.len() != btn_before
-                || self.focus_order.len() != focus_before
-                || self.scroll_bounds.len() != scroll_before
-                || self.text_field_bounds.len() != text_before
-                || self.hover_action_bounds.len() != hover_action_before
-                || self.cursor_bounds.len() != cursor_before
-                || self.painted_modal_paths.len() != modal_before
-                || self.canvas_bounds.len() != canvas_before
+            let has_interaction_metadata = self.interaction_metadata_counts() != meta_before
                 || (!anim_before && self.active_time_animations.get());
             let mut stored_meta = meta;
             stored_meta.has_interaction_metadata = has_interaction_metadata;
