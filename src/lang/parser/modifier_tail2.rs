@@ -3,7 +3,7 @@ use crate::lang::WidgetMisc;
 
 fn parse_hex_color(text: &str) -> Option<[u8; 4]> {
     let digits = text.strip_prefix('#')?;
-    if digits.len() != 6 {
+    if !digits.is_ascii() || digits.len() != 6 {
         return None;
     }
     Some([

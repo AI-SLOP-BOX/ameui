@@ -318,3 +318,138 @@ fn issue331_canvas_scroll_card_glass_and_resize_preserve_bounds_and_redraw() {
         post_resize_drawn.width
     );
 }
+
+#[test]
+fn canvas_batch_double_click_and_lock_delta_deliver_bounds() {
+    struct BoundsProbeApp {
+        last_bounds: Option<crate::app::CanvasBounds>,
+        events: usize,
+    }
+    impl crate::app::App for BoundsProbeApp {
+        fn view(&mut self) -> View {
+            View::Canvas("probe".to_owned()).frame(Some(180), Some(90))
+        }
+        fn on_canvas_pointer_event_with_bounds(
+            &mut self,
+            canvas_id: &str,
+            _event: crate::app::CanvasPointerEvent,
+            bounds: crate::app::CanvasBounds,
+        ) -> bool {
+            if canvas_id != "probe" {
+                return false;
+            }
+            self.last_bounds = Some(bounds);
+            self.events += 1;
+            true
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        BoundsProbeApp {
+            last_bounds: None,
+            events: 0,
+        },
+        crate::app::Viewport {
+            width: 320,
+            height: 240,
+        },
+    )
+    .unwrap();
+
+    assert!(
+        harness
+            .canvas_moved_batch("probe", &[(10.0, 10.0), (20.0, 20.0)])
+            .unwrap()
+    );
+    assert!(harness.app().last_bounds.is_some());
+
+    harness.app_mut().last_bounds = None;
+    let dbl = harness
+        .double_click_canvas("probe", 15.0, 15.0, 0.0, 0.0)
+        .unwrap();
+    assert_eq!(dbl, [true, true]);
+    assert!(harness.app().last_bounds.is_some());
+
+    harness.app_mut().last_bounds = None;
+    assert!(harness.canvas_pointer_lock_delta("probe", 5.0, -3.0));
+    assert!(harness.app().last_bounds.is_some());
+}
+
+#[test]
+fn repaint_boundary_card_preserves_nested_drag_and_drop_bounds_across_frames() {
+    struct CardDndApp {
+        dropped: Vec<String>,
+    }
+    impl crate::app::App for CardDndApp {
+        fn view(&mut self) -> View {
+            View::Card(vec![View::HStack(vec![
+                View::drag_source("drag_clip", "clip-1", View::Text("Drag Me".to_owned())),
+                View::drop_target("drop_clip", View::Text("Drop Here".to_owned())),
+            ])])
+        }
+        fn on_event(&mut self, event: &crate::event::AmeEvent) {
+            if let crate::event::AmeEvent::ActionInvoked {
+                action_id,
+                value: Some(crate::event::ActionValue::Drop { payload, .. }),
+                ..
+            } = event
+            {
+                self.dropped.push(format!("{action_id}:{payload}"));
+            }
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        CardDndApp {
+            dropped: Vec::new(),
+        },
+        crate::app::Viewport {
+            width: 480,
+            height: 240,
+        },
+    )
+    .unwrap();
+
+    // Paint a second frame so Card's repaint boundary would replay a cached scene
+    // if drag_source_bounds / drop_target_bounds were missing from interaction metadata.
+    let _ = harness.capture_snapshot().unwrap();
+    let _ = harness.capture_snapshot().unwrap();
+
+    fn find_nodes(
+        node: &crate::view::ViewNode,
+        source_id: &mut Option<ViewId>,
+        target_id: &mut Option<ViewId>,
+    ) {
+        if matches!(node.kind, crate::view::ViewKind::DragSource { .. }) {
+            *source_id = Some(node.id);
+        }
+        if matches!(node.kind, crate::view::ViewKind::DropTarget { .. }) {
+            *target_id = Some(node.id);
+        }
+        for child in &node.children {
+            find_nodes(child, source_id, target_id);
+        }
+    }
+
+    let mut source_id = None;
+    let mut target_id = None;
+    find_nodes(&harness.tree().root, &mut source_id, &mut target_id);
+    let source_id = source_id.expect("drag source node");
+    let target_id = target_id.expect("drop target node");
+    let tb = harness
+        .layout_metrics(target_id)
+        .expect("drop target bounds")
+        .bounds;
+    let accepted = harness
+        .drag_and_drop(
+            source_id,
+            f64::from(tb[0] + tb[2] * 0.5),
+            f64::from(tb[1] + tb[3] * 0.5),
+        )
+        .unwrap();
+    assert!(
+        accepted,
+        "nested DragSource/DropTarget inside Card must still work after cached frames"
+    );
+    assert_eq!(harness.app().dropped, vec!["drop_clip:clip-1"]);
+}

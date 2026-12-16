@@ -1,6 +1,43 @@
 use super::super::*;
 
 impl WidgetRenderer {
+    pub(crate) fn interaction_metadata_counts(&self) -> [usize; 32] {
+        [
+            self.canvas_bounds.len(),
+            self.button_bounds.len(),
+            self.hover_action_bounds.len(),
+            self.cursor_bounds.len(),
+            self.slider_bounds.len(),
+            self.color_picker_bounds.len(),
+            self.stepper_bounds.len(),
+            self.timeline_bounds.len(),
+            self.date_picker_bounds.len(),
+            self.accordion_bounds.len(),
+            self.pagination_bounds.len(),
+            self.select_bounds.len(),
+            self.context_menu_bounds.len(),
+            self.palette_bounds.len(),
+            self.font_picker_bounds.len(),
+            self.gradient_picker_bounds.len(),
+            self.curve_editor_bounds.len(),
+            self.curve_preset_bounds.len(),
+            self.selection_bounds.len(),
+            self.table_cell_bounds.len(),
+            self.table_column_resize_bounds.len(),
+            self.split_pane_bounds.len(),
+            self.drag_source_bounds.len(),
+            self.drop_target_bounds.len(),
+            self.gesture_surface_bounds.len(),
+            self.transform_markers.len(),
+            self.text_field_bounds.len(),
+            self.focus_order.len(),
+            self.scroll_bounds.len(),
+            self.overlay_dismiss_bounds.len(),
+            self.painted_modal_paths.len(),
+            self.backdrop_blur_bounds.len(),
+        ]
+    }
+
     pub(crate) fn clear_hit_bounds_for_modal(&mut self) {
         self.canvas_bounds.clear();
         self.canvas_paint_transforms.clear();
