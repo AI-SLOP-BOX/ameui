@@ -642,7 +642,9 @@ impl Parser {
         let mut static_entries = Vec::new();
         let mut binding_handles = HashMap::new();
         let mut binding_handle_names = HashMap::new();
-        for name in &bindings {
+        let mut sorted_bindings: Vec<&String> = bindings.iter().collect();
+        sorted_bindings.sort();
+        for name in sorted_bindings {
             if let Some(val) = states.get(name) {
                 let slot = static_entries.len() as u32;
                 let handle = crate::retained_tree::BindingHandle::static_slot(slot);
