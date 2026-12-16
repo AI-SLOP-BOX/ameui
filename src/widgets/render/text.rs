@@ -582,6 +582,11 @@ impl WidgetRenderer {
                 );
             }
             if let Some(cached) = self.retained_tree.cached_text_layout(rid) {
+                let effective_scroll_x = if matches!(wrap, Wrap::None) && cached.layout.is_rtl() {
+                    scroll.horizontal - (box_w - cached.layout.width())
+                } else {
+                    scroll.horizontal
+                };
                 if self.gpu_glyph_text
                     && !decoration_active
                     && !has_line_style
@@ -591,7 +596,7 @@ impl WidgetRenderer {
                         &mut self.gpu_glyph_cache,
                         &cached.layout,
                         cached.max_lines,
-                        scroll.horizontal,
+                        effective_scroll_x,
                         scroll.vertical,
                         x,
                         y,
@@ -607,7 +612,7 @@ impl WidgetRenderer {
                     &mut self.scale_cx,
                     &cached.layout,
                     cached.max_lines,
-                    scroll.horizontal,
+                    effective_scroll_x,
                     scroll.vertical,
                     raster_width,
                     raster_height,
@@ -653,6 +658,11 @@ impl WidgetRenderer {
                 ellipsize,
             )
         });
+        let effective_scroll_x = if matches!(wrap, Wrap::None) && entry.layout.is_rtl() {
+            scroll.horizontal - (box_w - entry.layout.width())
+        } else {
+            scroll.horizontal
+        };
         if *gpu_glyph_text
             && !decoration_active
             && !has_line_style
@@ -662,7 +672,7 @@ impl WidgetRenderer {
                 gpu_glyph_cache,
                 &entry.layout,
                 entry.max_lines,
-                scroll.horizontal,
+                effective_scroll_x,
                 scroll.vertical,
                 x,
                 y,
@@ -678,7 +688,7 @@ impl WidgetRenderer {
             scale_cx,
             &entry.layout,
             entry.max_lines,
-            scroll.horizontal,
+            effective_scroll_x,
             scroll.vertical,
             raster_width,
             raster_height,

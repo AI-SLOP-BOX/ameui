@@ -1,5 +1,5 @@
-use crate::widgets::render::part02::PaintNodeRequest;
 use super::*;
+use crate::widgets::render::part02::PaintNodeRequest;
 
 #[path = "part01_wrappers.rs"]
 mod part01_wrappers;
@@ -293,10 +293,11 @@ impl WidgetRenderer {
             && !self.preserve_interaction_metadata
             && !self.backdrop_skip_pass
             && !self.cacheable_scene_paths.contains(&node.identity)
-            && let Some(boundary_id) = self
-                .retained_tree
-                .node_for_view(node.id)
-                .filter(|&rid| self.retained_tree.get(rid).is_some_and(|n| n.is_repaint_boundary))
+            && let Some(boundary_id) = self.retained_tree.node_for_view(node.id).filter(|&rid| {
+                self.retained_tree
+                    .get(rid)
+                    .is_some_and(|n| n.is_repaint_boundary)
+            })
             && let Some(bounds) = cached_bounds
         {
             let meta = crate::retained_tree::BoundaryCacheMeta {
@@ -307,7 +308,10 @@ impl WidgetRenderer {
                 theme: *theme,
                 has_interaction_metadata: false,
             };
-            if let Some(cached) = self.retained_tree.clean_boundary_scene_matching(boundary_id, &meta) {
+            if let Some(cached) = self
+                .retained_tree
+                .clean_boundary_scene_matching(boundary_id, &meta)
+            {
                 scene.append(cached, None);
                 self.repaint_boundary_stats.boundary_hits += 1;
                 #[cfg(test)]
@@ -320,6 +324,10 @@ impl WidgetRenderer {
             let focus_before = self.focus_order.len();
             let scroll_before = self.scroll_bounds.len();
             let text_before = self.text_field_bounds.len();
+            let hover_action_before = self.hover_action_bounds.len();
+            let card_before = self.card_bounds.len();
+            let cursor_before = self.cursor_bounds.len();
+            let modal_before = self.painted_modal_paths.len();
             let anim_before = self.active_time_animations.get();
             let mut boundary_scene = Scene::new();
             self.paint_node_uncached_with_bounds(PaintNodeRequest {
@@ -340,11 +348,18 @@ impl WidgetRenderer {
                 || self.focus_order.len() != focus_before
                 || self.scroll_bounds.len() != scroll_before
                 || self.text_field_bounds.len() != text_before
+                || self.hover_action_bounds.len() != hover_action_before
+                || self.card_bounds.len() != card_before
+                || self.cursor_bounds.len() != cursor_before
+                || self.painted_modal_paths.len() != modal_before
                 || (!anim_before && self.active_time_animations.get());
             let mut stored_meta = meta;
             stored_meta.has_interaction_metadata = has_interaction_metadata;
-            self.retained_tree
-                .store_boundary_scene_with_meta(boundary_id, boundary_scene, stored_meta);
+            self.retained_tree.store_boundary_scene_with_meta(
+                boundary_id,
+                boundary_scene,
+                stored_meta,
+            );
             self.repaint_boundary_stats.boundary_misses += 1;
             return Ok(());
         }
