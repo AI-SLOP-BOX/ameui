@@ -182,11 +182,14 @@ impl WidgetRenderer {
             .map(|bounds| bounds.identity.clone());
         let next_split_pane = self
             .split_pane_hit_index
-            .candidates(
+            .candidates_transformed(
                 self.split_pane_bounds.len(),
                 |index| {
                     let split = &self.split_pane_bounds[index];
-                    [split.x, split.y, split.width, split.height]
+                    (
+                        [split.x, split.y, split.width, split.height],
+                        split.paint_transform,
+                    )
                 },
                 x,
                 y,
@@ -198,16 +201,19 @@ impl WidgetRenderer {
             .map(|split| split.identity.clone());
         let next_pagination = self
             .pagination_hit_index
-            .candidates(
+            .candidates_transformed(
                 self.pagination_bounds.len(),
                 |index| {
                     let pagination = &self.pagination_bounds[index];
-                    [
-                        pagination.x,
-                        pagination.y,
-                        pagination.width,
-                        pagination.height,
-                    ]
+                    (
+                        [
+                            pagination.x,
+                            pagination.y,
+                            pagination.width,
+                            pagination.height,
+                        ],
+                        pagination.paint_transform,
+                    )
                 },
                 x,
                 y,
@@ -215,21 +221,18 @@ impl WidgetRenderer {
             .into_iter()
             .rev()
             .filter_map(|index| self.pagination_bounds.get(index))
-            .find(|bounds| {
-                y >= f64::from(bounds.y)
-                    && y < f64::from(bounds.y + bounds.height)
-                    && x >= f64::from(bounds.x)
-                    && x < f64::from(bounds.x + bounds.width)
-                    && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
-            })
+            .find(|bounds| contains_pagination(bounds, x, y))
             .map(|bounds| bounds.identity.clone());
         let next_drag_source = self
             .drag_source_hit_index
-            .candidates(
+            .candidates_transformed(
                 self.drag_source_bounds.len(),
                 |index| {
                     let source = &self.drag_source_bounds[index];
-                    [source.x, source.y, source.width, source.height]
+                    (
+                        [source.x, source.y, source.width, source.height],
+                        source.paint_transform,
+                    )
                 },
                 x,
                 y,

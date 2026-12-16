@@ -179,33 +179,26 @@ impl WidgetRenderer {
             clamp_boundary(text, start.max(end)),
         );
         let box_w = (width * scale).max(1.0);
-        self.with_shaped_layout(
-            text,
-            font_size,
-            Some(box_w),
-            Wrap::None,
-            |layout| {
-                let offset_x = if layout.is_rtl() {
-                    box_w - layout.width()
-                } else {
-                    0.0
-                };
-                let start_c =
-                    parley::Cursor::from_byte_index(layout, start, parley::Affinity::Downstream);
-                let end_c =
-                    parley::Cursor::from_byte_index(layout, end, parley::Affinity::Downstream);
-                let sel = parley::Selection::new(start_c, end_c);
-                sel.geometry(layout)
-                    .into_iter()
-                    .map(|(rect, _)| {
-                        (
-                            (rect.x0 as f32 + offset_x) / scale,
-                            (rect.x1 - rect.x0) as f32 / scale,
-                        )
-                    })
-                    .collect()
-            },
-        )
+        self.with_shaped_layout(text, font_size, Some(box_w), Wrap::None, |layout| {
+            let offset_x = if layout.is_rtl() {
+                box_w - layout.width()
+            } else {
+                0.0
+            };
+            let start_c =
+                parley::Cursor::from_byte_index(layout, start, parley::Affinity::Downstream);
+            let end_c = parley::Cursor::from_byte_index(layout, end, parley::Affinity::Downstream);
+            let sel = parley::Selection::new(start_c, end_c);
+            sel.geometry(layout)
+                .into_iter()
+                .map(|(rect, _)| {
+                    (
+                        (rect.x0 as f32 + offset_x) / scale,
+                        (rect.x1 - rect.x0) as f32 / scale,
+                    )
+                })
+                .collect()
+        })
     }
 
     pub fn has_text_focus(&self) -> bool {
@@ -352,22 +345,27 @@ impl WidgetRenderer {
 
     /// Returns whether a touch starting here can be claimed by a scroll viewport.
     pub fn touch_scrollable_at(&mut self, x: f64, y: f64) -> bool {
-        let scroll_candidates = self.scroll_hit_index.candidates(
+        let scroll_candidates = self.scroll_hit_index.candidates_transformed(
             self.scroll_bounds.len(),
             |index| {
                 let bounds = &self.scroll_bounds[index];
-                [bounds.x, bounds.y, bounds.width, bounds.height]
+                (
+                    [bounds.x, bounds.y, bounds.width, bounds.height],
+                    bounds.paint_transform,
+                )
             },
             x,
             y,
         );
         if scroll_candidates.into_iter().rev().any(|index| {
             self.scroll_bounds.get(index).is_some_and(|bounds| {
+                let (lx, ly) =
+                    crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
                 bounds.max_offset > 0.0
-                    && x >= f64::from(bounds.x)
-                    && y >= f64::from(bounds.y)
-                    && x < f64::from(bounds.x + bounds.width)
-                    && y < f64::from(bounds.y + bounds.height)
+                    && lx >= f64::from(bounds.x)
+                    && ly >= f64::from(bounds.y)
+                    && lx < f64::from(bounds.x + bounds.width)
+                    && ly < f64::from(bounds.y + bounds.height)
                     && bounds
                         .clips
                         .iter()
@@ -381,11 +379,14 @@ impl WidgetRenderer {
         // can use the mutable cache after the bounds list borrow has ended.
         let field = self
             .text_field_hit_index
-            .candidates(
+            .candidates_transformed(
                 self.text_field_bounds.len(),
                 |index| {
                     let field = &self.text_field_bounds[index];
-                    [field.x, field.y, field.width, field.height]
+                    (
+                        [field.x, field.y, field.width, field.height],
+                        field.paint_transform,
+                    )
                 },
                 x,
                 y,
@@ -394,11 +395,13 @@ impl WidgetRenderer {
             .rev()
             .filter_map(|index| self.text_field_bounds.get(index))
             .find(|field| {
+                let (lx, ly) =
+                    crate::widgets::hit_test::paint_local_point(field.paint_transform, x, y);
                 field.multiline
-                    && x >= f64::from(field.x)
-                    && y >= f64::from(field.y)
-                    && x < f64::from(field.x + field.width)
-                    && y < f64::from(field.y + field.height)
+                    && lx >= f64::from(field.x)
+                    && ly >= f64::from(field.y)
+                    && lx < f64::from(field.x + field.width)
+                    && ly < f64::from(field.y + field.height)
                     && field
                         .clips
                         .iter()
@@ -496,13 +499,10 @@ mod caret_blink_wiring_tests {
             width: 320,
             height: 120,
         };
-        let tree = crate::view::View::TextField(crate::view::TextFieldView::new(
-            "hello",
-            "Type",
-        ))
-        .build()
-        .expect("builds")
-        .tree;
+        let tree = crate::view::View::TextField(crate::view::TextFieldView::new("hello", "Type"))
+            .build()
+            .expect("builds")
+            .tree;
         renderer.set_focused_text_field(Some(tree.root.identity.clone()));
 
         let mut scene1 = vello::Scene::new();
@@ -531,24 +531,25 @@ mod caret_blink_wiring_tests {
     }
 }
 
-    #[test]
-    fn active_text_overlay_respects_scroll_clip_and_modal_occlusion() {
-        let mut renderer = WidgetRenderer::new();
-        renderer.active_clips.push(ClipBounds {
-            x: 10.0,
-            y: 20.0,
-            width: 80.0,
-            height: 30.0,
-        });
-        let clipped = renderer.intersect_with_active_clips(vello::kurbo::Rect::new(0.0, 0.0, 200.0, 200.0));
-        assert_eq!(clipped, vello::kurbo::Rect::new(10.0, 20.0, 90.0, 50.0));
+#[test]
+fn active_text_overlay_respects_scroll_clip_and_modal_occlusion() {
+    let mut renderer = WidgetRenderer::new();
+    renderer.active_clips.push(ClipBounds {
+        x: 10.0,
+        y: 20.0,
+        width: 80.0,
+        height: 30.0,
+    });
+    let clipped =
+        renderer.intersect_with_active_clips(vello::kurbo::Rect::new(0.0, 0.0, 200.0, 200.0));
+    assert_eq!(clipped, vello::kurbo::Rect::new(10.0, 20.0, 90.0, 50.0));
 
-        renderer.last_focused_caret_overlay = Some(crate::widgets::FocusedCaretOverlay {
-            clip_rect: clipped,
-            caret_rect: vello::kurbo::Rect::new(20.0, 25.0, 21.0, 40.0),
-            color: vello::peniko::Color::WHITE,
-            transform: vello::kurbo::Affine::IDENTITY,
-        });
-        renderer.record_covering_overlay_for_text(vello::kurbo::Rect::new(0.0, 0.0, 400.0, 400.0));
-        assert_eq!(renderer.active_text_covering_rects.len(), 1);
-    }
+    renderer.last_focused_caret_overlay = Some(crate::widgets::FocusedCaretOverlay {
+        clip_rect: clipped,
+        caret_rect: vello::kurbo::Rect::new(20.0, 25.0, 21.0, 40.0),
+        color: vello::peniko::Color::WHITE,
+        transform: vello::kurbo::Affine::IDENTITY,
+    });
+    renderer.record_covering_overlay_for_text(vello::kurbo::Rect::new(0.0, 0.0, 400.0, 400.0));
+    assert_eq!(renderer.active_text_covering_rects.len(), 1);
+}

@@ -499,3 +499,78 @@ app DockPositional {{
     let tree2 = runtime.view_tree().unwrap();
     assert!(!serde_json::to_string(&tree2).unwrap().is_empty());
 }
+
+#[test]
+fn color_picker_hue_bar_hit_index_survives_128px_cell_boundary() {
+    let mut renderer = WidgetRenderer::new();
+    renderer.color_picker_bounds.push(ColorPickerBounds {
+        id: crate::view::ViewId(501),
+        identity: crate::view::NodePath::default().child_key(crate::view::StableKey::from(501_u64)),
+        color: "#ff0000".to_owned(),
+        area_x: 0.0,
+        area_y: 0.0,
+        area_width: 180.0,
+        area_height: 110.0,
+        hue_x: 0.0,
+        hue_y: 120.0,
+        hue_width: 180.0,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    });
+    // y = 132.0 is inside the hue bar (120..140) and in grid cell y=1 (> 128),
+    // whereas the SV square ends at y = 110.0 (cell y=0).
+    let outcome = renderer.begin_color_picker_drag(90.0, 132.0);
+    assert!(
+        outcome.is_some(),
+        "hue bar click across 128px cell boundary must hit"
+    );
+}
+
+#[test]
+fn transformed_scroll_view_and_pagination_hit_test_use_paint_transform() {
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let motion = context.state(ScrollMotion {
+        offset: 10.0,
+        velocity: 120.0,
+        ..ScrollMotion::default()
+    });
+    let pager_path =
+        crate::view::NodePath::default().child_key(crate::view::StableKey::from(503_u64));
+    let transform = vello::kurbo::Affine::translate((260.0, 180.0));
+    renderer.scroll_bounds.push(ScrollBounds {
+        identity: crate::view::NodePath::default().child_key(crate::view::StableKey::from(502_u64)),
+        motion: motion.clone(),
+        x: 0.0,
+        y: 0.0,
+        width: 100.0,
+        height: 80.0,
+        max_offset: 200.0,
+        horizontal: false,
+        scrollbar: ScrollbarVisibility::Auto,
+        clips: Vec::new(),
+        paint_transform: transform,
+    });
+
+    assert!(!renderer.touch_scrollable_at(30.0, 30.0));
+    assert!(renderer.touch_scrollable_at(290.0, 210.0));
+    assert!(!renderer.stop_scroll_animation_at(30.0, 30.0));
+    assert!(renderer.stop_scroll_animation_at(290.0, 210.0));
+    assert_eq!(motion.get().velocity, 0.0);
+
+    renderer.pagination_bounds.push(PaginationBounds {
+        id: crate::view::ViewId(502),
+        identity: pager_path.clone(),
+        page: 1,
+        total_pages: 5,
+        x: 0.0,
+        y: 0.0,
+        width: 120.0,
+        height: 32.0,
+        clips: Vec::new(),
+        paint_transform: transform,
+    });
+    assert!(!renderer.set_focus_at(40.0, 16.0));
+    assert!(renderer.set_focus_at(300.0, 196.0));
+    assert_eq!(renderer.focused_identity_path(), Some(&pager_path));
+}

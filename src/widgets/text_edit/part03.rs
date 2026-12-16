@@ -276,11 +276,14 @@ impl WidgetRenderer {
         let Some(drag) = self.machines.drag.active_ref() else {
             return false;
         };
-        let candidates = self.scroll_hit_index.candidates(
+        let candidates = self.scroll_hit_index.candidates_transformed(
             self.scroll_bounds.len(),
             |index| {
                 let bounds = &self.scroll_bounds[index];
-                [bounds.x, bounds.y, bounds.width, bounds.height]
+                (
+                    [bounds.x, bounds.y, bounds.width, bounds.height],
+                    bounds.paint_transform,
+                )
             },
             drag.current_x(),
             drag.current_y(),
@@ -308,11 +311,14 @@ impl WidgetRenderer {
         if elapsed <= 0.0 {
             return false;
         }
-        let candidates = self.scroll_hit_index.candidates(
+        let candidates = self.scroll_hit_index.candidates_transformed(
             self.scroll_bounds.len(),
             |index| {
                 let bounds = &self.scroll_bounds[index];
-                [bounds.x, bounds.y, bounds.width, bounds.height]
+                (
+                    [bounds.x, bounds.y, bounds.width, bounds.height],
+                    bounds.paint_transform,
+                )
             },
             x,
             y,

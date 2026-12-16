@@ -20,11 +20,12 @@ mod part05;
 pub mod touch_selection;
 
 fn scroll_edge_speed(bounds: &ScrollBounds, x: f64, y: f64) -> Option<f32> {
+    let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
     if bounds.max_offset <= 0.0
-        || x < f64::from(bounds.x)
-        || y < f64::from(bounds.y)
-        || x >= f64::from(bounds.x + bounds.width)
-        || y >= f64::from(bounds.y + bounds.height)
+        || lx < f64::from(bounds.x)
+        || ly < f64::from(bounds.y)
+        || lx >= f64::from(bounds.x + bounds.width)
+        || ly >= f64::from(bounds.y + bounds.height)
         || !bounds
             .clips
             .iter()
@@ -33,9 +34,9 @@ fn scroll_edge_speed(bounds: &ScrollBounds, x: f64, y: f64) -> Option<f32> {
         return None;
     }
     let (start, span, coordinate) = if bounds.horizontal {
-        (bounds.x, bounds.width, x as f32)
+        (bounds.x, bounds.width, lx as f32)
     } else {
-        (bounds.y, bounds.height, y as f32)
+        (bounds.y, bounds.height, ly as f32)
     };
     let band = (span * 0.12).clamp(18.0, 56.0).min(span * 0.5);
     if band <= 0.0 {

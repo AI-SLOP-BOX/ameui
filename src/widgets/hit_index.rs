@@ -127,6 +127,56 @@ impl RectHitIndex {
         candidates.dedup();
         candidates
     }
+
+    pub(crate) fn candidates_transformed(
+        &mut self,
+        len: usize,
+        mut bounds_at: impl FnMut(usize) -> ([f32; 4], vello::kurbo::Affine),
+        x: f64,
+        y: f64,
+    ) -> Vec<usize> {
+        self.candidates(
+            len,
+            |index| {
+                let ([left, top, width, height], transform) = bounds_at(index);
+                if transform == vello::kurbo::Affine::IDENTITY {
+                    return [left, top, width, height];
+                }
+                let right = left + width;
+                let bottom = top + height;
+                if ![left, top, right, bottom].into_iter().all(f32::is_finite)
+                    || width <= 0.0
+                    || height <= 0.0
+                {
+                    return [left, top, width, height];
+                }
+                let corners = [
+                    transform * vello::kurbo::Point::new(f64::from(left), f64::from(top)),
+                    transform * vello::kurbo::Point::new(f64::from(right), f64::from(top)),
+                    transform * vello::kurbo::Point::new(f64::from(left), f64::from(bottom)),
+                    transform * vello::kurbo::Point::new(f64::from(right), f64::from(bottom)),
+                ];
+                let mut min_x = f64::INFINITY;
+                let mut min_y = f64::INFINITY;
+                let mut max_x = f64::NEG_INFINITY;
+                let mut max_y = f64::NEG_INFINITY;
+                for point in corners {
+                    min_x = min_x.min(point.x);
+                    min_y = min_y.min(point.y);
+                    max_x = max_x.max(point.x);
+                    max_y = max_y.max(point.y);
+                }
+                [
+                    min_x as f32,
+                    min_y as f32,
+                    (max_x - min_x) as f32,
+                    (max_y - min_y) as f32,
+                ]
+            },
+            x,
+            y,
+        )
+    }
 }
 
 impl ButtonHitIndex {
@@ -267,5 +317,29 @@ mod spatial_tests {
         grid.rebuild_from_rects(&[(0.0, 0.0, 40.0, 40.0), (200.0, 200.0, 40.0, 40.0)]);
         assert_eq!(grid.query_rect(10.0, 10.0, 20.0, 20.0), vec![0]);
         assert_eq!(grid.query_rect(190.0, 190.0, 30.0, 30.0), vec![1]);
+    }
+
+    #[test]
+    fn rect_hit_index_candidates_transformed_maps_translated_and_rotated_bounds() {
+        let mut index = RectHitIndex::default();
+        let rect = [10.0_f32, 10.0, 40.0, 20.0];
+        let translated = vello::kurbo::Affine::translate((300.0, 200.0));
+        assert!(
+            index
+                .candidates_transformed(1, |_| (rect, translated), 20.0, 20.0)
+                .is_empty()
+        );
+        assert_eq!(
+            index.candidates_transformed(1, |_| (rect, translated), 325.0, 215.0),
+            vec![0]
+        );
+
+        index.invalidate();
+        let rotated = vello::kurbo::Affine::rotate(std::f64::consts::FRAC_PI_2);
+        // (10..50, 10..30) rotated +90 deg around origin -> (-30..-10, 10..50)
+        assert_eq!(
+            index.candidates_transformed(1, |_| (rect, rotated), -20.0, 30.0),
+            vec![0]
+        );
     }
 }
