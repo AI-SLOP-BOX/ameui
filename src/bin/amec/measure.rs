@@ -563,7 +563,113 @@ pub(super) fn run(
                 overflow_assertion_failed |= outcome.failures.overflow_assertion_failed;
                 paint_clip_assertion_failed |= outcome.failures.paint_clip_assertion_failed;
                 text_clip_budget_failed |= outcome.failures.text_clip_budget_failed;
-                let frame = outcome.frame;
+                let mut frame = outcome.frame;
+                if quality_options.bench_interaction
+                    || (quality_options.bench_frames.is_some() && !interactions.is_empty())
+                {
+                    let mut steps = Vec::new();
+                    let mut total_samples = Vec::new();
+                    for item in &action_timings {
+                        let dispatch_ms = item["dispatch_ms"].as_f64().unwrap_or(0.0);
+                        let record_ms = item["rebuild_ms"].as_f64().unwrap_or(0.0);
+                        let total_ms = dispatch_ms + record_ms;
+                        total_samples.push(total_ms);
+                        steps.push(serde_json::json!({
+                            "kind": "action",
+                            "action": item["action"],
+                            "record_ms": record_ms,
+                            "gpu_ms": 0.0,
+                            "total_ms": total_ms,
+                        }));
+                    }
+                    for item in &drag_timings {
+                        let total_ms = item["max_ms"]
+                            .as_f64()
+                            .or_else(|| item["dispatch_and_rebuild_ms"].as_f64())
+                            .unwrap_or(0.0);
+                        let gpu_ms = item["gpu_p95_ms"].as_f64().unwrap_or(0.0);
+                        let record_ms = (total_ms - gpu_ms).max(0.0);
+                        total_samples.push(total_ms);
+                        steps.push(serde_json::json!({
+                            "kind": "drag",
+                            "record_ms": record_ms,
+                            "gpu_ms": gpu_ms,
+                            "total_ms": total_ms,
+                        }));
+                    }
+                    for item in &click_timings {
+                        let total_ms = item["dispatch_and_rebuild_ms"].as_f64().unwrap_or(0.0);
+                        total_samples.push(total_ms);
+                        steps.push(serde_json::json!({
+                            "kind": "click",
+                            "record_ms": total_ms,
+                            "gpu_ms": 0.0,
+                            "total_ms": total_ms,
+                        }));
+                    }
+                    for item in &pointer_timings {
+                        let total_ms = item["dispatch_and_rebuild_ms"].as_f64().unwrap_or(0.0);
+                        total_samples.push(total_ms);
+                        steps.push(serde_json::json!({
+                            "kind": item["kind"].as_str().unwrap_or("pointer"),
+                            "record_ms": total_ms,
+                            "gpu_ms": 0.0,
+                            "total_ms": total_ms,
+                        }));
+                    }
+                    if let Some(arr) = frame["quality_assertions"].as_array() {
+                        for qa in arr {
+                            if qa["kind"] == "scroll_sweep"
+                                && let Some(containers) = qa["containers"].as_array()
+                            {
+                                for c in containers {
+                                    if let Some(c_steps) = c["steps"].as_array() {
+                                        for s in c_steps {
+                                            let total_ms = s["frame_ms"].as_f64().unwrap_or(0.0);
+                                            total_samples.push(total_ms);
+                                            steps.push(serde_json::json!({
+                                                "kind": "scroll",
+                                                "step": s["step"],
+                                                "record_ms": total_ms,
+                                                "gpu_ms": 0.0,
+                                                "total_ms": total_ms,
+                                            }));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    let (p50_ms, p95_ms, max_ms) = if total_samples.is_empty() {
+                        (0.0, 0.0, 0.0)
+                    } else {
+                        let mut sorted = total_samples.clone();
+                        sorted.sort_by(f64::total_cmp);
+                        let p50 = sorted[((sorted.len() - 1) * 50) / 100];
+                        let p95 = sorted[((sorted.len() - 1) * 95) / 100];
+                        let max_v = sorted[sorted.len() - 1];
+                        (p50, p95, max_v)
+                    };
+                    let passed = !total_samples.is_empty()
+                        && quality_options.max_p95_ms.is_none_or(|budget| p95_ms <= budget);
+                    if !passed
+                        && let Some(failed) = frame["failed_quality_assertions"].as_array_mut()
+                    {
+                        failed.push(serde_json::json!("interaction_bench"));
+                    }
+                    if let Some(arr) = frame["quality_assertions"].as_array_mut() {
+                        arr.push(serde_json::json!({
+                            "kind": "interaction_bench",
+                            "steps": steps,
+                            "sample_count": total_samples.len(),
+                            "p50_ms": p50_ms,
+                            "p95_ms": p95_ms,
+                            "max_ms": max_ms,
+                            "max_p95_ms": quality_options.max_p95_ms,
+                            "passed": passed,
+                        }));
+                    }
+                }
                 reports.push(serde_json::json!({
                     "viewport": [viewport.width, viewport.height],
                     "content_max_width": active_content_max_width,

@@ -26,6 +26,7 @@ pub enum MeasureInteraction {
         x: f64,
         y: f64,
     },
+    Hover(String),
     Drag {
         start_x: f64,
         start_y: f64,
@@ -44,6 +45,12 @@ pub enum MeasureInteraction {
         dx: f64,
         dy: f64,
         steps: Option<usize>,
+    },
+    Scrub {
+        target: String,
+        dx: f64,
+        shift: bool,
+        alt: bool,
     },
     ScaleChange {
         scale_factor: f32,
