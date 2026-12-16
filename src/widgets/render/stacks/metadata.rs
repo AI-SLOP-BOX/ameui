@@ -92,6 +92,7 @@ impl WidgetRenderer {
                     width: bounds.size.width,
                     height: bounds.size.height,
                     clips: self.active_clips.clone(),
+                    paint_transform: self.paint_transform,
                 });
             }
             ViewKind::Cursor { name } => {
@@ -113,6 +114,7 @@ impl WidgetRenderer {
                     width: bounds.size.width,
                     height: bounds.size.height,
                     tooltip,
+                    paint_transform: self.paint_transform,
                 });
             }
             ViewKind::HoverAction {
@@ -133,6 +135,7 @@ impl WidgetRenderer {
                     width: bounds.size.width,
                     height: bounds.size.height,
                     clips: self.active_clips.clone(),
+                    paint_transform: self.paint_transform,
                 });
             }
             ViewKind::SelectionItem {
