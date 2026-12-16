@@ -106,18 +106,27 @@ fn emit_value_rust(value: &Value) -> String {
 /// for all declared `.ame` bindings so AOT hosts access `BindingArena` in O(1)
 /// without runtime path hashing.
 pub fn emit_static_binding_slots_rust(runtime: &AmeRuntime) -> String {
-    let mut slots: Vec<(&str, &Value)> = Vec::new();
+    let mut slots: Vec<(&str, &Value, u32)> = Vec::new();
     for name in &runtime.bindings {
         if let Some(val) = runtime.states.get(name) {
-            slots.push((name.as_str(), val));
+            let slot = runtime
+                .binding_handle(name)
+                .filter(|h| h.is_static())
+                .map_or(u32::MAX, |h| h.slot);
+            slots.push((name.as_str(), val, slot));
         }
     }
+    slots.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| a.0.cmp(b.0)));
     let static_count = slots.len() as u32;
     let mut used = std::collections::HashSet::new();
     let mut consts = String::new();
     let mut values = Vec::with_capacity(slots.len());
-    for (idx, (name, val)) in slots.iter().enumerate() {
-        let slot = idx as u32;
+    for (idx, (name, val, assigned_slot)) in slots.iter().enumerate() {
+        let slot = if *assigned_slot != u32::MAX {
+            *assigned_slot
+        } else {
+            idx as u32
+        };
         let ident = sanitize_binding_const_ident(name, slot, &mut used);
         consts.push_str(&format!(
             "    pub const {ident}: ame_ui::retained_tree::BindingHandle = ame_ui::retained_tree::BindingHandle::static_slot({slot});\n"
