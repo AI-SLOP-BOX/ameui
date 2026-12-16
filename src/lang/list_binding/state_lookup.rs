@@ -103,36 +103,12 @@ impl StateLookup for ScopedState<'_, '_> {
         compute_foreach_selection(self, items, spec)
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn tree_visible_indices(
         &self,
-        source_id: &str,
-        collection: &str,
         items: &[Value],
-        key_field: &str,
-        depth_field: &str,
-        label_field: &str,
-        has_children_field: &str,
-        expanded_field: &str,
-        selected_field: &str,
-        filter: Option<&Expr>,
-        sort_by: Option<&str>,
-        sort_descending: bool,
+        spec: TreeVisibilitySpec<'_>,
     ) -> Result<Arc<[usize]>, String> {
-        self.parent.tree_visible_indices(
-            source_id,
-            collection,
-            items,
-            key_field,
-            depth_field,
-            label_field,
-            has_children_field,
-            expanded_field,
-            selected_field,
-            filter,
-            sort_by,
-            sort_descending,
-        )
+        self.parent.tree_visible_indices(items, spec)
     }
 }
 
@@ -184,35 +160,11 @@ impl<S: StateLookup + ?Sized> StateLookup for RecordScope<'_, S> {
         compute_foreach_selection(self, items, spec)
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn tree_visible_indices(
         &self,
-        source_id: &str,
-        collection: &str,
         items: &[Value],
-        key_field: &str,
-        depth_field: &str,
-        label_field: &str,
-        has_children_field: &str,
-        expanded_field: &str,
-        selected_field: &str,
-        filter: Option<&Expr>,
-        sort_by: Option<&str>,
-        sort_descending: bool,
+        spec: TreeVisibilitySpec<'_>,
     ) -> Result<Arc<[usize]>, String> {
-        self.parent.tree_visible_indices(
-            source_id,
-            collection,
-            items,
-            key_field,
-            depth_field,
-            label_field,
-            has_children_field,
-            expanded_field,
-            selected_field,
-            filter,
-            sort_by,
-            sort_descending,
-        )
+        self.parent.tree_visible_indices(items, spec)
     }
 }
