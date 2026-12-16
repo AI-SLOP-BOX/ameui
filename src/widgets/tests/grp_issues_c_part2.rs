@@ -574,3 +574,94 @@ fn transformed_scroll_view_and_pagination_hit_test_use_paint_transform() {
     assert!(renderer.set_focus_at(300.0, 196.0));
     assert_eq!(renderer.focused_identity_path(), Some(&pager_path));
 }
+
+#[test]
+fn transformed_text_field_cursor_and_password_reveal_use_paint_transform() {
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let editor = context.state(TextEditorState::default());
+    let path = crate::view::NodePath::default().child_key(crate::view::StableKey::from(601_u64));
+    let transform = vello::kurbo::Affine::translate((240.0, 120.0));
+    renderer.text_field_bounds.push(TextFieldBounds {
+        id: crate::view::ViewId(601),
+        identity: path.clone(),
+        value: "abcdefghij".to_owned(),
+        multiline: false,
+        editable: true,
+        autofocus: false,
+        password: true,
+        allow_reveal: true,
+        font_size: 14.0,
+        editor: editor.clone(),
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 32.0,
+        clips: Vec::new(),
+        paint_transform: transform,
+    });
+
+    // Clicking near the left padding (local x = 24.0 -> world x = 264.0) must
+    // place the cursor near the beginning, not at the end ("abcdefghij".len()).
+    assert!(renderer.set_focus_at(264.0, 136.0));
+    let cursor = editor.get().cursor;
+    assert!(
+        cursor > 0 && cursor < 6,
+        "cursor should land in the first half of text, got {cursor}"
+    );
+
+    assert!(!renderer.toggle_password_reveal_at(190.0, 16.0));
+    assert!(renderer.toggle_password_reveal_at(240.0 + 185.0, 136.0));
+    assert!(editor.get().password_revealed);
+}
+
+#[test]
+fn transformed_drag_value_double_click_focuses_text_field() {
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let editor = context.state(TextEditorState::default());
+    let field_path =
+        crate::view::NodePath::default().child_key(crate::view::StableKey::from(602_u64));
+    let slider_path =
+        crate::view::NodePath::default().child_key(crate::view::StableKey::from(603_u64));
+    let transform = vello::kurbo::Affine::translate((300.0, 160.0));
+
+    renderer.text_field_bounds.push(TextFieldBounds {
+        id: crate::view::ViewId(602),
+        identity: field_path.clone(),
+        value: "42.5".to_owned(),
+        multiline: false,
+        editable: true,
+        autofocus: false,
+        password: false,
+        allow_reveal: false,
+        font_size: 14.0,
+        editor: editor.clone(),
+        x: 0.0,
+        y: 0.0,
+        width: 60.0,
+        height: 28.0,
+        clips: Vec::new(),
+        paint_transform: transform,
+    });
+    renderer.slider_bounds.push(SliderBounds {
+        id: crate::view::ViewId(603),
+        identity: slider_path,
+        value: 42.5,
+        min: 0.0,
+        max: 100.0,
+        disabled: false,
+        scrub: None,
+        x: 68.0,
+        y: 0.0,
+        width: 120.0,
+        height: 28.0,
+        clips: Vec::new(),
+        paint_transform: transform,
+    });
+
+    assert!(renderer.focus_drag_value_input(300.0 + 90.0, 160.0 + 14.0));
+    assert_eq!(renderer.focused_text_field_identity(), Some(&field_path));
+    assert_eq!(editor.get().anchor, 0);
+    assert_eq!(editor.get().cursor, 4);
+}
