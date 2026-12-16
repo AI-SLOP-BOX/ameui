@@ -1,33 +1,19 @@
-// Keep the shared validation context explicit at this module boundary.
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
 
-pub(super) fn validate_timeline(
-    widget: &Widget,
-    state_types: &HashMap<String, AmeType>,
-    actions: &HashMap<String, Vec<ActionStatement>>,
-    host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, Vec<AmeType>>,
-    bindings: &HashSet<String>,
-    components: &HashMap<String, Component>,
-    component_stack: &mut Vec<String>,
-    records: &HashMap<String, HashMap<String, AmeType>>,
-    collection_types: &HashMap<String, String>,
-) -> Result<bool, String> {
+pub(super) fn validate_timeline(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
     match widget {
         Widget::ProgressBar(ProgressBarValue::Binding(name)) => {
-            validate_control_value_path(name, AmeType::Int, "ProgressBar", state_types, bindings)?
+            validate_control_value_path(name, AmeType::Int, "ProgressBar", ctx.state_types, ctx.bindings)?
         }
         Widget::ProgressBar(ProgressBarValue::Literal(_)) => {}
-        Widget::DatePicker { binding, .. } => match state_types.get(binding) {
+        Widget::DatePicker { binding, .. } => match ctx.state_types.get(binding) {
             Some(AmeType::String) => {}
             Some(other) => {
                 return Err(format!(
                     "DatePicker binding `{binding}` must be String, got {other:?}"
                 ));
             }
-            None if bindings.contains(binding) => {}
+            None if ctx.bindings.contains(binding) => {}
             None => {
                 return Err(format!("unknown DatePicker binding `{binding}`"));
             }
@@ -36,31 +22,20 @@ pub(super) fn validate_timeline(
             if header.trim().is_empty() || header.chars().count() > 256 {
                 return Err("accordion header must contain 1-256 characters".to_owned());
             }
-            validate_widget(
-                body,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(body, ctx)?;
         }
         Widget::Pagination {
             page, total_pages, ..
         } => {
             for (role, name) in [("page", page), ("total", total_pages)] {
-                match state_types.get(name) {
+                match ctx.state_types.get(name) {
                     Some(AmeType::Int) => {}
                     Some(other) => {
                         return Err(format!(
                             "Pagination {role} binding `{name}` must be Int, got {other:?}"
                         ));
                     }
-                    None if bindings.contains(name) => {}
+                    None if ctx.bindings.contains(name) => {}
                     None => {
                         return Err(format!("unknown Pagination {role} binding `{name}`"));
                     }
@@ -88,11 +63,11 @@ pub(super) fn validate_timeline(
         } => {
             use crate::view::TimelineInteraction::*;
             for (interaction, action) in interaction_actions {
-                if !known_action(action, actions, host_actions, state_types) {
+                if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                     return Err(format!("Timeline refers to unknown action `{action}`"));
                 }
-                if host_actions.contains(action)
-                    || state_types.get(action) == Some(&AmeType::Action)
+                if ctx.host_actions.contains(action)
+                    || ctx.state_types.get(action) == Some(&AmeType::Action)
                 {
                     let value_type = match interaction {
                         Scrub | MarkerAdd | MarkerDelete => AmeType::Float,
@@ -103,20 +78,20 @@ pub(super) fn validate_timeline(
                         action,
                         value_type,
                         "Timeline",
-                        host_action_types,
-                        state_types,
-                        component_stack,
+                        ctx.host_action_types,
+                        ctx.state_types,
+                        ctx.component_stack,
                     )?;
                 }
             }
-            match state_types.get(binding) {
+            match ctx.state_types.get(binding) {
                 Some(AmeType::Float | AmeType::Int) => {}
                 Some(other) => {
                     return Err(format!(
                         "Timeline binding `{binding}` must be Float or Int, got {other:?}"
                     ));
                 }
-                None if bindings.contains(binding) => {}
+                None if ctx.bindings.contains(binding) => {}
                 None => return Err(format!("unknown Timeline binding `{binding}`")),
             }
             if !duration.is_finite() || *duration < 0.0 {
@@ -180,21 +155,21 @@ pub(super) fn validate_timeline(
                 ));
             }
             if let Some(offset) = offset {
-                match state_types.get(offset) {
+                match ctx.state_types.get(offset) {
                     Some(AmeType::Float) | Some(AmeType::Optional(ScalarType::Float)) => {}
                     Some(other) => {
                         return Err(format!(
                             "Timeline offset binding `{offset}` must be a Float or Optional<Float>, got {other:?}"
                         ));
                     }
-                    None if bindings.contains(offset) => {}
+                    None if ctx.bindings.contains(offset) => {}
                     None => return Err(format!("unknown Timeline offset binding `{offset}`")),
                 }
             }
             if let Some(name) = markers {
-                match collection_types.get(name) {
+                match ctx.collection_types.get(name) {
                     Some(record_name) => {
-                        let Some(fields) = records.get(record_name) else {
+                        let Some(fields) = ctx.records.get(record_name) else {
                             return Err(format!(
                                 "Timeline markers record `{record_name}` is not declared"
                             ));
@@ -225,7 +200,7 @@ pub(super) fn validate_timeline(
             ] {
                 for (edge, name) in [("start", start_name), ("end", end_name)] {
                     let Some(name) = name else { continue };
-                    match state_types.get(name) {
+                    match ctx.state_types.get(name) {
                         Some(AmeType::Float | AmeType::Int) => {}
                         Some(AmeType::Optional(ScalarType::Float | ScalarType::Int)) => {}
                         Some(other) => {
@@ -233,7 +208,7 @@ pub(super) fn validate_timeline(
                                 "Timeline {role} {edge} binding `{name}` must be a number or an Optional number, got {other:?}"
                             ));
                         }
-                        None if bindings.contains(name) => {}
+                        None if ctx.bindings.contains(name) => {}
                         None => {
                             return Err(format!("unknown Timeline {role} {edge} binding `{name}`"));
                         }

@@ -1,20 +1,6 @@
-// Keep the shared validation context explicit at this module boundary.
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
 
-pub(super) fn validate_text_display(
-    widget: &Widget,
-    state_types: &HashMap<String, AmeType>,
-    actions: &HashMap<String, Vec<ActionStatement>>,
-    host_actions: &HashSet<String>,
-    _host_action_types: &mut HashMap<String, Vec<AmeType>>,
-    _bindings: &HashSet<String>,
-    _components: &HashMap<String, Component>,
-    _component_stack: &mut Vec<String>,
-    _records: &HashMap<String, HashMap<String, AmeType>>,
-    _collection_types: &HashMap<String, String>,
-) -> Result<bool, String> {
+pub(super) fn validate_text_display(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
     match widget {
         Widget::Misc(misc) => match misc.as_ref() {
             WidgetMisc::Chip {
@@ -24,14 +10,14 @@ pub(super) fn validate_text_display(
                 on_select,
                 on_close,
             } => {
-                validate_template(label, state_types)?;
+                validate_template(label, ctx.state_types)?;
                 if let Some(expression) = selected
-                    && check_expression(expression, state_types)? != AmeType::Bool
+                    && check_expression(expression, ctx.state_types)? != AmeType::Bool
                 {
                     return Err("Chip selected expression must have type Bool".to_owned());
                 }
                 if let Some(action) = on_select
-                    && !known_action(action, actions, host_actions, state_types)
+                    && !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types)
                 {
                     return Err(format!("Chip refers to unknown action `{action}`"));
                 }
@@ -39,7 +25,7 @@ pub(super) fn validate_text_display(
                     return Err("Chip `selected:` requires an `action:`".to_owned());
                 }
                 if let Some(action) = on_close {
-                    if !known_action(action, actions, host_actions, state_types) {
+                    if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                         return Err(format!("Chip on_close refers to unknown action `{action}`"));
                     }
                 } else if *closable {
@@ -47,7 +33,7 @@ pub(super) fn validate_text_display(
                 }
             }
             WidgetMisc::Avatar { label, image, size } => {
-                validate_template(label, state_types)?;
+                validate_template(label, ctx.state_types)?;
                 if !(8..=256).contains(size) {
                     return Err("Avatar size must be between 8 and 256 logical pixels".to_owned());
                 }
@@ -65,43 +51,43 @@ pub(super) fn validate_text_display(
         | Widget::Markdown(template)
         | Widget::Title(template)
         | Widget::Caption(template) => {
-            validate_template(template, state_types)?;
+            validate_template(template, ctx.state_types)?;
         }
         Widget::SelectableTextExpression(expression) => {
-            if check_expression(expression, state_types)? == AmeType::ListRecord {
+            if check_expression(expression, ctx.state_types)? == AmeType::ListRecord {
                 return Err("SelectableText expression must produce a scalar value".to_owned());
             }
         }
         Widget::TextExpression(expression) => {
-            if check_expression(expression, state_types)? == AmeType::ListRecord {
+            if check_expression(expression, ctx.state_types)? == AmeType::ListRecord {
                 return Err("Text expression must produce a scalar value".to_owned());
             }
         }
         Widget::TextExpressionSecondary(expression) => {
-            if check_expression(expression, state_types)? == AmeType::ListRecord {
+            if check_expression(expression, ctx.state_types)? == AmeType::ListRecord {
                 return Err("Text expression must produce a scalar value".to_owned());
             }
         }
         Widget::TextExpressionAccent(expression) => {
-            if check_expression(expression, state_types)? == AmeType::ListRecord {
+            if check_expression(expression, ctx.state_types)? == AmeType::ListRecord {
                 return Err("Text expression must produce a scalar value".to_owned());
             }
         }
         Widget::TextSecondary(template) => {
-            validate_template(template, state_types)?;
+            validate_template(template, ctx.state_types)?;
         }
         Widget::TextAccent(template) => {
-            validate_template(template, state_types)?;
+            validate_template(template, ctx.state_types)?;
         }
         Widget::TextSecondarySized(template, size) | Widget::TextAccentSized(template, size) => {
-            validate_template(template, state_types)?;
+            validate_template(template, ctx.state_types)?;
             if !(1..=512).contains(size) {
                 return Err("text size must be between 1 and 512 logical pixels".to_owned());
             }
         }
         Widget::TextExpressionSecondarySized(expression, size)
         | Widget::TextExpressionAccentSized(expression, size) => {
-            if check_expression(expression, state_types)? == AmeType::ListRecord {
+            if check_expression(expression, ctx.state_types)? == AmeType::ListRecord {
                 return Err("Text expression must produce a scalar value".to_owned());
             }
             if !(1..=512).contains(size) {
@@ -109,7 +95,7 @@ pub(super) fn validate_text_display(
             }
         }
         Widget::TextExpressionSized { expression, size } => {
-            if check_expression(expression, state_types)? == AmeType::ListRecord {
+            if check_expression(expression, ctx.state_types)? == AmeType::ListRecord {
                 return Err("Text expression must produce a scalar value".to_owned());
             }
             if !(1..=512).contains(size) {
@@ -117,7 +103,7 @@ pub(super) fn validate_text_display(
             }
         }
         Widget::TextSized { template, size } => {
-            validate_template(template, state_types)?;
+            validate_template(template, ctx.state_types)?;
             if !(1..=512).contains(size) {
                 return Err("text size must be between 1 and 512 logical pixels".to_owned());
             }
