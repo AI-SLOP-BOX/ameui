@@ -1,0 +1,9 @@
+[package]
+name = "ameui-motion"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+description = "Pure spring, easing, and 2D physics motion primitives for AmeUI."
+license = "MIT OR Apache-2.0"
+
+[dependencies]

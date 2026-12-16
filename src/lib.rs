@@ -292,7 +292,6 @@ pub mod memory_budget;
 pub mod metaball;
 // REQ-516 opt-in network-image loader: pure mock-fetch + two-tier LRU cache
 // with placeholder/ready state and request cancellation. No real network.
-pub mod motion;
 // REQ-566 pure multi-window graph: stable ids, Normal/Modal/Popup kinds and
 // create/close(cascade)/reparent(cycle-rejecting)/focus with modal owner-block
 // and focus restoration. No winit/OS window, `.ame` DSL or paint wiring here;
@@ -324,6 +323,7 @@ pub mod oklch;
 pub mod os_feature_matrix;
 pub mod outbound_drag;
 pub mod overlay_passthrough;
+pub use ameui_motion::{easing_curves, motion, physics_2d, spring_retarget, spring_solver};
 pub use ameui_resident as resident_bridge;
 // REQ-433 opt-in 3-D perspective math: perspective projection matrix, quad ->
 // trapezoid corners and projective-inverse hit testing. Pure slice; Vello paint,
@@ -424,7 +424,6 @@ pub mod snapshot_policy;
 // REQ-426 velocity-preserving interruption for physical springs: a pure
 // damped-spring state whose `retarget(target, stiffness, damping)` keeps the
 // current velocity across an interruption. No view/layout wiring yet.
-pub mod spring_retarget;
 pub mod state;
 pub mod svg;
 pub mod table_reorder;
@@ -525,16 +524,13 @@ pub mod timeline_tracks;
 pub mod audio_dsp;
 pub mod expression_eval;
 pub mod graph_layout;
-pub mod physics_2d;
 pub mod syntax_highlight;
 pub mod atlas_packer;
 pub mod delta_patch;
 pub mod markdown_lite;
 pub mod midi_clock;
-pub mod spring_solver;
 pub mod camera_2d;
 pub mod color_quantize;
-pub mod easing_curves;
 pub mod rle_codec;
 pub mod timer_wheel;
 
