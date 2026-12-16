@@ -488,3 +488,50 @@ fn timeline_beats_domain_keyboard_steps_follow_the_beat_grid() {
     assert!((back - 14.0).abs() < 1e-9);
     assert!((navigation(&mut states).offset - 12.25).abs() < 1e-9);
 }
+
+#[test]
+fn gradient_border_material_is_render_supported_and_draws_gradient_stroke() {
+    let spec = crate::view::MaterialSpec {
+        kind: crate::view::MaterialKind::GradientBorder,
+        ..Default::default()
+    };
+    assert!(spec.is_valid());
+    assert!(spec.is_render_supported());
+
+    let mut scene = Scene::new();
+    let renderer = WidgetRenderer::new();
+    renderer.paint_material_overlay(&mut scene, &spec, 10.0, 20.0, 120.0, 64.0);
+    assert!(
+        !scene.encoding().draw_tags.is_empty(),
+        "GradientBorder with default parameters must record its gradient border stroke"
+    );
+}
+
+#[test]
+fn mesh_gradient_gradient_border_and_bloom_compile_and_build_view_tree() {
+    let source = r##"
+app MaterialEffectsRepro {
+  theme dark;
+  window { title: "Materials Repro" size: 480, 320 min_size: 320, 240 }
+  material HomeMeshBg { kind: mesh_gradient }
+  material AccentBorder { kind: gradient_border }
+  material HeroBloom { kind: bloom }
+  view {
+    Surface(padding: 16, spacing: 8, radius: 12, border: true, background: "#0b101b") {
+      VStack(spacing: 8) {
+        Text("Ambient VFX Stage", size: 16).weight(semibold)
+        Caption("mesh_gradient / gradient_border / bloom")
+      }
+    }.material(HomeMeshBg).material(AccentBorder).material(HeroBloom)
+  }
+}
+"##;
+    let runtime = crate::lang::compile("issue327_repro.ame", source).expect("repro compiles");
+    let tree = runtime
+        .view_tree()
+        .expect("mesh_gradient, gradient_border, and bloom all build into view_tree");
+    assert!(matches!(
+        tree.root.kind,
+        crate::view::ViewKind::Material { .. }
+    ));
+}

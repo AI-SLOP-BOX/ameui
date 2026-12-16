@@ -281,9 +281,7 @@ impl MaterialSpec {
             && match self.kind {
                 MaterialKind::LiquidGlass => true,
                 MaterialKind::Iridescent => self.specular_border > 0.0 && self.iridescence > 0.0,
-                MaterialKind::GradientBorder => {
-                    self.border_width > 0.0 || self.specular_border > 0.0
-                }
+                MaterialKind::GradientBorder => true,
                 MaterialKind::Neumorphic => self.elevation > 0.0,
                 MaterialKind::Bloom => true,
                 MaterialKind::MeshGradient => true,
