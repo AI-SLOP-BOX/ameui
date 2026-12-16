@@ -194,19 +194,19 @@ impl WidgetRenderer {
                             0
                         }
                     } else if word_modifier && !field.password && Self::has_rtl_text(&next_value) {
-                        self.visual_word_move(
-                            &next_value,
-                            field.font_size,
-                            if field.multiline {
+                        self.visual_word_move(super::super::bidi::VisualMoveSpec {
+                            text: &next_value,
+                            font_size: field.font_size,
+                            width: if field.multiline {
                                 field.width - 24.0
                             } else {
                                 field.width
                             },
-                            editor.cursor,
-                            editor.cursor_affinity,
-                            true,
-                            field.multiline,
-                        )
+                            index: editor.cursor,
+                            affinity: editor.cursor_affinity,
+                            left: true,
+                            multiline: field.multiline,
+                        })
                         .map(|(index, affinity)| {
                             editor.cursor_affinity = affinity;
                             index
@@ -215,19 +215,19 @@ impl WidgetRenderer {
                     } else if word_modifier {
                         previous_word_boundary(&next_value, editor.cursor)
                     } else if !field.password && Self::has_rtl_text(&next_value) {
-                        self.visual_caret_move(
-                            &next_value,
-                            field.font_size,
-                            if field.multiline {
+                        self.visual_caret_move(super::super::bidi::VisualMoveSpec {
+                            text: &next_value,
+                            font_size: field.font_size,
+                            width: if field.multiline {
                                 field.width - 24.0
                             } else {
                                 field.width
                             },
-                            editor.cursor,
-                            editor.cursor_affinity,
-                            true,
-                            field.multiline,
-                        )
+                            index: editor.cursor,
+                            affinity: editor.cursor_affinity,
+                            left: true,
+                            multiline: field.multiline,
+                        })
                         .map(|(index, affinity)| {
                             editor.cursor_affinity = affinity;
                             index
@@ -252,19 +252,19 @@ impl WidgetRenderer {
                             next_value.len()
                         }
                     } else if word_modifier && !field.password && Self::has_rtl_text(&next_value) {
-                        self.visual_word_move(
-                            &next_value,
-                            field.font_size,
-                            if field.multiline {
+                        self.visual_word_move(super::super::bidi::VisualMoveSpec {
+                            text: &next_value,
+                            font_size: field.font_size,
+                            width: if field.multiline {
                                 field.width - 24.0
                             } else {
                                 field.width
                             },
-                            editor.cursor,
-                            editor.cursor_affinity,
-                            false,
-                            field.multiline,
-                        )
+                            index: editor.cursor,
+                            affinity: editor.cursor_affinity,
+                            left: false,
+                            multiline: field.multiline,
+                        })
                         .map(|(index, affinity)| {
                             editor.cursor_affinity = affinity;
                             index
@@ -273,19 +273,19 @@ impl WidgetRenderer {
                     } else if word_modifier {
                         next_word_boundary(&next_value, editor.cursor)
                     } else if !field.password && Self::has_rtl_text(&next_value) {
-                        self.visual_caret_move(
-                            &next_value,
-                            field.font_size,
-                            if field.multiline {
+                        self.visual_caret_move(super::super::bidi::VisualMoveSpec {
+                            text: &next_value,
+                            font_size: field.font_size,
+                            width: if field.multiline {
                                 field.width - 24.0
                             } else {
                                 field.width
                             },
-                            editor.cursor,
-                            editor.cursor_affinity,
-                            false,
-                            field.multiline,
-                        )
+                            index: editor.cursor,
+                            affinity: editor.cursor_affinity,
+                            left: false,
+                            multiline: field.multiline,
+                        })
                         .map(|(index, affinity)| {
                             editor.cursor_affinity = affinity;
                             index

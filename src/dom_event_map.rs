@@ -97,36 +97,38 @@ pub(crate) fn physical_shortcut_key(code: &str) -> Option<String> {
     Some(key)
 }
 
+pub(crate) struct ComposedKeyInput<'a> {
+    pub(crate) key: &'a str,
+    pub(crate) code: Option<&'a str>,
+    pub(crate) is_composing: bool,
+    pub(crate) pressed: bool,
+    pub(crate) repeat: bool,
+    pub(crate) shift: bool,
+    pub(crate) ctrl: bool,
+    pub(crate) alt: bool,
+    pub(crate) meta: bool,
+}
+
 /// IME-aware key mapping. While `is_composing` is true the DOM `keydown` is
 /// part of an in-flight conversion (notably the Enter that confirms it), so
 /// no `Key` event is emitted — otherwise the commit also submits the form.
 /// A physical `code` is preferred for the reported shortcut key.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn dom_key_composed(
-    key: &str,
-    code: Option<&str>,
-    is_composing: bool,
-    pressed: bool,
-    repeat: bool,
-    shift: bool,
-    ctrl: bool,
-    alt: bool,
-    meta: bool,
-) -> Option<AmeEvent> {
-    if is_composing {
+pub(crate) fn dom_key_composed(input: ComposedKeyInput<'_>) -> Option<AmeEvent> {
+    if input.is_composing {
         return None;
     }
-    let shortcut_key = code
+    let shortcut_key = input
+        .code
         .and_then(physical_shortcut_key)
-        .unwrap_or_else(|| key.to_owned());
+        .unwrap_or_else(|| input.key.to_owned());
     Some(dom_key(
         &shortcut_key,
-        pressed,
-        repeat,
-        shift,
-        ctrl,
-        alt,
-        meta,
+        input.pressed,
+        input.repeat,
+        input.shift,
+        input.ctrl,
+        input.alt,
+        input.meta,
     ))
 }
 
@@ -230,31 +232,31 @@ mod ime_key_tests {
     #[test]
     fn composing_enter_is_not_a_shortcut() {
         assert!(
-            dom_key_composed(
-                "Enter",
-                Some("Enter"),
-                true,
-                true,
-                false,
-                false,
-                false,
-                false,
-                false
-            )
+            dom_key_composed(ComposedKeyInput {
+                key: "Enter",
+                code: Some("Enter"),
+                is_composing: true,
+                pressed: true,
+                repeat: false,
+                shift: false,
+                ctrl: false,
+                alt: false,
+                meta: false,
+            })
             .is_none()
         );
         assert!(
-            dom_key_composed(
-                "Enter",
-                Some("Enter"),
-                false,
-                true,
-                false,
-                false,
-                false,
-                false,
-                false
-            )
+            dom_key_composed(ComposedKeyInput {
+                key: "Enter",
+                code: Some("Enter"),
+                is_composing: false,
+                pressed: true,
+                repeat: false,
+                shift: false,
+                ctrl: false,
+                alt: false,
+                meta: false,
+            })
             .is_some()
         );
     }
@@ -262,17 +264,17 @@ mod ime_key_tests {
     #[test]
     fn shortcut_key_uses_physical_code_on_non_latin_layout() {
         // Japanese layout reports key="゚" (or similar) for the Z position.
-        let event = dom_key_composed(
-            "゚",
-            Some("KeyZ"),
-            false,
-            true,
-            false,
-            false,
-            true,
-            false,
-            false,
-        )
+        let event = dom_key_composed(ComposedKeyInput {
+            key: "゚",
+            code: Some("KeyZ"),
+            is_composing: false,
+            pressed: true,
+            repeat: false,
+            shift: false,
+            ctrl: true,
+            alt: false,
+            meta: false,
+        })
         .expect("key event");
         match event {
             AmeEvent::Key { key, modifiers, .. } => {

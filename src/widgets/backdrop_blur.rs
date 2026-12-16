@@ -155,7 +155,6 @@ pub(crate) fn box_blur_rgba(pixels: &[u8], width: u32, height: u32, radius: usiz
 /// Builds the blurred panel images for each bound. Adjacent panels re-blur
 /// from the same capture, so the cost grows linearly with the number of
 /// panels; the crop is a small sub-rect of the frame in practice.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn blur_panel_regions(
     pixels: &[u8],
     width: u32,
