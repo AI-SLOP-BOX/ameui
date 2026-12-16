@@ -61,7 +61,7 @@ pub(super) fn try_parse_layout_assertion(
             let [x, y, width, height] = rect_vals.as_slice() else {
                 return Err("region rect must be written `X,Y,W,H`".into());
             };
-            if [*x, *y, *width, *height]
+            if [*x, *y, *width, height]
                 .iter()
                 .any(|v| !v.is_finite() || v.abs() > 32768.0)
                 || *width <= 0.0
@@ -78,6 +78,11 @@ pub(super) fn try_parse_layout_assertion(
             }
             let hex = spec_parts[0];
             let hex_digits = hex.strip_prefix('#').unwrap_or(hex);
+            if !hex_digits.is_ascii() {
+                return Err(
+                    "expected color must be #RRGGBB or #RRGGBBAA in --assert-region-color".into(),
+                );
+            }
             let expected_rgba = match hex_digits.len() {
                 6 => {
                     let r = u8::from_str_radix(&hex_digits[0..2], 16)
