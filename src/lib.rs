@@ -194,7 +194,6 @@ pub mod hero_transition;
 // finite-safe `ToneMapper`, local glow/bloom accumulation, cursor-driven
 // specular highlight and an `HdrSupport` SDR fallback. GPU surface
 // negotiation / compositing and real-device color management are pending.
-pub mod hdr;
 // REQ-553 pure HDR/color-management integration: `CompositeProfile` folds
 // HdrSupport + semantic palette mode into `resolve_palette` (wide-range on HDR,
 // valid tone-mapped SDR fallback otherwise) and `composite_frame` delegates the
@@ -315,14 +314,13 @@ pub mod numeric_control;
 pub mod offscreen_cache;
 // REQ-504 pure outbound native file drag: file-path -> `text/uri-list` drag
 // plan builder + host-facing backend trait with a recording mock. No OS calls.
-#[path = "core/oklch.rs"]
-pub mod oklch;
 // REQ-556 pure OS feature-support matrix: per-OS capability table (Linux menu
 // gap, dynamic tray, deep links), named gap diagnostics and state-preserving
 // fallbacks. No real menu/tray/URL-scheme OS wiring here.
 pub mod os_feature_matrix;
 pub mod outbound_drag;
 pub mod overlay_passthrough;
+pub use ameui_color::{color_quantize, color_wheel, hdr, oklch};
 pub use ameui_motion::{easing_curves, motion, physics_2d, spring_retarget, spring_solver};
 pub use ameui_resident as resident_bridge;
 // REQ-433 opt-in 3-D perspective math: perspective projection matrix, quad ->
@@ -517,7 +515,6 @@ pub mod fuzzy_palette;
 pub mod spatial_grid;
 pub mod state_snapshot;
 pub mod bezier_path;
-pub mod color_wheel;
 pub mod crdt_text;
 pub mod tile_cache;
 pub mod timeline_tracks;
@@ -530,7 +527,6 @@ pub mod delta_patch;
 pub mod markdown_lite;
 pub mod midi_clock;
 pub mod camera_2d;
-pub mod color_quantize;
 pub mod rle_codec;
 pub mod timer_wheel;
 
