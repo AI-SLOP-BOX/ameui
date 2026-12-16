@@ -1,33 +1,8 @@
-// Keep the shared validation context explicit at this module boundary.
-#![allow(clippy::too_many_arguments)]
-
 use super::containers_effects::validate_containers_effects;
 use super::*;
 
-pub(super) fn validate_containers(
-    widget: &Widget,
-    state_types: &HashMap<String, AmeType>,
-    actions: &HashMap<String, Vec<ActionStatement>>,
-    host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, Vec<AmeType>>,
-    bindings: &HashSet<String>,
-    components: &HashMap<String, Component>,
-    component_stack: &mut Vec<String>,
-    records: &HashMap<String, HashMap<String, AmeType>>,
-    collection_types: &HashMap<String, String>,
-) -> Result<bool, String> {
-    if validate_containers_effects(
-        widget,
-        state_types,
-        actions,
-        host_actions,
-        host_action_types,
-        bindings,
-        components,
-        component_stack,
-        records,
-        collection_types,
-    )? {
+pub(super) fn validate_containers(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
+    if validate_containers_effects(widget, ctx)? {
         return Ok(true);
     }
 
@@ -35,50 +10,17 @@ pub(super) fn validate_containers(
         Widget::Canvas(_) | Widget::Slot => {}
         Widget::Ledger { children, .. } => {
             for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::Center(children) | Widget::Card(children) => {
             for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::CardStyled { children, .. } => {
             for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::Overlay {
@@ -89,50 +31,28 @@ pub(super) fn validate_containers(
                 return Err("Overlay requires exactly two children: base and foreground".to_owned());
             }
             if let Some(action) = dismiss_action
-                && !known_action(action, actions, host_actions, state_types)
+                && !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types)
             {
                 return Err(format!(
                     "overlay refers to unknown dismissal action `{action}`"
                 ));
             }
             if let Some(action) = dismiss_action
-                && host_action_types.contains_key(action)
+                && ctx.host_action_types.contains_key(action)
             {
                 return Err(format!(
                     "overlay dismissal action `{action}` cannot require a value"
                 ));
             }
             for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::Indent { depth, child } => {
-            if check_expression(depth, state_types)? != AmeType::Int {
+            if check_expression(depth, ctx.state_types)? != AmeType::Int {
                 return Err("Indent depth expression must have type Int".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::PaddingXY {
             horizontal,
@@ -142,49 +62,16 @@ pub(super) fn validate_containers(
             if *horizontal > 16_384 || *vertical > 16_384 {
                 return Err("Padding must not exceed 16384 logical pixels".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::Static { child } | Widget::AnimatedVisibility { child } => {
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::MaxWidth { width, child } => {
             if *width == 0 || *width > 16_384 {
                 return Err("MaxWidth must be between 1 and 16384 logical pixels".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::Frame {
             width,
@@ -201,18 +88,7 @@ pub(super) fn validate_containers(
                     "Frame dimensions must be between 1 and 16384 logical pixels".to_owned(),
                 );
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::RelativeFrame {
             height,
@@ -221,7 +97,7 @@ pub(super) fn validate_containers(
             child,
         } => {
             if !matches!(
-                check_expression(height, state_types)?,
+                check_expression(height, ctx.state_types)?,
                 AmeType::Int | AmeType::Float
             ) {
                 return Err("RelativeFrame height must have type Int or Float".to_owned());
@@ -232,18 +108,7 @@ pub(super) fn validate_containers(
             {
                 return Err("RelativeFrame height bounds must be 1–32768 and ordered".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::RelativeWidth {
             width,
@@ -252,7 +117,7 @@ pub(super) fn validate_containers(
             child,
         } => {
             if !matches!(
-                check_expression(width, state_types)?,
+                check_expression(width, ctx.state_types)?,
                 AmeType::Int | AmeType::Float
             ) {
                 return Err("RelativeWidth width must have type Int or Float".to_owned());
@@ -263,66 +128,22 @@ pub(super) fn validate_containers(
             {
                 return Err("RelativeWidth bounds must be 1–32768 and ordered".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::MinWidth { width, child } => {
             if *width == 0 || *width > 16_384 {
                 return Err("MinWidth must be between 1 and 16384 logical pixels".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::Grow { weight, child } => {
             if !(1..=64).contains(weight) {
                 return Err("Grow weight must be between 1 and 64".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::Align { child, .. } => {
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::Dialog {
             open,
@@ -330,43 +151,21 @@ pub(super) fn validate_containers(
             base,
             content,
         } => {
-            if check_expression(open, state_types)? != AmeType::Bool {
+            if check_expression(open, ctx.state_types)? != AmeType::Bool {
                 return Err("Dialog open condition must be Bool".to_owned());
             }
-            if !known_action(action, actions, host_actions, state_types) {
+            if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!(
                     "Dialog refers to unknown dismissal action `{action}`"
                 ));
             }
-            if host_action_types.contains_key(action) {
+            if ctx.host_action_types.contains_key(action) {
                 return Err(format!(
                     "Dialog dismissal action `{action}` cannot require a value"
                 ));
             }
-            validate_widget(
-                base,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
-            validate_widget(
-                content,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(base, ctx)?;
+            validate_widget(content, ctx)?;
         }
         Widget::NavigationItem {
             label,
@@ -392,31 +191,20 @@ pub(super) fn validate_containers(
             if key.chars().count() == 0 || key.chars().count() > 1024 {
                 return Err("NavigationItem key must be 1-1024 characters".to_owned());
             }
-            if check_expression(selected_expr, state_types)? != AmeType::Bool {
+            if check_expression(selected_expr, ctx.state_types)? != AmeType::Bool {
                 return Err("NavigationItem selected condition must be Bool".to_owned());
             }
             if let Some(compact) = compact_expr
-                && check_expression(compact, state_types)? != AmeType::Bool
+                && check_expression(compact, ctx.state_types)? != AmeType::Bool
             {
                 return Err("NavigationItem compact condition must be Bool".to_owned());
             }
-            if !known_action(action, actions, host_actions, state_types) {
+            if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!(
                     "NavigationItem refers to unknown action `{action}`"
                 ));
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::ZoomLod {
             min_scale,
@@ -433,30 +221,8 @@ pub(super) fn validate_containers(
                     "ZoomLod bounds must be finite with 0 <= min_scale < max_scale".to_owned(),
                 );
             }
-            validate_widget(
-                detailed_child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
-            validate_widget(
-                simple_child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(detailed_child, ctx)?;
+            validate_widget(simple_child, ctx)?;
         }
         _ => return Ok(false),
     }

@@ -22,17 +22,20 @@ impl Parser {
     ) -> Vec<Diagnostic> {
         const MAX_DIAGNOSTICS: usize = 32;
         let mut local_host_types = host_action_types.clone();
+        let mut component_stack = Vec::new();
         let result = super::lower::validate_widget(
             widget,
-            state_types,
-            actions,
-            host_actions,
-            &mut local_host_types,
-            bindings,
-            components,
-            &mut Vec::new(),
-            records,
-            collection_types,
+            &mut super::lower::WidgetValidationCtx {
+                state_types,
+                actions,
+                host_actions,
+                host_action_types: &mut local_host_types,
+                bindings,
+                components,
+                component_stack: &mut component_stack,
+                records,
+                collection_types,
+            },
         );
         let Err(message) = result else {
             return Vec::new();

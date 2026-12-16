@@ -1,21 +1,6 @@
-// Keep the shared validation context explicit at this module boundary.
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
 
-#[allow(clippy::ptr_arg)]
-pub(super) fn validate_collections(
-    widget: &Widget,
-    state_types: &HashMap<String, AmeType>,
-    actions: &HashMap<String, Vec<ActionStatement>>,
-    host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, Vec<AmeType>>,
-    bindings: &HashSet<String>,
-    _components: &HashMap<String, Component>,
-    component_stack: &mut Vec<String>,
-    records: &HashMap<String, HashMap<String, AmeType>>,
-    collection_types: &HashMap<String, String>,
-) -> Result<bool, String> {
+pub(super) fn validate_collections(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
     match widget {
         Widget::Tree {
             collection,
@@ -29,17 +14,17 @@ pub(super) fn validate_collections(
             toggle_action,
             ..
         } => {
-            if !bindings.contains(collection)
-                || state_types.get(collection) != Some(&AmeType::ListRecord)
+            if !ctx.bindings.contains(collection)
+                || ctx.state_types.get(collection) != Some(&AmeType::ListRecord)
             {
                 return Err(format!(
                     "Tree source `{collection}` must be a List<Record> binding"
                 ));
             }
-            let record_name = collection_types
+            let record_name = ctx.collection_types
                 .get(collection)
                 .ok_or_else(|| format!("Tree source `{collection}` has no record type"))?;
-            let fields = records
+            let fields = ctx.records
                 .get(record_name)
                 .ok_or_else(|| format!("unknown Tree record type `{record_name}`"))?;
             let require_field = |name: &str, expected: AmeType| -> Result<(), String> {
@@ -63,16 +48,16 @@ pub(super) fn validate_collections(
             require_field(expanded_field, AmeType::Bool)?;
             require_field(selected_field, AmeType::Bool)?;
             for action in [select_action, toggle_action] {
-                if !known_action(action, actions, host_actions, state_types) {
+                if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                     return Err(format!("Tree requires declared host action `{action}`"));
                 }
                 register_host_action_type(
                     action,
                     AmeType::String,
                     "Tree",
-                    host_action_types,
-                    state_types,
-                    component_stack,
+                    ctx.host_action_types,
+                    ctx.state_types,
+                    ctx.component_stack,
                 )?;
             }
         }
@@ -98,8 +83,8 @@ pub(super) fn validate_collections(
             if columns.is_empty() || columns.len() > 64 {
                 return Err("Table requires 1–64 columns".to_owned());
             }
-            if !bindings.contains(collection)
-                || state_types.get(collection) != Some(&AmeType::ListRecord)
+            if !ctx.bindings.contains(collection)
+                || ctx.state_types.get(collection) != Some(&AmeType::ListRecord)
             {
                 return Err(format!(
                     "Table source `{collection}` must be a List<Record> binding"
@@ -136,10 +121,10 @@ pub(super) fn validate_collections(
             } else if *frozen_columns != 0 {
                 return Err("Table frozen_columns requires horizontal_scroll".to_owned());
             }
-            let record_name = collection_types
+            let record_name = ctx.collection_types
                 .get(collection)
                 .ok_or_else(|| format!("Table source `{collection}` has no record type"))?;
-            let fields = records
+            let fields = ctx.records
                 .get(record_name)
                 .ok_or_else(|| format!("unknown Table record type `{record_name}`"))?;
             let key_type = fields.get(key_field).ok_or_else(|| {
@@ -156,17 +141,17 @@ pub(super) fn validate_collections(
                 );
             }
             if let Some(binding) = selection {
-                if !bindings.contains(binding)
-                    || state_types.get(binding) != Some(&AmeType::ListRecord)
+                if !ctx.bindings.contains(binding)
+                    || ctx.state_types.get(binding) != Some(&AmeType::ListRecord)
                 {
                     return Err(format!(
                         "Table selection binding `{binding}` must be a List<Record> binding"
                     ));
                 }
-                let record_name = collection_types.get(binding).ok_or_else(|| {
+                let record_name = ctx.collection_types.get(binding).ok_or_else(|| {
                     format!("Table selection binding `{binding}` has no record type")
                 })?;
-                let fields = records.get(record_name).ok_or_else(|| {
+                let fields = ctx.records.get(record_name).ok_or_else(|| {
                     format!("unknown Table selection record type `{record_name}`")
                 })?;
                 let key_type = fields.get(key_field).ok_or_else(|| {
@@ -182,17 +167,17 @@ pub(super) fn validate_collections(
                 return Err("Table `selected:` and `selection:` are mutually exclusive".to_owned());
             }
             if let Some(binding) = column_widths {
-                if !bindings.contains(binding)
-                    || state_types.get(binding) != Some(&AmeType::ListRecord)
+                if !ctx.bindings.contains(binding)
+                    || ctx.state_types.get(binding) != Some(&AmeType::ListRecord)
                 {
                     return Err(format!(
                         "Table column_widths binding `{binding}` must be a List<Record> binding"
                     ));
                 }
-                let record_name = collection_types.get(binding).ok_or_else(|| {
+                let record_name = ctx.collection_types.get(binding).ok_or_else(|| {
                     format!("Table column_widths binding `{binding}` has no record type")
                 })?;
-                let fields = records.get(record_name).ok_or_else(|| {
+                let fields = ctx.records.get(record_name).ok_or_else(|| {
                     format!("unknown Table column_widths record type `{record_name}`")
                 })?;
                 match fields.get("index") {
@@ -227,8 +212,8 @@ pub(super) fn validate_collections(
                     binding,
                     AmeType::String,
                     "Table sort field",
-                    state_types,
-                    bindings,
+                    ctx.state_types,
+                    ctx.bindings,
                 )?;
             }
             if let Some(binding) = sort_descending {
@@ -239,8 +224,8 @@ pub(super) fn validate_collections(
                     binding,
                     AmeType::Bool,
                     "Table sort direction",
-                    state_types,
-                    bindings,
+                    ctx.state_types,
+                    ctx.bindings,
                 )?;
             }
             if let Some(binding) = filter {
@@ -248,8 +233,8 @@ pub(super) fn validate_collections(
                     binding,
                     AmeType::String,
                     "Table filter",
-                    state_types,
-                    bindings,
+                    ctx.state_types,
+                    ctx.bindings,
                 )?;
             }
             if let Some(field) = selected_field
@@ -258,7 +243,7 @@ pub(super) fn validate_collections(
                 return Err(format!("Table selected field `{field}` must be Bool"));
             }
             for column in columns {
-                validate_template(&column.label, state_types)?;
+                validate_template(&column.label, ctx.state_types)?;
                 let ty = fields.get(&column.field).ok_or_else(|| {
                     format!(
                         "Table record `{record_name}` has no column field `{}`",
@@ -280,20 +265,20 @@ pub(super) fn validate_collections(
                 }
             }
             if let Some(action) = sort_action {
-                if !known_action(action, actions, host_actions, state_types) {
+                if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                     return Err(format!("Table requires a declared sort action `{action}`"));
                 }
                 register_host_action_type(
                     action,
                     AmeType::String,
                     "Table",
-                    host_action_types,
-                    state_types,
-                    component_stack,
+                    ctx.host_action_types,
+                    ctx.state_types,
+                    ctx.component_stack,
                 )?;
             }
             if let Some(action) = select_action {
-                if !known_action(action, actions, host_actions, state_types) {
+                if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                     return Err(format!(
                         "Table requires a declared selection action `{action}`"
                     ));
@@ -302,9 +287,9 @@ pub(super) fn validate_collections(
                     action,
                     AmeType::String,
                     "Table",
-                    host_action_types,
-                    state_types,
-                    component_stack,
+                    ctx.host_action_types,
+                    ctx.state_types,
+                    ctx.component_stack,
                 )?;
             }
         }
@@ -319,18 +304,18 @@ pub(super) fn validate_collections(
             // stable keys; row clicks dispatch `ActionValue::Selection` to
             // `select_action`, which the host applies with a SelectionSet.
             if let Some(binding) = selection {
-                if !bindings.contains(binding)
-                    || state_types.get(binding) != Some(&AmeType::ListRecord)
+                if !ctx.bindings.contains(binding)
+                    || ctx.state_types.get(binding) != Some(&AmeType::ListRecord)
                 {
                     return Err(format!(
                         "ForEach selection binding `{binding}` must be a declared List<Record> binding"
                     ));
                 }
                 if let (Some(record_name), Some(fields)) = (
-                    collection_types.get(binding),
-                    collection_types
+                    ctx.collection_types.get(binding),
+                    ctx.collection_types
                         .get(binding)
-                        .and_then(|name| records.get(name)),
+                        .and_then(|name| ctx.records.get(name)),
                 ) && !fields.contains_key(key_field)
                 {
                     return Err(format!(
@@ -345,7 +330,7 @@ pub(super) fn validate_collections(
                 }
             }
             if let Some(action) = select_action {
-                if !known_action(action, actions, host_actions, state_types) {
+                if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                     return Err(format!(
                         "ForEach requires a declared selection action `{action}`"
                     ));
@@ -354,9 +339,9 @@ pub(super) fn validate_collections(
                     action,
                     AmeType::String,
                     "ForEach",
-                    host_action_types,
-                    state_types,
-                    component_stack,
+                    ctx.host_action_types,
+                    ctx.state_types,
+                    ctx.component_stack,
                 )?;
             }
             return Ok(false);

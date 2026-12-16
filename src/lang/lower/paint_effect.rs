@@ -288,19 +288,7 @@ pub(super) fn lower_paint_effect(
 
 /// Validate a built-in paint-effect call, including its child subtree.
 /// Returns `Ok(true)` when the widget was handled here.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn validate_paint_effect_call(
-    widget: &Widget,
-    state_types: &HashMap<String, AmeType>,
-    actions: &HashMap<String, Vec<ActionStatement>>,
-    host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, Vec<AmeType>>,
-    bindings: &HashSet<String>,
-    components: &HashMap<String, Component>,
-    component_stack: &mut Vec<String>,
-    records: &HashMap<String, HashMap<String, AmeType>>,
-    collection_types: &HashMap<String, String>,
-) -> Result<bool, String> {
+pub(super) fn validate_paint_effect_call(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
     let Widget::ComponentCall {
         name,
         arguments,
@@ -316,18 +304,7 @@ pub(super) fn validate_paint_effect_call(
     let Some(children) = children else {
         return Err(format!("{name} requires a child block"));
     };
-    super::validate_widget(
-        children,
-        state_types,
-        actions,
-        host_actions,
-        host_action_types,
-        bindings,
-        components,
-        component_stack,
-        records,
-        collection_types,
-    )?;
+    super::validate_widget(children, ctx)?;
     Ok(true)
 }
 

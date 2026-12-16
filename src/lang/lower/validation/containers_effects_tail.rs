@@ -1,18 +1,7 @@
 use super::super::widget_misc::WidgetMisc;
 use super::super::*;
 
-pub(super) fn validate_containers_effects_tail(
-    widget: &Widget,
-    state_types: &HashMap<String, AmeType>,
-    actions: &HashMap<String, Vec<ActionStatement>>,
-    host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, Vec<AmeType>>,
-    bindings: &HashSet<String>,
-    components: &HashMap<String, Component>,
-    component_stack: &mut Vec<String>,
-    records: &HashMap<String, HashMap<String, AmeType>>,
-    collection_types: &HashMap<String, String>,
-) -> Result<bool, String> {
+pub(super) fn validate_containers_effects_tail(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
     match widget {
         Widget::Glow { child }
         | Widget::Float { child, .. }
@@ -30,76 +19,32 @@ pub(super) fn validate_containers_effects_tail(
         | Widget::RollingNumber { child, .. }
         | Widget::ChartLine { child, .. }
         | Widget::ProgressMorph { child, .. } => {
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::BorderTracer { speed, child } => {
             if !(0.0..=16.0).contains(speed) {
                 return Err("Border tracer speed must be in [0, 16] cycles per second".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::Liquid { child } => {
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::Shimmer { duration_ms, child } => {
             if *duration_ms == 0 || *duration_ms > 10_000 {
                 return Err("shimmer duration must be in (0, 10000] milliseconds".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::Magnify {
             max_scale,
             radius,
             child,
         } => {
-            if check_expression(max_scale, state_types)? != AmeType::Float {
+            if check_expression(max_scale, ctx.state_types)? != AmeType::Float {
                 return Err("Magnify max_scale must have type Float".to_owned());
             }
-            if check_expression(radius, state_types)? != AmeType::Float {
+            if check_expression(radius, ctx.state_types)? != AmeType::Float {
                 return Err("Magnify radius must have type Float".to_owned());
             }
             if matches!(max_scale, Expr::Literal(Value::Float(value)) if !value.is_finite() || !(1.0..=8.0).contains(value))
@@ -110,18 +55,7 @@ pub(super) fn validate_containers_effects_tail(
             {
                 return Err("Magnify radius must be in (0, 32768]".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
 
         Widget::AlignGroup(children) => {
@@ -129,18 +63,7 @@ pub(super) fn validate_containers_effects_tail(
                 return Err("AlignGroup requires at least one child".to_owned());
             }
             for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::SettingsRow {
@@ -155,18 +78,7 @@ pub(super) fn validate_containers_effects_tail(
                 return Err("SettingsRow label_width must be between 48 and 640".to_owned());
             }
             for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::AttachedButton {
@@ -177,23 +89,12 @@ pub(super) fn validate_containers_effects_tail(
             if label.trim().is_empty() || label.chars().count() > 128 {
                 return Err("AttachedButton label must contain 1–128 characters".to_owned());
             }
-            if !known_action(action, actions, host_actions, state_types) {
+            if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!(
                     "AttachedButton refers to unknown action `{action}`"
                 ));
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
         Widget::AdaptiveGrid {
             min_item_width,
@@ -212,18 +113,7 @@ pub(super) fn validate_containers_effects_tail(
                 return Err("AdaptiveGrid parameters are outside the supported ranges".to_owned());
             }
             for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::Grid {
@@ -235,18 +125,7 @@ pub(super) fn validate_containers_effects_tail(
                 return Err("Grid columns must be 1–16 and spacing at most 256".to_owned());
             }
             for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
         }
         Widget::GridSpan {
@@ -263,18 +142,7 @@ pub(super) fn validate_containers_effects_tail(
             {
                 return Err("GridSpan columns must be 1–16 and rows 1–256".to_owned());
             }
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
+            validate_widget(child, ctx)?;
         }
 
         Widget::Misc(misc) => match misc.as_ref() {
@@ -283,18 +151,7 @@ pub(super) fn validate_containers_effects_tail(
                     return Err("SettingsSection title must contain 1–256 characters".to_owned());
                 }
                 for child in children {
-                    validate_widget(
-                        child,
-                        state_types,
-                        actions,
-                        host_actions,
-                        host_action_types,
-                        bindings,
-                        components,
-                        component_stack,
-                        records,
-                        collection_types,
-                    )?;
+                    validate_widget(child, ctx)?;
                 }
             }
             WidgetMisc::SettingsCard { title, children } => {
@@ -302,18 +159,7 @@ pub(super) fn validate_containers_effects_tail(
                     return Err("SettingsCard title must contain 1–256 characters".to_owned());
                 }
                 for child in children {
-                    validate_widget(
-                        child,
-                        state_types,
-                        actions,
-                        host_actions,
-                        host_action_types,
-                        bindings,
-                        components,
-                        component_stack,
-                        records,
-                        collection_types,
-                    )?;
+                    validate_widget(child, ctx)?;
                 }
             }
             WidgetMisc::NamedGrid {
@@ -368,18 +214,7 @@ pub(super) fn validate_containers_effects_tail(
                     layout
                         .place(format!("child{index}"), area)
                         .map_err(|error| error.to_string())?;
-                    validate_widget(
-                        inner,
-                        state_types,
-                        actions,
-                        host_actions,
-                        host_action_types,
-                        bindings,
-                        components,
-                        component_stack,
-                        records,
-                        collection_types,
-                    )?;
+                    validate_widget(inner, ctx)?;
                 }
             }
             WidgetMisc::GridArea { .. } => {
@@ -391,18 +226,7 @@ pub(super) fn validate_containers_effects_tail(
                 if name.trim().is_empty() || name.chars().count() > 256 {
                     return Err("a11y_label must contain 1–256 characters".to_owned());
                 }
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(child, ctx)?;
             }
             _ => {}
         },
