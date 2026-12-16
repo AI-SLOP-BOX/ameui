@@ -535,3 +535,56 @@ app MaterialEffectsRepro {
         crate::view::ViewKind::Material { .. }
     ));
 }
+
+#[test]
+fn mesh_gradient_and_gradient_border_support_custom_colors_and_tint() {
+    let source = r##"
+app MaterialPaletteRepro {
+  theme dark;
+  window { title: "Material Palette" size: 480, 320 min_size: 320, 240 }
+  material HomeMeshBg {
+    kind: mesh_gradient
+    colors: ["#F28B3C", "#07090e", "#38BDF8"]
+    tint: "#0b101b"
+  }
+  material AccentBorder {
+    kind: gradient_border
+    border_width: 1
+    stops: ["#F28B3C", "#38BDF8"]
+  }
+  view {
+    Surface(padding: 16, spacing: 8, radius: 12, border: true, background: "#0b101b") {
+      Text("Brand Palette Materials", size: 16).weight(semibold)
+    }.material(HomeMeshBg).material(AccentBorder)
+  }
+}
+"##;
+    let program = crate::lang::compile("material_palette.ame", source)
+        .expect("custom colors/stops/tint on materials compile");
+    let tree = program.view_tree().expect("builds view_tree");
+    let renderer = WidgetRenderer::new();
+    let mut mesh_scene = Scene::new();
+    let mesh_spec = crate::view::MaterialSpec {
+        kind: crate::view::MaterialKind::MeshGradient,
+        colors: vec![
+            [0.95, 0.55, 0.24, 1.0],
+            [0.03, 0.04, 0.05, 1.0],
+            [0.22, 0.74, 0.97, 1.0],
+        ],
+        tint: Some([0.04, 0.06, 0.11, 1.0]),
+        ..Default::default()
+    };
+    renderer.paint_material_overlay(&mut mesh_scene, &mesh_spec, 0.0, 0.0, 200.0, 120.0);
+    assert!(mesh_scene.encoding().resources.color_stops.len() >= 12);
+
+    let mut border_scene = Scene::new();
+    let border_spec = crate::view::MaterialSpec {
+        kind: crate::view::MaterialKind::GradientBorder,
+        border_width: 1.0,
+        colors: vec![[0.95, 0.55, 0.24, 1.0], [0.22, 0.74, 0.97, 1.0]],
+        ..Default::default()
+    };
+    renderer.paint_material_overlay(&mut border_scene, &border_spec, 0.0, 0.0, 200.0, 120.0);
+    assert_eq!(border_scene.encoding().resources.color_stops.len(), 2);
+    let _ = tree;
+}

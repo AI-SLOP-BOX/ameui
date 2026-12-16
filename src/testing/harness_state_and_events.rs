@@ -199,7 +199,9 @@ impl<A: App> UiTestHarness<A> {
                 &self.state_context,
                 &mut dispatch,
             )
-            .map_err(UiTestError::Layout)
+            .map_err(UiTestError::Layout)?;
+        self.renderer.invalidate_headless_canvas_cache();
+        Ok(())
     }
 
     pub(crate) fn notify_slider_change(&mut self, id: ViewId, value: f32) {

@@ -220,3 +220,101 @@ fn canvas_dynamic_tooltip_uses_standard_delay_and_tracks_pointer() {
     harness.draw_current().unwrap();
     assert!(harness.renderer().painted_tooltip_rect().is_none());
 }
+
+#[test]
+fn issue331_canvas_scroll_card_glass_and_resize_preserve_bounds_and_redraw() {
+    struct ScrollCardCanvasApp {
+        drawn_bounds: Vec<(String, crate::app::CanvasBounds)>,
+        last_drag_bounds: Option<crate::app::CanvasBounds>,
+    }
+    impl crate::app::App for ScrollCardCanvasApp {
+        fn view(&mut self) -> View {
+            View::VStack(vec![
+                View::backdrop_blur(12, View::VStack(vec![View::Text("Toolbar".into())])),
+                View::ScrollView {
+                    height: 240,
+                    follow_bottom: false,
+                    scroll_to: None,
+                    children: vec![View::Card(vec![
+                        View::Canvas("kagari.color_wheels".into()).frame(None, Some(156)),
+                    ])],
+                },
+                View::Card(vec![
+                    View::Canvas("kagari.viewport".into()).frame(None, Some(180)),
+                ]),
+            ])
+        }
+        fn draw_canvas(
+            &mut self,
+            canvas_id: &str,
+            _scene: &mut vello::Scene,
+            bounds: crate::app::CanvasBounds,
+            _context: &mut crate::app::CanvasContext<'_>,
+            _viewport: crate::app::Viewport,
+            _tree: &crate::view::ViewTree,
+        ) {
+            self.drawn_bounds.push((canvas_id.to_owned(), bounds));
+        }
+        fn on_canvas_pointer_event_with_bounds(
+            &mut self,
+            canvas_id: &str,
+            _event: crate::app::CanvasPointerEvent,
+            bounds: crate::app::CanvasBounds,
+        ) -> bool {
+            if canvas_id == "kagari.color_wheels" || canvas_id == "kagari.viewport" {
+                self.last_drag_bounds = Some(bounds);
+                return true;
+            }
+            false
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        ScrollCardCanvasApp {
+            drawn_bounds: Vec::new(),
+            last_drag_bounds: None,
+        },
+        crate::app::Viewport {
+            width: 640,
+            height: 480,
+        },
+    )
+    .unwrap();
+
+    // Case 1: backdrop_blur + ScrollView + Card + Canvas: capture_snapshot() then canvas_drag
+    let _ = harness.capture_snapshot().unwrap();
+    let dragged = harness
+        .canvas_drag("kagari.color_wheels", (10.0, 10.0), (40.0, 20.0), 2)
+        .expect("canvas_drag inside ScrollView+Card must succeed after capture_snapshot");
+    assert!(dragged);
+
+    // Case 2: resize -> capture_snapshot -> draw_canvas & canvas_drag use post-resize bounds
+    harness
+        .resize(crate::app::Viewport {
+            width: 1024,
+            height: 768,
+        })
+        .unwrap();
+    harness.app_mut().drawn_bounds.clear();
+    let _ = harness.capture_snapshot().unwrap();
+    let post_resize_drawn = harness
+        .app()
+        .drawn_bounds
+        .iter()
+        .rfind(|(id, _)| id == "kagari.viewport")
+        .map(|(_, b)| *b)
+        .expect("capture_snapshot after resize must invoke draw_canvas with new bounds");
+    assert!(
+        post_resize_drawn.width > 900.0,
+        "expected post-resize width > 900, got {}",
+        post_resize_drawn.width
+    );
+    let dragged_vp = harness
+        .canvas_drag("kagari.viewport", (20.0, 20.0), (800.0, 100.0), 2)
+        .expect("canvas_drag after resize + capture_snapshot must succeed");
+    assert!(dragged_vp);
+    assert_eq!(
+        harness.app().last_drag_bounds.unwrap().width,
+        post_resize_drawn.width
+    );
+}
