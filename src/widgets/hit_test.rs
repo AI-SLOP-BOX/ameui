@@ -93,10 +93,11 @@ pub(super) fn contains_selection(bounds: &SelectionBounds, x: f64, y: f64) -> bo
 }
 
 pub(super) fn contains_card(bounds: &CardBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
+    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
+    rect_x >= f64::from(bounds.x)
+        && rect_y >= f64::from(bounds.y)
+        && rect_x < f64::from(bounds.x + bounds.width)
+        && rect_y < f64::from(bounds.y + bounds.height)
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
@@ -119,10 +120,11 @@ pub(super) fn contains_stepper(bounds: &StepperBounds, x: f64, y: f64) -> bool {
 }
 
 pub(super) fn contains_hover_action(bounds: &HoverActionBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
+    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
+    rect_x >= f64::from(bounds.x)
+        && rect_y >= f64::from(bounds.y)
+        && rect_x < f64::from(bounds.x + bounds.width)
+        && rect_y < f64::from(bounds.y + bounds.height)
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
@@ -265,10 +267,11 @@ pub(super) fn contains_overlay(bounds: &OverlayDismissBounds, x: f64, y: f64) ->
 }
 
 pub(super) fn contains_context_menu_target(bounds: &ContextMenuBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
+    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
+    rect_x >= f64::from(bounds.x)
+        && rect_y >= f64::from(bounds.y)
+        && rect_x < f64::from(bounds.x + bounds.width)
+        && rect_y < f64::from(bounds.y + bounds.height)
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
