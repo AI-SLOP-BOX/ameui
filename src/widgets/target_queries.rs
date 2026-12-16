@@ -447,11 +447,12 @@ impl WidgetRenderer {
     /// Hosts can also opt in through `App::canvas_pointer_lock_requested`.
     pub fn pointer_lock_marker_at(&self, x: f64, y: f64) -> bool {
         self.cursor_bounds.iter().any(|bounds| {
+            let (local_x, local_y) = paint_local_point(bounds.paint_transform, x, y);
             bounds.name == crate::app::CANVAS_POINTER_LOCK_MARKER
-                && x >= f64::from(bounds.x)
-                && x < f64::from(bounds.x + bounds.width)
-                && y >= f64::from(bounds.y)
-                && y < f64::from(bounds.y + bounds.height)
+                && local_x >= f64::from(bounds.x)
+                && local_x < f64::from(bounds.x + bounds.width)
+                && local_y >= f64::from(bounds.y)
+                && local_y < f64::from(bounds.y + bounds.height)
         })
     }
 

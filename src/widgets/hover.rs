@@ -142,20 +142,9 @@ impl WidgetRenderer {
             self.set_dynamic_canvas_tooltip("", None, x, y);
             return;
         }
-        let hit = self
-            .canvas_bounds
-            .iter()
-            .rev()
-            .find(|(_, b)| {
-                x >= f64::from(b.clip_x)
-                    && y >= f64::from(b.clip_y)
-                    && x < f64::from(b.clip_x + b.clip_width)
-                    && y < f64::from(b.clip_y + b.clip_height)
-            })
-            .cloned();
-        if let Some((canvas_id, bounds)) = hit {
-            let local_x = x - f64::from(bounds.x);
-            let local_y = y - f64::from(bounds.y);
+        let hit = self.canvas_at(x, y).map(|(id, _)| id.to_owned());
+        if let Some(canvas_id) = hit {
+            let (local_x, local_y) = self.canvas_local_point(&canvas_id, x, y);
             let text = query(&canvas_id, local_x, local_y);
             self.set_dynamic_canvas_tooltip(&canvas_id, text, x, y);
         } else {
@@ -356,10 +345,11 @@ impl WidgetRenderer {
             .or_else(|| {
                 self.cursor_bounds.iter().rev().find_map(|bounds| {
                     let marker = bounds.tooltip.as_ref()?;
-                    if x < f64::from(bounds.x)
-                        || y < f64::from(bounds.y)
-                        || x >= f64::from(bounds.x + bounds.width)
-                        || y >= f64::from(bounds.y + bounds.height)
+                    let (local_x, local_y) = paint_local_point(bounds.paint_transform, x, y);
+                    if local_x < f64::from(bounds.x)
+                        || local_y < f64::from(bounds.y)
+                        || local_x >= f64::from(bounds.x + bounds.width)
+                        || local_y >= f64::from(bounds.y + bounds.height)
                     {
                         return None;
                     }
