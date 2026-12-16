@@ -117,7 +117,9 @@ pub(super) fn push_span_styles<'a>(
 
     if span.style == TextSpanStyle::Code {
         builder.push(
-            StyleProperty::FontFamily(FontFamily::Single(parley::FontFamilyName::Generic(GenericFamily::Monospace))),
+            StyleProperty::FontFamily(FontFamily::Single(parley::FontFamilyName::Generic(
+                GenericFamily::Monospace,
+            ))),
             range.clone(),
         );
     } else if let Some(family) = span.font_family.as_deref().or(fallback_family) {
@@ -132,7 +134,10 @@ pub(super) fn push_span_styles<'a>(
     }
 
     if span.font_feature.as_deref() == Some("tnum") {
-        const TNUM_FEATURES: &[FontFeature] = &[FontFeature::new(parley::setting::Tag::from_bytes(*b"tnum"), 1)];
+        const TNUM_FEATURES: &[FontFeature] = &[FontFeature::new(
+            parley::setting::Tag::from_bytes(*b"tnum"),
+            1,
+        )];
         builder.push(
             StyleProperty::FontFeatures(FontFeatures::List(Cow::Borrowed(TNUM_FEATURES))),
             range.clone(),
@@ -213,6 +218,9 @@ pub(super) fn push_span_styles<'a>(
 
 fn parse_span_hex_color(value: &str) -> Option<[u8; 4]> {
     let hex = value.strip_prefix('#')?;
+    if !hex.is_ascii() {
+        return None;
+    }
     match hex.len() {
         6 => Some([
             u8::from_str_radix(&hex[0..2], 16).ok()?,

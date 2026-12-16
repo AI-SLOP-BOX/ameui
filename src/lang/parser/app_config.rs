@@ -638,7 +638,7 @@ impl Parser {
 
 fn parse_material_hex_color(raw: &str) -> Option<[f32; 4]> {
     let digits = raw.strip_prefix('#')?;
-    if digits.len() != 6 && digits.len() != 8 {
+    if !digits.is_ascii() || (digits.len() != 6 && digits.len() != 8) {
         return None;
     }
     let r = u8::from_str_radix(&digits[0..2], 16).ok()? as f32 / 255.0;

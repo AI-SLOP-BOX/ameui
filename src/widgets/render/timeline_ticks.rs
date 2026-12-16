@@ -90,6 +90,9 @@ pub(super) fn parse_marker_color(hex: Option<&str>, fallback: Color) -> Color {
     let Some(raw) = hex.and_then(|s| s.strip_prefix('#')) else {
         return fallback;
     };
+    if !raw.is_ascii() {
+        return fallback;
+    }
     let bytes = raw.as_bytes();
     if bytes.len() == 6 {
         let Ok(r) = u8::from_str_radix(&raw[0..2], 16) else {

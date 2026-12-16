@@ -199,6 +199,7 @@ impl<A: App> UiTestHarness<A> {
                 tilt: None,
             })
             .collect();
+        let bounds = self.resolve_canvas_bounds(canvas_id)?;
         let (x, y) = points[points.len() - 1];
         let event = crate::app::CanvasPointerEvent {
             phase: crate::app::CanvasPointerPhase::Moved,
@@ -217,7 +218,9 @@ impl<A: App> UiTestHarness<A> {
             delta_y: 0.0,
             locked: false,
         };
-        let consumed = self.app.on_canvas_pointer_event(canvas_id, event);
+        let consumed = self
+            .app
+            .on_canvas_pointer_event_with_bounds(canvas_id, event, bounds);
         if consumed {
             self.renderer.invalidate_paint_cache();
         }
@@ -236,6 +239,7 @@ impl<A: App> UiTestHarness<A> {
         dx: f64,
         dy: f64,
     ) -> Result<[bool; 2], UiTestError> {
+        let bounds = self.resolve_canvas_bounds(canvas_id)?;
         let make = |phase, count| crate::app::CanvasPointerEvent {
             phase,
             kind: crate::app::CanvasPointerKind::Mouse,
@@ -254,16 +258,16 @@ impl<A: App> UiTestHarness<A> {
             locked: false,
         };
         use crate::app::CanvasPointerPhase as Phase;
-        let first = self
-            .app
-            .on_canvas_pointer_event(canvas_id, make(Phase::Down, 1));
+        let first =
+            self.app
+                .on_canvas_pointer_event_with_bounds(canvas_id, make(Phase::Down, 1), bounds);
         self.app
-            .on_canvas_pointer_event(canvas_id, make(Phase::Up, 1));
-        let second = self
-            .app
-            .on_canvas_pointer_event(canvas_id, make(Phase::Down, 2));
+            .on_canvas_pointer_event_with_bounds(canvas_id, make(Phase::Up, 1), bounds);
+        let second =
+            self.app
+                .on_canvas_pointer_event_with_bounds(canvas_id, make(Phase::Down, 2), bounds);
         self.app
-            .on_canvas_pointer_event(canvas_id, make(Phase::Up, 2));
+            .on_canvas_pointer_event_with_bounds(canvas_id, make(Phase::Up, 2), bounds);
         self.renderer.invalidate_paint_cache();
         Ok([first, second])
     }
@@ -294,7 +298,12 @@ impl<A: App> UiTestHarness<A> {
             delta_y: dy,
             locked: true,
         };
-        let consumed = self.app.on_canvas_pointer_event(canvas_id, event);
+        let consumed = match self.resolve_canvas_bounds(canvas_id) {
+            Ok(bounds) => self
+                .app
+                .on_canvas_pointer_event_with_bounds(canvas_id, event, bounds),
+            Err(_) => self.app.on_canvas_pointer_event(canvas_id, event),
+        };
         if consumed {
             self.renderer.invalidate_paint_cache();
         }

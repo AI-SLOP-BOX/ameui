@@ -86,7 +86,7 @@ fn default_aurora_duration() -> u32 {
 /// color instead of failing a paint frame.
 pub(crate) fn parse_hex_rgb(text: &str) -> [u8; 3] {
     let hex = text.strip_prefix('#').unwrap_or(text);
-    if hex.len() == 6 {
+    if hex.is_ascii() && hex.len() == 6 {
         let channels = [0, 2, 4].map(|offset| u8::from_str_radix(&hex[offset..offset + 2], 16));
         if let [Ok(r), Ok(g), Ok(b)] = channels {
             return [r, g, b];
@@ -673,7 +673,6 @@ impl View {
         Self::paint_effect(PaintEffectSpec::Shape { decl: decl.into() }, child)
     }
 }
-
 
 #[cfg(test)]
 mod tests;

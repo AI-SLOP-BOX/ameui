@@ -588,3 +588,29 @@ app MaterialPaletteRepro {
     assert_eq!(border_scene.encoding().resources.color_stops.len(), 2);
     let _ = tree;
 }
+
+#[test]
+fn non_ascii_hex_color_inputs_do_not_panic_on_byte_boundaries() {
+    for bad in ["#aééa", "#あいう", "#éééé", "#12é456"] {
+        let material_src = format!(
+            r#"
+app BadHexMaterial {{
+  window {{ title: "Bad Hex" size: 320, 240 min_size: 200, 120 }}
+  material M {{ kind: mesh_gradient tint: "{bad}" }}
+  view {{ Text("hi").material(M) }}
+}}
+"#
+        );
+        assert!(crate::lang::compile("bad_mat.ame", &material_src).is_err());
+
+        let color_src = format!(
+            r#"
+app BadHexText {{
+  window {{ title: "Bad Hex" size: 320, 240 min_size: 200, 120 }}
+  view {{ Text("hi").color("{bad}") }}
+}}
+"#
+        );
+        let _ = crate::lang::compile("bad_text.ame", &color_src);
+    }
+}

@@ -1,6 +1,6 @@
-use crate::widgets::render::text::StyledTextDrawRequest;
 use super::*;
 use crate::layout::LayoutBox;
+use crate::widgets::render::text::StyledTextDrawRequest;
 
 impl WidgetRenderer {
     pub(super) fn paint_pickers_and_sliders(
@@ -563,8 +563,9 @@ impl WidgetRenderer {
                 let width = bounds.size.width.max(220.0);
                 let row_height = crate::widgets::FONT_PICKER_ROW_HEIGHT;
                 if self.font_picker_cache.is_none() {
-                    self.font_picker_cache =
-                        Some(crate::widgets::font_picker_families(&mut self.parley_font_cx));
+                    self.font_picker_cache = Some(crate::widgets::font_picker_families(
+                        &mut self.parley_font_cx,
+                    ));
                 }
                 let families = self.font_picker_cache.clone().unwrap_or_default();
                 let font_size = theme.body_font_size;
@@ -702,6 +703,9 @@ impl WidgetRenderer {
 
 fn parse_slider_hex_color(value: &str) -> Option<vello::peniko::Color> {
     let hex = value.strip_prefix('#')?;
+    if !hex.is_ascii() {
+        return None;
+    }
     match hex.len() {
         6 => {
             let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
