@@ -66,6 +66,7 @@ impl WidgetRenderer {
                 width: bounds.size.width,
                 height: bounds.size.height,
                 clips: self.active_clips.clone(),
+                paint_transform: self.paint_transform,
             });
             // Paint the hover cue between the surface and children so
             // it cannot tint text, icons, or other card content.
@@ -239,10 +240,7 @@ impl WidgetRenderer {
             {
                 let px = pointer_x as f32;
                 let py = pointer_y as f32;
-                if px >= x
-                    && py >= y
-                    && px <= x + bounds.size.width
-                    && py <= y + bounds.size.height
+                if px >= x && py >= y && px <= x + bounds.size.width && py <= y + bounds.size.height
                 {
                     let spec_r =
                         (bounds.size.width.max(bounds.size.height) * 0.45).clamp(64.0, 220.0);
@@ -362,7 +360,14 @@ mod frosted_specular_tests {
         let mut scene_idle = Scene::new();
         let mut state_idle = StateContext::default().view_state_store();
         without_pointer
-            .draw(&mut scene_idle, &built.tree, viewport, &mut state_idle, &theme, 1.0)
+            .draw(
+                &mut scene_idle,
+                &built.tree,
+                viewport,
+                &mut state_idle,
+                &theme,
+                1.0,
+            )
             .expect("idle draw");
 
         let mut with_pointer = WidgetRenderer::new();
@@ -370,7 +375,14 @@ mod frosted_specular_tests {
         let mut scene_hover = Scene::new();
         let mut state_hover = StateContext::default().view_state_store();
         with_pointer
-            .draw(&mut scene_hover, &built.tree, viewport, &mut state_hover, &theme, 1.0)
+            .draw(
+                &mut scene_hover,
+                &built.tree,
+                viewport,
+                &mut state_hover,
+                &theme,
+                1.0,
+            )
             .expect("hover draw");
 
         assert!(
@@ -384,7 +396,14 @@ mod frosted_specular_tests {
         let mut scene_hc = Scene::new();
         let mut state_hc = StateContext::default().view_state_store();
         high_contrast
-            .draw(&mut scene_hc, &built.tree, viewport, &mut state_hc, &theme, 1.0)
+            .draw(
+                &mut scene_hc,
+                &built.tree,
+                viewport,
+                &mut state_hc,
+                &theme,
+                1.0,
+            )
             .expect("high contrast draw");
         assert_eq!(
             scene_hc.encoding().n_paths,
