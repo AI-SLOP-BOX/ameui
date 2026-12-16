@@ -158,13 +158,16 @@ impl WidgetRenderer {
             f64::from(y + height),
             f64::from(radius),
         );
-        scene.fill(
-            Fill::NonZero,
-            Affine::IDENTITY,
-            Color::from_rgba8(tint.0, tint.1, tint.2, tint.3),
-            None,
-            &panel,
-        );
+        let is_gradient_border = matches!(spec.kind, crate::view::MaterialKind::GradientBorder);
+        if !is_gradient_border || spec.tint.is_some() {
+            scene.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                Color::from_rgba8(tint.0, tint.1, tint.2, tint.3),
+                None,
+                &panel,
+            );
+        }
         if valid_geometry && matches!(spec.kind, crate::view::MaterialKind::MeshGradient) {
             // Control points orbit the surface slowly with the renderer's
             // animation clock when `drift` is non-zero; `drift` scales both
@@ -221,15 +224,24 @@ impl WidgetRenderer {
                 scene.fill(Fill::NonZero, Affine::IDENTITY, &gradient, None, &panel);
             }
         }
-        if spec.specular_border > 0.0 || spec.border_width > 0.0 {
-            let alpha = (spec.specular_border.clamp(15.0, 100.0) / 100.0 * 180.0) as u8;
+        if spec.specular_border > 0.0 || spec.border_width > 0.0 || is_gradient_border {
+            let effective_specular = if spec.specular_border > 0.0 {
+                spec.specular_border
+            } else if is_gradient_border {
+                80.0
+            } else {
+                0.0
+            };
+            let alpha = (effective_specular.clamp(15.0, 100.0) / 100.0 * 180.0) as u8;
             let roughness = if spec.roughness.is_finite() {
                 spec.roughness.clamp(0.0, 1.0)
             } else {
                 0.0
             };
-            let iridescence = if spec.iridescence.is_finite() {
+            let iridescence = if spec.iridescence.is_finite() && spec.iridescence > 0.0 {
                 spec.iridescence.clamp(0.0, 1.0)
+            } else if is_gradient_border {
+                1.0
             } else {
                 0.0
             };
@@ -274,8 +286,15 @@ impl WidgetRenderer {
                 ),
                 (1.0, right_edge),
             ]);
+            let stroke_width = if spec.border_width > 0.0 {
+                spec.border_width
+            } else if is_gradient_border {
+                1.5
+            } else {
+                1.0
+            };
             scene.stroke(
-                &vello::kurbo::Stroke::new(spec.border_width.max(1.0) as f64),
+                &vello::kurbo::Stroke::new(f64::from(stroke_width)),
                 Affine::IDENTITY,
                 &highlight,
                 None,
