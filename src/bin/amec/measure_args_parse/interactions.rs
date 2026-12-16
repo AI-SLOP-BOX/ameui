@@ -110,6 +110,12 @@ pub(super) fn try_parse_interaction(
                 .interactions
                 .push(MeasureInteraction::Action(value.to_owned()));
         }
+        "--hover" => {
+            if value.trim().is_empty() {
+                return Err("--hover target cannot be empty".into());
+            }
+            parsed.interactions.push(MeasureInteraction::Hover(value.to_owned()));
+        }
         "--click" => {
             parsed
                 .interactions
@@ -287,6 +293,42 @@ pub(super) fn try_parse_interaction(
             parsed.sample_times_ms.push(value.parse::<u64>().map_err(
                 |_| "animation sample time must be a non-negative integer in milliseconds",
             )?);
+        }
+        "--scrub" => {
+            let (target, dx_raw) = value
+                .split_once('=')
+                .ok_or_else(|| "--scrub must be ACTION_OR_LABEL=DX".to_owned())?;
+            let target = target.trim();
+            if target.is_empty() {
+                return Err("--scrub target cannot be empty".into());
+            }
+            let dx = dx_raw
+                .trim()
+                .parse::<f64>()
+                .map_err(|_| "--scrub DX must be a finite number".to_owned())?;
+            if !dx.is_finite() {
+                return Err("--scrub DX must be a finite number".into());
+            }
+            parsed.interactions.push(MeasureInteraction::Scrub {
+                target: target.to_owned(),
+                dx,
+                shift: false,
+                alt: false,
+            });
+        }
+        "--shift" => {
+            if let Some(MeasureInteraction::Scrub { shift, .. }) = parsed.interactions.last_mut() {
+                *shift = true;
+            } else {
+                return Err("--shift must follow --scrub ACTION_OR_LABEL=DX".into());
+            }
+        }
+        "--alt" => {
+            if let Some(MeasureInteraction::Scrub { alt, .. }) = parsed.interactions.last_mut() {
+                *alt = true;
+            } else {
+                return Err("--alt must follow --scrub ACTION_OR_LABEL=DX".into());
+            }
         }
         "--scroll" => {
             let values = value
