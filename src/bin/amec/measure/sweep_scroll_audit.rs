@@ -113,16 +113,29 @@ fn resolve_container_indices(
     Ok(chosen)
 }
 
+pub(crate) struct SweepScrollAuditConfig<'a> {
+    pub(crate) selectors: &'a [String],
+    pub(crate) assert_isolated: bool,
+    pub(crate) max_p95_ms: Option<f64>,
+    pub(crate) viewport: ame_ui::app::Viewport,
+    pub(crate) scale: f32,
+    pub(crate) sweep_scroll_dir: Option<&'a std::path::Path>,
+}
+
 #[allow(clippy::too_many_lines)]
-pub(super) fn run_sweep_scroll_audit(
+pub(crate) fn run_sweep_scroll_audit(
     harness: &mut UiTestHarness<ame_ui::lang::AmeRuntime>,
     report: &HeadlessMeasurementReport,
-    selectors: &[String],
-    assert_isolated: bool,
-    viewport: ame_ui::app::Viewport,
-    scale: f32,
-    sweep_scroll_dir: Option<&std::path::Path>,
+    config: SweepScrollAuditConfig<'_>,
 ) -> Result<(serde_json::Value, bool), String> {
+    let SweepScrollAuditConfig {
+        selectors,
+        assert_isolated,
+        max_p95_ms,
+        viewport,
+        scale,
+        sweep_scroll_dir,
+    } = config;
     let containers = harness.scroll_containers();
     let initial_offsets: Vec<(ame_ui::view::NodePath, f32)> = containers
         .iter()
@@ -145,6 +158,8 @@ pub(super) fn run_sweep_scroll_audit(
     let mut container_reports = Vec::new();
     let mut any_leaked_to_outer = false;
     let mut any_stalled_before_end = false;
+    let mut all_monotonic = true;
+    let mut all_frame_ms: Vec<f64> = Vec::new();
 
     for (region_idx, (container_idx, selector)) in selected.iter().enumerate() {
         let target = &containers[*container_idx];
@@ -201,6 +216,8 @@ pub(super) fn run_sweep_scroll_audit(
         };
         let mut leaked_to_outer = false;
         let mut stalled_before_end = false;
+        let mut monotonic = true;
+        let mut step_timings: Vec<serde_json::Value> = Vec::new();
         let mut consumed_containers: Vec<String> = Vec::new();
 
         if let Some(dir) = resolved_sweep_dir.as_ref() {
@@ -248,8 +265,25 @@ pub(super) fn run_sweep_scroll_audit(
                 } else {
                     (0.0, -step_mag)
                 };
+                let step_started = std::time::Instant::now();
                 let consumed = harness.scroll_at(cx, cy, dx, dy, true).unwrap_or(false);
+                let frame_ms = step_started.elapsed().as_secs_f64() * 1000.0;
+                all_frame_ms.push(frame_ms);
                 let after_all = harness.scroll_containers();
+                let self_after = after_all
+                    .iter()
+                    .find(|c| c.identity == target.identity)
+                    .map_or(self_before, |c| c.offset);
+                if self_after + 0.01 < self_before {
+                    monotonic = false;
+                }
+                step_timings.push(serde_json::json!({
+                    "step": step_idx,
+                    "delta_x": dx,
+                    "delta_y": dy,
+                    "scroll_offset": self_after,
+                    "frame_ms": frame_ms,
+                }));
                 let mut moved_any = false;
                 let mut self_moved = false;
                 for (b, a) in before_all.iter().zip(after_all.iter()) {
@@ -355,6 +389,7 @@ pub(super) fn run_sweep_scroll_audit(
 
         any_leaked_to_outer |= leaked_to_outer;
         any_stalled_before_end |= stalled_before_end;
+        all_monotonic &= monotonic;
 
         container_reports.push(serde_json::json!({
             "container_selector": selector,
@@ -369,6 +404,8 @@ pub(super) fn run_sweep_scroll_audit(
             "consumed_containers": consumed_containers,
             "leaked_to_outer": leaked_to_outer,
             "stalled_before_end": stalled_before_end,
+            "monotonic": monotonic,
+            "steps": step_timings,
             "positions": position_reports,
         }));
     }
@@ -378,10 +415,21 @@ pub(super) fn run_sweep_scroll_audit(
         let _ = harness.set_scroll_offset(id, *offset);
     }
 
+    let (p50_frame_ms, p95_frame_ms, max_frame_ms) = if all_frame_ms.is_empty() {
+        (0.0, 0.0, 0.0)
+    } else {
+        let mut sorted = all_frame_ms.clone();
+        sorted.sort_by(f64::total_cmp);
+        let p50 = sorted[((sorted.len() - 1) * 50) / 100];
+        let p95 = sorted[((sorted.len() - 1) * 95) / 100];
+        let max_v = sorted[sorted.len() - 1];
+        (p50, p95, max_v)
+    };
+    let frame_budget_ok = max_p95_ms.is_none_or(|budget| p95_frame_ms <= budget);
     let layout_clean =
         sweep_overflows == 0 && sweep_clipped_pixels == 0 && sweep_missing_glyphs == 0;
     let isolation_clean = !assert_isolated || (!any_leaked_to_outer && !any_stalled_before_end);
-    let passed = layout_clean && isolation_clean;
+    let passed = layout_clean && isolation_clean && all_monotonic && frame_budget_ok;
 
     let mut entry = serde_json::json!({
         "kind": "scroll_sweep",
@@ -391,6 +439,11 @@ pub(super) fn run_sweep_scroll_audit(
         "missing_glyphs": sweep_missing_glyphs,
         "leaked_to_outer": any_leaked_to_outer,
         "stalled_before_end": any_stalled_before_end,
+        "monotonic": all_monotonic,
+        "p50_frame_ms": p50_frame_ms,
+        "p95_frame_ms": p95_frame_ms,
+        "max_frame_ms": max_frame_ms,
+        "max_p95_ms": max_p95_ms,
         "containers": container_reports,
         "passed": passed,
     });

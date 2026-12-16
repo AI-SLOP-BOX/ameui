@@ -229,6 +229,8 @@ pub(crate) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                 | "--list-targets"
                 | "--probe-focus-order"
                 | "--assert-visual-changed"
+                | "--shift"
+                | "--alt"
         ) || super::super::quality_audits::is_boolean_flag(remaining[index].as_str())
         {
             normalized.push(remaining[index].clone());

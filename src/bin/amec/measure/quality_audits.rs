@@ -1,5 +1,5 @@
 #[path = "sweep_scroll_audit.rs"]
-mod sweep_scroll_audit;
+pub(super) mod sweep_scroll_audit;
 
 use ame_ui::testing::{HeadlessMeasurementReport, UiTestHarness, audit_text_contrast};
 
@@ -15,11 +15,14 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) assert_scroll_isolated: bool,
     pub(crate) assert_no_jitter: bool,
     pub(crate) gpu_probe: bool,
+    pub(crate) assert_pixel_snapped: bool,
     pub(crate) assert_touch_targets: bool,
     pub(crate) probe_ime: bool,
     pub(crate) probe_render_parity: bool,
     pub(crate) probe_production: bool,
     pub(crate) bench_frames: Option<usize>,
+    pub(crate) bench_interaction: bool,
+    pub(crate) sweep_focus: bool,
     pub(crate) max_p95_ms: Option<f64>,
 }
 
@@ -36,11 +39,14 @@ impl Default for QualityAuditOptions {
             assert_scroll_isolated: false,
             assert_no_jitter: false,
             gpu_probe: false,
+            assert_pixel_snapped: false,
             assert_touch_targets: false,
             probe_ime: false,
             probe_render_parity: false,
             probe_production: false,
             bench_frames: None,
+            bench_interaction: false,
+            sweep_focus: false,
             max_p95_ms: None,
         }
     }
@@ -56,6 +62,9 @@ pub(crate) fn is_boolean_flag(flag: &str) -> bool {
             | "--assert-no-jitter"
             | "--gpu"
             | "--assert-touch-targets"
+            | "--assert-pixel-snapped"
+            | "--bench-interaction"
+            | "--sweep-focus"
             | "--probe-ime"
             | "--probe-render-parity"
             | "--probe-production"
@@ -129,6 +138,18 @@ pub(crate) fn parse_flag(
         }
         "--gpu" => {
             opts.gpu_probe = true;
+            Ok(true)
+        }
+        "--assert-pixel-snapped" => {
+            opts.assert_pixel_snapped = true;
+            Ok(true)
+        }
+        "--bench-interaction" => {
+            opts.bench_interaction = true;
+            Ok(true)
+        }
+        "--sweep-focus" => {
+            opts.sweep_focus = true;
             Ok(true)
         }
         "--probe-ime" => {
@@ -271,14 +292,109 @@ pub(crate) fn evaluate_frame(
         let (entry, passed) = sweep_scroll_audit::run_sweep_scroll_audit(
             harness,
             report,
-            &opts.sweep_scroll_selectors,
-            opts.assert_scroll_isolated,
-            viewport,
-            scale,
-            sweep_scroll_dir,
+            sweep_scroll_audit::SweepScrollAuditConfig {
+                selectors: &opts.sweep_scroll_selectors,
+                assert_isolated: opts.assert_scroll_isolated,
+                max_p95_ms: opts.max_p95_ms,
+                viewport,
+                scale,
+                sweep_scroll_dir,
+            },
         )?;
         all_passed &= passed;
         assertions.push(entry);
+    }
+
+    if opts.sweep_focus {
+        let (probe_json, probe_passed) = super::focus_order::probe_focus_order(harness, &[])?;
+        let forward_len = probe_json["forward"]
+            .as_array()
+            .map_or(0, Vec::len);
+        let initial_snapshot = harness.snapshot_focus_state();
+        let mut focus_ring_visual_changes = Vec::new();
+        let mut dead_stops = 0usize;
+        let steps = forward_len.clamp(1, 64);
+        for _ in 0..steps {
+            let before = harness
+                .capture_snapshot()
+                .map_err(|error| error.to_string())?;
+            let _ = harness
+                .tab_and_rebuild(false)
+                .map_err(|error| error.to_string())?;
+            if harness.focused_node_identity().is_none() {
+                dead_stops += 1;
+            }
+            let after = harness
+                .capture_snapshot()
+                .map_err(|error| error.to_string())?;
+            let diff = ame_ui::testing::compare_snapshots(&before, &after, 4)?;
+            focus_ring_visual_changes.push(diff.changed_ratio);
+        }
+        let _ = harness.restore_focus_state(initial_snapshot);
+        let all_focus_rings_visible = !focus_ring_visual_changes.is_empty()
+            && focus_ring_visual_changes.iter().all(|r| *r > 0.0);
+        let passed = probe_passed && dead_stops == 0;
+        all_passed &= passed;
+        assertions.push(serde_json::json!({
+            "kind": "focus_sweep",
+            "forward": probe_json["forward"],
+            "reverse": probe_json["reverse"],
+            "wraps": probe_json["wraps"],
+            "disabled_or_hidden_included": probe_json["disabled_or_hidden_included"],
+            "dialog_restore_passed": probe_json["dialog_restore_passed"],
+            "dead_stops": dead_stops,
+            "focus_ring_visual_changes": focus_ring_visual_changes,
+            "all_focus_rings_visible": all_focus_rings_visible,
+            "passed": passed,
+        }));
+    }
+
+    if opts.assert_pixel_snapped {
+        let scale_f = report.scale_factor;
+        let mut checked_nodes = 0usize;
+        let mut misaligned_nodes = Vec::new();
+        for node in &report.nodes {
+            let bounds = node.geometry.as_ref().map(|g| g.bounds);
+            let Some([x, y, w, h]) = bounds else {
+                continue;
+            };
+            if w <= 0.0 || h <= 0.0 {
+                continue;
+            }
+            let is_hairline = w <= 2.0 || h <= 2.0;
+            let is_target_kind = matches!(
+                node.kind.as_str(),
+                "svg" | "icon" | "icon_button" | "divider" | "text"
+            );
+            if !is_hairline && !is_target_kind {
+                continue;
+            }
+            checked_nodes += 1;
+            let physical = [x * scale_f, y * scale_f, w * scale_f, h * scale_f];
+            let max_err = physical
+                .iter()
+                .map(|v| (*v - v.round()).abs())
+                .fold(0.0_f32, f32::max);
+            if max_err > 0.05 {
+                misaligned_nodes.push(serde_json::json!({
+                    "node": node.identity,
+                    "kind": node.kind,
+                    "label": node.label,
+                    "bounds": [x, y, w, h],
+                    "physical_bounds": physical,
+                    "max_subpixel_error": max_err,
+                }));
+            }
+        }
+        let passed = misaligned_nodes.is_empty();
+        all_passed &= passed;
+        assertions.push(serde_json::json!({
+            "kind": "pixel_snapped",
+            "scale_factor": scale_f,
+            "checked_nodes": checked_nodes,
+            "misaligned_nodes": misaligned_nodes,
+            "passed": passed,
+        }));
     }
 
     if opts.gpu_probe {
