@@ -327,6 +327,7 @@ impl WidgetRenderer {
             let hover_action_before = self.hover_action_bounds.len();
             let cursor_before = self.cursor_bounds.len();
             let modal_before = self.painted_modal_paths.len();
+            let canvas_before = self.canvas_bounds.len();
             let anim_before = self.active_time_animations.get();
             let mut boundary_scene = Scene::new();
             self.paint_node_uncached_with_bounds(PaintNodeRequest {
@@ -350,6 +351,7 @@ impl WidgetRenderer {
                 || self.hover_action_bounds.len() != hover_action_before
                 || self.cursor_bounds.len() != cursor_before
                 || self.painted_modal_paths.len() != modal_before
+                || self.canvas_bounds.len() != canvas_before
                 || (!anim_before && self.active_time_animations.get());
             let mut stored_meta = meta;
             stored_meta.has_interaction_metadata = has_interaction_metadata;

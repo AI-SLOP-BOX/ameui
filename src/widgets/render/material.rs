@@ -141,7 +141,13 @@ impl WidgetRenderer {
             Some([r, g, b, alpha]) => (r, g, b, alpha),
             None => match spec.kind {
                 crate::view::MaterialKind::Iridescent => (0.37, 0.44, 0.67, 0.14),
-                crate::view::MaterialKind::MeshGradient => (0.36, 0.48, 0.78, 0.34),
+                crate::view::MaterialKind::MeshGradient => {
+                    if let Some(first) = spec.colors.first() {
+                        (first[0], first[1], first[2], 0.34)
+                    } else {
+                        (0.36, 0.48, 0.78, 0.34)
+                    }
+                }
                 _ => (1.0, 1.0, 1.0, 0.10),
             },
         };
@@ -173,12 +179,28 @@ impl WidgetRenderer {
             // animation clock when `drift` is non-zero; `drift` scales both
             // the rotation arc and a gentle breathing radius so subtle values
             // feel organic rather than busy.
-            let mut spots = [
-                (0.22_f32, 0.25_f32, [255_u8, 111_u8, 170_u8]),
-                (0.78, 0.23, [82, 220, 238]),
-                (0.31, 0.78, [181, 126, 255]),
-                (0.82, 0.76, [255, 190, 96]),
-            ];
+            let mut spots = if spec.colors.is_empty() {
+                [
+                    (0.22_f32, 0.25_f32, [255_u8, 111_u8, 170_u8]),
+                    (0.78, 0.23, [82, 220, 238]),
+                    (0.31, 0.78, [181, 126, 255]),
+                    (0.82, 0.76, [255, 190, 96]),
+                ]
+            } else {
+                let to_rgb = |rgba: [f32; 4]| {
+                    [
+                        (rgba[0].clamp(0.0, 1.0) * 255.0).round() as u8,
+                        (rgba[1].clamp(0.0, 1.0) * 255.0).round() as u8,
+                        (rgba[2].clamp(0.0, 1.0) * 255.0).round() as u8,
+                    ]
+                };
+                [
+                    (0.22_f32, 0.25_f32, to_rgb(spec.colors[0])),
+                    (0.78, 0.23, to_rgb(spec.colors[1 % spec.colors.len()])),
+                    (0.31, 0.78, to_rgb(spec.colors[2 % spec.colors.len()])),
+                    (0.82, 0.76, to_rgb(spec.colors[3 % spec.colors.len()])),
+                ]
+            };
             if spec.drift > 0.0 {
                 self.active_time_animations.set(true);
                 static MESH_GRADIENT_EPOCH: std::sync::OnceLock<Instant> =
@@ -266,26 +288,55 @@ impl WidgetRenderer {
                     alpha / 3,
                 )
             };
-            let left_edge = edge_color(111, 203, 255);
-            let right_edge = edge_color(255, 142, 218);
             let center_alpha = (f32::from(alpha) * (1.0 - roughness * 0.35)) as u8;
-            let highlight = vello::peniko::Gradient::new_linear(
+            let base_highlight = vello::peniko::Gradient::new_linear(
                 (center.0 - direction.0, center.1 - direction.1),
                 (center.0 + direction.0, center.1 + direction.1),
-            )
-            .with_stops([
-                (0.0, left_edge),
-                (
-                    (0.5 - highlight_spread) as f32,
-                    Color::from_rgba8(255, 255, 255, center_alpha / 2),
-                ),
-                (0.5, Color::from_rgba8(255, 255, 255, center_alpha)),
-                (
-                    (0.5 + highlight_spread) as f32,
-                    Color::from_rgba8(255, 255, 255, center_alpha / 2),
-                ),
-                (1.0, right_edge),
-            ]);
+            );
+            let highlight = if is_gradient_border && !spec.colors.is_empty() {
+                let stop_color = |rgba: [f32; 4]| {
+                    let stop_alpha = (rgba[3].clamp(0.0, 1.0) * f32::from(alpha)).round() as u8;
+                    Color::from_rgba8(
+                        (rgba[0].clamp(0.0, 1.0) * 255.0).round() as u8,
+                        (rgba[1].clamp(0.0, 1.0) * 255.0).round() as u8,
+                        (rgba[2].clamp(0.0, 1.0) * 255.0).round() as u8,
+                        stop_alpha,
+                    )
+                };
+                if spec.colors.len() == 1 {
+                    let edge = stop_color(spec.colors[0]);
+                    base_highlight.with_stops([
+                        (0.0, edge),
+                        (0.5, Color::from_rgba8(255, 255, 255, center_alpha)),
+                        (1.0, edge),
+                    ])
+                } else {
+                    let last = (spec.colors.len() - 1) as f32;
+                    let stops: Vec<(f32, Color)> = spec
+                        .colors
+                        .iter()
+                        .enumerate()
+                        .map(|(idx, rgba)| (idx as f32 / last, stop_color(*rgba)))
+                        .collect();
+                    base_highlight.with_stops(stops.as_slice())
+                }
+            } else {
+                let left_edge = edge_color(111, 203, 255);
+                let right_edge = edge_color(255, 142, 218);
+                base_highlight.with_stops([
+                    (0.0, left_edge),
+                    (
+                        (0.5 - highlight_spread) as f32,
+                        Color::from_rgba8(255, 255, 255, center_alpha / 2),
+                    ),
+                    (0.5, Color::from_rgba8(255, 255, 255, center_alpha)),
+                    (
+                        (0.5 + highlight_spread) as f32,
+                        Color::from_rgba8(255, 255, 255, center_alpha / 2),
+                    ),
+                    (1.0, right_edge),
+                ])
+            };
             let stroke_width = if spec.border_width > 0.0 {
                 spec.border_width
             } else if is_gradient_border {
