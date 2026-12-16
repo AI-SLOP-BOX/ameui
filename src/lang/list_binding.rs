@@ -12,6 +12,21 @@ pub(crate) struct ForEachSelectionSpec<'a> {
     pub(crate) validate_keys: bool,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct TreeVisibilitySpec<'a> {
+    pub(crate) source_id: &'a str,
+    pub(crate) collection: &'a str,
+    pub(crate) key_field: &'a str,
+    pub(crate) depth_field: &'a str,
+    pub(crate) label_field: &'a str,
+    pub(crate) has_children_field: &'a str,
+    pub(crate) expanded_field: &'a str,
+    pub(crate) selected_field: &'a str,
+    pub(crate) filter: Option<&'a Expr>,
+    pub(crate) sort_by: Option<&'a str>,
+    pub(crate) sort_descending: bool,
+}
+
 pub(crate) trait StateLookup {
     fn get(&self, name: &str) -> Option<&Value>;
     /// Records a non-fatal lowering diagnostic for the host to inspect
@@ -92,38 +107,14 @@ pub(crate) trait StateLookup {
         items: &[Value],
         spec: ForEachSelectionSpec<'_>,
     ) -> ForEachSelectionResult;
-    #[allow(clippy::too_many_arguments)]
     fn tree_visible_indices(
         &self,
-        _source_id: &str,
-        _collection: &str,
         items: &[Value],
-        key_field: &str,
-        depth_field: &str,
-        label_field: &str,
-        has_children_field: &str,
-        expanded_field: &str,
-        selected_field: &str,
-        filter: Option<&Expr>,
-        sort_by: Option<&str>,
-        sort_descending: bool,
+        spec: TreeVisibilitySpec<'_>,
     ) -> Result<Arc<[usize]>, String> {
-        if filter.is_none() {
+        if spec.filter.is_none() {
             let empty: HashMap<String, Value> = HashMap::new();
-            return compute_tree_visible_indices(
-                &empty,
-                items,
-                key_field,
-                depth_field,
-                label_field,
-                has_children_field,
-                expanded_field,
-                selected_field,
-                None,
-                sort_by,
-                sort_descending,
-            )
-            .map(Arc::<[usize]>::from);
+            return compute_tree_visible_indices(&empty, items, spec).map(Arc::<[usize]>::from);
         }
         Err("tree `where` requires a states-aware lookup implementation".to_owned())
     }

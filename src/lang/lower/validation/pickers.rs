@@ -207,15 +207,7 @@ pub(super) fn validate_pickers(widget: &Widget, ctx: &mut WidgetValidationCtx<'_
                 ctx.component_stack,
             )?;
         }
-        Widget::Knob { .. } => knob_args::validate_knob(
-            widget,
-            ctx.state_types,
-            ctx.actions,
-            ctx.host_actions,
-            ctx.host_action_types,
-            ctx.bindings,
-            ctx.component_stack,
-        )?,
+        Widget::Knob { .. } => knob_args::validate_knob(widget, ctx)?,
         Widget::NodeGraph {
             nodes,
             on_move,
