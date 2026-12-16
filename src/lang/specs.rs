@@ -200,6 +200,10 @@ pub struct MaterialSpec {
     /// parse time. Not compiled/executed yet — the GPU path is pending.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wgsl: Option<String>,
+    /// Optional custom palette / gradient stop colors (`[r, g, b, a]` in `0..=1`)
+    /// for `mesh_gradient` and `gradient_border` materials.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<[f32; 4]>,
 }
 
 fn is_zero(value: &f32) -> bool {
@@ -224,6 +228,7 @@ impl Default for MaterialSpec {
             border_width: 0.0,
             drift: 0.0,
             wgsl: None,
+            colors: Vec::new(),
         }
     }
 }
@@ -262,6 +267,10 @@ impl MaterialSpec {
             && self.tint.is_none_or(|rgba| {
                 rgba.into_iter()
                     .all(|value| value.is_finite() && (0.0..=1.0).contains(&value))
+            })
+            && self.colors.iter().all(|rgba| {
+                rgba.iter()
+                    .all(|value| value.is_finite() && (0.0..=1.0).contains(value))
             })
     }
 

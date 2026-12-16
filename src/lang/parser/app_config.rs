@@ -180,6 +180,39 @@ impl Parser {
                         }
                         "border_width" => spec.border_width = self.take_u32("border_width")? as f32,
                         "drift" => spec.drift = self.take_u32("drift")? as f32 / 100.0,
+                        "tint" => {
+                            let raw = self.take_string("material tint hex color (e.g. #0b101b)")?;
+                            spec.tint = Some(parse_material_hex_color(&raw).ok_or_else(|| {
+                                self.error_here(format!(
+                                    "material `tint` expects `#RRGGBB` or `#RRGGBBAA`, got `{raw}`"
+                                ))
+                            })?);
+                        }
+                        "colors" | "stops" => {
+                            self.expect_symbol('[')?;
+                            let mut colors = Vec::new();
+                            while !self.at_symbol(']') {
+                                let raw = self.take_string("material color hex (e.g. #F28B3C)")?;
+                                let rgba = parse_material_hex_color(&raw).ok_or_else(|| {
+                                    self.error_here(format!(
+                                        "material `{prop}` expects `#RRGGBB` or `#RRGGBBAA`, got `{raw}`"
+                                    ))
+                                })?;
+                                colors.push(rgba);
+                                if self.at_symbol(',') {
+                                    self.advance();
+                                } else {
+                                    break;
+                                }
+                            }
+                            self.expect_symbol(']')?;
+                            if colors.is_empty() || colors.len() > 16 {
+                                return Err(self.error_here(format!(
+                                    "material `{prop}` requires between 1 and 16 colors"
+                                )));
+                            }
+                            spec.colors = colors;
+                        }
                         "wgsl" => {
                             // REQ-427: validate the source at check time; a bad
                             // shader must be a diagnostic, never a runtime panic.
@@ -601,4 +634,20 @@ impl Parser {
             translations,
         ))
     }
+}
+
+fn parse_material_hex_color(raw: &str) -> Option<[f32; 4]> {
+    let digits = raw.strip_prefix('#')?;
+    if digits.len() != 6 && digits.len() != 8 {
+        return None;
+    }
+    let r = u8::from_str_radix(&digits[0..2], 16).ok()? as f32 / 255.0;
+    let g = u8::from_str_radix(&digits[2..4], 16).ok()? as f32 / 255.0;
+    let b = u8::from_str_radix(&digits[4..6], 16).ok()? as f32 / 255.0;
+    let a = if digits.len() == 8 {
+        u8::from_str_radix(&digits[6..8], 16).ok()? as f32 / 255.0
+    } else {
+        1.0
+    };
+    Some([r, g, b, a])
 }

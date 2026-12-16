@@ -477,6 +477,16 @@ impl WidgetRenderer {
         self.asset_only_invalidation = false;
         self.retained_tree.invalidate_all_repaint_boundaries();
     }
+
+    /// Clears cached canvas scenes recorded with a no-op headless dispatcher so
+    /// the next real render (e.g. `capture_snapshot`) invokes `draw_canvas`.
+    pub(crate) fn invalidate_headless_canvas_cache(&mut self) {
+        if !self.canvas_bounds.is_empty() {
+            self.canvas_scene_cache.clear();
+            self.canvas_revision_cache.clear();
+            self.invalidate_paint_cache();
+        }
+    }
 }
 
 #[cfg(test)]

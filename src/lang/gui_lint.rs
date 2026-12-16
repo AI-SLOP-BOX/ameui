@@ -107,9 +107,7 @@ fn lint_widget_tree(
                     diagnostics,
                     seen,
                     "non_i18n_literal_in_localized_app",
-                    format!(
-                        "visible literal `{template}` in localized app should use `{{t.*}}`"
-                    ),
+                    format!("visible literal `{template}` in localized app should use `{{t.*}}`"),
                     true,
                 );
             }
@@ -137,9 +135,7 @@ fn lint_widget_tree(
                     diagnostics,
                     seen,
                     "non_i18n_literal_in_localized_app",
-                    format!(
-                        "visible literal `{literal}` in localized app should use `{{t.*}}`"
-                    ),
+                    format!("visible literal `{literal}` in localized app should use `{{t.*}}`"),
                     true,
                 );
             }
@@ -161,7 +157,7 @@ fn lint_if_condition(
     while let Some(current) = stack.pop() {
         match current {
             Expr::Compare {
-                op: CompareOp::Equal | CompareOp::NotEqual,
+                op: op @ (CompareOp::Equal | CompareOp::NotEqual),
                 left,
                 right,
             } => {
@@ -169,7 +165,8 @@ fn lint_if_condition(
                     (Expr::Variable(b), Expr::Literal(Value::String(s)))
                     | (Expr::Literal(Value::String(s)), Expr::Variable(b)) => Some((b, s)),
                     _ => None,
-                } && let Some(options) = select_option_ids.get(binding)
+                } && !(*op == CompareOp::NotEqual && literal.is_empty())
+                    && let Some(options) = select_option_ids.get(binding)
                     && !options.is_empty()
                     && !options.contains(literal)
                 {
@@ -377,8 +374,41 @@ app LocalizedApp {
             "non-strict mode should pass valid Select/If"
         );
         let strict_lints = runtime.check_gui_lints(true);
-        assert_eq!(strict_lints.len(), 1, "expected 1 strict i18n lint: {strict_lints:?}");
+        assert_eq!(
+            strict_lints.len(),
+            1,
+            "expected 1 strict i18n lint: {strict_lints:?}"
+        );
         assert_eq!(strict_lints[0].code, "non_i18n_literal_in_localized_app");
         assert!(strict_lints[0].message.contains("Hardcoded English"));
+    }
+
+    #[test]
+    fn select_if_non_empty_guard_does_not_trigger_literal_mismatch() {
+        let source = r#"
+app SelectNonEmptyLintRepro {
+  theme dark;
+  window { title: "Select NonEmpty" size: 400, 240 min_size: 200, 120 }
+  action locale_changed;
+  bind ui_locale: String = "ja";
+  view {
+    VStack(spacing: 8) {
+      Select(ui_locale, action: locale_changed) {
+        Option("ja", "日本語")
+        Option("en", "English")
+      }
+      If(ui_locale != "") {
+        Text("Localized content")
+      }
+    }
+  }
+}
+"#;
+        let program = crate::lang::compile("select_non_empty.ame", source).unwrap();
+        let diags = program.check_gui_lints(false);
+        assert!(
+            !diags.iter().any(|d| d.code == "select_if_literal_mismatch"),
+            "unexpected select_if_literal_mismatch: {diags:?}"
+        );
     }
 }
