@@ -231,17 +231,20 @@ impl Parser {
             records,
             collection_types,
         } = ctx;
+        let mut component_stack = Vec::new();
         if let Err(message) = super::lower::validate_widget(
             view,
-            state_types,
-            actions,
-            host_actions,
-            host_action_types,
-            bindings,
-            components,
-            &mut Vec::new(),
-            records,
-            collection_types,
+            &mut super::lower::WidgetValidationCtx {
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack: &mut component_stack,
+                records,
+                collection_types,
+            },
         ) {
             let mut diagnostics = self.collect_widget_diagnostics(
                 view,
@@ -297,15 +300,17 @@ impl Parser {
             let mut body_stack = vec![component_name.clone()];
             if let Err(message) = super::lower::validate_widget(
                 &component.body,
-                &component_types,
-                actions,
-                host_actions,
-                host_action_types,
-                &component_bindings,
-                components,
-                &mut body_stack,
-                records,
-                &component_collection_types,
+                &mut super::lower::WidgetValidationCtx {
+                    state_types: &component_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings: &component_bindings,
+                    components,
+                    component_stack: &mut body_stack,
+                    records,
+                    collection_types: &component_collection_types,
+                },
             ) {
                 let mut diagnostics = self.collect_widget_diagnostics(
                     &component.body,

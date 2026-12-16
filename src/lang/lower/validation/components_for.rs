@@ -1,30 +1,16 @@
-// Keep the shared validation context explicit at this module boundary.
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
 
-pub(super) fn validate_components_and_loops(
-    widget: &Widget,
-    state_types: &HashMap<String, AmeType>,
-    actions: &HashMap<String, Vec<ActionStatement>>,
-    host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, Vec<AmeType>>,
-    bindings: &HashSet<String>,
-    components: &HashMap<String, Component>,
-    component_stack: &mut Vec<String>,
-    records: &HashMap<String, HashMap<String, AmeType>>,
-    collection_types: &HashMap<String, String>,
-) -> Result<bool, String> {
+pub(super) fn validate_components_and_loops(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
     match widget {
         Widget::ComponentCall {
             name,
             arguments,
             children,
         } => {
-            let component = components
+            let component = ctx.components
                 .get(name)
                 .ok_or_else(|| format!("unknown component `{name}`"))?;
-            if component_stack.contains(name) {
+            if ctx.component_stack.contains(name) {
                 return Err(format!("recursive component definition involving `{name}`"));
             }
             if component.has_children_slot != children.is_some() {
@@ -53,26 +39,15 @@ pub(super) fn validate_components_and_loops(
                 }
             }
             if let Some(children) = children {
-                validate_widget(
-                    children,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
+                validate_widget(children, ctx)?;
             }
             // A List<Record> parameter is a ForEach source in the component
             // body, exactly like a top-level list `bind`. Scope the binding
             // set and collection types the same way so the for-each
             // validation below accepts it.
-            let mut scoped_collection_types = collection_types.clone();
-            let mut scoped_bindings = bindings.clone();
-            let mut scoped_types = state_types.clone();
+            let mut scoped_collection_types = ctx.collection_types.clone();
+            let mut scoped_bindings = ctx.bindings.clone();
+            let mut scoped_types = ctx.state_types.clone();
             for parameter in &component.parameters {
                 let expression = argument_values
                     .get(parameter.name.as_str())
@@ -88,7 +63,7 @@ pub(super) fn validate_components_and_loops(
                 let actual = if parameter.ty == AmeType::Action {
                     match expression {
                         Expr::Variable(action_name) => {
-                            if known_action(action_name, actions, host_actions, state_types) {
+                            if known_action(action_name, ctx.actions, ctx.host_actions, ctx.state_types) {
                                 AmeType::Action
                             } else {
                                 return Err(format!(
@@ -105,7 +80,7 @@ pub(super) fn validate_components_and_loops(
                         }
                     }
                 } else {
-                    check_expression(expression, state_types)?
+                    check_expression(expression, ctx.state_types)?
                 };
                 let optional_promotion = matches!(
                     (parameter.ty, actual),
@@ -134,7 +109,7 @@ pub(super) fn validate_components_and_loops(
                 crate::lang::collect_record_paths_for(
                     &parameter.name,
                     parameter.ty,
-                    records,
+                    ctx.records,
                     &mut scoped_types,
                 );
                 if let Some(record_name) = &parameter.record_name {
@@ -142,20 +117,22 @@ pub(super) fn validate_components_and_loops(
                     scoped_collection_types.insert(parameter.name.clone(), record_name.clone());
                 }
             }
-            component_stack.push(name.clone());
+            ctx.component_stack.push(name.clone());
             let result = validate_widget(
                 &component.body,
-                &scoped_types,
-                actions,
-                host_actions,
-                host_action_types,
-                &scoped_bindings,
-                components,
-                component_stack,
-                records,
-                &scoped_collection_types,
+                &mut WidgetValidationCtx {
+                    state_types: &scoped_types,
+                    actions: ctx.actions,
+                    host_actions: ctx.host_actions,
+                    host_action_types: ctx.host_action_types,
+                    bindings: &scoped_bindings,
+                    components: ctx.components,
+                    component_stack: ctx.component_stack,
+                    records: ctx.records,
+                    collection_types: &scoped_collection_types,
+                },
             );
-            component_stack.pop();
+            ctx.component_stack.pop();
             result?;
             // REQ-632: transfer each `Action` parameter's payload type onto
             // the resolved action id. The body walk recorded the payload under
@@ -166,7 +143,7 @@ pub(super) fn validate_components_and_loops(
                     continue;
                 }
                 let param_key = format!("{name}\u{0}{}", parameter.name);
-                let Some(payloads) = host_action_types.get(&param_key).cloned() else {
+                let Some(payloads) = ctx.host_action_types.get(&param_key).cloned() else {
                     continue;
                 };
                 let Some(expression) = argument_values.get(parameter.name.as_str()) else {
@@ -175,8 +152,8 @@ pub(super) fn validate_components_and_loops(
                 let Expr::Variable(action_name) = expression else {
                     continue;
                 };
-                let target_key = if state_types.get(action_name) == Some(&AmeType::Action) {
-                    match component_stack.last() {
+                let target_key = if ctx.state_types.get(action_name) == Some(&AmeType::Action) {
+                    match ctx.component_stack.last() {
                         Some(enclosing) => format!("{enclosing}\u{0}{action_name}"),
                         None => action_name.clone(),
                     }
@@ -188,7 +165,7 @@ pub(super) fn validate_components_and_loops(
                         &target_key,
                         payload,
                         "component parameter",
-                        host_action_types,
+                        ctx.host_action_types,
                     )?;
                 }
             }
@@ -274,20 +251,20 @@ pub(super) fn validate_components_and_loops(
                     }
                 }
             }
-            if !bindings.contains(collection) {
+            if !ctx.bindings.contains(collection) {
                 return Err(format!(
                     "{label} requires an app-level list `bind`, got `{collection}`"
                 ));
             }
-            if state_types.get(collection) != Some(&AmeType::ListRecord) {
+            if ctx.state_types.get(collection) != Some(&AmeType::ListRecord) {
                 return Err(format!(
                     "{label} source `{collection}` must have type List<Record>"
                 ));
             }
-            let record_name = collection_types
+            let record_name = ctx.collection_types
                 .get(collection)
                 .ok_or_else(|| format!("{label} source `{collection}` has no record type"))?;
-            let fields = records
+            let fields = ctx.records
                 .get(record_name)
                 .ok_or_else(|| format!("unknown record type `{record_name}`"))?;
             let key_type = fields.get(key_field).ok_or_else(|| {
@@ -296,15 +273,15 @@ pub(super) fn validate_components_and_loops(
             if !matches!(key_type, AmeType::Int | AmeType::String) {
                 return Err(format!("{label} key `{key_field}` must be Int or String"));
             }
-            if state_types.contains_key(item_name) {
+            if ctx.state_types.contains_key(item_name) {
                 return Err(format!("{label} item name `{item_name}` shadows app state"));
             }
-            let mut item_types = state_types.clone();
+            let mut item_types = ctx.state_types.clone();
             item_types.insert(item_name.clone(), AmeType::ListRecord);
             for (field, ty) in fields {
                 let path = format!("{item_name}.{field}");
                 item_types.insert(path.clone(), *ty);
-                super::parser::insert_record_path_types(&path, *ty, records, &mut item_types);
+                super::parser::insert_record_path_types(&path, *ty, ctx.records, &mut item_types);
             }
             if let Widget::ForEach {
                 filter: Some(filter),
@@ -333,15 +310,17 @@ pub(super) fn validate_components_and_loops(
             }
             validate_widget(
                 body,
-                &item_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
+                &mut WidgetValidationCtx {
+                    state_types: &item_types,
+                    actions: ctx.actions,
+                    host_actions: ctx.host_actions,
+                    host_action_types: ctx.host_action_types,
+                    bindings: ctx.bindings,
+                    components: ctx.components,
+                    component_stack: ctx.component_stack,
+                    records: ctx.records,
+                    collection_types: ctx.collection_types,
+                },
             )?;
         }
 

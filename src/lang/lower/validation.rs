@@ -1,8 +1,5 @@
 //! Semantic validation of AST widgets prior to lowering.
 
-// These dispatch helpers share the same explicit validation context.
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
 
 #[path = "validation/collections.rs"]
@@ -32,170 +29,53 @@ mod text_display;
 #[path = "validation/timeline.rs"]
 mod timeline;
 
+pub(crate) struct WidgetValidationCtx<'a> {
+    pub state_types: &'a HashMap<String, AmeType>,
+    pub actions: &'a HashMap<String, Vec<ActionStatement>>,
+    pub host_actions: &'a HashSet<String>,
+    pub host_action_types: &'a mut HashMap<String, Vec<AmeType>>,
+    pub bindings: &'a HashSet<String>,
+    pub components: &'a HashMap<String, Component>,
+    pub component_stack: &'a mut Vec<String>,
+    pub records: &'a HashMap<String, HashMap<String, AmeType>>,
+    pub collection_types: &'a HashMap<String, String>,
+}
+
 pub(crate) fn validate_widget(
     widget: &Widget,
-    state_types: &HashMap<String, AmeType>,
-    actions: &HashMap<String, Vec<ActionStatement>>,
-    host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, Vec<AmeType>>,
-    bindings: &HashSet<String>,
-    components: &HashMap<String, Component>,
-    component_stack: &mut Vec<String>,
-    records: &HashMap<String, HashMap<String, AmeType>>,
-    collection_types: &HashMap<String, String>,
+    ctx: &mut WidgetValidationCtx<'_>,
 ) -> Result<(), String> {
-    if paint_effect::validate_paint_effect_call(
-        widget,
-        state_types,
-        actions,
-        host_actions,
-        host_action_types,
-        bindings,
-        components,
-        component_stack,
-        records,
-        collection_types,
-    )? {
+    if paint_effect::validate_paint_effect_call(widget, ctx)? {
         return Ok(());
     }
-    if media::validate_media_call(
-        widget,
-        state_types,
-        actions,
-        host_actions,
-        host_action_types,
-        bindings,
-        components,
-        component_stack,
-        records,
-        collection_types,
-    )? {
+    if media::validate_media_call(widget, ctx)? {
         return Ok(());
     }
-    if containers::validate_containers(
-        widget,
-        state_types,
-        actions,
-        host_actions,
-        host_action_types,
-        bindings,
-        components,
-        component_stack,
-        records,
-        collection_types,
-    )? {
+    if containers::validate_containers(widget, ctx)? {
         return Ok(());
     }
-    if dynamic::validate_dynamic(
-        widget,
-        state_types,
-        actions,
-        host_actions,
-        host_action_types,
-        bindings,
-        components,
-        component_stack,
-        records,
-        collection_types,
-    )? {
+    if dynamic::validate_dynamic(widget, ctx)? {
         return Ok(());
     }
-    if timeline::validate_timeline(
-        widget,
-        state_types,
-        actions,
-        host_actions,
-        host_action_types,
-        bindings,
-        components,
-        component_stack,
-        records,
-        collection_types,
-    )? {
+    if timeline::validate_timeline(widget, ctx)? {
         return Ok(());
     }
-    if pickers::validate_pickers(
-        widget,
-        state_types,
-        actions,
-        host_actions,
-        host_action_types,
-        bindings,
-        components,
-        component_stack,
-        records,
-        collection_types,
-    )? {
+    if pickers::validate_pickers(widget, ctx)? {
         return Ok(());
     }
-    if collections::validate_collections(
-        widget,
-        state_types,
-        actions,
-        host_actions,
-        host_action_types,
-        bindings,
-        components,
-        component_stack,
-        records,
-        collection_types,
-    )? {
+    if collections::validate_collections(widget, ctx)? {
         return Ok(());
     }
-    if modifiers::validate_modifiers(
-        widget,
-        state_types,
-        actions,
-        host_actions,
-        host_action_types,
-        bindings,
-        components,
-        component_stack,
-        records,
-        collection_types,
-    )? {
+    if modifiers::validate_modifiers(widget, ctx)? {
         return Ok(());
     }
-    if text_display::validate_text_display(
-        widget,
-        state_types,
-        actions,
-        host_actions,
-        host_action_types,
-        bindings,
-        components,
-        component_stack,
-        records,
-        collection_types,
-    )? {
+    if text_display::validate_text_display(widget, ctx)? {
         return Ok(());
     }
-    if components_for::validate_components_and_loops(
-        widget,
-        state_types,
-        actions,
-        host_actions,
-        host_action_types,
-        bindings,
-        components,
-        component_stack,
-        records,
-        collection_types,
-    )? {
+    if components_for::validate_components_and_loops(widget, ctx)? {
         return Ok(());
     }
-    if inputs::validate_inputs(
-        widget,
-        state_types,
-        actions,
-        host_actions,
-        host_action_types,
-        bindings,
-        components,
-        component_stack,
-        records,
-        collection_types,
-    )? {
+    if inputs::validate_inputs(widget, ctx)? {
         return Ok(());
     }
     Ok(())
