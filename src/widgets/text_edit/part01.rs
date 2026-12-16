@@ -74,11 +74,14 @@ impl WidgetRenderer {
             let center_y = f64::from(clip.y + clip.height * 0.5);
             let scroll_index = self
                 .scroll_hit_index
-                .candidates(
+                .candidates_transformed(
                     self.scroll_bounds.len(),
                     |index| {
                         let bounds = &self.scroll_bounds[index];
-                        [bounds.x, bounds.y, bounds.width, bounds.height]
+                        (
+                            [bounds.x, bounds.y, bounds.width, bounds.height],
+                            bounds.paint_transform,
+                        )
                     },
                     center_x,
                     center_y,

@@ -18,7 +18,8 @@ impl WidgetRenderer {
                             bounds.origin_x,
                             bounds.header_y,
                             7.0 * bounds.cell,
-                            24.0 + 6.0 * 30.0,
+                            (bounds.grid_y + 22.0 + 6.0 * 30.0 - bounds.header_y)
+                                .max(24.0 + 6.0 * 30.0),
                         ]
                     },
                     x,
@@ -99,7 +100,7 @@ impl WidgetRenderer {
                             bounds.area_x,
                             bounds.area_y,
                             bounds.area_width,
-                            bounds.area_height,
+                            (bounds.hue_y + 20.0 - bounds.area_y).max(bounds.area_height),
                         ]
                     },
                     x,
