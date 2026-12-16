@@ -63,11 +63,39 @@ pub fn tree_visibility_dependencies(
     })
 }
 
+#[derive(Clone, Copy)]
+pub struct TreeVisibilitySpec<'a> {
+    pub source_id: &'a str,
+    pub collection: &'a str,
+    pub key_field: &'a str,
+    pub depth_field: &'a str,
+    pub label_field: &'a str,
+    pub has_children_field: &'a str,
+    pub expanded_field: &'a str,
+    pub selected_field: &'a str,
+    pub filter: Option<&'a Expr>,
+    pub sort_by: Option<&'a str>,
+    pub sort_descending: bool,
+}
+
 pub fn compute_tree_visible_indices(
     states: &dyn StateLookup,
     items: &[Value],
     spec: TreeVisibilitySpec<'_>,
 ) -> Result<Vec<usize>, String> {
+    let TreeVisibilitySpec {
+        source_id: _,
+        collection: _,
+        key_field,
+        depth_field,
+        label_field,
+        has_children_field,
+        expanded_field,
+        selected_field,
+        filter,
+        sort_by,
+        sort_descending,
+    } = spec;
     const MAX_TREE_ROWS: usize = 1_000_000;
     if items.len() > MAX_TREE_ROWS {
         return Err(format!(
@@ -80,10 +108,10 @@ pub fn compute_tree_visible_indices(
             return Err("Tree source contains a non-record item".to_owned());
         };
         let Value::Int(depth) = fields
-            .get(spec.depth_field)
-            .ok_or_else(|| format!("Tree row is missing depth field `{}`", spec.depth_field))?
+            .get(depth_field)
+            .ok_or_else(|| format!("Tree row is missing depth field `{depth_field}`"))?
         else {
-            return Err(format!("Tree depth field `{}` must be Int", spec.depth_field));
+            return Err(format!("Tree depth field `{depth_field}` must be Int"));
         };
         if !(0..=64).contains(depth) {
             return Err("Tree row depth must be between 0 and 64".to_owned());
@@ -102,8 +130,8 @@ pub fn compute_tree_visible_indices(
             return Err("Tree source contains a non-record item".to_owned());
         };
         let key_value = fields
-            .get(spec.key_field)
-            .ok_or_else(|| format!("Tree row is missing key field `{}`", spec.key_field))?;
+            .get(key_field)
+            .ok_or_else(|| format!("Tree row is missing key field `{key_field}`"))?;
         let key = match key_value {
             Value::String(value) => StableKey::from(value.clone()),
             Value::Int(value) => StableKey::from(*value),
@@ -115,10 +143,10 @@ pub fn compute_tree_visible_indices(
         depths.push(depth_of(item)?);
 
         let Value::String(label) = fields
-            .get(spec.label_field)
-            .ok_or_else(|| format!("Tree row is missing label field `{}`", spec.label_field))?
+            .get(label_field)
+            .ok_or_else(|| format!("Tree row is missing label field `{label_field}`"))?
         else {
-            return Err(format!("Tree label field `{}` must be String", spec.label_field));
+            return Err(format!("Tree label field `{label_field}` must be String"));
         };
         if label.is_empty() || label.chars().count() > 1024 {
             return Err("Tree labels must contain 1–1024 characters".to_owned());
@@ -130,17 +158,17 @@ pub fn compute_tree_visible_indices(
                 None => Err(format!("Tree row is missing field `{field}`")),
             }
         };
-        let has_children = read_bool(spec.has_children_field)?;
-        let expanded = read_bool(spec.expanded_field)?;
+        let has_children = read_bool(has_children_field)?;
+        let expanded = read_bool(expanded_field)?;
         has_children_flags.push(has_children);
         expanded_flags.push(expanded);
-        let _selected = read_bool(spec.selected_field)?;
+        let _selected = read_bool(selected_field)?;
     }
     // Pass 2 — filter. A row survives when it matches the predicate or when
     // a descendant of it does, so surviving parents carry their filtered
     // children with them (preorder structure is preserved).
     let mut keep = vec![false; items.len()];
-    if let Some(filter) = spec.filter {
+    if let Some(filter) = filter {
         for (index, item) in items.iter().enumerate() {
             let row_states = RecordScope::new(states, "row", item);
             match evaluate(filter, &row_states)? {
@@ -171,9 +199,9 @@ pub fn compute_tree_visible_indices(
     // Pass 3 — sort siblings. Children always follow their (sorted) parent,
     // so the preorder shape — and the depth interpretation the visibility
     // pass relies on — is preserved.
-    let order = match spec.sort_by {
+    let order = match sort_by {
         Some(sort_field) => {
-            sort_tree_siblings(items, &kept, &depth_of, sort_field, spec.sort_descending)?
+            sort_tree_siblings(items, &kept, &depth_of, sort_field, sort_descending)?
         }
         None => kept,
     };

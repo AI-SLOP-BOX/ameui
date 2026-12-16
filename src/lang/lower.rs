@@ -306,7 +306,6 @@ mod link_target_tests;
 #[path = "lower/media_dynamic_tests.rs"]
 mod media_dynamic_tests;
 
-#[allow(clippy::too_many_arguments)]
 #[cfg(test)]
 mod tests {
     use super::*;
