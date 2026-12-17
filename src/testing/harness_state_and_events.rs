@@ -186,6 +186,11 @@ impl<A: App> UiTestHarness<A> {
         let mut dispatch = HeadlessA11yCanvasDispatch { app: &self.app };
         self.renderer
             .set_max_content_width(self.content_max_width());
+        let scale = if self.scale_factor.is_finite() && self.scale_factor > 0.0 {
+            self.scale_factor
+        } else {
+            1.0
+        };
         self.renderer
             .draw_with_assets_and_canvas(
                 &mut scene,
@@ -193,7 +198,7 @@ impl<A: App> UiTestHarness<A> {
                 self.viewport,
                 &mut self.state,
                 &theme,
-                1.0,
+                scale,
                 false,
                 &AssetStore::default(),
                 &self.state_context,
