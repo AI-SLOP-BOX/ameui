@@ -574,3 +574,49 @@ fn resize_capture_snapshot_canvas_drag_keeps_bounds_consistent_and_moves_layer()
         assert_eq!(*b, after_mapping);
     }
 }
+
+#[test]
+fn canvas_drag_populates_per_step_deltas() {
+    struct DeltaCanvasApp {
+        deltas: Vec<(f64, f64)>,
+    }
+
+    impl crate::app::App for DeltaCanvasApp {
+        fn view(&mut self) -> crate::view::View {
+            crate::view::View::canvas("delta.canvas").frame(Some(400), Some(300))
+        }
+
+        fn on_canvas_pointer_event_with_bounds(
+            &mut self,
+            canvas_id: &str,
+            event: crate::app::CanvasPointerEvent,
+            _bounds: crate::app::CanvasBounds,
+        ) -> bool {
+            if canvas_id != "delta.canvas" {
+                return false;
+            }
+            if event.phase == crate::app::CanvasPointerPhase::Moved {
+                self.deltas.push((event.delta_x, event.delta_y));
+            }
+            true
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        DeltaCanvasApp { deltas: Vec::new() },
+        crate::app::Viewport {
+            width: 400,
+            height: 300,
+        },
+    )
+    .unwrap();
+    let dragged = harness
+        .canvas_drag("delta.canvas", (100.0, 80.0), (190.0, 125.0), 10)
+        .unwrap();
+    assert!(dragged);
+    assert_eq!(harness.app().deltas.len(), 10);
+    let sum_dx: f64 = harness.app().deltas.iter().map(|d| d.0).sum();
+    let sum_dy: f64 = harness.app().deltas.iter().map(|d| d.1).sum();
+    assert!((sum_dx - 90.0).abs() < 1e-9);
+    assert!((sum_dy - 45.0).abs() < 1e-9);
+}
