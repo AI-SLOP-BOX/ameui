@@ -76,17 +76,16 @@ Quality audits (results are also recorded in the JSON report):
   --sweep-scroll-dir DIR        save a PNG for each scroll sweep step with offset/viewport/scale
   --assert-no-jitter            fail when a re-measure moves layout bounds
   --assert-touch-targets        fail on interactive controls below 44dp
-  --assert-pixel-snapped        fail if hairlines, icons, or text bounds miss physical pixels
-  --sweep-focus                 audit Tab/Shift+Tab traversal, focus ring visibility, and modal restore
-  --hover LABEL|at:X,Y          move pointer over target and measure hover delta, tooltip, and jitter
-  --scrub TARGET=DX             scrub a DragValue control by DX px (supports --shift / --alt)
   --gpu                         probe the headless wgpu + Vello render path
   --probe-ime                   verify IME cursor bounds & Commit/Backspace/Delete round-trip
   --probe-render-parity         compare CPU raster vs GPU vector glyph PNG output per text/emoji node
   --probe-production            run full production gate (glyphs, jitter, a11y, render parity, IME & scroll)
   --bench-frames N              measure N consecutive frames (p50/p95/max ms)
-  --bench-interaction           benchmark active interactions (--action/--drag/--sweep-scroll)
-  --max-p95-ms MS               fail if --bench-frames/--bench-interaction/--sweep-scroll p95 exceeds MS
+  --max-p95-ms MS               fail if --bench-frames p95 exceeds MS
+  --max-gpu-p95-ms MS           fail if --bench-frames gpu_render_p95_ms exceeds MS
+  --probe-motion                step 16.67ms frames and audit 1st-frame motion/settle/teleport
+  --probe-motion-frames N       step N frames (2..=120) for --probe-motion
+  --probe-microinteractions     audit hover feedback and layout jitter on interactive controls
 
 Budgets:
   --max-click-dispatch-ms MS --max-headless-frame-ms MS
