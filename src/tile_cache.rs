@@ -73,7 +73,7 @@ impl<T> TileCache<T> {
                 last_used_frame: self.frame,
             },
         );
-        self.used_bytes += cost;
+        self.used_bytes = self.used_bytes.saturating_add(cost);
     }
 
     pub fn get(&mut self, key: TileKey) -> Option<&T> {
@@ -121,12 +121,15 @@ pub fn visible_tiles(
     tile_size_px: f32,
     overscan_tiles: i32,
 ) -> Vec<TileKey> {
+    if !tile_size_px.is_finite() || !viewport.iter().all(|v| v.is_finite()) {
+        return Vec::new();
+    }
     let ts = tile_size_px.max(16.0);
     let pad = overscan_tiles.max(0);
-    let x0 = (viewport[0] / ts).floor() as i32 - pad;
-    let y0 = (viewport[1] / ts).floor() as i32 - pad;
-    let x1 = ((viewport[0] + viewport[2].max(0.0)) / ts).floor() as i32 + pad;
-    let y1 = ((viewport[1] + viewport[3].max(0.0)) / ts).floor() as i32 + pad;
+    let x0 = ((viewport[0] / ts).floor() as i32).saturating_sub(pad);
+    let y0 = ((viewport[1] / ts).floor() as i32).saturating_sub(pad);
+    let x1 = (((viewport[0] + viewport[2].max(0.0)) / ts).floor() as i32).saturating_add(pad);
+    let y1 = (((viewport[1] + viewport[3].max(0.0)) / ts).floor() as i32).saturating_add(pad);
     let mut out = Vec::new();
     for ty in y0..=y1 {
         for tx in x0..=x1 {
@@ -156,5 +159,16 @@ mod tests {
 
         let vis = visible_tiles(2, [0.0, 0.0, 512.0, 256.0], 256.0, 0);
         assert_eq!(vis.len(), 6);
+    }
+
+    #[test]
+    fn visible_tiles_guards_non_finite_and_overscan_overflow() {
+        assert!(visible_tiles(1, [f32::NAN, 0.0, 100.0, 100.0], 256.0, 0).is_empty());
+        assert!(visible_tiles(1, [0.0, 0.0, 100.0, f32::INFINITY], 256.0, 0).is_empty());
+        assert!(visible_tiles(1, [0.0, 0.0, 100.0, 100.0], f32::NAN, 0).is_empty());
+
+        let mut cache = TileCache::new(1024);
+        cache.insert(TileKey { level: 0, tx: 0, ty: 0 }, "huge", usize::MAX);
+        assert_eq!(cache.used_bytes(), usize::MAX);
     }
 }
