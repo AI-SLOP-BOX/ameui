@@ -36,12 +36,15 @@ fn read_property<'a>(prop: &'a Value, field: &'static str) -> Result<Prop<'a>, L
 }
 
 /// Read numeric component `index` from an array (`[x, y, ...]`) or a scalar.
+/// Values that overflow `f32` are rejected so parsed tracks stay finite.
 fn component(value: &Value, index: usize) -> Option<f32> {
-    match value {
-        Value::Array(arr) => arr.get(index).and_then(Value::as_f64).map(|v| v as f32),
-        Value::Number(n) if index == 0 => n.as_f64().map(|v| v as f32),
+    let raw = match value {
+        Value::Array(arr) => arr.get(index).and_then(Value::as_f64),
+        Value::Number(n) if index == 0 => n.as_f64(),
         _ => None,
-    }
+    }?;
+    let f = raw as f32;
+    f.is_finite().then_some(f)
 }
 
 fn vec2_or(value: &Value, default: Vec2) -> Vec2 {
