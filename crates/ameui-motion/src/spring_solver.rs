@@ -2,6 +2,10 @@
 
 #![forbid(unsafe_code)]
 
+fn finite_or(v: f32, fallback: f32) -> f32 {
+    if v.is_finite() { v } else { fallback }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Spring1D {
     pub value: f32,
@@ -13,12 +17,13 @@ pub struct Spring1D {
 
 impl Spring1D {
     pub fn new(initial: f32, stiffness: f32, damping: f32) -> Self {
+        let initial = finite_or(initial, 0.0);
         Self {
             value: initial,
             target: initial,
             velocity: 0.0,
-            stiffness: stiffness.max(1.0),
-            damping: damping.max(0.1),
+            stiffness: finite_or(stiffness, 1.0).max(1.0),
+            damping: finite_or(damping, 0.1).max(0.1),
         }
     }
 
@@ -26,14 +31,30 @@ impl Spring1D {
         if !dt_sec.is_finite() || dt_sec <= 0.0 {
             return;
         }
+        let target = finite_or(self.target, 0.0);
+        let value = finite_or(self.value, target);
+        let velocity = finite_or(self.velocity, 0.0);
+        let stiffness = finite_or(self.stiffness, 1.0).max(1.0);
+        let damping = finite_or(self.damping, 0.1).max(0.1);
         let dt = dt_sec.min(0.05);
-        let force = -self.stiffness * (self.value - self.target) - self.damping * self.velocity;
-        self.velocity += force * dt;
-        self.value += self.velocity * dt;
+        let force = -stiffness * (value - target) - damping * velocity;
+        let next_velocity = velocity + force * dt;
+        let next_value = value + next_velocity * dt;
+        self.target = target;
+        self.stiffness = stiffness;
+        self.damping = damping;
+        if next_velocity.is_finite() && next_value.is_finite() {
+            self.velocity = next_velocity;
+            self.value = next_value;
+        } else {
+            self.velocity = 0.0;
+            self.value = target;
+        }
     }
 
     pub fn is_settled(&self, epsilon: f32) -> bool {
-        (self.value - self.target).abs() <= epsilon && self.velocity.abs() <= epsilon
+        let eps = finite_or(epsilon, 0.0).max(0.0);
+        (self.value - self.target).abs() <= eps && self.velocity.abs() <= eps
     }
 
     /// Current kinematics snapshot as a [`crate::motion::MotionState1D`].
@@ -78,8 +99,12 @@ impl Spring2D {
     }
 
     pub fn set_target(&mut self, tx: f32, ty: f32) {
-        self.x.target = tx;
-        self.y.target = ty;
+        if tx.is_finite() {
+            self.x.target = tx;
+        }
+        if ty.is_finite() {
+            self.y.target = ty;
+        }
     }
 
     pub fn step(&mut self, dt_sec: f32) {
@@ -114,5 +139,32 @@ mod tests {
         let token = crate::motion::MotionState1D::new(18.0, -45.0);
         s.resume_from(token);
         assert_eq!(s.state(), token);
+    }
+
+    #[test]
+    fn non_finite_inputs_do_not_poison_spring() {
+        let mut s = Spring1D::new(f32::NAN, f32::INFINITY, f32::NEG_INFINITY);
+        assert_eq!(s.value, 0.0);
+        assert_eq!(s.target, 0.0);
+        assert_eq!(s.stiffness, 1.0);
+        assert_eq!(s.damping, 0.1);
+
+        s.value = f32::INFINITY;
+        s.velocity = f32::NAN;
+        s.target = 10.0;
+        s.step(1.0 / 60.0);
+        assert!(s.value.is_finite());
+        assert!(s.velocity.is_finite());
+
+        s.stiffness = f32::MAX;
+        s.value = f32::MAX;
+        s.step(0.05);
+        assert_eq!(s.value, 10.0);
+        assert_eq!(s.velocity, 0.0);
+
+        let mut s2 = Spring2D::new(1.0, 2.0, 200.0, 20.0);
+        s2.set_target(f32::NAN, f32::INFINITY);
+        assert_eq!(s2.x.target, 1.0);
+        assert_eq!(s2.y.target, 2.0);
     }
 }
