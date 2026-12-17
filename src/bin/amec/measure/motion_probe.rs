@@ -1,6 +1,7 @@
 //! Headless 60fps (`16.67ms` step) motion trajectory probe (`--probe-motion`).
 
 use ame_ui::testing::{HeadlessMeasurementReport, UiTestHarness};
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
@@ -22,19 +23,16 @@ fn snapshot_changed_pixels(a: &image::RgbaImage, b: &image::RgbaImage) -> u64 {
 
 fn node_center_map(
     report: &HeadlessMeasurementReport,
-) -> std::collections::BTreeMap<String, [f32; 4]> {
-    let mut map = std::collections::BTreeMap::new();
+) -> HashMap<ame_ui::view::NodePath, [f32; 4]> {
+    let mut map = HashMap::new();
     for node in &report.nodes {
-        let Some(label) = node.label.as_deref().filter(|l| !l.is_empty()) else {
-            continue;
-        };
         let Some(rect) = node
             .visual_bounds
             .or_else(|| node.geometry.map(|g| g.bounds))
         else {
             continue;
         };
-        map.entry(label.to_owned()).or_insert(rect);
+        map.entry(node.identity.clone()).or_insert(rect);
     }
     map
 }
@@ -65,6 +63,16 @@ pub(crate) fn probe_motion<A: ame_ui::app::App>(
     let frames = frames_override
         .unwrap_or(DEFAULT_MOTION_FRAMES)
         .clamp(2, 120);
+    let max_step_jump_px = if max_step_jump_px.is_finite() && max_step_jump_px > 0.0 {
+        max_step_jump_px
+    } else {
+        400.0
+    };
+    let settle_tolerance_px = if settle_tolerance_px.is_finite() && settle_tolerance_px >= 0.0 {
+        settle_tolerance_px
+    } else {
+        0.5
+    };
     let step = Duration::from_micros(FRAME_STEP_MICROS);
 
     let initial_snapshot = harness.capture_snapshot().ok();
@@ -119,14 +127,16 @@ pub(crate) fn probe_motion<A: ame_ui::app::App>(
         let cur_report = harness.measurement_report().ok();
         let cur_centers = cur_report.as_ref().map(node_center_map).unwrap_or_default();
         let mut frame_max_delta = 0.0f32;
-        for (label, rect) in &cur_centers {
-            if let Some(prev_rect) = prev_centers.get(label) {
+        for (identity, rect) in &cur_centers {
+            if let Some(prev_rect) = prev_centers.get(identity) {
                 let cx0 = prev_rect[0] + prev_rect[2] * 0.5;
                 let cy0 = prev_rect[1] + prev_rect[3] * 0.5;
                 let cx1 = rect[0] + rect[2] * 0.5;
                 let cy1 = rect[1] + rect[3] * 0.5;
                 let d = (cx1 - cx0).hypot(cy1 - cy0);
-                frame_max_delta = frame_max_delta.max(d);
+                if d.is_finite() {
+                    frame_max_delta = frame_max_delta.max(d);
+                }
             }
         }
         prev_centers = cur_centers;
