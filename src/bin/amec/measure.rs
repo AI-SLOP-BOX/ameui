@@ -32,6 +32,7 @@ pub(super) fn run(
         viewports,
         find_min_width,
         snapshot_path,
+        canvas_images,
         report_html_path,
         assets_dir,
         full_page,
@@ -133,6 +134,8 @@ pub(super) fn run(
         translation_sources,
     } = parse_measure_args(arguments, runtime, compile_ms)?;
 
+    let loaded_canvas_images = canvas_images::load_canvas_images(&canvas_images)?;
+
     if let Some(search_spec) = find_min_width {
         let base_height = viewports.first().map_or(800, |v| v.height);
         let scale = scales.first().copied().unwrap_or(1.0);
@@ -170,6 +173,7 @@ pub(super) fn run(
                     scale,
                     sample_ms: None,
                     snapshot_path: &None,
+                    canvas_images: &loaded_canvas_images,
                     sweep_scroll_dir: None,
                     full_page: false,
                     baseline_path: &None,
@@ -505,6 +509,7 @@ pub(super) fn run(
                         scale: final_scale,
                         sample_ms: None,
                         snapshot_path: &snapshot_path,
+                        canvas_images: &loaded_canvas_images,
                         sweep_scroll_dir: sweep_scroll_dir.as_deref(),
                         full_page,
                         baseline_path: &baseline_path,
@@ -563,113 +568,7 @@ pub(super) fn run(
                 overflow_assertion_failed |= outcome.failures.overflow_assertion_failed;
                 paint_clip_assertion_failed |= outcome.failures.paint_clip_assertion_failed;
                 text_clip_budget_failed |= outcome.failures.text_clip_budget_failed;
-                let mut frame = outcome.frame;
-                if quality_options.bench_interaction
-                    || (quality_options.bench_frames.is_some() && !interactions.is_empty())
-                {
-                    let mut steps = Vec::new();
-                    let mut total_samples = Vec::new();
-                    for item in &action_timings {
-                        let dispatch_ms = item["dispatch_ms"].as_f64().unwrap_or(0.0);
-                        let record_ms = item["rebuild_ms"].as_f64().unwrap_or(0.0);
-                        let total_ms = dispatch_ms + record_ms;
-                        total_samples.push(total_ms);
-                        steps.push(serde_json::json!({
-                            "kind": "action",
-                            "action": item["action"],
-                            "record_ms": record_ms,
-                            "gpu_ms": 0.0,
-                            "total_ms": total_ms,
-                        }));
-                    }
-                    for item in &drag_timings {
-                        let total_ms = item["max_ms"]
-                            .as_f64()
-                            .or_else(|| item["dispatch_and_rebuild_ms"].as_f64())
-                            .unwrap_or(0.0);
-                        let gpu_ms = item["gpu_p95_ms"].as_f64().unwrap_or(0.0);
-                        let record_ms = (total_ms - gpu_ms).max(0.0);
-                        total_samples.push(total_ms);
-                        steps.push(serde_json::json!({
-                            "kind": "drag",
-                            "record_ms": record_ms,
-                            "gpu_ms": gpu_ms,
-                            "total_ms": total_ms,
-                        }));
-                    }
-                    for item in &click_timings {
-                        let total_ms = item["dispatch_and_rebuild_ms"].as_f64().unwrap_or(0.0);
-                        total_samples.push(total_ms);
-                        steps.push(serde_json::json!({
-                            "kind": "click",
-                            "record_ms": total_ms,
-                            "gpu_ms": 0.0,
-                            "total_ms": total_ms,
-                        }));
-                    }
-                    for item in &pointer_timings {
-                        let total_ms = item["dispatch_and_rebuild_ms"].as_f64().unwrap_or(0.0);
-                        total_samples.push(total_ms);
-                        steps.push(serde_json::json!({
-                            "kind": item["kind"].as_str().unwrap_or("pointer"),
-                            "record_ms": total_ms,
-                            "gpu_ms": 0.0,
-                            "total_ms": total_ms,
-                        }));
-                    }
-                    if let Some(arr) = frame["quality_assertions"].as_array() {
-                        for qa in arr {
-                            if qa["kind"] == "scroll_sweep"
-                                && let Some(containers) = qa["containers"].as_array()
-                            {
-                                for c in containers {
-                                    if let Some(c_steps) = c["steps"].as_array() {
-                                        for s in c_steps {
-                                            let total_ms = s["frame_ms"].as_f64().unwrap_or(0.0);
-                                            total_samples.push(total_ms);
-                                            steps.push(serde_json::json!({
-                                                "kind": "scroll",
-                                                "step": s["step"],
-                                                "record_ms": total_ms,
-                                                "gpu_ms": 0.0,
-                                                "total_ms": total_ms,
-                                            }));
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    let (p50_ms, p95_ms, max_ms) = if total_samples.is_empty() {
-                        (0.0, 0.0, 0.0)
-                    } else {
-                        let mut sorted = total_samples.clone();
-                        sorted.sort_by(f64::total_cmp);
-                        let p50 = sorted[((sorted.len() - 1) * 50) / 100];
-                        let p95 = sorted[((sorted.len() - 1) * 95) / 100];
-                        let max_v = sorted[sorted.len() - 1];
-                        (p50, p95, max_v)
-                    };
-                    let passed = !total_samples.is_empty()
-                        && quality_options.max_p95_ms.is_none_or(|budget| p95_ms <= budget);
-                    if !passed
-                        && let Some(failed) = frame["failed_quality_assertions"].as_array_mut()
-                    {
-                        failed.push(serde_json::json!("interaction_bench"));
-                    }
-                    if let Some(arr) = frame["quality_assertions"].as_array_mut() {
-                        arr.push(serde_json::json!({
-                            "kind": "interaction_bench",
-                            "steps": steps,
-                            "sample_count": total_samples.len(),
-                            "p50_ms": p50_ms,
-                            "p95_ms": p95_ms,
-                            "max_ms": max_ms,
-                            "max_p95_ms": quality_options.max_p95_ms,
-                            "passed": passed,
-                        }));
-                    }
-                }
+                let frame = outcome.frame;
                 reports.push(serde_json::json!({
                     "viewport": [viewport.width, viewport.height],
                     "content_max_width": active_content_max_width,
@@ -726,6 +625,7 @@ pub(super) fn run(
                             scale: final_scale,
                             sample_ms: Some(*sample_ms),
                             snapshot_path: &snapshot_path,
+                            canvas_images: &loaded_canvas_images,
                             sweep_scroll_dir: sweep_scroll_dir.as_deref(),
                             full_page,
                             baseline_path: &baseline_path,
@@ -884,6 +784,8 @@ mod measure_tail;
 pub(crate) use measure_tail::*;
 #[path = "measure/assertions.rs"]
 mod assertions;
+#[path = "measure/canvas_images.rs"]
+pub(crate) mod canvas_images;
 #[path = "measure/focus_order.rs"]
 mod focus_order;
 #[path = "measure/frame.rs"]

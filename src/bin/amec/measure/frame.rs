@@ -5,6 +5,7 @@ pub(super) struct MeasureFrameRequest<'a> {
     pub scale: f32,
     pub sample_ms: Option<u64>,
     pub snapshot_path: &'a Option<PathBuf>,
+    pub canvas_images: &'a [(String, image::RgbaImage)],
     pub sweep_scroll_dir: Option<&'a std::path::Path>,
     pub full_page: bool,
     pub baseline_path: &'a Option<PathBuf>,
@@ -81,6 +82,7 @@ pub(super) fn measure_frame(
         scale,
         sample_ms,
         snapshot_path,
+        canvas_images,
         sweep_scroll_dir,
         full_page,
         baseline_path,
@@ -357,12 +359,15 @@ pub(super) fn measure_frame(
         || quality_options.max_low_contrast_texts.is_some()
         || !region_color_requests.is_empty()
     {
-        let image = if full_page {
+        let mut image = if full_page {
             harness.capture_full_page_snapshot()
         } else {
             harness.capture_snapshot()
         }
         .map_err(|error| error.to_string())?;
+        if !canvas_images.is_empty() {
+            canvas_images::composite_canvas_images(&mut image, harness, scale, canvas_images);
+        }
         if let Some(path) = snapshot_path {
             let path = measurement_output_path(path, viewport, scale, sample_ms);
             ame_ui::testing::save_snapshot_png(&image, &path)?;

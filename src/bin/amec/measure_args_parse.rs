@@ -11,6 +11,7 @@ pub(crate) struct ParsedArgs {
     pub(crate) scales: Vec<f32>,
     pub(crate) viewports: Vec<ame_ui::app::Viewport>,
     pub(crate) snapshot_path: Option<PathBuf>,
+    pub(crate) canvas_images: Vec<(String, PathBuf)>,
     pub(crate) report_html_path: Option<PathBuf>,
     pub(crate) assets_dir: Option<PathBuf>,
     pub(crate) full_page: bool,
@@ -108,6 +109,7 @@ impl Default for ParsedArgs {
             scales: Vec::new(),
             viewports: Vec::new(),
             snapshot_path: None,
+            canvas_images: Vec::new(),
             report_html_path: None,
             assets_dir: None,
             full_page: false,
@@ -229,8 +231,6 @@ pub(crate) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                 | "--list-targets"
                 | "--probe-focus-order"
                 | "--assert-visual-changed"
-                | "--shift"
-                | "--alt"
         ) || super::super::quality_audits::is_boolean_flag(remaining[index].as_str())
         {
             normalized.push(remaining[index].clone());
@@ -378,6 +378,9 @@ pub(crate) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                 parsed.min_changed_ratio = Some(ratio);
             }
             "--snapshot" => parsed.snapshot_path = Some(PathBuf::from(value)),
+            "--canvas-image" => parsed
+                .canvas_images
+                .push(crate::measure::canvas_images::parse_canvas_image_spec(value)?),
             "--report-html" => parsed.report_html_path = Some(PathBuf::from(value)),
             "--frames-dir" => {
                 if value.is_empty() {
