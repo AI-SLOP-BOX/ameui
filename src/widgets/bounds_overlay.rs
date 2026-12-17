@@ -26,6 +26,7 @@ pub(crate) struct CommandPaletteBounds {
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
     pub(crate) ime_cursor_rect: Option<(f32, f32, f32, f32)>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 #[derive(Clone)]

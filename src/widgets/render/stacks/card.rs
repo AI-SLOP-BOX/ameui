@@ -238,8 +238,10 @@ impl WidgetRenderer {
                 && self.quality_tier().allows_specular()
                 && let Some((pointer_x, pointer_y)) = self.pointer_position
             {
-                let px = pointer_x as f32;
-                let py = pointer_y as f32;
+                let (local_px, local_py) =
+                    paint_local_point(self.paint_transform, pointer_x, pointer_y);
+                let px = local_px as f32;
+                let py = local_py as f32;
                 if px >= x && py >= y && px <= x + bounds.size.width && py <= y + bounds.size.height
                 {
                     let spec_r =

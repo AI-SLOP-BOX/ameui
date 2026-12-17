@@ -466,6 +466,7 @@ impl WidgetRenderer {
                         height,
                         clips: self.active_clips.clone(),
                         ime_cursor_rect,
+                        paint_transform: self.paint_transform,
                     });
                 }
                 Ok(true)
