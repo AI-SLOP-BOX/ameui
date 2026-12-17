@@ -205,8 +205,8 @@ impl WidgetRenderer {
             .iter()
             .position(|f| f == &bounds.selected)
             .unwrap_or(0);
-        let len = bounds.families.len() as i32;
-        let next = (current as i32 + delta).clamp(0, len - 1) as usize;
+        let max_idx = bounds.families.len() - 1;
+        let next = (current as i64 + i64::from(delta)).clamp(0, max_idx as i64) as usize;
         if next == current && !bounds.selected.is_empty() {
             return None;
         }
@@ -237,7 +237,7 @@ impl WidgetRenderer {
             .copied()
             .unwrap_or(0)
             .min(bounds.stops.len() - 1);
-        let next = (cur as i32 + delta).rem_euclid(bounds.stops.len() as i32) as usize;
+        let next = (cur as i64 + i64::from(delta)).rem_euclid(bounds.stops.len() as i64) as usize;
         self.gradient_selected_stop.insert(focused.clone(), next);
         true
     }
@@ -290,7 +290,7 @@ impl WidgetRenderer {
             .copied()
             .unwrap_or(0)
             .min(bounds.points.len() - 1);
-        let next = (cur as i32 + delta).rem_euclid(bounds.points.len() as i32) as usize;
+        let next = (cur as i64 + i64::from(delta)).rem_euclid(bounds.points.len() as i64) as usize;
         self.curve_selected_point.insert(focused.clone(), next);
         true
     }
@@ -314,9 +314,20 @@ impl WidgetRenderer {
         if bounds.points.is_empty() {
             return None;
         }
-        let idx = idx.min(bounds.points.len() - 1);
+        let last = bounds.points.len() - 1;
+        let idx = idx.min(last);
         let step = if fine { 0.01 } else { 0.05 };
-        bounds.points[idx].x = (bounds.points[idx].x + dx as f32 * step).clamp(0.0, 1.0);
+        let current_x = bounds.points[idx].x;
+        // Endpoints pin to the domain edges; interior points stay between
+        // their neighbors so keyboard edits match pointer dragging and
+        // round-trip through `parse_curve_json`.
+        if idx > 0 && idx < last {
+            let min_x = bounds.points[idx - 1].x + 0.005;
+            let max_x = bounds.points[idx + 1].x - 0.005;
+            if min_x <= max_x {
+                bounds.points[idx].x = (current_x + dx as f32 * step).clamp(min_x, max_x);
+            }
+        }
         bounds.points[idx].y = (bounds.points[idx].y - dy as f32 * step).clamp(0.0, 1.0);
         let json = crate::view::format_curve_json(&bounds.points);
         let id = bounds.id;
@@ -392,5 +403,110 @@ mod control_regression_tests {
         // Press at window x=120 -> local_x=20; drag to x=120 -> delta=0 -> no jump!
         assert!(renderer.begin_slider_drag(120.0, 35.0).is_some());
         assert!(renderer.update_slider_drag(120.0, 35.0).is_none());
+    }
+
+    #[test]
+    fn curve_editor_keyboard_pins_endpoints_and_handles_extreme_deltas() {
+        let mut renderer = WidgetRenderer::new();
+        let curve_id = NodePath {
+            segments: vec![crate::view::NodePathSegment::Slot(10)],
+        };
+        renderer.focused_button = Some(curve_id.clone());
+        renderer.curve_editor_bounds.push(CurveEditorBounds {
+            id: ViewId(10),
+            identity: curve_id.clone(),
+            points: vec![
+                crate::view::CurvePoint::new(0.0, 0.0),
+                crate::view::CurvePoint::new(0.5, 0.5),
+                crate::view::CurvePoint::new(1.0, 1.0),
+            ],
+            x: 0.0,
+            y: 0.0,
+            width: 200.0,
+            height: 160.0,
+            clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        });
+
+        // Extreme delta must not overflow.
+        assert!(renderer.select_focused_curve_point(i32::MAX));
+        assert!(renderer.select_focused_curve_point(i32::MIN));
+
+        // Left endpoint x stays pinned at 0.0 and output stays parseable.
+        renderer.curve_selected_point.insert(curve_id.clone(), 0);
+        let (_, json) = renderer
+            .adjust_focused_curve_editor(5, -2, false)
+            .expect("left endpoint edit");
+        let parsed = crate::view::parse_curve_json(&json).expect("curve remains valid");
+        assert_eq!(parsed[0].x, 0.0);
+        assert!(parsed[0].y > 0.0);
+
+        // Right endpoint x stays pinned at 1.0.
+        renderer.curve_selected_point.insert(curve_id.clone(), 2);
+        let (_, json) = renderer
+            .adjust_focused_curve_editor(-5, 2, false)
+            .expect("right endpoint edit");
+        let parsed = crate::view::parse_curve_json(&json).expect("curve remains valid");
+        assert_eq!(parsed[2].x, 1.0);
+        assert!(parsed[2].y < 1.0);
+
+        // Interior point stays strictly between neighbors.
+        renderer.curve_selected_point.insert(curve_id, 1);
+        let (_, json) = renderer
+            .adjust_focused_curve_editor(100, 0, false)
+            .expect("interior point edit");
+        let parsed = crate::view::parse_curve_json(&json).expect("curve remains valid");
+        assert!(parsed[1].x > parsed[0].x && parsed[1].x < parsed[2].x);
+    }
+
+    #[test]
+    fn font_picker_and_gradient_stop_handle_extreme_deltas() {
+        let mut renderer = WidgetRenderer::new();
+        let fp_id = NodePath {
+            segments: vec![crate::view::NodePathSegment::Slot(11)],
+        };
+        renderer.focused_button = Some(fp_id.clone());
+        renderer.font_picker_bounds.push(FontPickerBounds {
+            id: ViewId(11),
+            identity: fp_id,
+            selected: "A".to_owned(),
+            families: vec!["A".to_owned(), "B".to_owned(), "C".to_owned()],
+            x: 0.0,
+            y: 0.0,
+            width: 200.0,
+            height: 120.0,
+            clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        });
+        assert_eq!(
+            renderer.adjust_focused_font_picker(i32::MAX),
+            Some((ViewId(11), "C".to_owned()))
+        );
+        assert_eq!(
+            renderer.adjust_focused_font_picker(i32::MIN),
+            Some((ViewId(11), "A".to_owned()))
+        );
+
+        let gp_id = NodePath {
+            segments: vec![crate::view::NodePathSegment::Slot(12)],
+        };
+        renderer.focused_button = Some(gp_id);
+        renderer.gradient_picker_bounds.push(GradientPickerBounds {
+            id: ViewId(12),
+            identity: renderer.focused_button.clone().unwrap(),
+            angle: 90,
+            stops: vec![
+                crate::view::GradientStop::new(0.0, "#000000"),
+                crate::view::GradientStop::new(100.0, "#ffffff"),
+            ],
+            x: 0.0,
+            y: 0.0,
+            width: 200.0,
+            height: 56.0,
+            clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        });
+        assert!(renderer.select_focused_gradient_stop(i32::MAX));
+        assert!(renderer.select_focused_gradient_stop(i32::MIN));
     }
 }
