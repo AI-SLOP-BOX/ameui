@@ -192,7 +192,7 @@ impl From<DragValueView> for View {
             }
         });
         let mut slider =
-            SliderView::new(field.value, field.min, field.max).on_change(move |value| {
+            SliderView::new(field.value, min, max).on_change(move |value| {
                 if let Some(callback) = slider_callback.borrow_mut().as_mut() {
                     callback(slider_quantize(value));
                 }
