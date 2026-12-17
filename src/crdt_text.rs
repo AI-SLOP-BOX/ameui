@@ -56,7 +56,7 @@ impl CrdtText {
             seq: self.next_seq,
             client_id: self.client_id,
         };
-        self.next_seq += 1;
+        self.next_seq = self.next_seq.saturating_add(1);
         let op = TextOp::Insert { id, after, ch };
         self.apply(&op);
         op
@@ -75,7 +75,7 @@ impl CrdtText {
                 if self.nodes.iter().any(|n| n.id == id) {
                     return;
                 }
-                self.next_seq = self.next_seq.max(id.seq + 1);
+                self.next_seq = self.next_seq.max(id.seq.saturating_add(1));
                 let mut pos = match after {
                     None => 0,
                     Some(aid) => self
@@ -141,5 +141,22 @@ mod tests {
         b.apply(&del);
         assert_eq!(a.text(), "A");
         assert_eq!(b.text(), "A");
+    }
+
+    #[test]
+    fn max_seq_op_does_not_overflow() {
+        let mut doc = CrdtText::new(1);
+        let max_op = TextOp::Insert {
+            id: OpId {
+                seq: u64::MAX,
+                client_id: 99,
+            },
+            after: None,
+            ch: 'X',
+        };
+        doc.apply(&max_op);
+        assert_eq!(doc.text(), "X");
+        let _ = doc.insert_at(1, 'Y');
+        assert_eq!(doc.text(), "XY");
     }
 }
