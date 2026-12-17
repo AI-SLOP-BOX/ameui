@@ -38,7 +38,7 @@ impl CubicBezier {
     }
 
     pub fn eval(self, t: f32) -> Vec2 {
-        let t = t.clamp(0.0, 1.0);
+        let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 };
         let u = 1.0 - t;
         let u2 = u * u;
         let t2 = t * t;
@@ -54,7 +54,7 @@ impl CubicBezier {
 
     /// De Casteljau subdivision at `t` into `(left, right)`.
     pub fn split(self, t: f32) -> (Self, Self) {
-        let t = t.clamp(0.0, 1.0);
+        let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 };
         let p01 = self.p0.lerp(self.p1, t);
         let p12 = self.p1.lerp(self.p2, t);
         let p23 = self.p2.lerp(self.p3, t);
@@ -69,7 +69,7 @@ impl CubicBezier {
 
     /// Flattens the curve into a polyline with max chord deviation `tolerance`.
     pub fn flatten(self, tolerance: f32) -> Vec<Vec2> {
-        let tol = tolerance.max(0.05);
+        let tol = if tolerance.is_finite() { tolerance.max(0.05) } else { 0.05 };
         let mut pts = vec![self.p0];
         flatten_rec(self, tol, 0, &mut pts);
         pts
@@ -82,7 +82,8 @@ impl CubicBezier {
 }
 
 fn flatten_rec(curve: CubicBezier, tol: f32, depth: u8, out: &mut Vec<Vec2>) {
-    if depth >= 10 || flatness_error(curve) <= tol {
+    let err = flatness_error(curve);
+    if depth >= 10 || !err.is_finite() || err <= tol {
         out.push(curve.p3);
         return;
     }
@@ -124,5 +125,32 @@ mod tests {
         assert_eq!(poly.first().copied(), Some(c.p0));
         assert_eq!(poly.last().copied(), Some(c.p3));
         assert!(c.approximate_length(0.25) > 100.0);
+    }
+
+    #[test]
+    fn non_finite_bezier_inputs_stay_finite() {
+        let c = CubicBezier::new(
+            Vec2::new(0.0, 0.0),
+            Vec2::new(30.0, 80.0),
+            Vec2::new(70.0, 80.0),
+            Vec2::new(100.0, 0.0),
+        );
+        assert_eq!(c.eval(f32::NAN), c.p0);
+        let (l, r) = c.split(f32::NAN);
+        assert_eq!(l.p3, c.p0);
+        assert_eq!(r.p0, c.p0);
+
+        let poly_nan = c.flatten(f32::NAN);
+        let poly_inf = c.flatten(f32::INFINITY);
+        assert!(poly_nan.len() >= 8);
+        assert_eq!(poly_nan.len(), poly_inf.len());
+
+        let bad = CubicBezier::new(
+            Vec2::new(0.0, 0.0),
+            Vec2::new(f32::NAN, 10.0),
+            Vec2::new(10.0, f32::INFINITY),
+            Vec2::new(100.0, 0.0),
+        );
+        assert_eq!(bad.flatten(0.25).len(), 2);
     }
 }
