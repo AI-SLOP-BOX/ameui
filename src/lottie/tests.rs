@@ -190,3 +190,27 @@ fn layer_windows_and_invalid_documents() {
         LottieError::MissingLayers
     );
 }
+
+/// Numbers that are valid JSON `f64` but overflow `f32` must fall back to
+/// finite defaults instead of poisoning parsed tracks with infinity.
+#[test]
+fn overflowing_f32_components_fall_back_to_defaults() {
+    let json = r#"{
+        "ip": 0, "op": 10,
+        "layers": [{
+            "ty": 4, "nm": "huge", "ip": 0, "op": 10,
+            "ks": {
+                "p": {"a": 0, "k": [1e40, -1e40, 0]},
+                "o": {"a": 0, "k": 1e40},
+                "s": {"a": 0, "k": [1e40, 50, 100]}
+            }
+        }]
+    }"#;
+    let view = LottieView::from_json(json).expect("huge numeric composition parses");
+    let frame = view.frame_at(0.0);
+    assert_eq!(frame.layers.len(), 1);
+    let layer = &frame.layers[0];
+    assert_eq!(layer.transform.position, Vec2::ZERO);
+    close(layer.transform.opacity, 100.0, "default opacity fallback");
+    assert_eq!(layer.transform.scale, Vec2::new(100.0, 50.0));
+}
