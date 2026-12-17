@@ -82,11 +82,13 @@ impl RetargetSpring {
     ///
     /// Rest thresholds match `motion::spring` so headless pins are comparable.
     pub fn new(position: f32, target: f32, stiffness: f32, damping: f32) -> Self {
+        let position = if position.is_finite() { position } else { 0.0 };
+        let target = if target.is_finite() { target } else { position };
         Self {
             state: SpringState::new(position, 0.0),
             target,
-            stiffness,
-            damping,
+            stiffness: sanitize_stiffness(stiffness, DEFAULT_STIFFNESS),
+            damping: sanitize_damping(damping, DEFAULT_DAMPING),
             mass: 1.0,
             rest_position: 0.01,
             rest_speed: 0.05,
@@ -154,6 +156,9 @@ impl RetargetSpring {
     /// are pinned exactly on `(target, 0)` so callers can stop ticking.
     /// Non-finite inputs or outputs never propagate.
     pub fn advance(&mut self, dt: Duration) -> bool {
+        if !self.target.is_finite() {
+            self.target = 0.0;
+        }
         let position = if self.state.position.is_finite() {
             self.state.position
         } else {
@@ -181,12 +186,21 @@ impl RetargetSpring {
     /// Closed-form solution of `m x'' + c x' + k (x - target) = 0` at `dt`.
     fn solution_at(&self, state: SpringState, dt: Duration) -> SpringState {
         let dt = dt.as_secs_f32().max(0.0);
-        let m = self.mass.max(MASS_FLOOR);
-        let k = self.stiffness.max(STIFFNESS_FLOOR);
-        let c = self.damping.max(0.0);
+        let m = if self.mass.is_finite() {
+            self.mass.max(MASS_FLOOR)
+        } else {
+            1.0
+        };
+        let k = sanitize_stiffness(self.stiffness, DEFAULT_STIFFNESS);
+        let c = sanitize_damping(self.damping, DEFAULT_DAMPING);
+        let target = if self.target.is_finite() {
+            self.target
+        } else {
+            0.0
+        };
         let omega_n = (k / m).sqrt();
         let zeta = c / (2.0 * (m * k).sqrt());
-        let x0 = state.position - self.target;
+        let x0 = state.position - target;
         let v0 = state.velocity;
 
         let (x, v) = if zeta < 1.0 - 1e-4 {
@@ -201,7 +215,7 @@ impl RetargetSpring {
             let base = a * cos + b * sin;
             let d_base = -a * omega_d * sin + b * omega_d * cos;
             (
-                self.target + envelope * base,
+                target + envelope * base,
                 envelope * (-zeta * omega_n * base + d_base),
             )
         } else if (zeta - 1.0).abs() <= 1e-4 {
@@ -210,7 +224,7 @@ impl RetargetSpring {
             let b = v0 + omega_n * x0;
             let envelope = (-omega_n * dt).exp();
             (
-                self.target + envelope * (a + b * dt),
+                target + envelope * (a + b * dt),
                 envelope * (b - omega_n * (a + b * dt)),
             )
         } else {
@@ -226,7 +240,7 @@ impl RetargetSpring {
             let b = x0 - a;
             let e1 = (r1 * dt).exp();
             let e2 = (r2 * dt).exp();
-            (self.target + a * e1 + b * e2, a * r1 * e1 + b * r2 * e2)
+            (target + a * e1 + b * e2, a * r1 * e1 + b * r2 * e2)
         };
         SpringState::new(x, v)
     }
@@ -248,7 +262,6 @@ fn sanitize_damping(value: f32, fallback: f32) -> f32 {
     }
 }
 
-
 impl RetargetSpring {
     /// Converts this retargetable spring into a [`crate::spring_solver::Spring1D`]
     /// preserving current position, velocity, target, stiffness, and damping.
@@ -258,8 +271,12 @@ impl RetargetSpring {
             self.stiffness,
             self.damping,
         );
-        s.target = self.target;
-        s.velocity = self.state.velocity;
+        if self.target.is_finite() {
+            s.target = self.target;
+        }
+        if self.state.velocity.is_finite() {
+            s.velocity = self.state.velocity;
+        }
         s
     }
 
@@ -422,6 +439,23 @@ mod tests {
         spring.advance(DT);
         assert!(spring.position().is_finite());
         assert!(spring.velocity().is_finite());
+    }
+
+    #[test]
+    fn non_finite_parameters_do_not_poison_solution_or_conversion() {
+        let mut spring = RetargetSpring::new(f32::NAN, f32::INFINITY, f32::INFINITY, f32::NAN);
+        spring.mass = f32::INFINITY;
+        spring.target = f32::NAN;
+        spring.advance(DT);
+        assert!(spring.position().is_finite());
+        assert!(spring.velocity().is_finite());
+        assert!(spring.target.is_finite());
+
+        spring.target = f32::INFINITY;
+        spring.state.velocity = f32::NAN;
+        let s1 = spring.to_spring_1d();
+        assert!(s1.target.is_finite());
+        assert!(s1.velocity.is_finite());
     }
 
     #[test]
