@@ -305,6 +305,8 @@ impl<A: App> UiTestHarness<A> {
     /// Change the logical test viewport and recalculate layout.
     pub fn resize(&mut self, viewport: Viewport) -> Result<(), UiTestError> {
         self.viewport = viewport;
+        self.snapshot_cache = None;
+        self.renderer.invalidate_paint_cache();
         self.app.on_event(&crate::event::AmeEvent::Resized {
             width: viewport.width,
             height: viewport.height,
