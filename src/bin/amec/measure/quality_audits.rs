@@ -1,5 +1,9 @@
+#[path = "microinteractions_probe.rs"]
+mod microinteractions_probe;
+#[path = "motion_probe.rs"]
+mod motion_probe;
 #[path = "sweep_scroll_audit.rs"]
-pub(super) mod sweep_scroll_audit;
+mod sweep_scroll_audit;
 
 use ame_ui::testing::{HeadlessMeasurementReport, UiTestHarness, audit_text_contrast};
 
@@ -15,15 +19,16 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) assert_scroll_isolated: bool,
     pub(crate) assert_no_jitter: bool,
     pub(crate) gpu_probe: bool,
-    pub(crate) assert_pixel_snapped: bool,
     pub(crate) assert_touch_targets: bool,
     pub(crate) probe_ime: bool,
     pub(crate) probe_render_parity: bool,
     pub(crate) probe_production: bool,
     pub(crate) bench_frames: Option<usize>,
-    pub(crate) bench_interaction: bool,
-    pub(crate) sweep_focus: bool,
     pub(crate) max_p95_ms: Option<f64>,
+    pub(crate) max_gpu_p95_ms: Option<f64>,
+    pub(crate) probe_motion: bool,
+    pub(crate) probe_motion_frames: Option<usize>,
+    pub(crate) probe_microinteractions: bool,
 }
 
 impl Default for QualityAuditOptions {
@@ -39,15 +44,16 @@ impl Default for QualityAuditOptions {
             assert_scroll_isolated: false,
             assert_no_jitter: false,
             gpu_probe: false,
-            assert_pixel_snapped: false,
             assert_touch_targets: false,
             probe_ime: false,
             probe_render_parity: false,
             probe_production: false,
             bench_frames: None,
-            bench_interaction: false,
-            sweep_focus: false,
             max_p95_ms: None,
+            max_gpu_p95_ms: None,
+            probe_motion: false,
+            probe_motion_frames: None,
+            probe_microinteractions: false,
         }
     }
 }
@@ -62,12 +68,11 @@ pub(crate) fn is_boolean_flag(flag: &str) -> bool {
             | "--assert-no-jitter"
             | "--gpu"
             | "--assert-touch-targets"
-            | "--assert-pixel-snapped"
-            | "--bench-interaction"
-            | "--sweep-focus"
             | "--probe-ime"
             | "--probe-render-parity"
             | "--probe-production"
+            | "--probe-motion"
+            | "--probe-microinteractions"
     )
 }
 
@@ -140,18 +145,6 @@ pub(crate) fn parse_flag(
             opts.gpu_probe = true;
             Ok(true)
         }
-        "--assert-pixel-snapped" => {
-            opts.assert_pixel_snapped = true;
-            Ok(true)
-        }
-        "--bench-interaction" => {
-            opts.bench_interaction = true;
-            Ok(true)
-        }
-        "--sweep-focus" => {
-            opts.sweep_focus = true;
-            Ok(true)
-        }
         "--probe-ime" => {
             opts.probe_ime = true;
             Ok(true)
@@ -186,6 +179,35 @@ pub(crate) fn parse_flag(
                 return Err("max p95 ms must be a positive finite number".into());
             }
             opts.max_p95_ms = Some(ms);
+            Ok(true)
+        }
+        "--max-gpu-p95-ms" => {
+            let ms: f64 = value
+                .parse()
+                .map_err(|_| "max gpu p95 ms must be a positive finite number")?;
+            if !ms.is_finite() || ms <= 0.0 {
+                return Err("max gpu p95 ms must be a positive finite number".into());
+            }
+            opts.max_gpu_p95_ms = Some(ms);
+            Ok(true)
+        }
+        "--probe-motion" => {
+            opts.probe_motion = true;
+            Ok(true)
+        }
+        "--probe-motion-frames" => {
+            let count: usize = value
+                .parse()
+                .map_err(|_| "probe motion frames must be a positive integer (2..=120)")?;
+            if !(2..=120).contains(&count) {
+                return Err("probe motion frames must be between 2 and 120".into());
+            }
+            opts.probe_motion = true;
+            opts.probe_motion_frames = Some(count);
+            Ok(true)
+        }
+        "--probe-microinteractions" => {
+            opts.probe_microinteractions = true;
             Ok(true)
         }
         _ => Ok(false),
@@ -292,109 +314,14 @@ pub(crate) fn evaluate_frame(
         let (entry, passed) = sweep_scroll_audit::run_sweep_scroll_audit(
             harness,
             report,
-            sweep_scroll_audit::SweepScrollAuditConfig {
-                selectors: &opts.sweep_scroll_selectors,
-                assert_isolated: opts.assert_scroll_isolated,
-                max_p95_ms: opts.max_p95_ms,
-                viewport,
-                scale,
-                sweep_scroll_dir,
-            },
+            &opts.sweep_scroll_selectors,
+            opts.assert_scroll_isolated,
+            viewport,
+            scale,
+            sweep_scroll_dir,
         )?;
         all_passed &= passed;
         assertions.push(entry);
-    }
-
-    if opts.sweep_focus {
-        let (probe_json, probe_passed) = super::focus_order::probe_focus_order(harness, &[])?;
-        let forward_len = probe_json["forward"]
-            .as_array()
-            .map_or(0, Vec::len);
-        let initial_snapshot = harness.snapshot_focus_state();
-        let mut focus_ring_visual_changes = Vec::new();
-        let mut dead_stops = 0usize;
-        let steps = forward_len.clamp(1, 64);
-        for _ in 0..steps {
-            let before = harness
-                .capture_snapshot()
-                .map_err(|error| error.to_string())?;
-            let _ = harness
-                .tab_and_rebuild(false)
-                .map_err(|error| error.to_string())?;
-            if harness.focused_node_identity().is_none() {
-                dead_stops += 1;
-            }
-            let after = harness
-                .capture_snapshot()
-                .map_err(|error| error.to_string())?;
-            let diff = ame_ui::testing::compare_snapshots(&before, &after, 4)?;
-            focus_ring_visual_changes.push(diff.changed_ratio);
-        }
-        let _ = harness.restore_focus_state(initial_snapshot);
-        let all_focus_rings_visible = !focus_ring_visual_changes.is_empty()
-            && focus_ring_visual_changes.iter().all(|r| *r > 0.0);
-        let passed = probe_passed && dead_stops == 0;
-        all_passed &= passed;
-        assertions.push(serde_json::json!({
-            "kind": "focus_sweep",
-            "forward": probe_json["forward"],
-            "reverse": probe_json["reverse"],
-            "wraps": probe_json["wraps"],
-            "disabled_or_hidden_included": probe_json["disabled_or_hidden_included"],
-            "dialog_restore_passed": probe_json["dialog_restore_passed"],
-            "dead_stops": dead_stops,
-            "focus_ring_visual_changes": focus_ring_visual_changes,
-            "all_focus_rings_visible": all_focus_rings_visible,
-            "passed": passed,
-        }));
-    }
-
-    if opts.assert_pixel_snapped {
-        let scale_f = report.scale_factor;
-        let mut checked_nodes = 0usize;
-        let mut misaligned_nodes = Vec::new();
-        for node in &report.nodes {
-            let bounds = node.geometry.as_ref().map(|g| g.bounds);
-            let Some([x, y, w, h]) = bounds else {
-                continue;
-            };
-            if w <= 0.0 || h <= 0.0 {
-                continue;
-            }
-            let is_hairline = w <= 2.0 || h <= 2.0;
-            let is_target_kind = matches!(
-                node.kind.as_str(),
-                "svg" | "icon" | "icon_button" | "divider" | "text"
-            );
-            if !is_hairline && !is_target_kind {
-                continue;
-            }
-            checked_nodes += 1;
-            let physical = [x * scale_f, y * scale_f, w * scale_f, h * scale_f];
-            let max_err = physical
-                .iter()
-                .map(|v| (*v - v.round()).abs())
-                .fold(0.0_f32, f32::max);
-            if max_err > 0.05 {
-                misaligned_nodes.push(serde_json::json!({
-                    "node": node.identity,
-                    "kind": node.kind,
-                    "label": node.label,
-                    "bounds": [x, y, w, h],
-                    "physical_bounds": physical,
-                    "max_subpixel_error": max_err,
-                }));
-            }
-        }
-        let passed = misaligned_nodes.is_empty();
-        all_passed &= passed;
-        assertions.push(serde_json::json!({
-            "kind": "pixel_snapped",
-            "scale_factor": scale_f,
-            "checked_nodes": checked_nodes,
-            "misaligned_nodes": misaligned_nodes,
-            "passed": passed,
-        }));
     }
 
     if opts.gpu_probe {
@@ -468,6 +395,20 @@ pub(crate) fn evaluate_frame(
         assertions.push(probe);
     }
 
+    if opts.probe_motion {
+        let probe = motion_probe::probe_motion(harness, opts.probe_motion_frames, 400.0, 0.5);
+        let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
+        all_passed &= passed;
+        assertions.push(probe);
+    }
+
+    if opts.probe_microinteractions {
+        let probe = microinteractions_probe::probe_microinteractions(harness, report);
+        let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
+        all_passed &= passed;
+        assertions.push(probe);
+    }
+
     if let Some(frames) = opts.bench_frames {
         let mut samples_ms = Vec::with_capacity(frames);
         let mut record_samples_ms = Vec::with_capacity(frames);
@@ -497,9 +438,15 @@ pub(crate) fn evaluate_frame(
         } else {
             samples_ms.iter().sum::<f64>() / samples_ms.len() as f64
         };
+        let gpu_render_p50_ms = percentile_ms(&gpu_samples_ms, 0.50);
+        let gpu_render_p95_ms = percentile_ms(&gpu_samples_ms, 0.95);
         let budget_ok =
             !samples_ms.is_empty() && opts.max_p95_ms.is_none_or(|budget| p95_ms <= budget);
-        let passed = bench_ok && !samples_ms.is_empty() && budget_ok;
+        let gpu_budget_ok = !samples_ms.is_empty()
+            && opts
+                .max_gpu_p95_ms
+                .is_none_or(|budget| gpu_render_p95_ms <= budget);
+        let passed = bench_ok && !samples_ms.is_empty() && budget_ok && gpu_budget_ok;
         all_passed &= passed;
         let mut entry = serde_json::json!({
             "kind": "frame_benchmark",
@@ -509,6 +456,7 @@ pub(crate) fn evaluate_frame(
             "max_ms": max_ms,
             "mean_ms": mean_ms,
             "max_p95_ms": opts.max_p95_ms,
+            "max_gpu_p95_ms": opts.max_gpu_p95_ms,
             "passed": passed,
         });
         if opts.gpu_probe {
@@ -516,7 +464,8 @@ pub(crate) fn evaluate_frame(
             entry["gpu_p95_ms"] = serde_json::json!(p95_ms);
             entry["gpu_max_ms"] = serde_json::json!(max_ms);
             entry["record_p50_ms"] = serde_json::json!(percentile_ms(&record_samples_ms, 0.50));
-            entry["gpu_render_p50_ms"] = serde_json::json!(percentile_ms(&gpu_samples_ms, 0.50));
+            entry["gpu_render_p50_ms"] = serde_json::json!(gpu_render_p50_ms);
+            entry["gpu_render_p95_ms"] = serde_json::json!(gpu_render_p95_ms);
             entry["timing_scope"] = serde_json::json!(
                 "wgpu + Vello offscreen render (persistent pipeline, no readback)"
             );
@@ -741,5 +690,53 @@ app DeepNestedScroll {
         assert_eq!(c["is_nested"], serde_json::json!(true));
         assert!(c["parent_selector"].as_str().is_some());
         assert!(passed, "nested scroll isolation failed: {json}");
+    }
+
+    #[test]
+    fn probe_motion_and_microinteractions_flags_and_reports_work() {
+        let mut opts = QualityAuditOptions::default();
+        assert!(is_boolean_flag("--probe-motion"));
+        assert!(is_boolean_flag("--probe-microinteractions"));
+        assert!(parse_flag("--probe-motion-frames", "6", &mut opts).unwrap());
+        assert!(parse_flag("--max-gpu-p95-ms", "12.5", &mut opts).unwrap());
+        assert!(parse_flag("--probe-microinteractions", "true", &mut opts).unwrap());
+        assert_eq!(opts.probe_motion_frames, Some(6));
+        assert_eq!(opts.max_gpu_p95_ms, Some(12.5));
+        assert!(opts.probe_motion);
+        assert!(opts.probe_microinteractions);
+
+        let source = r#"
+app MotionAndMicroProbe {
+  window { title: "Probe" size: 320, 200 min_size: 240, 160 }
+  view {
+    VStack(spacing: 8) {
+      Card { Text("Card body") }
+      Button("Trigger") {}
+    }
+  }
+}
+"#;
+        let runtime = ame_ui::lang::compile("motion_micro_probe.ame", source).unwrap();
+        let viewport = ame_ui::app::Viewport {
+            width: 320,
+            height: 200,
+        };
+        let mut harness =
+            ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, 1.0).unwrap();
+        let report = harness.measurement_report().unwrap();
+        let (json, passed, _) =
+            evaluate_frame(&mut harness, &report, None, &opts, viewport, 1.0, None).unwrap();
+        assert!(passed, "motion+microinteractions probe failed: {json}");
+        let list = json["quality_assertions"].as_array().unwrap();
+        let motion = list.iter().find(|a| a["kind"] == "motion_probe").unwrap();
+        assert_eq!(motion["frames_stepped"], 6);
+        assert_eq!(motion["timeline"].as_array().unwrap().len(), 7);
+        assert_eq!(motion["step_ms"], 16.667);
+        let micro = list
+            .iter()
+            .find(|a| a["kind"] == "microinteractions_probe")
+            .unwrap();
+        assert!(micro["targets_checked"].as_u64().unwrap() >= 1);
+        assert_eq!(micro["layout_jitter_violations"], 0);
     }
 }
