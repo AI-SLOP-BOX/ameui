@@ -331,10 +331,12 @@ impl WidgetRenderer {
     /// Center of a palette's query row, for pointer-target activation.
     pub fn palette_query_center(&self, id: crate::view::ViewId) -> Option<(f64, f64)> {
         let bounds = self.palette_bounds.iter().find(|bounds| bounds.id == id)?;
-        Some((
-            f64::from(bounds.x + bounds.width * 0.5),
-            f64::from(bounds.y + PALETTE_QUERY_ROW_HEIGHT * 0.5),
-        ))
+        let point = bounds.paint_transform
+            * vello::kurbo::Point::new(
+                f64::from(bounds.x + bounds.width * 0.5),
+                f64::from(bounds.y + PALETTE_QUERY_ROW_HEIGHT * 0.5),
+            );
+        Some((point.x, point.y))
     }
 
     /// Returns the query caret rect for IME candidate-window anchoring.
@@ -344,14 +346,20 @@ impl WidgetRenderer {
             .palette_bounds
             .iter()
             .find(|bounds| &bounds.identity == identity)?;
-        if let Some(rect) = bounds.ime_cursor_rect {
-            return Some(rect);
-        }
-        Some((
+        let (rx, ry, rw, rh) = bounds.ime_cursor_rect.unwrap_or((
             bounds.x + 18.0,
             bounds.y + 4.0,
             1.0,
             (PALETTE_QUERY_ROW_HEIGHT - 8.0).max(1.0),
+        ));
+        let p0 = bounds.paint_transform * vello::kurbo::Point::new(f64::from(rx), f64::from(ry));
+        let p1 = bounds.paint_transform
+            * vello::kurbo::Point::new(f64::from(rx + rw), f64::from(ry + rh));
+        Some((
+            p0.x.min(p1.x) as f32,
+            p0.y.min(p1.y) as f32,
+            (p1.x - p0.x).abs().max(1.0) as f32,
+            (p1.y - p0.y).abs().max(1.0) as f32,
         ))
     }
 }
