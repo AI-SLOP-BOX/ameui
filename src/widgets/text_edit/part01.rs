@@ -335,11 +335,7 @@ impl WidgetRenderer {
                 ly >= top && ly <= bottom
             })
             .filter(|field| f64::from(field.x + field.width) <= f64::from(slider.x) + 4.0)
-            .max_by(|a, b| {
-                f64::from(a.x + a.width)
-                    .partial_cmp(&f64::from(b.x + b.width))
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
+            .max_by(|a, b| f64::from(a.x + a.width).total_cmp(&f64::from(b.x + b.width)));
         let Some(field) = field.cloned() else {
             return false;
         };
