@@ -13,6 +13,7 @@ pub(super) struct MeasureArgs {
     pub(super) viewports: Vec<ame_ui::app::Viewport>,
     pub(super) find_min_width: Option<crate::measure::min_width::MinWidthSearchSpec>,
     pub(super) snapshot_path: Option<PathBuf>,
+    pub(super) canvas_images: Vec<(String, PathBuf)>,
     pub(super) report_html_path: Option<PathBuf>,
     pub(super) assets_dir: Option<PathBuf>,
     pub(super) full_page: bool,
@@ -125,6 +126,7 @@ pub(super) fn parse_measure_args(
         mut viewports,
         find_min_width,
         snapshot_path,
+        canvas_images,
         report_html_path,
         assets_dir,
         full_page,
@@ -339,15 +341,8 @@ pub(super) fn parse_measure_args(
     {
         return Err("--max-click-dispatch-ms requires at least one --click".into());
     }
-    if quality_options.max_p95_ms.is_some()
-        && quality_options.bench_frames.is_none()
-        && !quality_options.bench_interaction
-        && !quality_options.sweep_scroll
-    {
-        return Err(
-            "--max-p95-ms requires --bench-frames <count>, --bench-interaction, or --sweep-scroll"
-                .into(),
-        );
+    if quality_options.max_p95_ms.is_some() && quality_options.bench_frames.is_none() {
+        return Err("--max-p95-ms requires --bench-frames <count>".into());
     }
     if sample_times_ms.windows(2).any(|times| times[0] >= times[1]) {
         return Err("--sample-ms values must be strictly increasing".into());
@@ -422,6 +417,7 @@ pub(super) fn parse_measure_args(
         viewports,
         find_min_width,
         snapshot_path,
+        canvas_images,
         report_html_path,
         assets_dir,
         full_page,
