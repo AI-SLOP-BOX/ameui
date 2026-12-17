@@ -1,4 +1,3 @@
-use std::cmp::Ordering;
 use std::fmt;
 
 /// A 2-D vector in Lottie's composition coordinate space.
@@ -158,7 +157,7 @@ pub struct Track<T> {
 impl<T: Lerp + Default> Track<T> {
     /// Build a track, sorting keyframes by frame (host JSON need not be sorted).
     pub fn new(mut keyframes: Vec<Keyframe<T>>) -> Self {
-        keyframes.sort_by(|a, b| a.frame.partial_cmp(&b.frame).unwrap_or(Ordering::Equal));
+        keyframes.sort_by(|a, b| a.frame.total_cmp(&b.frame));
         Self { keyframes }
     }
 
