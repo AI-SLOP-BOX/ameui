@@ -24,24 +24,60 @@ impl Default for Camera2D {
 }
 
 impl Camera2D {
+    fn zoom_bounds(&self) -> (f32, f32) {
+        let min_z = if self.min_zoom.is_finite() {
+            self.min_zoom.max(1e-5)
+        } else {
+            0.05
+        };
+        let max_z = if self.max_zoom.is_finite() {
+            self.max_zoom.max(1e-5)
+        } else {
+            32.0
+        };
+        if min_z <= max_z {
+            (min_z, max_z)
+        } else {
+            (max_z, min_z)
+        }
+    }
+
     pub fn world_to_screen(&self, wx: f32, wy: f32) -> [f32; 2] {
         [wx * self.zoom + self.pan_x, wy * self.zoom + self.pan_y]
     }
 
     pub fn screen_to_world(&self, sx: f32, sy: f32) -> [f32; 2] {
-        let z = self.zoom.max(1e-5);
+        let z = if self.zoom.is_finite() {
+            self.zoom.max(1e-5)
+        } else {
+            1.0
+        };
         [(sx - self.pan_x) / z, (sy - self.pan_y) / z]
     }
 
     /// Zooms by `factor` while keeping the world point under `(anchor_sx, anchor_sy)` fixed.
     pub fn zoom_at(&mut self, anchor_sx: f32, anchor_sy: f32, factor: f32) {
-        if !factor.is_finite() || factor <= 0.0 {
+        if !factor.is_finite() || factor <= 0.0 || !anchor_sx.is_finite() || !anchor_sy.is_finite()
+        {
             return;
         }
+        let (min_z, max_z) = self.zoom_bounds();
         let [wx, wy] = self.screen_to_world(anchor_sx, anchor_sy);
-        self.zoom = (self.zoom * factor).clamp(self.min_zoom, self.max_zoom);
-        self.pan_x = anchor_sx - wx * self.zoom;
-        self.pan_y = anchor_sy - wy * self.zoom;
+        let base_zoom = if self.zoom.is_finite() {
+            self.zoom
+        } else {
+            1.0
+        };
+        let next_zoom = (base_zoom * factor).clamp(min_z, max_z);
+        let next_pan_x = anchor_sx - wx * next_zoom;
+        let next_pan_y = anchor_sy - wy * next_zoom;
+        self.zoom = next_zoom;
+        if next_pan_x.is_finite() {
+            self.pan_x = next_pan_x;
+        }
+        if next_pan_y.is_finite() {
+            self.pan_y = next_pan_y;
+        }
     }
 
     pub fn pan_by(&mut self, dx_screen: f32, dy_screen: f32) {
@@ -55,11 +91,18 @@ impl Camera2D {
 
     /// Fits a world bounding box `[x, y, w, h]` inside a viewport `[vw, vh]` with `margin`.
     pub fn fit_bounds(&mut self, world_rect: [f32; 4], viewport: [f32; 2], margin: f32) {
+        if !world_rect.iter().all(|v| v.is_finite())
+            || !viewport.iter().all(|v| v.is_finite())
+            || !margin.is_finite()
+        {
+            return;
+        }
+        let (min_z, max_z) = self.zoom_bounds();
         let w = world_rect[2].max(1.0);
         let h = world_rect[3].max(1.0);
         let avail_w = (viewport[0] - 2.0 * margin).max(1.0);
         let avail_h = (viewport[1] - 2.0 * margin).max(1.0);
-        self.zoom = (avail_w / w).min(avail_h / h).clamp(self.min_zoom, self.max_zoom);
+        self.zoom = (avail_w / w).min(avail_h / h).clamp(min_z, max_z);
         let cx = world_rect[0] + w * 0.5;
         let cy = world_rect[1] + h * 0.5;
         self.pan_x = viewport[0] * 0.5 - cx * self.zoom;
@@ -80,5 +123,30 @@ mod tests {
         let after = cam.screen_to_world(200.0, 150.0);
         assert!((before[0] - after[0]).abs() < 1e-4);
         assert!((before[1] - after[1]).abs() < 1e-4);
+    }
+
+    #[test]
+    fn non_finite_and_inverted_zoom_bounds_do_not_panic_or_poison() {
+        let mut cam = Camera2D {
+            min_zoom: 10.0,
+            max_zoom: 2.0,
+            ..Camera2D::default()
+        };
+        cam.zoom_at(f32::NAN, 100.0, 2.0);
+        assert_eq!(cam.pan_x, 0.0);
+        assert_eq!(cam.pan_y, 0.0);
+
+        cam.zoom_at(100.0, 100.0, 1.5);
+        assert!(cam.zoom >= 2.0 && cam.zoom <= 10.0);
+        assert!(cam.pan_x.is_finite() && cam.pan_y.is_finite());
+
+        cam.min_zoom = f32::NAN;
+        cam.max_zoom = f32::INFINITY;
+        cam.fit_bounds([0.0, 0.0, f32::NAN, 100.0], [800.0, 600.0], 16.0);
+        assert!(cam.zoom.is_finite());
+
+        cam.fit_bounds([0.0, 0.0, 400.0, 300.0], [800.0, 600.0], 20.0);
+        assert!(cam.zoom.is_finite());
+        assert!(cam.pan_x.is_finite() && cam.pan_y.is_finite());
     }
 }
