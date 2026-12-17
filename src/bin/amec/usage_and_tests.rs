@@ -1,9 +1,21 @@
 pub(super) fn usage() -> String {
     "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec doctor PATH... [--format json|text] [--strict-fmt] [--fix-fmt]  (batch compile + lower + bytecode + headless render + fmt check)\n  amec check FILE.ame [--format json|text] [--dry-run --scenario FILE.json]  (REQ-494: structured diagnostics / scenario validation)\n  amec lsp [--stdio]
-  amec schema  (REQ-494: self-describing widgets, arguments, modifiers, theme/accessibility keys as JSON)\n  amec tree FILE.ame [--action NAME ...]\n  amec semantic-tree FILE.ame [--scale F]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec suite CASES.json [--jobs N] [--format json|junit] [--artifacts DIR]  (matrix runner)\n  amec trace FILE.ame [--output PATH] [--frames N] [--width PX --height PX]  (Chrome Trace / Perfetto profile with layout + paint events)\n  amec visual BASELINE.png ACTUAL.png [--width PX] [--per-channel N] [--max-changed-pixels N] [--ignore-alpha] [--case NAME] [--theme THEME] [--format json|text] [--output PATH]  (pixel diff; nonzero exit on regression)\n  amec snapshot --scene SCENE.json [--baseline SCENE.json] [--format json|text] [--output PATH]  (digest + caller-supplied perf report; see `amec snapshot --help`)\n  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)\n  amec codegen FILE.ame --target typescript|python
+  amec schema  (REQ-494: self-describing widgets, arguments, modifiers, theme/accessibility keys as JSON)
+  amec tree FILE.ame [--action NAME ...]
+  amec semantic-tree FILE.ame [--scale F]
+  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)
+  amec suite CASES.json [--jobs N] [--format json|junit] [--artifacts DIR]  (matrix runner)
+  amec trace FILE.ame [--output PATH] [--frames N] [--width PX --height PX]  (Chrome Trace / Perfetto profile with layout + paint events)
+  amec visual BASELINE.png ACTUAL.png [--width PX] [--per-channel N] [--max-changed-pixels N] [--ignore-alpha] [--case NAME] [--theme THEME] [--format json|text] [--output PATH]  (pixel diff; nonzero exit on regression)
+  amec snapshot --scene SCENE.json [--baseline SCENE.json] [--format json|text] [--output PATH]  (digest + caller-supplied perf report; see `amec snapshot --help`)
+  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)
+  amec codegen FILE.ame --target typescript|python
   amec build FILE.ame --target rust [-o OUT.rs] [--emit-app DIR] [--minimal] [--platform native|wasm32] [--manifest FILE.json]  (static view tree transpile; --minimal resolves an opt-level=z + LTO + strip + unused-asset-exclusion profile, with wasm-opt -Oz on wasm32, recorded in the manifest)
   amec build FILE.ame --target bytecode -o OUT.amec [--minimal] [--manifest FILE.json]  (static view tree + window/theme blob; format version 1; see docs/req-204-aot.md)
-  amec bundle FILE.ame --out DIR  (minimal deterministic distribution bundle: app.ame + manifest.json + README.txt)\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion] [--smoke FLOW.json] [--output json|text] [--timeout-ms N]\n  amec run FILE.ame\n  amec --help"
+  amec bundle FILE.ame --out DIR  (minimal deterministic distribution bundle: app.ame + manifest.json + README.txt)\n  amec export-assets FILE.ame [--output DIR]
+  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion] [--smoke FLOW.json] [--output json|text] [--timeout-ms N]
+  amec run FILE.ame
+  amec --help"
         .to_owned()
 }
 
@@ -76,12 +88,17 @@ Quality audits (results are also recorded in the JSON report):
   --sweep-scroll-dir DIR        save a PNG for each scroll sweep step with offset/viewport/scale
   --assert-no-jitter            fail when a re-measure moves layout bounds
   --assert-touch-targets        fail on interactive controls below 44dp
+  --assert-pixel-snapped        fail if hairlines, icons, or text bounds miss physical pixels
+  --sweep-focus                 audit Tab/Shift+Tab traversal, focus ring visibility, and modal restore
+  --hover LABEL|at:X,Y          move pointer over target and measure hover delta, tooltip, and jitter
+  --scrub TARGET=DX             scrub a DragValue control by DX px (supports --shift / --alt)
   --gpu                         probe the headless wgpu + Vello render path
   --probe-ime                   verify IME cursor bounds & Commit/Backspace/Delete round-trip
   --probe-render-parity         compare CPU raster vs GPU vector glyph PNG output per text/emoji node
   --probe-production            run full production gate (glyphs, jitter, a11y, render parity, IME & scroll)
   --bench-frames N              measure N consecutive frames (p50/p95/max ms)
-  --max-p95-ms MS               fail if --bench-frames p95 exceeds MS
+  --bench-interaction           benchmark active interactions (--action/--drag/--sweep-scroll)
+  --max-p95-ms MS               fail if --bench-frames/--bench-interaction/--sweep-scroll p95 exceeds MS
   --max-gpu-p95-ms MS           fail if --bench-frames gpu_render_p95_ms exceeds MS
   --probe-motion                step 16.67ms frames and audit 1st-frame motion/settle/teleport
   --probe-motion-frames N       step N frames (2..=120) for --probe-motion
