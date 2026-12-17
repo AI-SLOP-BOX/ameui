@@ -1019,3 +1019,75 @@ fn transformed_command_palette_and_card_overlay_guard() {
     renderer.update_hover(20.0, 20.0);
     assert!(renderer.hovered_card.is_none());
 }
+
+#[test]
+fn transformed_palette_geometry_and_overlay_tooltip_pointer_lock_guards() {
+    let mut renderer = WidgetRenderer::new();
+    let transform = vello::kurbo::Affine::translate((180.0, 110.0));
+    let palette_id = crate::view::ViewId(920);
+    let palette_path =
+        crate::view::NodePath::default().child_key(crate::view::StableKey::from(920_u64));
+
+    renderer.palette_bounds.push(CommandPaletteBounds {
+        id: palette_id,
+        identity: palette_path.clone(),
+        commands: vec![crate::view::CommandEntry::new("cmd.open", "Open")],
+        autofocus: false,
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 120.0,
+        clips: Vec::new(),
+        ime_cursor_rect: Some((20.0, 8.0, 1.0, 16.0)),
+        paint_transform: transform,
+    });
+    renderer.active_palette = Some(palette_path);
+
+    // palette_query_center must apply paint_transform.
+    assert_eq!(
+        renderer.palette_query_center(palette_id),
+        Some((
+            180.0 + 100.0,
+            110.0 + f64::from(PALETTE_QUERY_ROW_HEIGHT * 0.5)
+        ))
+    );
+    // palette_ime_cursor_geometry must apply paint_transform.
+    assert_eq!(
+        renderer.palette_ime_cursor_geometry(),
+        Some((200.0, 118.0, 1.0, 16.0))
+    );
+
+    // Modal overlay must block both cursor tooltip hover and pointer_lock_marker_at.
+    let overlay_path =
+        crate::view::NodePath::default().child_key(crate::view::StableKey::from(921_u64));
+    let tip_path =
+        crate::view::NodePath::default().child_key(crate::view::StableKey::from(922_u64));
+    renderer.overlay_dismiss_bounds.push(OverlayDismissBounds {
+        id: crate::view::ViewId(921),
+        identity: overlay_path,
+        x: 0.0,
+        y: 0.0,
+        width: 400.0,
+        height: 300.0,
+        content_x: 100.0,
+        content_y: 100.0,
+        content_width: 200.0,
+        content_height: 100.0,
+    });
+    renderer.cursor_bounds.push(CursorBounds {
+        name: crate::app::CANVAS_POINTER_LOCK_MARKER.to_owned(),
+        x: 0.0,
+        y: 0.0,
+        width: 80.0,
+        height: 40.0,
+        tooltip: Some(TooltipMarker {
+            id: crate::view::ViewId(922),
+            identity: tip_path,
+            delay_ms: Some(0),
+        }),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    });
+    assert!(!renderer.pointer_lock_marker_at(20.0, 20.0));
+    renderer.update_hover(20.0, 20.0);
+    assert!(renderer.machines.hover.tooltip_deadline().is_none());
+}
