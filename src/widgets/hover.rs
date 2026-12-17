@@ -356,8 +356,14 @@ impl WidgetRenderer {
                 })
             })
             .or_else(|| {
+                if blocked {
+                    return None;
+                }
                 self.cursor_bounds.iter().rev().find_map(|bounds| {
                     let marker = bounds.tooltip.as_ref()?;
+                    if !self.overlay_allows_identity(&marker.identity) {
+                        return None;
+                    }
                     let (local_x, local_y) = paint_local_point(bounds.paint_transform, x, y);
                     if local_x < f64::from(bounds.x)
                         || local_y < f64::from(bounds.y)
