@@ -36,12 +36,26 @@ pub fn step_physics_world(
     if !dt_sec.is_finite() || dt_sec <= 0.0 {
         return;
     }
-    let e = restitution.clamp(0.0, 1.0);
+    let e = if restitution.is_finite() {
+        restitution.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let gx = if gravity[0].is_finite() {
+        gravity[0]
+    } else {
+        0.0
+    };
+    let gy = if gravity[1].is_finite() {
+        gravity[1]
+    } else {
+        0.0
+    };
 
     for b in bodies.iter_mut() {
         if b.inv_mass > 0.0 {
-            b.vx += gravity[0] * dt_sec;
-            b.vy += gravity[1] * dt_sec;
+            b.vx += gx * dt_sec;
+            b.vy += gy * dt_sec;
             b.x += b.vx * dt_sec;
             b.y += b.vy * dt_sec;
         }
@@ -91,19 +105,28 @@ pub fn step_physics_world(
     }
 
     // Clamp to container bounds [x, y, w, h]
+    if !bounds.iter().all(|v| v.is_finite()) {
+        return;
+    }
     let min_x = bounds[0];
     let min_y = bounds[1];
     let max_x = bounds[0] + bounds[2].max(0.0);
     let max_y = bounds[1] + bounds[3].max(0.0);
     for b in bodies.iter_mut() {
-        if b.x - b.radius < min_x {
+        if 2.0 * b.radius >= max_x - min_x {
+            b.x = (min_x + max_x) * 0.5;
+            b.vx = 0.0;
+        } else if b.x - b.radius < min_x {
             b.x = min_x + b.radius;
             b.vx = b.vx.abs() * e;
         } else if b.x + b.radius > max_x {
             b.x = max_x - b.radius;
             b.vx = -b.vx.abs() * e;
         }
-        if b.y - b.radius < min_y {
+        if 2.0 * b.radius >= max_y - min_y {
+            b.y = (min_y + max_y) * 0.5;
+            b.vy = 0.0;
+        } else if b.y - b.radius < min_y {
             b.y = min_y + b.radius;
             b.vy = b.vy.abs() * e;
         } else if b.y + b.radius > max_y {
@@ -126,5 +149,36 @@ mod tests {
         step_physics_world(&mut bodies, [0.0, 0.0, 200.0, 200.0], [0.0, 0.0], 0.8, 0.016);
         let dist = ((bodies[1].x - bodies[0].x).powi(2) + (bodies[1].y - bodies[0].y).powi(2)).sqrt();
         assert!(dist >= 39.9);
+    }
+
+    #[test]
+    fn non_finite_inputs_and_small_bounds_do_not_produce_nan() {
+        let mut bodies = vec![
+            CircleBody {
+                vx: 100.0,
+                vy: -50.0,
+                ..CircleBody::new(10.0, 10.0, 20.0, 1.0)
+            },
+            CircleBody {
+                vx: -80.0,
+                vy: 40.0,
+                ..CircleBody::new(15.0, 10.0, 20.0, 1.0)
+            },
+        ];
+        step_physics_world(
+            &mut bodies,
+            [0.0, 0.0, 10.0, 10.0],
+            [f32::NAN, f32::INFINITY],
+            f32::NAN,
+            0.016,
+        );
+        for b in &bodies {
+            assert!(b.x.is_finite() && b.y.is_finite());
+            assert!(b.vx.is_finite() && b.vy.is_finite());
+            assert_eq!(b.x, 5.0);
+            assert_eq!(b.y, 5.0);
+            assert_eq!(b.vx, 0.0);
+            assert_eq!(b.vy, 0.0);
+        }
     }
 }
