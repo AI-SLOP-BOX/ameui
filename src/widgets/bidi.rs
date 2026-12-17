@@ -127,13 +127,8 @@ impl WidgetRenderer {
             }
             placed.sort_by(|left, right| {
                 left.0
-                    .partial_cmp(&right.0)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-                    .then_with(|| {
-                        left.1
-                            .partial_cmp(&right.1)
-                            .unwrap_or(std::cmp::Ordering::Equal)
-                    })
+                    .total_cmp(&right.0)
+                    .then_with(|| left.1.total_cmp(&right.1))
                     .then_with(|| left.2.cmp(&right.2))
             });
             let mut boundaries: Vec<(usize, Affinity)> = placed

@@ -234,7 +234,11 @@ impl GradientStop {
     /// Creates a stop at `position` percent with `color`.
     pub fn new(position: f32, color: impl Into<String>) -> Self {
         Self {
-            position: position.clamp(0.0, 100.0),
+            position: if position.is_finite() {
+                position.clamp(0.0, 100.0)
+            } else {
+                0.0
+            },
             color: color.into(),
         }
     }
@@ -321,8 +325,8 @@ impl CurvePoint {
     /// Creates a control point, clamping both axes into 0..=1.
     pub fn new(x: f32, y: f32) -> Self {
         Self {
-            x: x.clamp(0.0, 1.0),
-            y: y.clamp(0.0, 1.0),
+            x: if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.0 },
+            y: if y.is_finite() { y.clamp(0.0, 1.0) } else { 0.0 },
         }
     }
 }
@@ -441,13 +445,16 @@ pub fn parse_curve_json(json: &str) -> Option<Vec<CurvePoint>> {
     if points.len() < 2 {
         return None;
     }
+    if points.iter().any(|(x, y)| !x.is_finite() || !y.is_finite()) {
+        return None;
+    }
     let mut points: Vec<CurvePoint> = points
         .into_iter()
         .map(|(x, y)| CurvePoint::new(x as f32, y as f32))
         .collect();
     points.sort_by(|a, b| a.x.total_cmp(&b.x));
     // Endpoints must pin to the domain edges.
-    if points.first()?.x.abs() > 1e-3 || points.last()?.x.abs() - 1.0 > 1e-3 {
+    if points.first()?.x.abs() > 1e-3 || (points.last()?.x - 1.0).abs() > 1e-3 {
         return None;
     }
     Some(points)
@@ -479,5 +486,25 @@ impl FontPickerView {
 impl From<FontPickerView> for View {
     fn from(picker: FontPickerView) -> Self {
         Self::FontPicker(picker)
+    }
+}
+
+#[cfg(test)]
+mod curve_and_gradient_guard_tests {
+    use super::*;
+
+    #[test]
+    fn parse_curve_json_rejects_unpinned_right_endpoint() {
+        assert!(parse_curve_json("[[0.0, 0.0], [0.5, 1.0]]").is_none());
+        assert!(parse_curve_json("[[0.0, 0.0], [1.0, 1.0]]").is_some());
+    }
+
+    #[test]
+    fn constructors_sanitize_nan_values() {
+        let stop = GradientStop::new(f32::NAN, "#000000");
+        assert_eq!(stop.position, 0.0);
+        let point = CurvePoint::new(f32::NAN, f32::INFINITY);
+        assert_eq!(point.x, 0.0);
+        assert_eq!(point.y, 0.0);
     }
 }
