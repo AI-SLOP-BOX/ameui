@@ -257,7 +257,13 @@ fn a11y_and_focus_cover_stepper_pickers_and_pagination() {
         .adjust_focused_curve_editor(1, 0, false)
         .expect("curve adjusts");
     assert_eq!(cid, curve_id);
-    assert!(cjson.contains("0.05"));
+    assert!(!cjson.contains("0.05"), "start endpoint x must stay pinned");
+    assert!(renderer.select_focused_curve_point(1));
+    let (cid2, cjson2) = renderer
+        .adjust_focused_curve_editor(1, 0, false)
+        .expect("interior curve point adjusts");
+    assert_eq!(cid2, curve_id);
+    assert!(cjson2.contains("0.25"), "expected 0.25 in {cjson2}");
 }
 
 #[test]
