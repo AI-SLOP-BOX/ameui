@@ -453,3 +453,124 @@ fn repaint_boundary_card_preserves_nested_drag_and_drop_bounds_across_frames() {
     );
     assert_eq!(harness.app().dropped, vec!["drop_clip:clip-1"]);
 }
+
+#[test]
+fn resize_capture_snapshot_canvas_drag_keeps_bounds_consistent_and_moves_layer() {
+    struct DraggableViewportApp {
+        drawn_mapping: Option<crate::app::CanvasBounds>,
+        drag_bounds: Vec<crate::app::CanvasBounds>,
+        layer_pos: [f64; 2],
+        dragging: bool,
+        drag_origin: [f64; 2],
+        layer_origin: [f64; 2],
+    }
+
+    impl crate::app::App for DraggableViewportApp {
+        fn view(&mut self) -> View {
+            View::VStack(vec![
+                View::Text("Kagari".into()),
+                View::Canvas("kagari.viewport".to_owned()).frame(None, Some(400)),
+            ])
+        }
+        fn draw_canvas(
+            &mut self,
+            canvas_id: &str,
+            _scene: &mut vello::Scene,
+            bounds: crate::app::CanvasBounds,
+            _context: &mut crate::app::CanvasContext<'_>,
+            _viewport: crate::app::Viewport,
+            _tree: &crate::view::ViewTree,
+        ) {
+            if canvas_id == "kagari.viewport" {
+                self.drawn_mapping = Some(bounds);
+            }
+        }
+        fn on_canvas_pointer_event_with_bounds(
+            &mut self,
+            canvas_id: &str,
+            event: crate::app::CanvasPointerEvent,
+            bounds: crate::app::CanvasBounds,
+        ) -> bool {
+            if canvas_id != "kagari.viewport" {
+                return false;
+            }
+            self.drag_bounds.push(bounds);
+            let inside = event.x >= 0.0
+                && event.y >= 0.0
+                && event.x <= f64::from(bounds.width)
+                && event.y <= f64::from(bounds.height);
+            match event.phase {
+                crate::app::CanvasPointerPhase::Down => {
+                    if inside {
+                        self.dragging = true;
+                        self.drag_origin = [event.x, event.y];
+                        self.layer_origin = self.layer_pos;
+                        return true;
+                    }
+                    false
+                }
+                crate::app::CanvasPointerPhase::Moved => {
+                    if self.dragging && inside {
+                        self.layer_pos = [
+                            self.layer_origin[0] + (event.x - self.drag_origin[0]),
+                            self.layer_origin[1] + (event.y - self.drag_origin[1]),
+                        ];
+                        return true;
+                    }
+                    false
+                }
+                crate::app::CanvasPointerPhase::Up => {
+                    let was = self.dragging;
+                    self.dragging = false;
+                    was
+                }
+                _ => false,
+            }
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        DraggableViewportApp {
+            drawn_mapping: None,
+            drag_bounds: Vec::new(),
+            layer_pos: [960.0, 540.0],
+            dragging: false,
+            drag_origin: [0.0, 0.0],
+            layer_origin: [960.0, 540.0],
+        },
+        crate::app::Viewport {
+            width: 1440,
+            height: 900,
+        },
+    )
+    .unwrap();
+    let _ = harness.capture_snapshot().unwrap();
+    let before_mapping = harness.app().drawn_mapping.expect("initial draw_canvas");
+
+    harness
+        .resize_and_scale(1024, 768, 1.5)
+        .expect("resize_and_scale succeeds");
+    let _ = harness.capture_snapshot().unwrap();
+    let after_mapping = harness
+        .app()
+        .drawn_mapping
+        .expect("post-resize draw_canvas");
+    assert_ne!(after_mapping, before_mapping);
+
+    let start_x = f64::from(after_mapping.width) * 0.5;
+    let start_y = f64::from(after_mapping.height) * 0.5;
+    let dragged = harness
+        .canvas_drag(
+            "kagari.viewport",
+            (start_x, start_y),
+            (start_x + 90.0, start_y + 45.0),
+            10,
+        )
+        .expect("post-resize canvas_drag succeeds");
+    assert!(dragged);
+    assert_eq!(harness.app().layer_pos, [1050.0, 585.0]);
+    assert_eq!(harness.app().drag_bounds.len(), 12);
+    for b in &harness.app().drag_bounds {
+        assert_eq!(*b, after_mapping);
+    }
+}
