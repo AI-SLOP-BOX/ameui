@@ -39,7 +39,10 @@ fn max_layout_jitter(
     for (id, b0) in before {
         if let Some(b1) = after.get(id) {
             for i in 0..4 {
-                max_delta = max_delta.max((b1[i] - b0[i]).abs());
+                let d = (b1[i] - b0[i]).abs();
+                if d.is_finite() {
+                    max_delta = max_delta.max(d);
+                }
             }
         }
     }
@@ -119,7 +122,8 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
         let press_jitter_px = max_layout_jitter(&baseline_bounds, &press_bounds);
         let _ = harness.pointer_up(cx, cy);
 
-        // 3. Focus probe
+        // 3. Focus probe (reset hover first so focus feedback isn't masked by hover state)
+        let _ = harness.move_pointer(-1000.0, -1000.0);
         let focused = harness.focus_at(cx, cy);
         let focus_snapshot = harness.capture_snapshot().ok();
         let focus_changed_pixels = match (&baseline_snapshot, &focus_snapshot) {
