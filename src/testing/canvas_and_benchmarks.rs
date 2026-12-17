@@ -448,7 +448,7 @@ impl<A: App> UiTestHarness<A> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn canvas_pointer_with_delta(
+    pub(crate) fn canvas_pointer_with_delta(
         &mut self,
         canvas_id: &str,
         phase: crate::app::CanvasPointerPhase,

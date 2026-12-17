@@ -164,16 +164,41 @@ impl<A: App> UiTestHarness<A> {
         modifiers: crate::event::KeyModifiers,
     ) -> Result<bool, UiTestError> {
         use crate::app::CanvasPointerPhase as Phase;
-        let mut any_consumed =
-            self.canvas_pointer(canvas_id, Phase::Down, from.0, from.1, modifiers)?;
+        let mut any_consumed = self.canvas_pointer_with_delta(
+            canvas_id,
+            Phase::Down,
+            from.0,
+            from.1,
+            modifiers,
+            0.0,
+            0.0,
+        )?;
         let n = steps.max(1);
+        let mut prev = from;
         for i in 1..=n {
             let t = i as f64 / n as f64;
             let mx = from.0 + (to.0 - from.0) * t;
             let my = from.1 + (to.1 - from.1) * t;
-            any_consumed |= self.canvas_pointer(canvas_id, Phase::Moved, mx, my, modifiers)?;
+            any_consumed |= self.canvas_pointer_with_delta(
+                canvas_id,
+                Phase::Moved,
+                mx,
+                my,
+                modifiers,
+                mx - prev.0,
+                my - prev.1,
+            )?;
+            prev = (mx, my);
         }
-        any_consumed |= self.canvas_pointer(canvas_id, Phase::Up, to.0, to.1, modifiers)?;
+        any_consumed |= self.canvas_pointer_with_delta(
+            canvas_id,
+            Phase::Up,
+            to.0,
+            to.1,
+            modifiers,
+            0.0,
+            0.0,
+        )?;
         Ok(any_consumed)
     }
 
@@ -188,8 +213,16 @@ impl<A: App> UiTestHarness<A> {
         } else {
             0.85
         };
-        let mut dx = params.initial_delta_x;
-        let mut dy = params.initial_delta_y;
+        let mut dx = if params.initial_delta_x.is_finite() {
+            params.initial_delta_x
+        } else {
+            0.0
+        };
+        let mut dy = if params.initial_delta_y.is_finite() {
+            params.initial_delta_y
+        } else {
+            0.0
+        };
         let mut consumed_steps = 0usize;
         let mut total_delta_x = 0.0f64;
         let mut total_delta_y = 0.0f64;
