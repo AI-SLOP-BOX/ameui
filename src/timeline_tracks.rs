@@ -22,7 +22,14 @@ pub fn evaluate_keyframes(keyframes: &[Keyframe], time_sec: f64) -> Option<f64> 
     if keyframes.is_empty() || !time_sec.is_finite() {
         return None;
     }
-    let mut sorted: Vec<Keyframe> = keyframes.to_vec();
+    let mut sorted: Vec<Keyframe> = keyframes
+        .iter()
+        .copied()
+        .filter(|k| k.time_sec.is_finite())
+        .collect();
+    if sorted.is_empty() {
+        return None;
+    }
     sorted.sort_by(|a, b| a.time_sec.total_cmp(&b.time_sec));
 
     if time_sec <= sorted[0].time_sec {
@@ -111,7 +118,7 @@ pub fn snap_time(
     grid_step_sec: f64,
     threshold_sec: f64,
 ) -> (f64, bool) {
-    if !candidate_sec.is_finite() || threshold_sec <= 0.0 {
+    if !candidate_sec.is_finite() || !threshold_sec.is_finite() || threshold_sec <= 0.0 {
         return (candidate_sec, false);
     }
     let mut best = candidate_sec;
@@ -178,5 +185,29 @@ mod tests {
         let (snapped, hit) = snap_time(4.94, 10.0, &clips, 1.0, 0.1);
         assert!(hit);
         assert!((snapped - 5.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn non_finite_keyframes_and_snap_threshold_are_ignored() {
+        let kfs = vec![
+            Keyframe {
+                time_sec: 0.0,
+                value: 10.0,
+                curve: EasingCurve::Linear,
+            },
+            Keyframe {
+                time_sec: f64::NAN,
+                value: 999.0,
+                curve: EasingCurve::Linear,
+            },
+            Keyframe {
+                time_sec: 2.0,
+                value: 30.0,
+                curve: EasingCurve::Linear,
+            },
+        ];
+        assert!((evaluate_keyframes(&kfs, 2.0).unwrap() - 30.0).abs() < 1e-6);
+        assert_eq!(evaluate_keyframes(&kfs[1..2], 1.0), None);
+        assert_eq!(snap_time(4.94, 10.0, &[], 1.0, f64::NAN), (4.94, false));
     }
 }
