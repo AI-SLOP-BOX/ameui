@@ -17,8 +17,8 @@ impl AtlasRect {
         [
             self.x as f32 / aw,
             self.y as f32 / ah,
-            (self.x + self.width) as f32 / aw,
-            (self.y + self.height) as f32 / ah,
+            self.x.saturating_add(self.width) as f32 / aw,
+            self.y.saturating_add(self.height) as f32 / ah,
         ]
     }
 
@@ -96,7 +96,8 @@ impl AtlasPacker {
         let mut best_idx = None;
         let mut best_waste = u32::MAX;
         for (idx, shelf) in self.shelves.iter().enumerate() {
-            if shelf.height >= ph && shelf.next_x + pw <= self.width {
+            if shelf.height >= ph && shelf.next_x.checked_add(pw).is_some_and(|end| end <= self.width)
+            {
                 let waste = shelf.height - ph;
                 if waste < best_waste {
                     best_waste = waste;
@@ -113,13 +114,14 @@ impl AtlasPacker {
                 width: w,
                 height: h,
             };
-            shelf.next_x += pw;
-            self.allocated_area += u64::from(w) * u64::from(h);
+            shelf.next_x = shelf.next_x.saturating_add(pw);
+            self.allocated_area = self.allocated_area.saturating_add(u64::from(w) * u64::from(h));
             return Some(rect);
         }
 
         // Open a new shelf
-        if self.used_y + ph > self.height {
+        let next_used_y = self.used_y.checked_add(ph)?;
+        if next_used_y > self.height {
             return None;
         }
         let rect = AtlasRect {
@@ -133,8 +135,8 @@ impl AtlasPacker {
             height: ph,
             next_x: pw,
         });
-        self.used_y += ph;
-        self.allocated_area += u64::from(w) * u64::from(h);
+        self.used_y = next_used_y;
+        self.allocated_area = self.allocated_area.saturating_add(u64::from(w) * u64::from(h));
         Some(rect)
     }
 }
@@ -152,5 +154,23 @@ mod tests {
         assert!(b.x > a.x + a.width);
         assert!(packer.occupancy() > 0.0);
         assert!(packer.allocate(200, 10).is_none());
+    }
+
+    #[test]
+    fn atlas_packer_handles_u32_overflow_without_wrapping() {
+        let mut packer = AtlasPacker::new(u32::MAX, u32::MAX, 0);
+        let first = packer.allocate(u32::MAX - 4, 16).unwrap();
+        assert_eq!(first.x, 0);
+        assert!(packer.allocate(16, 16).is_some()); // opens a new shelf, does not wrap next_x
+        assert!(packer.allocate(u32::MAX, u32::MAX).is_none());
+
+        let uv = AtlasRect {
+            x: u32::MAX - 2,
+            y: 0,
+            width: 10,
+            height: 10,
+        }
+        .normalized_uv(u32::MAX, u32::MAX);
+        assert!(uv.iter().all(|v| v.is_finite()));
     }
 }
