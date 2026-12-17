@@ -446,6 +446,9 @@ impl WidgetRenderer {
     /// Whether a declarative `.pointer_lock(true)` marker is under the point.
     /// Hosts can also opt in through `App::canvas_pointer_lock_requested`.
     pub fn pointer_lock_marker_at(&self, x: f64, y: f64) -> bool {
+        if self.pointer_blocked_by_overlay(x, y) {
+            return false;
+        }
         self.cursor_bounds.iter().any(|bounds| {
             let (local_x, local_y) = paint_local_point(bounds.paint_transform, x, y);
             bounds.name == crate::app::CANVAS_POINTER_LOCK_MARKER
