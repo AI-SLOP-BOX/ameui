@@ -1,7 +1,7 @@
 #[path = "microinteractions_probe.rs"]
-mod microinteractions_probe;
+pub(super) mod microinteractions_probe;
 #[path = "motion_probe.rs"]
-mod motion_probe;
+pub(super) mod motion_probe;
 #[path = "sweep_scroll_audit.rs"]
 mod sweep_scroll_audit;
 
@@ -28,6 +28,7 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) max_gpu_p95_ms: Option<f64>,
     pub(crate) probe_motion: bool,
     pub(crate) probe_motion_frames: Option<usize>,
+    pub(crate) probe_motion_out_dir: Option<std::path::PathBuf>,
     pub(crate) probe_microinteractions: bool,
 }
 
@@ -53,6 +54,7 @@ impl Default for QualityAuditOptions {
             max_gpu_p95_ms: None,
             probe_motion: false,
             probe_motion_frames: None,
+            probe_motion_out_dir: None,
             probe_microinteractions: false,
         }
     }
@@ -204,6 +206,14 @@ pub(crate) fn parse_flag(
             }
             opts.probe_motion = true;
             opts.probe_motion_frames = Some(count);
+            Ok(true)
+        }
+        "--probe-motion-out-dir" => {
+            if value.trim().is_empty() {
+                return Err("probe motion out dir must not be empty".into());
+            }
+            opts.probe_motion = true;
+            opts.probe_motion_out_dir = Some(std::path::PathBuf::from(value));
             Ok(true)
         }
         "--probe-microinteractions" => {
@@ -396,7 +406,7 @@ pub(crate) fn evaluate_frame(
     }
 
     if opts.probe_motion {
-        let probe = motion_probe::probe_motion(harness, opts.probe_motion_frames, 400.0, 0.5);
+        let probe = motion_probe::probe_motion(harness, opts.probe_motion_frames, 400.0, 0.5, opts.probe_motion_out_dir.as_deref());
         let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
         all_passed &= passed;
         assertions.push(probe);
@@ -697,7 +707,10 @@ app DeepNestedScroll {
         let mut opts = QualityAuditOptions::default();
         assert!(is_boolean_flag("--probe-motion"));
         assert!(is_boolean_flag("--probe-microinteractions"));
+        let out_dir = std::env::temp_dir().join("amec_motion_probe_test");
+        let _ = std::fs::remove_dir_all(&out_dir);
         assert!(parse_flag("--probe-motion-frames", "6", &mut opts).unwrap());
+        assert!(parse_flag("--probe-motion-out-dir", out_dir.to_str().unwrap(), &mut opts).unwrap());
         assert!(parse_flag("--max-gpu-p95-ms", "12.5", &mut opts).unwrap());
         assert!(parse_flag("--probe-microinteractions", "true", &mut opts).unwrap());
         assert_eq!(opts.probe_motion_frames, Some(6));
@@ -732,11 +745,15 @@ app MotionAndMicroProbe {
         assert_eq!(motion["frames_stepped"], 6);
         assert_eq!(motion["timeline"].as_array().unwrap().len(), 7);
         assert_eq!(motion["step_ms"], 16.667);
+        assert_eq!(motion["saved_frames"].as_array().unwrap().len(), 7);
+        let _ = std::fs::remove_dir_all(&out_dir);
         let micro = list
             .iter()
             .find(|a| a["kind"] == "microinteractions_probe")
             .unwrap();
         assert!(micro["targets_checked"].as_u64().unwrap() >= 1);
         assert_eq!(micro["layout_jitter_violations"], 0);
+        assert!(micro.get("press_feedback_count").is_some());
+        assert!(micro.get("focus_feedback_count").is_some());
     }
 }

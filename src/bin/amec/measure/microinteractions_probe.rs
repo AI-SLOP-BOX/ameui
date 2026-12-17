@@ -1,7 +1,7 @@
 //! Headless micro-interaction audit (`--probe-microinteractions`).
 //!
-//! Probes `button`, `card`, `hit_area`, and `tab` nodes for hover feedback and
-//! zero layout jitter during pointer hover.
+//! Probes `button`, `card`, `hit_area`, and `tab` nodes for hover,
+//! `pointer_down`, and `focus` feedback as well as zero layout jitter.
 
 use ame_ui::testing::{HeadlessMeasurementReport, UiTestHarness};
 
@@ -70,15 +70,22 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
         .collect();
 
     let baseline_bounds = layout_bounds_by_id(report);
+    let saved_focus = harness.snapshot_focus_state();
     let _ = harness.move_pointer(-1000.0, -1000.0);
     let baseline_snapshot = harness.capture_snapshot().ok();
 
     let mut details = Vec::with_capacity(targets.len());
     let mut jitter_violations = 0usize;
     let mut hover_feedback_count = 0usize;
+    let mut press_feedback_count = 0usize;
+    let mut focus_feedback_count = 0usize;
 
     for (id, kind, label, center, bounds) in &targets {
-        let _ = harness.move_pointer(f64::from(center[0]), f64::from(center[1]));
+        let cx = f64::from(center[0]);
+        let cy = f64::from(center[1]);
+
+        // 1. Hover probe
+        let _ = harness.move_pointer(cx, cy);
         let hover_snapshot = harness.capture_snapshot().ok();
         let hover_changed_pixels = match (&baseline_snapshot, &hover_snapshot) {
             (Some(base), Some(cur)) => snapshot_changed_pixels(base, cur),
@@ -87,12 +94,54 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
         if hover_changed_pixels > 0 {
             hover_feedback_count += 1;
         }
-        let after_bounds = harness
+        let hover_bounds = harness
             .measurement_report()
             .ok()
             .map(|r| layout_bounds_by_id(&r))
             .unwrap_or_default();
-        let jitter_px = max_layout_jitter(&baseline_bounds, &after_bounds);
+        let hover_jitter_px = max_layout_jitter(&baseline_bounds, &hover_bounds);
+
+        // 2. pointer_down probe
+        let _ = harness.pointer_down(cx, cy);
+        let press_snapshot = harness.capture_snapshot().ok();
+        let press_changed_pixels = match (&hover_snapshot, &press_snapshot) {
+            (Some(hov), Some(cur)) => snapshot_changed_pixels(hov, cur),
+            _ => 0,
+        };
+        if press_changed_pixels > 0 {
+            press_feedback_count += 1;
+        }
+        let press_bounds = harness
+            .measurement_report()
+            .ok()
+            .map(|r| layout_bounds_by_id(&r))
+            .unwrap_or_default();
+        let press_jitter_px = max_layout_jitter(&baseline_bounds, &press_bounds);
+        let _ = harness.pointer_up(cx, cy);
+
+        // 3. Focus probe
+        let focused = harness.focus_at(cx, cy);
+        let focus_snapshot = harness.capture_snapshot().ok();
+        let focus_changed_pixels = match (&baseline_snapshot, &focus_snapshot) {
+            (Some(base), Some(cur)) if focused => snapshot_changed_pixels(base, cur),
+            _ => 0,
+        };
+        if focus_changed_pixels > 0 {
+            focus_feedback_count += 1;
+        }
+        let focus_bounds = harness
+            .measurement_report()
+            .ok()
+            .map(|r| layout_bounds_by_id(&r))
+            .unwrap_or_default();
+        let focus_jitter_px = if focused {
+            max_layout_jitter(&baseline_bounds, &focus_bounds)
+        } else {
+            0.0
+        };
+        let _ = harness.restore_focus_state(saved_focus.clone());
+
+        let jitter_px = hover_jitter_px.max(press_jitter_px).max(focus_jitter_px);
         let jitter_ok = jitter_px <= JITTER_TOLERANCE_PX;
         if !jitter_ok {
             jitter_violations += 1;
@@ -105,6 +154,14 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
             "bounds": bounds,
             "hover_changed_pixels": hover_changed_pixels,
             "has_hover_feedback": hover_changed_pixels > 0,
+            "hover_layout_jitter_px": hover_jitter_px,
+            "press_changed_pixels": press_changed_pixels,
+            "has_press_feedback": press_changed_pixels > 0,
+            "press_layout_jitter_px": press_jitter_px,
+            "focused": focused,
+            "focus_changed_pixels": focus_changed_pixels,
+            "has_focus_feedback": focus_changed_pixels > 0,
+            "focus_layout_jitter_px": focus_jitter_px,
             "max_layout_jitter_px": jitter_px,
             "jitter_ok": jitter_ok,
         }));
@@ -118,6 +175,8 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
         "kind": "microinteractions_probe",
         "targets_checked": targets.len(),
         "hover_feedback_count": hover_feedback_count,
+        "press_feedback_count": press_feedback_count,
+        "focus_feedback_count": focus_feedback_count,
         "layout_jitter_violations": jitter_violations,
         "jitter_tolerance_px": JITTER_TOLERANCE_PX,
         "details": details,
