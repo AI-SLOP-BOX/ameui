@@ -600,8 +600,12 @@ impl<A: App> UiTestHarness<A> {
 
     /// Focus the editable control under a logical pointer position.
     pub fn focus_at(&mut self, x: f64, y: f64) -> bool {
-        self.renderer.set_focus_at(x, y);
+        let changed = self.renderer.set_focus_at(x, y);
         self.notify_text_focus_transitions();
+        if changed {
+            self.renderer.invalidate_paint_cache();
+            let _ = self.draw_current();
+        }
         self.renderer.has_text_focus()
     }
 
