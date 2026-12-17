@@ -63,7 +63,7 @@ impl<A: App> UiTestHarness<A> {
             }
             samples.push(started.elapsed().as_secs_f64() * 1000.0);
         }
-        samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        samples.sort_by(f64::total_cmp);
         let dropped_frames = samples.iter().filter(|ms| **ms > budget_ms).count() as u32;
         let max_ms = samples.last().copied().unwrap_or(0.0);
         InteractionPerfReport {
