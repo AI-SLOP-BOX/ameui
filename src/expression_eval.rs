@@ -4,12 +4,15 @@
 
 use std::collections::HashMap;
 
+const MAX_EXPR_DEPTH: usize = 64;
+
 /// Evaluates an arithmetic expression with `+`, `-`, `*`, `/`, `%`, parentheses,
 /// named variables, and `min`/`max`/`clamp`/`lerp` calls.
 pub fn eval_expression(expr: &str, vars: &HashMap<&str, f64>) -> Result<f64, String> {
     let mut p = Parser {
         bytes: expr.as_bytes(),
         pos: 0,
+        depth: 0,
         vars,
     };
     let val = p.parse_expr()?;
@@ -26,6 +29,7 @@ pub fn eval_expression(expr: &str, vars: &HashMap<&str, f64>) -> Result<f64, Str
 struct Parser<'a> {
     bytes: &'a [u8],
     pos: usize,
+    depth: usize,
     vars: &'a HashMap<&'a str, f64>,
 }
 
@@ -75,25 +79,35 @@ impl<'a> Parser<'a> {
         Ok(lhs)
     }
 
+    fn with_depth<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T, String>) -> Result<T, String> {
+        if self.depth >= MAX_EXPR_DEPTH {
+            return Err("expression nesting limit exceeded".into());
+        }
+        self.depth += 1;
+        let result = f(self);
+        self.depth -= 1;
+        result
+    }
+
     fn parse_unary(&mut self) -> Result<f64, String> {
-        match self.peek() {
+        self.with_depth(|this| match this.peek() {
             Some(b'-') => {
-                self.pos += 1;
-                Ok(-self.parse_unary()?)
+                this.pos += 1;
+                Ok(-this.parse_unary()?)
             }
             Some(b'+') => {
-                self.pos += 1;
-                self.parse_unary()
+                this.pos += 1;
+                this.parse_unary()
             }
-            _ => self.parse_primary(),
-        }
+            _ => this.parse_primary(),
+        })
     }
 
     fn parse_primary(&mut self) -> Result<f64, String> {
         match self.peek() {
             Some(b'(') => {
                 self.pos += 1;
-                let v = self.parse_expr()?;
+                let v = self.with_depth(Self::parse_expr)?;
                 if self.peek() != Some(b')') {
                     return Err("missing closing ')'".into());
                 }
@@ -145,7 +159,12 @@ impl<'a> Parser<'a> {
             return match (name, args.as_slice()) {
                 ("min", [a, b]) => Ok(a.min(*b)),
                 ("max", [a, b]) => Ok(a.max(*b)),
-                ("clamp", [v, lo, hi]) => Ok(v.clamp(*lo, *hi)),
+                ("clamp", [v, lo, hi]) => {
+                    if !lo.is_finite() || !hi.is_finite() || lo > hi {
+                        return Err("clamp bounds must be finite with min <= max".into());
+                    }
+                    Ok(v.clamp(*lo, *hi))
+                }
                 ("lerp", [a, b, t]) => Ok(a + (b - a) * t),
                 _ => Err(format!("unknown function or arity: {name}")),
             };
@@ -168,5 +187,18 @@ mod tests {
         let res = eval_expression("clamp(width * 2 + 10, 0, 240)", &vars).unwrap();
         assert!((res - 240.0).abs() < 1e-6);
         assert!(eval_expression("1 / 0", &vars).is_err());
+    }
+
+    #[test]
+    fn expression_eval_rejects_inverted_clamp_and_excessive_nesting() {
+        let vars = HashMap::new();
+        assert!(eval_expression("clamp(5, 10, 0)", &vars).is_err());
+        assert!(eval_expression("clamp(5, 0, 10)", &vars).is_ok());
+
+        let deep_parens = format!("{}1{}", "(".repeat(200), ")".repeat(200));
+        assert!(eval_expression(&deep_parens, &vars).is_err());
+
+        let deep_unary = format!("{}1", "-".repeat(200));
+        assert!(eval_expression(&deep_unary, &vars).is_err());
     }
 }
