@@ -316,11 +316,15 @@ impl<A: App> UiTestHarness<A> {
         if !x.is_finite() || !y.is_finite() {
             return Ok(());
         }
+        let pressed = self.renderer.begin_button_press(x, y).is_some();
         self.app.on_event(&crate::event::AmeEvent::PointerDown {
             button: crate::event::PointerButton::Primary,
             x,
             y,
         });
+        if pressed {
+            self.renderer.invalidate_paint_cache();
+        }
         self.rebuild()?;
         Ok(())
     }
@@ -330,11 +334,16 @@ impl<A: App> UiTestHarness<A> {
         if !x.is_finite() || !y.is_finite() {
             return Ok(());
         }
+        let released =
+            self.renderer.end_button_press(x, y).is_some() | self.renderer.cancel_button_press();
         self.app.on_event(&crate::event::AmeEvent::PointerUp {
             button: crate::event::PointerButton::Primary,
             x,
             y,
         });
+        if released {
+            self.renderer.invalidate_paint_cache();
+        }
         self.rebuild()?;
         Ok(())
     }
