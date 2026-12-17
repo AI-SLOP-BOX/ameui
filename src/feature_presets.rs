@@ -446,7 +446,8 @@ mod tests {
                     "dep:muda".to_owned(),
                     "dep:tray-icon".to_owned(),
                 ],
-                Feature::AotRuntime | Feature::Ffi | Feature::MotionFx => Vec::new(),
+                Feature::MotionFx => vec!["ameui-motion/morph-fx".to_owned()],
+                Feature::AotRuntime | Feature::Ffi => Vec::new(),
             }
         };
         for feature in ALL_FEATURES {
