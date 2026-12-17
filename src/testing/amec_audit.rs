@@ -277,6 +277,34 @@ impl<A: App> UiTestHarness<A> {
             budget_ms: effective_budget,
         }
     }
+
+    /// Dispatch a primary-button pointer down event at logical coordinates `(x, y)` and redraw.
+    pub fn pointer_down(&mut self, x: f64, y: f64) -> Result<(), UiTestError> {
+        if !x.is_finite() || !y.is_finite() {
+            return Ok(());
+        }
+        self.app.on_event(&crate::event::AmeEvent::PointerDown {
+            button: crate::event::PointerButton::Primary,
+            x,
+            y,
+        });
+        self.rebuild()?;
+        Ok(())
+    }
+
+    /// Dispatch a primary-button pointer up event at logical coordinates `(x, y)` and redraw.
+    pub fn pointer_up(&mut self, x: f64, y: f64) -> Result<(), UiTestError> {
+        if !x.is_finite() || !y.is_finite() {
+            return Ok(());
+        }
+        self.app.on_event(&crate::event::AmeEvent::PointerUp {
+            button: crate::event::PointerButton::Primary,
+            x,
+            y,
+        });
+        self.rebuild()?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

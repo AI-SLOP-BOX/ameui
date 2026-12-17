@@ -85,6 +85,7 @@ Quality audits (results are also recorded in the JSON report):
   --max-gpu-p95-ms MS           fail if --bench-frames gpu_render_p95_ms exceeds MS
   --probe-motion                step 16.67ms frames and audit 1st-frame motion/settle/teleport
   --probe-motion-frames N       step N frames (2..=120) for --probe-motion
+  --probe-motion-out-dir DIR    save per-frame PNGs for --probe-motion into DIR
   --probe-microinteractions     audit hover feedback and layout jitter on interactive controls
 
 Budgets:

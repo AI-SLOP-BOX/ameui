@@ -1,6 +1,7 @@
 //! Headless 60fps (`16.67ms` step) motion trajectory probe (`--probe-motion`).
 
 use ame_ui::testing::{HeadlessMeasurementReport, UiTestHarness};
+use std::path::Path;
 use std::time::Duration;
 
 const FRAME_STEP_MICROS: u64 = 16_667;
@@ -38,11 +39,28 @@ fn node_center_map(
     map
 }
 
+fn save_motion_frame(
+    out_dir: Option<&Path>,
+    frame_idx: usize,
+    snapshot: Option<&image::RgbaImage>,
+) -> Option<String> {
+    let dir = out_dir?;
+    let image = snapshot?;
+    if std::fs::create_dir_all(dir).is_err() {
+        return None;
+    }
+    let filename = format!("motion_frame_{frame_idx:03}.png");
+    let path = dir.join(&filename);
+    image.save(&path).ok()?;
+    Some(path.display().to_string())
+}
+
 pub(crate) fn probe_motion<A: ame_ui::app::App>(
     harness: &mut UiTestHarness<A>,
     frames_override: Option<usize>,
     max_step_jump_px: f32,
     settle_tolerance_px: f32,
+    out_dir: Option<&Path>,
 ) -> serde_json::Value {
     let frames = frames_override
         .unwrap_or(DEFAULT_MOTION_FRAMES)
@@ -50,6 +68,11 @@ pub(crate) fn probe_motion<A: ame_ui::app::App>(
     let step = Duration::from_micros(FRAME_STEP_MICROS);
 
     let initial_snapshot = harness.capture_snapshot().ok();
+    let mut saved_frames = Vec::new();
+    let frame0_path = save_motion_frame(out_dir, 0, initial_snapshot.as_ref());
+    if let Some(ref p) = frame0_path {
+        saved_frames.push(p.clone());
+    }
     let mut prev_snapshot = initial_snapshot.clone();
     let initial_report = harness.measurement_report().ok();
     let mut prev_centers = initial_report
@@ -71,6 +94,7 @@ pub(crate) fn probe_motion<A: ame_ui::app::App>(
         "changed_pixels_from_start": 0,
         "max_node_delta_px": 0.0,
         "active_animations": any_animation_seen,
+        "image": frame0_path,
     }));
 
     for frame_idx in 1..=frames {
@@ -79,6 +103,10 @@ pub(crate) fn probe_motion<A: ame_ui::app::App>(
         any_animation_seen |= active_now;
 
         let snap = harness.capture_snapshot().ok();
+        let frame_path = save_motion_frame(out_dir, frame_idx, snap.as_ref());
+        if let Some(ref p) = frame_path {
+            saved_frames.push(p.clone());
+        }
         let (changed_prev, changed_start) = match (&snap, &prev_snapshot, &initial_snapshot) {
             (Some(cur), Some(prev), Some(start)) => (
                 snapshot_changed_pixels(prev, cur),
@@ -117,6 +145,7 @@ pub(crate) fn probe_motion<A: ame_ui::app::App>(
             "changed_pixels_from_start": changed_start,
             "max_node_delta_px": frame_max_delta,
             "active_animations": active_now,
+            "image": frame_path,
         }));
     }
 
@@ -139,6 +168,7 @@ pub(crate) fn probe_motion<A: ame_ui::app::App>(
         "settle_tolerance_px": settle_tolerance_px,
         "settled": settled,
         "no_teleport": no_teleport_ok,
+        "saved_frames": saved_frames,
         "timeline": timeline,
         "passed": passed,
     })
