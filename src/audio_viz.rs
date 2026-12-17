@@ -65,7 +65,12 @@ impl WaveformPeakMipmap {
         pixel_width: usize,
         height: f32,
     ) -> Vec<WaveformBar> {
-        if pixel_width == 0 || height <= 0.0 || self.sample_count == 0 || start_sample >= end_sample {
+        if pixel_width == 0
+            || !height.is_finite()
+            || height <= 0.0
+            || self.sample_count == 0
+            || start_sample >= end_sample
+        {
             return Vec::new();
         }
         let end = end_sample.min(self.sample_count);
@@ -91,8 +96,10 @@ impl WaveformPeakMipmap {
         let mid_y = height * 0.5;
         let mut bars = Vec::with_capacity(pixel_width);
         for px in 0..pixel_width {
-            let s0 = start_sample + ((px as f32) * samples_per_px) as usize;
-            let s1 = (start_sample + (((px + 1) as f32) * samples_per_px).ceil() as usize).max(s0 + 1);
+            let s0 = start_sample.saturating_add(((px as f32) * samples_per_px) as usize);
+            let s1 = start_sample
+                .saturating_add((((px + 1) as f32) * samples_per_px).ceil() as usize)
+                .max(s0.saturating_add(1));
             let b0 = (s0 / block_size).min(peaks.len() - 1);
             let b1 = (s1.div_ceil(block_size)).clamp(b0 + 1, peaks.len());
 
@@ -147,7 +154,14 @@ impl SpectrumAnalyzer {
 
     /// Analyzes a short PCM window (e.g. 256..1024 samples) and updates smoothed band levels `[0.0, 1.0]`.
     pub fn process_frame(&mut self, samples: &[f32], sample_rate_hz: f32) -> &[f32] {
-        if samples.len() < 8 || sample_rate_hz <= 0.0 {
+        let db_span = self.db_ceil - self.db_floor;
+        if samples.len() < 8
+            || !sample_rate_hz.is_finite()
+            || sample_rate_hz <= 0.0
+            || !self.db_floor.is_finite()
+            || !db_span.is_finite()
+            || db_span <= 0.0
+        {
             return &self.bands;
         }
         let n = samples.len();
@@ -173,11 +187,25 @@ impl SpectrumAnalyzer {
             }
             let mag = (re * re + im * im).sqrt() / (n as f32 * 0.25);
             let db = 20.0 * mag.max(1e-7).log10();
-            let norm = ((db - self.db_floor) / (self.db_ceil - self.db_floor)).clamp(0.0, 1.0);
+            let norm = ((db - self.db_floor) / db_span).clamp(0.0, 1.0);
 
-            let prev = self.bands[band];
-            let coeff = if norm > prev { self.attack } else { self.release };
-            self.bands[band] = prev + (norm - prev) * coeff;
+            let prev = if self.bands[band].is_finite() {
+                self.bands[band]
+            } else {
+                0.0
+            };
+            let raw_coeff = if norm > prev { self.attack } else { self.release };
+            let coeff = if raw_coeff.is_finite() {
+                raw_coeff.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let next = prev + (norm - prev) * coeff;
+            self.bands[band] = if next.is_finite() {
+                next.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
         }
         &self.bands
     }
@@ -202,5 +230,22 @@ mod tests {
         let bands = spec.process_frame(&samples[..512], 48_000.0);
         assert_eq!(bands.len(), 16);
         assert!(bands.iter().copied().fold(0.0_f32, f32::max) > 0.3);
+    }
+
+    #[test]
+    fn non_finite_inputs_do_not_poison_waveform_or_spectrum() {
+        let samples = vec![0.5_f32; 128];
+        let mip = WaveformPeakMipmap::from_mono_samples(&samples);
+        assert!(mip.build_bars(0, 128, 16, f32::NAN).is_empty());
+        assert!(mip.build_bars(0, 128, 16, f32::INFINITY).is_empty());
+
+        let mut spec = SpectrumAnalyzer::new(8);
+        spec.attack = f32::NAN;
+        assert!(spec.process_frame(&samples, f32::NAN).iter().all(|v| v.is_finite()));
+        assert!(spec.process_frame(&samples, f32::INFINITY).iter().all(|v| v.is_finite()));
+        spec.db_ceil = spec.db_floor;
+        assert!(spec.process_frame(&samples, 48_000.0).iter().all(|v| v.is_finite()));
+        spec.db_ceil = 0.0;
+        assert!(spec.process_frame(&samples, 48_000.0).iter().all(|v| v.is_finite()));
     }
 }

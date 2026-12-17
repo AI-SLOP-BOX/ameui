@@ -119,6 +119,11 @@ impl ParticlePool {
         end_size: f32,
         color: [f32; 4],
     ) {
+        let life = if lifetime.is_finite() {
+            lifetime.max(0.01)
+        } else {
+            0.01
+        };
         let len = self.particles.len();
         for _ in 0..len {
             let idx = self.cursor;
@@ -131,7 +136,7 @@ impl ParticlePool {
                     vx,
                     vy,
                     age: 0.0,
-                    lifetime: lifetime.max(0.01),
+                    lifetime: life,
                     start_size,
                     end_size,
                     color,
@@ -149,7 +154,7 @@ impl ParticlePool {
             vx,
             vy,
             age: 0.0,
-            lifetime: lifetime.max(0.01),
+            lifetime: life,
             start_size,
             end_size,
             color,
@@ -160,13 +165,18 @@ impl ParticlePool {
         if !dt_sec.is_finite() || dt_sec <= 0.0 {
             return;
         }
-        let damp = self.drag.clamp(0.0, 1.0).powf(dt_sec * 60.0);
+        let drag = if self.drag.is_finite() {
+            self.drag.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let damp = drag.powf(dt_sec * 60.0);
         for p in &mut self.particles {
             if !p.active {
                 continue;
             }
             p.age += dt_sec;
-            if p.age >= p.lifetime {
+            if !p.age.is_finite() || !p.lifetime.is_finite() || p.age >= p.lifetime {
                 p.active = false;
                 continue;
             }
@@ -183,7 +193,11 @@ impl ParticlePool {
 
     pub fn iter_active(&self) -> impl Iterator<Item = (f32, f32, f32, [f32; 4])> + '_ {
         self.particles.iter().filter(|p| p.active).map(|p| {
-            let t = (p.age / p.lifetime).clamp(0.0, 1.0);
+            let t = if p.lifetime.is_finite() && p.lifetime > 0.0 && p.age.is_finite() {
+                (p.age / p.lifetime).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             let size = p.start_size + (p.end_size - p.start_size) * t;
             let mut color = p.color;
             color[3] *= 1.0 - t;
@@ -212,6 +226,19 @@ mod tests {
         assert!((size - 5.0).abs() < 1e-4);
         assert!((color[3] - 0.5).abs() < 1e-4);
         pool.step(0.3);
+        assert_eq!(pool.active_count(), 0);
+    }
+
+    #[test]
+    fn non_finite_lifetime_and_drag_do_not_leak_or_poison() {
+        let mut pool = ParticlePool::new(2);
+        pool.drag = f32::NAN;
+        pool.spawn(0.0, 0.0, 10.0, 20.0, f32::NAN, 4.0, 0.0, [1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(pool.active_count(), 1);
+        pool.step(0.005);
+        let (x, y, size, color) = pool.iter_active().next().unwrap();
+        assert!(x.is_finite() && y.is_finite() && size.is_finite() && color[3].is_finite());
+        pool.step(0.02);
         assert_eq!(pool.active_count(), 0);
     }
 }
