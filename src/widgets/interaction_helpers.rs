@@ -94,10 +94,7 @@ pub(crate) fn palette_filter(
         })
         .collect();
     scored.sort_by(|(score_a, index_a), (score_b, index_b)| {
-        score_a
-            .partial_cmp(score_b)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then(index_a.cmp(index_b))
+        score_a.total_cmp(score_b).then(index_a.cmp(index_b))
     });
     scored.into_iter().map(|(_, index)| index).collect()
 }
