@@ -2,6 +2,22 @@
 
 #![forbid(unsafe_code)]
 
+fn clamp_unit(v: f32) -> f32 {
+    if v.is_finite() {
+        v.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+fn normalize_hue(h_deg: f32) -> f32 {
+    if h_deg.is_finite() {
+        h_deg.rem_euclid(360.0)
+    } else {
+        0.0
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RgbColor {
     pub r: f32,
@@ -31,9 +47,9 @@ pub struct HsvColor {
 impl RgbColor {
     pub fn new(r: f32, g: f32, b: f32) -> Self {
         Self {
-            r: r.clamp(0.0, 1.0),
-            g: g.clamp(0.0, 1.0),
-            b: b.clamp(0.0, 1.0),
+            r: clamp_unit(r),
+            g: clamp_unit(g),
+            b: clamp_unit(b),
         }
     }
 
@@ -55,9 +71,9 @@ impl RgbColor {
 
     pub fn to_u8(self) -> [u8; 3] {
         [
-            (self.r.clamp(0.0, 1.0) * 255.0).round() as u8,
-            (self.g.clamp(0.0, 1.0) * 255.0).round() as u8,
-            (self.b.clamp(0.0, 1.0) * 255.0).round() as u8,
+            (clamp_unit(self.r) * 255.0).round() as u8,
+            (clamp_unit(self.g) * 255.0).round() as u8,
+            (clamp_unit(self.b) * 255.0).round() as u8,
         ]
     }
 
@@ -81,7 +97,7 @@ impl RgbColor {
     /// WCAG 2.1 relative luminance in `[0.0, 1.0]`.
     pub fn relative_luminance(self) -> f32 {
         fn lin(c: f32) -> f32 {
-            let c = c.clamp(0.0, 1.0);
+            let c = clamp_unit(c);
             if c <= 0.04045 {
                 c / 12.92
             } else {
@@ -94,9 +110,9 @@ impl RgbColor {
 
 impl HsvColor {
     pub fn to_rgb(self) -> RgbColor {
-        let h = self.h_deg.rem_euclid(360.0);
-        let s = self.s.clamp(0.0, 1.0);
-        let v = self.v.clamp(0.0, 1.0);
+        let h = normalize_hue(self.h_deg);
+        let s = clamp_unit(self.s);
+        let v = clamp_unit(self.v);
         let c = v * s;
         let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
         let m = v - c;
@@ -134,9 +150,9 @@ pub fn best_readable_foreground(bg: RgbColor) -> RgbColor {
 /// Maps normalized `(x, y)` in `[0, 1]^2` inside a saturation-value picker square to `HsvColor`.
 pub fn sv_square_to_hsv(hue_deg: f32, x_norm: f32, y_norm: f32) -> HsvColor {
     HsvColor {
-        h_deg: hue_deg.rem_euclid(360.0),
-        s: x_norm.clamp(0.0, 1.0),
-        v: (1.0 - y_norm).clamp(0.0, 1.0),
+        h_deg: normalize_hue(hue_deg),
+        s: clamp_unit(x_norm),
+        v: clamp_unit(1.0 - y_norm),
     }
 }
 
@@ -156,5 +172,25 @@ mod tests {
         let fg = best_readable_foreground(dark_bg);
         assert_eq!(fg.to_u8(), [255, 255, 255]);
         assert!(contrast_ratio(dark_bg, fg) > 15.0);
+    }
+
+    #[test]
+    fn non_finite_color_inputs_sanitize_to_zero() {
+        let rgb = RgbColor::new(f32::NAN, f32::INFINITY, f32::NEG_INFINITY);
+        assert_eq!(rgb.to_u8(), [0, 0, 0]);
+        assert_eq!(rgb.relative_luminance(), 0.0);
+
+        let hsv = sv_square_to_hsv(f32::INFINITY, f32::NAN, f32::NEG_INFINITY);
+        assert_eq!(hsv.h_deg, 0.0);
+        assert_eq!(hsv.s, 0.0);
+        assert_eq!(hsv.v, 0.0);
+
+        let back = HsvColor {
+            h_deg: f32::NAN,
+            s: f32::INFINITY,
+            v: f32::NAN,
+        }
+        .to_rgb();
+        assert_eq!(back.to_u8(), [0, 0, 0]);
     }
 }
