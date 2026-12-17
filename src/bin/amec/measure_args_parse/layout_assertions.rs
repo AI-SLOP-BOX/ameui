@@ -61,7 +61,7 @@ pub(super) fn try_parse_layout_assertion(
             let [x, y, width, height] = rect_vals.as_slice() else {
                 return Err("region rect must be written `X,Y,W,H`".into());
             };
-            if [*x, *y, *width, height]
+            if [*x, *y, *width, *height]
                 .iter()
                 .any(|v| !v.is_finite() || v.abs() > 32768.0)
                 || *width <= 0.0
