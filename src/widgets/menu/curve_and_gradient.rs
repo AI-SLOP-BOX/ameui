@@ -256,15 +256,20 @@ impl WidgetRenderer {
         let track_x = f64::from(bounds.x + 12.0);
         let track_w = f64::from((bounds.width - 24.0).max(1.0));
         let position = (((lx - track_x) / track_w) * 100.0).clamp(0.0, 100.0) as f32;
-        let mut stops = bounds.stops.clone();
-        let stop = stops.get_mut(*stop_index)?;
+        let dragged = *stop_index;
+        let mut indexed: Vec<(usize, crate::view::GradientStop)> =
+            bounds.stops.iter().cloned().enumerate().collect();
+        let (_, stop) = indexed.get_mut(dragged)?;
         stop.position = position;
-        // Keep the stop list sorted, swapping past neighbors as needed.
-        stops.sort_by(|a, b| a.position.total_cmp(&b.position));
-        let new_index = stops
+        // Keep the stop list sorted while preserving the dragged stop's identity
+        // even when multiple stops share the same position.
+        indexed.sort_by(|(_, a), (_, b)| a.position.total_cmp(&b.position));
+        let new_index = indexed
             .iter()
-            .position(|stop| (stop.position - position).abs() < 1e-4)
-            .unwrap_or(*stop_index);
+            .position(|(orig, _)| *orig == dragged)
+            .unwrap_or(dragged);
+        let stops: Vec<crate::view::GradientStop> =
+            indexed.into_iter().map(|(_, stop)| stop).collect();
         if let Some(target) = self
             .gradient_picker_bounds
             .iter_mut()
@@ -356,5 +361,34 @@ mod curve_drag_tests {
         let updated = renderer.update_curve_drag(120.0, 80.0);
         assert!(updated.is_some());
         assert!(renderer.update_curve_drag(f64::NAN, 80.0).is_none());
+    }
+
+    #[test]
+    fn update_gradient_drag_tracks_dragged_stop_when_positions_collide() {
+        use super::GradientPickerBounds;
+        use crate::view::GradientStop;
+
+        let mut renderer = WidgetRenderer::new();
+        let identity = NodePath::default();
+        renderer.gradient_picker_bounds.push(GradientPickerBounds {
+            id: ViewId(2),
+            identity: identity.clone(),
+            angle: 90,
+            stops: vec![
+                GradientStop::new(50.0, "#ff0000"),
+                GradientStop::new(50.0, "#0000ff"),
+            ],
+            x: 0.0,
+            y: 0.0,
+            width: 124.0,
+            height: 56.0,
+            clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        });
+        // Drag the second stop (#0000ff) to 50.0 -> index must stay 1, not hijack index 0.
+        renderer.active_gradient_drag = Some((identity.clone(), 1));
+        let (_, css) = renderer.update_gradient_drag(62.0).expect("drag update");
+        assert!(css.contains("#ff0000") && css.contains("#0000ff"));
+        assert_eq!(renderer.active_gradient_drag, Some((identity, 1)));
     }
 }
