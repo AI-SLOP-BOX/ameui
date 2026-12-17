@@ -4,6 +4,10 @@
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
+fn finite_or(v: f32, fallback: f32) -> f32 {
+    if v.is_finite() { v } else { fallback }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BiquadMode {
     LowPass,
@@ -27,9 +31,9 @@ pub struct BiquadFilter {
 
 impl BiquadFilter {
     pub fn design(mode: BiquadMode, sample_rate_hz: f32, cutoff_hz: f32, q: f32) -> Self {
-        let sr = sample_rate_hz.max(8_000.0);
-        let freq = cutoff_hz.clamp(20.0, sr * 0.45);
-        let q = q.clamp(0.1, 20.0);
+        let sr = finite_or(sample_rate_hz, 48_000.0).max(8_000.0);
+        let freq = finite_or(cutoff_hz, 1_000.0).clamp(20.0, sr * 0.45);
+        let q = finite_or(q, 0.707).clamp(0.1, 20.0);
         let omega = TAU * freq / sr;
         let sin_w = omega.sin();
         let cos_w = omega.cos();
@@ -60,7 +64,11 @@ impl BiquadFilter {
             }
         };
 
-        let inv_a0 = 1.0 / a0;
+        let inv_a0 = if a0.is_finite() && a0.abs() > 1e-6 {
+            1.0 / a0
+        } else {
+            1.0
+        };
         Self {
             b0: b0 * inv_a0,
             b1: b1 * inv_a0,
@@ -75,21 +83,22 @@ impl BiquadFilter {
     }
 
     pub fn process_sample(&mut self, input: f32) -> f32 {
-        let x = if input.is_finite() { input } else { 0.0 };
+        let x = finite_or(input, 0.0);
         let y = self.b0 * x + self.b1 * self.x1 + self.b2 * self.x2
             - self.a1 * self.y1
             - self.a2 * self.y2;
         self.x2 = self.x1;
         self.x1 = x;
         self.y2 = self.y1;
-        self.y1 = if y.is_finite() { y } else { 0.0 };
+        self.y1 = finite_or(y, 0.0);
         self.y1
     }
 }
 
 /// Equal-power stereo panner (`pan` in `[-1.0, 1.0]`).
 pub fn equal_power_pan(mono: f32, pan: f32) -> [f32; 2] {
-    let p = (pan.clamp(-1.0, 1.0) + 1.0) * 0.5;
+    let mono = finite_or(mono, 0.0);
+    let p = (finite_or(pan, 0.0).clamp(-1.0, 1.0) + 1.0) * 0.5;
     let angle = p * FRAC_PI_2;
     [mono * angle.cos(), mono * angle.sin()]
 }
@@ -99,8 +108,8 @@ pub fn soft_clip(sample: f32, drive: f32, ceiling: f32) -> f32 {
     if !sample.is_finite() {
         return 0.0;
     }
-    let ceil = ceiling.max(1e-4);
-    let d = drive.max(0.01);
+    let ceil = finite_or(ceiling, 1.0).max(1e-4);
+    let d = finite_or(drive, 1.0).max(0.01);
     ((sample * d) / ceil).tanh() * ceil
 }
 
@@ -124,5 +133,20 @@ mod tests {
         let [l, r] = equal_power_pan(1.0, 0.0);
         assert!((l * l + r * r - 1.0).abs() < 1e-4);
         assert!(soft_clip(10.0, 2.0, 0.95).abs() <= 0.95);
+    }
+
+    #[test]
+    fn non_finite_dsp_parameters_stay_finite() {
+        let mut f = BiquadFilter::design(BiquadMode::LowPass, f32::INFINITY, f32::NAN, f32::INFINITY);
+        let y = f.process_sample(0.5);
+        assert!(y.is_finite());
+
+        let [l, r] = equal_power_pan(f32::NAN, f32::NAN);
+        assert_eq!([l, r], [0.0, 0.0]);
+        let [cl, cr] = equal_power_pan(1.0, f32::NAN);
+        assert!((cl * cl + cr * cr - 1.0).abs() < 1e-4);
+
+        assert!(soft_clip(0.5, f32::NAN, f32::INFINITY).is_finite());
+        assert_eq!(soft_clip(f32::INFINITY, 2.0, 1.0), 0.0);
     }
 }
