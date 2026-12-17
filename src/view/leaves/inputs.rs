@@ -18,6 +18,11 @@ pub(super) fn try_build_input_leaf(
                     "stepper bounds must be finite with min <= max".to_owned(),
                 ));
             }
+            if !stepper.step.is_finite() || stepper.step <= 0.0 {
+                return Err(ViewBuildError::InvalidTree(
+                    "stepper step must be finite and greater than zero".to_owned(),
+                ));
+            }
             stepper.value = stepper.value.clamp(stepper.min, stepper.max);
             if let Some(action) = stepper.on_change.take() {
                 actions.stepper_changes.insert(id, action);
