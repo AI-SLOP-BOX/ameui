@@ -243,6 +243,7 @@ impl<A: App> UiTestHarness<A> {
     pub fn tab_and_rebuild(&mut self, reverse: bool) -> Result<bool, UiTestError> {
         let moved = self.tab(reverse);
         if moved {
+            self.renderer.invalidate_paint_cache();
             self.rebuild()?;
         }
         Ok(moved)

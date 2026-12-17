@@ -67,7 +67,14 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
             if g.bounds[2] <= 0.0 || g.bounds[3] <= 0.0 {
                 return None;
             }
-            Some((n.id.0, n.kind.clone(), n.label.clone(), g.center, g.bounds))
+            Some((
+                n.id.0,
+                n.identity.clone(),
+                n.kind.clone(),
+                n.label.clone(),
+                g.center,
+                g.bounds,
+            ))
         })
         .take(MAX_AUDITED_TARGETS)
         .collect();
@@ -83,12 +90,13 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
     let mut press_feedback_count = 0usize;
     let mut focus_feedback_count = 0usize;
 
-    for (id, kind, label, center, bounds) in &targets {
+    for (id, identity, kind, label, center, bounds) in &targets {
         let cx = f64::from(center[0]);
         let cy = f64::from(center[1]);
 
-        // 1. Hover probe
+        // 1. Hover probe (advance past the 110ms control hover tween)
         let _ = harness.move_pointer(cx, cy);
+        let _ = harness.advance_time_by(std::time::Duration::from_millis(120));
         let hover_snapshot = harness.capture_snapshot().ok();
         let hover_changed_pixels = match (&baseline_snapshot, &hover_snapshot) {
             (Some(base), Some(cur)) => snapshot_changed_pixels(base, cur),
@@ -104,8 +112,9 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
             .unwrap_or_default();
         let hover_jitter_px = max_layout_jitter(&baseline_bounds, &hover_bounds);
 
-        // 2. pointer_down probe
+        // 2. pointer_down probe (advance past the 75ms control press tween)
         let _ = harness.pointer_down(cx, cy);
+        let _ = harness.advance_time_by(std::time::Duration::from_millis(90));
         let press_snapshot = harness.capture_snapshot().ok();
         let press_changed_pixels = match (&hover_snapshot, &press_snapshot) {
             (Some(hov), Some(cur)) => snapshot_changed_pixels(hov, cur),
@@ -122,9 +131,11 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
         let press_jitter_px = max_layout_jitter(&baseline_bounds, &press_bounds);
         let _ = harness.pointer_up(cx, cy);
 
-        // 3. Focus probe (reset hover first so focus feedback isn't masked by hover state)
+        // 3. Focus probe (reset hover and let hover tween settle so focus feedback is isolated)
         let _ = harness.move_pointer(-1000.0, -1000.0);
-        let focused = harness.focus_at(cx, cy);
+        let _ = harness.advance_time_by(std::time::Duration::from_millis(120));
+        let _ = harness.focus_at(cx, cy);
+        let focused = harness.focused_node_identity().as_ref() == Some(identity);
         let focus_snapshot = harness.capture_snapshot().ok();
         let focus_changed_pixels = match (&baseline_snapshot, &focus_snapshot) {
             (Some(base), Some(cur)) if focused => snapshot_changed_pixels(base, cur),
