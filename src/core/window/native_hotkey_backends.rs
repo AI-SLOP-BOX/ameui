@@ -117,12 +117,25 @@ fn x11_mod_mask(chord: &HotkeyChord) -> xproto::ModMask {
     mask
 }
 
+/// Expand a base X11 modifier mask to include Caps Lock (`LOCK`) and
+/// Num Lock (`M2`) combinations so `XGrabKey` fires regardless of lock state.
+#[cfg(target_os = "linux")]
+fn x11_grab_mask_variants(base: xproto::ModMask) -> [xproto::ModMask; 4] {
+    [
+        base,
+        base | xproto::ModMask::LOCK,
+        base | xproto::ModMask::M2,
+        base | xproto::ModMask::LOCK | xproto::ModMask::M2,
+    ]
+}
+
 /// Linux/X11 monitor. The grab is owned by a worker thread on its own X
-/// connection; dropping the monitor only flips a stop flag — the worker
-/// ungrabs the key before it exits (within one poll interval).
+/// connection; dropping the monitor flips the stop flag and joins the worker
+/// so all grabbed lock variants are ungrabbed synchronously before return.
 #[cfg(target_os = "linux")]
 pub(crate) struct NativeHotkeyMonitor {
     stop: Arc<AtomicBool>,
+    join: Option<std::thread::JoinHandle<()>>,
 }
 
 #[cfg(target_os = "linux")]
@@ -145,25 +158,48 @@ impl NativeHotkeyMonitor {
             .ok_or_else(|| format!("X11 screen {screen_num} is missing from the setup"))?
             .root;
         let keycode = resolve_space_keycode(&conn)?;
-        let grab_modifiers = x11_mod_mask(&chord);
+        let grab_variants = x11_grab_mask_variants(x11_mod_mask(&chord));
+        let mut grabbed = Vec::with_capacity(grab_variants.len());
 
         // owner_events = false: the chord is delivered to this connection on
         // the root window regardless of which application has focus.
-        conn.grab_key(
-            false,
-            root,
-            grab_modifiers,
-            keycode,
-            xproto::GrabMode::ASYNC,
-            xproto::GrabMode::ASYNC,
-        )
-        .map_err(|error| format!("XGrabKey request failed: {error}"))?
-        .check()
-        .map_err(|error| {
-            format!("XGrabKey refused the chord (already grabbed by another client?): {error}")
-        })?;
-        conn.flush()
-            .map_err(|error| format!("could not flush the X11 grab: {error}"))?;
+        for modifiers in grab_variants {
+            let result = conn
+                .grab_key(
+                    false,
+                    root,
+                    modifiers,
+                    keycode,
+                    xproto::GrabMode::ASYNC,
+                    xproto::GrabMode::ASYNC,
+                )
+                .map_err(|error| format!("XGrabKey request failed: {error}"))
+                .and_then(|cookie| {
+                    cookie.check().map_err(|error| {
+                        format!(
+                            "XGrabKey refused the chord (already grabbed by another client?): {error}"
+                        )
+                    })
+                });
+            if let Err(error) = result {
+                for prev in grabbed {
+                    let _ = conn.ungrab_key(keycode, root, prev);
+                }
+                let _ = conn.flush();
+                return Err(error);
+            }
+            grabbed.push(modifiers);
+        }
+        if let Err(error) = conn
+            .flush()
+            .map_err(|error| format!("could not flush the X11 grab: {error}"))
+        {
+            for prev in grabbed {
+                let _ = conn.ungrab_key(keycode, root, prev);
+            }
+            let _ = conn.flush();
+            return Err(error);
+        }
 
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = Arc::clone(&stop);
@@ -177,8 +213,9 @@ impl NativeHotkeyMonitor {
             chord.shift,
         );
         let chord_id = effective.chord_id();
+        let thread_grabbed = grabbed.clone();
 
-        std::thread::Builder::new()
+        let join = std::thread::Builder::new()
             .name("ame-global-hotkey-x11".to_owned())
             .spawn(move || {
                 while !worker_stop.load(Ordering::Relaxed) {
@@ -201,11 +238,16 @@ impl NativeHotkeyMonitor {
                         }
                     }
                 }
-                let _ = conn.ungrab_key(keycode, root, grab_modifiers);
+                for modifiers in thread_grabbed {
+                    let _ = conn.ungrab_key(keycode, root, modifiers);
+                }
                 let _ = conn.flush();
             })
             .map_err(|error| format!("could not spawn the X11 hotkey thread: {error}"))?;
-        Ok(Self { stop })
+        Ok(Self {
+            stop,
+            join: Some(join),
+        })
     }
 }
 
@@ -213,6 +255,9 @@ impl NativeHotkeyMonitor {
 impl Drop for NativeHotkeyMonitor {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        if let Some(handle) = self.join.take() {
+            let _ = handle.join();
+        }
     }
 }
 
@@ -323,5 +368,21 @@ impl NativeHotkeyMonitor {
         _chord: HotkeyChord,
     ) -> Result<Self, String> {
         Err("global hotkeys are only supported on desktop targets".to_owned())
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod linux_tests {
+    use super::*;
+
+    #[test]
+    fn x11_grab_mask_variants_covers_caps_and_num_lock() {
+        let base = xproto::ModMask::CONTROL;
+        let variants = x11_grab_mask_variants(base);
+        assert_eq!(variants.len(), 4);
+        assert!(variants.contains(&base));
+        assert!(variants.contains(&(base | xproto::ModMask::LOCK)));
+        assert!(variants.contains(&(base | xproto::ModMask::M2)));
+        assert!(variants.contains(&(base | xproto::ModMask::LOCK | xproto::ModMask::M2)));
     }
 }
