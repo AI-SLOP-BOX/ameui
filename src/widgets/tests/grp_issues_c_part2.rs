@@ -839,3 +839,114 @@ fn transformed_card_hover_action_context_menu_and_cursor_use_paint_transform() {
     assert_eq!(renderer.hovered_card, Some(path.clone()));
     assert!(renderer.active_hover_actions.contains_key(&path));
 }
+
+#[test]
+fn transformed_scroll_offset_button_center_and_overlay_hover_action_guard() {
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let transform = vello::kurbo::Affine::translate((240.0, 150.0));
+
+    // scroll_offset_at must inverse-map paint_transform.
+    let motion = context.state(ScrollMotion {
+        offset: 42.0,
+        ..ScrollMotion::default()
+    });
+    renderer.scroll_bounds.push(ScrollBounds {
+        identity: crate::view::NodePath::default().child_key(crate::view::StableKey::from(901_u64)),
+        motion,
+        x: 0.0,
+        y: 0.0,
+        width: 120.0,
+        height: 80.0,
+        max_offset: 200.0,
+        horizontal: false,
+        scrollbar: ScrollbarVisibility::Auto,
+        clips: Vec::new(),
+        paint_transform: transform,
+    });
+    assert_eq!(renderer.scroll_offset_at(40.0, 40.0), None);
+    assert_eq!(renderer.scroll_offset_at(280.0, 190.0), Some((42.0, 200.0)));
+
+    // interactive_center must apply paint_transform for buttons.
+    let btn_id = crate::view::ViewId(902);
+    renderer.button_bounds.push(ButtonBounds {
+        id: btn_id,
+        identity: crate::view::NodePath::default().child_key(crate::view::StableKey::from(902_u64)),
+        hovered: context.state(false),
+        pressed: context.state(false),
+        disabled: false,
+        tooltip: None,
+        selection_group: None,
+        selection_key: None,
+        action_id: Some("act".to_owned()),
+        action_value: None,
+        tone: ButtonTone::Secondary,
+        selected: false,
+        x: 0.0,
+        y: 0.0,
+        width: 100.0,
+        height: 40.0,
+        clips: Vec::new(),
+        paint_transform: transform,
+    });
+    assert_eq!(renderer.interactive_center(btn_id), Some((290.0, 170.0)));
+
+    // dynamic_canvas_tooltip hover check must respect canvas_paint_transforms.
+    renderer.canvas_by_id.insert("c903".to_owned(), 0);
+    renderer.canvas_bounds.push((
+        "c903".to_owned(),
+        crate::app::CanvasBounds {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 60.0,
+            clip_x: 0.0,
+            clip_y: 0.0,
+            clip_width: 100.0,
+            clip_height: 60.0,
+            scale_factor: 1.0,
+        },
+    ));
+    renderer.canvas_paint_transforms.push(transform);
+    renderer.set_dynamic_canvas_tooltip("c903", Some("Node Tip".to_owned()), 290.0, 180.0);
+    renderer.update_hover(290.0, 180.0);
+    assert!(
+        renderer.machines.hover.tooltip_deadline().is_some(),
+        "transformed canvas dynamic tooltip should schedule hover deadline"
+    );
+
+    // HoverAction blocked by a modal overlay must not fire enter_action_id.
+    let overlay_path =
+        crate::view::NodePath::default().child_key(crate::view::StableKey::from(904_u64));
+    let hover_path =
+        crate::view::NodePath::default().child_key(crate::view::StableKey::from(905_u64));
+    renderer.overlay_dismiss_bounds.push(OverlayDismissBounds {
+        id: crate::view::ViewId(904),
+        identity: overlay_path,
+        x: 0.0,
+        y: 0.0,
+        width: 400.0,
+        height: 300.0,
+        content_x: 100.0,
+        content_y: 100.0,
+        content_width: 200.0,
+        content_height: 100.0,
+    });
+    renderer.hover_action_bounds.push(HoverActionBounds {
+        id: crate::view::ViewId(905),
+        identity: hover_path.clone(),
+        enter_action_id: Some("should_not_fire".to_owned()),
+        exit_action_id: None,
+        exit_delay_ms: 0,
+        hover_group_id: None,
+        x: 0.0,
+        y: 0.0,
+        width: 80.0,
+        height: 40.0,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    });
+    renderer.update_hover(20.0, 20.0);
+    assert!(!renderer.active_hover_actions.contains_key(&hover_path));
+    assert!(renderer.pending_hover_actions.is_empty());
+}
