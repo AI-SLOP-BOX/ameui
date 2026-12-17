@@ -260,11 +260,7 @@ impl WidgetRenderer {
         let stop = stops.get_mut(*stop_index)?;
         stop.position = position;
         // Keep the stop list sorted, swapping past neighbors as needed.
-        stops.sort_by(|a, b| {
-            a.position
-                .partial_cmp(&b.position)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        stops.sort_by(|a, b| a.position.total_cmp(&b.position));
         let new_index = stops
             .iter()
             .position(|stop| (stop.position - position).abs() < 1e-4)
@@ -315,11 +311,7 @@ impl WidgetRenderer {
             crate::view::rgb_to_hex([rgba.r, rgba.g, rgba.b])
         };
         stops.push(crate::view::GradientStop::new(position, color));
-        stops.sort_by(|a, b| {
-            a.position
-                .partial_cmp(&b.position)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        stops.sort_by(|a, b| a.position.total_cmp(&b.position));
         if let Some(bounds) = self
             .gradient_picker_bounds
             .iter_mut()
