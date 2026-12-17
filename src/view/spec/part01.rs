@@ -302,11 +302,7 @@ pub fn parse_gradient_css(css: &str) -> Option<(u16, Vec<GradientStop>)> {
     if stops.len() < 2 {
         return None;
     }
-    stops.sort_by(|a, b| {
-        a.position
-            .partial_cmp(&b.position)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    stops.sort_by(|a, b| a.position.total_cmp(&b.position));
     Some((angle % 360, stops))
 }
 
@@ -449,7 +445,7 @@ pub fn parse_curve_json(json: &str) -> Option<Vec<CurvePoint>> {
         .into_iter()
         .map(|(x, y)| CurvePoint::new(x as f32, y as f32))
         .collect();
-    points.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+    points.sort_by(|a, b| a.x.total_cmp(&b.x));
     // Endpoints must pin to the domain edges.
     if points.first()?.x.abs() > 1e-3 || points.last()?.x.abs() - 1.0 > 1e-3 {
         return None;

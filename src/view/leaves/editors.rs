@@ -199,7 +199,7 @@ pub(super) fn try_build_editor_leaf(
         }
         View::CurveEditor(mut editor) => {
             let mut points = editor.points;
-            points.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+            points.sort_by(|a, b| a.x.total_cmp(&b.x));
             if points.len() < 2 || points.len() > 128 {
                 return Err(ViewBuildError::InvalidTree(
                     "curve editors need between 2 and 128 points".to_owned(),
@@ -232,11 +232,7 @@ pub(super) fn try_build_editor_leaf(
                 ));
             }
             let mut positions = picker.stops.clone();
-            positions.sort_by(|a, b| {
-                a.position
-                    .partial_cmp(&b.position)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
+            positions.sort_by(|a, b| a.position.total_cmp(&b.position));
             for stop in &picker.stops {
                 let valid_color = stop.color.starts_with('#')
                     && (stop.color.len() == 7 || stop.color.len() == 9)
