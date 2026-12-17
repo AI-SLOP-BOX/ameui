@@ -50,7 +50,7 @@ watch = ["dep:notify"]
 svg = ["dep:resvg"]
 tray = ["dep:arboard", "dep:muda", "dep:tray-icon"]
 ffi = []
-motion-fx = []
+motion-fx = ["ameui-motion/morph-fx"]
 # Whole-configuration presets, kept flat so pins compare one explicit list.
 minimal = ["aot-runtime"]
 desktop = ["aot-runtime", "compiler", "svg", "tray", "ffi"]
