@@ -57,10 +57,11 @@ impl WidgetRenderer {
         y: f64,
     ) -> PalettePointerOutcome {
         let target = self.palette_bounds.iter().rev().find(|bounds| {
-            x >= f64::from(bounds.x)
-                && y >= f64::from(bounds.y)
-                && x < f64::from(bounds.x + bounds.width)
-                && y < f64::from(bounds.y + bounds.height)
+            let (local_x, local_y) = paint_local_point(bounds.paint_transform, x, y);
+            local_x >= f64::from(bounds.x)
+                && local_y >= f64::from(bounds.y)
+                && local_x < f64::from(bounds.x + bounds.width)
+                && local_y < f64::from(bounds.y + bounds.height)
                 && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
         });
         let Some(target) = target.cloned() else {
@@ -90,9 +91,10 @@ impl WidgetRenderer {
         } else {
             selected_clamped + 1 - visible_rows
         };
-        let row = ((y - f64::from(target.y + PALETTE_QUERY_ROW_HEIGHT))
+        let (_, local_y) = paint_local_point(target.paint_transform, x, y);
+        let row = ((local_y - f64::from(target.y + PALETTE_QUERY_ROW_HEIGHT))
             / f64::from(PALETTE_ROW_HEIGHT)) as usize;
-        if y >= f64::from(target.y + PALETTE_QUERY_ROW_HEIGHT)
+        if local_y >= f64::from(target.y + PALETTE_QUERY_ROW_HEIGHT)
             && row < visible_rows
             && let Some(&command_index) = filtered.get(scroll_offset + row)
             && let Some(command) = target.commands.get(command_index)

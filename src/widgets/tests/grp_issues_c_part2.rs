@@ -950,3 +950,72 @@ fn transformed_scroll_offset_button_center_and_overlay_hover_action_guard() {
     assert!(!renderer.active_hover_actions.contains_key(&hover_path));
     assert!(renderer.pending_hover_actions.is_empty());
 }
+
+#[test]
+fn transformed_command_palette_and_card_overlay_guard() {
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let transform = vello::kurbo::Affine::translate((240.0, 140.0));
+    let palette_id = crate::view::ViewId(910);
+    let palette_path =
+        crate::view::NodePath::default().child_key(crate::view::StableKey::from(910_u64));
+
+    renderer.palette_bounds.push(CommandPaletteBounds {
+        id: palette_id,
+        identity: palette_path,
+        commands: vec![crate::view::CommandEntry::new("cmd.run", "Run")],
+        autofocus: false,
+        x: 0.0,
+        y: 0.0,
+        width: 240.0,
+        height: 160.0,
+        clips: Vec::new(),
+        ime_cursor_rect: None,
+        paint_transform: transform,
+    });
+
+    // Un-transformed local coordinate must miss.
+    assert!(matches!(
+        renderer.palette_pointer_down(&mut states, 40.0, 56.0),
+        PalettePointerOutcome::None
+    ));
+    // World coordinate on first command row (query row height + padding) must activate.
+    assert_eq!(
+        renderer.palette_pointer_down(&mut states, 280.0, 140.0 + 56.0),
+        PalettePointerOutcome::Activated(palette_id, "cmd.run".to_owned())
+    );
+
+    // Card behind a modal overlay must not become hovered_card.
+    let overlay_path =
+        crate::view::NodePath::default().child_key(crate::view::StableKey::from(911_u64));
+    let card_path =
+        crate::view::NodePath::default().child_key(crate::view::StableKey::from(912_u64));
+    renderer.overlay_dismiss_bounds.push(OverlayDismissBounds {
+        id: crate::view::ViewId(911),
+        identity: overlay_path,
+        x: 0.0,
+        y: 0.0,
+        width: 400.0,
+        height: 300.0,
+        content_x: 100.0,
+        content_y: 100.0,
+        content_width: 200.0,
+        content_height: 100.0,
+    });
+    renderer.card_bounds.push(CardBounds {
+        id: crate::view::ViewId(912),
+        identity: card_path,
+        radius: 8.0,
+        hover_duration_ms: 140,
+        hover_easing: crate::view::Easing::EaseOut,
+        x: 0.0,
+        y: 0.0,
+        width: 100.0,
+        height: 60.0,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    });
+    renderer.update_hover(20.0, 20.0);
+    assert!(renderer.hovered_card.is_none());
+}

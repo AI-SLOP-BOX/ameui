@@ -272,7 +272,10 @@ impl WidgetRenderer {
                         if bounds.size.width > inset_x * 2.0 {
                             let top_edge = vello::kurbo::Line::new(
                                 (f64::from(x + inset_x), f64::from(y + 1.0)),
-                                (f64::from(x + bounds.size.width - inset_x), f64::from(y + 1.0)),
+                                (
+                                    f64::from(x + bounds.size.width - inset_x),
+                                    f64::from(y + 1.0),
+                                ),
                             );
                             let highlight_alpha = if bg_luma > 128.0 { 95 } else { 26 };
                             scene.stroke(
@@ -303,11 +306,10 @@ impl WidgetRenderer {
                         let cx = f64::from(x) + f64::from(bounds.size.width) * 0.5;
                         let cy = f64::from(y) + f64::from(bounds.size.height) * 0.5;
                         let glow_spec = crate::micro_interaction::PointerGlow::new(120.0, 0.16);
+                        let (local_px, local_py) =
+                            paint_local_point(self.paint_transform, pointer_x, pointer_y);
                         let alpha = glow_spec.intensity_at(
-                            crate::micro_interaction::Point::new(
-                                pointer_x as f32,
-                                pointer_y as f32,
-                            ),
+                            crate::micro_interaction::Point::new(local_px as f32, local_py as f32),
                             crate::micro_interaction::Point::new(cx as f32, cy as f32),
                         ) * hover_t;
                         if alpha > 0.0 {
