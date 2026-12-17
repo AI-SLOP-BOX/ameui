@@ -487,6 +487,10 @@ impl WidgetRenderer {
                 bounds.height,
                 &bounds.clips,
             )
+            .map(|(cx, cy)| {
+                let point = bounds.paint_transform * vello::kurbo::Point::new(cx, cy);
+                (point.x, point.y)
+            })
         } else if let Some(bounds) = self.accordion_bounds.iter().find(|b| b.id == id) {
             is_accordion_target = true;
             visible_interaction_center(
@@ -496,6 +500,10 @@ impl WidgetRenderer {
                 bounds.header_height,
                 &bounds.clips,
             )
+            .map(|(cx, cy)| {
+                let point = bounds.paint_transform * vello::kurbo::Point::new(cx, cy);
+                (point.x, point.y)
+            })
         } else if let Some(bounds) = self.text_field_bounds(id) {
             is_text_target = true;
             (bounds[2] > 0.0 && bounds[3] > 0.0).then_some((
@@ -587,11 +595,14 @@ impl WidgetRenderer {
             .iter()
             .rev()
             .find(|bounds| {
-                !bounds.horizontal
-                    && x >= f64::from(bounds.x)
-                    && y >= f64::from(bounds.y)
-                    && x < f64::from(bounds.x + bounds.width)
-                    && y < f64::from(bounds.y + bounds.height)
+                if bounds.horizontal {
+                    return false;
+                }
+                let (local_x, local_y) = paint_local_point(bounds.paint_transform, x, y);
+                local_x >= f64::from(bounds.x)
+                    && local_y >= f64::from(bounds.y)
+                    && local_x < f64::from(bounds.x + bounds.width)
+                    && local_y < f64::from(bounds.y + bounds.height)
             })
             .map(|bounds| (bounds.motion.get().offset, bounds.max_offset))
     }
