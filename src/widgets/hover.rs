@@ -237,7 +237,9 @@ impl WidgetRenderer {
             }
         }
         for bounds in &self.hover_action_bounds {
-            if contains_hover_action(bounds, x, y)
+            if !blocked
+                && self.overlay_allows_identity(&bounds.identity)
+                && contains_hover_action(bounds, x, y)
                 && !self.active_hover_actions.contains_key(&bounds.identity)
             {
                 let group_already_active = bounds.hover_group_id.as_ref().is_some_and(|group| {
@@ -328,11 +330,18 @@ impl WidgetRenderer {
                     return None;
                 }
                 let tip = self.dynamic_canvas_tooltip.as_ref()?;
-                let bounds = self.canvas_bounds(&tip.canvas_id)?;
-                if x < f64::from(bounds.clip_x)
-                    || y < f64::from(bounds.clip_y)
-                    || x >= f64::from(bounds.clip_x + bounds.clip_width)
-                    || y >= f64::from(bounds.clip_y + bounds.clip_height)
+                let &index = self.canvas_by_id.get(&tip.canvas_id)?;
+                let (_, bounds) = self.canvas_bounds.get(index)?;
+                let transform = self
+                    .canvas_paint_transforms
+                    .get(index)
+                    .copied()
+                    .unwrap_or(vello::kurbo::Affine::IDENTITY);
+                let (local_x, local_y) = paint_local_point(transform, x, y);
+                if local_x < f64::from(bounds.clip_x)
+                    || local_y < f64::from(bounds.clip_y)
+                    || local_x >= f64::from(bounds.clip_x + bounds.clip_width)
+                    || local_y >= f64::from(bounds.clip_y + bounds.clip_height)
                 {
                     return None;
                 }
