@@ -100,15 +100,27 @@ impl Spring {
     }
 
     fn stiffness_clamped(&self) -> f32 {
-        self.stiffness.max(1e-6)
+        if self.stiffness.is_finite() {
+            self.stiffness.max(1e-6)
+        } else {
+            180.0
+        }
     }
 
     fn damping_clamped(&self) -> f32 {
-        self.damping.max(0.0)
+        if self.damping.is_finite() {
+            self.damping.max(0.0)
+        } else {
+            22.0
+        }
     }
 
     fn mass_clamped(&self) -> f32 {
-        self.mass.max(1e-6)
+        if self.mass.is_finite() {
+            self.mass.max(1e-6)
+        } else {
+            1.0
+        }
     }
 }
 
@@ -145,6 +157,7 @@ impl Spring {
         let m = self.mass_clamped();
         let k = self.stiffness_clamped();
         let c = self.damping_clamped();
+        let target = if target.is_finite() { target } else { 0.0 };
         let omega_n = (k / m).sqrt();
         let zeta = c / (2.0 * (m * k).sqrt());
         let x0 = state.position - target;
@@ -201,6 +214,7 @@ impl Spring {
         } else {
             0.0
         };
+        let target = if target.is_finite() { target } else { 0.0 };
         let (next_position, next_velocity) =
             self.solution_at(SpringState::new(position, velocity), target, dt);
         if !next_position.is_finite() || !next_velocity.is_finite() {
@@ -267,13 +281,17 @@ impl SpringDriver {
     /// rightward speed at the retarget moment and curves toward the new
     /// target, exactly the behavior `.ame` motion consumers need.
     pub fn retarget(&mut self, target: f32) {
-        self.target = target;
+        if target.is_finite() {
+            self.target = target;
+        }
     }
 
     /// Hard-sync the value to a user-driven position (e.g. drag). Resets
     /// velocity to zero so the next release does not oscillate.
     pub fn drag_to(&mut self, position: f32) {
-        self.state.position = position;
+        if position.is_finite() {
+            self.state.position = position;
+        }
         self.state.velocity = 0.0;
     }
 
@@ -281,12 +299,17 @@ impl SpringDriver {
     /// a target. Headless hosts use this for flick-to-settle simulations.
     pub fn release(&mut self, velocity: f32, target: f32) {
         self.state.velocity = if velocity.is_finite() { velocity } else { 0.0 };
-        self.target = target;
+        if target.is_finite() {
+            self.target = target;
+        }
     }
 
     /// Advance one step. Returns whether the driver has settled; settled
     /// drivers pin exactly on `(target, 0)` so callers can stop ticking.
     pub fn advance(&mut self, dt: Duration) -> bool {
+        if !self.target.is_finite() {
+            self.target = 0.0;
+        }
         self.state = self.config.advance(self.state, self.target, dt);
         if self.config.is_settled(self.state, self.target) {
             self.state = SpringState::new(self.target, 0.0);
@@ -392,6 +415,35 @@ mod tests {
         let result = spring.advance(state, 100.0, Duration::from_millis(16));
         assert!(result.position.is_finite());
         assert!(result.velocity.is_finite());
+    }
+
+    #[test]
+    fn non_finite_config_and_driver_targets_are_sanitized() {
+        let spring = Spring {
+            stiffness: f32::INFINITY,
+            damping: f32::INFINITY,
+            mass: f32::INFINITY,
+            rest_position: 0.01,
+            rest_speed: 0.05,
+        };
+        assert!(spring.natural_frequency().is_finite());
+        assert!(spring.damping_ratio().is_finite());
+        let stepped = spring.advance(SpringState::default(), f32::NAN, Duration::from_millis(16));
+        assert!(stepped.position.is_finite());
+        assert!(stepped.velocity.is_finite());
+
+        let mut driver = SpringDriver::new(spring, 10.0, 20.0);
+        driver.retarget(f32::NAN);
+        assert_eq!(driver.target, 20.0);
+        driver.drag_to(f32::INFINITY);
+        assert_eq!(driver.state.position, 10.0);
+        driver.release(f32::NAN, f32::INFINITY);
+        assert_eq!(driver.state.velocity, 0.0);
+        assert_eq!(driver.target, 20.0);
+        driver.target = f32::NAN;
+        driver.advance(Duration::from_millis(16));
+        assert!(driver.target.is_finite());
+        assert!(driver.position().is_finite());
     }
 
     #[test]
