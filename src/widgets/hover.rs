@@ -271,7 +271,11 @@ impl WidgetRenderer {
             .card_bounds
             .iter()
             .rev()
-            .find(|bounds| contains_card(bounds, x, y))
+            .find(|bounds| {
+                !blocked
+                    && self.overlay_allows_identity(&bounds.identity)
+                    && contains_card(bounds, x, y)
+            })
             .map(|bounds| bounds.identity.clone());
         if next_card != self.hovered_card {
             if let Some(previous) = self.hovered_card.clone() {
