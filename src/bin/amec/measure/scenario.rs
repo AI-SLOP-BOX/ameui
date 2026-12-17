@@ -313,6 +313,41 @@ fn execute_step(
                 ));
             }
         }
+        "probe_motion" => {
+            let frames = step
+                .get("frames")
+                .and_then(Value::as_u64)
+                .map(|v| v as usize);
+            let max_step_jump_px = step
+                .get("max_step_jump_px")
+                .and_then(Value::as_f64)
+                .unwrap_or(400.0) as f32;
+            let settle_tolerance_px = step
+                .get("settle_tolerance_px")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.5) as f32;
+            let out_dir = step
+                .get("out_dir")
+                .and_then(Value::as_str)
+                .map(Path::new);
+            let probe = super::quality_audits::motion_probe::probe_motion(
+                harness,
+                frames,
+                max_step_jump_px,
+                settle_tolerance_px,
+                out_dir,
+            );
+            if probe.get("passed").and_then(Value::as_bool) != Some(true) {
+                return Err(format!("probe_motion failed: {probe}"));
+            }
+        }
+        "probe_microinteractions" => {
+            let report = harness.measurement_report().map_err(|e| e.to_string())?;
+            let probe = super::quality_audits::microinteractions_probe::probe_microinteractions(harness, &report);
+            if probe.get("passed").and_then(Value::as_bool) != Some(true) {
+                return Err(format!("probe_microinteractions failed: {probe}"));
+            }
+        }
         "screenshot" | "snapshot" => {
             if let Some(path_str) = step
                 .get("path")
