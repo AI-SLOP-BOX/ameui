@@ -331,6 +331,7 @@ fn parse_class(chars: &[char], i: &mut usize) -> Result<Atom, ()> {
                 's' => ClassItem::Space,
                 'n' => ClassItem::Single('\n'),
                 't' => ClassItem::Single('\t'),
+                'r' => ClassItem::Single('\r'),
                 other => ClassItem::Single(other),
             }
         } else {
@@ -582,5 +583,12 @@ mod unanchored_tests {
         let suffix = Regex::new("bar$").unwrap();
         assert!(suffix.is_match("foobar"));
         assert!(!suffix.is_match("barfoo"));
+    }
+
+    #[test]
+    fn class_escape_recognizes_carriage_return() {
+        let cr = Regex::new(r"^[\r]+$").unwrap();
+        assert!(cr.is_match("\r\r"));
+        assert!(!cr.is_match("r"));
     }
 }
