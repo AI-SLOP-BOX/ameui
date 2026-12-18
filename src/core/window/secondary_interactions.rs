@@ -329,7 +329,14 @@ pub(crate) fn handle_secondary_press<A: App>(
     if !busy {
         let _ = state.widgets.begin_pointer_drag(lx, ly);
     }
+    if let Some((id, value)) = state.widgets.commit_preedit() {
+        state.ime_composing = false;
+        super::multi_window_host::events::notify_secondary_text_change(state, app, id, value);
+    }
     state.widgets.set_focus_at(lx, ly);
+    if state.widgets.has_text_focus() {
+        state.widgets.reset_caret_blink();
+    }
     notify_secondary_text_focus_transitions(state);
     if !busy && state.widgets.has_text_focus() {
         let clicks = track_secondary_text_click(state, lx, ly);

@@ -59,6 +59,10 @@ impl MultiWindowHost {
                     }
                     accesskit::Action::Click => {
                         if let Some((cx, cy)) = state.widgets.accessibility_node_center(target_id) {
+                            if let Some((id, value)) = state.widgets.commit_preedit() {
+                                state.ime_composing = false;
+                                notify_secondary_text_change(state, app, id, value);
+                            }
                             state.widgets.set_focus_at(cx, cy);
                             let _ = state.widgets.begin_button_press(cx, cy);
                             if let Some(clicked_id) = state.widgets.end_button_press(cx, cy) {
@@ -146,6 +150,8 @@ impl MultiWindowHost {
                         state.last_ime_purpose = None;
                         state.last_ime_cursor_area = None;
                         state.window.set_ime_allowed(false);
+                        let _ = state.widgets.select_search_clear_preedit();
+                        let _ = state.widgets.palette_clear_preedit();
                         state.widgets.cancel_preedit();
                         state.widgets.clear_hover();
                         state.widgets.clear_hover_immediately();
@@ -165,6 +171,12 @@ impl MultiWindowHost {
                         super::secondary_canvas::cancel_capture(state, app);
                         super::secondary_canvas::clear_hover(state, app);
                     } else {
+                        if state.widgets.has_text_focus()
+                            || state.widgets.palette_focused()
+                            || state.widgets.searchable_select_open()
+                        {
+                            state.widgets.reset_caret_blink();
+                        }
                         sync_secondary_ime_cursor_area(state, app);
                     }
                     state.window.request_redraw();

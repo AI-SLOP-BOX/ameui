@@ -616,11 +616,9 @@ pub(crate) fn route_secondary_ime_event(
         winit::event::Ime::Enabled => state.ime_enabled = true,
         winit::event::Ime::Disabled => {
             state.ime_enabled = false;
-            if !state.widgets.select_search_clear_preedit()
-                && !state.widgets.palette_clear_preedit()
-            {
-                state.widgets.cancel_preedit();
-            }
+            let _ = state.widgets.select_search_clear_preedit();
+            let _ = state.widgets.palette_clear_preedit();
+            state.widgets.cancel_preedit();
         }
         winit::event::Ime::Preedit(text, cursor) => {
             if state.widgets.searchable_select_open() {
@@ -637,11 +635,9 @@ pub(crate) fn route_secondary_ime_event(
         }
         winit::event::Ime::Commit(text) => {
             if text.is_empty() {
-                if !state.widgets.select_search_clear_preedit()
-                    && !state.widgets.palette_clear_preedit()
-                {
-                    state.widgets.cancel_preedit();
-                }
+                let _ = state.widgets.select_search_clear_preedit();
+                let _ = state.widgets.palette_clear_preedit();
+                state.widgets.cancel_preedit();
             } else if state.widgets.select_search_append(text) {
             } else if state.widgets.palette_focused() {
                 if state.widgets.palette_append_text(view_state, text)
