@@ -324,9 +324,14 @@ impl NativeFileDialog {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            let Some(_guard) = super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire()
+            else {
+                return;
+            };
             let id = id.into();
             let sender = sender.clone();
             std::thread::spawn(move || {
+                let _guard = _guard;
                 let outcome = outcome_from_single(self.pick_file_result());
                 if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
                     let _ = sender.send(msg);
@@ -343,9 +348,14 @@ impl NativeFileDialog {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            let Some(_guard) = super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire()
+            else {
+                return;
+            };
             let id = id.into();
             let sender = sender.clone();
             std::thread::spawn(move || {
+                let _guard = _guard;
                 let outcome = outcome_from_multiple(self.pick_files_result());
                 if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
                     let _ = sender.send(msg);
@@ -362,9 +372,14 @@ impl NativeFileDialog {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            let Some(_guard) = super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire()
+            else {
+                return;
+            };
             let id = id.into();
             let sender = sender.clone();
             std::thread::spawn(move || {
+                let _guard = _guard;
                 let outcome = outcome_from_single(self.save_file_result());
                 if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
                     let _ = sender.send(msg);
@@ -381,9 +396,14 @@ impl NativeFileDialog {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            let Some(_guard) = super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire()
+            else {
+                return;
+            };
             let id = id.into();
             let sender = sender.clone();
             std::thread::spawn(move || {
+                let _guard = _guard;
                 let outcome = outcome_from_single(self.pick_folder_result());
                 if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
                     let _ = sender.send(msg);
@@ -396,6 +416,17 @@ impl NativeFileDialog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_dialog_in_flight_guard_blocks_concurrent_launch_and_releases_on_drop() {
+        let first = super::super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire();
+        assert!(first.is_some(), "first dialog launch must acquire guard");
+        let second = super::super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire();
+        assert!(second.is_none(), "concurrent dialog launch must be ignored");
+        drop(first);
+        let third = super::super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire();
+        assert!(third.is_some(), "guard must release when dialog finishes");
+    }
 
     #[test]
     fn handle_tracks_completed_len_and_cancel_suppresses_late_push() {
