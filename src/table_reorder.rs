@@ -37,10 +37,12 @@ pub fn moved_order(from: usize, to: usize, len: usize) -> Option<Vec<usize>> {
 
 /// Y coordinate of the insertion indicator for drop index `to`.
 pub fn indicator_y(rows: &[(f32, f32)], to: usize) -> f32 {
-    match to.checked_sub(1).and_then(|index| rows.get(index)) {
-        Some(&(top, height)) => top + height,
-        None => rows.first().map_or(0.0, |&(top, _)| top),
+    if to == 0 {
+        return rows.first().map_or(0.0, |&(top, _)| top);
     }
+    rows.get(to - 1)
+        .or_else(|| rows.last())
+        .map_or(0.0, |&(top, height)| top + height)
 }
 
 #[cfg(test)]
@@ -77,5 +79,9 @@ mod tests {
         assert_eq!(indicator_y(&ROWS, 0), 0.0);
         assert_eq!(indicator_y(&ROWS, 2), 40.0);
         assert_eq!(indicator_y(&ROWS, 4), 80.0);
+        // Out-of-bounds drop index clamps to the bottom of the last row.
+        assert_eq!(indicator_y(&ROWS, 10), 80.0);
+        assert_eq!(indicator_y(&[], 0), 0.0);
+        assert_eq!(indicator_y(&[], 3), 0.0);
     }
 }
