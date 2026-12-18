@@ -135,6 +135,9 @@ impl StateSnapshot {
             };
             entries.insert(key, val);
         }
+        if cur != payload.len() {
+            return Err("trailing bytes in snapshot".into());
+        }
         Ok(Self { epoch, entries })
     }
 
@@ -203,5 +206,16 @@ mod tests {
         let compressed = snap.encode_compressed();
         let restored = StateSnapshot::decode_compressed(&compressed, 4096).unwrap();
         assert_eq!(restored, snap);
+
+        // Trailing payload byte with recomputed checksum must be rejected.
+        let mut with_trailing = snap.encode();
+        with_trailing.push(0);
+        let sum = fnv1a_64(&with_trailing[14..]);
+        with_trailing[6..14].copy_from_slice(&sum.to_le_bytes());
+        assert!(
+            StateSnapshot::decode(&with_trailing)
+                .unwrap_err()
+                .contains("trailing")
+        );
     }
 }
