@@ -38,6 +38,9 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) assert_media_ink: bool,
     pub(crate) assert_no_scroll_dead_space: bool,
     pub(crate) assert_selection_contrast: bool,
+    pub(crate) assert_no_ellipsis: bool,
+    pub(crate) max_unexpected_multiline: Option<usize>,
+    pub(crate) audit_modal_occlusion: bool,
 }
 
 impl Default for QualityAuditOptions {
@@ -70,6 +73,9 @@ impl Default for QualityAuditOptions {
             assert_media_ink: false,
             assert_no_scroll_dead_space: false,
             assert_selection_contrast: false,
+            assert_no_ellipsis: false,
+            max_unexpected_multiline: None,
+            audit_modal_occlusion: false,
         }
     }
 }
@@ -95,6 +101,9 @@ pub(crate) fn is_boolean_flag(flag: &str) -> bool {
             | "--assert-media-ink"
             | "--assert-no-scroll-dead-space"
             | "--assert-selection-contrast"
+            | "--assert-no-ellipsis"
+            | "--assert-no-unexpected-multiline"
+            | "--audit-modal-occlusion"
     )
 }
 
@@ -262,6 +271,26 @@ pub(crate) fn parse_flag(
         }
         "--assert-selection-contrast" => {
             opts.assert_selection_contrast = true;
+            Ok(true)
+        }
+        "--assert-no-ellipsis" => {
+            opts.assert_no_ellipsis = true;
+            Ok(true)
+        }
+        "--assert-no-unexpected-multiline" => {
+            opts.max_unexpected_multiline = Some(0);
+            Ok(true)
+        }
+        "--max-unexpected-multiline" => {
+            opts.max_unexpected_multiline = Some(
+                value
+                    .parse()
+                    .map_err(|_| "maximum unexpected multiline labels must be a non-negative integer")?,
+            );
+            Ok(true)
+        }
+        "--audit-modal-occlusion" => {
+            opts.audit_modal_occlusion = true;
             Ok(true)
         }
         _ => Ok(false),
@@ -579,6 +608,28 @@ pub(crate) fn evaluate_frame(
             &harness.visible_theme(),
             opts.min_contrast_ratio,
         );
+        let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
+        all_passed &= passed;
+        assertions.push(probe);
+    }
+
+    if opts.assert_no_ellipsis {
+        let probe = visual_gap_audits::audit_no_ellipsis(harness.tree(), report);
+        let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
+        all_passed &= passed;
+        assertions.push(probe);
+    }
+
+    if let Some(max_multiline) = opts.max_unexpected_multiline {
+        let probe =
+            visual_gap_audits::audit_unexpected_multiline(harness.tree(), report, max_multiline);
+        let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
+        all_passed &= passed;
+        assertions.push(probe);
+    }
+
+    if opts.audit_modal_occlusion {
+        let probe = visual_gap_audits::audit_modal_occlusion(harness.tree(), report);
         let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
         all_passed &= passed;
         assertions.push(probe);
@@ -1011,5 +1062,79 @@ app AmecAuditGapsProbe {
         assert_eq!(media["checked_media"], 1);
         assert_eq!(media["blank_media_count"], 1);
         assert_eq!(media["passed"], serde_json::json!(false));
+    }
+
+    #[test]
+    fn req748_ellipsis_multiline_and_modal_occlusion_audits() {
+        let mut opts = QualityAuditOptions::default();
+        assert!(is_boolean_flag("--assert-no-ellipsis"));
+        assert!(is_boolean_flag("--assert-no-unexpected-multiline"));
+        assert!(is_boolean_flag("--audit-modal-occlusion"));
+        assert!(parse_flag("--assert-no-ellipsis", "true", &mut opts).unwrap());
+        assert!(parse_flag("--max-unexpected-multiline", "0", &mut opts).unwrap());
+        assert!(parse_flag("--audit-modal-occlusion", "true", &mut opts).unwrap());
+        assert!(opts.assert_no_ellipsis);
+        assert_eq!(opts.max_unexpected_multiline, Some(0));
+        assert!(opts.audit_modal_occlusion);
+
+        let source = r#"
+app ModalAndEllipsisAuditProbe {
+  theme dark;
+  window { title: "Audit Probe" size: 480, 320 min_size: 320, 240 }
+  bind modal_open: Bool = true;
+  action noop {}
+  material GlassCard { kind: liquid_glass specular_border: 24 elevation: 16 }
+  view {
+    Modal(is_open: modal_open, on_close: noop) {
+      base: Center {
+        VStack(spacing: 8) {
+          Text("Background text behind modal")
+          Caption("Very long background caption content behind modal card")
+        }
+      }
+      content: Center {
+        MaxWidth(400) {
+          Card(hover_strength: 0.0, hover_elevation: 0.0) {
+            Padding(16) {
+              VStack(spacing: 12) {
+                Text("Unsaved changes", size: 18)
+                Caption("Save before closing.")
+                HStack(spacing: 8) {
+                  Spacer
+                  Button("Cancel", action: noop, tone: secondary)
+                  Button("Save", action: noop, tone: primary)
+                }
+              }
+            }
+          }.material(GlassCard)
+        }
+      }
+    }
+  }
+}
+"#;
+        let runtime = ame_ui::lang::compile("req748_probe.ame", source).unwrap();
+        let viewport = ame_ui::app::Viewport {
+            width: 480,
+            height: 320,
+        };
+        let mut harness =
+            ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, 1.0).unwrap();
+        let report = harness.measurement_report().unwrap();
+
+        let (json, _passed, _failed) =
+            evaluate_frame(&mut harness, &report, None, &opts, viewport, 1.0, None).unwrap();
+        let list = json["quality_assertions"].as_array().unwrap();
+        let ellipsis = list.iter().find(|a| a["kind"] == "no_ellipsis").unwrap();
+        assert!(ellipsis["checked_nodes"].as_u64().unwrap() >= 1);
+        let multiline = list
+            .iter()
+            .find(|a| a["kind"] == "unexpected_multiline_labels")
+            .unwrap();
+        assert!(multiline["checked_nodes"].as_u64().unwrap() >= 1);
+        let modal = list.iter().find(|a| a["kind"] == "modal_occlusion").unwrap();
+        assert_eq!(modal["overlay_count"], 1);
+        assert!(modal["checked_cards"].as_u64().unwrap() >= 1);
+        assert_eq!(modal["passed"], serde_json::json!(false), "expected glass card over bg text to fail modal_occlusion: {modal}");
     }
 }
