@@ -577,6 +577,14 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 }
                 self.ime_composing = next_ime_composition_state(self.ime_composing, ime);
             }
+            WindowEvent::Moved(_) => {
+                // Screen-space origin changed even if window-local widget
+                // coordinates did not; force IME candidate anchor re-sync.
+                self.last_ime_cursor_area = None;
+                if let Some(window) = self.window.clone() {
+                    self.sync_ime_cursor_area(&window);
+                }
+            }
             WindowEvent::ModifiersChanged(modifiers) => {
                 let state = modifiers.state();
                 self.modifiers = KeyModifiers {
@@ -636,6 +644,10 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 && *height > 0
             {
                 self.pending_surface_size = Some(PhysicalSize::new(*width, *height));
+                // Force IME candidate anchor re-push after resize so the OS
+                // repositions the popup even if window-local (x, y) is unchanged
+                // or changed between the resize event and the redrawn frame.
+                self.last_ime_cursor_area = None;
                 if let Some(window) = self.window.clone() {
                     self.sync_ime_cursor_area(&window);
                 }
