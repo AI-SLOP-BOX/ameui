@@ -332,6 +332,7 @@ pub(crate) fn handle_secondary_arrow_key(
         state
             .widgets
             .move_focus_direction_with_scopes(dx, dy, &scopes);
+        state.widgets.reset_caret_blink();
     }
     true
 }

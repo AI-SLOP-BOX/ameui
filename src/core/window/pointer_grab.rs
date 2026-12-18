@@ -249,6 +249,8 @@ impl<A: App> AmeApplication<A> {
         self.last_ime_allowed = Some(false);
         self.last_ime_purpose = None;
         self.last_ime_cursor_area = None;
+        let _ = self.widgets.select_search_clear_preedit();
+        let _ = self.widgets.palette_clear_preedit();
         self.widgets.cancel_preedit();
         self.widgets.clear_hover();
         self.widgets.clear_hover_immediately();
