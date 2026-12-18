@@ -356,6 +356,23 @@ impl<A: App> AmeApplication<A> {
         !due.is_empty()
     }
 
+    /// Delivers a discrete text change (IME commit, Backspace/Delete) immediately,
+    /// discarding any stale pending debounce for the same field so the next redraw
+    /// does not revert the field via `synchronize_controlled_value`.
+    pub(crate) fn dispatch_text_change_immediate(
+        &mut self,
+        id: crate::view::ViewId,
+        value: String,
+    ) {
+        self.text_change_debounces.remove(&id);
+        self.debounce_due = self
+            .text_change_debounces
+            .values()
+            .map(|(due, _)| *due)
+            .min();
+        self.dispatch_text_change(id, value);
+    }
+
     pub(crate) fn notify_text_change(&mut self, id: crate::view::ViewId, value: String) {
         if let Some(ms) = self.debounce_ms_for_node(id).filter(|ms| *ms > 0) {
             let due =
