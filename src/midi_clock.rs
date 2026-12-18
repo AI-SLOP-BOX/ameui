@@ -76,10 +76,12 @@ pub struct BeatClock {
 
 impl BeatClock {
     pub fn new(bpm: f64) -> Self {
-        Self {
-            bpm: bpm.clamp(20.0, 400.0),
-            ticks: 0,
-        }
+        let bpm = if bpm.is_finite() {
+            bpm.clamp(20.0, 400.0)
+        } else {
+            120.0
+        };
+        Self { bpm, ticks: 0 }
     }
 
     pub fn advance_tick(&mut self) {
@@ -125,5 +127,12 @@ mod tests {
         }
         assert!((clock.beats() - 1.0).abs() < 1e-9);
         assert!((clock.seconds() - 0.5).abs() < 1e-9);
+
+        let mut nan_clock = BeatClock::new(f64::NAN);
+        assert_eq!(nan_clock.bpm, 120.0);
+        for _ in 0..24 {
+            nan_clock.advance_tick();
+        }
+        assert!((nan_clock.seconds() - 0.5).abs() < 1e-9);
     }
 }
