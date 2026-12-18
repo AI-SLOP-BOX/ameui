@@ -7,7 +7,7 @@
 #![forbid(unsafe_code)]
 
 use std::fmt::Write as _;
-use vello::kurbo::{Affine, BezPath, PathEl, Rect, RoundedRect, Shape};
+use vello::kurbo::{Affine, BezPath, PathEl, Point, Rect, RoundedRect, Shape};
 
 /// RGBA color in `[0.0, 1.0]` for PDF vector output.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -247,26 +247,35 @@ fn emit_transform(out: &mut String, transform: Affine, _page_height: f64) {
 }
 
 fn emit_bez_path(out: &mut String, path: &BezPath, page_height: f64) {
+    let mut current_point: Option<Point> = None;
+    let mut start_point: Option<Point> = None;
     for el in path.elements() {
         match *el {
             PathEl::MoveTo(p) => {
                 let _ = writeln!(out, "{:.3} {:.3} m", p.x, page_height - p.y);
+                current_point = Some(p);
+                start_point = Some(p);
             }
             PathEl::LineTo(p) => {
                 let _ = writeln!(out, "{:.3} {:.3} l", p.x, page_height - p.y);
+                current_point = Some(p);
             }
             PathEl::QuadTo(p1, p2) => {
-                // Approximate quadratic as cubic for PDF `c` operator.
+                // Exact quadratic-to-cubic degree elevation for PDF `c` operator.
+                let p0 = current_point.unwrap_or(p1);
+                let c1 = p0 + (2.0 / 3.0) * (p1 - p0);
+                let c2 = p2 + (2.0 / 3.0) * (p1 - p2);
                 let _ = writeln!(
                     out,
                     "{:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c",
-                    p1.x,
-                    page_height - p1.y,
-                    p1.x,
-                    page_height - p1.y,
+                    c1.x,
+                    page_height - c1.y,
+                    c2.x,
+                    page_height - c2.y,
                     p2.x,
                     page_height - p2.y
                 );
+                current_point = Some(p2);
             }
             PathEl::CurveTo(p1, p2, p3) => {
                 let _ = writeln!(
@@ -279,9 +288,11 @@ fn emit_bez_path(out: &mut String, path: &BezPath, page_height: f64) {
                     p3.x,
                     page_height - p3.y
                 );
+                current_point = Some(p3);
             }
             PathEl::ClosePath => {
                 let _ = writeln!(out, "h");
+                current_point = start_point;
             }
         }
     }
@@ -432,5 +443,19 @@ mod tests {
         assert!(text.contains("(Hello Ame UI \\(PDF\\)) Tj"));
         assert!(text.contains("xref\n0 6\n"));
         assert!(text.ends_with("%%EOF\n"));
+    }
+
+    #[test]
+    fn quad_to_uses_exact_cubic_degree_elevation() {
+        let mut path = BezPath::new();
+        path.move_to((0.0, 0.0));
+        path.quad_to((30.0, 60.0), (60.0, 0.0));
+
+        let mut out = String::new();
+        emit_bez_path(&mut out, &path, 100.0);
+
+        // c1 = (0,0) + 2/3*(30,60) = (20,40) => PDF y = 60
+        // c2 = (60,0) + 2/3*(-30,60) = (40,40) => PDF y = 60
+        assert_eq!(out, "0.000 100.000 m\n20.000 60.000 40.000 60.000 60.000 100.000 c\n");
     }
 }
