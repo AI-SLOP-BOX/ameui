@@ -538,7 +538,11 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     winit::event::Ime::Disabled => {
                         self.ime_enabled = false;
                         self.last_ime_commit_at = None;
-                        self.widgets.cancel_preedit();
+                        if !self.widgets.select_search_clear_preedit()
+                            && !self.widgets.palette_clear_preedit()
+                        {
+                            self.widgets.cancel_preedit();
+                        }
                         if let Some(window) = &self.window {
                             window.request_redraw();
                         }
