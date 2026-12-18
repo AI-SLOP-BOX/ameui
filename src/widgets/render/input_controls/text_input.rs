@@ -554,6 +554,9 @@ impl WidgetRenderer {
                 Some(self.paint_transform.transform_rect_bbox(effective_clip_rect));
         }
         if focused && !self.backdrop_skip_pass {
+            // Covering rects recorded before this field (e.g. a modal scrim behind a
+            // foreground modal's input) cannot occlude this field in painter's order.
+            self.active_text_covering_rects.clear();
             self.last_focused_caret_overlay = Some(crate::widgets::FocusedCaretOverlay {
                 clip_rect: effective_clip_rect,
                 caret_rect,
