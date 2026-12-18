@@ -193,7 +193,13 @@ fn parse_trigger_token(token: &str) -> Result<InputTrigger, String> {
                     if code == 0 {
                         return Err("mouse button index must be >= 1".to_owned());
                     }
-                    return Ok(InputTrigger::Pointer(PointerButton::Other(code)));
+                    let button = match code {
+                        1 => PointerButton::Primary,
+                        2 => PointerButton::Secondary,
+                        3 => PointerButton::Middle,
+                        n => PointerButton::Other(n),
+                    };
+                    return Ok(InputTrigger::Pointer(button));
                 }
             }
             InputTrigger::Key(other.to_owned())
@@ -317,6 +323,13 @@ mod tests {
 
         let mouse8 = InputShortcut::parse("Mouse8").expect("extra mouse button");
         assert_eq!(mouse8.trigger, InputTrigger::Pointer(PointerButton::Other(8)));
+
+        let mouse_btn1 = InputShortcut::parse("MouseButton1").expect("mouse button 1");
+        assert_eq!(mouse_btn1.trigger, InputTrigger::Pointer(PointerButton::Primary));
+        let mouse_btn2 = InputShortcut::parse("Mouse(2)").expect("mouse button 2");
+        assert_eq!(mouse_btn2.trigger, InputTrigger::Pointer(PointerButton::Secondary));
+        let mouse_btn3 = InputShortcut::parse("MouseButton(3)").expect("mouse button 3");
+        assert_eq!(mouse_btn3.trigger, InputTrigger::Pointer(PointerButton::Middle));
 
         let zoom_in = InputShortcut::parse("Cmd+WheelUp").expect("cmd+wheelup");
         let cmd = KeyModifiers {
