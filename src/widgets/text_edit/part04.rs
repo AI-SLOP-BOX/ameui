@@ -205,6 +205,8 @@ impl WidgetRenderer {
                 let cursor = ranges[0].start.min(next_value.len());
                 editor.cursor = cursor;
                 editor.anchor = cursor;
+                editor.preedit.clear();
+                editor.preedit_cursor = None;
                 editor.block_selection_anchor = None;
                 editor.redo.clear();
                 editor.last_insert = None;
@@ -253,26 +255,30 @@ impl WidgetRenderer {
             return false;
         }
         // Drive the discrete IME timeline (REQ-384 ph3).
-        self.machines.ime.update_preedit(
+        let machine_changed = self.machines.ime.update_preedit(
             text.clone(),
             cursor_range.map(|(start, _)| start).unwrap_or(0),
         );
+        let mut field_changed = false;
         field.editor.update(|editor| {
+            field_changed = editor.preedit != text || editor.preedit_cursor != cursor_range;
             editor.preedit = text;
             editor.preedit_cursor = cursor_range;
             editor.last_insert = None;
             editor.last_insert_cursor = None;
         });
-        self.invalidate_paint_cache();
-        true
+        if machine_changed || field_changed {
+            self.invalidate_paint_cache();
+        }
+        machine_changed || field_changed
     }
 
     /// Cancels transient IME composition without changing committed text or selection.
     pub fn cancel_preedit(&mut self) -> bool {
-        let Some(field) = self.focused_field().cloned() else {
-            return false;
-        };
         let mut changed = self.machines.ime.cancel();
+        let Some(field) = self.focused_field().cloned() else {
+            return changed;
+        };
         field.editor.update(|editor| {
             changed |= !editor.preedit.is_empty() || editor.preedit_cursor.is_some();
             editor.preedit.clear();
