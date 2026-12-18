@@ -22,28 +22,44 @@ impl WidgetRenderer {
 
     /// Begin a reorder drag from the row under `(x, y)`.
     pub fn begin_row_reorder(&mut self, x: f32, y: f32) -> bool {
+        if !y.is_finite() {
+            return false;
+        }
         let rows = self.painted_rows();
         let Some(from) = crate::table_reorder::row_at(y, &rows) else {
             return false;
         };
         self.row_reorder = Some(RowReorderDrag { from, to: from });
+        self.invalidate_paint_cache();
         let _ = x;
         true
     }
 
     /// Update the drop index while dragging; returns the current drop index.
     pub fn update_row_reorder(&mut self, _x: f32, y: f32) -> Option<usize> {
+        if !y.is_finite() {
+            return self.row_reorder.map(|drag| drag.to);
+        }
         let rows = self.painted_rows();
         let to = crate::table_reorder::drop_index(y, &rows);
+        let mut changed = false;
         if let Some(drag) = self.row_reorder.as_mut() {
+            changed = drag.to != to;
             drag.to = to;
+        }
+        if changed {
+            self.invalidate_paint_cache();
         }
         self.row_reorder.map(|drag| drag.to)
     }
 
     /// End the gesture, returning `(from, to)` for the host to notify.
     pub fn end_row_reorder(&mut self) -> Option<(usize, usize)> {
-        self.row_reorder.take().map(|drag| (drag.from, drag.to))
+        let result = self.row_reorder.take().map(|drag| (drag.from, drag.to));
+        if result.is_some() {
+            self.invalidate_paint_cache();
+        }
+        result
     }
 
     /// Horizontal span and Y of the insertion indicator for the active drag,
@@ -52,6 +68,9 @@ impl WidgetRenderer {
         let drag = self.row_reorder?;
         let rows = self.painted_rows();
         let y = crate::table_reorder::indicator_y(&rows, drag.to);
+        if !y.is_finite() {
+            return None;
+        }
         let left = self
             .selection_bounds
             .iter()
