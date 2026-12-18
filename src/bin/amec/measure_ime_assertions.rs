@@ -304,6 +304,48 @@ pub(super) fn probe_ime_round_trip(
         && emoji_del
         && after_emoji_del == after_del;
 
+    // REQ-746: Retina logical <-> physical coordinate parity for IME cursor area.
+    let scale = f64::from(report.scale_factor);
+    let retina_coord_ok = match (harness.ime_cursor_area(), harness.ime_cursor_area_physical()) {
+        (Some(log), Some(phys)) => {
+            (phys[0] - log[0] * scale).abs() < 0.01
+                && (phys[1] - log[1] * scale).abs() < 0.01
+                && (phys[2] - (log[2] * scale).max(1.0)).abs() < 0.01
+                && (phys[3] - (log[3] * scale).max(1.0)).abs() < 0.01
+        }
+        _ => false,
+    };
+
+    // REQ-746: Mid-text cursor insertion via ArrowLeft + preedit + commit.
+    let mid_base_commit = harness.ime_commit("AB").unwrap_or(false);
+    let mid_left = harness
+        .press_key("Named(ArrowLeft)", ame_ui::event::KeyModifiers::default())
+        .unwrap_or(false);
+    let mid_preedit = harness
+        .ime_preedit("い".to_owned(), Some((0, "い".len())))
+        .unwrap_or(false);
+    let mid_commit = harness.ime_commit("い").unwrap_or(false);
+    let after_mid = harness.focused_text_value().unwrap_or_default();
+    let mid_insert_ok =
+        mid_base_commit && mid_left && mid_preedit && mid_commit && after_mid.ends_with("AいB");
+    let _ = harness.press_key("Named(ArrowRight)", ame_ui::event::KeyModifiers::default());
+
+    // REQ-746: Post-commit Escape must not drop text; immediate Backspace removes only last cluster.
+    let esc_base = harness.focused_text_value().unwrap_or_default();
+    let esc_commit = harness.ime_commit("終").unwrap_or(false);
+    let after_esc_commit = harness.focused_text_value().unwrap_or_default();
+    let _ = harness.press_key("Named(Escape)", ame_ui::event::KeyModifiers::default());
+    let after_esc = harness.focused_text_value().unwrap_or_default();
+    let post_esc_bs = harness
+        .press_key("Named(Backspace)", ame_ui::event::KeyModifiers::default())
+        .unwrap_or(false);
+    let after_esc_bs = harness.focused_text_value().unwrap_or_default();
+    let post_commit_esc_bs_ok = esc_commit
+        && after_esc_commit.ends_with('終')
+        && after_esc == after_esc_commit
+        && post_esc_bs
+        && after_esc_bs == esc_base;
+
     let host_action_bound = commit_1
         && host_emitted_commit
         && (!after_commit_1.ends_with("日本") || (!delete_ok && after_del == value_before));
@@ -368,13 +410,16 @@ pub(super) fn probe_ime_round_trip(
         && recommit_ok
         && delete_ok
         && emoji_ink_ok
-        && emoji_grapheme_ok;
+        && emoji_grapheme_ok
+        && mid_insert_ok
+        && post_commit_esc_bs_ok;
     let passed = preedit_ok
         && within_field
         && preedit_visual_align_ok
         && preedit_cursor_moved
         && cancel_ok
         && commit_ok
+        && retina_coord_ok
         && round_trip_ok
         && textarea_scroll_ime_ok;
     json!({
@@ -394,6 +439,9 @@ pub(super) fn probe_ime_round_trip(
         "delete_ok": delete_ok,
         "emoji_ink_ok": emoji_ink_ok,
         "emoji_grapheme_ok": emoji_grapheme_ok,
+        "retina_coord_ok": retina_coord_ok,
+        "mid_insert_ok": mid_insert_ok,
+        "post_commit_esc_bs_ok": post_commit_esc_bs_ok,
         "textarea_tested": textarea_tested,
         "textarea_scroll_ime_ok": textarea_scroll_ime_ok,
         "after_commit_1": after_commit_1,
