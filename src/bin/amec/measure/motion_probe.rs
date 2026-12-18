@@ -94,6 +94,9 @@ pub(crate) fn probe_motion<A: ame_ui::app::App>(
     let mut any_animation_seen = false;
     let mut first_frame_changed = false;
     let mut first_frame_pixels = 0u64;
+    let mut max_coherent_drop_nodes = 0usize;
+    let mut max_coherent_drop_ratio = 0.0f32;
+    let mut screen_drop_in_detected = false;
 
     timeline.push(serde_json::json!({
         "frame": 0,
@@ -127,17 +130,38 @@ pub(crate) fn probe_motion<A: ame_ui::app::App>(
         let cur_report = harness.measurement_report().ok();
         let cur_centers = cur_report.as_ref().map(node_center_map).unwrap_or_default();
         let mut frame_max_delta = 0.0f32;
+        let mut compared_nodes = 0usize;
+        let mut dropped_down_nodes = 0usize;
         for (identity, rect) in &cur_centers {
             if let Some(prev_rect) = prev_centers.get(identity) {
                 let cx0 = prev_rect[0] + prev_rect[2] * 0.5;
                 let cy0 = prev_rect[1] + prev_rect[3] * 0.5;
                 let cx1 = rect[0] + rect[2] * 0.5;
                 let cy1 = rect[1] + rect[3] * 0.5;
-                let d = (cx1 - cx0).hypot(cy1 - cy0);
+                let dy = cy1 - cy0;
+                let d = (cx1 - cx0).hypot(dy);
                 if d.is_finite() {
+                    compared_nodes += 1;
+                    if dy > 16.0 {
+                        dropped_down_nodes += 1;
+                    }
                     frame_max_delta = frame_max_delta.max(d);
                 }
             }
+        }
+        let drop_ratio = if compared_nodes > 0 {
+            dropped_down_nodes as f32 / compared_nodes as f32
+        } else {
+            0.0
+        };
+        if dropped_down_nodes > max_coherent_drop_nodes {
+            max_coherent_drop_nodes = dropped_down_nodes;
+        }
+        if drop_ratio > max_coherent_drop_ratio {
+            max_coherent_drop_ratio = drop_ratio;
+        }
+        if compared_nodes >= 4 && drop_ratio >= 0.6 {
+            screen_drop_in_detected = true;
         }
         prev_centers = cur_centers;
 
@@ -161,8 +185,9 @@ pub(crate) fn probe_motion<A: ame_ui::app::App>(
 
     let first_frame_ok = !any_animation_seen || first_frame_changed;
     let no_teleport_ok = max_step_displacement <= max_step_jump_px;
+    let no_drop_in_ok = !screen_drop_in_detected;
     let settled = last_step_displacement <= settle_tolerance_px;
-    let passed = first_frame_ok && no_teleport_ok && settled;
+    let passed = first_frame_ok && no_teleport_ok && no_drop_in_ok && settled;
 
     serde_json::json!({
         "kind": "motion_probe",
@@ -178,6 +203,10 @@ pub(crate) fn probe_motion<A: ame_ui::app::App>(
         "settle_tolerance_px": settle_tolerance_px,
         "settled": settled,
         "no_teleport": no_teleport_ok,
+        "no_drop_in": no_drop_in_ok,
+        "screen_drop_in_detected": screen_drop_in_detected,
+        "max_coherent_drop_nodes": max_coherent_drop_nodes,
+        "max_coherent_drop_ratio": max_coherent_drop_ratio,
         "saved_frames": saved_frames,
         "timeline": timeline,
         "passed": passed,
