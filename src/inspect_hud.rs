@@ -314,19 +314,19 @@ fn nearest_neighbor_gaps(nodes: &[HudNode], node: &HudNode) -> NeighborGapsPx {
     }) {
         let bounds = sibling.bounds;
         if bounds.right() <= node.bounds.x + EPSILON {
-            let gap = px(node.bounds.x - bounds.right());
+            let gap = px((node.bounds.x - bounds.right()).max(0.0));
             gaps.left = Some(gaps.left.map_or(gap, |current| current.min(gap)));
         }
         if bounds.x >= node.bounds.right() - EPSILON {
-            let gap = px(bounds.x - node.bounds.right());
+            let gap = px((bounds.x - node.bounds.right()).max(0.0));
             gaps.right = Some(gaps.right.map_or(gap, |current| current.min(gap)));
         }
         if bounds.bottom() <= node.bounds.y + EPSILON {
-            let gap = px(node.bounds.y - bounds.bottom());
+            let gap = px((node.bounds.y - bounds.bottom()).max(0.0));
             gaps.top = Some(gaps.top.map_or(gap, |current| current.min(gap)));
         }
         if bounds.y >= node.bounds.bottom() - EPSILON {
-            let gap = px(bounds.y - node.bounds.bottom());
+            let gap = px((bounds.y - node.bounds.bottom()).max(0.0));
             gaps.bottom = Some(gaps.bottom.map_or(gap, |current| current.min(gap)));
         }
     }
