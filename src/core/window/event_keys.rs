@@ -580,6 +580,12 @@ impl<A: App> AmeApplication<A> {
                         self.dispatch_text_change_immediate(id, value);
                         if let Some(window) = self.window.clone() {
                             self.widgets.reset_caret_blink();
+                            self.caret_blink_due = Some(
+                                Instant::now()
+                                    + Duration::from_millis(
+                                        crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2,
+                                    ),
+                            );
                             self.sync_ime_cursor_area(&window);
                             window.request_redraw();
                         }
