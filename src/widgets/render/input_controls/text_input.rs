@@ -479,6 +479,18 @@ impl WidgetRenderer {
                 Wrap::None,
             );
         }
+        let caret_y = if multiline {
+            y + 12.0 + caret_layout.map_or(caret_line as f32 * editor_line_height, |p| p.1)
+                - vertical_scroll
+        } else {
+            single_line_top
+        };
+        let caret_rect = Rect::new(
+            f64::from(painted_caret_x),
+            f64::from(caret_y),
+            f64::from(painted_caret_x + 1.0),
+            f64::from(caret_y + editor_line_height),
+        );
         if focused && !editor_value.preedit.is_empty() && !self.backdrop_skip_pass {
             let (raw_comp_start, _) = selection_range(&editor_value, value);
             let raw_comp_end = raw_comp_start + editor_value.preedit.len();
@@ -522,6 +534,13 @@ impl WidgetRenderer {
                 horizontal_scroll,
                 vertical_scroll,
             );
+            preedit_scene.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                theme.text,
+                None,
+                &caret_rect,
+            );
             preedit_scene.pop_layer();
             self.active_text_overlay_scene
                 .append(&preedit_scene, Some(self.paint_transform));
@@ -529,20 +548,6 @@ impl WidgetRenderer {
                 Some(self.paint_transform.transform_rect_bbox(effective_clip_rect));
         }
         if focused && !self.backdrop_skip_pass {
-            let caret_x = painted_caret_x;
-            // `single_line_top` already includes `y` (see above).
-            let caret_y = if multiline {
-                y + 12.0 + caret_layout.map_or(caret_line as f32 * editor_line_height, |p| p.1)
-                    - vertical_scroll
-            } else {
-                single_line_top
-            };
-            let caret_rect = Rect::new(
-                f64::from(caret_x),
-                f64::from(caret_y),
-                f64::from(caret_x + 1.0),
-                f64::from(caret_y + editor_line_height),
-            );
             self.last_focused_caret_overlay = Some(crate::widgets::FocusedCaretOverlay {
                 clip_rect: effective_clip_rect,
                 caret_rect,
