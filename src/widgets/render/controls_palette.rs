@@ -240,7 +240,7 @@ impl WidgetRenderer {
                     },
                     Wrap::None,
                 );
-                let ime_cursor_rect = if focused {
+                let (caret_rect, ime_cursor_rect) = if focused {
                     let full_query = format!("{query}{}", self.palette_preedit);
                     let caret_local_x = if full_query.is_empty() {
                         0.0
@@ -254,22 +254,45 @@ impl WidgetRenderer {
                         )
                         .unwrap_or_else(|| self.measure_text(&full_query, font_size).0)
                     };
-                    Some((
-                        (x + 18.0 + caret_local_x).min(x + 18.0 + query_width),
-                        query_top,
-                        1.0,
-                        query_text_height.max(font_size * 1.35),
-                    ))
+                    let ime_anchor_local_x = if self.palette_preedit.is_empty() {
+                        caret_local_x
+                    } else if query.is_empty() {
+                        0.0
+                    } else {
+                        self.single_line_caret_x(
+                            &full_query,
+                            font_size,
+                            query_width,
+                            query.len(),
+                            Affinity::Before,
+                        )
+                        .unwrap_or_else(|| self.measure_text(&query, font_size).0)
+                    };
+                    let h = query_text_height.max(font_size * 1.35);
+                    (
+                        Some((
+                            (x + 18.0 + caret_local_x).min(x + 18.0 + query_width),
+                            query_top,
+                            1.0,
+                            h,
+                        )),
+                        Some((
+                            (x + 18.0 + ime_anchor_local_x).min(x + 18.0 + query_width),
+                            query_top,
+                            1.0,
+                            h,
+                        )),
+                    )
                 } else {
-                    None
+                    (None, None)
                 };
-                if let Some((caret_x, caret_y, _caret_w, caret_h)) = ime_cursor_rect
+                if let Some((caret_x, caret_y, _caret_w, caret_h)) = caret_rect
                     && (self.caret_visible || !self.palette_preedit.is_empty())
                 {
                     let caret_color = if self.palette_preedit.is_empty() {
                         theme.text
                     } else {
-                        theme.accent
+                        theme.ime_underline
                     };
                     scene.fill(
                         Fill::NonZero,
@@ -314,7 +337,7 @@ impl WidgetRenderer {
                     scene.fill(
                         Fill::NonZero,
                         Affine::IDENTITY,
-                        theme.accent,
+                        theme.ime_underline,
                         None,
                         &Rect::new(
                             f64::from(underline_left),
