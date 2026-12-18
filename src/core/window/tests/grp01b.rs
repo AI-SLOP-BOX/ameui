@@ -453,3 +453,58 @@ fn focus_loss_clears_stuck_modifiers_and_ime_commit_guard() {
     assert!(!app.ime_composing);
     assert!(app.last_ime_commit_at.is_none());
 }
+
+#[test]
+fn ime_commit_bypasses_debounce_so_controlled_value_updates_immediately() {
+    let context = StateContext::default();
+    let tree = View::TextField(
+        crate::view::TextFieldView::new("", "設定を検索...")
+            .with_debounce_ms(300),
+    )
+    .build()
+    .expect("text field builds")
+    .tree;
+    let field = tree.root.clone();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.last_view_tree = Some(Arc::new(tree.clone()));
+    app.widgets
+        .set_focused_text_field(Some(field.identity.clone()));
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 400,
+                height: 120,
+            },
+            &mut app.view_state,
+            &crate::theme::Theme::dark(),
+            1.0,
+        )
+        .expect("field paints");
+
+    app.dispatch_text_and_overlay_key_event(
+        None,
+        &AmeEvent::ImePreedit {
+            text: "こんにちは".to_owned(),
+            cursor_range: Some((0, "こんにちは".len())),
+        },
+    );
+    app.dispatch_text_and_overlay_key_event(None, &AmeEvent::ImeCommit("こんにちは".to_owned()));
+
+    assert!(
+        app.text_change_debounces.is_empty(),
+        "IME commit must clear pending debounce for the committed field"
+    );
+    assert!(app.debounce_due.is_none());
+    assert!(
+        app.app
+            .events
+            .contains(&AmeEvent::TextFieldChanged(field.id, "こんにちは".to_owned())),
+        "IME commit must dispatch TextFieldChanged immediately even when debounce_ms > 0"
+    );
+}
