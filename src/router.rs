@@ -36,6 +36,7 @@ pub enum NavigationOutcome {
 
 /// Matches a concrete path + optional query string against a route pattern.
 pub fn match_route_pattern(pattern: &str, url: &str) -> Option<RouteMatch> {
+    let url = url.split_once('#').map_or(url, |(head, _)| head);
     let (raw_path, raw_query) = match url.split_once('?') {
         Some((p, q)) => (p, Some(q)),
         None => (url, None),
@@ -83,9 +84,11 @@ pub fn match_route_pattern(pattern: &str, url: &str) -> Option<RouteMatch> {
 }
 
 fn normalize_path(raw: &str) -> String {
-    let stripped = raw
+    let trimmed = raw.trim();
+    let stripped = trimmed
         .strip_prefix("ame://")
-        .or_else(|| raw.strip_prefix("https://"))
+        .or_else(|| trimmed.strip_prefix("https://"))
+        .or_else(|| trimmed.strip_prefix("http://"))
         .map(|rest| {
             if let Some(idx) = rest.find('/') {
                 &rest[idx..]
@@ -93,12 +96,12 @@ fn normalize_path(raw: &str) -> String {
                 "/"
             }
         })
-        .unwrap_or(raw);
-    let trimmed = stripped.trim();
-    if trimmed.is_empty() || trimmed == "/" {
+        .unwrap_or(trimmed);
+    let clean = stripped.trim();
+    if clean.is_empty() || clean == "/" {
         "/".to_owned()
     } else {
-        format!("/{}", trimmed.trim_matches('/'))
+        format!("/{}", clean.trim_matches('/'))
     }
 }
 
@@ -262,6 +265,12 @@ mod tests {
             w.params.get("section").map(String::as_str),
             Some("audio/devices")
         );
+
+        let f = match_route_pattern("/files/:id", "  http://host/files/7?tab=info#section  ")
+            .expect("matches trimmed http url with fragment");
+        assert_eq!(f.path, "/files/7");
+        assert_eq!(f.params.get("id").map(String::as_str), Some("7"));
+        assert_eq!(f.query.get("tab").map(String::as_str), Some("info"));
     }
 
     #[test]
