@@ -390,3 +390,64 @@ fn exit_retention_freezes_presence_scene_and_excludes_hit_testing() {
     assert_eq!(renderer.presence_records.len(), 1);
     assert!(renderer.button_bounds.is_empty());
 }
+
+#[test]
+fn layout_motion_does_not_compound_ancestor_offset_on_children() {
+    let viewport = crate::app::Viewport {
+        width: 300,
+        height: 200,
+    };
+    let build = |spacer_h: u32| {
+        View::VStack(vec![
+            View::Text("header".to_owned()).frame(None, Some(spacer_h)),
+            View::VStack(vec![View::Text("child".to_owned())]),
+        ])
+        .build()
+        .expect("tree builds")
+        .tree
+    };
+    let tree1 = build(10);
+    let tree2 = build(50);
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_layout_motion_interpolation(true);
+
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree1,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("frame 1");
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree2,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("frame 2");
+
+    let parent_path = tree2.root.children[1].identity.clone();
+    let child_path = tree2.root.children[1].children[0].identity.clone();
+    let parent_tween = renderer
+        .layout_motion_tweens
+        .get(&parent_path)
+        .expect("moved ancestor gets layout motion tween");
+    assert!(
+        (parent_tween.start_offset[1] - (-40.0)).abs() < 0.5,
+        "ancestor offset should match -40px, got {:?}",
+        parent_tween.start_offset
+    );
+    assert!(
+        !renderer.layout_motion_tweens.contains_key(&child_path),
+        "child that moved only with its ancestor must not get a duplicate compounding tween; got {:?}",
+        renderer.layout_motion_tweens.keys().collect::<Vec<_>>()
+    );
+}
