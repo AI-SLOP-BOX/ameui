@@ -1,3 +1,11 @@
+/// Semantic status tone for [`View::confirm_dialog`] (REQ-750).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DialogTone {
+    Info,
+    Warning,
+    Destructive,
+}
+
 use super::*;
 
 impl View {
@@ -447,6 +455,92 @@ impl View {
         }
     }
 
+    /// Builds a standard confirmation dialog with a status icon, bold title,
+    /// description, horizontal divider, and left/right separated footer actions
+    /// (REQ-750).
+    #[allow(clippy::too_many_arguments)]
+    pub fn confirm_dialog(
+        tone: DialogTone,
+        title: impl Into<String>,
+        description: impl Into<String>,
+        cancel_label: impl Into<String>,
+        cancel_action: impl Into<String>,
+        confirm_label: impl Into<String>,
+        confirm_action: impl Into<String>,
+        secondary_action: Option<(String, String)>,
+    ) -> Self {
+        use crate::view::{ButtonView, Divider, ImageFit, ShadowEffects, SoftShadowSpec, TextRole, TextWeight};
+        let (icon_name, icon_color, is_destructive) = match tone {
+            DialogTone::Info => ("info", "#60A5FA", false),
+            DialogTone::Warning => ("warning", "#FBBF24", false),
+            DialogTone::Destructive => ("trash", "#F87171", true),
+        };
+        let mut footer_children = Vec::new();
+        if let Some((sec_label, sec_action)) = secondary_action {
+            footer_children.push(View::Button(
+                ButtonView::new(sec_label).action_id(sec_action).destructive(),
+            ));
+        }
+        footer_children.push(View::Spacer);
+        footer_children.push(View::Button(
+            ButtonView::new(cancel_label.into()).action_id(cancel_action.into()).secondary(),
+        ));
+        let confirm_btn = ButtonView::new(confirm_label.into()).action_id(confirm_action.into());
+        footer_children.push(View::Button(if is_destructive {
+            confirm_btn.destructive()
+        } else {
+            confirm_btn.primary()
+        }));
+        let mut header_children = Vec::new();
+        if let Ok(svg_source) = crate::icons::svg_with_color(icon_name, 20, icon_color) {
+            header_children.push(View::Svg {
+                source: svg_source,
+                width: 20,
+                height: 20,
+                fit: ImageFit::Contain,
+                primary: None,
+                secondary: None,
+            });
+        }
+        header_children.push(View::TextWeighted {
+            text: title.into(),
+            size: 16,
+            role: TextRole::Title,
+            weight: TextWeight::Bold,
+            line_height: None,
+            decoration: None,
+            text_overflow: None,
+            max_lines: Some(1),
+        });
+        let body = View::VStack(vec![
+            View::HStack(header_children),
+            View::Caption(description.into()),
+            Divider(),
+            View::HStack(footer_children),
+        ]);
+        View::CardStyled {
+            children: vec![body],
+            padding: Some(20),
+            spacing: Some(14),
+            hover_color: None,
+            hover_border_color: None,
+            hover_duration_ms: None,
+            hover_easing: None,
+            hover_elevation: Some(0.0),
+            hover_strength: Some(0.0),
+            hover_scale: None,
+            background_color: None,
+            border_color: None,
+            radius: Some(14.0),
+            border: Some(true),
+            corner_smoothing: Some(0.6),
+            shadows: Some(ShadowEffects {
+                soft: Some(SoftShadowSpec::new([0.0, 8.0], 24.0, 96, 48.0, 48)),
+                inner: None,
+            }),
+        }
+    }
+
     /// Makes an arbitrary row or compound view respond to multi-selection.
     pub fn selection_item(
         child: impl Into<View>,
@@ -495,5 +589,44 @@ mod frosted_mount_tests {
         assert_eq!(border, Some(true));
         assert_eq!(card_radius, Some(28.0));
         assert!(shadows.is_some());
+    }
+
+    #[test]
+    fn confirm_dialog_builds_header_divider_and_separated_footer() {
+        let dialog = View::confirm_dialog(
+            DialogTone::Warning,
+            "未保存の変更があります",
+            "終了前に保存するか変更を破棄してください。",
+            "キャンセル",
+            "cancel",
+            "保存して終了",
+            "save_and_quit",
+            Some(("保存せずに終了".to_owned(), "discard_and_quit".to_owned())),
+        );
+        let View::CardStyled {
+            children,
+            padding,
+            radius,
+            border,
+            shadows,
+            ..
+        } = dialog
+        else {
+            panic!("confirm_dialog must return CardStyled");
+        };
+        assert_eq!(padding, Some(20));
+        assert_eq!(radius, Some(14.0));
+        assert_eq!(border, Some(true));
+        assert!(shadows.is_some());
+        let View::VStack(rows) = &children[0] else {
+            panic!("dialog body must be VStack");
+        };
+        assert_eq!(rows.len(), 4);
+        assert!(matches!(rows[2], View::Frame { height: Some(1), .. }));
+        let View::HStack(footer) = &rows[3] else {
+            panic!("dialog footer must be HStack");
+        };
+        assert_eq!(footer.len(), 4);
+        assert!(matches!(footer[1], View::Spacer));
     }
 }

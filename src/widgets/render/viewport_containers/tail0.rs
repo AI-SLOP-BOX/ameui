@@ -256,13 +256,14 @@ impl WidgetRenderer {
                     .ok_or_else(|| "material view is missing its child".to_owned())?;
                 // Shadows and glow sit behind the child so its own surface
                 // stays crisp; tint, mesh, and border highlights read on top.
-                self.paint_material_backdrop(
+                self.paint_material_backdrop_with_theme(
                     scene,
                     spec,
                     x,
                     y,
                     bounds.size.width,
                     bounds.size.height,
+                    Some(theme),
                 );
                 for child in &node.children {
                     self.paint_node(

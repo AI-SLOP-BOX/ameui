@@ -12,6 +12,19 @@ impl WidgetRenderer {
         width: f32,
         height: f32,
     ) {
+        self.paint_material_backdrop_with_theme(scene, spec, x, y, width, height, None);
+    }
+
+    pub(crate) fn paint_material_backdrop_with_theme(
+        &mut self,
+        scene: &mut Scene,
+        spec: &crate::view::MaterialSpec,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        theme: Option<&Theme>,
+    ) {
         let valid_geometry = x.is_finite()
             && y.is_finite()
             && width.is_finite()
@@ -111,6 +124,30 @@ impl WidgetRenderer {
                     Color::from_rgba8(0, 0, 0, shadow_alpha),
                 );
             }
+        }
+        // REQ-750: Paint a high-opacity theme surface backing behind untinted
+        // liquid_glass panels so background text behind modal/dialog cards
+        // cannot bleed through and degrade foreground legibility.
+        if valid_geometry
+            && matches!(spec.kind, crate::view::MaterialKind::LiquidGlass)
+            && spec.tint.is_none()
+            && let Some(theme) = theme
+        {
+            let surf = theme.surface.to_rgba8();
+            let panel = RoundedRect::new(
+                f64::from(x),
+                f64::from(y),
+                f64::from(x + width),
+                f64::from(y + height),
+                f64::from(radius),
+            );
+            scene.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                Color::from_rgba8(surf.r, surf.g, surf.b, 230),
+                None,
+                &panel,
+            );
         }
     }
 
