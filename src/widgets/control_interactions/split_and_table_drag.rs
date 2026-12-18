@@ -25,7 +25,9 @@ impl WidgetRenderer {
             return None;
         }
         bounds.ratio = ratio;
-        Some((bounds.id, ratio))
+        let id = bounds.id;
+        self.invalidate_paint_cache();
+        Some((id, ratio))
     }
 
     /// Compute flick velocity (ratio per second) from the trailing drag
@@ -136,7 +138,9 @@ impl WidgetRenderer {
             return None;
         }
         bounds.ratio = ratio;
-        Some((bounds.id, ratio))
+        let id = bounds.id;
+        self.invalidate_paint_cache();
+        Some((id, ratio))
     }
 
     pub fn end_split_pane_drag(&mut self) -> bool {
@@ -173,7 +177,9 @@ impl WidgetRenderer {
         )?;
         let bounds = self.split_pane_bounds.get_mut(index)?;
         bounds.ratio = ratio;
-        Some((bounds.id, ratio))
+        let id = bounds.id;
+        self.invalidate_paint_cache();
+        Some((id, ratio))
     }
 
     /// Begins dragging the divider on the right edge of a fixed table header.
