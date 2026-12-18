@@ -415,14 +415,16 @@ app ImeUnderlineProbe {
     for py in y0..y1 {
         for px in x0..x1 {
             let [r, g, b, _] = img.get_pixel(px, py).0;
-            // Accent underline is strongly blue (b > r + 40, b > 140)
-            if b > r.saturating_add(40) && b > 140 {
+            // Neutral `ime_underline` paints as a solid bright ink strip near the bottom of the glyph box
+            if (i32::from(r) - 180).abs() <= 12
+                && (i32::from(g) - 186).abs() <= 12
+                && (i32::from(b) - 198).abs() <= 12
+            {
                 underline_box[0] = underline_box[0].min(px);
                 underline_box[1] = underline_box[1].min(py);
                 underline_box[2] = underline_box[2].max(px);
                 underline_box[3] = underline_box[3].max(py);
-            } else if r > 150 && g > 150 && b > 150 {
-                // White text/caret ink
+            } else if r > 210 && g > 210 && b > 210 {
                 glyph_box[0] = glyph_box[0].min(px);
                 glyph_box[1] = glyph_box[1].min(py);
                 glyph_box[2] = glyph_box[2].max(px);
@@ -517,16 +519,29 @@ app ImeMultiProbe {
         .expect("preedit tf");
     let img = harness.capture_snapshot().expect("snapshot tf");
     let mut underline_x = (u32::MAX, 0u32);
-    for py in (tf_metrics.bounds[1] as u32 + 4)
+    for py in (tf_metrics.bounds[1] + tf_metrics.bounds[3] - 13.0) as u32
         ..(tf_metrics.bounds[1] + tf_metrics.bounds[3] - 3.0) as u32
     {
+        let mut run = 0u32;
+        let mut run_start = 0u32;
         for px in (tf_metrics.bounds[0] as u32 + 4)
             ..(tf_metrics.bounds[0] + tf_metrics.bounds[2] - 4.0) as u32
         {
-            let [r, _, b, _] = img.get_pixel(px, py).0;
-            if b > r.saturating_add(40) && b > 140 {
-                underline_x.0 = underline_x.0.min(px);
-                underline_x.1 = underline_x.1.max(px);
+            let [r, g, b, _] = img.get_pixel(px, py).0;
+            if (i32::from(r) - 180).abs() <= 12
+                && (i32::from(g) - 186).abs() <= 12
+                && (i32::from(b) - 198).abs() <= 12
+            {
+                if run == 0 {
+                    run_start = px;
+                }
+                run += 1;
+                if run >= 6 {
+                    underline_x.0 = underline_x.0.min(run_start);
+                    underline_x.1 = underline_x.1.max(px);
+                }
+            } else {
+                run = 0;
             }
         }
     }
@@ -554,8 +569,11 @@ app ImeMultiProbe {
         for px in (ta_metrics.bounds[0] as u32 + 4)
             ..(ta_metrics.bounds[0] + ta_metrics.bounds[2] - 4.0) as u32
         {
-            let [r, _, b, _] = img.get_pixel(px, py).0;
-            if b > r.saturating_add(40) && b > 140 {
+            let [r, g, b, _] = img.get_pixel(px, py).0;
+            if (i32::from(r) - 180).abs() <= 12
+                && (i32::from(g) - 186).abs() <= 12
+                && (i32::from(b) - 198).abs() <= 12
+            {
                 ta_underline_y.0 = ta_underline_y.0.min(py);
                 ta_underline_y.1 = ta_underline_y.1.max(py);
             }

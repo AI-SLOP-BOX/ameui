@@ -92,6 +92,8 @@ pub struct Theme {
     pub input_border: Color,
     pub selection: Color,
     pub focus_ring: Color,
+    /// Underline color for active/default IME preedit text.
+    pub ime_underline: Color,
 }
 
 impl Theme {
@@ -183,6 +185,7 @@ impl Theme {
             input_border: Color::from_rgb8(201, 205, 214),   // #c9cdd6 focus/input border
             selection: Color::from_rgba8(110, 115, 125, 45),
             focus_ring: Color::from_rgb8(110, 115, 125), // #6e737d slate focus ring
+            ime_underline: Color::from_rgb8(82, 88, 102),  // #525866 neutral slate
         }
     }
 
@@ -232,6 +235,7 @@ impl Theme {
             input_border: Color::from_rgb8(116, 122, 134), // #747a86 high-contrast dark input edge
             selection: Color::from_rgba8(156, 163, 175, 55),
             focus_ring: Color::from_rgb8(156, 163, 175), // #9ca3af
+            ime_underline: Color::from_rgb8(180, 186, 198), // #b4bac6 neutral slate
         }
     }
 
@@ -374,6 +378,7 @@ impl Theme {
             "input_border": color_to_json(self.input_border),
             "selection": color_to_json(self.selection),
             "focus_ring": color_to_json(self.focus_ring),
+            "ime_underline": color_to_json(self.ime_underline),
         })
     }
 
@@ -417,6 +422,10 @@ impl Theme {
             input_border: color_from_json(v.get("input_border")?)?,
             selection: color_from_json(v.get("selection")?)?,
             focus_ring: color_from_json(v.get("focus_ring")?)?,
+            ime_underline: v
+                .get("ime_underline")
+                .and_then(color_from_json)
+                .unwrap_or(color_from_json(v.get("text")?)?),
         })
     }
 }

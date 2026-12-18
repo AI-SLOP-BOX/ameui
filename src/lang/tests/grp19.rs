@@ -103,8 +103,8 @@ app ImeAnchorProbe {
         .expect("palette preedit");
     let pal_preedit = harness.ime_cursor_area().expect("palette preedit cursor");
     assert!(
-        pal_preedit[0] > pal_empty[0] + 25.0,
-        "palette IME cursor must advance right with preedit: {pal_empty:?} -> {pal_preedit:?}"
+        (pal_preedit[0] - pal_empty[0]).abs() < 2.0,
+        "palette IME cursor must anchor at preedit start (REQ-745): {pal_empty:?} -> {pal_preedit:?}"
     );
     harness.ime_commit("").expect("clear palette preedit");
 
@@ -127,8 +127,8 @@ app ImeAnchorProbe {
         .expect("select preedit");
     let sel_preedit = harness.ime_cursor_area().expect("select preedit cursor");
     assert!(
-        sel_preedit[0] > sel_empty[0] + 25.0,
-        "searchable Select IME cursor must advance right with preedit: {sel_empty:?} -> {sel_preedit:?}"
+        (sel_preedit[0] - sel_empty[0]).abs() < 2.0,
+        "searchable Select IME cursor must anchor at preedit start (REQ-745): {sel_empty:?} -> {sel_preedit:?}"
     );
 }
 
@@ -424,6 +424,7 @@ app NarrowTextAreaImeAlign {
     let mut changed = 0usize;
     let mut accent_changed = 0usize;
     for py in y0..y1 {
+        let mut run = 0usize;
         for px in x0..x1 {
             let a = before.get_pixel(px, py).0;
             let b = after.get_pixel(px, py).0;
@@ -434,12 +435,21 @@ app NarrowTextAreaImeAlign {
                 changed += 1;
                 min_y = min_y.min(py);
                 max_y = max_y.max(py);
-                if i32::from(a[2]) > i32::from(a[0]) + 30 && i32::from(a[2]) > i32::from(a[1]) + 20
+                if (i32::from(a[0]) - 180).abs() <= 12
+                    && (i32::from(a[1]) - 186).abs() <= 12
+                    && (i32::from(a[2]) - 198).abs() <= 12
                 {
-                    accent_changed += 1;
-                    accent_min_y = accent_min_y.min(py);
-                    accent_max_y = accent_max_y.max(py);
+                    run += 1;
+                    if run >= 6 {
+                        accent_changed += 1;
+                        accent_min_y = accent_min_y.min(py);
+                        accent_max_y = accent_max_y.max(py);
+                    }
+                } else {
+                    run = 0;
                 }
+            } else {
+                run = 0;
             }
         }
     }

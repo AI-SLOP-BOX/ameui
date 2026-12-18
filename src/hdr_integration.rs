@@ -188,6 +188,7 @@ pub fn resolve_theme(theme: Theme, support: HdrSupport, mapper: &ToneMapper) -> 
         input_border: map(theme.input_border),
         selection: map(theme.selection),
         focus_ring: map(theme.focus_ring),
+        ime_underline: map(theme.ime_underline),
         ..theme
     }
 }
