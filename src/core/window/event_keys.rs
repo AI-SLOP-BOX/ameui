@@ -510,6 +510,9 @@ impl<A: App> AmeApplication<A> {
                             *modifiers,
                             crate::platform::DesktopPlatform::current(),
                         );
+                    if moved {
+                        self.widgets.reset_caret_blink();
+                    }
                     if (moved || scrolled)
                         && let Some(window) = &self.window
                     {
@@ -603,6 +606,7 @@ impl<A: App> AmeApplication<A> {
                         ))
                     && let Some(window) = self.window.clone()
                 {
+                    self.widgets.reset_caret_blink();
                     if is_select_all {
                         self.widgets.invalidate_paint_cache();
                     }
