@@ -20,10 +20,12 @@ impl Parser {
                     let mut hint = None;
                     let mut disabled = None;
                     let mut category = None;
+                    let mut icon = None;
                     while self.at_symbol(',') {
                         self.advance();
-                        let opt =
-                            self.take_ident("command option (`hint`, `disabled`, or `category`)")?;
+                        let opt = self.take_ident(
+                            "command option (`hint`, `disabled`, `category`, or `icon`)",
+                        )?;
                         self.expect_symbol(':')?;
                         match opt.as_str() {
                             "hint" => {
@@ -43,6 +45,12 @@ impl Parser {
                                     return Err(self.error_here("duplicate `category` option"));
                                 }
                                 category = Some(self.take_string("command category")?);
+                            }
+                            "icon" => {
+                                if icon.is_some() {
+                                    return Err(self.error_here("duplicate `icon` option"));
+                                }
+                                icon = Some(self.take_string("command icon")?);
                             }
                             other => {
                                 return Err(
@@ -83,12 +91,23 @@ impl Parser {
                             format!("duplicate command ID `{id}`"),
                         ));
                     }
+                    if icon
+                        .as_ref()
+                        .is_some_and(|i| i.trim().is_empty() || i.chars().count() > 64)
+                    {
+                        return Err(self.error_at(
+                            command_line,
+                            command_column,
+                            "command icons must contain 1–64 characters",
+                        ));
+                    }
                     commands.push(CommandNodeSpec::Command {
                         id,
                         label,
                         hint,
                         disabled,
                         category,
+                        icon,
                     });
                 }
                 "If" => {
