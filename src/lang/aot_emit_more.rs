@@ -186,6 +186,9 @@ impl StaticViewEmitter {
                         if let Some(cat) = &c.category {
                             entry.push_str(&format!(".with_category({cat:?})"));
                         }
+                        if let Some(icon) = &c.icon {
+                            entry.push_str(&format!(".with_icon({icon:?})"));
+                        }
                         entry
                     })
                     .collect::<Vec<_>>()
