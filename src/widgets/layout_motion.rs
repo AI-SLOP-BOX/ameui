@@ -123,56 +123,12 @@ impl WidgetRenderer {
         const MIN_DELTA_PX: f32 = 1.0;
         let now = self.animation_now();
         if !self.reduced_motion && self.layout_motion_enabled {
-            for (identity, rect) in &current {
-                // A row remounting after virtual-list windowing (or any other
-                // vanish/reinsert cycle) has no entry in `previous_layout_bounds`,
-                // but the vanished stash holds the bounds it had when it left.
-                // Treat those as the comparison base so the row gets a motion
-                // tween instead of snapping to its laid-out position.
-                let previous = if let Some(bounds) = self.previous_layout_bounds.get(identity) {
-                    CopyBounds::new(*bounds)
-                } else if let Some((vanished_bounds, _, _)) =
-                    self.vanished_motion_tweens.get(identity)
-                {
-                    CopyBounds::new(*vanished_bounds)
-                } else {
-                    continue;
-                };
-                // Consume the vanished stash entry so it doesn't double-count
-                // on subsequent reinserts.
-                self.vanished_motion_tweens.remove(identity);
-                let previous = previous.into_inner();
-                let dx = previous[0] - rect[0];
-                let dy = previous[1] - rect[1];
-                if dx.abs() > MIN_DELTA_PX || dy.abs() > MIN_DELTA_PX {
-                    // Share the nearest ancestor's Frame tween's cadence when
-                    // one is already running (ancestor or self) so frame-
-                    // resize and layout movement land in lockstep under the
-                    // same timing (REQ-358 follow-through).
-                    // When this node itself has an active Frame tween (size
-                    // animation running concurrently with a layout move),
-                    // share that cadence so size and position stay on the
-                    // same clock (REQ-358 follow-through).
-                    let shared = self
-                        .frame_tweens
-                        .get(identity)
-                        .map(|tween| (tween.started, tween.duration, tween.animation.easing));
-                    let (started, duration, easing) = shared.unwrap_or((
-                        now,
-                        std::time::Duration::from_millis(200),
-                        crate::view::Easing::EaseOutCubic,
-                    ));
-                    self.layout_motion_tweens.insert(
-                        identity.clone(),
-                        LayoutMotionTween {
-                            start_offset: [dx, dy],
-                            started,
-                            duration,
-                            easing,
-                        },
-                    );
-                }
-            }
+            // Walk top-down so each node only animates its delta *relative* to
+            // its ancestors. Because `paint_node` adds `layout_motion_offset`
+            // directly into `parent_x`/`parent_y` and passes them to children,
+            // storing raw absolute deltas on both ancestor and descendants
+            // compounds offsets by tree depth (making whole screens drop in).
+            self.record_relative_layout_motion(&tree.root, &current, 0.0, 0.0, now, MIN_DELTA_PX);
         }
         // Stash transient tweens instead of dropping them so virtual-list
         // row that exit and re-enter the window keep their velocity. Entries
@@ -190,11 +146,13 @@ impl WidgetRenderer {
             }
             self.layout_motion_tweens.extend(kept);
             for (identity, tween) in vanished {
-                let vanished_bounds = self
-                    .previous_layout_bounds
-                    .get(&identity)
-                    .copied()
-                    .unwrap_or([0.0; 4]);
+                // Skip entries without recorded previous bounds instead of
+                // falling back to `[0.0; 4]`, which would launch remounted
+                // nodes from the top-left corner `(0, 0)`.
+                let Some(vanished_bounds) = self.previous_layout_bounds.get(&identity).copied()
+                else {
+                    continue;
+                };
                 let recency_key = crate::wasm_time::Instant::now();
                 self.vanished_motion_tweens
                     .insert(identity.clone(), (vanished_bounds, tween, recency_key));
@@ -210,6 +168,64 @@ impl WidgetRenderer {
         }
         self.previous_layout_bounds = current;
         Ok(())
+    }
+
+
+    fn record_relative_layout_motion(
+        &mut self,
+        node: &crate::view::ViewNode,
+        current: &std::collections::HashMap<crate::view::NodePath, [f32; 4]>,
+        ancestor_dx: f32,
+        ancestor_dy: f32,
+        now: Instant,
+        min_delta_px: f32,
+    ) {
+        let mut next_dx = ancestor_dx;
+        let mut next_dy = ancestor_dy;
+        if let Some(rect) = current.get(&node.identity) {
+            let previous = if let Some(bounds) = self.previous_layout_bounds.get(&node.identity) {
+                Some(CopyBounds::new(*bounds))
+            } else {
+                self.vanished_motion_tweens
+                    .get(&node.identity)
+                    .map(|(vanished_bounds, _, _)| CopyBounds::new(*vanished_bounds))
+            };
+            if let Some(previous) = previous {
+                // Consume the vanished stash entry so it doesn't double-count
+                // on subsequent reinserts.
+                self.vanished_motion_tweens.remove(&node.identity);
+                let previous = previous.into_inner();
+                let abs_dx = previous[0] - rect[0];
+                let abs_dy = previous[1] - rect[1];
+                let local_dx = abs_dx - ancestor_dx;
+                let local_dy = abs_dy - ancestor_dy;
+                if local_dx.abs() > min_delta_px || local_dy.abs() > min_delta_px {
+                    let shared = self
+                        .frame_tweens
+                        .get(&node.identity)
+                        .map(|tween| (tween.started, tween.duration, tween.animation.easing));
+                    let (started, duration, easing) = shared.unwrap_or((
+                        now,
+                        std::time::Duration::from_millis(200),
+                        crate::view::Easing::EaseOutCubic,
+                    ));
+                    self.layout_motion_tweens.insert(
+                        node.identity.clone(),
+                        LayoutMotionTween {
+                            start_offset: [local_dx, local_dy],
+                            started,
+                            duration,
+                            easing,
+                        },
+                    );
+                    next_dx = abs_dx;
+                    next_dy = abs_dy;
+                }
+            }
+        }
+        for child in &node.children {
+            self.record_relative_layout_motion(child, current, next_dx, next_dy, now, min_delta_px);
+        }
     }
 
     pub(crate) fn prune_vanished_motion_tweens(&mut self) {
