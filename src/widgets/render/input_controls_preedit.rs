@@ -95,7 +95,7 @@ pub(super) fn draw_ime_preedit_segments(
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
-                    theme.accent,
+                    theme.ime_underline,
                     None,
                     &underline,
                 );
@@ -120,7 +120,7 @@ pub(super) fn draw_ime_preedit_segments(
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
-                    theme.accent,
+                    theme.ime_underline,
                     None,
                     &underline,
                 );
@@ -182,7 +182,7 @@ pub(super) fn draw_ime_preedit_segments(
             scene.fill(
                 Fill::NonZero,
                 Affine::IDENTITY,
-                theme.accent,
+                theme.ime_underline,
                 None,
                 &active_line,
             );
@@ -206,7 +206,7 @@ pub(super) fn draw_ime_preedit_segments(
             scene.fill(
                 Fill::NonZero,
                 Affine::IDENTITY,
-                theme.accent,
+                theme.ime_underline,
                 None,
                 &underline,
             );
