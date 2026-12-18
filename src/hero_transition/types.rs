@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 /// Shared identity linking a source node to its destination node. Two scenes
 /// are matched only when they register the exact same id.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct HeroId(String);
 
 impl HeroId {
@@ -331,5 +331,8 @@ pub fn match_heroes(source: &HeroScene, destination: &HeroScene) -> HeroMatches 
             out.destination_only.push((id.clone(), dst.clone()));
         }
     }
+    out.paired.sort_by(|a, b| a.0.cmp(&b.0));
+    out.source_only.sort_by(|a, b| a.0.cmp(&b.0));
+    out.destination_only.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
