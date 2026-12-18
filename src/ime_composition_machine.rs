@@ -39,7 +39,8 @@ impl ImeCompositionMachine {
     pub(crate) fn commit(&mut self, text: &str) -> Option<String> {
         let committed = if text.is_empty() {
             match std::mem::take(self) {
-                ImeCompositionMachine::Preedit { text, .. } => text,
+                ImeCompositionMachine::Preedit { text, .. } if !text.is_empty() => text,
+                ImeCompositionMachine::Preedit { .. } => return None,
                 other => {
                     *self = other;
                     return None;
@@ -116,5 +117,14 @@ mod tests {
         assert!(m.cancel());
         assert!(!m.is_composing());
         assert_eq!(m.commit("直接入力"), Some("直接入力".to_owned()));
+    }
+
+    #[test]
+    fn empty_preedit_commit_returns_none_and_resets_to_idle() {
+        let mut m = ImeCompositionMachine::default();
+        assert!(m.update_preedit(String::new(), 0));
+        assert!(m.is_composing());
+        assert_eq!(m.commit(""), None);
+        assert_eq!(m, ImeCompositionMachine::Idle);
     }
 }
