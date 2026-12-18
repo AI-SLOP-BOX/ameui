@@ -429,8 +429,12 @@ impl WidgetRenderer {
                             .clamp(15.0, 24.0)
                             .min(bounds.size.width.max(0.0))
                             .min(bounds.size.height.max(0.0));
-                        let icon_pixel_size =
-                            ((logical_icon_size * self.scale_factor).ceil() as u32).max(1);
+                        let scale = if self.scale_factor.is_finite() && self.scale_factor > 0.0 {
+                            self.scale_factor
+                        } else {
+                            1.0
+                        };
+                        let icon_pixel_size = ((logical_icon_size * scale).ceil() as u32).max(1);
                         let icon_rendered = crate::icons::svg_tinted(
                             icon_name,
                             icon_pixel_size,
@@ -442,7 +446,7 @@ impl WidgetRenderer {
                                     &source,
                                     logical_icon_size,
                                     logical_icon_size,
-                                    self.scale_factor,
+                                    scale,
                                     crate::view::ImageFit::Contain,
                                     None,
                                     None,
@@ -477,7 +481,7 @@ impl WidgetRenderer {
                             Some(crate::svg::SvgVectorOrRaster::Raster(image)) => {
                                 let transform = body_transform
                                     * Affine::translate((ix, iy))
-                                    * Affine::scale(1.0 / f64::from(self.scale_factor));
+                                    * Affine::scale(1.0 / f64::from(scale));
                                 scene.draw_image(
                                     &ImageBrush::new(image)
                                         .with_quality(vello::peniko::ImageQuality::Medium),
