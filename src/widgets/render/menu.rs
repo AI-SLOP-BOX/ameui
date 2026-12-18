@@ -188,7 +188,7 @@ impl WidgetRenderer {
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
-                    theme.accent,
+                    theme.ime_underline,
                     None,
                     &Rect::new(
                         f64::from(underline_left),
@@ -216,7 +216,7 @@ impl WidgetRenderer {
                 let caret_color = if self.select_search_preedit.is_empty() {
                     theme.text
                 } else {
-                    theme.accent
+                    theme.ime_underline
                 };
                 scene.fill(
                     Fill::NonZero,
@@ -231,7 +231,24 @@ impl WidgetRenderer {
                     ),
                 );
             }
-            let search_cursor_rect = Some((caret_x, search_top, 1.0, caret_h));
+            let ime_anchor_local_x = if self.select_search_preedit.is_empty() {
+                caret_local_x
+            } else if self.select_search_query.is_empty() {
+                0.0
+            } else {
+                let committed_query = self.select_search_query.clone();
+                self.single_line_caret_x(
+                    &search_text,
+                    font_size,
+                    search_width,
+                    committed_query.len(),
+                    Affinity::Before,
+                )
+                .unwrap_or_else(|| self.measure_text(&committed_query, font_size).0)
+            };
+            let ime_anchor_x =
+                (menu_x + 14.0 + ime_anchor_local_x).min(menu_x + 14.0 + search_width);
+            let search_cursor_rect = Some((ime_anchor_x, search_top, 1.0, caret_h));
             if let Some(bounds) = self
                 .select_bounds
                 .iter_mut()
