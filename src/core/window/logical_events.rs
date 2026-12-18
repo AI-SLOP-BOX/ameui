@@ -136,7 +136,7 @@ pub(crate) fn should_submit_enter(
 /// Window (in milliseconds) after an `Ime::Commit` during which a trailing
 /// `Named(Enter)` press is treated as the IME confirmation key rather than a
 /// separate form submit or newline (common on Windows MS-IME and some Wayland/macOS IMEs).
-pub(crate) const IME_COMMIT_ENTER_GUARD_MS: u64 = 30;
+pub(crate) const IME_COMMIT_ENTER_GUARD_MS: u64 = 120;
 
 pub(crate) fn ime_commit_recently_suppressed(
     last_ime_commit_at: Option<std::time::Instant>,
