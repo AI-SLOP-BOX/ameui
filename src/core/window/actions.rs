@@ -205,7 +205,10 @@ impl<A: App> AmeApplication<A> {
                     self.notify_text_focus_transitions();
                     self.notify_text_change(id, text.into_string());
                     self.ime_composing = false;
+                    let _ = self.widgets.select_search_clear_preedit();
+                    let _ = self.widgets.palette_clear_preedit();
                     self.widgets.cancel_preedit();
+                    self.widgets.reset_caret_blink();
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }

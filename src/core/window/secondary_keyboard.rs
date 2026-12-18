@@ -19,6 +19,8 @@ pub(crate) fn sync_secondary_ime_cursor_area<A: App + ?Sized>(
     if !focused {
         state.ime_composing = false;
         state.widgets.cancel_preedit();
+        let _ = state.widgets.select_search_clear_preedit();
+        let _ = state.widgets.palette_clear_preedit();
         state.last_ime_cursor_area = None;
         state.last_ime_purpose = None;
         return;
@@ -89,6 +91,7 @@ pub(crate) fn notify_secondary_text_change<A: App + ?Sized>(
     {
         app.on_event(&action);
     }
+    state.widgets.reset_caret_blink();
     state.widgets.invalidate_paint_cache();
     sync_secondary_ime_cursor_area(state, app);
     state.window.request_redraw();
@@ -150,6 +153,7 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
                     state, view_state, text,
                 )
             {
+                state.widgets.reset_caret_blink();
             } else if !state.ime_composing
                 && let Some((id, value)) = state.widgets.insert_text(text)
             {
@@ -216,6 +220,7 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
                 state
                     .widgets
                     .move_focus_with_scopes(modifiers.shift, &scopes);
+                state.widgets.reset_caret_blink();
                 super::super::secondary_interactions::notify_secondary_text_focus_transitions(
                     state,
                 );
@@ -285,8 +290,14 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
                     state, app, key_name, *modifiers,
                 )
             {
-            } else if let Some((id, value)) = state.widgets.edit_key(key_name, *modifiers) {
-                notify_secondary_text_change(state, app, id, value);
+            } else {
+                let edited = state.widgets.edit_key(key_name, *modifiers);
+                if state.widgets.has_text_focus() {
+                    state.widgets.reset_caret_blink();
+                }
+                if let Some((id, value)) = edited {
+                    notify_secondary_text_change(state, app, id, value);
+                }
             }
             sync_secondary_ime_cursor_area(state, app);
             state.widgets.invalidate_paint_cache();

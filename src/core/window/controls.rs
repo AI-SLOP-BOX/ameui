@@ -305,6 +305,8 @@ impl<A: App> AmeApplication<A> {
         }
         if !focused {
             self.ime_composing = false;
+            let _ = self.widgets.select_search_clear_preedit();
+            let _ = self.widgets.palette_clear_preedit();
             self.widgets.cancel_preedit();
             self.last_ime_cursor_area = None;
             self.last_ime_purpose = None;
