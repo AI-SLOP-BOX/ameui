@@ -342,9 +342,9 @@ impl WidgetRenderer {
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
-                    // Keep the modal scrim at the documented 55% dim level so
-                    // foreground contrast stays consistent across dialogs.
-                    Color::from_rgba8(0, 0, 0, 140),
+                    // REQ-750: Keep the modal scrim at a 72% dim level so
+                    // background text behind translucent dialogs stays separated.
+                    Color::from_rgba8(0, 0, 0, 184),
                     None,
                     &scrim,
                 );
