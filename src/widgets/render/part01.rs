@@ -188,10 +188,15 @@ impl WidgetRenderer {
         // scroll contents keep their frame cost proportional to the visible
         // rows, not the document size. Diagnostics passes need every node, so
         // culling is disabled while recording metadata.
+        // Inside a ScrollView, a container's Taffy box may be shorter than its
+        // overflowing children (e.g. a VStack shrunk to viewport height whose
+        // rows extend below). Only cull leaf nodes inside active scroll views so
+        // scrolled-in descendants still paint and register hit/focus bounds.
         if !self.preserve_interaction_metadata
             && !self.accessibility_enabled
             && !self.inspector_enabled
             && !matches!(node.kind, ViewKind::Canvas { .. })
+            && (self.active_scroll_paths.is_empty() || node.children.is_empty())
             && let Some(viewport) = self.last_painted_viewport
             && let Some(box_bounds) = cached_bounds
         {
