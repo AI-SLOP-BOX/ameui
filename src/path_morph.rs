@@ -458,8 +458,14 @@ pub fn trim_polyline(points: &[Point], trim: &TrimWindow) -> Vec<Point> {
         }
         let t0 = ((start_d - seg_start) / seg_len).clamp(0.0, 1.0);
         let t1 = ((end_d - seg_start) / seg_len).clamp(0.0, 1.0);
-        out.push(w[0].lerp(w[1], t0));
-        out.push(w[0].lerp(w[1], t1));
+        let p0 = w[0].lerp(w[1], t0);
+        let p1 = w[0].lerp(w[1], t1);
+        if out.last() != Some(&p0) {
+            out.push(p0);
+        }
+        if out.last() != Some(&p1) {
+            out.push(p1);
+        }
     }
     out
 }
@@ -630,6 +636,10 @@ mod tests {
         let cropped = trim_polyline(&pts, &TrimWindow::new(0.5, 1.0, 0.0));
         let first = cropped.first().unwrap();
         assert!(close(*first, Point::new(10.0, 0.0)), "got {first:?}");
+
+        // Full trim preserves the 3 corners without duplicating the seam vertex.
+        let full = trim_polyline(&pts, &TrimWindow::full());
+        assert_eq!(full.len(), 3, "got {full:?}");
     }
 
     /// PIN (REQ-432): `trim_offset` shifts the window, reversed/empty windows

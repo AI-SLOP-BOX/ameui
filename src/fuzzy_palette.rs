@@ -36,8 +36,16 @@ pub fn fuzzy_match(query: &str, candidate: &str) -> Option<FuzzyMatch> {
         if qi >= q_chars.len() {
             break;
         }
-        let lower_ch = ch.to_lowercase().next().unwrap_or(ch);
-        if lower_ch == q_chars[qi] {
+        let mut lower_matched = false;
+        let lower_iter: Vec<char> = ch.to_lowercase().collect();
+        if !lower_iter.is_empty()
+            && qi + lower_iter.len() <= q_chars.len()
+            && q_chars[qi..qi + lower_iter.len()] == lower_iter[..]
+        {
+            lower_matched = true;
+            qi += lower_iter.len();
+        }
+        if lower_matched {
             let mut bonus = 10;
             if ci == 0 {
                 bonus += 25;
@@ -55,7 +63,6 @@ pub fn fuzzy_match(query: &str, candidate: &str) -> Option<FuzzyMatch> {
             score += bonus;
             matched.push(ci);
             prev_match = Some(ci);
-            qi += 1;
         } else if prev_match.is_some() {
             score -= 1;
         }
@@ -138,5 +145,11 @@ mod tests {
         assert_eq!(hits.len(), 2);
         assert_eq!(hits[0].entry.id, "1");
         assert_eq!(hits[0].matched_char_indices, vec![0, 5, 12]);
+    }
+
+    #[test]
+    fn fuzzy_match_handles_multi_char_unicode_case_folding() {
+        let m = fuzzy_match("İ", "İstanbul").expect("should match dotted capital I");
+        assert_eq!(m.matched_char_indices, vec![0]);
     }
 }
