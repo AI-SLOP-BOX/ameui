@@ -255,6 +255,9 @@ impl<K: Clone + PartialEq> SelectionSet<K> {
     /// extend/shrink the same range, as in Finder / Explorer.
     pub fn apply_shift_range(&mut self, ordered_keys: &[K], anchor: &K, current: &K) -> bool {
         let Some(anchor_index) = ordered_keys.iter().position(|key| key == anchor) else {
+            if !ordered_keys.contains(current) {
+                return false;
+            }
             let changed = self.selected.len() != 1 || !self.is_selected(current);
             self.selected = vec![current.clone()];
             return changed;
@@ -354,6 +357,9 @@ mod tests {
         assert_eq!(set.selected().cloned().collect::<Vec<_>>(), ["l3"]);
         let rows: Vec<String> = ROWS.iter().map(|s| (*s).to_owned()).collect();
         assert!(!set.apply_shift_range(&rows, &"l1".to_owned(), &"gone".to_owned()));
+        assert_eq!(set.selected().cloned().collect::<Vec<_>>(), ["l3"]);
+        // Both anchor and current missing: selection must stay unchanged.
+        assert!(!set.apply_shift_range(&rows, &"missing_anchor".to_owned(), &"gone".to_owned()));
         assert_eq!(set.selected().cloned().collect::<Vec<_>>(), ["l3"]);
     }
 }
