@@ -143,6 +143,8 @@ pub(crate) struct AmeApplication<A> {
     /// Last ime_allowed value pushed to the OS (REQ-393): repeated calls
     /// destabilize IME composition on some platforms.
     pub(crate) last_ime_allowed: Option<bool>,
+    /// Last ime_purpose pushed to the OS (REQ-393): avoid redundant calls every frame.
+    pub(crate) last_ime_purpose: Option<winit::window::ImePurpose>,
     /// Last ime_cursor_area pushed to the OS (REQ-393), in physical pixels.
     pub(crate) last_ime_cursor_area: Option<(f64, f64, f64, f64)>,
     pub(crate) caret_blink_due: Option<Instant>,
