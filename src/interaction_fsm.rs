@@ -126,6 +126,7 @@ pub(crate) fn step(machines: &mut InteractionMachines, event: InteractionEvent) 
         InteractionEvent::SelectionMove { x, y } => {
             if machines.selection.is_active() {
                 machines.selection.extend([x, y]);
+                effects.redraw = true;
             } else {
                 effects.redraw = machines.selection.move_to([x, y]).is_some();
             }

@@ -460,15 +460,23 @@ pub fn classify(distance_raster: &[f32]) -> Vec<bool> {
 pub fn connected_components_4(mask: &[bool], width: u32, height: u32) -> Vec<usize> {
     let w = width as usize;
     let h = height as usize;
-    if w == 0 || h == 0 {
+    if w == 0 || h == 0 || mask.is_empty() {
         return Vec::new();
     }
-    let mut visited = vec![false; w.saturating_mul(h)];
+    let limit = w.saturating_mul(h).min(mask.len());
+    let mut visited = vec![false; limit];
     let mut out = Vec::new();
     for start_y in 0..h {
+        let row_start = start_y.saturating_mul(w);
+        if row_start >= limit {
+            break;
+        }
         for start_x in 0..w {
-            let start = start_y * w + start_x;
-            if !mask.get(start).copied().unwrap_or(false) || visited[start] {
+            let start = row_start + start_x;
+            if start >= limit {
+                break;
+            }
+            if !mask[start] || visited[start] {
                 continue;
             }
             let mut stack = vec![start];
@@ -480,7 +488,7 @@ pub fn connected_components_4(mask: &[bool], width: u32, height: u32) -> Vec<usi
                 let cy = idx / w;
                 let mut push = |nx: usize, ny: usize| {
                     let ni = ny * w + nx;
-                    if !visited[ni] && mask.get(ni).copied().unwrap_or(false) {
+                    if ni < limit && !visited[ni] && mask[ni] {
                         visited[ni] = true;
                         stack.push(ni);
                     }
