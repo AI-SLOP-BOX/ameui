@@ -377,7 +377,26 @@ impl UnifiedMotion {
             return target;
         }
 
-        self.sample_slot(self.slots[idx].expect("slot just ensured"), now_ms)
+        let slot = self.slots[idx].expect("slot just ensured");
+        let sampled = self.sample_slot(slot, now_ms);
+        if self.slot_finished(slot, now_ms)
+            && let Some(slot_mut) = self.slots[idx].as_mut()
+        {
+            slot_mut.active = false;
+        }
+        sampled
+    }
+
+    fn slot_finished(&self, slot: EventSlot, now_ms: u64) -> bool {
+        let local = now_ms.saturating_sub(slot.start_ms);
+        match self.tokens.level_for(slot.event) {
+            MotionLevel::Fast => local >= self.tokens.fast.duration_ms(),
+            MotionLevel::Normal => local >= self.tokens.normal.duration_ms(),
+            MotionLevel::Smooth => match self.tokens.spring {
+                Some(_) => false,
+                None => local >= self.tokens.smooth.duration_ms(),
+            },
+        }
     }
 
     /// Eased value of a slot at `now_ms`, using its shared level.
@@ -403,7 +422,7 @@ impl UnifiedMotion {
 
     /// Whether any transition is currently running.
     pub fn has_active_transitions(&self) -> bool {
-        self.slots.iter().any(|slot| slot.is_some())
+        self.slots.iter().flatten().any(|slot| slot.active)
     }
 
     /// Whether a continuous (local) repaint is required right now.
@@ -419,7 +438,7 @@ impl UnifiedMotion {
         EventKind::ALL
             .iter()
             .copied()
-            .filter(|event| self.slots[event.index()].is_some())
+            .filter(|event| self.slots[event.index()].is_some_and(|slot| slot.active))
             .collect()
     }
 }

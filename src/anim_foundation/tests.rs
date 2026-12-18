@@ -234,3 +234,20 @@ mod motion_token_tests {
         assert!((press - 1.0).abs() < 1e-6, "press must land by 70ms");
     }
 }
+
+#[test]
+fn completed_transition_deactivates_slot_and_stops_repaint() {
+    let spec = TransitionSpec::new(200, Ease::Linear);
+    let mut motion = UnifiedMotion::new(spec, MotionPolicy::Full);
+
+    motion.value(EventKind::Hover, 0.0, 0);
+    motion.value(EventKind::Hover, 1.0, 0);
+    assert!(motion.has_active_transitions());
+    assert!(motion.needs_continuous_repaint());
+
+    let done = motion.value(EventKind::Hover, 1.0, 200);
+    assert_eq!(done, 1.0);
+    assert!(!motion.has_active_transitions());
+    assert!(!motion.needs_continuous_repaint());
+    assert!(motion.active_events().is_empty());
+}
