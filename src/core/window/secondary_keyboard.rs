@@ -110,6 +110,9 @@ pub(super) fn handle_secondary_ime<A: App>(
         winit::event::Ime::Preedit(text, _) if !text.is_empty() => {
             state.last_ime_commit_at = None;
         }
+        winit::event::Ime::Preedit(text, _) if text.is_empty() && state.ime_composing => {
+            state.last_ime_commit_at = Some(std::time::Instant::now());
+        }
         winit::event::Ime::Commit(text) if !text.is_empty() || state.ime_composing => {
             state.last_ime_commit_at = Some(std::time::Instant::now());
         }
