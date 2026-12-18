@@ -281,7 +281,7 @@ pub fn place_popover(anchor: Rect, size: Size, viewport: Rect) -> Placement {
         (Side::Below, below_y)
     } else if above_fits {
         (Side::Above, above_y)
-    } else if (v_bottom - below_y) >= (above_y - v_top) {
+    } else if (v_bottom - below_y) >= (ay - v_top) {
         // Neither side fits: use the one with more room, then clamp.
         (Side::Below, below_y)
     } else {
