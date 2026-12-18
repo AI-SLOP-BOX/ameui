@@ -1,10 +1,14 @@
-//! REQ-746: Visual and layout audit helpers for media ink presence, ScrollView
-//! dead-space truncation, and selection / IME underline contrast.
+//! REQ-746 & REQ-748: Visual and layout audit helpers for media ink presence,
+//! ScrollView dead-space truncation, selection / IME underline contrast,
+//! ellipsis truncation, unexpected multiline wrapping, and modal occlusion.
 
 use ame_ui::app::Viewport;
+use ame_ui::lang::MaterialKind;
 use ame_ui::testing::{HeadlessMeasurementReport, UiTestHarness, contrast_ratio};
 use ame_ui::theme::Theme;
+use ame_ui::view::{TextOverflow, ViewId, ViewKind, ViewNode, ViewTree};
 use serde_json::json;
+use std::collections::HashMap;
 
 /// Check each rendered `svg` and `asset_image` node inside `report` for at least
 /// one pixel that differs from the sampled corner background color.
@@ -190,5 +194,453 @@ pub(super) fn audit_selection_contrast(theme: &Theme, min_ratio: f64) -> serde_j
         "required_ratio": min_ratio,
         "ime_underline_required_ratio": 3.0,
         "passed": passed,
+    })
+}
+
+struct TextNodeMeta<'a> {
+    text: &'a str,
+    font_size: f32,
+    line_height: Option<f32>,
+    text_overflow: Option<TextOverflow>,
+    max_lines: Option<u32>,
+    is_single_line_role: bool,
+}
+
+fn collect_view_nodes<'a>(node: &'a ViewNode, map: &mut HashMap<ViewId, &'a ViewNode>) {
+    map.insert(node.id, node);
+    for child in &node.children {
+        collect_view_nodes(child, map);
+    }
+}
+
+fn extract_text_meta(node: &ViewNode) -> Option<TextNodeMeta<'_>> {
+    match &node.kind {
+        ViewKind::Title(text) => Some(TextNodeMeta {
+            text,
+            font_size: 20.0,
+            line_height: None,
+            text_overflow: None,
+            max_lines: Some(1),
+            is_single_line_role: true,
+        }),
+        ViewKind::Caption(text) => Some(TextNodeMeta {
+            text,
+            font_size: 12.0,
+            line_height: None,
+            text_overflow: None,
+            max_lines: None,
+            is_single_line_role: text.chars().count() <= 24 && !text.contains('\n'),
+        }),
+        ViewKind::Text(text) | ViewKind::SelectableText(text) => Some(TextNodeMeta {
+            text,
+            font_size: 14.0,
+            line_height: None,
+            text_overflow: None,
+            max_lines: None,
+            is_single_line_role: text.chars().count() <= 20 && !text.contains('\n'),
+        }),
+        ViewKind::TextSized {
+            text,
+            size,
+            line_height,
+            text_overflow,
+            max_lines,
+            ..
+        }
+        | ViewKind::TextWeighted {
+            text,
+            size,
+            line_height,
+            text_overflow,
+            max_lines,
+            ..
+        } => {
+            let single = *max_lines == Some(1)
+                || (max_lines.is_none() && text.chars().count() <= 24 && !text.contains('\n'));
+            Some(TextNodeMeta {
+                text,
+                font_size: (*size).max(1) as f32,
+                line_height: line_height.map(|h| h as f32),
+                text_overflow: *text_overflow,
+                max_lines: *max_lines,
+                is_single_line_role: single,
+            })
+        }
+        ViewKind::Button { label, .. } => Some(TextNodeMeta {
+            text: label,
+            font_size: 14.0,
+            line_height: None,
+            text_overflow: Some(TextOverflow::Ellipsis),
+            max_lines: Some(1),
+            is_single_line_role: true,
+        }),
+        _ => None,
+    }
+}
+
+fn has_ellipsis_marker(text: &str) -> bool {
+    text.contains('…') || text.contains("...")
+}
+
+fn estimate_single_line_width(text: &str, font_size: f32) -> f32 {
+    let units: f32 = text
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii() {
+                if ch.is_whitespace() { 0.30 } else { 0.56 }
+            } else {
+                1.0
+            }
+        })
+        .sum();
+    units * font_size
+}
+
+/// REQ-748: Detect rendered text nodes that were truncated with ellipsis (`…`
+/// or `...`) or whose single-line box is strictly narrower than the label text.
+pub(super) fn audit_no_ellipsis(
+    tree: &ViewTree,
+    report: &HeadlessMeasurementReport,
+) -> serde_json::Value {
+    let mut node_map = HashMap::new();
+    collect_view_nodes(&tree.root, &mut node_map);
+    let mut checked_nodes = 0usize;
+    let mut issues = Vec::new();
+
+    for node in &report.nodes {
+        let Some(view_node) = node_map.get(&node.id) else {
+            continue;
+        };
+        let Some(meta) = extract_text_meta(view_node) else {
+            continue;
+        };
+        if meta.text.trim().is_empty() {
+            continue;
+        }
+        let Some(geom) = node.geometry else {
+            continue;
+        };
+        if geom.bounds[2] <= 0.0 || geom.bounds[3] <= 0.0 {
+            continue;
+        }
+        checked_nodes += 1;
+
+        let source_has_ellipsis = has_ellipsis_marker(meta.text);
+        let rendered_has_ellipsis = node
+            .label
+            .as_deref()
+            .is_some_and(|label| has_ellipsis_marker(label) && !source_has_ellipsis);
+        let estimated_w = estimate_single_line_width(meta.text, meta.font_size);
+        let single_line_height = geom.bounds[3] <= meta.font_size * 1.95;
+        let width_truncated = matches!(meta.text_overflow, Some(TextOverflow::Ellipsis))
+            || meta.max_lines == Some(1)
+            || single_line_height;
+        let likely_truncated = width_truncated && estimated_w > geom.bounds[2] + 4.0;
+
+        if rendered_has_ellipsis || likely_truncated {
+            issues.push(json!({
+                "node": node.id.0,
+                "kind": node.kind,
+                "source_text": meta.text,
+                "rendered_label": node.label,
+                "bounds": geom.bounds,
+                "estimated_width": (estimated_w * 10.0).round() / 10.0,
+                "reason": if rendered_has_ellipsis { "rendered_ellipsis" } else { "narrow_single_line_box" },
+            }));
+        }
+    }
+
+    let ellipsis_count = issues.len();
+    json!({
+        "kind": "no_ellipsis",
+        "checked_nodes": checked_nodes,
+        "ellipsis_count": ellipsis_count,
+        "issues": issues,
+        "passed": ellipsis_count == 0,
+    })
+}
+
+/// REQ-748: Detect single-line expected labels and buttons that unexpectedly
+/// wrapped onto multiple lines.
+pub(super) fn audit_unexpected_multiline(
+    tree: &ViewTree,
+    report: &HeadlessMeasurementReport,
+    max_allowed: usize,
+) -> serde_json::Value {
+    let mut node_map = HashMap::new();
+    collect_view_nodes(&tree.root, &mut node_map);
+    let mut checked_nodes = 0usize;
+    let mut issues = Vec::new();
+
+    for node in &report.nodes {
+        let Some(view_node) = node_map.get(&node.id) else {
+            continue;
+        };
+        let Some(meta) = extract_text_meta(view_node) else {
+            continue;
+        };
+        if !meta.is_single_line_role || meta.text.trim().is_empty() || meta.text.contains('\n') {
+            continue;
+        }
+        let Some(geom) = node.geometry else {
+            continue;
+        };
+        if geom.bounds[2] <= 0.0 || geom.bounds[3] <= 0.0 {
+            continue;
+        }
+        checked_nodes += 1;
+
+        let line_h = meta.line_height.unwrap_or(meta.font_size * 1.45);
+        let threshold = (line_h * 1.65).max(meta.font_size * 2.15);
+        let extra_pad = if matches!(view_node.kind, ViewKind::Button { .. }) {
+            16.0
+        } else {
+            0.0
+        };
+        if geom.bounds[3] > threshold + extra_pad {
+            let estimated_lines = (geom.bounds[3] / line_h.max(1.0)).round() as u32;
+            issues.push(json!({
+                "node": node.id.0,
+                "kind": node.kind,
+                "text": meta.text,
+                "bounds": geom.bounds,
+                "threshold_height": (threshold + extra_pad),
+                "estimated_lines": estimated_lines.max(2),
+            }));
+        }
+    }
+
+    let multiline_count = issues.len();
+    json!({
+        "kind": "unexpected_multiline_labels",
+        "checked_nodes": checked_nodes,
+        "multiline_count": multiline_count,
+        "maximum": max_allowed,
+        "issues": issues,
+        "passed": multiline_count <= max_allowed,
+    })
+}
+
+fn rects_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
+    a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1]
+}
+
+fn hex_color_alpha(hex: &str) -> Option<f32> {
+    let raw = hex.trim().trim_start_matches('#');
+    match raw.len() {
+        8 => u8::from_str_radix(&raw[6..8], 16)
+            .ok()
+            .map(|a| f32::from(a) / 255.0),
+        4 => u8::from_str_radix(&raw[3..4], 16)
+            .ok()
+            .map(|a| f32::from(a * 17) / 255.0),
+        6 | 3 => Some(1.0),
+        _ => None,
+    }
+}
+
+fn collect_subtree_ids(node: &ViewNode, out: &mut Vec<ViewId>) {
+    out.push(node.id);
+    for child in &node.children {
+        collect_subtree_ids(child, out);
+    }
+}
+
+fn find_overlays<'a>(node: &'a ViewNode, out: &mut Vec<&'a ViewNode>) {
+    if matches!(node.kind, ViewKind::Overlay { .. }) && node.children.len() == 2 {
+        out.push(node);
+    }
+    for child in &node.children {
+        find_overlays(child, out);
+    }
+}
+
+fn is_card_node(node: &ViewNode) -> bool {
+    matches!(node.kind, ViewKind::Card | ViewKind::CardStyled { .. })
+}
+
+fn has_opaque_card_surface(node: &ViewNode, ancestor_material_alpha: Option<f32>) -> bool {
+    if let ViewKind::CardStyled {
+        background_color: Some(bg),
+        ..
+    } = &node.kind
+        && let Some(alpha) = hex_color_alpha(bg)
+        && alpha >= 0.90
+    {
+        return true;
+    }
+    if let Some(alpha) = ancestor_material_alpha {
+        return alpha >= 0.85;
+    }
+    false
+}
+
+fn inspect_overlay_cards(
+    node: &ViewNode,
+    ancestor_material: Option<&ame_ui::lang::MaterialSpec>,
+    geom_map: &HashMap<ViewId, [f32; 4]>,
+    bg_text_rects: &[[f32; 4]],
+    checked_cards: &mut usize,
+    issues: &mut Vec<serde_json::Value>,
+) {
+    let active_material = match &node.kind {
+        ViewKind::Material { spec } => Some(spec),
+        _ => ancestor_material,
+    };
+    if is_card_node(node)
+        && let Some(&card_bounds) = geom_map.get(&node.id)
+    {
+        *checked_cards += 1;
+        let overlaps_bg_text = bg_text_rects.iter().any(|&bg| rects_overlap(card_bounds, bg));
+        if overlaps_bg_text {
+            let material_alpha = active_material.and_then(|spec| {
+                spec.tint.map(|t| t[3]).or(
+                    if matches!(spec.kind, MaterialKind::LiquidGlass) {
+                        Some(0.65)
+                    } else {
+                        None
+                    },
+                )
+            });
+            let uses_glass_without_opaque_bg = active_material
+                .is_some_and(|spec| matches!(spec.kind, MaterialKind::LiquidGlass))
+                && !has_opaque_card_surface(node, material_alpha);
+            if uses_glass_without_opaque_bg {
+                issues.push(json!({
+                    "type": "modal_backdrop_bleed",
+                    "node": node.id.0,
+                    "bounds": card_bounds,
+                    "material_alpha": material_alpha,
+                }));
+            }
+        }
+    }
+    for child in &node.children {
+        inspect_overlay_cards(
+            child,
+            active_material,
+            geom_map,
+            bg_text_rects,
+            checked_cards,
+            issues,
+        );
+    }
+}
+
+fn inspect_overlay_button_alignment(
+    node: &ViewNode,
+    geom_map: &HashMap<ViewId, [f32; 4]>,
+    alignment_issues: &mut Vec<serde_json::Value>,
+) {
+    let is_row = matches!(
+        node.kind,
+        ViewKind::HStack
+            | ViewKind::Stack {
+                axis: ame_ui::view::StackAxis::Horizontal,
+                ..
+            }
+            | ViewKind::AlignedStack {
+                axis: ame_ui::view::StackAxis::Horizontal,
+                ..
+            }
+    );
+    if is_row {
+        let mut button_centers = Vec::new();
+        for child in &node.children {
+            if matches!(child.kind, ViewKind::Button { .. })
+                && let Some(&b) = geom_map.get(&child.id)
+            {
+                button_centers.push(b[1] + b[3] * 0.5);
+            }
+        }
+        if button_centers.len() >= 2 {
+            let min_cy = button_centers.iter().copied().fold(f32::INFINITY, f32::min);
+            let max_cy = button_centers
+                .iter()
+                .copied()
+                .fold(f32::NEG_INFINITY, f32::max);
+            if max_cy - min_cy > 2.0 {
+                alignment_issues.push(json!({
+                    "type": "button_row_misaligned",
+                    "row_node": node.id.0,
+                    "button_count": button_centers.len(),
+                    "vertical_delta": (max_cy - min_cy),
+                }));
+            }
+        }
+    }
+    for child in &node.children {
+        inspect_overlay_button_alignment(child, geom_map, alignment_issues);
+    }
+}
+
+/// REQ-748: Detect translucent modal/overlay cards that overlap background
+/// text without an opaque surface, and check horizontal alignment of modal
+/// footer button rows.
+pub(super) fn audit_modal_occlusion(
+    tree: &ViewTree,
+    report: &HeadlessMeasurementReport,
+) -> serde_json::Value {
+    let mut overlays = Vec::new();
+    find_overlays(&tree.root, &mut overlays);
+    let geom_map: HashMap<ViewId, [f32; 4]> = report
+        .nodes
+        .iter()
+        .filter_map(|n| n.geometry.map(|g| (n.id, g.bounds)))
+        .collect();
+
+    let mut checked_cards = 0usize;
+    let mut occlusion_issues = Vec::new();
+    let mut alignment_issues = Vec::new();
+
+    for overlay in &overlays {
+        let base = &overlay.children[0];
+        let foreground = &overlay.children[1];
+        let mut base_ids = Vec::new();
+        collect_subtree_ids(base, &mut base_ids);
+        let bg_text_rects: Vec<[f32; 4]> = report
+            .nodes
+            .iter()
+            .filter(|n| {
+                base_ids.contains(&n.id)
+                    && matches!(
+                        n.kind.as_str(),
+                        "text"
+                            | "caption"
+                            | "title"
+                            | "text_sized"
+                            | "text_weighted"
+                            | "selectable_text"
+                            | "button"
+                    )
+            })
+            .filter_map(|n| n.geometry.map(|g| g.bounds))
+            .filter(|b| b[2] > 0.0 && b[3] > 0.0)
+            .collect();
+
+        inspect_overlay_cards(
+            foreground,
+            None,
+            &geom_map,
+            &bg_text_rects,
+            &mut checked_cards,
+            &mut occlusion_issues,
+        );
+        inspect_overlay_button_alignment(foreground, &geom_map, &mut alignment_issues);
+    }
+
+    let occlusion_issue_count = occlusion_issues.len();
+    let alignment_issue_count = alignment_issues.len();
+    let mut issues = occlusion_issues;
+    issues.extend(alignment_issues);
+
+    json!({
+        "kind": "modal_occlusion",
+        "overlay_count": overlays.len(),
+        "checked_cards": checked_cards,
+        "occlusion_issue_count": occlusion_issue_count,
+        "alignment_issue_count": alignment_issue_count,
+        "issues": issues,
+        "passed": occlusion_issue_count == 0 && alignment_issue_count == 0,
     })
 }
