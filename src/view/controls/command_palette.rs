@@ -13,6 +13,8 @@ pub struct CommandEntry {
     pub disabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 impl CommandEntry {
@@ -24,6 +26,7 @@ impl CommandEntry {
             hint: None,
             disabled: false,
             category: None,
+            icon: None,
         }
     }
 
@@ -42,6 +45,12 @@ impl CommandEntry {
     /// Sets an optional category/group label (#116).
     pub fn with_category(mut self, category: impl Into<String>) -> Self {
         self.category = Some(category.into());
+        self
+    }
+
+    /// Sets an optional leading icon glyph/label (REQ-751).
+    pub fn with_icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 }
