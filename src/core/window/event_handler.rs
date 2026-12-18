@@ -565,6 +565,11 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     winit::event::Ime::Preedit(text, _) if !text.is_empty() => {
                         self.last_ime_commit_at = None;
                     }
+                    winit::event::Ime::Preedit(text, _)
+                        if text.is_empty() && self.ime_composing =>
+                    {
+                        self.last_ime_commit_at = Some(std::time::Instant::now());
+                    }
                     winit::event::Ime::Commit(text) if !text.is_empty() || self.ime_composing => {
                         self.last_ime_commit_at = Some(std::time::Instant::now());
                     }

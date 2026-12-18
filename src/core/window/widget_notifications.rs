@@ -254,6 +254,14 @@ impl<A: App> AmeApplication<A> {
     }
 
     pub(crate) fn submit_text(&mut self, id: crate::view::ViewId) {
+        if let Some((_, pending)) = self.text_change_debounces.remove(&id) {
+            self.debounce_due = self
+                .text_change_debounces
+                .values()
+                .map(|(due, _)| *due)
+                .min();
+            self.dispatch_text_change(id, pending);
+        }
         let value = self.widgets.focused_text_value();
         self.actions
             .invoke_text_submit_with_value(id, value.clone());
