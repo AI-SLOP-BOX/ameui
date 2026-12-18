@@ -163,16 +163,29 @@ impl WidgetRenderer {
                     as usize)
                     .min(crate::widgets::PALETTE_MAX_ROWS);
 
+                let panel_radius = 12.0;
                 let panel = RoundedRect::new(
                     f64::from(x),
                     f64::from(y),
                     f64::from(x + width),
                     f64::from(y + height),
-                    8.0,
+                    panel_radius,
                 );
-                let pal_shadow = crate::view::SoftShadowSpec::new([0.0, 6.0], 16.0, 40, 32.0, 20);
-                shadow_paint::paint_soft_shadow(scene, &pal_shadow, x, y, width, height, 8.0);
-                scene.fill(Fill::NonZero, Affine::IDENTITY, theme.surface, None, &panel);
+                let pal_shadow = crate::view::SoftShadowSpec::new([0.0, 10.0], 24.0, 64, 40.0, 28);
+                shadow_paint::paint_soft_shadow(
+                    scene,
+                    &pal_shadow,
+                    x,
+                    y,
+                    width,
+                    height,
+                    panel_radius as f32,
+                );
+                // REQ-751: translucent surface lets backdrop/liquid_glass tint
+                // bleed subtly through while keeping text legible.
+                let surf = theme.surface.to_rgba8();
+                let panel_fill = Color::from_rgba8(surf.r, surf.g, surf.b, 224);
+                scene.fill(Fill::NonZero, Affine::IDENTITY, panel_fill, None, &panel);
                 scene.stroke(
                     &vello::kurbo::Stroke::new(1.0),
                     Affine::IDENTITY,
@@ -182,31 +195,42 @@ impl WidgetRenderer {
                 );
 
                 let focused = self.active_palette.as_ref() == Some(&node.identity);
-                let query_box = RoundedRect::new(
-                    f64::from(x + 8.0),
-                    f64::from(y + 4.0),
-                    f64::from(x + width - 8.0),
-                    f64::from(y + 4.0 + crate::widgets::PALETTE_QUERY_ROW_HEIGHT - 8.0),
-                    6.0,
+                // REQ-751: seamless borderless search header with magnifying glass
+                // icon and a 1px bottom divider instead of a heavy focus box.
+                let header_h = crate::widgets::PALETTE_QUERY_ROW_HEIGHT;
+                let icon_cx = f64::from(x + 18.0);
+                let icon_cy = f64::from(y + header_h * 0.5 - 1.0);
+                let icon_color = if focused {
+                    theme.text.with_alpha(0.85)
+                } else {
+                    theme.secondary_text
+                };
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.5),
+                    Affine::IDENTITY,
+                    icon_color,
+                    None,
+                    &vello::kurbo::Circle::new((icon_cx, icon_cy), 5.0),
                 );
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.5),
+                    Affine::IDENTITY,
+                    icon_color,
+                    None,
+                    &vello::kurbo::Line::new(
+                        (icon_cx + 3.6, icon_cy + 3.6),
+                        (icon_cx + 7.2, icon_cy + 7.2),
+                    ),
+                );
+                let divider_y = f64::from(y + header_h);
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
-                    theme.input_background,
+                    theme.surface_border,
                     None,
-                    &query_box,
+                    &Rect::new(f64::from(x), divider_y - 1.0, f64::from(x + width), divider_y),
                 );
-                scene.stroke(
-                    &vello::kurbo::Stroke::new(if focused { 1.5 } else { 1.0 }),
-                    Affine::IDENTITY,
-                    if focused {
-                        theme.focus_ring
-                    } else {
-                        theme.input_border
-                    },
-                    None,
-                    &query_box,
-                );
+                let text_left = x + 36.0;
                 let empty_query = query.is_empty() && self.palette_preedit.is_empty();
                 let query_text = crate::widgets::palette_query_display_text(
                     &query,
@@ -214,7 +238,7 @@ impl WidgetRenderer {
                     placeholder.as_deref(),
                 );
                 let font_size = theme.body_font_size;
-                let query_width = (width - 36.0).max(1.0);
+                let query_width = (width - 48.0).max(1.0);
                 let query_text = self.fit_text_with_overflow(
                     &query_text,
                     query_width,
@@ -222,13 +246,11 @@ impl WidgetRenderer {
                     crate::view::TextOverflow::Ellipsis,
                 );
                 let (_, query_text_height) = self.measure_text(&query_text, font_size);
-                let query_top = y
-                    + 4.0
-                    + (crate::widgets::PALETTE_QUERY_ROW_HEIGHT - 8.0 - query_text_height) / 2.0;
+                let query_top = y + (header_h - query_text_height) / 2.0;
                 self.draw_text(
                     scene,
                     &query_text,
-                    x + 18.0,
+                    text_left,
                     query_top,
                     query_width,
                     query_text_height + 2.0,
@@ -271,13 +293,13 @@ impl WidgetRenderer {
                     let h = query_text_height.max(font_size * 1.35);
                     (
                         Some((
-                            (x + 18.0 + caret_local_x).min(x + 18.0 + query_width),
+                            (text_left + caret_local_x).min(text_left + query_width),
                             query_top,
                             1.0,
                             h,
                         )),
                         Some((
-                            (x + 18.0 + ime_anchor_local_x).min(x + 18.0 + query_width),
+                            (text_left + ime_anchor_local_x).min(text_left + query_width),
                             query_top,
                             1.0,
                             h,
@@ -330,9 +352,9 @@ impl WidgetRenderer {
                             Affinity::Before,
                         )
                         .unwrap_or_else(|| self.measure_text(&full_query, font_size).0);
-                    let underline_left = x + 18.0 + start_x.min(end_x).min(query_width);
+                    let underline_left = text_left + start_x.min(end_x).min(query_width);
                     let underline_right =
-                        (x + 18.0 + start_x.max(end_x).min(query_width)).max(underline_left + 1.0);
+                        (text_left + start_x.max(end_x).min(query_width)).max(underline_left + 1.0);
                     let underline_top = query_top + query_text_height - 2.0;
                     scene.fill(
                         Fill::NonZero,
@@ -425,11 +447,11 @@ impl WidgetRenderer {
                         + crate::widgets::PALETTE_ROW_HEIGHT * visible_row as f32;
                     if filtered_index == selected_clamped && !command.disabled {
                         let highlight = RoundedRect::new(
-                            f64::from(x + 3.0),
-                            f64::from(row_y),
-                            f64::from(x + width - 3.0),
-                            f64::from(row_y + crate::widgets::PALETTE_ROW_HEIGHT),
-                            5.0,
+                            f64::from(x + 6.0),
+                            f64::from(row_y + 1.0),
+                            f64::from(x + width - 6.0),
+                            f64::from(row_y + crate::widgets::PALETTE_ROW_HEIGHT - 1.0),
+                            7.0,
                         );
                         scene.fill(
                             Fill::NonZero,
