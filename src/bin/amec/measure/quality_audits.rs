@@ -4,6 +4,8 @@ pub(super) mod microinteractions_probe;
 pub(super) mod motion_probe;
 #[path = "sweep_scroll_audit.rs"]
 pub(super) mod sweep_scroll_audit;
+#[path = "visual_gap_audits.rs"]
+pub(super) mod visual_gap_audits;
 
 use ame_ui::testing::{HeadlessMeasurementReport, UiTestHarness, audit_text_contrast};
 
@@ -33,6 +35,9 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) probe_motion_frames: Option<usize>,
     pub(crate) probe_motion_out_dir: Option<std::path::PathBuf>,
     pub(crate) probe_microinteractions: bool,
+    pub(crate) assert_media_ink: bool,
+    pub(crate) assert_no_scroll_dead_space: bool,
+    pub(crate) assert_selection_contrast: bool,
 }
 
 impl Default for QualityAuditOptions {
@@ -62,6 +67,9 @@ impl Default for QualityAuditOptions {
             probe_motion_frames: None,
             probe_motion_out_dir: None,
             probe_microinteractions: false,
+            assert_media_ink: false,
+            assert_no_scroll_dead_space: false,
+            assert_selection_contrast: false,
         }
     }
 }
@@ -84,6 +92,9 @@ pub(crate) fn is_boolean_flag(flag: &str) -> bool {
             | "--probe-production"
             | "--probe-motion"
             | "--probe-microinteractions"
+            | "--assert-media-ink"
+            | "--assert-no-scroll-dead-space"
+            | "--assert-selection-contrast"
     )
 }
 
@@ -239,6 +250,18 @@ pub(crate) fn parse_flag(
         }
         "--probe-microinteractions" => {
             opts.probe_microinteractions = true;
+            Ok(true)
+        }
+        "--assert-media-ink" => {
+            opts.assert_media_ink = true;
+            Ok(true)
+        }
+        "--assert-no-scroll-dead-space" => {
+            opts.assert_no_scroll_dead_space = true;
+            Ok(true)
+        }
+        "--assert-selection-contrast" => {
+            opts.assert_selection_contrast = true;
             Ok(true)
         }
         _ => Ok(false),
@@ -530,6 +553,32 @@ pub(crate) fn evaluate_frame(
 
     if opts.probe_microinteractions {
         let probe = microinteractions_probe::probe_microinteractions(harness, report);
+        let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
+        all_passed &= passed;
+        assertions.push(probe);
+    }
+
+    if opts.assert_media_ink
+        && let Some(image) = snapshot_image
+    {
+        let probe = visual_gap_audits::audit_media_ink(image, report);
+        let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
+        all_passed &= passed;
+        assertions.push(probe);
+    }
+
+    if opts.assert_no_scroll_dead_space {
+        let probe = visual_gap_audits::audit_scroll_dead_space(harness, report, viewport);
+        let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
+        all_passed &= passed;
+        assertions.push(probe);
+    }
+
+    if opts.assert_selection_contrast {
+        let probe = visual_gap_audits::audit_selection_contrast(
+            &harness.visible_theme(),
+            opts.min_contrast_ratio,
+        );
         let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
         all_passed &= passed;
         assertions.push(probe);
@@ -871,5 +920,96 @@ app MotionAndMicroProbe {
         assert_eq!(micro["layout_jitter_violations"], 0);
         assert!(micro.get("press_feedback_count").is_some());
         assert!(micro.get("focus_feedback_count").is_some());
+    }
+    #[test]
+    fn req746_media_ink_scroll_dead_space_and_selection_contrast_audits() {
+        let source = r##"
+app AmecAuditGapsProbe {
+  theme {
+    mode: dark;
+    selection: "#F28B3C";
+  }
+  window { title: "Audit Gaps Probe" size: 640, 480 min_size: 320, 240 }
+  bind query: String = "日本語テスト文字列";
+  view {
+    VStack(spacing: 12) {
+      TextField(query, "入力...")
+      ScrollView(100) {
+        VStack(spacing: 24) {
+          Text("Item 1") Text("Item 2") Text("Item 3")
+          Text("Item 4") Text("Item 5") Text("Item 6")
+        }
+      }
+    }
+  }
+}
+"##;
+        let runtime = ame_ui::lang::compile("audit_gaps_probe.ame", source).unwrap();
+        let viewport = ame_ui::app::Viewport {
+            width: 640,
+            height: 480,
+        };
+        let mut harness =
+            ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, 2.0).unwrap();
+        let report = harness.measurement_report().unwrap();
+        let img = harness.capture_snapshot().unwrap();
+
+        let opts = QualityAuditOptions {
+            assert_media_ink: true,
+            assert_no_scroll_dead_space: true,
+            assert_selection_contrast: true,
+            probe_ime: true,
+            ..Default::default()
+        };
+        let (json, passed, failed) =
+            evaluate_frame(&mut harness, &report, Some(&img), &opts, viewport, 2.0, None)
+                .unwrap();
+        assert!(!passed, "expected audit gaps probe to catch scroll_dead_space: {json}");
+        assert!(
+            failed.contains(&"scroll_dead_space".to_owned()),
+            "fixed ScrollView(100) with spare height must fail scroll_dead_space: {json}"
+        );
+        let list = json["quality_assertions"].as_array().unwrap();
+        let ime = list.iter().find(|a| a["kind"] == "ime_probe").unwrap();
+        assert_eq!(ime["retina_coord_ok"], serde_json::json!(true), "Retina 2x coord check must pass: {ime}");
+        assert_eq!(ime["mid_insert_ok"], serde_json::json!(true), "mid-text IME insertion must pass: {ime}");
+        assert_eq!(ime["post_commit_esc_bs_ok"], serde_json::json!(true), "post-commit Esc+Backspace must pass: {ime}");
+
+        // Opaque #F28B3C selection on dark theme text must fail WCAG contrast.
+        let mut bad_theme = ame_ui::theme::Theme::dark();
+        bad_theme.selection = vello::peniko::Color::from_rgb8(0xF2, 0x8B, 0x3C);
+        let sel_bad = visual_gap_audits::audit_selection_contrast(&bad_theme, 4.5);
+        assert_eq!(sel_bad["passed"], serde_json::json!(false), "opaque #F28B3C selection must fail: {sel_bad}");
+
+        // Blank synthetic SVG box must be flagged by audit_media_ink.
+        let blank_img = image::RgbaImage::from_pixel(64, 64, image::Rgba([20, 20, 24, 255]));
+        let mut svg_report = report.clone();
+        svg_report.scale_factor = 1.0;
+        svg_report.nodes = vec![ame_ui::testing::HeadlessNodeMeasurement {
+            id: ame_ui::view::ViewId(99),
+            identity: Default::default(),
+            kind: "svg".into(),
+            label: Some("empty_icon".into()),
+            input_text: None,
+            accessibility_name: None,
+            geometry: Some(ame_ui::testing::LayoutMetrics {
+                bounds: [10.0, 10.0, 20.0, 20.0],
+                center: [20.0, 20.0],
+                parent_bounds: None,
+                parent_center_delta: None,
+                alignment_reference_bounds: None,
+                alignment_center_delta: None,
+            }),
+            visual_bounds: Some([10.0, 10.0, 20.0, 20.0]),
+            animation: None,
+            animation_progress: None,
+            adaptive_grid: None,
+            text_baseline: None,
+            paint_centered: false,
+        }];
+        let media = visual_gap_audits::audit_media_ink(&blank_img, &svg_report);
+        assert_eq!(media["checked_media"], 1);
+        assert_eq!(media["blank_media_count"], 1);
+        assert_eq!(media["passed"], serde_json::json!(false));
     }
 }
