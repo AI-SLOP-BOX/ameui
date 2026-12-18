@@ -283,6 +283,15 @@ impl<A: App> AmeApplication<A> {
                         .move_focus_with_scopes(modifiers.shift, &scopes)
                 {
                     self.notify_text_focus_transitions();
+                    if self.widgets.has_text_focus() {
+                        self.widgets.reset_caret_blink();
+                        self.caret_blink_due = Some(
+                            Instant::now()
+                                + Duration::from_millis(
+                                    crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2,
+                                ),
+                        );
+                    }
                     self.text_selection.selecting_text = false;
                     if let Some(window) = self.window.clone() {
                         self.sync_ime_cursor_area(&window);

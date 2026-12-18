@@ -78,7 +78,11 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         } else if self.canvas_redraw_due.is_none() {
             self.canvas_redraw_due = canvas_interval.map(|interval| now + interval);
         }
-        let caret_tick = if !render_paused && self.widgets.has_text_focus() {
+        let caret_tick = if !render_paused
+            && (self.widgets.has_text_focus()
+                || self.widgets.palette_focused()
+                || self.widgets.searchable_select_open())
+        {
             Some(*self.caret_blink_due.get_or_insert(
                 now + Duration::from_millis(
                     crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2,
@@ -323,7 +327,18 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 is_synthetic: false,
                 ..
             } | WindowEvent::Ime(_)
-        ) && self.widgets.has_text_focus()
+                | WindowEvent::Focused(true)
+                | WindowEvent::MouseInput {
+                    state: winit::event::ElementState::Pressed,
+                    ..
+                }
+                | WindowEvent::Touch(winit::event::Touch {
+                    phase: winit::event::TouchPhase::Started,
+                    ..
+                })
+        ) && (self.widgets.has_text_focus()
+            || self.widgets.palette_focused()
+            || self.widgets.searchable_select_open())
         {
             self.widgets.reset_caret_blink();
             self.caret_blink_due = Some(

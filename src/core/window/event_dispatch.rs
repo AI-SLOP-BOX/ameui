@@ -302,6 +302,10 @@ impl<A: App> AmeApplication<A> {
                     if interaction_started {
                         self.confine_pointer_for_drag();
                     }
+                    if let Some((id, value)) = self.widgets.commit_preedit() {
+                        self.ime_composing = false;
+                        self.notify_text_change(id, value);
+                    }
                     if split_drag_started || table_column_drag_started {
                         self.widgets.set_focus_at(*x, *y);
                         self.notify_text_focus_transitions();
@@ -313,6 +317,13 @@ impl<A: App> AmeApplication<A> {
                         self.notify_text_focus_transitions();
                         self.text_selection.selecting_text = self.widgets.has_text_focus();
                         if self.widgets.has_text_focus() {
+                            self.widgets.reset_caret_blink();
+                            self.caret_blink_due = Some(
+                                Instant::now()
+                                    + Duration::from_millis(
+                                        crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2,
+                                    ),
+                            );
                             self.text_selection.text_drag_origin = Some((*x, *y));
                             self.text_selection.block_text_selection = self.modifiers.alt
                                 && self.widgets.focused_text_area()
@@ -337,7 +348,7 @@ impl<A: App> AmeApplication<A> {
                         }
                         if let Some(window) = self.window.clone() {
                             self.sync_ime_cursor_area(&window);
-                            if focus_changed {
+                            if focus_changed || self.widgets.has_text_focus() {
                                 window.request_redraw();
                             }
                         }

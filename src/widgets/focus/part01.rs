@@ -250,7 +250,7 @@ impl WidgetRenderer {
             || self.focused_drag_source != next_drag_source
             || self.focused_pagination != next_pagination;
         self.focused_text_field = next;
-        if changed && self.focused_text_field.is_some() {
+        if self.focused_text_field.is_some() {
             self.caret_visible = true;
         }
         self.focused_button = next_button;
@@ -278,6 +278,7 @@ impl WidgetRenderer {
                 }
                 editor.preferred_x = None;
                 editor.preedit.clear();
+                editor.preedit_cursor = None;
                 editor.last_insert = None;
                 editor.last_insert_cursor = None;
             });
@@ -337,20 +338,23 @@ impl WidgetRenderer {
         self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
         self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
         self.focused_pagination = target.is_pagination.then(|| target.identity.clone());
-        if target.is_text_field
-            && let Some(field) = self
+        if target.is_text_field {
+            self.caret_visible = true;
+            if let Some(field) = self
                 .text_field_bounds
                 .iter()
                 .find(|field| field.identity == target.identity)
-        {
-            let end = field.value.len();
-            field.editor.update(|editor| {
-                editor.cursor = end;
-                editor.anchor = end;
-                editor.preedit.clear();
-                editor.last_insert = None;
-                editor.last_insert_cursor = None;
-            });
+            {
+                let end = field.value.len();
+                field.editor.update(|editor| {
+                    editor.cursor = end;
+                    editor.anchor = end;
+                    editor.preedit.clear();
+                    editor.preedit_cursor = None;
+                    editor.last_insert = None;
+                    editor.last_insert_cursor = None;
+                });
+            }
         }
         self.ensure_focus_visible(&target.identity);
         true
