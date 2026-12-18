@@ -432,10 +432,10 @@ fn color_from_json(v: &serde_json::Value) -> Option<Color> {
         return None;
     }
     Some(Color::from_rgba8(
-        arr[0].as_u64()? as u8,
-        arr[1].as_u64()? as u8,
-        arr[2].as_u64()? as u8,
-        arr[3].as_u64()? as u8,
+        u8::try_from(arr[0].as_u64()?).ok()?,
+        u8::try_from(arr[1].as_u64()?).ok()?,
+        u8::try_from(arr[2].as_u64()?).ok()?,
+        u8::try_from(arr[3].as_u64()?).ok()?,
     ))
 }
 
@@ -491,5 +491,17 @@ mod adaptive_theme_tests {
         let themed = Theme::dark().with_adaptive_accent_from_rgba(&rgba);
         assert_eq!(themed.accent, Color::from_rgb8(240, 220, 40));
         assert_eq!(themed.accent_text, Color::from_rgb8(0, 0, 0));
+    }
+
+    #[test]
+    fn color_from_json_rejects_out_of_range_channels() {
+        assert_eq!(
+            color_from_json(&serde_json::json!([10, 20, 30, 255])),
+            Some(Color::from_rgba8(10, 20, 30, 255))
+        );
+        assert_eq!(color_from_json(&serde_json::json!([256, 0, 0, 255])), None);
+        assert_eq!(color_from_json(&serde_json::json!([0, 300, 0, 255])), None);
+        assert_eq!(color_from_json(&serde_json::json!([0, 0, 999, 255])), None);
+        assert_eq!(color_from_json(&serde_json::json!([0, 0, 0, 256])), None);
     }
 }

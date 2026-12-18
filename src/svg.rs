@@ -251,8 +251,26 @@ impl SvgRasterizer {
     ) -> Result<SvgVectorOrRaster, String> {
         let bound = bind_svg_colors(source, primary, secondary);
         crate::cap_policy::validate_svg_source_len(bound.len())?;
-        let pixel_width = ((draw_w * scale_factor).ceil() as u32).max(1);
-        let pixel_height = ((draw_h * scale_factor).ceil() as u32).max(1);
+        if !draw_w.is_finite()
+            || !draw_h.is_finite()
+            || !scale_factor.is_finite()
+            || draw_w <= 0.0
+            || draw_h <= 0.0
+            || scale_factor <= 0.0
+        {
+            return Err("SVG render dimensions and scale_factor must be finite and positive".to_owned());
+        }
+        let scaled_w = (draw_w * scale_factor).ceil();
+        let scaled_h = (draw_h * scale_factor).ceil();
+        if !scaled_w.is_finite()
+            || !scaled_h.is_finite()
+            || scaled_w > u32::MAX as f32
+            || scaled_h > u32::MAX as f32
+        {
+            return Err("SVG render dimensions overflow u32".to_owned());
+        }
+        let pixel_width = (scaled_w as u32).max(1);
+        let pixel_height = (scaled_h as u32).max(1);
         crate::cap_policy::validate_svg_dimensions(pixel_width, pixel_height)?;
 
         let vkey = (
@@ -583,5 +601,28 @@ app DuotonePin {
             .render_vector_or_raster(svg, 24.0, 24.0, 2.0, ImageFit::Contain, None, None)
             .expect("gradient svg falls back cleanly");
         assert!(matches!(rendered, SvgVectorOrRaster::Raster(_)));
+    }
+
+    #[test]
+    fn render_vector_or_raster_rejects_non_finite_or_non_positive_inputs() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24"/></svg>"##;
+        let mut rasterizer = SvgRasterizer::default();
+        for (w, h, scale) in [
+            (f32::NAN, 24.0, 1.0),
+            (24.0, f32::INFINITY, 1.0),
+            (24.0, 24.0, f32::NAN),
+            (0.0, 24.0, 1.0),
+            (24.0, -4.0, 1.0),
+            (24.0, 24.0, 0.0),
+            (24.0, 24.0, -1.0),
+            (f32::MAX, 24.0, 2.0),
+        ] {
+            assert!(
+                rasterizer
+                    .render_vector_or_raster(svg, w, h, scale, ImageFit::Contain, None, None)
+                    .is_err(),
+                "expected error for ({w}, {h}, {scale})"
+            );
+        }
     }
 }
