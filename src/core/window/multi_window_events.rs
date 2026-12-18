@@ -96,6 +96,11 @@ impl MultiWindowHost {
                             } else if let Some((id, next)) = state.widgets.insert_text(&val) {
                                 notify_secondary_text_change(state, app, id, next);
                             }
+                            state.ime_composing = false;
+                            let _ = state.widgets.select_search_clear_preedit();
+                            let _ = state.widgets.palette_clear_preedit();
+                            state.widgets.cancel_preedit();
+                            state.widgets.reset_caret_blink();
                         }
                     }
                     _ => {}
