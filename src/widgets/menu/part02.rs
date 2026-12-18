@@ -123,10 +123,18 @@ impl WidgetRenderer {
             .select_bounds
             .iter()
             .find(|bounds| &bounds.identity == identity)?;
-        if let Some(rect) = bounds.search_ime_cursor_rect {
-            return Some(rect);
-        }
-        Some((bounds.menu_x + 14.0, bounds.menu_y + 5.0, 1.0, 26.0))
+        let (rx, ry, rw, rh) = bounds
+            .search_ime_cursor_rect
+            .unwrap_or((bounds.menu_x + 14.0, bounds.menu_y + 5.0, 1.0, 26.0));
+        let p0 = bounds.paint_transform * vello::kurbo::Point::new(f64::from(rx), f64::from(ry));
+        let p1 = bounds.paint_transform
+            * vello::kurbo::Point::new(f64::from(rx + rw), f64::from(ry + rh));
+        Some((
+            p0.x.min(p1.x) as f32,
+            p0.y.min(p1.y) as f32,
+            (p1.x - p0.x).abs().max(1.0) as f32,
+            (p1.y - p0.y).abs().max(1.0) as f32,
+        ))
     }
 
     /// Commits the highlighted row of an open select menu (Enter). Works
@@ -208,7 +216,11 @@ impl WidgetRenderer {
         } else {
             previous.saturating_add(3).min(max_start)
         };
-        previous != self.select_menu_scroll
+        let changed = previous != self.select_menu_scroll;
+        if changed {
+            self.invalidate_paint_cache();
+        }
+        changed
     }
 }
 

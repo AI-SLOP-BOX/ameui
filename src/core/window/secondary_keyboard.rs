@@ -14,9 +14,13 @@ pub(crate) fn sync_secondary_ime_cursor_area<A: App + ?Sized>(
         state.window.set_ime_allowed(focused);
         state.last_ime_allowed = Some(focused);
         state.last_ime_cursor_area = None;
+        state.last_ime_purpose = None;
     }
     if !focused {
+        state.ime_composing = false;
+        state.widgets.cancel_preedit();
         state.last_ime_cursor_area = None;
+        state.last_ime_purpose = None;
         return;
     }
     let purpose = if state.widgets.focused_field_is_password() {
@@ -24,7 +28,10 @@ pub(crate) fn sync_secondary_ime_cursor_area<A: App + ?Sized>(
     } else {
         winit::window::ImePurpose::Normal
     };
-    state.window.set_ime_purpose(purpose);
+    if state.last_ime_purpose != Some(purpose) {
+        state.window.set_ime_purpose(purpose);
+        state.last_ime_purpose = Some(purpose);
+    }
     let scale = valid_scale_factor(state.window.scale_factor());
     let area = if text_focused {
         state.widgets.ime_cursor_geometry().map(|(x, y, w, h)| {
@@ -52,14 +59,15 @@ pub(crate) fn sync_secondary_ime_cursor_area<A: App + ?Sized>(
             )
         })
     };
-    if let Some((x, y, w, h)) = area
-        && state.last_ime_cursor_area != Some((x, y, w, h))
-    {
-        state.window.set_ime_cursor_area(
-            PhysicalPosition::new(x, y),
-            PhysicalSize::new(w.max(1.0), h.max(1.0)),
-        );
-        state.last_ime_cursor_area = Some((x, y, w, h));
+    if let Some((x, y, w, h)) = area {
+        let os_height = (h + 4.0 * scale).max(1.0);
+        if state.last_ime_cursor_area != Some((x, y, w, os_height)) {
+            state.window.set_ime_cursor_area(
+                PhysicalPosition::new(x, y),
+                PhysicalSize::new(w.max(1.0), os_height),
+            );
+            state.last_ime_cursor_area = Some((x, y, w, os_height));
+        }
     }
 }
 
