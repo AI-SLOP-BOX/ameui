@@ -263,18 +263,23 @@ impl WidgetRenderer {
                 } else {
                     None
                 };
-                if let Some((caret_x, caret_y, caret_w, caret_h)) = ime_cursor_rect
+                if let Some((caret_x, caret_y, _caret_w, caret_h)) = ime_cursor_rect
                     && (self.caret_visible || !self.palette_preedit.is_empty())
                 {
+                    let caret_color = if self.palette_preedit.is_empty() {
+                        theme.text
+                    } else {
+                        theme.accent
+                    };
                     scene.fill(
                         Fill::NonZero,
                         Affine::IDENTITY,
-                        theme.text,
+                        caret_color,
                         None,
                         &Rect::new(
                             f64::from(caret_x),
                             f64::from(caret_y),
-                            f64::from(caret_x + caret_w),
+                            f64::from(caret_x + 1.5),
                             f64::from(caret_y + caret_h),
                         ),
                     );
@@ -305,7 +310,7 @@ impl WidgetRenderer {
                     let underline_left = x + 18.0 + start_x.min(end_x).min(query_width);
                     let underline_right =
                         (x + 18.0 + start_x.max(end_x).min(query_width)).max(underline_left + 1.0);
-                    let underline_top = query_top + query_text_height - 0.5;
+                    let underline_top = query_top + query_text_height - 2.0;
                     scene.fill(
                         Fill::NonZero,
                         Affine::IDENTITY,

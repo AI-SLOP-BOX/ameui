@@ -184,7 +184,7 @@ impl WidgetRenderer {
                 let underline_left = menu_x + 14.0 + start_x.min(end_x).min(search_width);
                 let underline_right = (menu_x + 14.0 + start_x.max(end_x).min(search_width))
                     .max(underline_left + 1.0);
-                let underline_top = search_top + search_text_height - 0.5;
+                let underline_top = search_top + search_text_height - 2.0;
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
@@ -213,15 +213,20 @@ impl WidgetRenderer {
             let caret_x = (menu_x + 14.0 + caret_local_x).min(menu_x + 14.0 + search_width);
             let caret_h = search_text_height.max(font_size * 1.35);
             if self.caret_visible || !self.select_search_preedit.is_empty() {
+                let caret_color = if self.select_search_preedit.is_empty() {
+                    theme.text
+                } else {
+                    theme.accent
+                };
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
-                    theme.text,
+                    caret_color,
                     None,
                     &Rect::new(
                         f64::from(caret_x),
                         f64::from(search_top),
-                        f64::from(caret_x + 1.0),
+                        f64::from(caret_x + 1.5),
                         f64::from(search_top + caret_h),
                     ),
                 );

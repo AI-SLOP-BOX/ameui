@@ -301,15 +301,23 @@ impl<A: App> AmeApplication<A> {
             self.last_ime_allowed = Some(focused);
             // A focus change may invalidate the cursor area; force a re-push.
             self.last_ime_cursor_area = None;
+            self.last_ime_purpose = None;
         }
         if !focused {
+            self.ime_composing = false;
+            self.widgets.cancel_preedit();
             self.last_ime_cursor_area = None;
+            self.last_ime_purpose = None;
             return;
         }
-        window.set_ime_purpose(ime_purpose_for_focus(
+        let purpose = ime_purpose_for_focus(
             text_focused,
             self.widgets.focused_field_is_password(),
-        ));
+        );
+        if self.last_ime_purpose != Some(purpose) {
+            window.set_ime_purpose(purpose);
+            self.last_ime_purpose = Some(purpose);
+        }
         let scale = valid_scale_factor(window.scale_factor());
         let area: Option<(f64, f64, f64, f64)> = if text_focused {
             self.widgets.ime_cursor_geometry().map(|(x, y, w, h)| {
@@ -358,15 +366,16 @@ impl<A: App> AmeApplication<A> {
                     )
                 })
         };
-        if let Some((x, y, width, height)) = area
-            && self.last_ime_cursor_area != Some((x, y, width, height))
-        {
-            super::event_handler::trace_ime_cursor_area(x, y, width, height);
-            window.set_ime_cursor_area(
-                PhysicalPosition::new(x, y),
-                PhysicalSize::new(width, height),
-            );
-            self.last_ime_cursor_area = Some((x, y, width, height));
+        if let Some((x, y, width, height)) = area {
+            let os_height = height + 4.0 * scale;
+            if self.last_ime_cursor_area != Some((x, y, width, os_height)) {
+                super::event_handler::trace_ime_cursor_area(x, y, width, os_height);
+                window.set_ime_cursor_area(
+                    PhysicalPosition::new(x, y),
+                    PhysicalSize::new(width, os_height),
+                );
+                self.last_ime_cursor_area = Some((x, y, width, os_height));
+            }
         }
     }
 }
