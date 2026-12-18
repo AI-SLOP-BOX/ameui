@@ -477,7 +477,30 @@ impl WidgetRenderer {
                         .as_deref()
                         .map(|hint| self.measure_text(hint, font_size).0)
                         .unwrap_or(0.0);
-                    let label_width = (width - hint_width - 24.0).max(1.0);
+                    let has_icon = command
+                        .icon
+                        .as_deref()
+                        .is_some_and(|icon| !icon.is_empty());
+                    let icon_offset = if has_icon { 22.0 } else { 0.0 };
+                    if let Some(icon) = command.icon.as_deref().filter(|i| !i.is_empty()) {
+                        let (_, icon_h) = self.measure_text(icon, font_size);
+                        self.draw_text(
+                            scene,
+                            icon,
+                            x + 12.0,
+                            row_y + (crate::widgets::PALETTE_ROW_HEIGHT - icon_h) / 2.0,
+                            18.0,
+                            icon_h + 2.0,
+                            font_size,
+                            if command.disabled {
+                                theme.disabled_text
+                            } else {
+                                theme.secondary_text
+                            },
+                            Wrap::None,
+                        );
+                    }
+                    let label_width = (width - hint_width - 24.0 - icon_offset).max(1.0);
                     let display_label = match command.category.as_deref() {
                         Some(cat) if !cat.is_empty() => format!("{cat}: {}", command.label),
                         _ => command.label.clone(),
@@ -492,7 +515,7 @@ impl WidgetRenderer {
                     self.draw_text(
                         scene,
                         &label,
-                        x + 12.0,
+                        x + 12.0 + icon_offset,
                         row_y + (crate::widgets::PALETTE_ROW_HEIGHT - label_height) / 2.0,
                         label_width,
                         label_height + 2.0,

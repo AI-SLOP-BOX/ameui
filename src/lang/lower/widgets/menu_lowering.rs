@@ -99,6 +99,7 @@ pub(super) fn lower_command_palette_nodes(
                 hint,
                 disabled,
                 category,
+                icon,
             } => {
                 let mut entry = crate::view::CommandEntry::new(
                     render_template(id, states)?,
@@ -109,6 +110,9 @@ pub(super) fn lower_command_palette_nodes(
                 }
                 if let Some(c) = category {
                     entry = entry.with_category(render_template(c, states)?);
+                }
+                if let Some(i) = icon {
+                    entry = entry.with_icon(render_template(i, states)?);
                 }
                 if let Some(expr) = disabled {
                     let Value::Bool(flag) = evaluate(expr, states)? else {

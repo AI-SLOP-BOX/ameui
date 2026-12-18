@@ -70,6 +70,7 @@ pub(crate) enum CommandNodeSpec {
         hint: Option<String>,
         disabled: Option<Expr>,
         category: Option<String>,
+        icon: Option<String>,
     },
     If {
         condition: Expr,
@@ -92,6 +93,7 @@ impl CommandNodeSpec {
                 label,
                 hint,
                 category,
+                icon,
                 ..
             } => {
                 out.push(id.as_str());
@@ -101,6 +103,9 @@ impl CommandNodeSpec {
                 }
                 if let Some(c) = category.as_deref() {
                     out.push(c);
+                }
+                if let Some(i) = icon.as_deref() {
+                    out.push(i);
                 }
             }
             Self::If {

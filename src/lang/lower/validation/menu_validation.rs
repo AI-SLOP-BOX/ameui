@@ -125,6 +125,7 @@ pub(super) fn validate_command_palette_nodes(
                 hint,
                 disabled,
                 category,
+                icon,
             } => {
                 if id.trim().is_empty() || id.chars().count() > 256 {
                     return Err(format!("Command `{id}` IDs must contain 1–256 characters"));
@@ -146,6 +147,14 @@ pub(super) fn validate_command_palette_nodes(
                 }
                 if let Some(c) = category {
                     validate_template(c, state_types)?;
+                }
+                if let Some(i) = icon {
+                    if i.trim().is_empty() || i.chars().count() > 64 {
+                        return Err(format!(
+                            "Command `{id}` icons must contain 1–64 characters"
+                        ));
+                    }
+                    validate_template(i, state_types)?;
                 }
                 if let Some(expr) = disabled {
                     let ty = check_expression(expr, state_types)?;
