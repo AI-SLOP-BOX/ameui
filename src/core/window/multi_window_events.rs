@@ -143,6 +143,7 @@ impl MultiWindowHost {
                         state.ime_composing = false;
                         state.last_ime_commit_at = None;
                         state.last_ime_allowed = Some(false);
+                        state.last_ime_purpose = None;
                         state.last_ime_cursor_area = None;
                         state.window.set_ime_allowed(false);
                         state.widgets.cancel_preedit();
