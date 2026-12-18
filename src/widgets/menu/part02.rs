@@ -123,18 +123,12 @@ impl WidgetRenderer {
             .select_bounds
             .iter()
             .find(|bounds| &bounds.identity == identity)?;
-        let (rx, ry, rw, rh) = bounds
-            .search_ime_cursor_rect
-            .unwrap_or((bounds.menu_x + 14.0, bounds.menu_y + 5.0, 1.0, 26.0));
-        let p0 = bounds.paint_transform * vello::kurbo::Point::new(f64::from(rx), f64::from(ry));
-        let p1 = bounds.paint_transform
-            * vello::kurbo::Point::new(f64::from(rx + rw), f64::from(ry + rh));
-        Some((
-            p0.x.min(p1.x) as f32,
-            p0.y.min(p1.y) as f32,
-            (p1.x - p0.x).abs().max(1.0) as f32,
-            (p1.y - p0.y).abs().max(1.0) as f32,
-        ))
+        // `menu_x`, `menu_y`, and `search_ime_cursor_rect` are already computed
+        // in screen space by `draw_open_select_menu` after applying `paint_transform`.
+        if let Some(rect) = bounds.search_ime_cursor_rect {
+            return Some(rect);
+        }
+        Some((bounds.menu_x + 14.0, bounds.menu_y + 5.0, 1.0, 26.0))
     }
 
     /// Commits the highlighted row of an open select menu (Enter). Works
@@ -264,6 +258,11 @@ mod menu_regression_tests {
         // Translated: menu top is 44+20=64, search=36, 3 rows=96 -> bottom=196
         assert!(renderer.select_menu_contains(70.0, 180.0));
         assert!(!renderer.select_menu_contains(70.0, 200.0));
+        // select_ime_cursor_geometry must NOT double-apply paint_transform.
+        assert_eq!(
+            renderer.select_ime_cursor_geometry(),
+            Some((74.0, 69.0, 1.0, 26.0))
+        );
         // Search query "al" matches only "Alpha" (1 option < visible_count 3) -> max_start = 0
         renderer.select_search_query = "al".to_owned();
         assert!(!renderer.scroll_select_menu_at(70.0, 100.0, -10.0));

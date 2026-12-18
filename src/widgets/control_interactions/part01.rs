@@ -2,7 +2,7 @@ use super::*;
 
 impl WidgetRenderer {
     pub fn begin_rating_drag(&mut self, x: f64, y: f64) -> bool {
-        let Some(bounds) = self.button_bounds.iter().find(|bounds| {
+        let Some(bounds) = self.button_bounds.iter().rev().find(|bounds| {
             !bounds.disabled
                 && contains(bounds, x, y)
                 && bounds
@@ -23,7 +23,7 @@ impl WidgetRenderer {
 
     pub fn update_rating_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, String, String)> {
         let group = self.rating_drag_group.as_ref()?;
-        let bounds = self.button_bounds.iter().find(|bounds| {
+        let bounds = self.button_bounds.iter().rev().find(|bounds| {
             !bounds.disabled
                 && contains(bounds, x, y)
                 && rating_group_for_path(&bounds.identity) == *group
