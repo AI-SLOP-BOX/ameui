@@ -114,6 +114,23 @@ impl BakeResult {
     }
 }
 
+fn checked_texture_bytes(width: u32, height: u32, max_bytes: usize) -> Result<usize, BakeError> {
+    if width == 0 || height == 0 {
+        return Err(BakeError::InvalidDimensions { width, height });
+    }
+    let bytes = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or(BakeError::TooLarge {
+            bytes: usize::MAX,
+            max_bytes,
+        })?;
+    if bytes > max_bytes {
+        return Err(BakeError::TooLarge { bytes, max_bytes });
+    }
+    Ok(bytes)
+}
+
 /// Failures specific to the bake bridge (the renderer's own errors pass through).
 #[derive(Debug)]
 pub enum BakeError {
@@ -306,16 +323,7 @@ impl OffscreenRenderer {
         height: u32,
         background: Color,
     ) -> Result<BakeResult, BakeError> {
-        if width == 0 || height == 0 {
-            return Err(BakeError::InvalidDimensions { width, height });
-        }
-        let bytes = width as usize * height as usize * 4;
-        if bytes > self.cache.max_bytes() {
-            return Err(BakeError::TooLarge {
-                bytes,
-                max_bytes: self.cache.max_bytes(),
-            });
-        }
+        let bytes = checked_texture_bytes(width, height, self.cache.max_bytes())?;
 
         // Decide on the pure cache first so the single `lookup` below is the
         // only source of hit/miss accounting.
@@ -612,5 +620,18 @@ mod tests {
         assert!(renderer.texture_for(&a).is_some());
         assert!(renderer.texture_for(&c).is_some());
         assert_eq!(renderer.textures_created(), 3);
+    }
+
+    #[test]
+    fn checked_texture_bytes_rejects_zero_and_overflow() {
+        assert!(matches!(
+            checked_texture_bytes(0, 10, 1024),
+            Err(BakeError::InvalidDimensions { width: 0, height: 10 })
+        ));
+        assert!(matches!(
+            checked_texture_bytes(u32::MAX, u32::MAX, 1024),
+            Err(BakeError::TooLarge { .. })
+        ));
+        assert_eq!(checked_texture_bytes(8, 8, 1024).unwrap(), 256);
     }
 }
