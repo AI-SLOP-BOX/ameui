@@ -247,6 +247,7 @@ impl<A: App> AmeApplication<A> {
         self.ime_composing = false;
         self.last_ime_commit_at = None;
         self.last_ime_allowed = Some(false);
+        self.last_ime_purpose = None;
         self.last_ime_cursor_area = None;
         self.widgets.cancel_preedit();
         self.widgets.clear_hover();
