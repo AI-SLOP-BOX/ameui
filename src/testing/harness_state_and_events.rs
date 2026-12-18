@@ -285,6 +285,44 @@ impl<A: App> UiTestHarness<A> {
         dispatched
     }
 
+    /// Poll `predicate` against the host app until it returns `true` or
+    /// `timeout` elapses, rebuilding between polls so controls whose enabled
+    /// or visible state depends on async host work refresh automatically.
+    pub fn wait_until(
+        &mut self,
+        timeout: Duration,
+        predicate: impl FnMut(&A) -> bool,
+    ) -> Result<bool, UiTestError> {
+        self.wait_until_with_poll(timeout, Duration::from_millis(10), predicate)
+    }
+
+    /// Variant of [`Self::wait_until`] with an explicit poll interval.
+    pub fn wait_until_with_poll(
+        &mut self,
+        timeout: Duration,
+        poll_interval: Duration,
+        mut predicate: impl FnMut(&A) -> bool,
+    ) -> Result<bool, UiTestError> {
+        let start = Instant::now();
+        let interval = poll_interval.max(Duration::from_millis(1));
+        loop {
+            if predicate(&self.app) {
+                self.rebuild()?;
+                return Ok(true);
+            }
+            if start.elapsed() >= timeout {
+                return Ok(false);
+            }
+            let remaining = timeout.saturating_sub(start.elapsed());
+            let sleep_for = interval.min(remaining);
+            #[cfg(not(target_arch = "wasm32"))]
+            std::thread::sleep(sleep_for);
+            #[cfg(target_arch = "wasm32")]
+            let _ = sleep_for;
+            self.rebuild()?;
+        }
+    }
+
     pub(crate) fn notify_text_change(&mut self, id: ViewId, value: String) {
         self.actions.invoke_text_change(id, value.clone());
         if let Some(ms) = self.debounce_ms_for_node(id).filter(|ms| *ms > 0) {
@@ -302,5 +340,68 @@ impl<A: App> UiTestHarness<A> {
         ) {
             self.app.on_event(&action);
         }
+    }
+}
+
+#[cfg(test)]
+mod wait_until_tests {
+    use super::*;
+    use crate::view::View;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    struct AsyncFlagApp {
+        ready: Arc<AtomicBool>,
+    }
+
+    impl App for AsyncFlagApp {
+        fn view(&mut self) -> View {
+            let label = if self.ready.load(Ordering::Acquire) {
+                "Ready"
+            } else {
+                "Working"
+            };
+            View::Text(label.to_owned())
+        }
+    }
+
+    #[test]
+    fn wait_until_returns_true_when_predicate_becomes_ready_and_rebuilds() {
+        let ready = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&ready);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(15));
+            flag.store(true, Ordering::Release);
+        });
+        let mut harness = UiTestHarness::new(
+            AsyncFlagApp { ready },
+            Viewport { width: 320, height: 240 },
+        )
+        .expect("harness");
+        assert!(harness
+            .wait_until_with_poll(
+                Duration::from_millis(250),
+                Duration::from_millis(5),
+                |app| app.ready.load(Ordering::Acquire),
+            )
+            .expect("wait_until"));
+        assert!(harness.texts().iter().any(|t| t == "Ready"));
+    }
+
+    #[test]
+    fn wait_until_returns_false_on_timeout() {
+        let ready = Arc::new(AtomicBool::new(false));
+        let mut harness = UiTestHarness::new(
+            AsyncFlagApp { ready },
+            Viewport { width: 320, height: 240 },
+        )
+        .expect("harness");
+        assert!(!harness
+            .wait_until_with_poll(
+                Duration::from_millis(20),
+                Duration::from_millis(5),
+                |app| app.ready.load(Ordering::Acquire),
+            )
+            .expect("wait_until timeout"));
     }
 }
