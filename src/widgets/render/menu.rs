@@ -210,12 +210,23 @@ impl WidgetRenderer {
                 )
                 .unwrap_or_else(|| self.measure_text(&search_text, font_size).0)
             };
-            let search_cursor_rect = Some((
-                (menu_x + 14.0 + caret_local_x).min(menu_x + 14.0 + search_width),
-                search_top,
-                1.0,
-                search_text_height.max(font_size * 1.35),
-            ));
+            let caret_x = (menu_x + 14.0 + caret_local_x).min(menu_x + 14.0 + search_width);
+            let caret_h = search_text_height.max(font_size * 1.35);
+            if self.caret_visible || !self.select_search_preedit.is_empty() {
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    theme.text,
+                    None,
+                    &Rect::new(
+                        f64::from(caret_x),
+                        f64::from(search_top),
+                        f64::from(caret_x + 1.0),
+                        f64::from(search_top + caret_h),
+                    ),
+                );
+            }
+            let search_cursor_rect = Some((caret_x, search_top, 1.0, caret_h));
             if let Some(bounds) = self
                 .select_bounds
                 .iter_mut()
