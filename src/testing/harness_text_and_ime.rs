@@ -460,7 +460,16 @@ impl<A: App> UiTestHarness<A> {
     /// Click the visible (clip-intersected) center of a button identified from
     /// the current tree (#126).
     pub fn click_button(&mut self, id: ViewId) -> Result<bool, UiTestError> {
-        let Some((x, y)) = self.renderer.button_visible_center(id) else {
+        let center = match self.renderer.button_visible_center(id) {
+            Some(pt) => Some(pt),
+            None => {
+                // After a repainting handler or scroll update, refresh once so
+                // newly mounted or revealed buttons resolve against fresh bounds.
+                self.rebuild()?;
+                self.renderer.button_visible_center(id)
+            }
+        };
+        let Some((x, y)) = center else {
             return Ok(false);
         };
         Ok(self.click(x, y)? == Some(id))

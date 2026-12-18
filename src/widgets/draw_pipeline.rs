@@ -477,10 +477,10 @@ impl WidgetRenderer {
         let wrap_chrome = if self.full_bleed { 0.0 } else { 48.0 };
         self.text_wrap_width = (content_width - wrap_chrome).max(1.0);
         let mapped_retained = if reuse_layout {
-            if self.map_retained_layout_nodes(&tree.root).is_ok() {
-                if viewport_changed {
-                    self.refresh_text_measurements(&mut layout, &tree.root)?;
-                }
+            if self.map_retained_layout_nodes(&tree.root).is_ok()
+                && (!viewport_changed
+                    || self.refresh_text_measurements(&mut layout, &tree.root).is_ok())
+            {
                 true
             } else {
                 self.layout_nodes.clear();

@@ -229,6 +229,7 @@ impl WidgetRenderer {
         }
         self.last_scroll_event = Some(now);
         self.last_animation_tick = Some(now);
+        self.invalidate_paint_cache();
         true
     }
 
