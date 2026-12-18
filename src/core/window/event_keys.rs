@@ -585,20 +585,27 @@ impl<A: App> AmeApplication<A> {
                 // Cursor-only moves (Arrow keys, Home/End, Cmd+A, Delete/Backspace
                 // on a selection, etc.) produce no value change but still need
                 // to refresh the caret glyph and sync IME cursor area.
+                let is_select_all = crate::platform::DesktopPlatform::current()
+                    .is_primary_modifier(*modifiers)
+                    && key.eq_ignore_ascii_case("a");
                 if !self.ime_composing
-                    && matches!(
-                        key.as_str(),
-                        "Named(ArrowLeft)"
-                            | "Named(ArrowRight)"
-                            | "Named(ArrowUp)"
-                            | "Named(ArrowDown)"
-                            | "Named(Home)"
-                            | "Named(End)"
-                            | "Named(PageUp)"
-                            | "Named(PageDown)"
-                    )
+                    && (is_select_all
+                        || matches!(
+                            key.as_str(),
+                            "Named(ArrowLeft)"
+                                | "Named(ArrowRight)"
+                                | "Named(ArrowUp)"
+                                | "Named(ArrowDown)"
+                                | "Named(Home)"
+                                | "Named(End)"
+                                | "Named(PageUp)"
+                                | "Named(PageDown)"
+                        ))
                     && let Some(window) = self.window.clone()
                 {
+                    if is_select_all {
+                        self.widgets.invalidate_paint_cache();
+                    }
                     self.sync_ime_cursor_area(&window);
                     window.request_redraw();
                 }

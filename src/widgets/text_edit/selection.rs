@@ -69,9 +69,6 @@ impl WidgetRenderer {
         let Some(field) = self.focused_field().cloned() else {
             return false;
         };
-        if !field.editable {
-            return false;
-        }
         let end = field.value.len();
         field.editor.update(|editor| {
             editor.anchor = 0;

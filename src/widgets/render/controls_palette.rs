@@ -263,6 +263,22 @@ impl WidgetRenderer {
                 } else {
                     None
                 };
+                if let Some((caret_x, caret_y, caret_w, caret_h)) = ime_cursor_rect
+                    && (self.caret_visible || !self.palette_preedit.is_empty())
+                {
+                    scene.fill(
+                        Fill::NonZero,
+                        Affine::IDENTITY,
+                        theme.text,
+                        None,
+                        &Rect::new(
+                            f64::from(caret_x),
+                            f64::from(caret_y),
+                            f64::from(caret_x + caret_w),
+                            f64::from(caret_y + caret_h),
+                        ),
+                    );
+                }
                 if focused && !self.palette_preedit.is_empty() {
                     let full_query = format!("{query}{}", self.palette_preedit);
                     let start_x = if query.is_empty() {
