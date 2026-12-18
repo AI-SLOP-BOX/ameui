@@ -393,6 +393,7 @@ pub fn compare_snapshots_cpu(
         || expected.len() != actual.len()
         || !expected.len().is_multiple_of(4)
         || expected_size.is_empty()
+        || expected_size.byte_count() != expected.len() as u64
         || expected_size != actual_size;
     if incompatible {
         return VisualDiff {
@@ -676,5 +677,9 @@ mod tests {
 
         let empty = compare_snapshots_cpu(&[], &[], 4, &Tolerance::exact());
         assert!(empty.size_mismatch);
+
+        let partial_row = [0_u8; 20]; // 5 pixels for width 4
+        let partial_diff = compare_snapshots_cpu(&partial_row, &partial_row, 4, &Tolerance::exact());
+        assert!(partial_diff.size_mismatch);
     }
 }

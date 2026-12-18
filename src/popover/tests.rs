@@ -78,6 +78,20 @@ fn neither_side_fits_is_clamped_to_viewport() {
     assert_close(p.rect.bottom(), 600.0, "clamped bottom");
 }
 
+#[test]
+fn neither_side_fits_picks_side_with_more_space() {
+    let viewport = Rect::new(0.0, 0.0, 800.0, 600.0);
+    let anchor = Rect::new(100.0, 400.0, 40.0, 20.0); // room above=400, below=180
+    let size = Size::new(200.0, 500.0);
+
+    let p = place_popover(anchor, size, viewport);
+
+    assert_eq!(p.side, Side::Above);
+    assert!(p.flipped);
+    assert!(p.clamped_y);
+    assert!(p.fits_in(viewport));
+}
+
 /// Geometry helpers and non-finite inputs stay total and finite.
 #[test]
 fn placement_is_total_for_pathological_inputs() {
