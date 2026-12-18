@@ -53,7 +53,7 @@ pub(super) fn draw_ime_preedit_segments(
                         )
                     {
                         let underline_top =
-                            y + 12.0 + line_top + span_line_height - vertical_scroll - 0.5;
+                            y + 12.0 + line_top + span_line_height - vertical_scroll - 2.5;
                         let left = text_x + span_x + if seg_s == active_end { 1.5 } else { 0.0 };
                         let right = text_x + span_x + span_width.max(1.0)
                             - if seg_e == active_start { 1.5 } else { 0.0 };
@@ -82,7 +82,7 @@ pub(super) fn draw_ime_preedit_segments(
                     editor_font_size,
                 )
             {
-                let underline_top = y + 12.0 + line_top + span_line_height - vertical_scroll - 0.5;
+                let underline_top = y + 12.0 + line_top + span_line_height - vertical_scroll - 2.5;
                 let left = text_x + span_x + if comp_start < active_start { 1.5 } else { 0.0 };
                 let right = text_x + span_x + span_width.max(1.0)
                     - if active_end < comp_end { 1.5 } else { 0.0 };
@@ -110,7 +110,7 @@ pub(super) fn draw_ime_preedit_segments(
                     editor_font_size,
                 )
             {
-                let underline_top = y + 12.0 + line_top + span_line_height - vertical_scroll - 0.5;
+                let underline_top = y + 12.0 + line_top + span_line_height - vertical_scroll - 2.5;
                 let underline = Rect::new(
                     f64::from(text_x + span_x),
                     f64::from(underline_top),
