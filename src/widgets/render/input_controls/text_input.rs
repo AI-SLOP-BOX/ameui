@@ -534,12 +534,18 @@ impl WidgetRenderer {
                 horizontal_scroll,
                 vertical_scroll,
             );
+            let preedit_caret = Rect::new(
+                caret_rect.x0,
+                caret_rect.y0,
+                caret_rect.x0 + 1.5,
+                caret_rect.y1,
+            );
             preedit_scene.fill(
                 Fill::NonZero,
                 Affine::IDENTITY,
-                theme.text,
+                theme.accent,
                 None,
-                &caret_rect,
+                &preedit_caret,
             );
             preedit_scene.pop_layer();
             self.active_text_overlay_scene

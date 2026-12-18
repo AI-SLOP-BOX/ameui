@@ -154,6 +154,7 @@ impl<A: App> AmeApplication<A> {
             last_resize_redraw: None,
             resize_redraw_due: None,
             last_ime_allowed: None,
+            last_ime_purpose: None,
             last_ime_cursor_area: None,
             caret_blink_due: None,
             canvas_redraw_due: None,

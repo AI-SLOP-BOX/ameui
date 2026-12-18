@@ -129,7 +129,7 @@ pub(super) fn draw_ime_preedit_segments(
         return;
     }
 
-    let underline_top = single_line_top + editor_line_height - 0.5;
+    let underline_top = single_line_top + editor_line_height - 2.5;
     if let Some((active_start, active_end)) = active_clause {
         for (seg_s, seg_e) in [(comp_start, active_start), (active_end, comp_end)] {
             if seg_s < seg_e {
