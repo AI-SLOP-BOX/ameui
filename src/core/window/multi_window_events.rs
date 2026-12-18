@@ -194,7 +194,15 @@ impl MultiWindowHost {
                     && size.height > 0
                 {
                     state.pending_surface_size = Some(*size);
+                    state.last_ime_cursor_area = None;
                     state.window.request_redraw();
+                }
+                return true;
+            }
+            WindowEvent::Moved(_) => {
+                if let Some(state) = self.secondary.get_mut(&key) {
+                    state.last_ime_cursor_area = None;
+                    sync_secondary_ime_cursor_area(state, app);
                 }
                 return true;
             }
