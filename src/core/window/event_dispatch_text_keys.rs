@@ -127,7 +127,8 @@ impl<A: App> AmeApplication<A> {
                     self.widgets.cancel_button_press();
                     self.release_pointer_after_drag();
                     self.widgets.invalidate_paint_cache();
-                    if let Some(window) = &self.window {
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
                         window.request_redraw();
                     }
                 } else if let Some(id) = self.widgets.active_overlay_dismiss_target() {
