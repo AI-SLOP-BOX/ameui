@@ -169,3 +169,38 @@ fn panel_ids_returns_all_panels_in_tree_order() {
     .unwrap();
     assert_eq!(layout.panel_ids(), vec!["left", "center", "right"]);
 }
+
+#[test]
+fn apply_host_action_open_rejects_only_synthetic_sentinels() {
+    let mut live = DockLayout::tabs("tabs", ["one"], Some("one".into())).unwrap();
+
+    let action_id = "__ame_dock__dock|on_change|open|tabs";
+    assert_eq!(
+        apply_host_action(
+            &mut live,
+            action_id,
+            Some(&ActionValue::Text("__ame_open_panel__".to_owned()))
+        ),
+        None
+    );
+    assert_eq!(
+        apply_host_action(
+            &mut live,
+            action_id,
+            Some(&ActionValue::Text("__ame_open_panel___".to_owned()))
+        ),
+        None
+    );
+    let opened = apply_host_action(
+        &mut live,
+        action_id,
+        Some(&ActionValue::Text("__ame_open_panel__custom".to_owned())),
+    );
+    assert_eq!(
+        opened,
+        Some(DockAction::OpenPanel {
+            tab_group: "tabs".to_owned(),
+            panel: "__ame_open_panel__custom".to_owned(),
+        })
+    );
+}
