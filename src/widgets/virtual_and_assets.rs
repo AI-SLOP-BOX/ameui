@@ -66,8 +66,13 @@ impl WidgetRenderer {
             }
             ancestors.pop();
         }
+        let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
+            scale_factor
+        } else {
+            1.0
+        };
         let mut dirty = HashSet::new();
-        walk(&tree.root, &mut Vec::new(), scale_factor, self, &mut dirty);
+        walk(&tree.root, &mut Vec::new(), scale, self, &mut dirty);
         if dirty.is_empty() {
             return false;
         }
