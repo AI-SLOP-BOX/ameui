@@ -106,6 +106,20 @@ fn apply_scrollbar_offset(bounds: &ScrollBounds, states: &mut ViewStateStore, of
 }
 
 impl WidgetRenderer {
+    /// Returns `(center_x, center_y, step)` for each scrollable vertical viewport.
+    pub(crate) fn scroll_viewport_centers(&self) -> Vec<(f64, f64, f64)> {
+        self.scroll_bounds
+            .iter()
+            .filter(|b| !b.horizontal && b.max_offset > 0.5 && b.width > 0.0 && b.height > 0.0)
+            .map(|b| {
+                let cx = f64::from(b.x + b.width * 0.5);
+                let cy = f64::from(b.y + b.height * 0.5);
+                let step = f64::from((b.height * 0.75).max(48.0));
+                (cx, cy, step)
+            })
+            .collect()
+    }
+
     pub(crate) fn scrollbar_hovered_at(&self, x: f64, y: f64) -> bool {
         if !x.is_finite() || !y.is_finite() {
             return false;
