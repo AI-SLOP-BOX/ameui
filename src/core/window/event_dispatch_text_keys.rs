@@ -57,17 +57,7 @@ impl<A: App> AmeApplication<A> {
                         window.request_redraw();
                     }
                 } else if let Some((id, value)) = self.widgets.insert_text(text) {
-                    // Deliver committed IME text immediately instead of deferring
-                    // behind `debounce_ms`; otherwise the immediate redraw passes
-                    // the stale controlled value into `synchronize_controlled_value`
-                    // and wipes the committed text back to the previous string.
-                    self.text_change_debounces.remove(&id);
-                    self.debounce_due = self
-                        .text_change_debounces
-                        .values()
-                        .map(|(due, _)| *due)
-                        .min();
-                    self.dispatch_text_change(id, value);
+                    self.dispatch_text_change_immediate(id, value);
                     if let Some(window) = self.window.clone() {
                         self.sync_ime_cursor_area(&window);
                         window.request_redraw();

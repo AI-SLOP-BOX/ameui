@@ -576,7 +576,16 @@ impl<A: App> AmeApplication<A> {
                                 ),
                             });
                     }
-                    self.notify_text_change(id, value);
+                    if matches!(key.as_str(), "Named(Backspace)" | "Named(Delete)") {
+                        self.dispatch_text_change_immediate(id, value);
+                        if let Some(window) = self.window.clone() {
+                            self.widgets.reset_caret_blink();
+                            self.sync_ime_cursor_area(&window);
+                            window.request_redraw();
+                        }
+                    } else {
+                        self.notify_text_change(id, value);
+                    }
                 }
                 for (view_id, undo_action) in self.widgets.take_text_undo_requests() {
                     if self.app.on_text_edit_undo_request(view_id, undo_action)

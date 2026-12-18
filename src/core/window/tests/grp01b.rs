@@ -508,3 +508,57 @@ fn ime_commit_bypasses_debounce_so_controlled_value_updates_immediately() {
         "IME commit must dispatch TextFieldChanged immediately even when debounce_ms > 0"
     );
 }
+
+#[test]
+fn backspace_bypasses_debounce_so_deleted_characters_do_not_revert() {
+    let context = StateContext::default();
+    let tree = View::TextField(
+        crate::view::TextFieldView::new("こんにちは", "設定を検索...")
+            .with_debounce_ms(300),
+    )
+    .build()
+    .expect("text field builds")
+    .tree;
+    let field = tree.root.clone();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.last_view_tree = Some(Arc::new(tree.clone()));
+    app.widgets
+        .set_focused_text_field(Some(field.identity.clone()));
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 400,
+                height: 120,
+            },
+            &mut app.view_state,
+            &crate::theme::Theme::dark(),
+            1.0,
+        )
+        .expect("field paints");
+
+    // Seed a pending debounce entry and verify discrete deletion clears it and dispatches immediately.
+    app.widgets
+        .edit_key("Named(End)", KeyModifiers::default());
+    app.notify_text_change(field.id, "こんにちは".to_owned());
+    assert_eq!(app.text_change_debounces.len(), 1);
+    let (id, value) = app
+        .widgets
+        .edit_key("Named(Backspace)", KeyModifiers::default())
+        .expect("backspace edits focused field");
+    app.dispatch_text_change_immediate(id, value);
+
+    assert!(app.text_change_debounces.is_empty());
+    assert!(app.debounce_due.is_none());
+    assert!(
+        app.app
+            .events
+            .contains(&AmeEvent::TextFieldChanged(field.id, "こんにち".to_owned())),
+        "Backspace must dispatch TextFieldChanged immediately even when debounce_ms > 0"
+    );
+}
