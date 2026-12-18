@@ -164,7 +164,7 @@ impl WidgetRenderer {
                 f64::from(y),
                 f64::from(x + bounds.size.width),
                 f64::from(y + bounds.size.height),
-                radius + 1.0,
+                radius,
                 corner_smoothing,
             );
             let card = super::squircle::smooth_rounded_rect_path(
