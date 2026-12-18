@@ -273,6 +273,19 @@ impl WidgetRenderer {
         machine_changed || field_changed
     }
 
+    /// Commits any in-progress IME preedit into the focused editable field.
+    pub fn commit_preedit(&mut self) -> Option<(ViewId, String)> {
+        let field = self.focused_field()?;
+        if !field.editable {
+            return None;
+        }
+        let preedit = field.editor.get().preedit;
+        if preedit.is_empty() {
+            return None;
+        }
+        self.insert_text(&preedit)
+    }
+
     /// Cancels transient IME composition without changing committed text or selection.
     pub fn cancel_preedit(&mut self) -> bool {
         let mut changed = self.machines.ime.cancel();
@@ -288,5 +301,45 @@ impl WidgetRenderer {
             self.invalidate_paint_cache();
         }
         changed
+    }
+}
+
+#[cfg(test)]
+mod preedit_commit_tests {
+    use super::*;
+    use crate::{
+        theme::Theme,
+        view::{TextFieldView, View},
+        widgets::WidgetRenderer,
+    };
+
+    #[test]
+    fn commit_preedit_persists_active_composition_and_clears_state() {
+        let mut renderer = WidgetRenderer::new();
+        let context = crate::state::StateContext::default();
+        let mut states = context.view_state_store();
+        let theme = Theme::dark();
+        let viewport = Viewport {
+            width: 400,
+            height: 120,
+        };
+        let tree = View::TextField(TextFieldView::new("hello ", "placeholder"))
+            .build()
+            .expect("builds")
+            .tree;
+        let id = tree.root.id;
+        let mut scene = vello::Scene::new();
+        renderer
+            .draw(&mut scene, &tree, viewport, &mut states, &theme, 1.0)
+            .expect("draws text field");
+        let b = renderer.text_field_bounds[0].clone();
+        assert!(renderer.set_focus_at(f64::from(b.x + b.width - 12.0), f64::from(b.y + b.height * 0.5)));
+        assert!(renderer.update_preedit("あいう".to_owned(), Some((0, 9))));
+        let committed = renderer.commit_preedit();
+        assert_eq!(committed, Some((id, "hello あいう".to_owned())));
+        assert!(renderer.commit_preedit().is_none());
+        let field = renderer.focused_field().expect("field still focused");
+        assert!(field.editor.get().preedit.is_empty());
+        assert_eq!(field.editor.get().preedit_cursor, None);
     }
 }

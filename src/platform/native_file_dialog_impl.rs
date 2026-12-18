@@ -1,4 +1,24 @@
 use super::*;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static FILE_DIALOG_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+
+pub(crate) struct FileDialogInFlightGuard;
+
+impl FileDialogInFlightGuard {
+    pub(crate) fn try_acquire() -> Option<Self> {
+        FILE_DIALOG_IN_FLIGHT
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| Self)
+    }
+}
+
+impl Drop for FileDialogInFlightGuard {
+    fn drop(&mut self) {
+        FILE_DIALOG_IN_FLIGHT.store(false, Ordering::Release);
+    }
+}
 
 impl NativeFileDialog {
     pub fn new() -> Self {
@@ -68,7 +88,11 @@ impl NativeFileDialog {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            let Some(_guard) = FileDialogInFlightGuard::try_acquire() else {
+                return;
+            };
             std::thread::spawn(move || {
+                let _guard = _guard;
                 let result = self.pick_file();
                 on_complete(result);
             });
@@ -102,7 +126,11 @@ impl NativeFileDialog {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            let Some(_guard) = FileDialogInFlightGuard::try_acquire() else {
+                return;
+            };
             std::thread::spawn(move || {
+                let _guard = _guard;
                 let result = self.save_file();
                 on_complete(result);
             });
@@ -136,7 +164,11 @@ impl NativeFileDialog {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            let Some(_guard) = FileDialogInFlightGuard::try_acquire() else {
+                return;
+            };
             std::thread::spawn(move || {
+                let _guard = _guard;
                 let result = self.pick_folder();
                 on_complete(result);
             });
