@@ -278,11 +278,18 @@ impl WidgetRenderer {
         } else {
             min_y
         };
-        let point = if field.paint_transform != vello::kurbo::Affine::IDENTITY {
-            field.paint_transform * vello::kurbo::Point::new(f64::from(x), f64::from(y))
+        if field.paint_transform != vello::kurbo::Affine::IDENTITY {
+            let p0 = field.paint_transform * vello::kurbo::Point::new(f64::from(x), f64::from(y));
+            let p1 = field.paint_transform
+                * vello::kurbo::Point::new(f64::from(x) + 1.0, f64::from(y + line_height));
+            Some((
+                p0.x.min(p1.x),
+                p0.y.min(p1.y),
+                (p1.x - p0.x).abs().max(1.0),
+                (p1.y - p0.y).abs().max(1.0),
+            ))
         } else {
-            vello::kurbo::Point::new(f64::from(x), f64::from(y))
-        };
-        Some((point.x, point.y, 1.0, f64::from(line_height)))
+            Some((f64::from(x), f64::from(y), 1.0, f64::from(line_height)))
+        }
     }
 }
