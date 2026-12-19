@@ -240,18 +240,20 @@ impl WidgetRenderer {
             && !paint_override.is_identity()
         {
             return anim_active_override::paint_override_pass(
-                self,
-                scene,
-                tree,
-                viewport,
-                states,
-                theme,
-                scale_factor,
-                reuse_layout,
-                assets,
-                state_context,
-                canvas,
-                paint_override,
+                anim_active_override::OverridePassArgs {
+                    renderer: self,
+                    scene,
+                    tree,
+                    viewport,
+                    states,
+                    theme,
+                    scale_factor,
+                    reuse_layout,
+                    assets,
+                    state_context,
+                    canvas,
+                    paint_override,
+                },
             );
         }
         // Renderer entry points are public and can receive trees without going

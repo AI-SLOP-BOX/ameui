@@ -99,7 +99,15 @@ impl WidgetRenderer {
         self.record_inspector_node(node, &bounds, x, y);
         match &node.kind {
             ViewKind::Knob { .. } => {
-                self.paint_knob(scene, node, bounds, x, y, states, theme)?;
+                self.paint_knob(crate::widgets::knob_render::KnobPaintArgs {
+                    scene,
+                    node,
+                    bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                })?;
             }
             ViewKind::Canvas { .. } | ViewKind::Overlay { .. } => {
                 self.paint_viewport_container(
@@ -331,7 +339,15 @@ impl WidgetRenderer {
                 self.paint_diff_node(scene, &bounds, x, y, theme, rows, mode);
             }
             ViewKind::Timeline { .. } => {
-                self.paint_timeline_node(scene, node, bounds, x, y, states, theme);
+                self.paint_timeline_node(timeline::TimelinePaintArgs {
+                    scene,
+                    node,
+                    bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                });
             }
             ViewKind::Select { .. } | ViewKind::CommandPalette { .. } => {
                 self.paint_select_or_palette(scene, node, &bounds, x, y, states, theme)?;

@@ -94,22 +94,38 @@ const EMOJI_SWASH_SOURCES: &[Source] = &[
 /// Paints `layout` with vector outlines for scalable faces and individual
 /// swash-rasterized images for colour/bitmap emoji faces, returning `true` when
 /// the GPU path handled the node.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn paint(
-    scene: &mut Scene,
-    scale_cx: &mut ScaleContext,
-    cache: &mut GpuGlyphCache,
-    layout: &parley::Layout<[u8; 4]>,
-    max_lines: Option<usize>,
-    scroll_x: f32,
-    scroll_y: f32,
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    _color: Color,
-    scale_factor: f32,
-) -> bool {
+pub(crate) struct GpuGlyphPaintArgs<'a> {
+    pub(crate) scene: &'a mut Scene,
+    pub(crate) scale_cx: &'a mut ScaleContext,
+    pub(crate) cache: &'a mut GpuGlyphCache,
+    pub(crate) layout: &'a parley::Layout<[u8; 4]>,
+    pub(crate) max_lines: Option<usize>,
+    pub(crate) scroll_x: f32,
+    pub(crate) scroll_y: f32,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) _color: Color,
+    pub(crate) scale_factor: f32,
+}
+
+pub(crate) fn paint(args: GpuGlyphPaintArgs<'_>) -> bool {
+    let GpuGlyphPaintArgs {
+        scene,
+        scale_cx,
+        cache,
+        layout,
+        max_lines,
+        scroll_x,
+        scroll_y,
+        x,
+        y,
+        width,
+        height,
+        _color,
+        scale_factor,
+    } = args;
     let scale_factor = if scale_factor.is_finite() && scale_factor > 0.0 {
         scale_factor
     } else {
