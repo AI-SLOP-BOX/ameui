@@ -143,7 +143,16 @@ fn render_painted_svg_with_context(
             .and_then(|ctx| ctx.tree.node(node.id))
             .map(|node| &node.kind);
         if let Some(kind) = kind
-            && paint_kind(&mut svg, kind, x, y, w, h, ctx.as_ref(), node)
+            && paint_kind(PaintKindArgs {
+                svg: &mut svg,
+                kind,
+                x,
+                y,
+                w,
+                h,
+                ctx: ctx.as_ref(),
+                node,
+            })
         {
             continue;
         }
@@ -165,17 +174,28 @@ fn render_painted_svg_with_context(
     svg
 }
 
-#[allow(clippy::too_many_arguments)]
-fn paint_kind(
-    svg: &mut String,
-    kind: &ame_ui::view::ViewKind,
+struct PaintKindArgs<'a> {
+    svg: &'a mut String,
+    kind: &'a ame_ui::view::ViewKind,
     x: f32,
     y: f32,
     w: f32,
     h: f32,
-    ctx: Option<&PaintContext<'_>>,
-    node: &PaintedNode,
-) -> bool {
+    ctx: Option<&'a PaintContext<'a>>,
+    node: &'a PaintedNode,
+}
+
+fn paint_kind(args: PaintKindArgs<'_>) -> bool {
+    let PaintKindArgs {
+        svg,
+        kind,
+        x,
+        y,
+        w,
+        h,
+        ctx,
+        node,
+    } = args;
     use ame_ui::view::ViewKind;
     match kind {
         ViewKind::Card | ViewKind::CardStyled { .. } => {
@@ -355,16 +375,16 @@ mod tests {
             corner_smoothing: None,
             shadows: None,
         };
-        assert!(paint_kind(
-            &mut svg,
-            &kind,
-            0.0,
-            0.0,
-            100.0,
-            50.0,
-            None,
-            &node("Card")
-        ));
+        assert!(paint_kind(PaintKindArgs {
+            svg: &mut svg,
+            kind: &kind,
+            x: 0.0,
+            y: 0.0,
+            w: 100.0,
+            h: 50.0,
+            ctx: None,
+            node: &node("Card"),
+        }));
         assert!(svg.contains("fill=\"red&quot; onclick=&quot;alert(1)\""));
         assert!(svg.contains("stroke=\"blue&lt;bad&gt;\""));
     }

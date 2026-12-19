@@ -196,17 +196,28 @@ pub(super) fn decode_rgba(path: &Path) -> Result<(u32, Vec<u8>), String> {
     Ok((image.width(), image.to_rgba8().into_raw()))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn build_report(
-    args: &VisualArgs,
-    name: &str,
-    theme: &str,
+struct VisualReportArgs<'a> {
+    args: &'a VisualArgs,
+    name: &'a str,
+    theme: &'a str,
     size: ImageSize,
     digest: String,
-    policy: &Tolerance,
-    diff: &VisualDiff,
-    verdict: &Verdict,
-) -> serde_json::Value {
+    policy: &'a Tolerance,
+    diff: &'a VisualDiff,
+    verdict: &'a Verdict,
+}
+
+fn build_report(input: VisualReportArgs<'_>) -> serde_json::Value {
+    let VisualReportArgs {
+        args,
+        name,
+        theme,
+        size,
+        digest,
+        policy,
+        diff,
+        verdict,
+    } = input;
     let bbox = diff
         .bbox
         .map(|rect| serde_json::json!([rect.x, rect.y, rect.width, rect.height]));
@@ -326,16 +337,16 @@ pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
         .unwrap_or_else(|| "baseline".to_owned());
     let size = ImageSize::new(baseline_width, diff.actual_size.height);
     let digest = case_digest(&SnapshotCase::new(name.clone(), size, args.theme.clone())).to_hex();
-    let report = build_report(
-        &args,
-        &name,
-        &args.theme,
+    let report = build_report(VisualReportArgs {
+        args: &args,
+        name: &name,
+        theme: &args.theme,
         size,
         digest,
-        &policy,
-        &diff,
-        &verdict,
-    );
+        policy: &policy,
+        diff: &diff,
+        verdict: &verdict,
+    });
     emit(&report, &args, &diff)?;
 
     if verdict.passed {
@@ -420,7 +431,7 @@ fn run_masked(args: VisualArgs) -> Result<(), String> {
         "actual": args.actual.display().to_string(),
         "case": {
             "name": name,
-            "theme": args.theme,
+            "theme": theme,
             "size": [size.width, size.height],
             "digest": digest,
         },
