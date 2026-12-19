@@ -146,16 +146,30 @@ fn pick_unobscured_point(
     default
 }
 
+pub(crate) struct SweepScrollAuditConfig<'a> {
+    pub(crate) selectors: &'a [String],
+    pub(crate) assert_isolated: bool,
+    pub(crate) max_p95_ms: Option<f64>,
+    pub(crate) viewport: ame_ui::app::Viewport,
+    pub(crate) scale: f32,
+    pub(crate) sweep_scroll_dir: Option<&'a std::path::Path>,
+}
+
 #[allow(clippy::too_many_lines)]
-pub(super) fn run_sweep_scroll_audit(
+pub(crate) fn run_sweep_scroll_audit(
     harness: &mut UiTestHarness<ame_ui::lang::AmeRuntime>,
     report: &HeadlessMeasurementReport,
-    selectors: &[String],
-    assert_isolated: bool,
-    viewport: ame_ui::app::Viewport,
-    scale: f32,
-    sweep_scroll_dir: Option<&std::path::Path>,
+    config: SweepScrollAuditConfig<'_>,
 ) -> Result<(serde_json::Value, bool), String> {
+    let SweepScrollAuditConfig {
+        selectors,
+        assert_isolated,
+        max_p95_ms,
+        viewport,
+        scale,
+        sweep_scroll_dir,
+    } = config;
+    let _ = max_p95_ms;
     let containers = harness.scroll_containers();
     let initial_offsets: Vec<(ame_ui::view::NodePath, f32)> = containers
         .iter()
