@@ -374,11 +374,11 @@ impl WidgetRenderer {
                 self.paint_image_or_svg(scene, node, x, y, &bounds, assets, state_context, theme)?;
             }
             ViewKind::Button { .. } => {
-                self.paint_button(
+                self.paint_button(button::ButtonPaintArgs {
                     scene,
                     layout,
                     node,
-                    &bounds,
+                    bounds: &bounds,
                     x,
                     y,
                     states,
@@ -386,7 +386,7 @@ impl WidgetRenderer {
                     assets,
                     state_context,
                     canvas,
-                )?;
+                })?;
             }
             ViewKind::Checkbox { .. }
             | ViewKind::Switch { .. }

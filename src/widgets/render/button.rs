@@ -1,22 +1,38 @@
 use super::*;
 use crate::layout::LayoutBox;
 
+pub(super) struct ButtonPaintArgs<'a> {
+    pub(super) scene: &'a mut Scene,
+    pub(super) layout: &'a LayoutTree,
+    pub(super) node: &'a ViewNode,
+    pub(super) bounds: &'a LayoutBox,
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) states: &'a mut ViewStateStore,
+    pub(super) theme: &'a Theme,
+    pub(super) assets: &'a AssetStore,
+    pub(super) state_context: &'a StateContext,
+    pub(super) canvas: &'a mut dyn crate::app::CanvasSlotDispatch,
+}
+
 impl WidgetRenderer {
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_button(
         &mut self,
-        scene: &mut Scene,
-        layout: &LayoutTree,
-        node: &ViewNode,
-        bounds: &LayoutBox,
-        x: f32,
-        y: f32,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+        args: ButtonPaintArgs<'_>,
     ) -> Result<bool, String> {
+        let ButtonPaintArgs {
+            scene,
+            layout,
+            node,
+            bounds,
+            x,
+            y,
+            states,
+            theme,
+            assets,
+            state_context,
+            canvas,
+        } = args;
         match &node.kind {
             ViewKind::Button {
                 label,
