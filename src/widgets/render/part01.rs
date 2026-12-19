@@ -279,7 +279,7 @@ impl WidgetRenderer {
                 canvas,
             );
         }
-        if let Some(result) = self.paint_node_wrapper_branch(
+        if let Some(result) = self.paint_node_wrapper_branch(part01_wrappers::WrapperBranchArgs {
             scene,
             layout,
             node,
@@ -290,7 +290,7 @@ impl WidgetRenderer {
             parent_x,
             parent_y,
             canvas,
-        ) {
+        }) {
             return result;
         }
         if !self.inspector_enabled
