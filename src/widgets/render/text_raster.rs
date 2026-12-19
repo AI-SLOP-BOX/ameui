@@ -92,15 +92,17 @@ pub(super) fn rasterize_layout_pixels(
         }
     } else {
         super::super::text_decoration_cpu::apply(
-            &mut pixels,
-            &ink,
-            raster_width,
-            raster_height,
-            font_size,
-            scale_factor,
-            gradient.as_ref(),
-            stroke,
-            shadow,
+            super::super::text_decoration_cpu::CpuDecorationArgs {
+                pixels: &mut pixels,
+                ink: &ink,
+                raster_width,
+                raster_height,
+                font_size,
+                scale_factor,
+                gradient: gradient.as_ref(),
+                stroke,
+                shadow,
+            },
         );
     }
 
