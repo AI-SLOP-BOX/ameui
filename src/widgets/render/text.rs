@@ -555,18 +555,21 @@ impl WidgetRenderer {
                         && cached.wrap_tag == wrap_tag as u8
                 });
             if !cache_hit {
-                let entry = build_parley_entry(
-                    &mut self.parley_font_cx,
-                    &mut self.parley_layout_cx,
-                    spans,
-                    font_family.as_deref(),
+                let spec = text_layout::ParleyLayoutSpec {
+                    font_family: font_family.as_deref(),
                     theme,
                     default_rgba,
                     scale_factor,
                     scaled_font_size,
                     physical_line_height,
-                    box_w,
+                    max_width: box_w,
                     wrap,
+                };
+                let entry = build_parley_entry(
+                    &mut self.parley_font_cx,
+                    &mut self.parley_layout_cx,
+                    spans,
+                    &spec,
                     ellipsize,
                 );
                 self.retained_tree.store_text_layout(
@@ -643,20 +646,17 @@ impl WidgetRenderer {
             ..
         } = self;
         let entry = text_buffers.entry(key).or_insert_with(|| {
-            build_parley_entry(
-                parley_font_cx,
-                parley_layout_cx,
-                spans,
-                font_family.as_deref(),
+            let spec = text_layout::ParleyLayoutSpec {
+                font_family: font_family.as_deref(),
                 theme,
                 default_rgba,
                 scale_factor,
                 scaled_font_size,
                 physical_line_height,
-                box_w,
+                max_width: box_w,
                 wrap,
-                ellipsize,
-            )
+            };
+            build_parley_entry(parley_font_cx, parley_layout_cx, spans, &spec, ellipsize)
         });
         let effective_scroll_x = if matches!(wrap, Wrap::None) && entry.layout.is_rtl() {
             scroll.horizontal - (box_w - entry.layout.width())

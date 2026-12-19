@@ -9,22 +9,35 @@ pub(crate) fn snap_to_physical_pixel(logical: f32, scale_factor: f32) -> f32 {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct ParleyLayoutSpec<'a> {
+    pub(super) font_family: Option<&'a str>,
+    pub(super) theme: Option<&'a Theme>,
+    pub(super) default_rgba: [u8; 4],
+    pub(super) scale_factor: f32,
+    pub(super) scaled_font_size: f32,
+    pub(super) physical_line_height: f32,
+    pub(super) max_width: f32,
+    pub(super) wrap: Wrap,
+}
+
 fn build_parley_layout_from_spans(
     font_cx: &mut parley::FontContext,
     layout_cx: &mut parley::LayoutContext<[u8; 4]>,
     spans: &[TextSpan],
     bound: &[Cow<'_, str>],
-    font_family: Option<&str>,
-    theme: Option<&Theme>,
-    default_rgba: [u8; 4],
-    scale_factor: f32,
-    scaled_font_size: f32,
-    physical_line_height: f32,
-    max_width: f32,
-    wrap: Wrap,
+    spec: &ParleyLayoutSpec<'_>,
     suffix: Option<&str>,
 ) -> parley::Layout<[u8; 4]> {
+    let ParleyLayoutSpec {
+        font_family,
+        theme,
+        default_rgba,
+        scale_factor,
+        scaled_font_size,
+        physical_line_height,
+        max_width,
+        wrap,
+    } = *spec;
     let mut full_text = String::new();
     for text in bound {
         full_text.push_str(text);
@@ -91,22 +104,15 @@ fn build_parley_layout_from_spans(
     layout
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn build_parley_entry(
     font_cx: &mut parley::FontContext,
     layout_cx: &mut parley::LayoutContext<[u8; 4]>,
     spans: &[TextSpan],
-    font_family: Option<&str>,
-    theme: Option<&Theme>,
-    default_rgba: [u8; 4],
-    scale_factor: f32,
-    scaled_font_size: f32,
-    physical_line_height: f32,
-    max_width: f32,
-    wrap: Wrap,
+    spec: &ParleyLayoutSpec<'_>,
     ellipsize: Option<Ellipsize>,
 ) -> ParleyTextCacheEntry {
-    let apply_kinsoku = !matches!(wrap, Wrap::None);
+    let max_width = spec.max_width;
+    let apply_kinsoku = !matches!(spec.wrap, Wrap::None);
     let bound: Vec<Cow<'_, str>> = spans
         .iter()
         .map(|span| {
@@ -118,21 +124,7 @@ pub(super) fn build_parley_entry(
         })
         .collect();
     let full_text_len: usize = bound.iter().map(|s| s.len()).sum();
-    let layout = build_parley_layout_from_spans(
-        font_cx,
-        layout_cx,
-        spans,
-        &bound,
-        font_family,
-        theme,
-        default_rgba,
-        scale_factor,
-        scaled_font_size,
-        physical_line_height,
-        max_width,
-        wrap,
-        None,
-    );
+    let layout = build_parley_layout_from_spans(font_cx, layout_cx, spans, &bound, spec, None);
     let Some(Ellipsize::End(limit)) = ellipsize else {
         return ParleyTextCacheEntry {
             layout,
@@ -203,21 +195,8 @@ pub(super) fn build_parley_entry(
     };
     let mut fits = |byte_end: usize| -> bool {
         let (sub_spans, sub_bound) = slice_spans(byte_end);
-        let candidate_layout = build_parley_layout_from_spans(
-            font_cx,
-            layout_cx,
-            &sub_spans,
-            &sub_bound,
-            font_family,
-            theme,
-            default_rgba,
-            scale_factor,
-            scaled_font_size,
-            physical_line_height,
-            max_width,
-            wrap,
-            Some("…"),
-        );
+        let candidate_layout =
+            build_parley_layout_from_spans(font_cx, layout_cx, &sub_spans, &sub_bound, spec, Some("…"));
         candidate_layout.len() <= visible_lines
             && candidate_layout
                 .lines()
@@ -234,21 +213,8 @@ pub(super) fn build_parley_entry(
         }
     }
     let (sub_spans, sub_bound) = slice_spans(boundaries[lo]);
-    let final_layout = build_parley_layout_from_spans(
-        font_cx,
-        layout_cx,
-        &sub_spans,
-        &sub_bound,
-        font_family,
-        theme,
-        default_rgba,
-        scale_factor,
-        scaled_font_size,
-        physical_line_height,
-        max_width,
-        wrap,
-        Some("…"),
-    );
+    let final_layout =
+        build_parley_layout_from_spans(font_cx, layout_cx, &sub_spans, &sub_bound, spec, Some("…"));
     ParleyTextCacheEntry {
         layout: final_layout,
         max_lines: Some(visible_lines),
