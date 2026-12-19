@@ -85,12 +85,14 @@ fn build_parley_layout_from_spans(
                 &mut builder,
                 cursor..cursor + len,
                 span,
-                font_family,
-                theme,
-                default_rgba,
-                scale_factor,
-                scaled_font_size,
-                physical_line_height,
+                &text_spans::SpanStyleContext {
+                    fallback_family: font_family,
+                    theme,
+                    default_rgba,
+                    scale_factor,
+                    font_size: scaled_font_size,
+                    line_height: physical_line_height,
+                },
             );
             cursor += len;
         }

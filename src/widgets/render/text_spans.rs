@@ -86,18 +86,29 @@ pub(super) fn build_text_cache_signature(
     signature
 }
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct SpanStyleContext<'a> {
+    pub(super) fallback_family: Option<&'a str>,
+    pub(super) theme: Option<&'a Theme>,
+    pub(super) default_rgba: [u8; 4],
+    pub(super) scale_factor: f32,
+    pub(super) font_size: f32,
+    pub(super) line_height: f32,
+}
+
 pub(super) fn push_span_styles<'a>(
     builder: &mut parley::RangedBuilder<'a, [u8; 4]>,
     range: Range<usize>,
     span: &'a TextSpan,
-    fallback_family: Option<&'a str>,
-    theme: Option<&Theme>,
-    default_rgba: [u8; 4],
-    scale_factor: f32,
-    font_size: f32,
-    line_height: f32,
+    ctx: &SpanStyleContext<'a>,
 ) {
+    let SpanStyleContext {
+        fallback_family,
+        theme,
+        default_rgba,
+        scale_factor,
+        font_size,
+        line_height,
+    } = *ctx;
     let spacing_px = span
         .letter_spacing
         .map(|v| v as f32)
