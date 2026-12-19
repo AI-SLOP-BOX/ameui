@@ -166,17 +166,19 @@ impl WidgetRenderer {
                     }
                     self.active_clips.push(clip);
                     let result = self.paint_transformable_children(
-                        scene,
-                        transformable_affine,
-                        layout,
-                        node,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x,
-                        y,
-                        canvas,
+                        crate::widgets::transform_drag::TransformableChildrenArgs {
+                            scene,
+                            transform: transformable_affine,
+                            layout,
+                            node,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        },
                     );
                     self.active_clips.pop();
                     scene.pop_layer();
@@ -186,17 +188,19 @@ impl WidgetRenderer {
                     result?;
                 } else {
                     self.paint_transformable_children(
-                        scene,
-                        transformable_affine,
-                        layout,
-                        node,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x,
-                        y,
-                        canvas,
+                        crate::widgets::transform_drag::TransformableChildrenArgs {
+                            scene,
+                            transform: transformable_affine,
+                            layout,
+                            node,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        },
                     )?;
                     if concentric_context.is_some() {
                         self.concentric_parents.pop();
