@@ -431,7 +431,7 @@ fn run_masked(args: VisualArgs) -> Result<(), String> {
         "actual": args.actual.display().to_string(),
         "case": {
             "name": name,
-            "theme": theme,
+            "theme": args.theme,
             "size": [size.width, size.height],
             "digest": digest,
         },
