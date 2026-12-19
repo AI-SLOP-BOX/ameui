@@ -444,6 +444,7 @@ impl App for MotionStudio {
             input_border: Color::from_rgb8(64, 70, 76),
             selection: Color::from_rgba8(255, 112, 28, 126),
             focus_ring: Color::from_rgb8(255, 136, 59),
+            ime_underline: Color::from_rgb8(180, 186, 198),
         }
     }
 
