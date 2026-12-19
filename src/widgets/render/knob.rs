@@ -22,23 +22,32 @@ use vello::{
     peniko::{Color, Fill},
 };
 
+pub(crate) struct KnobPaintArgs<'a> {
+    pub(crate) scene: &'a mut Scene,
+    pub(crate) node: &'a ViewNode,
+    pub(crate) bounds: LayoutBox,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) states: &'a mut ViewStateStore,
+    pub(crate) theme: &'a Theme,
+}
+
 impl crate::widgets::WidgetRenderer {
     /// Live-renderer entry point dispatched from `render/part02.rs` for
     /// `ViewKind::Knob`. Derives geometry from the laid-out box, normalizes the
     /// absolute value through the shared pure model, paints the knob and
     /// registers it as a slider-like hit/focus target so pointer and keyboard
     /// navigation see a stable control identity.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn paint_knob(
-        &mut self,
-        scene: &mut Scene,
-        node: &ViewNode,
-        bounds: LayoutBox,
-        x: f32,
-        y: f32,
-        _states: &mut ViewStateStore,
-        theme: &Theme,
-    ) -> Result<(), String> {
+    pub(crate) fn paint_knob(&mut self, args: KnobPaintArgs<'_>) -> Result<(), String> {
+        let KnobPaintArgs {
+            scene,
+            node,
+            bounds,
+            x,
+            y,
+            states: _states,
+            theme,
+        } = args;
         let ViewKind::Knob {
             value,
             min,
