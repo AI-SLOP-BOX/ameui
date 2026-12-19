@@ -5,20 +5,35 @@ use vello::Scene;
 use vello::kurbo::Affine;
 use vello::peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct LayoutRasterRequest<'a> {
+    pub(super) layout: &'a parley::Layout<[u8; 4]>,
+    pub(super) max_lines: Option<usize>,
+    pub(super) scroll_x: f32,
+    pub(super) scroll_y: f32,
+    pub(super) raster_width: u32,
+    pub(super) raster_height: u32,
+    pub(super) font_size: f32,
+    pub(super) scale_factor: f32,
+    pub(super) paint: Option<&'a TextPaintStyle>,
+    pub(super) gpu_decoration: Option<&'a crate::core::text_decoration_gpu::GpuDecorationHook>,
+}
+
 pub(super) fn rasterize_layout_pixels(
     scale_cx: &mut swash::scale::ScaleContext,
-    layout: &parley::Layout<[u8; 4]>,
-    max_lines: Option<usize>,
-    scroll_x: f32,
-    scroll_y: f32,
-    raster_width: u32,
-    raster_height: u32,
-    font_size: f32,
-    scale_factor: f32,
-    paint: Option<&TextPaintStyle>,
-    gpu_decoration: Option<&crate::core::text_decoration_gpu::GpuDecorationHook>,
+    req: &LayoutRasterRequest<'_>,
 ) -> Option<ImageData> {
+    let LayoutRasterRequest {
+        layout,
+        max_lines,
+        scroll_x,
+        scroll_y,
+        raster_width,
+        raster_height,
+        font_size,
+        scale_factor,
+        paint,
+        gpu_decoration,
+    } = *req;
     if u64::from(raster_width).saturating_mul(u64::from(raster_height)) > 16 * 1024 * 1024 {
         return None;
     }

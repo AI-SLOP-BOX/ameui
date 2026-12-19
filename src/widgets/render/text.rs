@@ -613,16 +613,18 @@ impl WidgetRenderer {
                 }
                 let Some(image) = text_raster::rasterize_layout_pixels(
                     &mut self.scale_cx,
-                    &cached.layout,
-                    cached.max_lines,
-                    effective_scroll_x,
-                    scroll.vertical,
-                    raster_width,
-                    raster_height,
-                    font_size,
-                    scale_factor,
-                    paint,
-                    gpu_decoration.as_deref(),
+                    &text_raster::LayoutRasterRequest {
+                        layout: &cached.layout,
+                        max_lines: cached.max_lines,
+                        scroll_x: effective_scroll_x,
+                        scroll_y: scroll.vertical,
+                        raster_width,
+                        raster_height,
+                        font_size,
+                        scale_factor,
+                        paint,
+                        gpu_decoration: gpu_decoration.as_deref(),
+                    },
                 ) else {
                     return;
                 };
@@ -686,16 +688,18 @@ impl WidgetRenderer {
         }
         let Some(image) = text_raster::rasterize_layout_pixels(
             scale_cx,
-            &entry.layout,
-            entry.max_lines,
-            effective_scroll_x,
-            scroll.vertical,
-            raster_width,
-            raster_height,
-            font_size,
-            scale_factor,
-            paint,
-            gpu_decoration.as_deref(),
+            &text_raster::LayoutRasterRequest {
+                layout: &entry.layout,
+                max_lines: entry.max_lines,
+                scroll_x: effective_scroll_x,
+                scroll_y: scroll.vertical,
+                raster_width,
+                raster_height,
+                font_size,
+                scale_factor,
+                paint,
+                gpu_decoration: gpu_decoration.as_deref(),
+            },
         ) else {
             return;
         };
