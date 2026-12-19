@@ -139,6 +139,7 @@ impl App for AgentCommandCenter {
             input_border: Color::from_rgb8(50, 52, 58),
             selection: Color::from_rgba8(37, 99, 235, 80),
             focus_ring: Color::from_rgb8(59, 130, 246),
+            ime_underline: Color::from_rgb8(180, 186, 198),
         }
     }
 
