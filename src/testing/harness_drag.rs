@@ -147,13 +147,8 @@ impl<A: App> UiTestHarness<A> {
         if let Some((ref canvas_id, bounds)) = captured_canvas {
             let lx = end_x - f64::from(bounds.x);
             let ly = end_y - f64::from(bounds.y);
-            let _ = self.canvas_pointer(
-                canvas_id,
-                crate::app::CanvasPointerPhase::Up,
-                lx,
-                ly,
-                mods,
-            )?;
+            let _ =
+                self.canvas_pointer(canvas_id, crate::app::CanvasPointerPhase::Up, lx, ly, mods)?;
         } else {
             self.app.on_event(&crate::event::AmeEvent::PointerUp {
                 button,
@@ -238,7 +233,8 @@ mod drag_tests {
             canvas_id: &str,
             event: crate::app::CanvasPointerEvent,
         ) -> bool {
-            self.phases.push((canvas_id.to_owned(), event.phase, event.x, event.y));
+            self.phases
+                .push((canvas_id.to_owned(), event.phase, event.x, event.y));
             true
         }
         fn theme(&self) -> crate::theme::Theme {
@@ -279,7 +275,10 @@ app CanvasDrag {
 
         harness.draw_current().unwrap();
         let bounds = harness.renderer.canvas_bounds("draw").unwrap();
-        assert!(bounds.width > 0.0 && bounds.height > 0.0, "bounds={bounds:?}");
+        assert!(
+            bounds.width > 0.0 && bounds.height > 0.0,
+            "bounds={bounds:?}"
+        );
         let start_x = f64::from(bounds.x + bounds.width * 0.5);
         let start_y = f64::from(bounds.y + bounds.height * 0.5);
         let end_x = f64::from(bounds.x + bounds.width) + 50.0;
