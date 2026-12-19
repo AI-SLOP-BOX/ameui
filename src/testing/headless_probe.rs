@@ -110,7 +110,6 @@ impl ProbeResponse {
     }
 }
 
-
 fn find_canvas_at<A: App>(
     harness: &UiTestHarness<A>,
     node: &ViewNode,
@@ -157,12 +156,12 @@ pub(crate) fn find_widget_by_label<A: App>(
             ViewKind::Text(text) | ViewKind::SelectableText(text) => text == wanted,
             ViewKind::Button { label, .. } => label == wanted,
             ViewKind::Badge { text, .. } => text == wanted,
-            ViewKind::TextField { value, placeholder, .. } => {
-                value == wanted || placeholder == wanted
-            }
-            ViewKind::TextArea { value, placeholder, .. } => {
-                value == wanted || placeholder == wanted
-            }
+            ViewKind::TextField {
+                value, placeholder, ..
+            } => value == wanted || placeholder == wanted,
+            ViewKind::TextArea {
+                value, placeholder, ..
+            } => value == wanted || placeholder == wanted,
             ViewKind::Checkbox { label, .. } | ViewKind::Switch { label, .. } => label == wanted,
             _ => false,
         };
@@ -208,8 +207,14 @@ pub fn serve_headless_probe_io<A: App, R: BufRead, W: Write>(
     reader: R,
     mut writer: W,
 ) -> Result<(), String> {
-    let mut harness = UiTestHarness::new(app, Viewport { width: 1280, height: 800 })
-        .map_err(|e| format!("failed to initialize headless harness: {e}"))?;
+    let mut harness = UiTestHarness::new(
+        app,
+        Viewport {
+            width: 1280,
+            height: 800,
+        },
+    )
+    .map_err(|e| format!("failed to initialize headless harness: {e}"))?;
 
     for line_res in reader.lines() {
         let line = line_res.map_err(|e| format!("failed reading probe stdin: {e}"))?;
@@ -427,15 +432,14 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
                 }))
             } else {
                 let mut png_bytes = Vec::new();
-                if let Err(err) = image::DynamicImage::ImageRgba8(img)
-                    .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
-                {
+                if let Err(err) = image::DynamicImage::ImageRgba8(img).write_to(
+                    &mut std::io::Cursor::new(&mut png_bytes),
+                    image::ImageFormat::Png,
+                ) {
                     return ProbeResponse::err(format!("failed to encode png: {err}"));
                 }
-                let encoded = base64::Engine::encode(
-                    &base64::engine::general_purpose::STANDARD,
-                    &png_bytes,
-                );
+                let encoded =
+                    base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &png_bytes);
                 ProbeResponse::ok(serde_json::json!({
                     "width": width,
                     "height": height,
@@ -621,7 +625,10 @@ mod tests {
             .map(|l| serde_json::from_str(l).expect("json"))
             .collect();
         assert_eq!(lines.len(), 8);
-        assert!(lines.iter().all(|l| l["ok"] == true), "responses: {lines:?}");
+        assert!(
+            lines.iter().all(|l| l["ok"] == true),
+            "responses: {lines:?}"
+        );
 
         let before = image::open(&before_png).expect("before png").to_rgba8();
         let after = image::open(&after_png).expect("after png").to_rgba8();
