@@ -74,9 +74,9 @@ impl<A: App> UiTestHarness<A> {
         self.renderer
             .set_gpu_text_decoration(Some(std::sync::Arc::clone(&decoration_hook)));
         #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
-        let shader_hook = std::sync::Arc::new(
-            crate::core::shader_effect_gpu::GpuShaderHook::new(device, queue),
-        );
+        let shader_hook = std::sync::Arc::new(crate::core::shader_effect_gpu::GpuShaderHook::new(
+            device, queue,
+        ));
         self.renderer
             .set_gpu_shader_hook(Some(std::sync::Arc::clone(&shader_hook)));
         let engine = Engine::new(device).map_err(|error| UiTestError::Render(error.to_string()))?;
