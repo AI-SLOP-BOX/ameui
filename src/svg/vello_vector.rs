@@ -154,7 +154,8 @@ fn paint_stroke(
             usvg::LineCap::Square => Cap::Square,
         })
         .with_join(match stroke.linejoin() {
-            usvg::LineJoin::Miter | usvg::LineJoin::MiterClip => Join::Miter,
+            usvg::LineJoin::Miter => Join::Miter,
+            usvg::LineJoin::MiterClip => return false,
             usvg::LineJoin::Round => Join::Round,
             usvg::LineJoin::Bevel => Join::Bevel,
         })

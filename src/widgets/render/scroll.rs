@@ -8,24 +8,42 @@ mod scrollbars;
 #[cfg(test)]
 pub(crate) use scrollbars::scrollbar_paint_spec_with;
 
+struct HorizontalRegionArgs<'a> {
+    scene: &'a mut Scene,
+    layout: &'a crate::layout::LayoutTree,
+    node: &'a ViewNode,
+    bounds: &'a crate::layout::LayoutBox,
+    content_width: f32,
+    scrollbar: crate::view::ScrollbarVisibility,
+    x: f32,
+    y: f32,
+    states: &'a mut ViewStateStore,
+    theme: &'a Theme,
+    assets: &'a AssetStore,
+    state_context: &'a StateContext,
+    canvas: &'a mut dyn crate::app::CanvasSlotDispatch,
+}
+
 impl WidgetRenderer {
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn paint_horizontal_region(
+    fn paint_horizontal_region(
         &mut self,
-        scene: &mut Scene,
-        layout: &crate::layout::LayoutTree,
-        node: &ViewNode,
-        bounds: &crate::layout::LayoutBox,
-        content_width: f32,
-        scrollbar: crate::view::ScrollbarVisibility,
-        x: f32,
-        y: f32,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+        args: HorizontalRegionArgs<'_>,
     ) -> Result<bool, String> {
+        let HorizontalRegionArgs {
+            scene,
+            layout,
+            node,
+            bounds,
+            content_width,
+            scrollbar,
+            x,
+            y,
+            states,
+            theme,
+            assets,
+            state_context,
+            canvas,
+        } = args;
         let motion = states
             .state_for(&node.identity, ScrollMotion::default())
             .map_err(|error| error.to_string())?;
@@ -148,13 +166,13 @@ impl WidgetRenderer {
                 } else {
                     (*total_count as f32) * (item_width.unwrap_or(128) as f32)
                 };
-                self.paint_horizontal_region(
+                self.paint_horizontal_region(HorizontalRegionArgs {
                     scene,
                     layout,
                     node,
                     bounds,
                     content_width,
-                    *scrollbar,
+                    scrollbar: *scrollbar,
                     x,
                     y,
                     states,
@@ -162,7 +180,7 @@ impl WidgetRenderer {
                     assets,
                     state_context,
                     canvas,
-                )
+                })
             }
             ViewKind::HorizontalScrollView {
                 scroll_to,

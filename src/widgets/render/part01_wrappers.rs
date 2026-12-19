@@ -1,21 +1,36 @@
 use super::*;
 use crate::widgets::render::part02::PaintNodeRequest;
 
+pub(super) struct WrapperBranchArgs<'a> {
+    pub(super) scene: &'a mut Scene,
+    pub(super) layout: &'a LayoutTree,
+    pub(super) node: &'a ViewNode,
+    pub(super) states: &'a mut ViewStateStore,
+    pub(super) theme: &'a Theme,
+    pub(super) assets: &'a AssetStore,
+    pub(super) state_context: &'a StateContext,
+    pub(super) parent_x: f32,
+    pub(super) parent_y: f32,
+    pub(super) canvas: &'a mut dyn crate::app::CanvasSlotDispatch,
+}
+
 impl WidgetRenderer {
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_node_wrapper_branch(
         &mut self,
-        scene: &mut Scene,
-        layout: &LayoutTree,
-        node: &ViewNode,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        parent_x: f32,
-        parent_y: f32,
-        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+        args: WrapperBranchArgs<'_>,
     ) -> Option<Result<(), String>> {
+        let WrapperBranchArgs {
+            scene,
+            layout,
+            node,
+            states,
+            theme,
+            assets,
+            state_context,
+            parent_x,
+            parent_y,
+            canvas,
+        } = args;
         let mut paint = || -> Result<(), String> {
             if let ViewKind::AccessibleHitArea { action_id } = &node.kind {
                 // Ghost button: invisible, still hit-testable and keyboard-focusable.
