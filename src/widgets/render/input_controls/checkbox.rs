@@ -1,23 +1,44 @@
 use super::super::*;
 use crate::layout::LayoutBox;
 
+pub(super) struct CheckboxPaintArgs<'a> {
+    pub(super) scene: &'a mut Scene,
+    pub(super) node: &'a ViewNode,
+    pub(super) bounds: &'a LayoutBox,
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) label: &'a str,
+    pub(super) checked: bool,
+    pub(super) indeterminate: bool,
+    pub(super) disabled: bool,
+    pub(super) strikethrough: bool,
+    pub(super) states: &'a mut ViewStateStore,
+    pub(super) theme: &'a Theme,
+}
+
 impl WidgetRenderer {
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_checkbox_control(
         &mut self,
-        scene: &mut Scene,
-        node: &ViewNode,
-        bounds: &LayoutBox,
-        x: f32,
-        y: f32,
-        label: &str,
-        checked: &bool,
-        indeterminate: &bool,
-        disabled: &bool,
-        strikethrough: &bool,
-        states: &mut ViewStateStore,
-        theme: &Theme,
+        args: CheckboxPaintArgs<'_>,
     ) -> Result<bool, String> {
+        let CheckboxPaintArgs {
+            scene,
+            node,
+            bounds,
+            x,
+            y,
+            label,
+            checked,
+            indeterminate,
+            disabled,
+            strikethrough,
+            states,
+            theme,
+        } = args;
+        let checked = &checked;
+        let indeterminate = &indeterminate;
+        let disabled = &disabled;
+        let strikethrough = &strikethrough;
         let hovered = states
             .state_for(&node.identity, false)
             .map_err(|error| error.to_string())?;
