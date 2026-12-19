@@ -278,7 +278,6 @@ impl ButtonHitIndex {
     }
 }
 
-
 /// Spatial-hash index for widget hit targets backed by [`crate::spatial_grid::SpatialHashGrid`].
 #[allow(dead_code)]
 pub(crate) struct SpatialTargetGrid {
@@ -296,12 +295,15 @@ impl SpatialTargetGrid {
     pub(crate) fn rebuild_from_rects(&mut self, rects: &[(f32, f32, f32, f32)]) {
         self.grid.clear();
         for (idx, &(x, y, w, h)) in rects.iter().enumerate() {
-            self.grid.insert(idx, crate::spatial_grid::SpatialRect::new(x, y, w, h));
+            self.grid
+                .insert(idx, crate::spatial_grid::SpatialRect::new(x, y, w, h));
         }
     }
 
     pub(crate) fn query_rect(&self, x: f32, y: f32, w: f32, h: f32) -> Vec<usize> {
-        let mut hits = self.grid.query_rect(crate::spatial_grid::SpatialRect::new(x, y, w, h));
+        let mut hits = self
+            .grid
+            .query_rect(crate::spatial_grid::SpatialRect::new(x, y, w, h));
         hits.sort_unstable();
         hits
     }

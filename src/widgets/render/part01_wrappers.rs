@@ -1,5 +1,5 @@
-use crate::widgets::render::part02::PaintNodeRequest;
 use super::*;
+use crate::widgets::render::part02::PaintNodeRequest;
 
 impl WidgetRenderer {
     #[allow(clippy::too_many_arguments)]
