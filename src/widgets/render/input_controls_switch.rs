@@ -1,22 +1,37 @@
 use super::*;
 
+pub(super) struct SwitchPaintArgs<'a> {
+    pub(super) scene: &'a mut Scene,
+    pub(super) node: &'a ViewNode,
+    pub(super) bounds: &'a crate::layout::LayoutBox,
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) label: &'a str,
+    pub(super) checked: bool,
+    pub(super) disabled: bool,
+    pub(super) states: &'a mut ViewStateStore,
+    pub(super) theme: &'a Theme,
+}
+
 impl WidgetRenderer {
     /// Paints a Switch control (pill toggle). Extracted to keep the parent
     /// dispatch file under the 800-line policy.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_switch_control(
         &mut self,
-        scene: &mut Scene,
-        node: &ViewNode,
-        bounds: &crate::layout::LayoutBox,
-        x: f32,
-        y: f32,
-        label: &str,
-        checked: bool,
-        disabled: bool,
-        states: &mut ViewStateStore,
-        theme: &Theme,
+        args: SwitchPaintArgs<'_>,
     ) -> Result<bool, String> {
+        let SwitchPaintArgs {
+            scene,
+            node,
+            bounds,
+            x,
+            y,
+            label,
+            checked,
+            disabled,
+            states,
+            theme,
+        } = args;
         // Pill toggle: track with the knob sliding to the checked side.
         let hovered = states
             .state_for(&node.identity, false)

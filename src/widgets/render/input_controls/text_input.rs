@@ -4,20 +4,34 @@ use crate::layout::LayoutBox;
 use crate::widgets::caret_motion::CaretMotion;
 use crate::widgets::state_types::CaretPaintMotion;
 
+pub(super) struct TextInputPaintArgs<'a> {
+    pub(super) scene: &'a mut Scene,
+    pub(super) node: &'a ViewNode,
+    pub(super) bounds: &'a LayoutBox,
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) value: &'a str,
+    pub(super) placeholder: &'a str,
+    pub(super) states: &'a mut ViewStateStore,
+    pub(super) theme: &'a Theme,
+}
+
 impl WidgetRenderer {
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_text_input_control(
         &mut self,
-        scene: &mut Scene,
-        node: &ViewNode,
-        bounds: &LayoutBox,
-        x: f32,
-        y: f32,
-        value: &str,
-        placeholder: &str,
-        states: &mut ViewStateStore,
-        theme: &Theme,
+        args: TextInputPaintArgs<'_>,
     ) -> Result<bool, String> {
+        let TextInputPaintArgs {
+            scene,
+            node,
+            bounds,
+            x,
+            y,
+            value,
+            placeholder,
+            states,
+            theme,
+        } = args;
         let multiline = matches!(&node.kind, ViewKind::TextArea { .. });
         let password = matches!(&node.kind, ViewKind::TextField { password: true, .. });
         let invalid = matches!(&node.kind, ViewKind::TextField { invalid: true, .. });

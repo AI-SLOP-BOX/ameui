@@ -91,24 +91,28 @@ pub struct SvgRasterizer {
     vector_cache: HashMap<(u64, u32, u32, ImageFit), Option<(Arc<str>, Arc<Scene>)>>,
     #[cfg(feature = "svg")]
     fontdb: Arc<resvg::usvg::fontdb::Database>,
+    #[cfg(feature = "svg")]
+    preferred_font_family: &'static str,
 }
 
 #[cfg_attr(not(feature = "svg"), allow(clippy::derivable_impls))]
 impl Default for SvgRasterizer {
     fn default() -> Self {
         #[cfg(feature = "svg")]
-        let fontdb = {
+        let (fontdb, preferred_font_family) = {
             let mut fontdb = resvg::usvg::fontdb::Database::new();
             fontdb.load_system_fonts();
             let preferred = crate::widgets::resolve_ui_font_family_in_usvg(&fontdb);
             fontdb.set_sans_serif_family(preferred);
-            Arc::new(fontdb)
+            (Arc::new(fontdb), preferred)
         };
         Self {
             cache: ImageCache::default(),
             vector_cache: HashMap::new(),
             #[cfg(feature = "svg")]
             fontdb,
+            #[cfg(feature = "svg")]
+            preferred_font_family,
         }
     }
 }
@@ -156,9 +160,9 @@ impl SvgRasterizer {
         #[cfg(feature = "svg")]
         {
             let options = resvg::usvg::Options {
-                // Keep SVG text aligned with Ame's platform default instead of
-                // forcing a macOS-only family on Windows, Linux, or Android.
-                font_family: crate::widgets::DEFAULT_UI_FONT_FAMILY.to_owned(),
+                // Use the resolved family actually present in fontdb so macOS,
+                // Windows, and Linux fallbacks are honored by usvg text shaping.
+                font_family: self.preferred_font_family.to_owned(),
                 ..Default::default()
             };
             let db = self.fontdb.clone();
@@ -299,7 +303,7 @@ impl SvgRasterizer {
         #[cfg(feature = "svg")]
         {
             let options = resvg::usvg::Options {
-                font_family: crate::widgets::DEFAULT_UI_FONT_FAMILY.to_owned(),
+                font_family: self.preferred_font_family.to_owned(),
                 ..Default::default()
             };
             let db = self.fontdb.clone();
