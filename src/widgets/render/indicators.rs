@@ -7,22 +7,38 @@ mod picker_and_accordion;
 #[path = "indicators/stepper_and_pagination.rs"]
 mod stepper_and_pagination;
 
+pub(super) struct IndicatorPaintArgs<'a> {
+    pub(super) scene: &'a mut Scene,
+    pub(super) layout: &'a crate::layout::LayoutTree,
+    pub(super) node: &'a ViewNode,
+    pub(super) bounds: &'a crate::layout::LayoutBox,
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) states: &'a mut ViewStateStore,
+    pub(super) theme: &'a Theme,
+    pub(super) assets: &'a AssetStore,
+    pub(super) state_context: &'a StateContext,
+    pub(super) canvas: &'a mut dyn crate::app::CanvasSlotDispatch,
+}
+
 impl WidgetRenderer {
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_interactive_indicators(
         &mut self,
-        scene: &mut Scene,
-        layout: &crate::layout::LayoutTree,
-        node: &ViewNode,
-        bounds: &crate::layout::LayoutBox,
-        x: f32,
-        y: f32,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+        args: IndicatorPaintArgs<'_>,
     ) -> Result<bool, String> {
+        let IndicatorPaintArgs {
+            scene,
+            layout,
+            node,
+            bounds,
+            x,
+            y,
+            states,
+            theme,
+            assets,
+            state_context,
+            canvas,
+        } = args;
         match &node.kind {
             ViewKind::DatePicker { .. } | ViewKind::Badge { .. } => {
                 self.paint_date_and_badge(scene, node, bounds, x, y, states, theme)
