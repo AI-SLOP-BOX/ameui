@@ -95,17 +95,25 @@ pub struct SvgRasterizer {
     preferred_font_family: &'static str,
 }
 
+#[cfg(feature = "svg")]
+fn shared_svg_fontdb() -> (Arc<resvg::usvg::fontdb::Database>, &'static str) {
+    static SHARED: std::sync::OnceLock<(Arc<resvg::usvg::fontdb::Database>, &'static str)> =
+        std::sync::OnceLock::new();
+    let (db, preferred) = SHARED.get_or_init(|| {
+        let mut fontdb = resvg::usvg::fontdb::Database::new();
+        fontdb.load_system_fonts();
+        let preferred = crate::widgets::resolve_ui_font_family_in_usvg(&fontdb);
+        fontdb.set_sans_serif_family(preferred);
+        (Arc::new(fontdb), preferred)
+    });
+    (Arc::clone(db), *preferred)
+}
+
 #[cfg_attr(not(feature = "svg"), allow(clippy::derivable_impls))]
 impl Default for SvgRasterizer {
     fn default() -> Self {
         #[cfg(feature = "svg")]
-        let (fontdb, preferred_font_family) = {
-            let mut fontdb = resvg::usvg::fontdb::Database::new();
-            fontdb.load_system_fonts();
-            let preferred = crate::widgets::resolve_ui_font_family_in_usvg(&fontdb);
-            fontdb.set_sans_serif_family(preferred);
-            (Arc::new(fontdb), preferred)
-        };
+        let (fontdb, preferred_font_family) = shared_svg_fontdb();
         Self {
             cache: ImageCache::default(),
             vector_cache: HashMap::new(),
