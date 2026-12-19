@@ -1,5 +1,19 @@
 use super::*;
 
+pub(super) struct TextInputMetadata<'a> {
+    pub(super) node: &'a ViewNode,
+    pub(super) value: &'a str,
+    pub(super) multiline: bool,
+    pub(super) disabled: bool,
+    pub(super) read_only: bool,
+    pub(super) password: bool,
+    pub(super) editor_font_size: f32,
+    pub(super) editor: State<TextEditorState>,
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) bounds: &'a crate::layout::LayoutBox,
+}
+
 impl WidgetRenderer {
     /// REQ-456: last painted caret-bar x (headless pins observe glides here).
     #[doc(hidden)]
@@ -31,21 +45,20 @@ impl WidgetRenderer {
 }
 
 impl WidgetRenderer {
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn register_text_input_metadata(
-        &mut self,
-        node: &ViewNode,
-        value: &str,
-        multiline: bool,
-        disabled: bool,
-        read_only: bool,
-        password: bool,
-        editor_font_size: f32,
-        editor: State<TextEditorState>,
-        x: f32,
-        y: f32,
-        bounds: &crate::layout::LayoutBox,
-    ) {
+    pub(super) fn register_text_input_metadata(&mut self, meta: TextInputMetadata<'_>) {
+        let TextInputMetadata {
+            node,
+            value,
+            multiline,
+            disabled,
+            read_only,
+            password,
+            editor_font_size,
+            editor,
+            x,
+            y,
+            bounds,
+        } = meta;
         if self.preserve_interaction_metadata {
             return;
         }

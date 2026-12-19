@@ -518,21 +518,23 @@ impl WidgetRenderer {
             super::input_controls_preedit::draw_ime_preedit_segments(
                 self,
                 &mut preedit_scene,
-                theme,
-                &editor_value,
-                &display_value,
-                comp_start,
-                comp_end,
-                masked,
-                multiline,
-                text_x,
-                y,
-                single_line_top,
-                content_width,
-                editor_font_size,
-                editor_line_height,
-                horizontal_scroll,
-                vertical_scroll,
+                &super::input_controls_preedit::PreeditSegmentsRequest {
+                    theme,
+                    editor_value: &editor_value,
+                    display_value: &display_value,
+                    comp_start,
+                    comp_end,
+                    masked,
+                    multiline,
+                    text_x,
+                    y,
+                    single_line_top,
+                    content_width,
+                    editor_font_size,
+                    editor_line_height,
+                    horizontal_scroll,
+                    vertical_scroll,
+                },
             );
             let preedit_caret = Rect::new(
                 caret_rect.x0,
@@ -565,7 +567,7 @@ impl WidgetRenderer {
             });
         }
         scene.pop_layer();
-        self.register_text_input_metadata(
+        self.register_text_input_metadata(super::input_caret_motion::TextInputMetadata {
             node,
             value,
             multiline,
@@ -577,7 +579,7 @@ impl WidgetRenderer {
             x,
             y,
             bounds,
-        );
+        });
         Ok(true)
     }
 }
