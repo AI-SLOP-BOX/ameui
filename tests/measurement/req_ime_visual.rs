@@ -61,6 +61,7 @@ impl App for ImeApp {
         t.background = Color::from_rgb8(255, 255, 255);
         t.focus_ring = Color::TRANSPARENT;
         t.accent = Color::from_rgb8(255, 0, 255);
+        t.ime_underline = Color::from_rgb8(255, 0, 255);
         t.text = Color::from_rgb8(0, 0, 0);
         t
     }
