@@ -1,5 +1,15 @@
 use super::*;
 
+pub(crate) struct VirtualListLayoutArgs<'a> {
+    pub(crate) layout: &'a mut LayoutTree,
+    pub(crate) node: &'a ViewNode,
+    pub(crate) height: u32,
+    pub(crate) row_height: u32,
+    pub(crate) grid: Option<&'a crate::view::AdaptiveGridSpec>,
+    pub(crate) variable_height: bool,
+    pub(crate) parent_is_horizontal: bool,
+}
+
 impl WidgetRenderer {
     pub(crate) fn create_horizontal_virtual_list_layout(
         &mut self,
@@ -139,17 +149,19 @@ impl WidgetRenderer {
         self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn create_virtual_list_layout(
         &mut self,
-        layout: &mut LayoutTree,
-        node: &ViewNode,
-        height: u32,
-        row_height: u32,
-        grid: Option<&crate::view::AdaptiveGridSpec>,
-        variable_height: bool,
-        parent_is_horizontal: bool,
+        args: VirtualListLayoutArgs<'_>,
     ) -> Result<taffy::NodeId, String> {
+        let VirtualListLayoutArgs {
+            layout,
+            node,
+            height,
+            row_height,
+            grid,
+            variable_height,
+            parent_is_horizontal,
+        } = args;
         let range = self
             .virtual_ranges
             .get(&node.identity)

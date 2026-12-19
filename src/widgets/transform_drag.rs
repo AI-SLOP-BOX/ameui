@@ -169,6 +169,20 @@ impl TransformDragState {
     }
 }
 
+pub(crate) struct TransformableChildrenArgs<'a> {
+    pub(crate) scene: &'a mut Scene,
+    pub(crate) transform: Option<Affine>,
+    pub(crate) layout: &'a LayoutTree,
+    pub(crate) node: &'a ViewNode,
+    pub(crate) states: &'a mut ViewStateStore,
+    pub(crate) theme: &'a Theme,
+    pub(crate) assets: &'a AssetStore,
+    pub(crate) state_context: &'a StateContext,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) canvas: &'a mut dyn crate::app::CanvasSlotDispatch,
+}
+
 impl WidgetRenderer {
     /// Publish/repair a marker's metadata at paint time without discarding a
     /// handle persisted from an earlier drag. An untouched marker follows new
@@ -199,21 +213,23 @@ impl WidgetRenderer {
     /// Paint only the wrapped child subtree, optionally under a scene affine.
     /// The marker's own handle squares stay outside this call so they remain
     /// fixed affordances while the content moves beneath them.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn paint_transformable_children(
         &mut self,
-        scene: &mut Scene,
-        transform: Option<Affine>,
-        layout: &LayoutTree,
-        node: &ViewNode,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        x: f32,
-        y: f32,
-        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+        args: TransformableChildrenArgs<'_>,
     ) -> Result<(), String> {
+        let TransformableChildrenArgs {
+            scene,
+            transform,
+            layout,
+            node,
+            states,
+            theme,
+            assets,
+            state_context,
+            x,
+            y,
+            canvas,
+        } = args;
         let Some(transform) = transform.filter(|t| *t != Affine::IDENTITY) else {
             for child in &node.children {
                 self.paint_node(

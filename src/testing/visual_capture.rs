@@ -75,7 +75,6 @@ impl<A: App> UiTestHarness<A> {
     /// Scroll-view content is excluded because extending beyond its viewport
     /// is the intended behavior there.
     pub fn layout_overflows(&self) -> Vec<LayoutOverflow> {
-        #[allow(clippy::too_many_arguments)]
         fn visit<A: App>(
             harness: &UiTestHarness<A>,
             parent: &crate::view::ViewNode,
