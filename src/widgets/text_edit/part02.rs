@@ -17,8 +17,7 @@ impl WidgetRenderer {
             Some((width * scale).max(1.0)),
             Wrap::WordOrGlyph,
             |layout| {
-                let cursor =
-                    parley::Cursor::from_byte_index(layout, clamped, affinity.to_parley());
+                let cursor = parley::Cursor::from_byte_index(layout, clamped, affinity.to_parley());
                 let geom = cursor.geometry(layout, 1.0);
                 let cluster = match affinity {
                     Affinity::After => cursor
@@ -29,17 +28,15 @@ impl WidgetRenderer {
                         .downstream_cluster(layout)
                         .or_else(|| cursor.upstream_cluster(layout)),
                 };
-                let line_metrics = cluster
-                    .map(|c| *c.line().metrics())
-                    .or_else(|| {
-                        layout
-                            .get(layout.len().saturating_sub(1))
-                            .map(|l| *l.metrics())
+                let line_metrics = cluster.map(|c| *c.line().metrics()).or_else(|| {
+                    layout
+                        .get(layout.len().saturating_sub(1))
+                        .map(|l| *l.metrics())
+                });
+                let (y0, height) = line_metrics
+                    .map_or((geom.y0 as f32, (geom.y1 - geom.y0) as f32), |m| {
+                        (m.block_min_coord, m.line_height)
                     });
-                let (y0, height) = line_metrics.map_or(
-                    (geom.y0 as f32, (geom.y1 - geom.y0) as f32),
-                    |m| (m.block_min_coord, m.line_height),
-                );
                 Some((geom.x0 as f32 / scale, y0 / scale, height / scale))
             },
         )
@@ -80,7 +77,12 @@ impl WidgetRenderer {
                         geom.y0 as f32,
                         ((geom.y1 - geom.y0) as f32).max(font_size * scale * 1.35),
                     ),
-                    |m| (m.block_min_coord, m.line_height.max(font_size * scale * 1.35)),
+                    |m| {
+                        (
+                            m.block_min_coord,
+                            m.line_height.max(font_size * scale * 1.35),
+                        )
+                    },
                 );
                 let target_y = if up {
                     cur_y - line_height * 0.5
@@ -218,7 +220,7 @@ impl WidgetRenderer {
     }
 
     pub fn toggle_password_reveal_at(&mut self, x: f64, y: f64) -> bool {
-        let Some(field) = self.text_field_bounds.iter().find(|field| {
+        let Some(field) = self.text_field_bounds.iter().rev().find(|field| {
             let (lx, ly) = crate::widgets::hit_test::paint_local_point(field.paint_transform, x, y);
             field.allow_reveal
                 && lx >= f64::from(field.x + field.width - 38.0)
@@ -279,7 +281,7 @@ impl WidgetRenderer {
     }
 
     pub fn toggle_caret_visibility(&mut self) {
-        if self.has_text_focus() {
+        if self.has_text_focus() || self.palette_focused() || self.searchable_select_open() {
             self.caret_visible = !self.caret_visible;
         }
     }
@@ -488,6 +490,79 @@ mod caret_blink_wiring_tests {
         assert!(!renderer.is_caret_visible());
         renderer.sync_caret_blink_at(1060);
         assert!(renderer.is_caret_visible());
+    }
+
+    #[test]
+    fn caret_resets_visible_on_same_field_click_and_overlay_toggle() {
+        let mut renderer = WidgetRenderer::new();
+        let context = crate::state::StateContext::default();
+        let mut states = context.view_state_store();
+        let theme = crate::theme::Theme::dark();
+        let viewport = Viewport {
+            width: 320,
+            height: 120,
+        };
+        let tree = crate::view::View::TextField(crate::view::TextFieldView::new("abc", "p"))
+            .build()
+            .expect("builds")
+            .tree;
+        let mut scene = vello::Scene::new();
+        renderer
+            .draw(&mut scene, &tree, viewport, &mut states, &theme, 1.0)
+            .expect("draws text field");
+        let b = renderer.text_field_bounds[0].clone();
+        assert!(renderer.set_focus_at(f64::from(b.x + 12.0), f64::from(b.y + b.height * 0.5)));
+        renderer.toggle_caret_visibility();
+        assert!(!renderer.is_caret_visible());
+        // Clicking the same focused field must bring the caret back immediately.
+        assert!(!renderer.set_focus_at(f64::from(b.x + 28.0), f64::from(b.y + b.height * 0.5)));
+        assert!(renderer.is_caret_visible());
+
+        // Palette focus must also drive caret blink toggles.
+        renderer.set_focus_at(310.0, 110.0);
+        renderer.active_palette = Some(tree.root.identity.clone());
+        renderer.caret_visible = true;
+        renderer.toggle_caret_visibility();
+        assert!(!renderer.is_caret_visible());
+    }
+
+    #[test]
+    fn palette_emits_caret_draw_tags_when_focused() {
+        let mut renderer = WidgetRenderer::new();
+        let context = crate::state::StateContext::default();
+        let mut states = context.view_state_store();
+        let theme = crate::theme::Theme::dark();
+        let viewport = Viewport {
+            width: 420,
+            height: 240,
+        };
+        let tree = crate::view::View::CommandPalette(crate::view::CommandPaletteView::new([
+            crate::view::CommandEntry::new("run", "Run"),
+            crate::view::CommandEntry::new("open", "Open"),
+        ]))
+        .build()
+        .expect("builds")
+        .tree;
+        renderer.active_palette = Some(tree.root.identity.clone());
+
+        let mut hidden_scene = vello::Scene::new();
+        renderer.caret_visible = false;
+        renderer.invalidate_paint_cache();
+        renderer
+            .draw(&mut hidden_scene, &tree, viewport, &mut states, &theme, 1.0)
+            .expect("draws palette hidden caret");
+
+        let mut shown_scene = vello::Scene::new();
+        renderer.caret_visible = true;
+        renderer.invalidate_paint_cache();
+        renderer
+            .draw(&mut shown_scene, &tree, viewport, &mut states, &theme, 1.0)
+            .expect("draws palette shown caret");
+
+        assert!(
+            shown_scene.encoding().draw_tags.len() > hidden_scene.encoding().draw_tags.len(),
+            "focused CommandPalette must emit caret draw tags when caret_visible is true"
+        );
     }
 
     #[test]
