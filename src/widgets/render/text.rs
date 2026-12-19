@@ -593,21 +593,21 @@ impl WidgetRenderer {
                 if self.gpu_glyph_text
                     && !decoration_active
                     && !has_line_style
-                    && gpu_glyph::paint(
+                    && gpu_glyph::paint(gpu_glyph::GpuGlyphPaintArgs {
                         scene,
-                        &mut self.scale_cx,
-                        &mut self.gpu_glyph_cache,
-                        &cached.layout,
-                        cached.max_lines,
-                        effective_scroll_x,
-                        scroll.vertical,
+                        scale_cx: &mut self.scale_cx,
+                        cache: &mut self.gpu_glyph_cache,
+                        layout: &cached.layout,
+                        max_lines: cached.max_lines,
+                        scroll_x: effective_scroll_x,
+                        scroll_y: scroll.vertical,
                         x,
                         y,
                         width,
                         height,
-                        color,
+                        _color: color,
                         scale_factor,
-                    )
+                    })
                 {
                     return;
                 }
@@ -668,21 +668,21 @@ impl WidgetRenderer {
         if *gpu_glyph_text
             && !decoration_active
             && !has_line_style
-            && gpu_glyph::paint(
+            && gpu_glyph::paint(gpu_glyph::GpuGlyphPaintArgs {
                 scene,
                 scale_cx,
-                gpu_glyph_cache,
-                &entry.layout,
-                entry.max_lines,
-                effective_scroll_x,
-                scroll.vertical,
+                cache: gpu_glyph_cache,
+                layout: &entry.layout,
+                max_lines: entry.max_lines,
+                scroll_x: effective_scroll_x,
+                scroll_y: scroll.vertical,
                 x,
                 y,
                 width,
                 height,
-                color,
+                _color: color,
                 scale_factor,
-            )
+            })
         {
             return;
         }

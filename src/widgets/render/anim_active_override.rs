@@ -38,21 +38,36 @@ use crate::widgets::anim_paint::PaintOverride;
 /// on a paint error. An identity override takes the ordinary draw path with no
 /// extra layer or transform, which keeps `draw_with_paint_override(identity)`
 /// pixel-identical to `WidgetRenderer::draw`.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn paint_override_pass(
-    renderer: &mut WidgetRenderer,
-    scene: &mut Scene,
-    tree: &ViewTree,
-    viewport: Viewport,
-    states: &mut ViewStateStore,
-    theme: &Theme,
-    scale_factor: f32,
-    reuse_layout: bool,
-    assets: &AssetStore,
-    state_context: &StateContext,
-    canvas: &mut dyn CanvasSlotDispatch,
-    paint_override: PaintOverride,
-) -> Result<(), String> {
+pub(crate) struct OverridePassArgs<'a> {
+    pub(crate) renderer: &'a mut WidgetRenderer,
+    pub(crate) scene: &'a mut Scene,
+    pub(crate) tree: &'a ViewTree,
+    pub(crate) viewport: Viewport,
+    pub(crate) states: &'a mut ViewStateStore,
+    pub(crate) theme: &'a Theme,
+    pub(crate) scale_factor: f32,
+    pub(crate) reuse_layout: bool,
+    pub(crate) assets: &'a AssetStore,
+    pub(crate) state_context: &'a StateContext,
+    pub(crate) canvas: &'a mut dyn CanvasSlotDispatch,
+    pub(crate) paint_override: PaintOverride,
+}
+
+pub(crate) fn paint_override_pass(args: OverridePassArgs<'_>) -> Result<(), String> {
+    let OverridePassArgs {
+        renderer,
+        scene,
+        tree,
+        viewport,
+        states,
+        theme,
+        scale_factor,
+        reuse_layout,
+        assets,
+        state_context,
+        canvas,
+        paint_override,
+    } = args;
     let paint_override = paint_override.sanitized();
     // Take the held override first: the nested live draw must see `None`,
     // otherwise it would delegate straight back into this function.

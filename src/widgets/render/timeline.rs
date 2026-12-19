@@ -21,18 +21,27 @@ pub(crate) fn format_tick_label(time: f64) -> String {
     format!("{minutes:.0}:{seconds:04.1}")
 }
 
+pub(crate) struct TimelinePaintArgs<'a> {
+    pub(crate) scene: &'a mut Scene,
+    pub(crate) node: &'a ViewNode,
+    pub(crate) bounds: LayoutBox,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) states: &'a mut ViewStateStore,
+    pub(crate) theme: &'a Theme,
+}
+
 impl WidgetRenderer {
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn paint_timeline_node(
-        &mut self,
-        scene: &mut Scene,
-        node: &ViewNode,
-        bounds: LayoutBox,
-        x: f32,
-        y: f32,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-    ) {
+    pub(crate) fn paint_timeline_node(&mut self, args: TimelinePaintArgs<'_>) {
+        let TimelinePaintArgs {
+            scene,
+            node,
+            bounds,
+            x,
+            y,
+            states,
+            theme,
+        } = args;
         let ViewKind::Timeline {
             playhead,
             duration,

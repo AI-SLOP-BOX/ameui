@@ -7,18 +7,30 @@ use crate::text_style::{
     GradientFill, GradientGeometry, gradient_rgb, outline_radius, shadow_pixel_offset,
 };
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn apply(
-    pixels: &mut [u8],
-    ink: &[(usize, u8, u32, u32)],
-    raster_width: u32,
-    raster_height: u32,
-    font_size: f32,
-    scale_factor: f32,
-    gradient: Option<&GradientFill>,
-    stroke: Option<crate::text_style::StrokeStyle>,
-    shadow: Option<crate::text_style::ShadowStyle>,
-) {
+pub(crate) struct CpuDecorationArgs<'a> {
+    pub(crate) pixels: &'a mut [u8],
+    pub(crate) ink: &'a [(usize, u8, u32, u32)],
+    pub(crate) raster_width: u32,
+    pub(crate) raster_height: u32,
+    pub(crate) font_size: f32,
+    pub(crate) scale_factor: f32,
+    pub(crate) gradient: Option<&'a GradientFill>,
+    pub(crate) stroke: Option<crate::text_style::StrokeStyle>,
+    pub(crate) shadow: Option<crate::text_style::ShadowStyle>,
+}
+
+pub(crate) fn apply(args: CpuDecorationArgs<'_>) {
+    let CpuDecorationArgs {
+        pixels,
+        ink,
+        raster_width,
+        raster_height,
+        font_size,
+        scale_factor,
+        gradient,
+        stroke,
+        shadow,
+    } = args;
     // Drop shadow: offset ink copies behind the fill; the offset is bounded
     // by the stroke helper so the shadow never detaches from its glyph.
     if let Some(shadow) = shadow {
