@@ -248,20 +248,20 @@ impl WidgetRenderer {
         // helper suspends any renderer-held override while drawing the plain
         // subtree, so an explicit call never applies its override twice.
         let mut no_canvas = NoCanvasDispatch;
-        anim_active_override::paint_override_pass(
-            self,
+        anim_active_override::paint_override_pass(anim_active_override::OverridePassArgs {
+            renderer: self,
             scene,
             tree,
             viewport,
             states,
             theme,
             scale_factor,
-            false,
-            &AssetStore::default(),
-            &StateContext::default(),
-            &mut no_canvas,
+            reuse_layout: false,
+            assets: &AssetStore::default(),
+            state_context: &StateContext::default(),
+            canvas: &mut no_canvas,
             paint_override,
-        )
+        })
     }
 
     /// Backdrop-blur capture: panels and subtrees are skipped so the scratch
