@@ -10,7 +10,7 @@ impl WidgetRenderer {
             self.text_measurement_order.clear();
             self.text_measurement_cache_bytes = 0;
             self.text_buffers.clear();
-        self.retained_tree.invalidate_all_text_layouts();
+            self.retained_tree.invalidate_all_text_layouts();
             self.text_images.clear();
             self.text_image_cache_bytes = 0;
             self.invalidate_paint_cache();
@@ -26,7 +26,7 @@ impl WidgetRenderer {
             self.text_measurement_order.clear();
             self.text_measurement_cache_bytes = 0;
             self.text_buffers.clear();
-        self.retained_tree.invalidate_all_text_layouts();
+            self.retained_tree.invalidate_all_text_layouts();
             self.text_images.clear();
             self.text_image_cache_bytes = 0;
             self.invalidate_paint_cache();

@@ -413,6 +413,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tracking_for_non_finite_font_size_returns_zero() {
+        assert_eq!(tracking_for_font_size(f32::NAN), 0);
+        assert_eq!(tracking_for_font_size(f32::INFINITY), 0);
+        assert_eq!(tracking_for_font_size(f32::NEG_INFINITY), 0);
+    }
+
+    #[test]
     fn linear_tracking_ramp_matches_spec() {
         assert_eq!(tracking_for_font_size(80.0), -3000);
         assert_eq!(tracking_for_font_size(56.0), -1800);
