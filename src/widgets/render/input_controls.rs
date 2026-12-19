@@ -9,18 +9,30 @@ mod text_input;
 /// logical caret position and selection always update on the same frame; only
 /// this paint-time interpolation spans multiple frames.
 const CARET_MOTION_DURATION_MS: u64 = 120;
+pub(super) struct InputControlPaintArgs<'a> {
+    pub(super) scene: &'a mut Scene,
+    pub(super) node: &'a ViewNode,
+    pub(super) bounds: &'a LayoutBox,
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) states: &'a mut ViewStateStore,
+    pub(super) theme: &'a Theme,
+}
+
 impl WidgetRenderer {
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_input_controls(
         &mut self,
-        scene: &mut Scene,
-        node: &ViewNode,
-        bounds: &LayoutBox,
-        x: f32,
-        y: f32,
-        states: &mut ViewStateStore,
-        theme: &Theme,
+        args: InputControlPaintArgs<'_>,
     ) -> Result<bool, String> {
+        let InputControlPaintArgs {
+            scene,
+            node,
+            bounds,
+            x,
+            y,
+            states,
+            theme,
+        } = args;
         match &node.kind {
             ViewKind::Checkbox {
                 label,
@@ -29,34 +41,43 @@ impl WidgetRenderer {
                 disabled,
                 strikethrough,
                 ..
-            } => self.paint_checkbox_control(
+            } => self.paint_checkbox_control(checkbox::CheckboxPaintArgs {
                 scene,
                 node,
                 bounds,
                 x,
                 y,
                 label,
-                checked,
-                indeterminate,
-                disabled,
-                strikethrough,
+                checked: *checked,
+                indeterminate: *indeterminate,
+                disabled: *disabled,
+                strikethrough: *strikethrough,
                 states,
                 theme,
-            ),
+            }),
             ViewKind::Switch {
                 label,
                 checked,
                 disabled,
                 ..
-            } => self.paint_switch_control(
-                scene, node, bounds, x, y, label, *checked, *disabled, states, theme,
-            ),
+            } => self.paint_switch_control(super::input_controls_switch::SwitchPaintArgs {
+                scene,
+                node,
+                bounds,
+                x,
+                y,
+                label,
+                checked: *checked,
+                disabled: *disabled,
+                states,
+                theme,
+            }),
             ViewKind::TextField {
                 value, placeholder, ..
             }
             | ViewKind::TextArea {
                 value, placeholder, ..
-            } => self.paint_text_input_control(
+            } => self.paint_text_input_control(text_input::TextInputPaintArgs {
                 scene,
                 node,
                 bounds,
@@ -66,7 +87,7 @@ impl WidgetRenderer {
                 placeholder,
                 states,
                 theme,
-            ),
+            }),
             _ => Ok(false),
         }
     }

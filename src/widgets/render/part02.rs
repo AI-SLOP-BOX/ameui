@@ -307,11 +307,11 @@ impl WidgetRenderer {
             | ViewKind::Pagination { .. }
             | ViewKind::Accordion { .. }
             | ViewKind::ColorPicker { .. } => {
-                self.paint_interactive_indicators(
+                self.paint_interactive_indicators(indicators::IndicatorPaintArgs {
                     scene,
                     layout,
                     node,
-                    &bounds,
+                    bounds: &bounds,
                     x,
                     y,
                     states,
@@ -319,7 +319,7 @@ impl WidgetRenderer {
                     assets,
                     state_context,
                     canvas,
-                )?;
+                })?;
             }
             ViewKind::Slider { .. }
             | ViewKind::GradientPicker { .. }
@@ -392,7 +392,15 @@ impl WidgetRenderer {
             | ViewKind::Switch { .. }
             | ViewKind::TextField { .. }
             | ViewKind::TextArea { .. } => {
-                self.paint_input_controls(scene, node, &bounds, x, y, states, theme)?;
+                self.paint_input_controls(input_controls::InputControlPaintArgs {
+                    scene,
+                    node,
+                    bounds: &bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                })?;
             }
             ViewKind::TableColumnTrack {
                 width,
