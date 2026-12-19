@@ -7,26 +7,46 @@ use vello::{
 use super::super::{TextEditorState, WidgetRenderer, clamp_boundary};
 use crate::theme::Theme;
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct PreeditSegmentsRequest<'a> {
+    pub(super) theme: &'a Theme,
+    pub(super) editor_value: &'a TextEditorState,
+    pub(super) display_value: &'a str,
+    pub(super) comp_start: usize,
+    pub(super) comp_end: usize,
+    pub(super) masked: bool,
+    pub(super) multiline: bool,
+    pub(super) text_x: f32,
+    pub(super) y: f32,
+    pub(super) single_line_top: f32,
+    pub(super) content_width: f32,
+    pub(super) editor_font_size: f32,
+    pub(super) editor_line_height: f32,
+    pub(super) horizontal_scroll: f32,
+    pub(super) vertical_scroll: f32,
+}
+
 pub(super) fn draw_ime_preedit_segments(
     renderer: &mut WidgetRenderer,
     scene: &mut Scene,
-    theme: &Theme,
-    editor_value: &TextEditorState,
-    display_value: &str,
-    comp_start: usize,
-    comp_end: usize,
-    masked: bool,
-    multiline: bool,
-    text_x: f32,
-    y: f32,
-    single_line_top: f32,
-    content_width: f32,
-    editor_font_size: f32,
-    editor_line_height: f32,
-    horizontal_scroll: f32,
-    vertical_scroll: f32,
+    req: &PreeditSegmentsRequest<'_>,
 ) {
+    let PreeditSegmentsRequest {
+        theme,
+        editor_value,
+        display_value,
+        comp_start,
+        comp_end,
+        masked,
+        multiline,
+        text_x,
+        y,
+        single_line_top,
+        content_width,
+        editor_font_size,
+        editor_line_height,
+        horizontal_scroll,
+        vertical_scroll,
+    } = *req;
     let active_clause = (!masked)
         .then_some(editor_value.preedit_cursor)
         .flatten()
