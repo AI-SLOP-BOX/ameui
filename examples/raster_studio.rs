@@ -162,6 +162,7 @@ impl App for RasterStudio {
             input_border: Color::from_rgb8(63, 65, 71),
             selection: Color::from_rgba8(71, 139, 245, 92),
             focus_ring: Color::from_rgb8(104, 164, 255),
+            ime_underline: Color::from_rgb8(180, 186, 198),
         }
     }
 
