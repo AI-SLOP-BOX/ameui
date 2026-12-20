@@ -1,6 +1,5 @@
 /// Renders `scene` (physical pixels, pre-scaled by the caller) into an
 /// offscreen Rgba8 target and returns the pixels straight out (#124).
-#[allow(clippy::too_many_arguments)]
 pub fn render_scene_offscreen(
     device: &vello::wgpu::Device,
     queue: &vello::wgpu::Queue,
@@ -136,7 +135,6 @@ pub fn save_png_rgba(
 
 /// Renders a canvas drawing closure offscreen at `width x height` logical pixels
 /// scaled by `scale_factor` and returns the resulting RGBA8 image (#124).
-#[allow(clippy::too_many_arguments)]
 pub fn render_canvas_offscreen<F>(
     width: u32,
     height: u32,
