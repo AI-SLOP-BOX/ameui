@@ -187,58 +187,11 @@ impl Parser {
                     self.svg_assets.insert(name, source);
                     self.optional_symbol(';');
                 }
-                "undoable" => {
-                    self.expect_keyword("bind")?;
-                    let (name, ty, value, item_type) =
-                        self.parse_state(super::SymbolKind::Binding)?;
-                    if states.contains_key(&name) {
-                        return Err(self.error_at(
-                            line,
-                            column,
-                            format!("duplicate state or binding `{name}`"),
-                        ));
+                "undoable" | "bind" => {
+                    let is_undoable = declaration == "undoable";
+                    if is_undoable {
+                        self.expect_keyword("bind")?;
                     }
-                    if name.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX) {
-                        return Err(self.error_at(
-                            line,
-                            column,
-                            "binding names beginning with `__ame_binding_update_` are reserved",
-                        ));
-                    }
-                    undoable_bindings.insert(name.clone());
-                    bindings.insert(name.clone());
-                    binding_spans.insert(name.clone(), (line, column));
-                    self.host_bindings.insert(name.clone());
-                    binding_types.insert(name.clone(), ty);
-                    if let Some(item_type) = item_type {
-                        self.collection_records
-                            .insert(name.clone(), item_type.clone());
-                        collection_types.insert(name.clone(), item_type);
-                    }
-                    self.visible_types.insert(name.clone(), ty);
-                    states.insert(name.clone(), value);
-                    state_types.insert(name.clone(), ty);
-                    insert_record_path_types(
-                        &name,
-                        ty,
-                        &self.record_fields,
-                        &mut self.visible_types,
-                    );
-                    insert_record_path_types(&name, ty, &self.record_fields, &mut state_types);
-                    if let AmeType::Record(record_id) = ty {
-                        binding_types.insert(name.clone(), ty);
-                        bindings.insert(name.clone());
-                        insert_record_binding_paths(
-                            &name,
-                            record_id,
-                            &self.record_fields,
-                            &mut binding_types,
-                            &mut bindings,
-                            &mut self.host_bindings,
-                        );
-                    }
-                }
-                "bind" => {
                     let (name, ty, value, item_type) =
                         self.parse_state(super::SymbolKind::Binding)?;
                     if name.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX) {
@@ -254,6 +207,9 @@ impl Parser {
                             column,
                             format!("duplicate state or binding `{name}`"),
                         ));
+                    }
+                    if is_undoable {
+                        undoable_bindings.insert(name.clone());
                     }
                     bindings.insert(name.clone());
                     binding_spans.insert(name.clone(), (line, column));
