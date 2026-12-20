@@ -376,24 +376,18 @@ pub(super) fn lower_modifiers(
                 let status_str = val.display();
                 if status_str == "loading" {
                     lower_widget(loading, states, components, component_stack)?
-                } else if status_str == "error" && error.is_some() {
-                    lower_widget(error.as_ref().unwrap(), states, components, component_stack)?
-                } else if (status_str == "cancelled" || status_str == "canceled")
-                    && cancelled.is_some()
+                } else if status_str == "error"
+                    && let Some(err_widget) = error.as_ref()
                 {
-                    lower_widget(
-                        cancelled.as_ref().unwrap(),
-                        states,
-                        components,
-                        component_stack,
-                    )?
-                } else if status_str == "timeout" && timeout.is_some() {
-                    lower_widget(
-                        timeout.as_ref().unwrap(),
-                        states,
-                        components,
-                        component_stack,
-                    )?
+                    lower_widget(err_widget, states, components, component_stack)?
+                } else if (status_str == "cancelled" || status_str == "canceled")
+                    && let Some(cancelled_widget) = cancelled.as_ref()
+                {
+                    lower_widget(cancelled_widget, states, components, component_stack)?
+                } else if status_str == "timeout"
+                    && let Some(timeout_widget) = timeout.as_ref()
+                {
+                    lower_widget(timeout_widget, states, components, component_stack)?
                 } else {
                     lower_widget(content, states, components, component_stack)?
                 }

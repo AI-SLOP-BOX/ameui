@@ -96,7 +96,10 @@ impl StateSnapshot {
         if version != FORMAT_VERSION {
             return Err(format!("unsupported snapshot version {version}"));
         }
-        let expected_sum = u64::from_le_bytes(bytes[6..14].try_into().unwrap());
+        let sum_bytes: [u8; 8] = bytes[6..14]
+            .try_into()
+            .map_err(|_| "snapshot truncated".to_owned())?;
+        let expected_sum = u64::from_le_bytes(sum_bytes);
         let payload = &bytes[14..];
         if fnv1a_64(payload) != expected_sum {
             return Err("snapshot checksum mismatch".into());
@@ -116,7 +119,12 @@ impl StateSnapshot {
             let val = match tag {
                 0 => SnapshotValue::Null,
                 1 => SnapshotValue::Bool(read_u8(payload, &mut cur)? != 0),
-                2 => SnapshotValue::I64(i64::from_le_bytes(read_slice(payload, &mut cur, 8)?.try_into().unwrap())),
+                2 => {
+                    let raw: [u8; 8] = read_slice(payload, &mut cur, 8)?
+                        .try_into()
+                        .map_err(|_| "unexpected end of snapshot".to_owned())?;
+                    SnapshotValue::I64(i64::from_le_bytes(raw))
+                }
                 3 => SnapshotValue::F64(f64::from_bits(read_u64(payload, &mut cur)?)),
                 4 => {
                     let slen = read_u32(payload, &mut cur)? as usize;
@@ -166,11 +174,17 @@ fn read_u8(buf: &[u8], cur: &mut usize) -> Result<u8, String> {
 }
 
 fn read_u32(buf: &[u8], cur: &mut usize) -> Result<u32, String> {
-    Ok(u32::from_le_bytes(read_slice(buf, cur, 4)?.try_into().unwrap()))
+    let raw: [u8; 4] = read_slice(buf, cur, 4)?
+        .try_into()
+        .map_err(|_| "unexpected end of snapshot".to_owned())?;
+    Ok(u32::from_le_bytes(raw))
 }
 
 fn read_u64(buf: &[u8], cur: &mut usize) -> Result<u64, String> {
-    Ok(u64::from_le_bytes(read_slice(buf, cur, 8)?.try_into().unwrap()))
+    let raw: [u8; 8] = read_slice(buf, cur, 8)?
+        .try_into()
+        .map_err(|_| "unexpected end of snapshot".to_owned())?;
+    Ok(u64::from_le_bytes(raw))
 }
 
 fn fnv1a_64(data: &[u8]) -> u64 {

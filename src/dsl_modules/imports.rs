@@ -152,11 +152,11 @@ impl ImportGraph {
     /// Add an import edge, declaring either endpoint if absent. Self-loops are
     /// allowed here so detection is the single place that rejects them.
     pub fn add_import(&mut self, from: &ModulePath, to: &ModulePath) -> Result<(), GraphError> {
-        self.add_module(ModulePath::new(from.as_str()).unwrap())?;
-        self.add_module(ModulePath::new(to.as_str()).unwrap())?;
+        self.add_module(from.clone())?;
+        self.add_module(to.clone())?;
         self.imports
-            .get_mut(from.as_str())
-            .unwrap()
+            .entry(from.as_str().to_owned())
+            .or_default()
             .insert(to.as_str().to_owned());
         Ok(())
     }
@@ -180,11 +180,7 @@ impl ImportGraph {
     /// Modules in dependency-first order (every import precedes its importer),
     /// or a [`CycleError`] instead of a partial order when a cycle exists.
     pub fn resolve_order(&self) -> Result<Vec<ModulePath>, CycleError> {
-        Ok(self
-            .walk()?
-            .into_iter()
-            .map(|key| ModulePath::new(&key).unwrap())
-            .collect())
+        Ok(self.walk()?.into_iter().map(ModulePath).collect())
     }
 
     /// DFS post-order over all nodes; returns the closed path on a back-edge.
@@ -213,7 +209,10 @@ impl ImportGraph {
             for dep in deps {
                 match state.get(dep.as_str()).copied().unwrap_or(0) {
                     1 => {
-                        let start = stack.iter().position(|seen| *seen == dep.as_str()).unwrap();
+                        let start = stack
+                            .iter()
+                            .position(|seen| *seen == dep.as_str())
+                            .unwrap_or(0);
                         let mut path: Vec<String> =
                             stack[start..].iter().map(|s| (*s).to_owned()).collect();
                         path.push(dep.clone());
