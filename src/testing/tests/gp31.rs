@@ -1,4 +1,3 @@
-#![allow(unused_imports)]
 use super::*;
 
 /// A host that consumes canvas pointer events and records raw deltas.

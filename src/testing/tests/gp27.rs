@@ -1,7 +1,4 @@
-#![allow(unused_imports)]
 use super::*;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 #[test]
 fn palette_search_accepts_type_and_ime_as_measure_target() {
