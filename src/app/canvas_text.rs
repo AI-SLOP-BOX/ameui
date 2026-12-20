@@ -82,7 +82,7 @@ pub(crate) fn rasterize_canvas_text(
     }
     let mut shared = canvas_text_system()
         .lock()
-        .expect("canvas text system lock must not be poisoned");
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let CanvasTextSystem {
         scale_cx,
         parley_font_cx,
@@ -137,7 +137,7 @@ pub(crate) fn measure_canvas_text(
     }
     let mut shared = canvas_text_system()
         .lock()
-        .expect("canvas text system lock must not be poisoned");
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     shared.measure_parley(text, font_size_px, family)
 }
 
