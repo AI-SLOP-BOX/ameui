@@ -39,8 +39,8 @@ Card {{ Text("probe") }}
 
 #[test]
 fn each_motion_modifier_lowers_to_a_non_empty_view_tree() {
-    #[allow(clippy::type_complexity)]
-    let cases: &[(&str, fn(&ViewKind) -> bool)] = &[
+    type KindPredicate = fn(&ViewKind) -> bool;
+    let cases: &[(&str, KindPredicate)] = &[
         (".tilt()", |kind| matches!(kind, ViewKind::Tilt { .. })),
         (".orbit()", |kind| matches!(kind, ViewKind::Orbit { .. })),
         (".motion_blur()", |kind| {
