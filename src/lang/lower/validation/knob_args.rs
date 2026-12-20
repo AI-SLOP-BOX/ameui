@@ -8,7 +8,12 @@ use super::*;
 
 pub(crate) fn validate_knob(
     widget: &Widget,
-    ctx: &mut WidgetValidationCtx<'_>,
+    state_types: &HashMap<String, AmeType>,
+    actions: &HashMap<String, Vec<ActionStatement>>,
+    host_actions: &HashSet<String>,
+    host_action_types: &mut HashMap<String, Vec<AmeType>>,
+    bindings: &HashSet<String>,
+    component_stack: &[String],
 ) -> Result<(), String> {
     let Widget::Knob {
         binding,
@@ -22,7 +27,7 @@ pub(crate) fn validate_knob(
     else {
         return Ok(());
     };
-    validate_numeric_control_value_path(binding, "Knob", ctx.state_types, ctx.bindings)?;
+    validate_numeric_control_value_path(binding, "Knob", state_types, bindings)?;
     if !min.is_finite()
         || !max.is_finite()
         || min >= max
@@ -49,16 +54,16 @@ pub(crate) fn validate_knob(
     {
         return Err("Knob name must contain 1-128 characters".to_owned());
     }
-    if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
+    if !known_action(action, actions, host_actions, state_types) {
         return Err(format!("Knob requires a declared action `{action}`"));
     }
     register_host_action_type(
         action,
         AmeType::Float,
         "Knob",
-        ctx.host_action_types,
-        ctx.state_types,
-        ctx.component_stack,
+        host_action_types,
+        state_types,
+        component_stack,
     )?;
     Ok(())
 }
@@ -79,36 +84,19 @@ mod tests {
         }
     }
 
-    fn validate_with(
-        widget: &Widget,
-        state_types: &HashMap<String, AmeType>,
-        host_actions: &HashSet<String>,
-    ) -> Result<(), String> {
-        let actions = HashMap::new();
-        let mut action_types = HashMap::new();
-        let bindings = HashSet::new();
-        let components = HashMap::new();
-        let mut component_stack = Vec::new();
-        let records = HashMap::new();
-        let collection_types = HashMap::new();
-        let mut ctx = WidgetValidationCtx {
-            state_types,
-            actions: &actions,
-            host_actions,
-            host_action_types: &mut action_types,
-            bindings: &bindings,
-            components: &components,
-            component_stack: &mut component_stack,
-            records: &records,
-            collection_types: &collection_types,
-        };
-        validate_knob(widget, &mut ctx)
-    }
-
     fn validate(widget: &Widget) -> Result<(), String> {
         let state_types = HashMap::from([("gain".to_owned(), AmeType::Float)]);
         let host_actions = HashSet::from(["changed".to_owned()]);
-        validate_with(widget, &state_types, &host_actions)
+        let mut action_types = HashMap::new();
+        validate_knob(
+            widget,
+            &state_types,
+            &HashMap::new(),
+            &host_actions,
+            &mut action_types,
+            &HashSet::new(),
+            &[],
+        )
     }
 
     #[test]
@@ -136,12 +124,30 @@ mod tests {
     #[test]
     fn knob_validation_rejects_missing_action_and_wrong_binding_type() {
         let mut state_types = HashMap::from([("gain".to_owned(), AmeType::String)]);
-        let host_actions = HashSet::new();
-        let error = validate_with(&widget(None, None), &state_types, &host_actions).unwrap_err();
+        let mut action_types = HashMap::new();
+        let error = validate_knob(
+            &widget(None, None),
+            &state_types,
+            &HashMap::new(),
+            &HashSet::new(),
+            &mut action_types,
+            &HashSet::new(),
+            &[],
+        )
+        .unwrap_err();
         assert!(error.contains("Float or Int"), "{error}");
 
         state_types.insert("gain".to_owned(), AmeType::Float);
-        let error = validate_with(&widget(None, None), &state_types, &host_actions).unwrap_err();
+        let error = validate_knob(
+            &widget(None, None),
+            &state_types,
+            &HashMap::new(),
+            &HashSet::new(),
+            &mut action_types,
+            &HashSet::new(),
+            &[],
+        )
+        .unwrap_err();
         assert!(error.contains("Knob requires a declared action"), "{error}");
     }
 }
