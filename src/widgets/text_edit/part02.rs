@@ -605,6 +605,53 @@ mod caret_blink_wiring_tests {
             "caret overlay should add draw tags when caret_visible is true"
         );
     }
+
+    #[test]
+    fn ime_preedit_caret_stays_inside_clip_rect_at_right_edge() {
+        let mut renderer = WidgetRenderer::new();
+        let context = crate::state::StateContext::default();
+        let mut states = context.view_state_store();
+        let theme = crate::theme::Theme::dark();
+        let viewport = Viewport {
+            width: 120,
+            height: 80,
+        };
+        let tree = crate::view::View::TextField(crate::view::TextFieldView::new(
+            "abcdefghijklmnopqrstuvwxyz0123456789",
+            "Type",
+        ))
+        .build()
+        .expect("builds")
+        .tree;
+        renderer.set_focused_text_field(Some(tree.root.identity.clone()));
+        let mut init_scene = vello::Scene::new();
+        renderer
+            .draw(&mut init_scene, &tree, viewport, &mut states, &theme, 1.0)
+            .expect("registers focused text field metadata");
+        assert!(renderer.update_preedit("にほんご".to_owned(), Some((0, "にほんご".len()))));
+
+        let mut scene = vello::Scene::new();
+        renderer
+            .draw(&mut scene, &tree, viewport, &mut states, &theme, 1.0)
+            .expect("draws overflowing text field with IME preedit");
+
+        let overlay = renderer
+            .last_focused_caret_overlay
+            .as_ref()
+            .expect("focused field records caret overlay");
+        assert!(
+            overlay.caret_rect.x0 >= overlay.clip_rect.x0 - f64::EPSILON,
+            "caret x0 ({}) must not fall left of clip_rect x0 ({})",
+            overlay.caret_rect.x0,
+            overlay.clip_rect.x0
+        );
+        assert!(
+            overlay.caret_rect.x0 + 1.5 <= overlay.clip_rect.x1 + 1e-4,
+            "1.5px IME preedit caret (x0={}) must stay inside clip_rect x1 ({})",
+            overlay.caret_rect.x0,
+            overlay.clip_rect.x1
+        );
+    }
 }
 
 #[test]

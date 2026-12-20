@@ -499,10 +499,15 @@ impl WidgetRenderer {
         } else {
             single_line_top
         };
+        // Keep both the 1.0px caret and the 1.5px IME preedit caret inside
+        // `clip_rect` when text/preedit reaches the trailing edge of the field.
+        let caret_min_x = clip_rect.x0 as f32;
+        let caret_max_x = (clip_rect.x1 as f32 - 1.5).max(caret_min_x);
+        let visible_caret_x = painted_caret_x.clamp(caret_min_x, caret_max_x);
         let caret_rect = Rect::new(
-            f64::from(painted_caret_x),
+            f64::from(visible_caret_x),
             f64::from(caret_y),
-            f64::from(painted_caret_x + 1.0),
+            f64::from(visible_caret_x + 1.0),
             f64::from(caret_y + editor_line_height),
         );
         if focused && !editor_value.preedit.is_empty() && !self.backdrop_skip_pass {
