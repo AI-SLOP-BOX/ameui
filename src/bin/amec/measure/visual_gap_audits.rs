@@ -427,6 +427,9 @@ fn rects_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
 
 fn hex_color_alpha(hex: &str) -> Option<f32> {
     let raw = hex.trim().trim_start_matches('#');
+    if !raw.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
     match raw.len() {
         8 => u8::from_str_radix(&raw[6..8], 16)
             .ok()
@@ -643,4 +646,21 @@ pub(super) fn audit_modal_occlusion(
         "issues": issues,
         "passed": occlusion_issue_count == 0 && alignment_issue_count == 0,
     })
+}
+
+#[cfg(test)]
+mod hex_color_alpha_tests {
+    use super::hex_color_alpha;
+
+    #[test]
+    fn hex_color_alpha_rejects_multibyte_and_invalid_hex() {
+        assert_eq!(hex_color_alpha("#éé"), None);
+        assert_eq!(hex_color_alpha("#éééé"), None);
+        assert_eq!(hex_color_alpha("#あい"), None);
+        assert_eq!(hex_color_alpha("#zzzzzz"), None);
+        assert_eq!(hex_color_alpha("#fff"), Some(1.0));
+        assert_eq!(hex_color_alpha("#ffffff"), Some(1.0));
+        assert_eq!(hex_color_alpha("#ffffff80"), Some(128.0 / 255.0));
+        assert_eq!(hex_color_alpha("#fff0"), Some(0.0));
+    }
 }
