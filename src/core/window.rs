@@ -43,7 +43,7 @@ pub(crate) use logical_events::*;
 /// makes the headless-testable slice coverable on the host (REQ-385).
 /// The production caller is the wasm-only arm of `set_wait_until`; on native
 /// targets the helper is used by the unit pin only.
-#[allow(dead_code)]
+#[cfg(any(target_arch = "wasm32", test))]
 fn wait_until_remaining(deadline: Instant) -> Duration {
     deadline.saturating_duration_since(Instant::now())
 }
