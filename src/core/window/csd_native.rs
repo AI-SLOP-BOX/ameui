@@ -220,6 +220,7 @@ pub(crate) fn apply_native_csd(
     unsafe extern "system" {
         fn LoadLibraryA(lp_lib_file_name: *const c_char) -> *mut c_void;
         fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const c_char) -> *const c_void;
+        fn FreeLibrary(h_lib_module: *mut c_void) -> i32;
     }
 
     // SAFETY: `dwmapi.dll` is a standard Windows system DLL; we look up
@@ -251,6 +252,7 @@ pub(crate) fn apply_native_csd(
                     let _ = extend(hwnd, &margins);
                 }
             }
+            let _ = FreeLibrary(dwm);
         }
     }
     Ok(())
