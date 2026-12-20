@@ -15,9 +15,8 @@ use crate::view::StackAxis;
 
 /// A declaration with all binding expressions resolved to literal values.
 #[derive(Debug, Clone)]
-#[allow(clippy::large_enum_variant)]
 pub(crate) enum ResolvedDockNode {
-    Pane(ResolvedPane),
+    Pane(Box<ResolvedPane>),
     Tabs {
         id: String,
         active: String,
@@ -170,8 +169,6 @@ pub(super) fn lower_dock_workspace(
     let resolved = resolve_node(
         &decl.root,
         states,
-        components,
-        component_stack,
         &mut active_bindings,
         &mut ratio_bindings,
     )?;
@@ -231,17 +228,14 @@ pub(super) fn lower_dock_workspace(
     Ok(Some(view))
 }
 
-#[allow(clippy::only_used_in_recursion)]
 fn resolve_node(
     node: &DockNodeDecl,
     states: &dyn StateLookup,
-    components: &HashMap<String, Component>,
-    component_stack: &mut Vec<String>,
     active_bindings: &mut HashMap<String, String>,
     ratio_bindings: &mut HashMap<String, String>,
 ) -> Result<ResolvedDockNode, String> {
     match node {
-        DockNodeDecl::Pane(pane) => Ok(ResolvedDockNode::Pane(resolve_pane(pane))),
+        DockNodeDecl::Pane(pane) => Ok(ResolvedDockNode::Pane(Box::new(resolve_pane(pane)))),
         DockNodeDecl::Tabs { id, active, panes } => {
             if let Expr::Variable(binding) = active {
                 active_bindings.insert(id.clone(), binding.clone());
@@ -277,16 +271,12 @@ fn resolve_node(
                 first: Box::new(resolve_node(
                     first,
                     states,
-                    components,
-                    component_stack,
                     active_bindings,
                     ratio_bindings,
                 )?),
                 second: Box::new(resolve_node(
                     second,
                     states,
-                    components,
-                    component_stack,
                     active_bindings,
                     ratio_bindings,
                 )?),
