@@ -148,7 +148,10 @@ fn resolve_pending_android_dialog(request_code: i32, outcome: DialogOutcome) -> 
 pub fn complete_android_file_dialog(request_code: i32, paths: Vec<PathBuf>) -> bool {
     let outcome = match paths.len() {
         0 => DialogOutcome::Cancelled,
-        1 => DialogOutcome::Picked(paths.into_iter().next().unwrap()),
+        1 => paths
+            .into_iter()
+            .next()
+            .map_or(DialogOutcome::Cancelled, DialogOutcome::Picked),
         _ => DialogOutcome::PickedMultiple(paths),
     };
     resolve_pending_android_dialog(request_code, outcome)
