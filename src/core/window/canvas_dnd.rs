@@ -1,7 +1,9 @@
+#[cfg(test)]
 use super::*;
+#[cfg(test)]
 use crate::cross_window_dnd::TypedPayload;
 
-#[allow(dead_code)]
+#[cfg(test)]
 impl<A: App> AmeApplication<A> {
     /// Attempts to start a typed DnD payload from whichever canvas slot contains
     /// window-local logical `(x, y)`.
