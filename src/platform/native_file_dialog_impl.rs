@@ -238,27 +238,8 @@ impl NativeFileDialog {
                     dir.display().to_string().replace('\'', "''")
                 ));
             }
-            if !self.filters.is_empty() {
-                let filter_str = self
-                    .filters
-                    .iter()
-                    .map(|f| {
-                        format!(
-                            "{}|{}",
-                            f.name,
-                            f.extensions
-                                .iter()
-                                .map(|e| format!("*.{}", e.trim_start_matches('.')))
-                                .collect::<Vec<_>>()
-                                .join(";")
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join("|");
-                script.push_str(&format!(
-                    " $f.Filter = '{}';",
-                    filter_str.replace('\'', "''")
-                ));
+            if let Some(filter_str) = super::format_windows_file_filter(&self.filters) {
+                script.push_str(&format!(" $f.Filter = '{filter_str}';"));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
             use std::os::windows::process::CommandExt;
@@ -501,27 +482,8 @@ impl NativeFileDialog {
                     dir.display().to_string().replace('\'', "''")
                 ));
             }
-            if !self.filters.is_empty() {
-                let filter_str = self
-                    .filters
-                    .iter()
-                    .map(|f| {
-                        format!(
-                            "{}|{}",
-                            f.name,
-                            f.extensions
-                                .iter()
-                                .map(|e| format!("*.{}", e.trim_start_matches('.')))
-                                .collect::<Vec<_>>()
-                                .join(";")
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join("|");
-                script.push_str(&format!(
-                    " $f.Filter = '{}';",
-                    filter_str.replace('\'', "''")
-                ));
+            if let Some(filter_str) = super::format_windows_file_filter(&self.filters) {
+                script.push_str(&format!(" $f.Filter = '{filter_str}';"));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
             use std::os::windows::process::CommandExt;
