@@ -1,3 +1,4 @@
+
 use super::super::*;
 use super::DEFAULT_CARD_CORNER_SMOOTHING;
 
@@ -262,10 +263,7 @@ impl WidgetRenderer {
                 shadow_paint::paint_inner_shadow(
                     scene,
                     inner,
-                    x,
-                    y,
-                    bounds.size.width,
-                    bounds.size.height,
+                    [x, y, bounds.size.width, bounds.size.height],
                     radius as f32,
                     corner_smoothing,
                 );
