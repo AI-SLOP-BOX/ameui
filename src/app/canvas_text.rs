@@ -174,119 +174,41 @@ pub(crate) fn elide_canvas_text_with_overflow(
     if f64::from(measure_canvas_text(text, font_size_px, family).0) <= f64::from(max_width_px) {
         return text.to_owned();
     }
-    match overflow {
-        crate::view::TextOverflow::Visible => text.to_owned(),
-        crate::view::TextOverflow::Clip => {
-            let fits = |count: usize| -> bool {
-                let prefix: String = text.chars().take(count).collect();
-                f64::from(measure_canvas_text(&prefix, font_size_px, family).0)
-                    <= f64::from(max_width_px)
-            };
-            let total = text.chars().count();
-            let (mut lo, mut hi) = (0usize, total);
-            while lo < hi {
-                let mid = (lo + hi).div_ceil(2);
-                if fits(mid) {
-                    lo = mid;
-                } else {
-                    hi = mid - 1;
-                }
+    if overflow == crate::view::TextOverflow::Visible {
+        return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let max_width = f64::from(max_width_px);
+    let build = |count: usize| -> String {
+        match overflow {
+            crate::view::TextOverflow::Visible => text.to_owned(),
+            crate::view::TextOverflow::Clip => chars[..count].iter().collect(),
+            crate::view::TextOverflow::Ellipsis => {
+                let prefix: String = chars[..count].iter().collect();
+                format!("{prefix}…")
             }
-            text.chars().take(lo).collect()
-        }
-        crate::view::TextOverflow::Ellipsis => {
-            let fits = |count: usize| -> bool {
-                let prefix: String = text.chars().take(count).collect();
-                let trial = format!("{prefix}…");
-                f64::from(measure_canvas_text(&trial, font_size_px, family).0)
-                    <= f64::from(max_width_px)
-            };
-            let total = text.chars().count();
-            let (mut lo, mut hi) = (0usize, total);
-            while lo < hi {
-                let mid = (lo + hi).div_ceil(2);
-                if fits(mid) {
-                    lo = mid;
-                } else {
-                    hi = mid - 1;
-                }
+            crate::view::TextOverflow::StartEllipsis => {
+                let suffix: String = chars[chars.len() - count..].iter().collect();
+                format!("…{suffix}")
             }
-            let prefix: String = text.chars().take(lo).collect();
-            format!("{prefix}…")
-        }
-        crate::view::TextOverflow::StartEllipsis => {
-            let fits = |count: usize| -> bool {
-                let suffix: String = text
-                    .chars()
-                    .rev()
-                    .take(count)
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .rev()
-                    .collect();
-                let trial = format!("…{suffix}");
-                f64::from(measure_canvas_text(&trial, font_size_px, family).0)
-                    <= f64::from(max_width_px)
-            };
-            let total = text.chars().count();
-            let (mut lo, mut hi) = (0usize, total);
-            while lo < hi {
-                let mid = (lo + hi).div_ceil(2);
-                if fits(mid) {
-                    lo = mid;
-                } else {
-                    hi = mid - 1;
-                }
-            }
-            let suffix: String = text
-                .chars()
-                .rev()
-                .take(lo)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect();
-            format!("…{suffix}")
-        }
-        crate::view::TextOverflow::CenterEllipsis => {
-            let fits = |count: usize| -> bool {
+            crate::view::TextOverflow::CenterEllipsis => {
                 let head_len = count / 2;
                 let tail_len = count - head_len;
-                let head: String = text.chars().take(head_len).collect();
-                let tail: String = text
-                    .chars()
-                    .rev()
-                    .take(tail_len)
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .rev()
-                    .collect();
-                let trial = format!("{head}…{tail}");
-                f64::from(measure_canvas_text(&trial, font_size_px, family).0)
-                    <= f64::from(max_width_px)
-            };
-            let total = text.chars().count();
-            let (mut lo, mut hi) = (0usize, total);
-            while lo < hi {
-                let mid = (lo + hi).div_ceil(2);
-                if fits(mid) {
-                    lo = mid;
-                } else {
-                    hi = mid - 1;
-                }
+                let head: String = chars[..head_len].iter().collect();
+                let tail: String = chars[chars.len() - tail_len..].iter().collect();
+                format!("{head}…{tail}")
             }
-            let head_len = lo / 2;
-            let tail_len = lo - head_len;
-            let head: String = text.chars().take(head_len).collect();
-            let tail: String = text
-                .chars()
-                .rev()
-                .take(tail_len)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect();
-            format!("{head}…{tail}")
+        }
+    };
+    let (mut lo, mut hi) = (0usize, chars.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        let trial = build(mid);
+        if f64::from(measure_canvas_text(&trial, font_size_px, family).0) <= max_width {
+            lo = mid;
+        } else {
+            hi = mid - 1;
         }
     }
+    build(lo)
 }
