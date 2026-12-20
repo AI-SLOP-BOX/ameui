@@ -88,15 +88,18 @@ impl<T> TileCache<T> {
     /// Finds the exact tile or walks up parent mip levels so zooming never flashes blank.
     pub fn get_with_fallback(&mut self, key: TileKey) -> Option<(TileKey, &T)> {
         let mut cur = Some(key);
+        let mut found = None;
         while let Some(k) = cur {
             if self.entries.contains_key(&k) {
-                let entry = self.entries.get_mut(&k).unwrap();
-                entry.last_used_frame = self.frame;
-                return Some((k, &entry.data));
+                found = Some(k);
+                break;
             }
             cur = k.parent();
         }
-        None
+        let k = found?;
+        let entry = self.entries.get_mut(&k)?;
+        entry.last_used_frame = self.frame;
+        Some((k, &entry.data))
     }
 
     fn evict_until(&mut self, target_bytes: usize) {

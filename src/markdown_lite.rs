@@ -102,7 +102,9 @@ pub fn parse_inline(text: &str) -> Vec<InlineSpan> {
             i += mid + 2 + end + 1;
             continue;
         }
-        let ch = rest.chars().next().unwrap();
+        let Some(ch) = rest.chars().next() else {
+            break;
+        };
         buf.push(ch);
         i += ch.len_utf8();
     }
