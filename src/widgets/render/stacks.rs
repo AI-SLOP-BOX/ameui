@@ -1,6 +1,3 @@
-// Paint helpers receive the explicit scene and frame context they operate on.
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
 
 #[path = "stacks/card.rs"]
@@ -16,18 +13,21 @@ const DEFAULT_CARD_CORNER_SMOOTHING: f32 = 0.35;
 impl WidgetRenderer {
     pub(super) fn paint_stack_or_flow(
         &mut self,
-        scene: &mut Scene,
-        layout: &crate::layout::LayoutTree,
-        node: &ViewNode,
-        bounds: &crate::layout::LayoutBox,
-        x: f32,
-        y: f32,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+        args: ContainerPaintArgs<'_>,
     ) -> Result<bool, String> {
+        let ContainerPaintArgs {
+            scene,
+            layout,
+            node,
+            bounds,
+            x,
+            y,
+            states,
+            theme,
+            assets,
+            state_context,
+            canvas,
+        } = args;
         // SyncScroll is a layout/paint pass-through, but its named viewports
         // must be resolved to structural identities before any scroll event
         // arrives. Register the group here, alongside the scroll bounds that

@@ -1,7 +1,18 @@
-// Renderer phase helpers receive explicit per-frame context from their caller.
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
+
+pub(crate) struct ContainerPaintArgs<'a> {
+    pub(crate) scene: &'a mut Scene,
+    pub(crate) layout: &'a crate::layout::LayoutTree,
+    pub(crate) node: &'a ViewNode,
+    pub(crate) bounds: &'a crate::layout::LayoutBox,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) states: &'a mut ViewStateStore,
+    pub(crate) theme: &'a Theme,
+    pub(crate) assets: &'a AssetStore,
+    pub(crate) state_context: &'a StateContext,
+    pub(crate) canvas: &'a mut dyn crate::app::CanvasSlotDispatch,
+}
 
 /// Parse a card colour token. Both `#RRGGBB` (opaque, the original contract)
 /// and `#RRGGBBAA` (explicit alpha) are accepted. The returned `Color` is
