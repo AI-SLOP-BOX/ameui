@@ -14,6 +14,7 @@ pub const draw_clip_push: u32 = 5;
 pub const draw_clip_pop: u32 = 6;
 pub const draw_rect_outline: u32 = 7;
 pub const draw_circle_outline: u32 = 8;
+pub const draw_rounded_rect_outline: u32 = 9;
 
 /// Fixed-size 32-byte POD draw command matching `AmeDrawCmd` in `include/ame_ui.h`.
 pub const DrawCmd = extern struct {

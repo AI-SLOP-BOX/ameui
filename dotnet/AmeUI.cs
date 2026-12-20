@@ -14,6 +14,7 @@ public static class AmeDrawKind
     public const uint ClipPop = 6;
     public const uint RectOutline = 7;
     public const uint CircleOutline = 8;
+    public const uint RoundedRectOutline = 9;
 }
 
 /// <summary>Fixed-size 32-byte POD draw command matching AmeDrawCmd in include/ame_ui.h.</summary>
@@ -43,6 +44,9 @@ public struct AmeDrawCmd
 
     public static AmeDrawCmd RectOutline(float x, float y, float w, float h, float thickness, uint colorRgba) =>
         new() { Kind = AmeDrawKind.RectOutline, ColorRgba = colorRgba, P0 = x, P1 = y, P2 = w, P3 = h, P4 = thickness };
+
+    public static AmeDrawCmd RoundedRectOutline(float x, float y, float w, float h, float radius, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.RoundedRectOutline, ColorRgba = colorRgba, P0 = x, P1 = y, P2 = w, P3 = h, P4 = radius, P5 = thickness };
 
     public static AmeDrawCmd CircleOutline(float cx, float cy, float radius, float thickness, uint colorRgba) =>
         new() { Kind = AmeDrawKind.CircleOutline, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius, P3 = thickness };
