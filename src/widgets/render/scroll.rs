@@ -1,6 +1,3 @@
-// Paint helpers receive the explicit scene and frame context they operate on.
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
 
 #[path = "scrollbars.rs"]
@@ -131,18 +128,21 @@ impl WidgetRenderer {
 
     pub(super) fn paint_scroll_or_virtual_list(
         &mut self,
-        scene: &mut Scene,
-        layout: &crate::layout::LayoutTree,
-        node: &ViewNode,
-        bounds: &crate::layout::LayoutBox,
-        x: f32,
-        y: f32,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+        args: ContainerPaintArgs<'_>,
     ) -> Result<bool, String> {
+        let ContainerPaintArgs {
+            scene,
+            layout,
+            node,
+            bounds,
+            x,
+            y,
+            states,
+            theme,
+            assets,
+            state_context,
+            canvas,
+        } = args;
         match &node.kind {
             ViewKind::HorizontalVirtualList {
                 item_width,
