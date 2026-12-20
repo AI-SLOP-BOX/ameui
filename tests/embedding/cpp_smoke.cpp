@@ -1,8 +1,10 @@
 #include "ame_ui.h"
 
 #include <cassert>
+#include <cmath>
 #include <cstring>
 #include <iostream>
+#include <vector>
 
 int main() {
     // Keep the smoke host aligned with the current C ABI declared by AmeUI.
@@ -10,6 +12,7 @@ int main() {
     const char *source = R"AME(app Counter {
       window { title: "Embedded" size: 800, 600 min_size: 400, 300 }
       bind count: Int = 0;
+      bind gain: Float = 1.5;
       bind status: String = "ready";
       bind done: Bool = false;
       view { VStack(spacing: 8) { Text("Count: {count}") Text("{status}") Button("Add", action: increment) } }
@@ -29,6 +32,10 @@ int main() {
     ame_string_free(name);
     int64_t count = -1;
     assert(ame_runtime_get_int(runtime, "count", &count) == 1 && count == 0);
+    double gain = 0.0;
+    assert(ame_runtime_get_float(runtime, "gain", &gain) == 1 && std::fabs(gain - 1.5) < 1e-9);
+    assert(ame_runtime_set_float(runtime, "gain", 2.25, &error) == 1 && error == nullptr);
+    assert(ame_runtime_get_float(runtime, "gain", &gain) == 1 && std::fabs(gain - 2.25) < 1e-9);
     int32_t done = -1;
     assert(ame_runtime_get_bool(runtime, "done", &done) == 1 && done == 0);
     assert(ame_runtime_set_bool(runtime, "done", 1, &error) == 1 && error == nullptr);
@@ -105,5 +112,26 @@ int main() {
     assert(updated_tree && std::strstr(updated_tree, "Ame") && std::strstr(updated_tree, "Fonts"));
     ame_string_free(updated_tree);
     ame_runtime_free(runtime);
+
+    // Zero-JSON binary canvas ABI smoke check.
+    static_assert(sizeof(AmeDrawCmd) == 32, "AmeDrawCmd must remain 32 bytes");
+    AmeCanvas *canvas = ame_canvas_new(8, 8);
+    assert(canvas != nullptr);
+    assert(ame_canvas_resize(canvas, 12, 12) == 1);
+    assert(ame_canvas_clear(canvas, 0x000000FFu) == 1);
+    const AmeDrawCmd cmds[2] = {
+        {AME_DRAW_RECT_OUTLINE, 0x0000FFFFu, {1.0f, 1.0f, 6.0f, 6.0f, 1.0f, 0.0f}},
+        {AME_DRAW_CIRCLE_OUTLINE, 0xFFFF00FFu, {8.0f, 8.0f, 2.0f, 1.0f, 0.0f, 0.0f}},
+    };
+    assert(ame_canvas_submit_commands(canvas, cmds, 2) == 1);
+    assert(ame_canvas_command_count(canvas) == 2);
+    uint32_t w = 0, h = 0;
+    size_t byte_len = 0;
+    const uint8_t *rgba = ame_canvas_rgba_ptr(canvas, &w, &h, &byte_len);
+    assert(rgba && w == 12 && h == 12 && byte_len == 12 * 12 * 4);
+    std::vector<uint8_t> copied(byte_len, 0);
+    assert(ame_canvas_copy_rgba(canvas, copied.data(), copied.size()) == 1);
+    assert(std::memcmp(copied.data(), rgba, byte_len) == 0);
+    ame_canvas_free(canvas);
     return 0;
 }
