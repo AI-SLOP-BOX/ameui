@@ -24,20 +24,30 @@ impl<A: App> UiTestHarness<A> {
         restore_result?;
 
         let animation_now = Instant::now();
-        #[allow(clippy::too_many_arguments)]
+        struct VisitCtx<'a, A: App> {
+            harness: &'a UiTestHarness<A>,
+            painted: &'a std::collections::HashMap<ViewId, ([f32; 4], String)>,
+            focused_text: Option<&'a str>,
+            visual_bounds: &'a std::collections::HashMap<ViewId, [f32; 4]>,
+            animation_now: Instant,
+        }
+
         fn visit<A: App>(
-            harness: &UiTestHarness<A>,
+            ctx: &VisitCtx<'_, A>,
             node: &crate::view::ViewNode,
             inherited_animation: Option<crate::view::AnimationSpec>,
             inherited_progress: Option<AnimationProgress>,
             parent_bounds: Option<[f32; 4]>,
             alignment_reference_bounds: Option<[f32; 4]>,
-            painted: &std::collections::HashMap<ViewId, ([f32; 4], String)>,
-            focused_text: Option<&str>,
-            visual_bounds: &std::collections::HashMap<ViewId, [f32; 4]>,
-            animation_now: Instant,
             output: &mut Vec<HeadlessNodeMeasurement>,
         ) {
+            let VisitCtx {
+                harness,
+                painted,
+                focused_text,
+                visual_bounds,
+                animation_now,
+            } = *ctx;
             let kind = serde_json::to_value(&node.kind)
                 .ok()
                 .and_then(|value| {
@@ -166,16 +176,12 @@ impl<A: App> UiTestHarness<A> {
             });
             for child in &node.children {
                 visit(
-                    harness,
+                    ctx,
                     child,
                     animation.clone().or(inherited_animation.clone()),
                     animation_progress,
                     next_bounds,
                     next_alignment_reference,
-                    painted,
-                    focused_text,
-                    visual_bounds,
-                    animation_now,
                     output,
                 );
             }
@@ -183,19 +189,14 @@ impl<A: App> UiTestHarness<A> {
 
         let focused_text = self.renderer.focused_text_value();
         let mut nodes = Vec::new();
-        visit(
-            self,
-            &self.tree.root,
-            None,
-            None,
-            None,
-            None,
-            &painted,
-            focused_text.as_deref(),
-            &visual_bounds,
+        let visit_ctx = VisitCtx {
+            harness: self,
+            painted: &painted,
+            focused_text: focused_text.as_deref(),
+            visual_bounds: &visual_bounds,
             animation_now,
-            &mut nodes,
-        );
+        };
+        visit(&visit_ctx, &self.tree.root, None, None, None, None, &mut nodes);
         let overflows = self.layout_overflows();
         let paint_clips = self.paint_clips()?;
         let scale = self.scale_factor;

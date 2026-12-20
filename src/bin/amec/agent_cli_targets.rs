@@ -300,23 +300,26 @@ pub(crate) fn format_node_identity(identity: &ame_ui::view::NodePath) -> String 
         .join("/")
 }
 
-#[allow(clippy::too_many_arguments)]
-fn walk_targets(
-    node: &ViewNode,
+struct WalkTargetsCtx<'a> {
     scale: f32,
+    has_layout_bounds: bool,
+    calls: &'a [SourceBindingCall],
+    used: &'a mut [bool],
+    bounds_lookup: &'a mut dyn FnMut(ame_ui::view::ViewId) -> Option<[f32; 4]>,
+    focusable_lookup: &'a mut dyn FnMut(ame_ui::view::ViewId) -> Option<bool>,
+    out: &'a mut Vec<(ame_ui::view::ViewId, Value)>,
+}
+
+fn walk_targets(
+    ctx: &mut WalkTargetsCtx<'_>,
+    node: &ViewNode,
     inherited: Rect,
     inherited_opacity_zero: bool,
-    has_layout_bounds: bool,
-    calls: &[SourceBindingCall],
-    used: &mut [bool],
-    bounds_lookup: &mut dyn FnMut(ame_ui::view::ViewId) -> Option<[f32; 4]>,
-    focusable_lookup: &mut dyn FnMut(ame_ui::view::ViewId) -> Option<bool>,
-    out: &mut Vec<(ame_ui::view::ViewId, Value)>,
 ) {
     let rect = intrinsic_size(node, layout_geometry(node, inherited));
     let opacity_zero = inherited_opacity_zero
         || matches!(&node.kind, ViewKind::Opacity { opacity, .. } if *opacity <= 0.0);
-    let layout_rect = bounds_lookup(node.id);
+    let layout_rect = (ctx.bounds_lookup)(node.id);
     let resolved = layout_rect
         .filter(|b| b[2] > 0.0 || b[3] > 0.0)
         .map(|b| Rect {
@@ -352,19 +355,19 @@ fn walk_targets(
         let typable = matches!(role, "textfield" | "textarea");
         let enabled = node_enabled(&node.kind);
         let visible = !opacity_zero
-            && if has_layout_bounds {
+            && if ctx.has_layout_bounds {
                 layout_rect.is_some_and(|b| b[2] > 0.0 && b[3] > 0.0)
             } else {
                 resolved.width > 0.0 && resolved.height > 0.0
             };
-        let focusable = focusable_lookup(node.id)
+        let focusable = (ctx.focusable_lookup)(node.id)
             .unwrap_or_else(|| enabled && visible && default_focusable_role(role));
         let physical = |value: f32| -> f64 {
-            let scaled = f64::from(value) * f64::from(scale);
+            let scaled = f64::from(value) * f64::from(ctx.scale);
             if scaled.is_finite() { scaled } else { 0.0 }
         };
-        let binding = resolve_node_binding(node, &label, calls, used);
-        out.push((
+        let binding = resolve_node_binding(node, &label, ctx.calls, ctx.used);
+        ctx.out.push((
             node.id,
             json!({
                 "id": format_node_identity(&node.identity),
@@ -388,18 +391,7 @@ fn walk_targets(
         ));
     }
     for child in &node.children {
-        walk_targets(
-            child,
-            scale,
-            rect,
-            opacity_zero,
-            has_layout_bounds,
-            calls,
-            used,
-            bounds_lookup,
-            focusable_lookup,
-            out,
-        );
+        walk_targets(ctx, child, rect, opacity_zero);
     }
 }
 
@@ -434,18 +426,16 @@ pub(crate) fn collect_targets_with_view_ids(
     let calls = parse_source_binding_calls(source);
     let mut used = vec![false; calls.len()];
     let mut targets = Vec::new();
-    walk_targets(
-        &tree.root,
+    let mut ctx = WalkTargetsCtx {
         scale,
-        Rect::ZERO,
-        false,
         has_layout_bounds,
-        &calls,
-        &mut used,
-        &mut bounds_lookup,
-        &mut focusable_lookup,
-        &mut targets,
-    );
+        calls: &calls,
+        used: &mut used,
+        bounds_lookup: &mut bounds_lookup,
+        focusable_lookup: &mut focusable_lookup,
+        out: &mut targets,
+    };
+    walk_targets(&mut ctx, &tree.root, Rect::ZERO, false);
     targets
 }
 
