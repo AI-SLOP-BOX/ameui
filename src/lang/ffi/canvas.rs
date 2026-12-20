@@ -10,6 +10,7 @@ pub const AME_DRAW_CLIP_PUSH: u32 = 5;
 pub const AME_DRAW_CLIP_POP: u32 = 6;
 pub const AME_DRAW_RECT_OUTLINE: u32 = 7;
 pub const AME_DRAW_CIRCLE_OUTLINE: u32 = 8;
+pub const AME_DRAW_ROUNDED_RECT_OUTLINE: u32 = 9;
 
 /// Maximum pixel buffer allocation accepted by the C canvas ABI (256 MiB).
 const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
@@ -25,6 +26,7 @@ const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
 /// - `AME_DRAW_CLIP_POP`: ignored
 /// - `AME_DRAW_RECT_OUTLINE`: `[x, y, w, h, thickness, 0]`
 /// - `AME_DRAW_CIRCLE_OUTLINE`: `[cx, cy, radius, thickness, 0, 0]`
+/// - `AME_DRAW_ROUNDED_RECT_OUTLINE`: `[x, y, w, h, radius, thickness]`
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmeDrawCmd {
@@ -277,6 +279,51 @@ impl FfiCanvas {
         }
     }
 
+    fn stroke_rounded_rect(
+        &mut self,
+        clip: ClipRect,
+        rect: [f32; 4],
+        radius: f32,
+        thickness: f32,
+        src: [u8; 4],
+    ) {
+        let [x, y, w, h] = rect;
+        if ![x, y, w, h, radius, thickness].into_iter().all(f32::is_finite)
+            || w <= 0.0
+            || h <= 0.0
+        {
+            return;
+        }
+        let r = radius.max(0.0).min(w * 0.5).min(h * 0.5);
+        if r <= 0.0 {
+            self.stroke_rect(clip, rect, thickness, src);
+            return;
+        }
+        let t = thickness.max(1.0).min(w * 0.5).min(h * 0.5);
+        let half_w = w * 0.5;
+        let half_h = h * 0.5;
+        let center_x = x + half_w;
+        let center_y = y + half_h;
+        let x0 = (x.floor() as i32).max(clip.x0);
+        let y0 = (y.floor() as i32).max(clip.y0);
+        let x1 = ((x + w).ceil() as i32).min(clip.x1);
+        let y1 = ((y + h).ceil() as i32).min(clip.y1);
+        for py in y0..y1 {
+            let fy = py as f32 + 0.5;
+            let qy = (fy - center_y).abs() - (half_h - r);
+            for px in x0..x1 {
+                let fx = px as f32 + 0.5;
+                let qx = (fx - center_x).abs() - (half_w - r);
+                let out_x = qx.max(0.0);
+                let out_y = qy.max(0.0);
+                let sd = (out_x * out_x + out_y * out_y).sqrt() + qx.max(qy).min(0.0) - r;
+                if sd <= 0.0 && sd >= -t {
+                    self.blend_pixel(px, py, clip, src);
+                }
+            }
+        }
+    }
+
     fn fill_circle(&mut self, clip: ClipRect, cx: f32, cy: f32, radius: f32, src: [u8; 4]) {
         if ![cx, cy, radius].into_iter().all(f32::is_finite) || radius <= 0.0 {
             return;
@@ -426,6 +473,15 @@ impl FfiCanvas {
                 }
                 AME_DRAW_CIRCLE_OUTLINE => {
                     self.stroke_circle(clip, [cmd.p[0], cmd.p[1], cmd.p[2]], cmd.p[3], src);
+                }
+                AME_DRAW_ROUNDED_RECT_OUTLINE => {
+                    self.stroke_rounded_rect(
+                        clip,
+                        [cmd.p[0], cmd.p[1], cmd.p[2], cmd.p[3]],
+                        cmd.p[4],
+                        cmd.p[5],
+                        src,
+                    );
                 }
                 _ => {}
             }
@@ -799,6 +855,38 @@ mod tests {
             assert_eq!(&buf[center_idx..center_idx + 4], &[0, 0, 0, 255]);
             let rim_idx = (14 * 20 + 18) * 4;
             assert_eq!(&buf[rim_idx..rim_idx + 4], &[255, 255, 0, 255]);
+
+            ame_canvas_free(canvas);
+        }
+    }
+
+    #[test]
+    fn canvas_rounded_rect_outline_leaves_corners_and_center_clear() {
+        unsafe {
+            let canvas = ame_canvas_new(24, 24);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            let cmd = AmeDrawCmd {
+                kind: AME_DRAW_ROUNDED_RECT_OUTLINE,
+                color_rgba: 0xFF88_00FF,
+                p: [2.0, 2.0, 20.0, 20.0, 6.0, 2.0],
+            };
+            assert_eq!(ame_canvas_submit_commands(canvas, &cmd, 1), 1);
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            let buf = std::slice::from_raw_parts(ptr, len);
+
+            // Outer bounding corner (2,2) stays black due to corner radius 6
+            let corner_idx = (2 * 24 + 2) * 4;
+            assert_eq!(&buf[corner_idx..corner_idx + 4], &[0, 0, 0, 255]);
+            // Top straight edge midpoint (12,2) is orange
+            let edge_idx = (2 * 24 + 12) * 4;
+            assert_eq!(&buf[edge_idx..edge_idx + 4], &[255, 136, 0, 255]);
+            // Center (12,12) stays black
+            let center_idx = (12 * 24 + 12) * 4;
+            assert_eq!(&buf[center_idx..center_idx + 4], &[0, 0, 0, 255]);
 
             ame_canvas_free(canvas);
         }
