@@ -206,7 +206,9 @@ pub(crate) fn compare_images_with_masks(
     }
     let (width, height) = expected.dimensions();
     let total_pixels = u64::from(width) * u64::from(height);
-    let mut masked_map = vec![false; total_pixels as usize];
+    let total_pixels_usize = usize::try_from(total_pixels)
+        .map_err(|_| format!("snapshot dimensions {width}x{height} exceed addressable memory"))?;
+    let mut masked_map = vec![false; total_pixels_usize];
 
     let mut diagnostics = Vec::new();
     let mut excluded_regions = Vec::with_capacity(masks.len());

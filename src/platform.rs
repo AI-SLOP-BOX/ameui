@@ -75,6 +75,26 @@ pub struct NativeMessageDialog {
 mod high_contrast_tests {
 
     #[test]
+    fn applescript_file_types_skip_empty_and_escape_extensions() {
+        use super::{FileDialogFilter, format_applescript_file_types};
+        let filters = vec![
+            FileDialogFilter {
+                name: "Empty".to_owned(),
+                extensions: vec!["".to_owned(), ".".to_owned(), "   ".to_owned()],
+            },
+            FileDialogFilter {
+                name: "Images".to_owned(),
+                extensions: vec![".png".to_owned(), "jp\"g".to_owned()],
+            },
+        ];
+        assert_eq!(
+            format_applescript_file_types(&filters).as_deref(),
+            Some("\"png\", \"jp\\\"g\"")
+        );
+        assert_eq!(format_applescript_file_types(&[]), None);
+    }
+
+    #[test]
     fn applescript_escape_neutralizes_trailing_backslash_and_quotes() {
         use super::escape_applescript_string;
         assert_eq!(escape_applescript_string("foo\\"), "foo\\\\");
@@ -223,6 +243,20 @@ pub(crate) fn format_kdialog_filter(filters: &[FileDialogFilter]) -> Option<Stri
         .map(|ext| format!("*.{ext}"))
         .collect();
     (!patterns.is_empty()).then(|| patterns.join(" "))
+}
+
+/// Format macOS AppleScript `choose file ... of type { ... }` items, skipping
+/// empty/dot-only entries and escaping each extension for safe string interpolation.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn format_applescript_file_types(filters: &[FileDialogFilter]) -> Option<String> {
+    let exts: Vec<String> = filters
+        .iter()
+        .flat_map(|f| f.extensions.iter())
+        .map(|ext| ext.trim().trim_start_matches('.'))
+        .filter(|ext| !ext.is_empty())
+        .map(|ext| format!("\"{}\"", escape_applescript_string(ext)))
+        .collect();
+    (!exts.is_empty()).then(|| exts.join(", "))
 }
 
 mod scroll_and_dialogs;

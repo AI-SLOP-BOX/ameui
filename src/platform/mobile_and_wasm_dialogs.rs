@@ -174,7 +174,8 @@ pub(crate) fn android_mime_type_for_filters(filters: &[FileDialogFilter]) -> &'s
     let mut exts = filters
         .iter()
         .flat_map(|f| f.extensions.iter())
-        .map(|e| e.trim_start_matches('.').to_ascii_lowercase());
+        .map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase())
+        .filter(|e| !e.is_empty());
     let Some(first) = exts.next() else {
         return "*/*";
     };
