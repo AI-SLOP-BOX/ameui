@@ -1,0 +1,519 @@
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::ptr;
+
+/// Draw command opcode constants for [`AmeDrawCmd::kind`].
+pub const AME_DRAW_RECT: u32 = 1;
+pub const AME_DRAW_ROUNDED_RECT: u32 = 2;
+pub const AME_DRAW_LINE: u32 = 3;
+pub const AME_DRAW_CIRCLE: u32 = 4;
+pub const AME_DRAW_CLIP_PUSH: u32 = 5;
+pub const AME_DRAW_CLIP_POP: u32 = 6;
+
+/// Maximum pixel buffer allocation accepted by the C canvas ABI (256 MiB).
+const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
+
+/// Fixed-size 32-byte POD draw command for zero-JSON foreign language rendering.
+///
+/// Field layout of `p` by `kind`:
+/// - `AME_DRAW_RECT`: `[x, y, w, h, 0, 0]`
+/// - `AME_DRAW_ROUNDED_RECT`: `[x, y, w, h, radius, 0]`
+/// - `AME_DRAW_LINE`: `[x0, y0, x1, y1, thickness, 0]`
+/// - `AME_DRAW_CIRCLE`: `[cx, cy, radius, 0, 0, 0]`
+/// - `AME_DRAW_CLIP_PUSH`: `[x, y, w, h, 0, 0]`
+/// - `AME_DRAW_CLIP_POP`: ignored
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AmeDrawCmd {
+    pub kind: u32,
+    /// Packed `0xRRGGBBAA` color.
+    pub color_rgba: u32,
+    pub p: [f32; 6],
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ClipRect {
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+}
+
+/// Opaque CPU RGBA8 canvas surface for fast, zero-JSON C/C++/Zig/Swift/C# drawing.
+pub struct FfiCanvas {
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+    last_command_count: usize,
+}
+
+fn checked_rgba_len(width: u32, height: u32) -> Option<usize> {
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let bytes = usize::try_from(width)
+        .ok()?
+        .checked_mul(usize::try_from(height).ok()?)?
+        .checked_mul(4)?;
+    (bytes <= MAX_CANVAS_BYTES).then_some(bytes)
+}
+
+#[inline]
+fn unpack_rgba(color: u32) -> [u8; 4] {
+    [
+        ((color >> 24) & 0xFF) as u8,
+        ((color >> 16) & 0xFF) as u8,
+        ((color >> 8) & 0xFF) as u8,
+        (color & 0xFF) as u8,
+    ]
+}
+
+impl FfiCanvas {
+    fn new(width: u32, height: u32) -> Option<Self> {
+        let len = checked_rgba_len(width, height)?;
+        Some(Self {
+            width,
+            height,
+            rgba: vec![0u8; len],
+            last_command_count: 0,
+        })
+    }
+
+    fn full_clip(&self) -> ClipRect {
+        ClipRect {
+            x0: 0,
+            y0: 0,
+            x1: i32::try_from(self.width).unwrap_or(i32::MAX),
+            y1: i32::try_from(self.height).unwrap_or(i32::MAX),
+        }
+    }
+
+    #[inline]
+    fn blend_pixel(&mut self, x: i32, y: i32, clip: ClipRect, src: [u8; 4]) {
+        if x < clip.x0 || y < clip.y0 || x >= clip.x1 || y >= clip.y1 || src[3] == 0 {
+            return;
+        }
+        let Ok(ux) = usize::try_from(x) else { return };
+        let Ok(uy) = usize::try_from(y) else { return };
+        let w = self.width as usize;
+        let idx = (uy * w + ux) * 4;
+        if idx + 3 >= self.rgba.len() {
+            return;
+        }
+        if src[3] == 255 {
+            self.rgba[idx..idx + 4].copy_from_slice(&src);
+            return;
+        }
+        let sa = f32::from(src[3]) / 255.0;
+        let inv = 1.0 - sa;
+        for c in 0..3 {
+            let blended = f32::from(src[c]) * sa + f32::from(self.rgba[idx + c]) * inv;
+            self.rgba[idx + c] = blended.round().clamp(0.0, 255.0) as u8;
+        }
+        let da = f32::from(self.rgba[idx + 3]) / 255.0;
+        let out_a = sa + da * inv;
+        self.rgba[idx + 3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+    }
+
+    fn fill_rect(&mut self, clip: ClipRect, x: f32, y: f32, w: f32, h: f32, src: [u8; 4]) {
+        if ![x, y, w, h].into_iter().all(f32::is_finite) || w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let x0 = (x.floor() as i32).max(clip.x0);
+        let y0 = (y.floor() as i32).max(clip.y0);
+        let x1 = ((x + w).ceil() as i32).min(clip.x1);
+        let y1 = ((y + h).ceil() as i32).min(clip.y1);
+        for py in y0..y1 {
+            for px in x0..x1 {
+                self.blend_pixel(px, py, clip, src);
+            }
+        }
+    }
+
+    fn fill_rounded_rect(
+        &mut self,
+        clip: ClipRect,
+        rect: [f32; 4],
+        radius: f32,
+        src: [u8; 4],
+    ) {
+        let [x, y, w, h] = rect;
+        if ![x, y, w, h, radius].into_iter().all(f32::is_finite) || w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let r = radius.max(0.0).min(w * 0.5).min(h * 0.5);
+        if r <= 0.0 {
+            self.fill_rect(clip, x, y, w, h, src);
+            return;
+        }
+        let x0 = (x.floor() as i32).max(clip.x0);
+        let y0 = (y.floor() as i32).max(clip.y0);
+        let x1 = ((x + w).ceil() as i32).min(clip.x1);
+        let y1 = ((y + h).ceil() as i32).min(clip.y1);
+        let inner_x0 = x + r;
+        let inner_x1 = x + w - r;
+        let inner_y0 = y + r;
+        let inner_y1 = y + h - r;
+        let r_sq = r * r;
+        for py in y0..y1 {
+            let cy = py as f32 + 0.5;
+            let dy = if cy < inner_y0 {
+                inner_y0 - cy
+            } else if cy > inner_y1 {
+                cy - inner_y1
+            } else {
+                0.0
+            };
+            for px in x0..x1 {
+                let cx = px as f32 + 0.5;
+                let dx = if cx < inner_x0 {
+                    inner_x0 - cx
+                } else if cx > inner_x1 {
+                    cx - inner_x1
+                } else {
+                    0.0
+                };
+                if dx * dx + dy * dy <= r_sq {
+                    self.blend_pixel(px, py, clip, src);
+                }
+            }
+        }
+    }
+
+    fn fill_circle(&mut self, clip: ClipRect, cx: f32, cy: f32, radius: f32, src: [u8; 4]) {
+        if ![cx, cy, radius].into_iter().all(f32::is_finite) || radius <= 0.0 {
+            return;
+        }
+        let x0 = ((cx - radius).floor() as i32).max(clip.x0);
+        let y0 = ((cy - radius).floor() as i32).max(clip.y0);
+        let x1 = ((cx + radius).ceil() as i32).min(clip.x1);
+        let y1 = ((cy + radius).ceil() as i32).min(clip.y1);
+        let r_sq = radius * radius;
+        for py in y0..y1 {
+            let dy = (py as f32 + 0.5) - cy;
+            for px in x0..x1 {
+                let dx = (px as f32 + 0.5) - cx;
+                if dx * dx + dy * dy <= r_sq {
+                    self.blend_pixel(px, py, clip, src);
+                }
+            }
+        }
+    }
+
+    fn draw_line(
+        &mut self,
+        clip: ClipRect,
+        seg: [f32; 4],
+        thickness: f32,
+        src: [u8; 4],
+    ) {
+        let [x0, y0, x1, y1] = seg;
+        if ![x0, y0, x1, y1, thickness].into_iter().all(f32::is_finite) {
+            return;
+        }
+        let half = (thickness.max(1.0)) * 0.5;
+        let min_x = (x0.min(x1) - half).floor() as i32;
+        let min_y = (y0.min(y1) - half).floor() as i32;
+        let max_x = (x0.max(x1) + half).ceil() as i32;
+        let max_y = (y0.max(y1) + half).ceil() as i32;
+        let bx0 = min_x.max(clip.x0);
+        let by0 = min_y.max(clip.y0);
+        let bx1 = max_x.min(clip.x1);
+        let by1 = max_y.min(clip.y1);
+        let vx = x1 - x0;
+        let vy = y1 - y0;
+        let len_sq = vx * vx + vy * vy;
+        let half_sq = half * half;
+        for py in by0..by1 {
+            let fy = py as f32 + 0.5;
+            for px in bx0..bx1 {
+                let fx = px as f32 + 0.5;
+                let t = if len_sq <= f32::EPSILON {
+                    0.0
+                } else {
+                    (((fx - x0) * vx + (fy - y0) * vy) / len_sq).clamp(0.0, 1.0)
+                };
+                let dx = fx - (x0 + vx * t);
+                let dy = fy - (y0 + vy * t);
+                if dx * dx + dy * dy <= half_sq {
+                    self.blend_pixel(px, py, clip, src);
+                }
+            }
+        }
+    }
+
+    fn execute(&mut self, cmds: &[AmeDrawCmd]) {
+        let mut clips = vec![self.full_clip()];
+        for cmd in cmds {
+            let clip = clips.last().copied().unwrap_or_else(|| self.full_clip());
+            let src = unpack_rgba(cmd.color_rgba);
+            match cmd.kind {
+                AME_DRAW_RECT => {
+                    self.fill_rect(clip, cmd.p[0], cmd.p[1], cmd.p[2], cmd.p[3], src);
+                }
+                AME_DRAW_ROUNDED_RECT => {
+                    self.fill_rounded_rect(clip, [cmd.p[0], cmd.p[1], cmd.p[2], cmd.p[3]], cmd.p[4], src);
+                }
+                AME_DRAW_LINE => {
+                    self.draw_line(clip, [cmd.p[0], cmd.p[1], cmd.p[2], cmd.p[3]], cmd.p[4], src);
+                }
+                AME_DRAW_CIRCLE => {
+                    self.fill_circle(clip, cmd.p[0], cmd.p[1], cmd.p[2], src);
+                }
+                AME_DRAW_CLIP_PUSH => {
+                    let [x, y, w, h] = [cmd.p[0], cmd.p[1], cmd.p[2], cmd.p[3]];
+                    if [x, y, w, h].into_iter().all(f32::is_finite) {
+                        let next = ClipRect {
+                            x0: (x.floor() as i32).max(clip.x0),
+                            y0: (y.floor() as i32).max(clip.y0),
+                            x1: ((x + w.max(0.0)).ceil() as i32).min(clip.x1),
+                            y1: ((y + h.max(0.0)).ceil() as i32).min(clip.y1),
+                        };
+                        clips.push(next);
+                    } else {
+                        clips.push(clip);
+                    }
+                }
+                AME_DRAW_CLIP_POP if clips.len() > 1 => {
+                    clips.pop();
+                }
+                _ => {}
+            }
+        }
+        self.last_command_count = cmds.len();
+    }
+}
+
+/// Allocate a new RGBA8 canvas surface. Returns null when dimensions are zero or overflow.
+#[unsafe(no_mangle)]
+pub extern "C" fn ame_canvas_new(width: u32, height: u32) -> *mut FfiCanvas {
+    catch_unwind(|| {
+        FfiCanvas::new(width, height)
+            .map(|canvas| Box::into_raw(Box::new(canvas)))
+            .unwrap_or(ptr::null_mut())
+    })
+    .unwrap_or(ptr::null_mut())
+}
+
+/// Destroy a canvas handle; null is accepted.
+///
+/// # Safety
+/// Non-null `canvas` must be a live handle returned by `ame_canvas_new` and freed once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ame_canvas_free(canvas: *mut FfiCanvas) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if !canvas.is_null() {
+            // SAFETY: handle was allocated by ame_canvas_new and is freed once.
+            drop(unsafe { Box::from_raw(canvas) });
+        }
+    }));
+}
+
+/// Fill the entire canvas with a packed `0xRRGGBBAA` color. Returns 1 on success, 0 on null.
+///
+/// # Safety
+/// `canvas` must be null or a live mutable handle returned by `ame_canvas_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ame_canvas_clear(canvas: *mut FfiCanvas, color_rgba: u32) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if canvas.is_null() {
+            return 0;
+        }
+        // SAFETY: caller provides a live mutable canvas handle.
+        let canvas = unsafe { &mut *canvas };
+        let px = unpack_rgba(color_rgba);
+        for chunk in canvas.rgba.as_chunks_mut::<4>().0 {
+            chunk.copy_from_slice(&px);
+        }
+        canvas.last_command_count = 0;
+        1
+    }))
+    .unwrap_or(0)
+}
+
+/// Replace the canvas pixel buffer from a tightly packed RGBA8 slice without JSON overhead.
+/// Returns 1 on success, 0 on invalid arguments, dimension overflow, or length mismatch.
+///
+/// # Safety
+/// `canvas` must be null or a live mutable handle; `pixels` must be null or readable
+/// for `byte_len` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ame_canvas_set_rgba(
+    canvas: *mut FfiCanvas,
+    width: u32,
+    height: u32,
+    pixels: *const u8,
+    byte_len: usize,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if canvas.is_null() || pixels.is_null() {
+            return 0;
+        }
+        let Some(expected) = checked_rgba_len(width, height) else {
+            return 0;
+        };
+        if byte_len != expected {
+            return 0;
+        }
+        // SAFETY: caller guarantees `pixels` is readable for `byte_len` bytes.
+        let slice = unsafe { std::slice::from_raw_parts(pixels, byte_len) };
+        let canvas = unsafe { &mut *canvas };
+        canvas.width = width;
+        canvas.height = height;
+        canvas.rgba.resize(expected, 0);
+        canvas.rgba.copy_from_slice(slice);
+        canvas.last_command_count = 0;
+        1
+    }))
+    .unwrap_or(0)
+}
+
+/// Execute a flat array of fixed-size `AmeDrawCmd` commands directly into the canvas buffer.
+/// Returns 1 on success, 0 on null handle or invalid command pointer.
+///
+/// # Safety
+/// `canvas` must be null or a live mutable handle. When `count > 0`, `cmds` must be
+/// non-null, properly aligned, and readable for `count` elements.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ame_canvas_submit_commands(
+    canvas: *mut FfiCanvas,
+    cmds: *const AmeDrawCmd,
+    count: usize,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if canvas.is_null() {
+            return 0;
+        }
+        if count > 0 && cmds.is_null() {
+            return 0;
+        }
+        let canvas = unsafe { &mut *canvas };
+        let slice = if count == 0 {
+            &[]
+        } else {
+            // SAFETY: caller guarantees `cmds` is readable for `count` items.
+            unsafe { std::slice::from_raw_parts(cmds, count) }
+        };
+        canvas.execute(slice);
+        1
+    }))
+    .unwrap_or(0)
+}
+
+/// Borrow a read-only pointer to the tightly packed RGBA8 buffer (zero copy).
+/// Valid until the next mutating call (`set_rgba` / `free`) on this canvas.
+///
+/// # Safety
+/// `canvas` must be null or a live handle; any non-null out-pointers must be writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ame_canvas_rgba_ptr(
+    canvas: *const FfiCanvas,
+    out_width: *mut u32,
+    out_height: *mut u32,
+    out_byte_len: *mut usize,
+) -> *const u8 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if canvas.is_null() {
+            return ptr::null();
+        }
+        let canvas = unsafe { &*canvas };
+        if !out_width.is_null() {
+            unsafe { *out_width = canvas.width };
+        }
+        if !out_height.is_null() {
+            unsafe { *out_height = canvas.height };
+        }
+        if !out_byte_len.is_null() {
+            unsafe { *out_byte_len = canvas.rgba.len() };
+        }
+        canvas.rgba.as_ptr()
+    }))
+    .unwrap_or(ptr::null())
+}
+
+/// Return the number of commands executed by the most recent `ame_canvas_submit_commands`.
+///
+/// # Safety
+/// `canvas` must be null or a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ame_canvas_command_count(canvas: *const FfiCanvas) -> usize {
+    catch_unwind(AssertUnwindSafe(|| {
+        if canvas.is_null() {
+            return 0;
+        }
+        unsafe { (*canvas).last_command_count }
+    }))
+    .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn draw_cmd_layout_is_32_bytes() {
+        assert_eq!(std::mem::size_of::<AmeDrawCmd>(), 32);
+    }
+
+    #[test]
+    fn canvas_rgba_upload_and_draw_commands_work() {
+        unsafe {
+            assert!(ame_canvas_new(0, 10).is_null());
+            assert!(ame_canvas_new(u32::MAX, u32::MAX).is_null());
+
+            let canvas = ame_canvas_new(16, 16);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            let cmds = [
+                AmeDrawCmd {
+                    kind: AME_DRAW_CLIP_PUSH,
+                    color_rgba: 0,
+                    p: [2.0, 2.0, 8.0, 8.0, 0.0, 0.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_RECT,
+                    color_rgba: 0xFF00_00FF,
+                    p: [0.0, 0.0, 16.0, 16.0, 0.0, 0.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_CLIP_POP,
+                    color_rgba: 0,
+                    p: [0.0; 6],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_CIRCLE,
+                    color_rgba: 0x00FF_00FF,
+                    p: [12.0, 12.0, 2.0, 0.0, 0.0, 0.0],
+                },
+            ];
+            assert_eq!(ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()), 1);
+            assert_eq!(ame_canvas_command_count(canvas), cmds.len());
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            assert!(!ptr.is_null());
+            assert_eq!((w, h, len), (16, 16, 16 * 16 * 4));
+            let buf = std::slice::from_raw_parts(ptr, len);
+
+            // Clipped outside (0,0) stays black
+            assert_eq!(&buf[0..4], &[0, 0, 0, 255]);
+            // Inside clip (4,4) is red
+            let red_idx = (4 * 16 + 4) * 4;
+            assert_eq!(&buf[red_idx..red_idx + 4], &[255, 0, 0, 255]);
+            // Circle center (12,12) is green
+            let green_idx = (12 * 16 + 12) * 4;
+            assert_eq!(&buf[green_idx..green_idx + 4], &[0, 255, 0, 255]);
+
+            // Bad length rejected
+            assert_eq!(ame_canvas_set_rgba(canvas, 2, 2, [1u8; 4].as_ptr(), 4), 0);
+            // Valid upload replaces buffer
+            let pixels = [42u8; 16];
+            assert_eq!(ame_canvas_set_rgba(canvas, 2, 2, pixels.as_ptr(), pixels.len()), 1);
+            let ptr2 = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            assert_eq!((w, h, len), (2, 2, 16));
+            assert_eq!(std::slice::from_raw_parts(ptr2, len), &pixels);
+
+            ame_canvas_free(canvas);
+        }
+    }
+}

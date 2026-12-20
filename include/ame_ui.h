@@ -1,6 +1,7 @@
 #ifndef AME_UI_H
 #define AME_UI_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -65,6 +66,38 @@ int32_t ame_runtime_set_binding_json(AmeRuntime *runtime, const char *name, cons
 char *ame_runtime_window_json(const AmeRuntime *runtime);
 void ame_runtime_free(AmeRuntime *runtime);
 void ame_string_free(char *value);
+
+/* Opaque CPU RGBA8 canvas for zero-JSON foreign language rendering. */
+typedef struct AmeCanvas AmeCanvas;
+
+#define AME_DRAW_RECT 1u
+#define AME_DRAW_ROUNDED_RECT 2u
+#define AME_DRAW_LINE 3u
+#define AME_DRAW_CIRCLE 4u
+#define AME_DRAW_CLIP_PUSH 5u
+#define AME_DRAW_CLIP_POP 6u
+
+/* Fixed-size 32-byte POD draw command. `color_rgba` is packed 0xRRGGBBAA.
+ * `p` layout by kind:
+ *   RECT:         [x, y, w, h, 0, 0]
+ *   ROUNDED_RECT: [x, y, w, h, radius, 0]
+ *   LINE:         [x0, y0, x1, y1, thickness, 0]
+ *   CIRCLE:       [cx, cy, radius, 0, 0, 0]
+ *   CLIP_PUSH:    [x, y, w, h, 0, 0]
+ *   CLIP_POP:     ignored */
+typedef struct AmeDrawCmd {
+    uint32_t kind;
+    uint32_t color_rgba;
+    float p[6];
+} AmeDrawCmd;
+
+AmeCanvas *ame_canvas_new(uint32_t width, uint32_t height);
+void ame_canvas_free(AmeCanvas *canvas);
+int32_t ame_canvas_clear(AmeCanvas *canvas, uint32_t color_rgba);
+int32_t ame_canvas_set_rgba(AmeCanvas *canvas, uint32_t width, uint32_t height, const uint8_t *pixels, size_t byte_len);
+int32_t ame_canvas_submit_commands(AmeCanvas *canvas, const AmeDrawCmd *cmds, size_t count);
+const uint8_t *ame_canvas_rgba_ptr(const AmeCanvas *canvas, uint32_t *out_width, uint32_t *out_height, size_t *out_byte_len);
+size_t ame_canvas_command_count(const AmeCanvas *canvas);
 
 #ifdef __cplusplus
 }
