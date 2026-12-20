@@ -163,7 +163,6 @@ pub fn collect_declarative_media(tree: &ViewTree) -> Vec<NodeMedia> {
 
 /// Pure adapter decisions for the declarative media of a built tree. This is
 /// a headless pin surface: it needs no scene, renderer or GUI.
-#[allow(dead_code)] // kept as a pin surface for tests; collect() drives painting
 pub fn declarative_media_adapters(tree: &ViewTree) -> Vec<MediaAdapter> {
     collect_declarative_media(tree)
         .iter()
