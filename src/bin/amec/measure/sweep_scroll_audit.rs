@@ -155,7 +155,205 @@ pub(crate) struct SweepScrollAuditConfig<'a> {
     pub(crate) sweep_scroll_dir: Option<&'a std::path::Path>,
 }
 
-#[allow(clippy::too_many_lines)]
+struct SweepWheelOutcome {
+    steps_swept: usize,
+    leaked_to_outer: bool,
+    stalled_before_end: bool,
+    consumed_containers: Vec<String>,
+}
+
+struct SweepStopsOutcome {
+    max_overflows: usize,
+    clipped_pixels: u64,
+    missing_glyphs: u64,
+    reports: Vec<serde_json::Value>,
+}
+
+struct SweepSnapshotContext<'a> {
+    dir: &'a std::path::Path,
+    viewport: ame_ui::app::Viewport,
+    scale: f32,
+    region_idx: usize,
+    selector: &'a str,
+}
+
+fn save_sweep_snapshot(
+    harness: &mut UiTestHarness<ame_ui::lang::AmeRuntime>,
+    ctx: &SweepSnapshotContext<'_>,
+    point: (f64, f64),
+    step_idx: usize,
+) -> Result<serde_json::Value, String> {
+    let (offset_y, max_offset_y) = harness
+        .scroll_offset_at(point.0, point.1)
+        .unwrap_or((0.0, 0.0));
+    let image = harness
+        .capture_snapshot()
+        .map_err(|error| error.to_string())?;
+    let file_path = ctx.dir.join(format!(
+        "sweep_{}x{}_scale{}_r{}_step{:02}_y{:.0}.png",
+        ctx.viewport.width, ctx.viewport.height, ctx.scale, ctx.region_idx, step_idx, offset_y
+    ));
+    ame_ui::testing::save_snapshot_png(&image, &file_path)?;
+    Ok(serde_json::json!({
+        "region": ctx.region_idx,
+        "container_selector": ctx.selector,
+        "step": step_idx,
+        "offset_y": offset_y,
+        "max_offset_y": max_offset_y,
+        "viewport": [ctx.viewport.width, ctx.viewport.height],
+        "scale_factor": ctx.scale,
+        "path": file_path.display().to_string(),
+    }))
+}
+
+struct SweepTarget<'a> {
+    containers: &'a [ame_ui::widgets::ScrollContainerSnapshot],
+    report: &'a HeadlessMeasurementReport,
+    target: &'a ame_ui::widgets::ScrollContainerSnapshot,
+    parent_idx: Option<usize>,
+    selector: &'a str,
+}
+
+fn sweep_container_wheel(
+    harness: &mut UiTestHarness<ame_ui::lang::AmeRuntime>,
+    info: &SweepTarget<'_>,
+    snapshot_ctx: Option<&SweepSnapshotContext<'_>>,
+    sweep_snapshots: &mut Vec<serde_json::Value>,
+) -> Result<SweepWheelOutcome, String> {
+    let SweepTarget {
+        containers,
+        report,
+        target,
+        parent_idx,
+        selector,
+    } = *info;
+    let mut outcome = SweepWheelOutcome {
+        steps_swept: 0,
+        leaked_to_outer: false,
+        stalled_before_end: false,
+        consumed_containers: Vec::new(),
+    };
+    if target.max_offset <= 0.5 || target.width <= 0.0 || target.height <= 0.0 {
+        return Ok(outcome);
+    }
+
+    for step_idx in 1..=8 {
+        let before_all = harness.scroll_containers();
+        let self_before = before_all
+            .iter()
+            .find(|c| c.identity == target.identity)
+            .map_or(0.0, |c| c.offset);
+        let remaining = f64::from((target.max_offset - self_before).max(0.0));
+        if remaining <= 0.5 {
+            break;
+        }
+        // Keep each wheel step within the target container's remaining
+        // travel so outer-leak checks catch true misrouting rather than
+        // intentional overscroll chaining past the end.
+        let step_mag = (f64::from(target.max_offset) / 4.0)
+            .clamp(16.0, 120.0)
+            .min(remaining);
+        let (dx, dy) = if target.horizontal {
+            (-step_mag, 0.0)
+        } else {
+            (0.0, -step_mag)
+        };
+        let (cx, cy) = pick_unobscured_point(&before_all, target);
+        let consumed = harness.scroll_at(cx, cy, dx, dy, true).unwrap_or(false);
+        let after_all = harness.scroll_containers();
+        let mut moved_any = false;
+        let mut self_moved = false;
+        for (b, a) in before_all.iter().zip(after_all.iter()) {
+            if (a.offset - b.offset).abs() <= 0.1 {
+                continue;
+            }
+            moved_any = true;
+            let cname = if b.identity == target.identity {
+                self_moved = true;
+                selector.to_owned()
+            } else {
+                if let Some(p) = parent_idx
+                    && containers[p].identity == b.identity
+                {
+                    outcome.leaked_to_outer = true;
+                }
+                containers
+                    .iter()
+                    .position(|c| c.identity == b.identity)
+                    .map_or_else(
+                        || format_identity(&b.identity),
+                        |idx| container_label(&containers[idx], idx, report),
+                    )
+            };
+            if !outcome.consumed_containers.contains(&cname) {
+                outcome.consumed_containers.push(cname);
+            }
+        }
+        if !consumed || !moved_any || !self_moved {
+            if self_before + 0.5 < target.max_offset {
+                outcome.stalled_before_end = true;
+            }
+            break;
+        }
+        outcome.steps_swept += 1;
+        if let Some(ctx) = snapshot_ctx {
+            sweep_snapshots.push(save_sweep_snapshot(harness, ctx, (cx, cy), step_idx)?);
+        }
+    }
+
+    Ok(outcome)
+}
+
+fn audit_container_stops(
+    harness: &mut UiTestHarness<ame_ui::lang::AmeRuntime>,
+    target: &ame_ui::widgets::ScrollContainerSnapshot,
+) -> Result<SweepStopsOutcome, String> {
+    let stops = [
+        ("top", 0.0_f32),
+        ("middle", target.max_offset.max(0.0) * 0.5),
+        ("bottom", target.max_offset.max(0.0)),
+    ];
+    let mut outcome = SweepStopsOutcome {
+        max_overflows: 0,
+        clipped_pixels: 0,
+        missing_glyphs: 0,
+        reports: Vec::with_capacity(stops.len()),
+    };
+    for (pos_name, requested) in stops {
+        let (actual, max_offset) = harness
+            .set_scroll_offset(&target.identity, requested)
+            .map_err(|error| error.to_string())?
+            .unwrap_or((0.0, target.max_offset));
+        let mut pos_overflows = 0usize;
+        let mut pos_clipped = 0u64;
+        let mut pos_missing = 0u64;
+        if let Ok(step_report) = harness.measurement_report() {
+            pos_overflows = step_report.overflows.len();
+            pos_clipped = step_report
+                .text_rasters
+                .iter()
+                .fold(0u64, |acc, r| acc.saturating_add(r.clipped_pixels));
+            pos_missing = step_report
+                .text_rasters
+                .iter()
+                .fold(0u64, |acc, r| acc.saturating_add(r.missing_glyphs));
+            outcome.max_overflows = outcome.max_overflows.max(pos_overflows);
+            outcome.clipped_pixels += pos_clipped;
+            outcome.missing_glyphs += pos_missing;
+        }
+        outcome.reports.push(serde_json::json!({
+            "position": pos_name,
+            "requested_offset": requested,
+            "actual_offset": actual,
+            "max_offset": max_offset,
+            "overflows": pos_overflows,
+            "clipped_text_pixels": pos_clipped,
+            "missing_glyphs": pos_missing,
+        }));
+    }
+    Ok(outcome)
+}
+
 pub(crate) fn run_sweep_scroll_audit(
     harness: &mut UiTestHarness<ame_ui::lang::AmeRuntime>,
     report: &HeadlessMeasurementReport,
@@ -211,164 +409,39 @@ pub(crate) fn run_sweep_scroll_audit(
             let _ = harness.set_scroll_offset(id, 0.0);
         }
 
-        let (mut cx, mut cy) = pick_unobscured_point(&containers, target);
-        let mut leaked_to_outer = false;
-        let mut stalled_before_end = false;
-        let mut consumed_containers: Vec<String> = Vec::new();
-
-        if let Some(dir) = resolved_sweep_dir.as_ref() {
-            let (offset_y, max_offset_y) = harness.scroll_offset_at(cx, cy).unwrap_or((0.0, 0.0));
-            let image = harness
-                .capture_snapshot()
-                .map_err(|error| error.to_string())?;
-            let file_path = dir.join(format!(
-                "sweep_{}x{}_scale{}_r{}_step{:02}_y{:.0}.png",
-                viewport.width, viewport.height, scale, region_idx, 0, offset_y
-            ));
-            ame_ui::testing::save_snapshot_png(&image, &file_path)?;
-            sweep_snapshots.push(serde_json::json!({
-                "region": region_idx,
-                "container_selector": selector,
-                "step": 0,
-                "offset_y": offset_y,
-                "max_offset_y": max_offset_y,
-                "viewport": [viewport.width, viewport.height],
-                "scale_factor": scale,
-                "path": file_path.display().to_string(),
-            }));
+        let snapshot_ctx = resolved_sweep_dir.as_deref().map(|dir| SweepSnapshotContext {
+            dir,
+            viewport,
+            scale,
+            region_idx,
+            selector,
+        });
+        if let Some(ctx) = snapshot_ctx.as_ref() {
+            let point = pick_unobscured_point(&containers, target);
+            sweep_snapshots.push(save_sweep_snapshot(harness, ctx, point, 0)?);
         }
 
-        // Exercise wheel input from top toward bottom and record which container(s) consumed it.
-        if target.max_offset > 0.5 && target.width > 0.0 && target.height > 0.0 {
-            for step_idx in 1..=8 {
-                let before_all = harness.scroll_containers();
-                let self_before = before_all
-                    .iter()
-                    .find(|c| c.identity == target.identity)
-                    .map_or(0.0, |c| c.offset);
-                let remaining = f64::from((target.max_offset - self_before).max(0.0));
-                if remaining <= 0.5 {
-                    break;
-                }
-                // Keep each wheel step within the target container's remaining
-                // travel so outer-leak checks catch true misrouting rather than
-                // intentional overscroll chaining past the end.
-                let step_mag = (f64::from(target.max_offset) / 4.0)
-                    .clamp(16.0, 120.0)
-                    .min(remaining);
-                let (dx, dy) = if target.horizontal {
-                    (-step_mag, 0.0)
-                } else {
-                    (0.0, -step_mag)
-                };
-                (cx, cy) = pick_unobscured_point(&before_all, target);
-                let consumed = harness.scroll_at(cx, cy, dx, dy, true).unwrap_or(false);
-                let after_all = harness.scroll_containers();
-                let mut moved_any = false;
-                let mut self_moved = false;
-                for (b, a) in before_all.iter().zip(after_all.iter()) {
-                    if (a.offset - b.offset).abs() > 0.1 {
-                        moved_any = true;
-                        let cname = if b.identity == target.identity {
-                            self_moved = true;
-                            selector.clone()
-                        } else {
-                            if let Some(p) = parent_idx
-                                && containers[p].identity == b.identity
-                            {
-                                leaked_to_outer = true;
-                            }
-                            containers
-                                .iter()
-                                .position(|c| c.identity == b.identity)
-                                .map_or_else(
-                                    || format_identity(&b.identity),
-                                    |idx| container_label(&containers[idx], idx, report),
-                                )
-                        };
-                        if !consumed_containers.contains(&cname) {
-                            consumed_containers.push(cname);
-                        }
-                    }
-                }
-                if !consumed || !moved_any {
-                    if self_before + 0.5 < target.max_offset {
-                        stalled_before_end = true;
-                    }
-                    break;
-                }
-                if !self_moved && self_before + 0.5 < target.max_offset {
-                    stalled_before_end = true;
-                    break;
-                }
-                steps_swept += 1;
-                if let Some(dir) = resolved_sweep_dir.as_ref() {
-                    let (offset_y, max_offset_y) =
-                        harness.scroll_offset_at(cx, cy).unwrap_or((0.0, 0.0));
-                    let image = harness
-                        .capture_snapshot()
-                        .map_err(|error| error.to_string())?;
-                    let file_path = dir.join(format!(
-                        "sweep_{}x{}_scale{}_r{}_step{:02}_y{:.0}.png",
-                        viewport.width, viewport.height, scale, region_idx, step_idx, offset_y
-                    ));
-                    ame_ui::testing::save_snapshot_png(&image, &file_path)?;
-                    sweep_snapshots.push(serde_json::json!({
-                        "region": region_idx,
-                        "container_selector": selector,
-                        "step": step_idx,
-                        "offset_y": offset_y,
-                        "max_offset_y": max_offset_y,
-                        "viewport": [viewport.width, viewport.height],
-                        "scale_factor": scale,
-                        "path": file_path.display().to_string(),
-                    }));
-                }
-            }
-        }
+        let sweep_target = SweepTarget {
+            containers: &containers,
+            report,
+            target,
+            parent_idx,
+            selector,
+        };
+        let wheel = sweep_container_wheel(
+            harness,
+            &sweep_target,
+            snapshot_ctx.as_ref(),
+            &mut sweep_snapshots,
+        )?;
+        let stops = audit_container_stops(harness, target)?;
 
-        // Audit deterministic top / middle / bottom stops for this container.
-        let stops = [
-            ("top", 0.0_f32),
-            ("middle", target.max_offset.max(0.0) * 0.5),
-            ("bottom", target.max_offset.max(0.0)),
-        ];
-        let mut position_reports = Vec::with_capacity(stops.len());
-        for (pos_name, requested) in stops {
-            let (actual, max_offset) = harness
-                .set_scroll_offset(&target.identity, requested)
-                .map_err(|error| error.to_string())?
-                .unwrap_or((0.0, target.max_offset));
-            let mut pos_overflows = 0usize;
-            let mut pos_clipped = 0u64;
-            let mut pos_missing = 0u64;
-            if let Ok(step_report) = harness.measurement_report() {
-                pos_overflows = step_report.overflows.len();
-                pos_clipped = step_report
-                    .text_rasters
-                    .iter()
-                    .fold(0u64, |acc, r| acc.saturating_add(r.clipped_pixels));
-                pos_missing = step_report
-                    .text_rasters
-                    .iter()
-                    .fold(0u64, |acc, r| acc.saturating_add(r.missing_glyphs));
-                sweep_overflows = sweep_overflows.max(pos_overflows);
-                sweep_clipped_pixels += pos_clipped;
-                sweep_missing_glyphs += pos_missing;
-            }
-            position_reports.push(serde_json::json!({
-                "position": pos_name,
-                "requested_offset": requested,
-                "actual_offset": actual,
-                "max_offset": max_offset,
-                "overflows": pos_overflows,
-                "clipped_text_pixels": pos_clipped,
-                "missing_glyphs": pos_missing,
-            }));
-        }
-
-        any_leaked_to_outer |= leaked_to_outer;
-        any_stalled_before_end |= stalled_before_end;
+        steps_swept += wheel.steps_swept;
+        sweep_overflows = sweep_overflows.max(stops.max_overflows);
+        sweep_clipped_pixels += stops.clipped_pixels;
+        sweep_missing_glyphs += stops.missing_glyphs;
+        any_leaked_to_outer |= wheel.leaked_to_outer;
+        any_stalled_before_end |= wheel.stalled_before_end;
 
         container_reports.push(serde_json::json!({
             "container_selector": selector,
@@ -380,10 +453,10 @@ pub(crate) fn run_sweep_scroll_audit(
             "max_offset": target.max_offset,
             "is_nested": parent_idx.is_some(),
             "parent_selector": parent_selector,
-            "consumed_containers": consumed_containers,
-            "leaked_to_outer": leaked_to_outer,
-            "stalled_before_end": stalled_before_end,
-            "positions": position_reports,
+            "consumed_containers": wheel.consumed_containers,
+            "leaked_to_outer": wheel.leaked_to_outer,
+            "stalled_before_end": wheel.stalled_before_end,
+            "positions": stops.reports,
         }));
     }
 
