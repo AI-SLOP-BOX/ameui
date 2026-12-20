@@ -3,6 +3,7 @@
 require "fiddle"
 require "fiddle/import"
 require "json"
+require "rbconfig"
 
 # Dependency-free Ruby binding for the AmeUI C ABI v2 (include/ame_ui.h).
 # Uses Ruby stdlib `fiddle` so no native gem compilation is required.
