@@ -1,0 +1,145 @@
+// Minimal dependency-free C# P/Invoke binding for the AmeUI C ABI v2 (include/ame_ui.h).
+using System;
+using System.Runtime.InteropServices;
+
+namespace AmeUI;
+
+public static class AmeDrawKind
+{
+    public const uint Rect = 1;
+    public const uint RoundedRect = 2;
+    public const uint Line = 3;
+    public const uint Circle = 4;
+    public const uint ClipPush = 5;
+    public const uint ClipPop = 6;
+    public const uint RectOutline = 7;
+    public const uint CircleOutline = 8;
+}
+
+/// <summary>Fixed-size 32-byte POD draw command matching AmeDrawCmd in include/ame_ui.h.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct AmeDrawCmd
+{
+    public uint Kind;
+    public uint ColorRgba;
+    public float P0;
+    public float P1;
+    public float P2;
+    public float P3;
+    public float P4;
+    public float P5;
+
+    public static AmeDrawCmd Rect(float x, float y, float w, float h, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Rect, ColorRgba = colorRgba, P0 = x, P1 = y, P2 = w, P3 = h };
+
+    public static AmeDrawCmd RoundedRect(float x, float y, float w, float h, float radius, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.RoundedRect, ColorRgba = colorRgba, P0 = x, P1 = y, P2 = w, P3 = h, P4 = radius };
+
+    public static AmeDrawCmd Line(float x0, float y0, float x1, float y1, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Line, ColorRgba = colorRgba, P0 = x0, P1 = y0, P2 = x1, P3 = y1, P4 = thickness };
+
+    public static AmeDrawCmd Circle(float cx, float cy, float radius, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Circle, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius };
+
+    public static AmeDrawCmd RectOutline(float x, float y, float w, float h, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.RectOutline, ColorRgba = colorRgba, P0 = x, P1 = y, P2 = w, P3 = h, P4 = thickness };
+
+    public static AmeDrawCmd CircleOutline(float cx, float cy, float radius, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.CircleOutline, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius, P3 = thickness };
+}
+
+public static class AmeNative
+{
+    public const string LibraryName = "ame_ui";
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern uint ame_ui_abi_version();
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_theme(IntPtr runtime);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_set_theme(IntPtr runtime, int theme, ref IntPtr errorOut);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr ame_runtime_new([MarshalAs(UnmanagedType.LPUTF8Str)] string source, ref IntPtr errorOut);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_invoke(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string action, ref IntPtr errorOut);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_get_int(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, out long output);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_get_float(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, out double output);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_get_bool(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, out int output);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr ame_runtime_get_string(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_set_int(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, long value, ref IntPtr errorOut);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_set_float(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, double value, ref IntPtr errorOut);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_set_bool(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int value, ref IntPtr errorOut);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_set_string(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, [MarshalAs(UnmanagedType.LPUTF8Str)] string value, ref IntPtr errorOut);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_set_binding_json(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, [MarshalAs(UnmanagedType.LPUTF8Str)] string json, ref IntPtr errorOut);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr ame_runtime_view_json(IntPtr runtime);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void ame_runtime_free(IntPtr runtime);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void ame_string_free(IntPtr value);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr ame_canvas_new(uint width, uint height);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void ame_canvas_free(IntPtr canvas);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_canvas_resize(IntPtr canvas, uint width, uint height);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_canvas_clear(IntPtr canvas, uint colorRgba);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_canvas_set_rgba(IntPtr canvas, uint width, uint height, byte[] pixels, nuint byteLen);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_canvas_copy_rgba(IntPtr canvas, byte[] outPixels, nuint outByteLen);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_canvas_submit_commands(IntPtr canvas, AmeDrawCmd[] cmds, nuint count);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr ame_canvas_rgba_ptr(IntPtr canvas, out uint outWidth, out uint outHeight, out nuint outByteLen);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern nuint ame_canvas_command_count(IntPtr canvas);
+
+    public static string? TakeOwnedString(IntPtr ptr)
+    {
+        if (ptr == IntPtr.Zero) return null;
+        try
+        {
+            return Marshal.PtrToStringUTF8(ptr);
+        }
+        finally
+        {
+            ame_string_free(ptr);
+        }
+    }
+}
