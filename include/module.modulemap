@@ -1,0 +1,5 @@
+module AmeUI {
+    header "ame_ui.h"
+    link "ame_ui"
+    export *
+}
