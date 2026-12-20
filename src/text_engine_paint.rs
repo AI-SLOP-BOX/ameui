@@ -90,38 +90,6 @@ pub(crate) fn select_engine_for_text(text: &str) -> (TextEngine, TextFeatures) {
     (engine, features)
 }
 
-/// True only when two distinct *ink* scripts (a Latin run and a CJK/RTL run)
-/// are present. Whitespace alone never triggers a split, which keeps plain
-/// "Hello World" on the unchanged neutral path.
-#[cfg(test)]
-#[allow(dead_code)]
-fn is_mixed(layout: &MixedLayout) -> bool {
-    let has_non_latin = layout
-        .runs
-        .iter()
-        .any(|run| matches!(run.script, ScriptClass::Cjk | ScriptClass::Other));
-    let has_latin = layout
-        .runs
-        .iter()
-        .any(|run| run.script == ScriptClass::Latin);
-    has_non_latin && has_latin
-}
-
-/// Clone `span` once per engine run, using the run's exact UTF-8 byte range.
-/// Styling metadata is preserved verbatim, so `markdown_cache_signature` (and
-/// therefore the raster cache key) is unchanged for plain text.
-#[cfg(test)]
-#[allow(dead_code)]
-fn split_span(span: &TextSpan, layout: &MixedLayout) -> Vec<TextSpan> {
-    let mut out = Vec::with_capacity(layout.runs.len());
-    for run in &layout.runs {
-        let mut piece = span.clone();
-        piece.text = span.text[run.byte_start..run.byte_end].to_owned();
-        out.push(piece);
-    }
-    out
-}
-
 /// The integration point called by `draw_styled_text_with_scroll_and_paint`.
 /// Every paint run reaches `text_engine` through this function.
 pub(crate) fn script_aware_spans(spans: &[TextSpan]) -> std::borrow::Cow<'_, [TextSpan]> {

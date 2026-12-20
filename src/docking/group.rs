@@ -1,6 +1,7 @@
 //! Shared multi-window docking workspace lifecycle and validation.
 
 use super::*;
+#[cfg(test)]
 use crate::widgets::pane_ops::PaneTree;
 use std::sync::atomic::Ordering;
 
@@ -14,7 +15,7 @@ impl DockWorkspaceGroup {
     /// drag-drop gesture can be pinned against the same tree model those
     /// helpers rewrite (REQ-466). Consumed by the drag-drop pin; `allow`
     /// keeps the non-test build warning-free until a renderer consumer lands.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn pane_tree(&self, key: &str) -> Option<PaneTree> {
         fn project(node: &DockNode) -> PaneTree {
             match node {
