@@ -164,7 +164,7 @@ impl WidgetRenderer {
                                 Affine::IDENTITY,
                                 if is_major {
                                     theme.secondary_text
-                                } else {
+                                 } else {
                                     theme.surface_border
                                 },
                                 None,
@@ -247,13 +247,10 @@ impl WidgetRenderer {
                     }
                 } else {
                     for tick in compute_beats_domain_ticks(
-                        offset,
-                        visible_end,
-                        *duration,
+                        [offset, visible_end, *duration],
                         zoom,
                         min_major_px,
-                        *numerator,
-                        *denominator,
+                        [*numerator, *denominator],
                         time_signature_changes,
                     ) {
                         let tick_x = time_to_x(tick.beat);
