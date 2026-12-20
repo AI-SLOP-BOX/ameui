@@ -47,9 +47,16 @@ fn read_snapshot_texture_to_vec(
     height: u32,
 ) -> Result<Vec<u8>, String> {
     use vello::wgpu::{self};
-    let row_bytes = width * 4;
-    let padded =
-        row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let row_bytes = width
+        .checked_mul(4)
+        .ok_or_else(|| "offscreen readback row byte size overflow".to_owned())?;
+    let padded = row_bytes
+        .div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+        .checked_mul(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+        .ok_or_else(|| "offscreen readback aligned row size overflow".to_owned())?;
+    let total_bytes = (row_bytes as usize)
+        .checked_mul(height as usize)
+        .ok_or_else(|| "offscreen readback byte size overflow".to_owned())?;
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("ame-ui backdrop blur readback"),
         size: u64::from(padded) * u64::from(height),
@@ -96,7 +103,7 @@ fn read_snapshot_texture_to_vec(
     let data = slice
         .get_mapped_range()
         .map_err(|error| format!("capture map failed: {error}"))?;
-    let mut out = Vec::with_capacity(row_bytes as usize * height as usize);
+    let mut out = Vec::with_capacity(total_bytes);
     for row in 0..height as usize {
         let start = row * padded as usize;
         let src = &data[start..start + row_bytes as usize];
