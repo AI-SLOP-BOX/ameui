@@ -1,7 +1,3 @@
-#![allow(unused_imports)]
-use super::*;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 #[test]
 fn cancel_pill_activates_via_keyboard_focus_and_enter() {
