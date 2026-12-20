@@ -534,4 +534,153 @@ app AbiProbe {
             ame_runtime_free(runtime);
         }
     }
+
+    #[test]
+    fn ame_runtime_events_actions_and_binding_json_work() {
+        let source = CString::new(
+            r#"
+app EventsProbe {
+  window { title: "Events" size: 400, 300 min_size: 200, 150 }
+  record Item { id: Int; label: String; }
+  bind items: List<Item> = [];
+  action ping;
+  action query_changed;
+  action archived_changed;
+  action volume_changed;
+  view { Text("Events") }
+}
+"#,
+        )
+        .unwrap();
+        let ping = CString::new("ping").unwrap();
+        let missing = CString::new("missing").unwrap();
+        let query_changed = CString::new("query_changed").unwrap();
+        let query_val = CString::new("東京").unwrap();
+        let archived_changed = CString::new("archived_changed").unwrap();
+        let volume_changed = CString::new("volume_changed").unwrap();
+        let items_name = CString::new("items").unwrap();
+        let items_ok = CString::new(r#"[{"id":1,"label":"Alpha"}]"#).unwrap();
+        let items_bad_json = CString::new("{invalid").unwrap();
+        let items_bad_type = CString::new(r#"[{"id":"nope","label":"Bad"}]"#).unwrap();
+        let mut err: *mut c_char = ptr::null_mut();
+
+        unsafe {
+            assert!(ame_runtime_app_name(ptr::null()).is_null());
+            assert!(ame_runtime_window_json(ptr::null()).is_null());
+
+            let runtime = ame_runtime_new(source.as_ptr(), &mut err);
+            assert!(!runtime.is_null() && err.is_null());
+
+            let name = ame_runtime_app_name(runtime);
+            assert!(!name.is_null());
+            assert_eq!(CStr::from_ptr(name).to_str().unwrap(), "EventsProbe");
+            ame_string_free(name);
+
+            let win = ame_runtime_window_json(runtime);
+            assert!(!win.is_null());
+            assert!(CStr::from_ptr(win).to_str().unwrap().contains("Events"));
+            ame_string_free(win);
+
+            // Invoke declared action and poll it
+            assert_eq!(ame_runtime_invoke(runtime, ping.as_ptr(), &mut err), 1);
+            assert!(err.is_null());
+            let act = ame_runtime_next_action(runtime);
+            assert!(!act.is_null());
+            assert_eq!(CStr::from_ptr(act).to_str().unwrap(), "ping");
+            ame_string_free(act);
+            assert!(ame_runtime_next_action(runtime).is_null());
+
+            // Unknown action rejected
+            assert_eq!(ame_runtime_invoke(runtime, missing.as_ptr(), &mut err), 0);
+            assert!(!err.is_null());
+            ame_string_free(err);
+            err = ptr::null_mut();
+
+            // Text change event
+            assert_eq!(
+                ame_runtime_emit_text_change(
+                    runtime,
+                    query_changed.as_ptr(),
+                    query_val.as_ptr(),
+                    &mut err
+                ),
+                1
+            );
+            let ev1 = ame_runtime_next_event_json(runtime);
+            assert!(!ev1.is_null());
+            let ev1_str = CStr::from_ptr(ev1).to_str().unwrap();
+            assert!(ev1_str.contains("query_changed") && ev1_str.contains("東京"));
+            ame_string_free(ev1);
+
+            // Checkbox change: invalid value rejected, valid 1 accepted
+            assert_eq!(
+                ame_runtime_emit_checkbox_change(runtime, archived_changed.as_ptr(), 2, &mut err),
+                0
+            );
+            assert!(!err.is_null());
+            assert_eq!(
+                ame_runtime_emit_checkbox_change(runtime, archived_changed.as_ptr(), 1, &mut err),
+                1
+            );
+            let ev2 = ame_runtime_next_event_json(runtime);
+            assert!(!ev2.is_null());
+            assert!(CStr::from_ptr(ev2).to_str().unwrap().contains("true"));
+            ame_string_free(ev2);
+
+            // Number change: NaN rejected, finite accepted
+            assert_eq!(
+                ame_runtime_emit_number_change(
+                    runtime,
+                    volume_changed.as_ptr(),
+                    f64::NAN,
+                    &mut err
+                ),
+                0
+            );
+            assert!(!err.is_null());
+            assert_eq!(
+                ame_runtime_emit_number_change(runtime, volume_changed.as_ptr(), 0.75, &mut err),
+                1
+            );
+            let ev3 = ame_runtime_next_event_json(runtime);
+            assert!(!ev3.is_null());
+            assert!(CStr::from_ptr(ev3).to_str().unwrap().contains("0.75"));
+            ame_string_free(ev3);
+
+            // JSON binding: valid accepted, syntax error and type mismatch rejected
+            assert_eq!(
+                ame_runtime_set_binding_json(
+                    runtime,
+                    items_name.as_ptr(),
+                    items_ok.as_ptr(),
+                    &mut err
+                ),
+                1
+            );
+            assert!(err.is_null());
+            assert_eq!(
+                ame_runtime_set_binding_json(
+                    runtime,
+                    items_name.as_ptr(),
+                    items_bad_json.as_ptr(),
+                    &mut err
+                ),
+                0
+            );
+            assert!(!err.is_null());
+            assert_eq!(
+                ame_runtime_set_binding_json(
+                    runtime,
+                    items_name.as_ptr(),
+                    items_bad_type.as_ptr(),
+                    &mut err
+                ),
+                0
+            );
+            assert!(!err.is_null());
+            ame_string_free(err);
+
+            ame_runtime_free(runtime);
+        }
+    }
 }
