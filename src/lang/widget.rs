@@ -689,7 +689,6 @@ pub(crate) enum Widget {
         child: Box<Widget>,
     },
     PointerLighting {
-        #[allow(dead_code)]
         enabled: bool,
         child: Box<Widget>,
     },
