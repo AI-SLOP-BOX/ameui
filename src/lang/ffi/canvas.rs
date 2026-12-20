@@ -8,6 +8,8 @@ pub const AME_DRAW_LINE: u32 = 3;
 pub const AME_DRAW_CIRCLE: u32 = 4;
 pub const AME_DRAW_CLIP_PUSH: u32 = 5;
 pub const AME_DRAW_CLIP_POP: u32 = 6;
+pub const AME_DRAW_RECT_OUTLINE: u32 = 7;
+pub const AME_DRAW_CIRCLE_OUTLINE: u32 = 8;
 
 /// Maximum pixel buffer allocation accepted by the C canvas ABI (256 MiB).
 const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
@@ -21,6 +23,8 @@ const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
 /// - `AME_DRAW_CIRCLE`: `[cx, cy, radius, 0, 0, 0]`
 /// - `AME_DRAW_CLIP_PUSH`: `[x, y, w, h, 0, 0]`
 /// - `AME_DRAW_CLIP_POP`: ignored
+/// - `AME_DRAW_RECT_OUTLINE`: `[x, y, w, h, thickness, 0]`
+/// - `AME_DRAW_CIRCLE_OUTLINE`: `[cx, cy, radius, thickness, 0, 0]`
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmeDrawCmd {
@@ -129,6 +133,33 @@ impl FfiCanvas {
         }
     }
 
+    fn stroke_rect(
+        &mut self,
+        clip: ClipRect,
+        rect: [f32; 4],
+        thickness: f32,
+        src: [u8; 4],
+    ) {
+        let [x, y, w, h] = rect;
+        if ![x, y, w, h, thickness].into_iter().all(f32::is_finite) || w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let t = thickness.max(1.0).min(w).min(h);
+        // Top and bottom edges
+        self.fill_rect(clip, x, y, w, t, src);
+        if h > t {
+            self.fill_rect(clip, x, y + h - t, w, t, src);
+        }
+        // Left and right inner edges (avoid double-blending corners on translucent strokes)
+        let inner_h = h - 2.0 * t;
+        if inner_h > 0.0 {
+            self.fill_rect(clip, x, y + t, t, inner_h, src);
+            if w > t {
+                self.fill_rect(clip, x + w - t, y + t, t, inner_h, src);
+            }
+        }
+    }
+
     fn fill_rounded_rect(
         &mut self,
         clip: ClipRect,
@@ -199,6 +230,38 @@ impl FfiCanvas {
         }
     }
 
+    fn stroke_circle(
+        &mut self,
+        clip: ClipRect,
+        circle: [f32; 3],
+        thickness: f32,
+        src: [u8; 4],
+    ) {
+        let [cx, cy, radius] = circle;
+        if ![cx, cy, radius, thickness].into_iter().all(f32::is_finite) || radius <= 0.0 {
+            return;
+        }
+        let half = thickness.max(1.0) * 0.5;
+        let outer = radius + half;
+        let inner = (radius - half).max(0.0);
+        let x0 = ((cx - outer).floor() as i32).max(clip.x0);
+        let y0 = ((cy - outer).floor() as i32).max(clip.y0);
+        let x1 = ((cx + outer).ceil() as i32).min(clip.x1);
+        let y1 = ((cy + outer).ceil() as i32).min(clip.y1);
+        let outer_sq = outer * outer;
+        let inner_sq = inner * inner;
+        for py in y0..y1 {
+            let dy = (py as f32 + 0.5) - cy;
+            for px in x0..x1 {
+                let dx = (px as f32 + 0.5) - cx;
+                let dist_sq = dx * dx + dy * dy;
+                if dist_sq <= outer_sq && dist_sq >= inner_sq {
+                    self.blend_pixel(px, py, clip, src);
+                }
+            }
+        }
+    }
+
     fn draw_line(
         &mut self,
         clip: ClipRect,
@@ -251,10 +314,20 @@ impl FfiCanvas {
                     self.fill_rect(clip, cmd.p[0], cmd.p[1], cmd.p[2], cmd.p[3], src);
                 }
                 AME_DRAW_ROUNDED_RECT => {
-                    self.fill_rounded_rect(clip, [cmd.p[0], cmd.p[1], cmd.p[2], cmd.p[3]], cmd.p[4], src);
+                    self.fill_rounded_rect(
+                        clip,
+                        [cmd.p[0], cmd.p[1], cmd.p[2], cmd.p[3]],
+                        cmd.p[4],
+                        src,
+                    );
                 }
                 AME_DRAW_LINE => {
-                    self.draw_line(clip, [cmd.p[0], cmd.p[1], cmd.p[2], cmd.p[3]], cmd.p[4], src);
+                    self.draw_line(
+                        clip,
+                        [cmd.p[0], cmd.p[1], cmd.p[2], cmd.p[3]],
+                        cmd.p[4],
+                        src,
+                    );
                 }
                 AME_DRAW_CIRCLE => {
                     self.fill_circle(clip, cmd.p[0], cmd.p[1], cmd.p[2], src);
@@ -275,6 +348,17 @@ impl FfiCanvas {
                 }
                 AME_DRAW_CLIP_POP if clips.len() > 1 => {
                     clips.pop();
+                }
+                AME_DRAW_RECT_OUTLINE => {
+                    self.stroke_rect(
+                        clip,
+                        [cmd.p[0], cmd.p[1], cmd.p[2], cmd.p[3]],
+                        cmd.p[4],
+                        src,
+                    );
+                }
+                AME_DRAW_CIRCLE_OUTLINE => {
+                    self.stroke_circle(clip, [cmd.p[0], cmd.p[1], cmd.p[2]], cmd.p[3], src);
                 }
                 _ => {}
             }
@@ -306,6 +390,36 @@ pub unsafe extern "C" fn ame_canvas_free(canvas: *mut FfiCanvas) {
             drop(unsafe { Box::from_raw(canvas) });
         }
     }));
+}
+
+/// Resize the canvas and clear it to transparent black without reallocating the handle.
+/// Returns 1 on success, 0 on null, zero dimensions, or overflow.
+///
+/// # Safety
+/// `canvas` must be null or a live mutable handle returned by `ame_canvas_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ame_canvas_resize(
+    canvas: *mut FfiCanvas,
+    width: u32,
+    height: u32,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if canvas.is_null() {
+            return 0;
+        }
+        let Some(len) = checked_rgba_len(width, height) else {
+            return 0;
+        };
+        // SAFETY: caller provides a live mutable canvas handle.
+        let canvas = unsafe { &mut *canvas };
+        canvas.width = width;
+        canvas.height = height;
+        canvas.rgba.clear();
+        canvas.rgba.resize(len, 0);
+        canvas.last_command_count = 0;
+        1
+    }))
+    .unwrap_or(0)
 }
 
 /// Fill the entire canvas with a packed `0xRRGGBBAA` color. Returns 1 on success, 0 on null.
@@ -367,6 +481,34 @@ pub unsafe extern "C" fn ame_canvas_set_rgba(
     .unwrap_or(0)
 }
 
+/// Copy the tightly packed RGBA8 buffer into a caller-owned output buffer.
+/// Returns 1 on success, 0 on null handle/buffer or insufficient `out_byte_len`.
+///
+/// # Safety
+/// `canvas` must be null or a live handle; `out_pixels` must be null or writable
+/// for `out_byte_len` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ame_canvas_copy_rgba(
+    canvas: *const FfiCanvas,
+    out_pixels: *mut u8,
+    out_byte_len: usize,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if canvas.is_null() || out_pixels.is_null() {
+            return 0;
+        }
+        // SAFETY: caller guarantees `canvas` is live and `out_pixels` is writable for `out_byte_len`.
+        let canvas = unsafe { &*canvas };
+        if out_byte_len < canvas.rgba.len() {
+            return 0;
+        }
+        let dst = unsafe { std::slice::from_raw_parts_mut(out_pixels, canvas.rgba.len()) };
+        dst.copy_from_slice(&canvas.rgba);
+        1
+    }))
+    .unwrap_or(0)
+}
+
 /// Execute a flat array of fixed-size `AmeDrawCmd` commands directly into the canvas buffer.
 /// Returns 1 on success, 0 on null handle or invalid command pointer.
 ///
@@ -400,7 +542,7 @@ pub unsafe extern "C" fn ame_canvas_submit_commands(
 }
 
 /// Borrow a read-only pointer to the tightly packed RGBA8 buffer (zero copy).
-/// Valid until the next mutating call (`set_rgba` / `free`) on this canvas.
+/// Valid until the next mutating call (`resize` / `set_rgba` / `free`) on this canvas.
 ///
 /// # Safety
 /// `canvas` must be null or a live handle; any non-null out-pointers must be writable.
@@ -486,7 +628,10 @@ mod tests {
                     p: [12.0, 12.0, 2.0, 0.0, 0.0, 0.0],
                 },
             ];
-            assert_eq!(ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()), 1);
+            assert_eq!(
+                ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()),
+                1
+            );
             assert_eq!(ame_canvas_command_count(canvas), cmds.len());
 
             let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
@@ -504,14 +649,74 @@ mod tests {
             let green_idx = (12 * 16 + 12) * 4;
             assert_eq!(&buf[green_idx..green_idx + 4], &[0, 255, 0, 255]);
 
+            // Copy out rejects too-small buffer, succeeds for exact size
+            let mut small = [0u8; 4];
+            assert_eq!(ame_canvas_copy_rgba(canvas, small.as_mut_ptr(), small.len()), 0);
+            let mut copied = vec![0u8; len];
+            assert_eq!(
+                ame_canvas_copy_rgba(canvas, copied.as_mut_ptr(), copied.len()),
+                1
+            );
+            assert_eq!(copied.as_slice(), buf);
+
             // Bad length rejected
             assert_eq!(ame_canvas_set_rgba(canvas, 2, 2, [1u8; 4].as_ptr(), 4), 0);
             // Valid upload replaces buffer
             let pixels = [42u8; 16];
-            assert_eq!(ame_canvas_set_rgba(canvas, 2, 2, pixels.as_ptr(), pixels.len()), 1);
+            assert_eq!(
+                ame_canvas_set_rgba(canvas, 2, 2, pixels.as_ptr(), pixels.len()),
+                1
+            );
             let ptr2 = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
             assert_eq!((w, h, len), (2, 2, 16));
             assert_eq!(std::slice::from_raw_parts(ptr2, len), &pixels);
+
+            ame_canvas_free(canvas);
+        }
+    }
+
+    #[test]
+    fn canvas_resize_and_outline_commands_work() {
+        unsafe {
+            let canvas = ame_canvas_new(4, 4);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_resize(canvas, 0, 4), 0);
+            assert_eq!(ame_canvas_resize(canvas, 20, 20), 1);
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            let cmds = [
+                AmeDrawCmd {
+                    kind: AME_DRAW_RECT_OUTLINE,
+                    color_rgba: 0x0000_FFFF,
+                    p: [1.0, 1.0, 6.0, 6.0, 1.0, 0.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_CIRCLE_OUTLINE,
+                    color_rgba: 0xFFFF_00FF,
+                    p: [14.5, 14.5, 4.0, 1.0, 0.0, 0.0],
+                },
+            ];
+            assert_eq!(
+                ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()),
+                1
+            );
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            assert_eq!((w, h, len), (20, 20, 20 * 20 * 4));
+            let buf = std::slice::from_raw_parts(ptr, len);
+
+            // Rect outline edge (1,1) is blue, interior (3,3) stays black
+            let edge_idx = (20 + 1) * 4;
+            assert_eq!(&buf[edge_idx..edge_idx + 4], &[0, 0, 255, 255]);
+            let inner_idx = (3 * 20 + 3) * 4;
+            assert_eq!(&buf[inner_idx..inner_idx + 4], &[0, 0, 0, 255]);
+
+            // Circle outline center (14,14) stays black, rim (18,14) is yellow
+            let center_idx = (14 * 20 + 14) * 4;
+            assert_eq!(&buf[center_idx..center_idx + 4], &[0, 0, 0, 255]);
+            let rim_idx = (14 * 20 + 18) * 4;
+            assert_eq!(&buf[rim_idx..rim_idx + 4], &[255, 255, 0, 255]);
 
             ame_canvas_free(canvas);
         }

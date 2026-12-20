@@ -76,15 +76,19 @@ typedef struct AmeCanvas AmeCanvas;
 #define AME_DRAW_CIRCLE 4u
 #define AME_DRAW_CLIP_PUSH 5u
 #define AME_DRAW_CLIP_POP 6u
+#define AME_DRAW_RECT_OUTLINE 7u
+#define AME_DRAW_CIRCLE_OUTLINE 8u
 
 /* Fixed-size 32-byte POD draw command. `color_rgba` is packed 0xRRGGBBAA.
  * `p` layout by kind:
- *   RECT:         [x, y, w, h, 0, 0]
- *   ROUNDED_RECT: [x, y, w, h, radius, 0]
- *   LINE:         [x0, y0, x1, y1, thickness, 0]
- *   CIRCLE:       [cx, cy, radius, 0, 0, 0]
- *   CLIP_PUSH:    [x, y, w, h, 0, 0]
- *   CLIP_POP:     ignored */
+ *   RECT:           [x, y, w, h, 0, 0]
+ *   ROUNDED_RECT:   [x, y, w, h, radius, 0]
+ *   LINE:           [x0, y0, x1, y1, thickness, 0]
+ *   CIRCLE:         [cx, cy, radius, 0, 0, 0]
+ *   CLIP_PUSH:      [x, y, w, h, 0, 0]
+ *   CLIP_POP:       ignored
+ *   RECT_OUTLINE:   [x, y, w, h, thickness, 0]
+ *   CIRCLE_OUTLINE: [cx, cy, radius, thickness, 0, 0] */
 typedef struct AmeDrawCmd {
     uint32_t kind;
     uint32_t color_rgba;
@@ -93,8 +97,10 @@ typedef struct AmeDrawCmd {
 
 AmeCanvas *ame_canvas_new(uint32_t width, uint32_t height);
 void ame_canvas_free(AmeCanvas *canvas);
+int32_t ame_canvas_resize(AmeCanvas *canvas, uint32_t width, uint32_t height);
 int32_t ame_canvas_clear(AmeCanvas *canvas, uint32_t color_rgba);
 int32_t ame_canvas_set_rgba(AmeCanvas *canvas, uint32_t width, uint32_t height, const uint8_t *pixels, size_t byte_len);
+int32_t ame_canvas_copy_rgba(const AmeCanvas *canvas, uint8_t *out_pixels, size_t out_byte_len);
 int32_t ame_canvas_submit_commands(AmeCanvas *canvas, const AmeDrawCmd *cmds, size_t count);
 const uint8_t *ame_canvas_rgba_ptr(const AmeCanvas *canvas, uint32_t *out_width, uint32_t *out_height, size_t *out_byte_len);
 size_t ame_canvas_command_count(const AmeCanvas *canvas);
