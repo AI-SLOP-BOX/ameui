@@ -4,20 +4,6 @@ use super::*;
 #[path = "event_dispatch_text_keys.rs"]
 mod event_dispatch_text_keys;
 
-/// Test-only override for the logical-to-physical scale used by the detach
-/// hook. A native `Window` (and its `scale_factor`) cannot be constructed in a
-/// unit test, so tests inject the scale the OS would have reported. The actual
-/// scaling math stays in the production hook path.
-#[cfg(test)]
-pub(crate) mod detach_scale_override {
-    use std::cell::Cell;
-
-    thread_local! {
-        pub(crate) static SCALE: Cell<Option<f64>> = const { Cell::new(None) };
-        pub(crate) static ORIGIN: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
-    }
-}
-
 impl<A: App> AmeApplication<A> {
     /// Scale reported by the surface the pointer events came from. In tests a
     /// synthetic scale can be injected; in production this is the window's
@@ -534,5 +520,19 @@ impl<A: App> AmeApplication<A> {
                 self.dispatch_text_and_overlay_key_event(event_loop, event);
             }
         }
+    }
+}
+
+/// Test-only override for the logical-to-physical scale used by the detach
+/// hook. A native `Window` (and its `scale_factor`) cannot be constructed in a
+/// unit test, so tests inject the scale the OS would have reported. The actual
+/// scaling math stays in the production hook path.
+#[cfg(test)]
+pub(crate) mod detach_scale_override {
+    use std::cell::Cell;
+
+    thread_local! {
+        pub(crate) static SCALE: Cell<Option<f64>> = const { Cell::new(None) };
+        pub(crate) static ORIGIN: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
     }
 }
