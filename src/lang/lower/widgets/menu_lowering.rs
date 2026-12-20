@@ -64,22 +64,15 @@ pub(super) fn lower_context_menu_nodes(
                 items_expr,
                 body,
             } => {
-                let Value::List(list) = evaluate(items_expr, states)? else {
-                    return Err("ContextMenu `ForEach` source must evaluate to a List".to_owned());
-                };
-                let mut scoped = ScopedMenuStates {
-                    parent: states,
-                    overrides: HashMap::new(),
-                };
-                for (idx, entry) in list.into_iter().enumerate() {
-                    scoped.overrides.insert(item_name.clone(), entry);
-                    if let Some(idx_name) = index_name {
-                        scoped
-                            .overrides
-                            .insert(idx_name.clone(), Value::Int(idx as i64));
-                    }
-                    lower_context_menu_nodes(body, &scoped, out)?;
-                }
+                lower_foreach_nodes(
+                    "ContextMenu",
+                    item_name,
+                    index_name,
+                    items_expr,
+                    states,
+                    out,
+                    |scoped, out| lower_context_menu_nodes(body, scoped, out),
+                )?;
             }
         }
     }
@@ -142,24 +135,15 @@ pub(super) fn lower_command_palette_nodes(
                 items_expr,
                 body,
             } => {
-                let Value::List(list) = evaluate(items_expr, states)? else {
-                    return Err(
-                        "CommandPalette `ForEach` source must evaluate to a List".to_owned()
-                    );
-                };
-                let mut scoped = ScopedMenuStates {
-                    parent: states,
-                    overrides: HashMap::new(),
-                };
-                for (idx, entry) in list.into_iter().enumerate() {
-                    scoped.overrides.insert(item_name.clone(), entry);
-                    if let Some(idx_name) = index_name {
-                        scoped
-                            .overrides
-                            .insert(idx_name.clone(), Value::Int(idx as i64));
-                    }
-                    lower_command_palette_nodes(body, &scoped, out)?;
-                }
+                lower_foreach_nodes(
+                    "CommandPalette",
+                    item_name,
+                    index_name,
+                    items_expr,
+                    states,
+                    out,
+                    |scoped, out| lower_command_palette_nodes(body, scoped, out),
+                )?;
             }
         }
     }
@@ -182,13 +166,7 @@ pub(super) fn lower_select_option_nodes(
                     Expr::Literal(Value::String(s)) => render_template(s, states)?,
                     expr => evaluate(expr, states)?.display(),
                 };
-                if id_str.trim().is_empty() || id_str.chars().count() > 256 {
-                    return Err("Select option IDs must contain 1–256 characters".to_owned());
-                }
-                if label_str.trim().is_empty() || label_str.chars().count() > 1024 {
-                    return Err("Select option labels must contain 1–1024 characters".to_owned());
-                }
-                out.push(crate::view::SelectOption::new(id_str, label_str));
+                push_validated_select_option(id_str, label_str, out)?;
             }
             SelectOptionNode::If {
                 condition,
@@ -210,22 +188,15 @@ pub(super) fn lower_select_option_nodes(
                 items_expr,
                 body,
             } => {
-                let Value::List(list) = evaluate(items_expr, states)? else {
-                    return Err("Select `ForEach` source must evaluate to a List".to_owned());
-                };
-                let mut scoped = ScopedMenuStates {
-                    parent: states,
-                    overrides: HashMap::new(),
-                };
-                for (idx, entry) in list.into_iter().enumerate() {
-                    scoped.overrides.insert(item_name.clone(), entry);
-                    if let Some(idx_name) = index_name {
-                        scoped
-                            .overrides
-                            .insert(idx_name.clone(), Value::Int(idx as i64));
-                    }
-                    lower_select_option_nodes(body, &scoped, out)?;
-                }
+                lower_foreach_nodes(
+                    "Select",
+                    item_name,
+                    index_name,
+                    items_expr,
+                    states,
+                    out,
+                    |scoped, out| lower_select_option_nodes(body, scoped, out),
+                )?;
             }
         }
     }
@@ -255,14 +226,51 @@ pub(super) fn lower_select_options_source(
             .ok_or_else(|| "Select `options` record must contain a `label` field".to_owned())?;
         let id_str = id_val.display();
         let label_str = label_val.display();
-        if id_str.trim().is_empty() || id_str.chars().count() > 256 {
-            return Err("Select option IDs must contain 1–256 characters".to_owned());
-        }
-        if label_str.trim().is_empty() || label_str.chars().count() > 1024 {
-            return Err("Select option labels must contain 1–1024 characters".to_owned());
-        }
-        out.push(crate::view::SelectOption::new(id_str, label_str));
+        push_validated_select_option(id_str, label_str, out)?;
     }
+    Ok(())
+}
+
+fn lower_foreach_nodes<T>(
+    label: &str,
+    item_name: &str,
+    index_name: &Option<String>,
+    items_expr: &Expr,
+    states: &dyn StateLookup,
+    out: &mut Vec<T>,
+    mut lower_body: impl FnMut(&dyn StateLookup, &mut Vec<T>) -> Result<(), String>,
+) -> Result<(), String> {
+    let Value::List(list) = evaluate(items_expr, states)? else {
+        return Err(format!("{label} `ForEach` source must evaluate to a List"));
+    };
+    let mut scoped = ScopedMenuStates {
+        parent: states,
+        overrides: HashMap::new(),
+    };
+    for (idx, entry) in list.into_iter().enumerate() {
+        scoped.overrides.insert(item_name.to_owned(), entry);
+        if let Some(idx_name) = index_name {
+            scoped
+                .overrides
+                .insert(idx_name.clone(), Value::Int(idx as i64));
+        }
+        lower_body(&scoped, out)?;
+    }
+    Ok(())
+}
+
+fn push_validated_select_option(
+    id_str: String,
+    label_str: String,
+    out: &mut Vec<crate::view::SelectOption>,
+) -> Result<(), String> {
+    if id_str.trim().is_empty() || id_str.chars().count() > 256 {
+        return Err("Select option IDs must contain 1–256 characters".to_owned());
+    }
+    if label_str.trim().is_empty() || label_str.chars().count() > 1024 {
+        return Err("Select option labels must contain 1–1024 characters".to_owned());
+    }
+    out.push(crate::view::SelectOption::new(id_str, label_str));
     Ok(())
 }
 
