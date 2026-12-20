@@ -197,6 +197,41 @@ pub unsafe extern "C" fn ame_runtime_get_int(
     .unwrap_or(-1)
 }
 
+/// Read a floating-point state. Returns 1 when found with the requested type,
+/// 0 for an unknown state or mismatched type, and -1 for invalid pointers/UTF-8.
+///
+/// # Safety
+/// `runtime` must be null or point to a live handle; freeing the handle
+/// must not race with calls. `name` must be null or a
+/// readable NUL-terminated UTF-8 string. `output` must be null or writable for
+/// one `f64`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ame_runtime_get_float(
+    runtime: *const FfiRuntime,
+    name: *const c_char,
+    output: *mut f64,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if runtime.is_null() || name.is_null() || output.is_null() {
+            return -1;
+        }
+        // SAFETY: inputs are required to point to a live runtime, a C string, and writable output.
+        let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
+            return -1;
+        };
+        let name = unsafe { CStr::from_ptr(name) };
+        let Ok(name) = name.to_str() else { return -1 };
+        match runtime.state(name) {
+            Some(super::Value::Float(value)) => {
+                unsafe { *output = *value };
+                1
+            }
+            _ => 0,
+        }
+    }))
+    .unwrap_or(-1)
+}
+
 /// Read a boolean state. Returns 1 when found with the requested type, 0 for
 /// an unknown state or mismatched type, and -1 for invalid pointers/UTF-8.
 ///
@@ -331,4 +366,75 @@ pub unsafe extern "C" fn ame_string_free(value: *mut c_char) {
             drop(unsafe { CString::from_raw(value) });
         }
     }));
+}
+
+#[cfg(test)]
+mod ffi_get_float_tests {
+    use super::*;
+
+    #[test]
+    fn ame_runtime_get_float_reads_float_and_rejects_bad_args() {
+        let source = CString::new(
+            r#"
+app FloatProbe {
+  window { title: "Float" size: 320, 200 min_size: 240, 160 }
+  bind gain: Float = 1.5;
+  bind count: Int = 3;
+  view { Text("{gain}") }
+}
+"#,
+        )
+        .unwrap();
+        let gain_name = CString::new("gain").unwrap();
+        let count_name = CString::new("count").unwrap();
+        let missing_name = CString::new("missing").unwrap();
+        let mut err: *mut c_char = ptr::null_mut();
+        let mut out = 0.0_f64;
+
+        unsafe {
+            assert_eq!(
+                ame_runtime_get_float(ptr::null(), gain_name.as_ptr(), &mut out),
+                -1
+            );
+            let runtime = ame_runtime_new(source.as_ptr(), &mut err);
+            assert!(!runtime.is_null(), "expected runtime to compile");
+            assert!(err.is_null());
+
+            assert_eq!(
+                ame_runtime_get_float(runtime, ptr::null(), &mut out),
+                -1
+            );
+            assert_eq!(
+                ame_runtime_get_float(runtime, gain_name.as_ptr(), ptr::null_mut()),
+                -1
+            );
+            assert_eq!(
+                ame_runtime_get_float(runtime, gain_name.as_ptr(), &mut out),
+                1
+            );
+            assert!((out - 1.5).abs() < f64::EPSILON);
+
+            assert_eq!(
+                ame_runtime_get_float(runtime, count_name.as_ptr(), &mut out),
+                0
+            );
+            assert_eq!(
+                ame_runtime_get_float(runtime, missing_name.as_ptr(), &mut out),
+                0
+            );
+
+            assert_eq!(
+                ame_runtime_set_float(runtime, gain_name.as_ptr(), -2.25, &mut err),
+                1
+            );
+            assert!(err.is_null());
+            assert_eq!(
+                ame_runtime_get_float(runtime, gain_name.as_ptr(), &mut out),
+                1
+            );
+            assert!((out - (-2.25)).abs() < f64::EPSILON);
+
+            ame_runtime_free(runtime);
+        }
+    }
 }
