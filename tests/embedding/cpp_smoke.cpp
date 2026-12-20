@@ -119,12 +119,16 @@ int main() {
     assert(canvas != nullptr);
     assert(ame_canvas_resize(canvas, 12, 12) == 1);
     assert(ame_canvas_clear(canvas, 0x000000FFu) == 1);
-    const AmeDrawCmd cmds[2] = {
+    const AmeDrawCmd cmds[6] = {
+        {AME_DRAW_CLIP_PUSH, 0u, {0.0f, 0.0f, 12.0f, 12.0f, 0.0f, 0.0f}},
+        {AME_DRAW_ROUNDED_RECT, 0x0080FFFFu, {0.0f, 0.0f, 6.0f, 6.0f, 2.0f, 0.0f}},
+        {AME_DRAW_LINE, 0xFF0000FFu, {0.0f, 10.0f, 11.0f, 10.0f, 1.0f, 0.0f}},
         {AME_DRAW_RECT_OUTLINE, 0x0000FFFFu, {1.0f, 1.0f, 6.0f, 6.0f, 1.0f, 0.0f}},
         {AME_DRAW_CIRCLE_OUTLINE, 0xFFFF00FFu, {8.0f, 8.0f, 2.0f, 1.0f, 0.0f, 0.0f}},
+        {AME_DRAW_ROUNDED_RECT_OUTLINE, 0xFF8800FFu, {2.0f, 2.0f, 8.0f, 8.0f, 2.0f, 1.0f}},
     };
-    assert(ame_canvas_submit_commands(canvas, cmds, 2) == 1);
-    assert(ame_canvas_command_count(canvas) == 2);
+    assert(ame_canvas_submit_commands(canvas, cmds, 6) == 1);
+    assert(ame_canvas_command_count(canvas) == 6);
     uint32_t w = 0, h = 0;
     size_t byte_len = 0;
     const uint8_t *rgba = ame_canvas_rgba_ptr(canvas, &w, &h, &byte_len);
