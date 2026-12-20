@@ -432,8 +432,8 @@ fn bare_pane_receives_a_collision_free_generated_group_id() {
         id: "tabs_scene".to_owned(),
         axis: StackAxis::Vertical,
         ratio: 0.5,
-        first: Box::new(ResolvedDockNode::Pane(resolved_pane("scene"))),
-        second: Box::new(ResolvedDockNode::Pane(resolved_pane("scene_other"))),
+        first: Box::new(ResolvedDockNode::Pane(Box::new(resolved_pane("scene")))),
+        second: Box::new(ResolvedDockNode::Pane(Box::new(resolved_pane("scene_other")))),
     };
     let layout = build_dock_layout(&node).expect("generated ids are unique");
     let DockNode::Split { first, second, .. } = layout.root() else {
