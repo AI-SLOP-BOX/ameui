@@ -62,13 +62,9 @@ pub(crate) enum WidgetMisc {
         children: Vec<Widget>,
     },
     ManagedOverlay {
-        #[allow(dead_code)]
         id: String,
-        #[allow(dead_code)]
         modal: bool,
-        #[allow(dead_code)]
         escape_dismiss: bool,
-        #[allow(dead_code)]
         focus_return: bool,
         dismiss_action: Option<String>,
         base: Box<Widget>,

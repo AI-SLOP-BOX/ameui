@@ -152,7 +152,6 @@ impl HotkeyChord {
 
 /// Id of the built-in Option+Space preset; used by the zero-argument
 /// [`on_global_hotkey`] convenience dispatcher.
-#[allow(dead_code)]
 pub const DEFAULT_HOTKEY_CHORD_ID: u32 = HotkeyChord::option_space().chord_id();
 
 /// Id of the built-in Linux Ctrl+Space preset (fallback keycode). Distinct from
@@ -190,13 +189,11 @@ pub fn modifier_mask_from_x11_state(state: u16) -> u16 {
 /// Multi-chord callers should prefer [`dispatch_global_hotkey`] with the
 /// `chord_id` carried by `RuntimeEvent::GlobalHotkey` (as used by `host_hooks.rs`);
 /// this wrapper exists for the single default-chord case.
-#[allow(dead_code)]
 pub(crate) fn on_global_hotkey<A: App>(app: &mut A) {
     dispatch_global_hotkey(app, DEFAULT_HOTKEY_CHORD_ID);
 }
 
 /// Dispatch a matched chord's id to the host app's [`App::on_global_hotkey`].
-#[allow(dead_code)]
 pub(crate) fn dispatch_global_hotkey<A: App>(app: &mut A, chord_id: u32) {
     app.on_global_hotkey(chord_id);
 }
