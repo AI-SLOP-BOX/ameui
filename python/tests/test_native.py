@@ -5,6 +5,7 @@ from ame_ui.native import (
     AME_DRAW_CIRCLE_OUTLINE,
     AME_DRAW_RECT,
     AME_DRAW_RECT_OUTLINE,
+    AME_DRAW_ROUNDED_RECT_OUTLINE,
     AmeDrawCmd,
 )
 
@@ -29,6 +30,10 @@ class NativeAbiLayoutTests(unittest.TestCase):
         ring = AmeDrawCmd.circle_outline(10.5, 11.5, 4.0, 1.5, 0x0000_FFFF)
         self.assertEqual(ring.kind, AME_DRAW_CIRCLE_OUTLINE)
         self.assertEqual(list(ring.p)[:4], [10.5, 11.5, 4.0, 1.5])
+
+        rr = AmeDrawCmd.rounded_rect_outline(2.0, 2.0, 20.0, 20.0, 6.0, 2.0, 0xFF88_00FF)
+        self.assertEqual(rr.kind, AME_DRAW_ROUNDED_RECT_OUTLINE)
+        self.assertEqual(list(rr.p), [2.0, 2.0, 20.0, 20.0, 6.0, 2.0])
 
 
 if __name__ == "__main__":

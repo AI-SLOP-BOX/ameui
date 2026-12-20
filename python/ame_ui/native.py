@@ -21,6 +21,7 @@ AME_DRAW_CLIP_PUSH = 5
 AME_DRAW_CLIP_POP = 6
 AME_DRAW_RECT_OUTLINE = 7
 AME_DRAW_CIRCLE_OUTLINE = 8
+AME_DRAW_ROUNDED_RECT_OUTLINE = 9
 
 
 class AmeDrawCmd(ctypes.Structure):
@@ -62,6 +63,23 @@ class AmeDrawCmd(ctypes.Structure):
     ) -> AmeDrawCmd:
         return cls(
             AME_DRAW_RECT_OUTLINE, color_rgba, (ctypes.c_float * 6)(x, y, w, h, thickness, 0.0)
+        )
+
+    @classmethod
+    def rounded_rect_outline(
+        cls,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        radius: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_ROUNDED_RECT_OUTLINE,
+            color_rgba,
+            (ctypes.c_float * 6)(x, y, w, h, radius, thickness),
         )
 
     @classmethod
