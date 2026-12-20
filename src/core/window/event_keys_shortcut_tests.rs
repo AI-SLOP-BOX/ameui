@@ -7,7 +7,6 @@ use crate::key_sequence::{KEY_SEQUENCE_TARGET, SequenceScope};
 
 struct ShortcutSeqApp {
     actions: Vec<String>,
-    #[allow(dead_code)] // counts events that are not our reserved sequence actions
     other_events: usize,
 }
 
