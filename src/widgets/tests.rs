@@ -93,7 +93,7 @@ fn focused_area(value: &str, cursor: usize, anchor: usize) -> (WidgetRenderer, V
     (renderer, id)
 }
 
-#[allow(dead_code)]
+#[test]
 fn revisioned_assets_decode_off_thread_and_prune_when_references_disappear() {
     let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="20"><rect width="32" height="20" fill="#31786f"/></svg>"##;
     let mut assets = AssetStore::default();
