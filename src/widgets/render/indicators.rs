@@ -41,7 +41,7 @@ impl WidgetRenderer {
         } = args;
         match &node.kind {
             ViewKind::DatePicker { .. } | ViewKind::Badge { .. } => {
-                self.paint_date_and_badge(scene, node, bounds, x, y, states, theme)
+                self.paint_date_and_badge(scene, node, bounds, [x, y], states, theme)
             }
             ViewKind::Stepper { .. } | ViewKind::Pagination { .. } => {
                 self.paint_stepper_and_pagination(scene, node, bounds, x, y, theme)
