@@ -24,9 +24,7 @@ pub(crate) enum InteractionEvent {
         x: f64,
         y: f64,
     },
-    #[allow(dead_code)]
     KeyboardDown(NodePath),
-    #[allow(dead_code)]
     KeyboardUp,
     ImePreedit {
         text: String,
@@ -85,7 +83,6 @@ impl Default for InteractionMachines {
 }
 
 /// Route `event` to the relevant machine and collect its effects.
-#[allow(dead_code)]
 fn press_changed(state: &mut PressState, event: PressEvent) -> bool {
     !matches!(
         crate::press_machine::step(state, event),
@@ -93,7 +90,6 @@ fn press_changed(state: &mut PressState, event: PressEvent) -> bool {
     )
 }
 
-#[allow(dead_code)]
 pub(crate) fn step(machines: &mut InteractionMachines, event: InteractionEvent) -> Effects {
     let mut effects = Effects::default();
     match event {
