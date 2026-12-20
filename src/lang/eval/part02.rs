@@ -170,7 +170,7 @@ pub fn format_template_value(
             let precision = format[1..format.len() - 1].parse::<usize>().unwrap_or(0);
             Ok(format!("{value:.precision$}"))
         }
-        (Value::Int(value), width @ ("02" | "03" | "04" | "05" | "06" | "08" | "09")) => {
+        (Value::Int(value), width @ ("02" | "03" | "04" | "05" | "06" | "07" | "08" | "09")) => {
             let width = width.parse::<usize>().unwrap_or(2);
             Ok(format!("{value:0width$}"))
         }
@@ -260,5 +260,28 @@ app BraceEscapeProbe {
             ],
             "escaped braces must render literally while a genuine binding still expands"
         );
+    }
+
+    #[test]
+    fn template_int_zero_pad_supports_width_07() {
+        assert_eq!(
+            format_template_value(&Value::Int(42), Some("07")).expect("07 width"),
+            "0000042"
+        );
+        let source = r#"
+app Width07Probe {
+  window { title: "Width" size: 320, 200 min_size: 240, 160 }
+  bind code: Int = 42;
+  view {
+    Text("{code:07}")
+  }
+}
+"#;
+        let runtime = compile("width07_probe.ame", source).expect("width :07 compiles");
+        let tree = runtime.view_tree().expect("view tree");
+        let crate::view::ViewKind::Text(text) = &tree.root.kind else {
+            panic!("expected root Text node");
+        };
+        assert_eq!(text, "0000042");
     }
 }
