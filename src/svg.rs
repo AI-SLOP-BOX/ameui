@@ -85,10 +85,12 @@ fn replace_color_token(source: &str, token: &str, color: &str) -> String {
 ///
 /// This first implementation intentionally accepts SVG markup only. External file
 /// references are disabled; embedded `data:` images are handled by usvg/resvg.
+type SvgCacheKey = (u64, u32, u32, ImageFit);
+type VectorSceneCacheEntry = Option<(Arc<str>, Arc<Scene>)>;
+
 pub struct SvgRasterizer {
-    cache: ImageCache<(u64, u32, u32, ImageFit)>,
-    #[allow(clippy::type_complexity)]
-    vector_cache: HashMap<(u64, u32, u32, ImageFit), Option<(Arc<str>, Arc<Scene>)>>,
+    cache: ImageCache<SvgCacheKey>,
+    vector_cache: HashMap<SvgCacheKey, VectorSceneCacheEntry>,
     #[cfg(feature = "svg")]
     fontdb: Arc<resvg::usvg::fontdb::Database>,
     #[cfg(feature = "svg")]

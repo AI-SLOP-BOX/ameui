@@ -1,13 +1,9 @@
 #[path = "measure_helpers.rs"]
 pub(super) mod measure_helpers;
 use super::usage;
-#[allow(unused_imports)]
-use ame_ui::app::App;
-#[allow(unused_imports)]
-use ame_ui::lang::{AmeRuntime, compile_file};
+use ame_ui::lang::AmeRuntime;
 use frame::{MeasureFrameRequest, measure_frame};
 use measure_helpers::*;
-#[allow(unused_imports)]
 use std::path::PathBuf;
 
 #[path = "measure_args.rs"]

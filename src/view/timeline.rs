@@ -161,8 +161,7 @@ pub struct TimelineView {
     pub(crate) on_pan: Option<Box<dyn FnMut(f64)>>,
     pub(crate) on_navigation: Option<Box<dyn FnMut(f32, f64)>>,
     pub(crate) on_marker_move: Option<Box<dyn FnMut(usize, f64)>>,
-    #[allow(clippy::type_complexity)]
-    pub(crate) on_marker_range_change: Option<Box<dyn FnMut(usize, f64, f64)>>,
+    pub(crate) on_marker_range_change: Option<super::registry::MarkerRangeCallback>,
     pub(crate) on_marker_add: Option<Box<dyn FnMut(f64)>>,
     pub(crate) on_marker_delete: Option<Box<dyn FnMut(usize)>>,
     pub(crate) on_loop_region_change: Option<Box<dyn FnMut(f64, f64)>>,
@@ -431,8 +430,8 @@ impl TimelineView {
 
     /// Receives selection range updates `(start, end)` when the selection band
     /// or its boundary handles are dragged, in axis units (seconds, or beats
-    /// in beats-domain mode). Boundary handles resize; dragging the painted
-    /// band in the track area moves the whole range.
+    /// in beats-domain mode). Boundary handles resize; dragging the painted band
+    /// in the track area moves the whole range.
     pub fn on_selection_change(mut self, action: impl FnMut(f64, f64) + 'static) -> Self {
         self.on_selection_change = Some(Box::new(action));
         self
