@@ -195,19 +195,8 @@ impl NativeFileDialog {
                     super::escape_applescript_string(&dir.display().to_string())
                 ));
             }
-            if !self.filters.is_empty() {
-                let mut exts = Vec::new();
-                for filter in &self.filters {
-                    for ext in &filter.extensions {
-                        exts.push(format!(
-                            "\"{}\"",
-                            super::escape_applescript_string(ext.trim_start_matches('.'))
-                        ));
-                    }
-                }
-                if !exts.is_empty() {
-                    script.push_str(&format!(" of type {{{}}}", exts.join(", ")));
-                }
+            if let Some(types) = super::format_applescript_file_types(&self.filters) {
+                script.push_str(&format!(" of type {{{types}}}"));
             }
             script.push_str(" as «class furl»");
             let output = std::process::Command::new("osascript")

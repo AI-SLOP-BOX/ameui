@@ -117,21 +117,8 @@ impl NativeFileDialog {
                     super::escape_applescript_string(&dir.display().to_string())
                 ));
             }
-            if !self.filters.is_empty() {
-                let exts: Vec<String> = self
-                    .filters
-                    .iter()
-                    .flat_map(|f| f.extensions.iter())
-                    .map(|e| {
-                        format!(
-                            "\"{}\"",
-                            super::escape_applescript_string(e.trim_start_matches('.'))
-                        )
-                    })
-                    .collect();
-                if !exts.is_empty() {
-                    script.push_str(&format!(" of type {{{}}}", exts.join(", ")));
-                }
+            if let Some(types) = super::format_applescript_file_types(&self.filters) {
+                script.push_str(&format!(" of type {{{types}}}"));
             }
             script.push_str(" as «class furl»");
             let output = std::process::Command::new("osascript")
@@ -187,11 +174,6 @@ impl NativeFileDialog {
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         {
-            if let Some(res) =
-                super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.pick_file(self))
-            {
-                return res;
-            }
             #[cfg(target_os = "android")]
             {
                 let outcome = super::mobile_and_wasm_dialogs::android::run_file_dialog(
@@ -272,6 +254,9 @@ impl NativeFileDialog {
                     super::escape_applescript_string(&dir.display().to_string())
                 ));
             }
+            if let Some(types) = super::format_applescript_file_types(&self.filters) {
+                script.push_str(&format!(" of type {{{types}}}"));
+            }
             let full_script = format!(
                 "set items_ to ({script})\nset out_ to \"\"\nrepeat with f_ in items_\nset out_ to out_ & POSIX path of f_ & linefeed\nend repeat\nreturn out_"
             );
@@ -336,11 +321,6 @@ impl NativeFileDialog {
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         {
-            if let Some(res) =
-                super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.pick_files(self))
-            {
-                return res;
-            }
             #[cfg(target_os = "android")]
             {
                 let outcome = super::mobile_and_wasm_dialogs::android::run_file_dialog(
@@ -412,11 +392,6 @@ impl NativeFileDialog {
         {
             if let Some(path) = test_hooks::take_save() {
                 return Ok(Some(path));
-            }
-            if let Some(res) =
-                super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.save_file(self))
-            {
-                return res;
             }
             #[cfg(target_os = "android")]
             {
