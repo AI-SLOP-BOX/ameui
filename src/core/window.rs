@@ -1,5 +1,3 @@
-#![allow(clippy::items_after_test_module)]
-
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use accesskit_winit::{

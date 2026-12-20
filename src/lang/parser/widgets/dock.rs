@@ -114,7 +114,7 @@ impl Parser {
                 }
                 self.expect_symbol(')')?;
                 let content = self.parse_widget_block()?;
-                Ok(DockNodeDecl::Pane(DockPaneDecl { id, title, content }))
+                Ok(DockNodeDecl::Pane(Box::new(DockPaneDecl { id, title, content })))
             }
             "DockTabs" => {
                 let mut id = None;
@@ -147,7 +147,7 @@ impl Parser {
                     let DockNodeDecl::Pane(pane) = self.parse_dock_node_after_kind(&child)? else {
                         return Err(self.error_here("expected DockPane"));
                     };
-                    panes.push(pane);
+                    panes.push(*pane);
                 }
                 self.expect_symbol('}')?;
                 if panes.is_empty() {

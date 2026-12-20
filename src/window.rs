@@ -1,5 +1,3 @@
-#![allow(clippy::items_after_test_module)]
-
 #[cfg(target_os = "android")]
 use crate::wasm_time::Instant;
 use std::collections::HashMap;
