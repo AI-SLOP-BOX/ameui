@@ -1,7 +1,4 @@
-#![allow(unused_imports)]
 use super::*;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 #[test]
 fn accessibility_action_rejects_mismatched_node_kinds() {
