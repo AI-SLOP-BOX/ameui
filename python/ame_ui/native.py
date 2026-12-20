@@ -1,0 +1,277 @@
+"""Dependency-free ctypes binding for the AmeUI C ABI v2 (``include/ame_ui.h``).
+
+Provides direct access to ``AmeRuntime`` and the zero-JSON binary
+``AmeCanvas`` / 32-byte ``AmeDrawCmd`` API without third-party packages.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import json
+import os
+import sys
+from typing import Any, Sequence
+
+
+AME_DRAW_RECT = 1
+AME_DRAW_ROUNDED_RECT = 2
+AME_DRAW_LINE = 3
+AME_DRAW_CIRCLE = 4
+AME_DRAW_CLIP_PUSH = 5
+AME_DRAW_CLIP_POP = 6
+AME_DRAW_RECT_OUTLINE = 7
+AME_DRAW_CIRCLE_OUTLINE = 8
+
+
+class AmeDrawCmd(ctypes.Structure):
+    """Fixed-size 32-byte POD draw command matching ``AmeDrawCmd`` in ``include/ame_ui.h``."""
+
+    _fields_ = [
+        ("kind", ctypes.c_uint32),
+        ("color_rgba", ctypes.c_uint32),
+        ("p", ctypes.c_float * 6),
+    ]
+
+    @classmethod
+    def rect(cls, x: float, y: float, w: float, h: float, color_rgba: int) -> AmeDrawCmd:
+        return cls(AME_DRAW_RECT, color_rgba, (ctypes.c_float * 6)(x, y, w, h, 0.0, 0.0))
+
+    @classmethod
+    def rounded_rect(
+        cls, x: float, y: float, w: float, h: float, radius: float, color_rgba: int
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_ROUNDED_RECT, color_rgba, (ctypes.c_float * 6)(x, y, w, h, radius, 0.0)
+        )
+
+    @classmethod
+    def line(
+        cls, x0: float, y0: float, x1: float, y1: float, thickness: float, color_rgba: int
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_LINE, color_rgba, (ctypes.c_float * 6)(x0, y0, x1, y1, thickness, 0.0)
+        )
+
+    @classmethod
+    def circle(cls, cx: float, cy: float, radius: float, color_rgba: int) -> AmeDrawCmd:
+        return cls(AME_DRAW_CIRCLE, color_rgba, (ctypes.c_float * 6)(cx, cy, radius, 0.0, 0.0, 0.0))
+
+    @classmethod
+    def rect_outline(
+        cls, x: float, y: float, w: float, h: float, thickness: float, color_rgba: int
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_RECT_OUTLINE, color_rgba, (ctypes.c_float * 6)(x, y, w, h, thickness, 0.0)
+        )
+
+    @classmethod
+    def circle_outline(
+        cls, cx: float, cy: float, radius: float, thickness: float, color_rgba: int
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_CIRCLE_OUTLINE,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, radius, thickness, 0.0, 0.0),
+        )
+
+
+def _default_lib_name() -> str:
+    if sys.platform == "darwin":
+        return "libame_ui.dylib"
+    if sys.platform == "win32":
+        return "ame_ui.dll"
+    return "libame_ui.so"
+
+
+def load_library(path: str | os.PathLike[str] | None = None) -> ctypes.CDLL:
+    """Load the AmeUI shared library and bind C ABI v2 function signatures."""
+    target = os.fspath(path) if path is not None else os.environ.get("AME_UI_LIB", _default_lib_name())
+    lib = ctypes.CDLL(target)
+    _bind_signatures(lib)
+    return lib
+
+
+def _bind_signatures(lib: ctypes.CDLL) -> None:
+    c_void_p = ctypes.c_void_p
+    c_char_p = ctypes.c_char_p
+    c_int32 = ctypes.c_int32
+    c_int64 = ctypes.c_int64
+    c_uint32 = ctypes.c_uint32
+    c_double = ctypes.c_double
+    c_size_t = ctypes.c_size_t
+    err_p = ctypes.POINTER(c_void_p)
+
+    lib.ame_ui_abi_version.argtypes = []
+    lib.ame_ui_abi_version.restype = c_uint32
+
+    lib.ame_runtime_new.argtypes = [c_char_p, err_p]
+    lib.ame_runtime_new.restype = c_void_p
+    lib.ame_runtime_new_with_edition.argtypes = [c_char_p, c_uint32, err_p]
+    lib.ame_runtime_new_with_edition.restype = c_void_p
+    lib.ame_runtime_theme.argtypes = [c_void_p]
+    lib.ame_runtime_theme.restype = c_int32
+    lib.ame_runtime_set_theme.argtypes = [c_void_p, c_int32, err_p]
+    lib.ame_runtime_set_theme.restype = c_int32
+    lib.ame_runtime_invoke.argtypes = [c_void_p, c_char_p, err_p]
+    lib.ame_runtime_invoke.restype = c_int32
+    lib.ame_runtime_get_int.argtypes = [c_void_p, c_char_p, ctypes.POINTER(c_int64)]
+    lib.ame_runtime_get_int.restype = c_int32
+    lib.ame_runtime_get_float.argtypes = [c_void_p, c_char_p, ctypes.POINTER(c_double)]
+    lib.ame_runtime_get_float.restype = c_int32
+    lib.ame_runtime_get_bool.argtypes = [c_void_p, c_char_p, ctypes.POINTER(c_int32)]
+    lib.ame_runtime_get_bool.restype = c_int32
+    lib.ame_runtime_get_string.argtypes = [c_void_p, c_char_p]
+    lib.ame_runtime_get_string.restype = c_void_p
+    lib.ame_runtime_set_int.argtypes = [c_void_p, c_char_p, c_int64, err_p]
+    lib.ame_runtime_set_int.restype = c_int32
+    lib.ame_runtime_set_float.argtypes = [c_void_p, c_char_p, c_double, err_p]
+    lib.ame_runtime_set_float.restype = c_int32
+    lib.ame_runtime_set_bool.argtypes = [c_void_p, c_char_p, c_int32, err_p]
+    lib.ame_runtime_set_bool.restype = c_int32
+    lib.ame_runtime_set_string.argtypes = [c_void_p, c_char_p, c_char_p, err_p]
+    lib.ame_runtime_set_string.restype = c_int32
+    lib.ame_runtime_set_binding_json.argtypes = [c_void_p, c_char_p, c_char_p, err_p]
+    lib.ame_runtime_set_binding_json.restype = c_int32
+    lib.ame_runtime_view_json.argtypes = [c_void_p]
+    lib.ame_runtime_view_json.restype = c_void_p
+    lib.ame_runtime_free.argtypes = [c_void_p]
+    lib.ame_runtime_free.restype = None
+    lib.ame_string_free.argtypes = [c_void_p]
+    lib.ame_string_free.restype = None
+
+    lib.ame_canvas_new.argtypes = [c_uint32, c_uint32]
+    lib.ame_canvas_new.restype = c_void_p
+    lib.ame_canvas_free.argtypes = [c_void_p]
+    lib.ame_canvas_free.restype = None
+    lib.ame_canvas_resize.argtypes = [c_void_p, c_uint32, c_uint32]
+    lib.ame_canvas_resize.restype = c_int32
+    lib.ame_canvas_clear.argtypes = [c_void_p, c_uint32]
+    lib.ame_canvas_clear.restype = c_int32
+    lib.ame_canvas_set_rgba.argtypes = [c_void_p, c_uint32, c_uint32, c_void_p, c_size_t]
+    lib.ame_canvas_set_rgba.restype = c_int32
+    lib.ame_canvas_copy_rgba.argtypes = [c_void_p, c_void_p, c_size_t]
+    lib.ame_canvas_copy_rgba.restype = c_int32
+    lib.ame_canvas_submit_commands.argtypes = [
+        c_void_p,
+        ctypes.POINTER(AmeDrawCmd),
+        c_size_t,
+    ]
+    lib.ame_canvas_submit_commands.restype = c_int32
+    lib.ame_canvas_rgba_ptr.argtypes = [
+        c_void_p,
+        ctypes.POINTER(c_uint32),
+        ctypes.POINTER(c_uint32),
+        ctypes.POINTER(c_size_t),
+    ]
+    lib.ame_canvas_rgba_ptr.restype = c_void_p
+    lib.ame_canvas_command_count.argtypes = [c_void_p]
+    lib.ame_canvas_command_count.restype = c_size_t
+
+
+def _take_owned_string(lib: ctypes.CDLL, ptr: int | None) -> str | None:
+    if not ptr:
+        return None
+    try:
+        raw = ctypes.cast(ptr, ctypes.c_char_p).value
+        return raw.decode("utf-8") if raw is not None else None
+    finally:
+        lib.ame_string_free(ptr)
+
+
+class NativeRuntime:
+    """Managed wrapper around an ``AmeRuntime*`` handle."""
+
+    def __init__(self, source: str, *, lib: ctypes.CDLL | None = None) -> None:
+        self._lib = lib if lib is not None else load_library()
+        err = ctypes.c_void_p(None)
+        handle = self._lib.ame_runtime_new(source.encode("utf-8"), ctypes.byref(err))
+        if not handle:
+            message = _take_owned_string(self._lib, err.value) or "failed to compile Ame source"
+            raise RuntimeError(message)
+        self._handle: int | None = handle
+
+    def close(self) -> None:
+        if self._handle:
+            self._lib.ame_runtime_free(self._handle)
+            self._handle = None
+
+    def get_int(self, name: str) -> int | None:
+        out = ctypes.c_int64()
+        return int(out.value) if self._lib.ame_runtime_get_int(self._handle, name.encode("utf-8"), ctypes.byref(out)) == 1 else None
+
+    def get_float(self, name: str) -> float | None:
+        out = ctypes.c_double()
+        return float(out.value) if self._lib.ame_runtime_get_float(self._handle, name.encode("utf-8"), ctypes.byref(out)) == 1 else None
+
+    def get_bool(self, name: str) -> bool | None:
+        out = ctypes.c_int32()
+        return bool(out.value) if self._lib.ame_runtime_get_bool(self._handle, name.encode("utf-8"), ctypes.byref(out)) == 1 else None
+
+    def get_string(self, name: str) -> str | None:
+        return _take_owned_string(self._lib, self._lib.ame_runtime_get_string(self._handle, name.encode("utf-8")))
+
+    def set_binding(self, name: str, value: Any) -> None:
+        err = ctypes.c_void_p(None)
+        ok = self._lib.ame_runtime_set_binding_json(
+            self._handle, name.encode("utf-8"), json.dumps(value).encode("utf-8"), ctypes.byref(err)
+        )
+        if ok != 1:
+            message = _take_owned_string(self._lib, err.value) or f"set_binding({name}) failed"
+            raise RuntimeError(message)
+
+    def __enter__(self) -> NativeRuntime:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+
+class NativeCanvas:
+    """Managed wrapper around an ``AmeCanvas*`` zero-JSON RGBA8 surface."""
+
+    def __init__(self, width: int, height: int, *, lib: ctypes.CDLL | None = None) -> None:
+        self._lib = lib if lib is not None else load_library()
+        handle = self._lib.ame_canvas_new(width, height)
+        if not handle:
+            raise ValueError(f"invalid canvas dimensions: {width}x{height}")
+        self._handle: int | None = handle
+        self.width = width
+        self.height = height
+
+    def close(self) -> None:
+        if self._handle:
+            self._lib.ame_canvas_free(self._handle)
+            self._handle = None
+
+    def resize(self, width: int, height: int) -> None:
+        if self._lib.ame_canvas_resize(self._handle, width, height) != 1:
+            raise ValueError(f"canvas resize failed: {width}x{height}")
+        self.width = width
+        self.height = height
+
+    def clear(self, color_rgba: int) -> None:
+        if self._lib.ame_canvas_clear(self._handle, color_rgba) != 1:
+            raise RuntimeError("canvas clear failed")
+
+    def submit_commands(self, commands: Sequence[AmeDrawCmd]) -> None:
+        count = len(commands)
+        if count == 0:
+            ok = self._lib.ame_canvas_submit_commands(self._handle, None, 0)
+        else:
+            array = (AmeDrawCmd * count)(*commands)
+            ok = self._lib.ame_canvas_submit_commands(self._handle, array, count)
+        if ok != 1:
+            raise RuntimeError("canvas submit_commands failed")
+
+    def copy_rgba(self) -> bytes:
+        size = self.width * self.height * 4
+        buf = ctypes.create_string_buffer(size)
+        if self._lib.ame_canvas_copy_rgba(self._handle, buf, size) != 1:
+            raise RuntimeError("canvas copy_rgba failed")
+        return buf.raw
+
+    def __enter__(self) -> NativeCanvas:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
