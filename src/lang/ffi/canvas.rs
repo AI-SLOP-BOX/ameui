@@ -82,6 +82,73 @@ impl FfiCanvas {
         })
     }
 
+    /// Dimensions of the RGBA8 canvas surface in pixels.
+    pub fn size(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    /// Read-only view of the tightly packed RGBA8 pixel buffer.
+    pub fn rgba(&self) -> &[u8] {
+        &self.rgba
+    }
+
+    /// Number of commands executed by the most recent `ame_canvas_submit_commands`.
+    pub fn last_command_count(&self) -> usize {
+        self.last_command_count
+    }
+
+    /// Upload the canvas RGBA8 buffer directly into an `Rgba8Unorm` / `Rgba8UnormSrgb`
+    /// `wgpu::Texture` created with `TextureUsages::COPY_DST`.
+    pub fn upload_to_wgpu_texture(
+        &self,
+        queue: &vello::wgpu::Queue,
+        texture: &vello::wgpu::Texture,
+    ) -> Result<(), String> {
+        use vello::wgpu;
+        match texture.format() {
+            wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb => {}
+            other => {
+                return Err(format!(
+                    "FfiCanvas upload requires Rgba8Unorm/Rgba8UnormSrgb texture, got {other:?}"
+                ));
+            }
+        }
+        if !texture.usage().contains(wgpu::TextureUsages::COPY_DST) {
+            return Err("FfiCanvas target texture must include TextureUsages::COPY_DST".to_owned());
+        }
+        let extent = texture.size();
+        if extent.width != self.width || extent.height != self.height {
+            return Err(format!(
+                "FfiCanvas texture size mismatch: canvas is {}x{}, texture is {}x{}",
+                self.width, self.height, extent.width, extent.height
+            ));
+        }
+        let bytes_per_row = self
+            .width
+            .checked_mul(4)
+            .ok_or_else(|| "FfiCanvas bytes_per_row overflow".to_owned())?;
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &self.rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(bytes_per_row),
+                rows_per_image: Some(self.height),
+            },
+            wgpu::Extent3d {
+                width: self.width,
+                height: self.height,
+                depth_or_array_layers: 1,
+            },
+        );
+        Ok(())
+    }
+
     fn full_clip(&self) -> ClipRect {
         ClipRect {
             x0: 0,
@@ -594,6 +661,21 @@ mod tests {
     #[test]
     fn draw_cmd_layout_is_32_bytes() {
         assert_eq!(std::mem::size_of::<AmeDrawCmd>(), 32);
+    }
+
+    #[test]
+    fn ffi_canvas_accessors_match_buffer() {
+        let mut canvas = FfiCanvas::new(4, 3).expect("valid dimensions");
+        assert_eq!(canvas.size(), (4, 3));
+        assert_eq!(canvas.rgba().len(), 4 * 3 * 4);
+        assert_eq!(canvas.last_command_count(), 0);
+        canvas.execute(&[AmeDrawCmd {
+            kind: AME_DRAW_RECT,
+            color_rgba: 0x1122_33FF,
+            p: [0.0, 0.0, 2.0, 2.0, 0.0, 0.0],
+        }]);
+        assert_eq!(canvas.last_command_count(), 1);
+        assert_eq!(&canvas.rgba()[0..4], &[0x11, 0x22, 0x33, 0xFF]);
     }
 
     #[test]
