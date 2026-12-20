@@ -19,6 +19,13 @@ pub(super) struct AppConfigContext<'a> {
     pub(super) translation_fallback_locale: &'a mut Option<String>,
 }
 
+pub(super) type ParsedTranslationsBlock = (
+    Option<String>,
+    Option<String>,
+    String,
+    HashMap<String, HashMap<String, super::TranslationEntry>>,
+);
+
 impl Parser {
     pub(super) fn parse_app_config_declaration(
         &mut self,
@@ -493,18 +500,9 @@ impl Parser {
         Ok(true)
     }
 
-    #[allow(clippy::type_complexity)]
     pub(super) fn parse_translations_block(
         &mut self,
-    ) -> Result<
-        (
-            Option<String>,
-            Option<String>,
-            String,
-            HashMap<String, HashMap<String, super::TranslationEntry>>,
-        ),
-        Diagnostic,
-    > {
+    ) -> Result<ParsedTranslationsBlock, Diagnostic> {
         let mut translations = HashMap::new();
         self.expect_symbol('(')?;
         self.expect_keyword("locale")?;
