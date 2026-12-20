@@ -1,7 +1,4 @@
-#![allow(unused_imports)]
 use super::*;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 #[test]
 fn named_custom_cursor_inner_region_wins_over_outer() {

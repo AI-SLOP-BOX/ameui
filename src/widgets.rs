@@ -26,7 +26,6 @@ use vello::peniko::{Blob, ImageAlphaType, ImageFormat};
 
 #[path = "widgets/font_and_text.rs"]
 mod font_and_text;
-#[allow(unused_imports)]
 pub use font_and_text::*;
 
 use crate::{

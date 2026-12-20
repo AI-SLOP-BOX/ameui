@@ -1,7 +1,3 @@
-#![allow(unused_imports)]
-use super::*;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 #[test]
 fn harness_ime_commit_updates_binding_and_keeps_text() {

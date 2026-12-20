@@ -1,4 +1,3 @@
-#![allow(unused_imports)]
 use super::*;
 
 fn compact_app() -> UiTestHarness<crate::lang::AmeRuntime> {
