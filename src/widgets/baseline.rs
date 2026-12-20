@@ -221,7 +221,6 @@ pub(crate) fn baseline_paint_offsets_with_heights(items: &[(f32, f32, f32)]) -> 
 /// - A non-finite or negative `digit_advance` yields `0.0`.
 /// - `digits == 0` yields `0.0`.
 /// - If the product overflows to a non-finite value, `0.0` is returned.
-#[allow(clippy::cast_precision_loss)] // usize -> f32 is exact for practical digit counts
 pub(crate) fn tabular_width(digits: usize, digit_advance: f32) -> f32 {
     if !digit_advance.is_finite() || digit_advance < 0.0 {
         return 0.0;
