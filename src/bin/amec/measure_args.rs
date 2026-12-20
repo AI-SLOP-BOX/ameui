@@ -7,7 +7,6 @@ mod measure_args_parse;
 use measure_args_parse::ParsedArgs;
 pub(super) use measure_args_parse::parse_arguments;
 
-#[allow(dead_code)]
 pub(super) struct MeasureArgs {
     pub(super) scales: Vec<f32>,
     pub(super) viewports: Vec<ame_ui::app::Viewport>,

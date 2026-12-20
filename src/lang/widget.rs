@@ -552,7 +552,6 @@ pub(crate) enum Widget {
         else_widget: Option<Box<Widget>>,
     },
     Responsive {
-        #[allow(dead_code)]
         breakpoint: u32,
         narrow: Box<Widget>,
         wide: Box<Widget>,
@@ -629,9 +628,7 @@ pub(crate) enum Widget {
     DropTarget {
         action: String,
         accepts: Vec<String>,
-        #[allow(dead_code)]
         preview: Option<String>,
-        #[allow(dead_code)]
         bind: Option<String>,
         /// REQ-544: stable key of the target row (lowered to a `SelectionItem`).
         key: Option<Expr>,
@@ -656,16 +653,12 @@ pub(crate) enum Widget {
         child: Box<Widget>,
     },
     Tooltip {
-        #[allow(dead_code)]
         text: String,
-        #[allow(dead_code)]
         shortcut: Option<String>,
-        #[allow(dead_code)]
         delay_ms: Option<u32>,
         child: Box<Widget>,
     },
     FocusScope {
-        #[allow(dead_code)]
         trap: bool,
         child: Box<Widget>,
     },
@@ -678,7 +671,6 @@ pub(crate) enum Widget {
         content: Box<Widget>,
     },
     SharedElement {
-        #[allow(dead_code)]
         key: String,
         child: Box<Widget>,
     },
@@ -693,7 +685,6 @@ pub(crate) enum Widget {
         child: Box<Widget>,
     },
     Material {
-        #[allow(dead_code)]
         material: String,
         child: Box<Widget>,
     },
@@ -705,15 +696,12 @@ pub(crate) enum Widget {
     EditableText {
         binding: String,
         action: String,
-        #[allow(dead_code)]
         cancel_action: Option<String>,
         #[allow(dead_code)]
         non_empty: bool,
     },
     SyncScroll {
-        #[allow(dead_code)]
         views: Vec<String>,
-        #[allow(dead_code)]
         proportional: bool,
         child: Box<Widget>,
     },
@@ -723,11 +711,8 @@ pub(crate) enum Widget {
         content: Box<Widget>,
     },
     Transformable {
-        #[allow(dead_code)]
         handles: Vec<String>,
-        #[allow(dead_code)]
         preserve_aspect: bool,
-        #[allow(dead_code)]
         snap_grid: Option<u32>,
         child: Box<Widget>,
     },

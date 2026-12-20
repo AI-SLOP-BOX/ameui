@@ -67,7 +67,6 @@ impl WidgetRenderer {
         self.measure_text_weighted(text, font_size, weight)
     }
 
-    #[allow(dead_code)]
     pub(crate) fn fit_text_with_overflow(
         &mut self,
         text: &str,
