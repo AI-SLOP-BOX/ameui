@@ -23,39 +23,35 @@ pub unsafe extern "C" fn ame_runtime_set_binding_json(
         );
         return 0;
     }
-    let name = match unsafe { CStr::from_ptr(name) }.to_str() {
-        Ok(name) => name,
-        Err(error) => {
-            set_error(error_out, &error.to_string());
-            return 0;
-        }
-    };
-    let json = match unsafe { CStr::from_ptr(json) }.to_str() {
-        Ok(json) => json,
-        Err(error) => {
-            set_error(error_out, &error.to_string());
-            return 0;
-        }
-    };
-    let parsed: serde_json::Value = match serde_json::from_str(json) {
-        Ok(value) => value,
-        Err(error) => {
-            set_error(error_out, &error.to_string());
-            return 0;
-        }
-    };
-    let value = match value_from_json(parsed) {
-        Ok(value) => value,
-        Err(error) => {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: caller provides live runtime and NUL-terminated UTF-8 strings.
+        let name = unsafe { CStr::from_ptr(name) }
+            .to_str()
+            .map_err(|error| error.to_string())?;
+        let json = unsafe { CStr::from_ptr(json) }
+            .to_str()
+            .map_err(|error| error.to_string())?;
+        let parsed: serde_json::Value =
+            serde_json::from_str(json).map_err(|error| error.to_string())?;
+        let value = value_from_json(parsed)?;
+        // SAFETY: caller provides a live mutable runtime handle.
+        let mut runtime =
+            unsafe { lock_runtime(runtime) }.ok_or_else(|| "runtime is unavailable".to_owned())?;
+        runtime
+            .set_binding(name, value)
+            .map_err(|error| error.to_string())
+    }));
+    match result {
+        Ok(Ok(())) => 1,
+        Ok(Err(error)) => {
             set_error(error_out, &error);
-            return 0;
+            0
         }
-    };
-    let Ok(name) = CString::new(name) else {
-        set_error(error_out, "binding name contains NUL");
-        return 0;
-    };
-    unsafe { set_binding_from_ffi(runtime, name.as_ptr(), value, error_out) }
+        Err(_) => {
+            set_error(error_out, "panic while updating Ame JSON binding");
+            0
+        }
+    }
 }
 
 pub(crate) unsafe fn set_binding_from_ffi(
@@ -171,7 +167,6 @@ pub unsafe extern "C" fn ame_runtime_app_name(runtime: *const FfiRuntime) -> *mu
 ///
 /// # Safety
 /// `runtime` must be null or point to a live handle; freeing the handle
-/// must not race with calls; freeing the handle
 /// must not race with calls. `name` must be null or a
 /// readable NUL-terminated UTF-8 string. `output` must be null or writable for
 /// one `i64`.
@@ -207,7 +202,6 @@ pub unsafe extern "C" fn ame_runtime_get_int(
 ///
 /// # Safety
 /// `runtime` must be null or point to a live handle; freeing the handle
-/// must not race with calls; freeing the handle
 /// must not race with calls. `name` must be null or a
 /// readable NUL-terminated UTF-8 string. `output` must be null or writable for
 /// one `i32`.
