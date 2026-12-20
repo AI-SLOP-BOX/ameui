@@ -33,48 +33,22 @@ pub(super) fn lower_modifiers(
             pan_y,
             child,
         } => {
-            let pinch = pinch
-                .as_ref()
-                .map(|name| -> Result<String, String> {
-                    match states.get(name) {
+            let check_numeric_binding = |label: &str, opt: &Option<String>| {
+                opt.as_ref()
+                    .map(|name| match states.get(name) {
                         Some(Value::Float(_) | Value::Int(_)) => Ok(name.clone()),
                         Some(_) => Err(format!(
-                            "GestureSurface `pinch` binding `{name}` must be Float"
+                            "GestureSurface `{label}` binding `{name}` must be Float"
                         )),
                         None => Err(format!(
-                            "GestureSurface `pinch` binding `{name}` is not declared"
+                            "GestureSurface `{label}` binding `{name}` is not declared"
                         )),
-                    }
-                })
-                .transpose()?;
-            let pan_x = pan_x
-                .as_ref()
-                .map(|name| -> Result<String, String> {
-                    match states.get(name) {
-                        Some(Value::Float(_) | Value::Int(_)) => Ok(name.clone()),
-                        Some(_) => Err(format!(
-                            "GestureSurface `pan_x` binding `{name}` must be Float"
-                        )),
-                        None => Err(format!(
-                            "GestureSurface `pan_x` binding `{name}` is not declared"
-                        )),
-                    }
-                })
-                .transpose()?;
-            let pan_y = pan_y
-                .as_ref()
-                .map(|name| -> Result<String, String> {
-                    match states.get(name) {
-                        Some(Value::Float(_) | Value::Int(_)) => Ok(name.clone()),
-                        Some(_) => Err(format!(
-                            "GestureSurface `pan_y` binding `{name}` must be Float"
-                        )),
-                        None => Err(format!(
-                            "GestureSurface `pan_y` binding `{name}` is not declared"
-                        )),
-                    }
-                })
-                .transpose()?;
+                    })
+                    .transpose()
+            };
+            let pinch = check_numeric_binding("pinch", pinch)?;
+            let pan_x = check_numeric_binding("pan_x", pan_x)?;
+            let pan_y = check_numeric_binding("pan_y", pan_y)?;
             crate::view::View::gesture_surface(
                 pinch,
                 pan_x,
