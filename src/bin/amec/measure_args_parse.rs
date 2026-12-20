@@ -6,7 +6,6 @@ mod interactions;
 #[path = "measure_args_parse/layout_assertions.rs"]
 mod layout_assertions;
 
-#[allow(dead_code)]
 pub(crate) struct ParsedArgs {
     pub(crate) scales: Vec<f32>,
     pub(crate) viewports: Vec<ame_ui::app::Viewport>,

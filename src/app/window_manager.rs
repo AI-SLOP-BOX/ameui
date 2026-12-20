@@ -293,7 +293,6 @@ pub enum WindowCommand {
 
 // `new` and the registry publishers are driven by the managed multi-window
 // runtime; single-window hosts construct WindowManager through that group.
-#[allow(dead_code)]
 impl WindowManager {
     pub(crate) fn new(send: impl Fn(WindowCommand) -> bool + Send + Sync + 'static) -> Self {
         Self {
