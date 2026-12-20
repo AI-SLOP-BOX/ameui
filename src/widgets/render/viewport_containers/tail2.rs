@@ -1,5 +1,3 @@
-#![allow(clippy::too_many_arguments)]
-
 //! Motion-wrapper paint arms (height reveal, minimize, rolling number, chart
 //! line, progress morph, shimmer, pointer lighting). Reached from
 //! `part02::paint_node_uncached` via `paint_viewport_container` -> tail0 ->
@@ -19,18 +17,21 @@ use super::*;
 impl WidgetRenderer {
     pub(crate) fn paint_viewport_container_tail2(
         &mut self,
-        scene: &mut Scene,
-        layout: &crate::layout::LayoutTree,
-        node: &ViewNode,
-        bounds: &crate::layout::LayoutBox,
-        x: f32,
-        y: f32,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+        args: ContainerPaintArgs<'_>,
     ) -> Result<bool, String> {
+        let ContainerPaintArgs {
+            scene,
+            layout,
+            node,
+            bounds,
+            x,
+            y,
+            states,
+            theme,
+            assets,
+            state_context,
+            canvas,
+        } = args;
         match &node.kind {
             ViewKind::HeightReveal { duration_ms } => {
                 // Top-to-bottom wipe — matches Expanding accordion panel edges.

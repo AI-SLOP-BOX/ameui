@@ -1,20 +1,31 @@
-// Paint helpers receive the explicit scene and frame context they operate on.
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
+
+pub(super) struct ImagePaintArgs<'a> {
+    pub(super) scene: &'a mut Scene,
+    pub(super) node: &'a ViewNode,
+    pub(super) x: f32,
+    pub(super) y: f32,
+    pub(super) bounds: &'a crate::layout::LayoutBox,
+    pub(super) assets: &'a AssetStore,
+    pub(super) state_context: &'a StateContext,
+    pub(super) theme: &'a Theme,
+}
 
 impl WidgetRenderer {
     pub(super) fn paint_image_or_svg(
         &mut self,
-        scene: &mut Scene,
-        node: &ViewNode,
-        x: f32,
-        y: f32,
-        bounds: &crate::layout::LayoutBox,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        theme: &Theme,
+        args: ImagePaintArgs<'_>,
     ) -> Result<(), String> {
+        let ImagePaintArgs {
+            scene,
+            node,
+            x,
+            y,
+            bounds,
+            assets,
+            state_context,
+            theme,
+        } = args;
         match &node.kind {
             ViewKind::Svg {
                 source,

@@ -110,11 +110,11 @@ impl WidgetRenderer {
                 })?;
             }
             ViewKind::Canvas { .. } | ViewKind::Overlay { .. } => {
-                self.paint_viewport_container(
+                self.paint_viewport_container(ContainerPaintArgs {
                     scene,
                     layout,
                     node,
-                    &bounds,
+                    bounds: &bounds,
                     x,
                     y,
                     states,
@@ -122,17 +122,17 @@ impl WidgetRenderer {
                     assets,
                     state_context,
                     canvas,
-                )?;
+                })?;
             }
             ViewKind::HorizontalScrollView { .. }
             | ViewKind::ScrollView { .. }
             | ViewKind::VirtualList { .. }
             | ViewKind::HorizontalVirtualList { .. } => {
-                self.paint_scroll_or_virtual_list(
+                self.paint_scroll_or_virtual_list(ContainerPaintArgs {
                     scene,
                     layout,
                     node,
-                    &bounds,
+                    bounds: &bounds,
                     x,
                     y,
                     states,
@@ -140,7 +140,7 @@ impl WidgetRenderer {
                     assets,
                     state_context,
                     canvas,
-                )?;
+                })?;
             }
             ViewKind::Ledger { .. }
             | ViewKind::SplitPane { .. }
@@ -175,11 +175,11 @@ impl WidgetRenderer {
             | ViewKind::Float { .. }
             | ViewKind::Radiate { .. }
             | ViewKind::Typewriter { .. } => {
-                self.paint_viewport_container(
+                self.paint_viewport_container(ContainerPaintArgs {
                     scene,
                     layout,
                     node,
-                    &bounds,
+                    bounds: &bounds,
                     x,
                     y,
                     states,
@@ -187,7 +187,7 @@ impl WidgetRenderer {
                     assets,
                     state_context,
                     canvas,
-                )?;
+                })?;
             }
             ViewKind::VStack
             | ViewKind::HStack
@@ -227,7 +227,19 @@ impl WidgetRenderer {
             | ViewKind::DragSource { .. }
             | ViewKind::DropTarget { .. }
             | ViewKind::GestureSurface { .. } => {
-                self.paint_stack_or_flow(scene, layout, node, &bounds, x, y, states, theme, assets, state_context, canvas)?;
+                self.paint_stack_or_flow(ContainerPaintArgs {
+                    scene,
+                    layout,
+                    node,
+                    bounds: &bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                })?;
             }
             ViewKind::Lottie { .. } | ViewKind::LevelMeter { .. } => {
                 self.painted_effect_media_bounds.insert(
@@ -243,7 +255,19 @@ impl WidgetRenderer {
                         self.paint_transform,
                     ),
                 );
-                self.paint_stack_or_flow(scene, layout, node, &bounds, x, y, states, theme, assets, state_context, canvas)?;
+                self.paint_stack_or_flow(ContainerPaintArgs {
+                    scene,
+                    layout,
+                    node,
+                    bounds: &bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                })?;
             }
             ViewKind::PaintEffect { spec } => {
                 let effect_rect = Rect::new(
@@ -266,11 +290,11 @@ impl WidgetRenderer {
                     spec,
                     effect_rect,
                 );
-                self.paint_stack_or_flow(
+                self.paint_stack_or_flow(ContainerPaintArgs {
                     scene,
                     layout,
                     node,
-                    &bounds,
+                    bounds: &bounds,
                     x,
                     y,
                     states,
@@ -278,18 +302,18 @@ impl WidgetRenderer {
                     assets,
                     state_context,
                     canvas,
-                )?;
+                })?;
             }
             ViewKind::ContextMenu { .. }
             | ViewKind::SelectionItem { .. }
             | ViewKind::ForEach
             | ViewKind::AccessibleHitArea { .. }
             | ViewKind::Conditional { .. } => {
-                self.paint_stack_or_flow(
+                self.paint_stack_or_flow(ContainerPaintArgs {
                     scene,
                     layout,
                     node,
-                    &bounds,
+                    bounds: &bounds,
                     x,
                     y,
                     states,
@@ -297,7 +321,7 @@ impl WidgetRenderer {
                     assets,
                     state_context,
                     canvas,
-                )?;
+                })?;
             }
             ViewKind::Markdown { .. }
             | ViewKind::Text(_)
@@ -387,7 +411,16 @@ impl WidgetRenderer {
                 scene.fill(Fill::NonZero, Affine::IDENTITY, &gradient, None, &rect);
             }
             ViewKind::Svg { .. } | ViewKind::Image { .. } | ViewKind::AssetImage { .. } => {
-                self.paint_image_or_svg(scene, node, x, y, &bounds, assets, state_context, theme)?;
+                self.paint_image_or_svg(images::ImagePaintArgs {
+                    scene,
+                    node,
+                    x,
+                    y,
+                    bounds: &bounds,
+                    assets,
+                    state_context,
+                    theme,
+                })?;
             }
             ViewKind::Button { .. } => {
                 self.paint_button(button::ButtonPaintArgs {
@@ -447,11 +480,11 @@ impl WidgetRenderer {
                             paint_transform: self.paint_transform,
                         });
                 }
-                self.paint_stack_or_flow(
+                self.paint_stack_or_flow(ContainerPaintArgs {
                     scene,
                     layout,
                     node,
-                    &bounds,
+                    bounds: &bounds,
                     x,
                     y,
                     states,
@@ -459,7 +492,7 @@ impl WidgetRenderer {
                     assets,
                     state_context,
                     canvas,
-                )?;
+                })?;
             }
         }
         Ok(())

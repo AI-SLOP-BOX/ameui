@@ -53,13 +53,11 @@ pub(super) fn paint_soft_shadow(
 pub(super) fn paint_inner_shadow(
     scene: &mut Scene,
     spec: &InnerShadowSpec,
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
+    rect: [f32; 4],
     radius: f32,
     smoothing: f32,
 ) {
+    let [x, y, width, height] = rect;
     let color = super::card_hover_color(Some(&spec.color)).unwrap_or(Color::from_rgb8(0, 0, 0));
     let rgba = color.to_rgba8();
     for band in inner_shadow_bands(spec.blur, spec.offset, INNER_SHADOW_LAYERS) {
