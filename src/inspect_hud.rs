@@ -102,7 +102,6 @@ pub struct FrameTiming {
 }
 
 impl FrameTiming {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         fps: f64,
         frame_interval_ms: f64,
