@@ -124,7 +124,9 @@ impl LspServer {
             return Ok(false);
         }
 
-        let id = id.unwrap();
+        let Some(id) = id else {
+            return Ok(false);
+        };
         if self.shutdown_requested && method != "exit" {
             write_error(writer, id, -32600, "server is shutting down")?;
             return Ok(false);
