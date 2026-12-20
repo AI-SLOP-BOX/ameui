@@ -114,409 +114,336 @@ pub(super) struct MeasureArgs {
     pub(super) scroll_timings: Vec<serde_json::Value>,
 }
 
-#[allow(clippy::too_many_lines)]
-pub(super) fn parse_measure_args(
-    arguments: Vec<String>,
-    runtime: AmeRuntime,
-    compile_ms: f64,
-) -> Result<MeasureArgs, String> {
-    let ParsedArgs {
-        mut scales,
-        mut viewports,
-        find_min_width,
-        snapshot_path,
-        canvas_images,
-        report_html_path,
-        assets_dir,
-        full_page,
-        full_bleed,
-        content_max_width,
-        scroll_x,
-        scroll_y,
-        frames_dir,
-        scenario_path,
-        scenario_dir,
-        sweep_scroll_dir,
-        frame_count,
-        frame_fps,
-        baseline_path,
-        baseline_masks,
-        approve_baseline_path,
-        diff_path,
-        pixel_threshold,
-        max_changed_ratio,
-        assert_visual_changed,
-        min_changed_ratio,
-        max_click_dispatch_ms,
-        max_headless_frame_ms,
-        max_overflows,
-        max_clipped_text_pixels,
-        quality_options,
-        no_overflow_labels,
-        no_clip_labels,
-        output_format,
-        inspect_hud,
-        list_targets,
-        injection_bindings,
-        expected_window_title,
-        translation_sources,
-        centering_requests,
-        bounds_requests,
-        region_color_requests,
-        text_requests,
-        text_assertion_failed,
-        focus_requests,
-        focus_assertion_failed,
-        probe_focus_order,
-        focus_order_expectations,
-        focus_order_failed,
-        target_state_requests,
-        target_state_assertion_failed,
-        state_requests,
-        state_assertion_failed,
-        size_range_requests,
-        size_range_failed,
-        alignment_requests,
-        overlap_requests,
-        gap_requests,
-        visual_alignment_requests,
-        ink_centered_labels,
-        ink_layout_centered_labels,
-        visual_center_labels,
-        visual_center_layout_labels,
-        tracked_labels,
-        stationary_labels,
-        motion_labels,
-        settled_labels,
-        center_tolerance,
-        bounds_tolerance,
-        alignment_tolerance,
-        overlap_tolerance,
-        gap_tolerance,
-        ink_center_tolerance,
-        visual_center_tolerance,
-        stationary_tolerance,
-        motion_tolerance,
-        settled_tolerance,
-        interactions,
-        pointer_timings,
-        drag_timings,
-        drag_steps,
-        gesture_timings,
-        focus_timings,
-        sample_times_ms,
-        scrolls,
-        width,
-        height,
-        width_sweep,
-        explicit_width,
-        explicit_width_or_height,
-        ..
-    } = parse_arguments(arguments)?;
-    let explicit_viewports = !viewports.is_empty();
-    if explicit_width_or_height && explicit_viewports {
-        return Err("use either --viewport or --width/--height, not both".into());
-    }
-    if scenario_dir.is_some() && scenario_path.is_none() {
-        return Err("--scenario-dir requires --scenario".into());
-    }
-    if width_sweep.is_some() && (explicit_width || explicit_viewports) {
-        return Err("use --sweep-width with --height, not --width or --viewport".into());
-    }
-    if let Some(widths) = width_sweep {
-        viewports.extend(
-            widths
-                .into_iter()
-                .map(|width| ame_ui::app::Viewport { width, height }),
-        );
-    }
-    if viewports.is_empty() {
-        if list_targets && !explicit_width_or_height {
-            viewports.push(ame_ui::app::Viewport {
-                width: (runtime.window.width as u32).max(1),
-                height: (runtime.window.height as u32).max(1),
-            });
-        } else {
-            viewports.push(ame_ui::app::Viewport { width, height });
+fn require_path_placeholders(
+    paths: [Option<&PathBuf>; 4],
+    tokens: &[&str],
+    err: &str,
+) -> Result<(), String> {
+    for path in paths.into_iter().flatten() {
+        let path = path.to_string_lossy();
+        if tokens.iter().any(|token| !path.contains(token)) {
+            return Err(err.into());
         }
     }
-    if scales.is_empty() {
-        scales.push(1.0);
-    }
-    if scales
-        .iter()
-        .enumerate()
-        .any(|(index, scale)| scales[..index].contains(scale))
-    {
-        return Err("--scale values must be unique".into());
-    }
-    if interactions.iter().any(|interaction| {
-        matches!(interaction, MeasureInteraction::ScaleChange { scale_factor }
-            if !scale_factor.is_finite() || !(0.25..=8.0).contains(scale_factor))
-    }) {
-        return Err("scale change factors must be between 0.25 and 8".into());
-    }
-    if viewports.iter().any(|viewport| {
+    Ok(())
+}
+
+fn validate_ranges(parsed: &ParsedArgs) -> Result<(), String> {
+    let tolerances = [
+        parsed.center_tolerance,
+        parsed.bounds_tolerance,
+        parsed.alignment_tolerance,
+        parsed.overlap_tolerance,
+        parsed.gap_tolerance,
+        parsed.ink_center_tolerance,
+        parsed.visual_center_tolerance,
+        parsed.stationary_tolerance,
+        parsed.motion_tolerance,
+        parsed.settled_tolerance,
+    ];
+    let bad_viewport = parsed.viewports.iter().any(|viewport| {
         viewport.width == 0
             || viewport.height == 0
             || viewport.width > 32768
             || viewport.height > 32768
-    }) || scales
+    });
+    let bad_scale = parsed
+        .scales
         .iter()
-        .any(|scale| !scale.is_finite() || !(0.25..=8.0).contains(scale))
-        || !max_changed_ratio.is_finite()
-        || !(0.0..=1.0).contains(&max_changed_ratio)
-        || max_click_dispatch_ms.is_some_and(|budget| !budget.is_finite() || budget < 0.0)
-        || max_headless_frame_ms.is_some_and(|budget| !budget.is_finite() || budget < 0.0)
-        || !center_tolerance.is_finite()
-        || !(0.0..=2048.0).contains(&center_tolerance)
-        || !bounds_tolerance.is_finite()
-        || !(0.0..=2048.0).contains(&bounds_tolerance)
-        || !alignment_tolerance.is_finite()
-        || !(0.0..=2048.0).contains(&alignment_tolerance)
-        || !overlap_tolerance.is_finite()
-        || !(0.0..=2048.0).contains(&overlap_tolerance)
-        || !gap_tolerance.is_finite()
-        || !(0.0..=2048.0).contains(&gap_tolerance)
-        || !ink_center_tolerance.is_finite()
-        || !(0.0..=2048.0).contains(&ink_center_tolerance)
-        || !visual_center_tolerance.is_finite()
-        || !(0.0..=2048.0).contains(&visual_center_tolerance)
-        || !stationary_tolerance.is_finite()
-        || !(0.0..=2048.0).contains(&stationary_tolerance)
-        || !motion_tolerance.is_finite()
-        || !(0.0..=2048.0).contains(&motion_tolerance)
-        || !settled_tolerance.is_finite()
-        || !(0.0..=2048.0).contains(&settled_tolerance)
-    {
+        .any(|scale| !scale.is_finite() || !(0.25..=8.0).contains(scale));
+    let bad_ratio = !parsed.max_changed_ratio.is_finite()
+        || !(0.0..=1.0).contains(&parsed.max_changed_ratio);
+    let bad_budget = parsed
+        .max_click_dispatch_ms
+        .is_some_and(|budget| !budget.is_finite() || budget < 0.0)
+        || parsed
+            .max_headless_frame_ms
+            .is_some_and(|budget| !budget.is_finite() || budget < 0.0);
+    let bad_tolerance = tolerances
+        .iter()
+        .any(|tol| !tol.is_finite() || !(0.0..=2048.0).contains(tol));
+
+    if bad_viewport || bad_scale || bad_ratio || bad_budget || bad_tolerance {
         return Err(
             "viewports must be 1–32768; scales 0.25–8; changed ratio 0–1; layout tolerances 0–2048"
                 .into(),
         );
     }
-    if diff_path.is_some() && baseline_path.is_none() {
+    Ok(())
+}
+
+fn validate_flag_combinations(parsed: &ParsedArgs) -> Result<(), String> {
+    if parsed.diff_path.is_some() && parsed.baseline_path.is_none() {
         return Err("--diff requires --baseline".into());
     }
-    if approve_baseline_path.is_some() && baseline_path.is_some() {
+    if parsed.approve_baseline_path.is_some() && parsed.baseline_path.is_some() {
         return Err("use either --baseline or --approve-baseline, not both".into());
     }
-    if approve_baseline_path.is_some() && diff_path.is_some() {
+    if parsed.approve_baseline_path.is_some() && parsed.diff_path.is_some() {
         return Err("--diff cannot be used while approving a baseline".into());
     }
-    if full_page
-        && snapshot_path.is_none()
-        && baseline_path.is_none()
-        && approve_baseline_path.is_none()
+    if parsed.full_page
+        && parsed.snapshot_path.is_none()
+        && parsed.baseline_path.is_none()
+        && parsed.approve_baseline_path.is_none()
     {
         return Err("--full-page requires --snapshot, --baseline, or --approve-baseline".into());
     }
-    if full_page && (scroll_x.is_some() || scroll_y.is_some()) {
+    if parsed.full_page && (parsed.scroll_x.is_some() || parsed.scroll_y.is_some()) {
         return Err("--full-page cannot be combined with --scroll-x or --scroll-y".into());
     }
-    if !sample_times_ms.is_empty() && interactions.is_empty() {
+    if !parsed.sample_times_ms.is_empty() && parsed.interactions.is_empty() {
         return Err(
             "--sample-ms requires at least one --action, --click, --type, --tab, or --pointer interaction"
                 .into(),
         );
     }
-    if max_headless_frame_ms.is_some() && interactions.is_empty() && scrolls.is_empty() {
+    if parsed.max_headless_frame_ms.is_some()
+        && parsed.interactions.is_empty()
+        && parsed.scrolls.is_empty()
+    {
         return Err(
-                    "--max-headless-frame-ms requires at least one synthetic action, click, type, tab, pointer, scroll, or animation sample".into(),
-                );
+            "--max-headless-frame-ms requires at least one synthetic action, click, type, tab, pointer, scroll, or animation sample".into(),
+        );
     }
-    if !stationary_labels.is_empty() && sample_times_ms.len() < 2 {
+    if !parsed.stationary_labels.is_empty() && parsed.sample_times_ms.len() < 2 {
         return Err("--assert-stationary requires at least two --sample-ms values".into());
     }
-    if !motion_labels.is_empty() && sample_times_ms.len() < 2 {
+    if !parsed.motion_labels.is_empty() && parsed.sample_times_ms.len() < 2 {
         return Err("--assert-motion requires at least two --sample-ms values".into());
     }
-    if !settled_labels.is_empty() && sample_times_ms.len() < 2 {
+    if !parsed.settled_labels.is_empty() && parsed.sample_times_ms.len() < 2 {
         return Err("--assert-settled requires at least two --sample-ms values".into());
     }
-    if max_click_dispatch_ms.is_some()
-        && !interactions
+    if parsed.max_click_dispatch_ms.is_some()
+        && !parsed
+            .interactions
             .iter()
             .any(|interaction| matches!(interaction, MeasureInteraction::Click(_)))
     {
         return Err("--max-click-dispatch-ms requires at least one --click".into());
     }
-    if quality_options.max_p95_ms.is_some() && quality_options.bench_frames.is_none() {
+    if parsed.quality_options.max_p95_ms.is_some() && parsed.quality_options.bench_frames.is_none()
+    {
         return Err("--max-p95-ms requires --bench-frames <count>".into());
     }
-    if sample_times_ms.windows(2).any(|times| times[0] >= times[1]) {
+    if parsed
+        .sample_times_ms
+        .windows(2)
+        .any(|times| times[0] >= times[1])
+    {
         return Err("--sample-ms values must be strictly increasing".into());
     }
-    if scales.len() > 1 {
-        for path in [
-            snapshot_path.as_ref(),
-            baseline_path.as_ref(),
-            approve_baseline_path.as_ref(),
-            diff_path.as_ref(),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            if !path.to_string_lossy().contains("{scale}") {
-                return Err("multiple scale factors require {scale} in image paths".into());
+    Ok(())
+}
+
+fn validate_image_paths(parsed: &ParsedArgs) -> Result<(), String> {
+    let paths = [
+        parsed.snapshot_path.as_ref(),
+        parsed.baseline_path.as_ref(),
+        parsed.approve_baseline_path.as_ref(),
+        parsed.diff_path.as_ref(),
+    ];
+    if parsed.scales.len() > 1 {
+        require_path_placeholders(
+            paths,
+            &["{scale}"],
+            "multiple scale factors require {scale} in image paths",
+        )?;
+    }
+    if parsed.viewports.len() > 1 {
+        require_path_placeholders(
+            paths,
+            &["{width}", "{height}"],
+            "multi-viewport image paths must include {width} and {height}",
+        )?;
+    }
+    if parsed.sample_times_ms.len() > 1 {
+        require_path_placeholders(
+            paths,
+            &["{time}"],
+            "multiple animation samples require {time} in image paths",
+        )?;
+    }
+    Ok(())
+}
+
+fn resolve_viewports_and_scales(
+    parsed: &mut ParsedArgs,
+    runtime: &AmeRuntime,
+) -> Result<(), String> {
+    let explicit_viewports = !parsed.viewports.is_empty();
+    if parsed.explicit_width_or_height && explicit_viewports {
+        return Err("use either --viewport or --width/--height, not both".into());
+    }
+    if parsed.scenario_dir.is_some() && parsed.scenario_path.is_none() {
+        return Err("--scenario-dir requires --scenario".into());
+    }
+    if parsed.width_sweep.is_some() && (parsed.explicit_width || explicit_viewports) {
+        return Err("use --sweep-width with --height, not --width or --viewport".into());
+    }
+    if let Some(widths) = parsed.width_sweep.take() {
+        parsed.viewports.extend(widths.into_iter().map(|width| {
+            ame_ui::app::Viewport {
+                width,
+                height: parsed.height,
             }
+        }));
+    }
+    if parsed.viewports.is_empty() {
+        if parsed.list_targets && !parsed.explicit_width_or_height {
+            parsed.viewports.push(ame_ui::app::Viewport {
+                width: (runtime.window.width as u32).max(1),
+                height: (runtime.window.height as u32).max(1),
+            });
+        } else {
+            parsed.viewports.push(ame_ui::app::Viewport {
+                width: parsed.width,
+                height: parsed.height,
+            });
         }
     }
-    if viewports.len() > 1 {
-        for path in [
-            snapshot_path.as_ref(),
-            baseline_path.as_ref(),
-            approve_baseline_path.as_ref(),
-            diff_path.as_ref(),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            let path = path.to_string_lossy();
-            if !path.contains("{width}") || !path.contains("{height}") {
-                return Err("multi-viewport image paths must include {width} and {height}".into());
-            }
-        }
+    if parsed.scales.is_empty() {
+        parsed.scales.push(1.0);
     }
-    if sample_times_ms.len() > 1 {
-        for path in [
-            snapshot_path.as_ref(),
-            baseline_path.as_ref(),
-            approve_baseline_path.as_ref(),
-            diff_path.as_ref(),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            if !path.to_string_lossy().contains("{time}") {
-                return Err("multiple animation samples require {time} in image paths".into());
-            }
-        }
+    if parsed
+        .scales
+        .iter()
+        .enumerate()
+        .any(|(index, scale)| parsed.scales[..index].contains(scale))
+    {
+        return Err("--scale values must be unique".into());
     }
+    if parsed.interactions.iter().any(|interaction| {
+        matches!(interaction, MeasureInteraction::ScaleChange { scale_factor }
+            if !scale_factor.is_finite() || !(0.25..=8.0).contains(scale_factor))
+    }) {
+        return Err("scale change factors must be between 0.25 and 8".into());
+    }
+    Ok(())
+}
+
+fn into_measure_args(parsed: ParsedArgs, runtime: AmeRuntime, compile_ms: f64) -> MeasureArgs {
     let minimum_window_size = [runtime.window.min_width, runtime.window.min_height];
-    let first_runtime = Some(runtime);
-    let compile_ms_total = compile_ms;
-    let build_layout_ms = 0.0;
-    let initial_build_max_ms = 0.0f64;
-    let headless_frame_max_ms = 0.0f64;
-    let action_timings = Vec::new();
-    let click_timings = Vec::new();
-    let type_timings = Vec::new();
-    let key_press_timings = Vec::new();
-    let scale_change_timings = Vec::new();
-    let system_theme_timings = Vec::new();
-    let window_focus_timings = Vec::new();
-    let cursor_assertions = Vec::new();
-    let ime_cursor_area_assertions = Vec::new();
-    let file_drop_timings = Vec::new();
-    let ime_input_assertions = Vec::new();
-    let window_title_assertions = Vec::new();
-    let scroll_timings = Vec::new();
-    Ok(MeasureArgs {
-        scales,
-        viewports,
-        find_min_width,
-        snapshot_path,
-        canvas_images,
-        report_html_path,
-        assets_dir,
-        full_page,
-        full_bleed,
-        content_max_width,
-        scroll_x,
-        scroll_y,
-        frames_dir,
-        scenario_path,
-        scenario_dir,
-        sweep_scroll_dir,
-        frame_count,
-        frame_fps,
-        baseline_path,
-        baseline_masks,
-        approve_baseline_path,
-        diff_path,
-        pixel_threshold,
-        max_changed_ratio,
-        assert_visual_changed,
-        min_changed_ratio,
-        max_click_dispatch_ms,
-        max_headless_frame_ms,
-        max_overflows,
-        max_clipped_text_pixels,
-        quality_options,
-        no_overflow_labels,
-        no_clip_labels,
-        output_format,
-        inspect_hud,
-        list_targets,
-        injection_bindings,
-        expected_window_title,
-        translation_sources,
-        centering_requests,
-        bounds_requests,
-        region_color_requests,
-        text_requests,
-        text_assertion_failed,
-        focus_requests,
-        focus_assertion_failed,
-        probe_focus_order,
-        focus_order_expectations,
-        focus_order_failed,
-        target_state_requests,
-        target_state_assertion_failed,
-        state_requests,
-        state_assertion_failed,
-        size_range_requests,
-        size_range_failed,
-        alignment_requests,
-        overlap_requests,
-        gap_requests,
-        visual_alignment_requests,
-        ink_centered_labels,
-        ink_layout_centered_labels,
-        visual_center_labels,
-        visual_center_layout_labels,
-        tracked_labels,
-        stationary_labels,
-        motion_labels,
-        settled_labels,
-        center_tolerance,
-        bounds_tolerance,
-        alignment_tolerance,
-        overlap_tolerance,
-        gap_tolerance,
-        ink_center_tolerance,
-        visual_center_tolerance,
-        stationary_tolerance,
-        motion_tolerance,
-        settled_tolerance,
-        interactions,
-        pointer_timings,
-        drag_timings,
-        drag_steps,
-        gesture_timings,
-        focus_timings,
-        sample_times_ms,
-        scrolls,
+    MeasureArgs {
+        scales: parsed.scales,
+        viewports: parsed.viewports,
+        find_min_width: parsed.find_min_width,
+        snapshot_path: parsed.snapshot_path,
+        canvas_images: parsed.canvas_images,
+        report_html_path: parsed.report_html_path,
+        assets_dir: parsed.assets_dir,
+        full_page: parsed.full_page,
+        full_bleed: parsed.full_bleed,
+        content_max_width: parsed.content_max_width,
+        scroll_x: parsed.scroll_x,
+        scroll_y: parsed.scroll_y,
+        frames_dir: parsed.frames_dir,
+        scenario_path: parsed.scenario_path,
+        scenario_dir: parsed.scenario_dir,
+        sweep_scroll_dir: parsed.sweep_scroll_dir,
+        frame_count: parsed.frame_count,
+        frame_fps: parsed.frame_fps,
+        baseline_path: parsed.baseline_path,
+        baseline_masks: parsed.baseline_masks,
+        approve_baseline_path: parsed.approve_baseline_path,
+        diff_path: parsed.diff_path,
+        pixel_threshold: parsed.pixel_threshold,
+        max_changed_ratio: parsed.max_changed_ratio,
+        assert_visual_changed: parsed.assert_visual_changed,
+        min_changed_ratio: parsed.min_changed_ratio,
+        max_click_dispatch_ms: parsed.max_click_dispatch_ms,
+        max_headless_frame_ms: parsed.max_headless_frame_ms,
+        max_overflows: parsed.max_overflows,
+        max_clipped_text_pixels: parsed.max_clipped_text_pixels,
+        quality_options: parsed.quality_options,
+        no_overflow_labels: parsed.no_overflow_labels,
+        no_clip_labels: parsed.no_clip_labels,
+        output_format: parsed.output_format,
+        inspect_hud: parsed.inspect_hud,
+        list_targets: parsed.list_targets,
+        injection_bindings: parsed.injection_bindings,
+        expected_window_title: parsed.expected_window_title,
+        translation_sources: parsed.translation_sources,
+        centering_requests: parsed.centering_requests,
+        bounds_requests: parsed.bounds_requests,
+        region_color_requests: parsed.region_color_requests,
+        text_requests: parsed.text_requests,
+        text_assertion_failed: parsed.text_assertion_failed,
+        focus_requests: parsed.focus_requests,
+        focus_assertion_failed: parsed.focus_assertion_failed,
+        probe_focus_order: parsed.probe_focus_order,
+        focus_order_expectations: parsed.focus_order_expectations,
+        focus_order_failed: parsed.focus_order_failed,
+        target_state_requests: parsed.target_state_requests,
+        target_state_assertion_failed: parsed.target_state_assertion_failed,
+        state_requests: parsed.state_requests,
+        state_assertion_failed: parsed.state_assertion_failed,
+        size_range_requests: parsed.size_range_requests,
+        size_range_failed: parsed.size_range_failed,
+        alignment_requests: parsed.alignment_requests,
+        overlap_requests: parsed.overlap_requests,
+        gap_requests: parsed.gap_requests,
+        visual_alignment_requests: parsed.visual_alignment_requests,
+        ink_centered_labels: parsed.ink_centered_labels,
+        ink_layout_centered_labels: parsed.ink_layout_centered_labels,
+        visual_center_labels: parsed.visual_center_labels,
+        visual_center_layout_labels: parsed.visual_center_layout_labels,
+        tracked_labels: parsed.tracked_labels,
+        stationary_labels: parsed.stationary_labels,
+        motion_labels: parsed.motion_labels,
+        settled_labels: parsed.settled_labels,
+        center_tolerance: parsed.center_tolerance,
+        bounds_tolerance: parsed.bounds_tolerance,
+        alignment_tolerance: parsed.alignment_tolerance,
+        overlap_tolerance: parsed.overlap_tolerance,
+        gap_tolerance: parsed.gap_tolerance,
+        ink_center_tolerance: parsed.ink_center_tolerance,
+        visual_center_tolerance: parsed.visual_center_tolerance,
+        stationary_tolerance: parsed.stationary_tolerance,
+        motion_tolerance: parsed.motion_tolerance,
+        settled_tolerance: parsed.settled_tolerance,
+        interactions: parsed.interactions,
+        pointer_timings: parsed.pointer_timings,
+        drag_timings: parsed.drag_timings,
+        drag_steps: parsed.drag_steps,
+        gesture_timings: parsed.gesture_timings,
+        focus_timings: parsed.focus_timings,
+        sample_times_ms: parsed.sample_times_ms,
+        scrolls: parsed.scrolls,
         minimum_window_size,
-        first_runtime,
-        compile_ms_total,
-        build_layout_ms,
-        initial_build_max_ms,
-        headless_frame_max_ms,
-        action_timings,
-        click_timings,
-        type_timings,
-        key_press_timings,
-        scale_change_timings,
-        system_theme_timings,
-        window_focus_timings,
-        cursor_assertions,
-        ime_cursor_area_assertions,
-        file_drop_timings,
-        ime_input_assertions,
-        window_title_assertions,
-        scroll_timings,
-    })
+        first_runtime: Some(runtime),
+        compile_ms_total: compile_ms,
+        build_layout_ms: 0.0,
+        initial_build_max_ms: 0.0,
+        headless_frame_max_ms: 0.0,
+        action_timings: Vec::new(),
+        click_timings: Vec::new(),
+        type_timings: Vec::new(),
+        key_press_timings: Vec::new(),
+        scale_change_timings: Vec::new(),
+        system_theme_timings: Vec::new(),
+        window_focus_timings: Vec::new(),
+        cursor_assertions: Vec::new(),
+        ime_cursor_area_assertions: Vec::new(),
+        file_drop_timings: Vec::new(),
+        ime_input_assertions: Vec::new(),
+        window_title_assertions: Vec::new(),
+        scroll_timings: Vec::new(),
+    }
+}
+
+pub(super) fn parse_measure_args(
+    arguments: Vec<String>,
+    runtime: AmeRuntime,
+    compile_ms: f64,
+) -> Result<MeasureArgs, String> {
+    let mut parsed = parse_arguments(arguments)?;
+    resolve_viewports_and_scales(&mut parsed, &runtime)?;
+    validate_ranges(&parsed)?;
+    validate_flag_combinations(&parsed)?;
+    validate_image_paths(&parsed)?;
+    Ok(into_measure_args(parsed, runtime, compile_ms))
 }
 
 #[cfg(test)]

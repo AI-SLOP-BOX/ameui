@@ -202,10 +202,7 @@ impl Default for ParsedArgs {
     }
 }
 
-#[allow(clippy::too_many_lines)]
-pub(crate) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, String> {
-    let mut parsed = ParsedArgs::default();
-    let remaining: Vec<_> = arguments;
+fn normalize_arguments(remaining: Vec<String>) -> Vec<String> {
     let mut normalized = Vec::with_capacity(remaining.len() + 1);
     let mut index = 0;
     while index < remaining.len() {
@@ -243,6 +240,385 @@ pub(crate) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
             index += 2;
         }
     }
+    normalized
+}
+
+fn try_parse_assertion_flag(
+    flag: &str,
+    value: &str,
+    parsed: &mut ParsedArgs,
+) -> Result<bool, String> {
+    match flag {
+        "--assert-window-title" => parsed.expected_window_title = Some(value.to_owned()),
+        "--probe-focus-order" => {
+            if value != "true" {
+                return Err("--probe-focus-order expects `true`".into());
+            }
+            parsed.probe_focus_order = true;
+        }
+        "--expect-focus-order" => {
+            parsed.probe_focus_order = true;
+            parsed.focus_order_expectations.push(
+                super::super::focus_order::FocusOrderExpectation {
+                    forward: super::super::focus_order::parse_focus_order_list(value),
+                    reverse: None,
+                },
+            );
+        }
+        "--expect-reverse-focus-order" => {
+            parsed.probe_focus_order = true;
+            let reverse = super::super::focus_order::parse_focus_order_list(value);
+            if let Some(last) = parsed.focus_order_expectations.last_mut()
+                && last.reverse.is_none()
+            {
+                last.reverse = Some(reverse);
+            } else {
+                parsed.focus_order_expectations.push(
+                    super::super::focus_order::FocusOrderExpectation {
+                        forward: reverse.iter().rev().cloned().collect(),
+                        reverse: Some(reverse),
+                    },
+                );
+            }
+        }
+        "--assert-visual-changed" => {
+            if value != "true" {
+                return Err("--assert-visual-changed expects `true`".into());
+            }
+            parsed.assert_visual_changed = true;
+        }
+        "--assert-no-overflow" => parsed.no_overflow_labels.push(value.to_owned()),
+        "--assert-no-clip" => parsed.no_clip_labels.push(value.to_owned()),
+        "--assert-text" => {
+            if value.is_empty() {
+                return Err("text assertion value cannot be empty".into());
+            }
+            parsed.text_requests.push(TextRequest {
+                expected: value.to_owned(),
+                match_mode: TextMatchMode::Exact,
+            });
+        }
+        "--assert-text-contains" => {
+            if value.is_empty() {
+                return Err("text substring assertion cannot be empty".into());
+            }
+            parsed.text_requests.push(TextRequest {
+                expected: value.to_owned(),
+                match_mode: TextMatchMode::Contains,
+            });
+        }
+        "--assert-focused" => {
+            if value.is_empty() {
+                return Err("focus assertion label cannot be empty".into());
+            }
+            parsed.focus_requests.push(FocusRequest {
+                label: value.to_owned(),
+            });
+        }
+        "--assert-enabled" | "--assert-visible" | "--assert-focusable" => {
+            let kind = match flag {
+                "--assert-enabled" => TargetStateKind::Enabled,
+                "--assert-visible" => TargetStateKind::Visible,
+                "--assert-focusable" => TargetStateKind::Focusable,
+                _ => unreachable!(),
+            };
+            let (label, expected) = if let Some((l, r)) = value.rsplit_once('=') {
+                let expected = match r {
+                    "true" => true,
+                    "false" => false,
+                    _ => {
+                        return Err(format!("{flag} expected `LABEL` or `LABEL=true|false`"));
+                    }
+                };
+                (l.to_owned(), expected)
+            } else {
+                (value.to_owned(), true)
+            };
+            if label.is_empty() {
+                return Err(format!("{flag} label cannot be empty"));
+            }
+            parsed.target_state_requests.push(TargetStateRequest {
+                label,
+                kind,
+                expected,
+            });
+        }
+        "--assert-state" => {
+            let (name, expected) = value
+                .split_once('=')
+                .ok_or("state assertion must be written `NAME=JSON_VALUE`")?;
+            if name.is_empty() {
+                return Err("state assertion name cannot be empty".into());
+            }
+            let expected = serde_json::from_str(expected)
+                .map_err(|_| "state assertion value must be valid JSON")?;
+            parsed.state_requests.push(StateRequest {
+                name: name.to_owned(),
+                expected,
+            });
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+fn try_parse_runtime_flag(
+    flag: &str,
+    value: &str,
+    parsed: &mut ParsedArgs,
+) -> Result<bool, String> {
+    match flag {
+        "--mask" | "--baseline-mask" => {
+            if value.trim().is_empty() {
+                return Err(format!("{flag} cannot be empty"));
+            }
+            parsed.baseline_masks.push(value.to_owned());
+        }
+        "--translations" => parsed
+            .translation_sources
+            .ame_files
+            .push(PathBuf::from(value)),
+        "--locales" => parsed
+            .translation_sources
+            .locales_dirs
+            .push(PathBuf::from(value)),
+        "--strict-locales" => {}
+        "--list-targets" => {
+            if value != "true" {
+                return Err("--list-targets expects `true`".into());
+            }
+            parsed.list_targets = true;
+        }
+        "--width" => {
+            parsed.width = value.parse().map_err(|_| "invalid width")?;
+            parsed.explicit_width = true;
+            parsed.explicit_width_or_height = true;
+        }
+        "--height" => {
+            parsed.height = value.parse().map_err(|_| "invalid height")?;
+            parsed.explicit_width_or_height = true;
+        }
+        "--viewport" => {
+            let (width, height) = value
+                .split_once('x')
+                .ok_or("viewport must be WIDTHxHEIGHT")?;
+            parsed.viewports.push(ame_ui::app::Viewport {
+                width: width.parse().map_err(|_| "invalid viewport width")?,
+                height: height.parse().map_err(|_| "invalid viewport height")?,
+            });
+        }
+        "--sweep-width" => {
+            if parsed.width_sweep.is_some() {
+                return Err("--sweep-width may only be specified once".into());
+            }
+            if parsed.find_min_width.is_some() {
+                return Err("--sweep-width cannot be combined with --find-min-width".into());
+            }
+            parsed.width_sweep = Some(expand_width_sweep(value)?);
+        }
+        "--find-min-width" => {
+            if parsed.find_min_width.is_some() {
+                return Err("--find-min-width may only be specified once".into());
+            }
+            if parsed.width_sweep.is_some() {
+                return Err("--find-min-width cannot be combined with --sweep-width".into());
+            }
+            parsed.find_min_width =
+                Some(crate::measure::min_width::parse_min_width_spec(value)?);
+        }
+        "--scale" => parsed
+            .scales
+            .push(value.parse().map_err(|_| "invalid scale")?),
+        "--app-bin" => {
+            if value.trim().is_empty() {
+                return Err("--app-bin path cannot be empty".into());
+            }
+            parsed.app_bin = Some(PathBuf::from(value));
+        }
+        "--min-changed-ratio" => {
+            let ratio: f64 = value
+                .parse()
+                .map_err(|_| "min-changed-ratio must be a float in [0.0, 1.0]")?;
+            if !ratio.is_finite() || !(0.0..=1.0).contains(&ratio) {
+                return Err("min-changed-ratio must be in [0.0, 1.0]".into());
+            }
+            parsed.min_changed_ratio = Some(ratio);
+        }
+        "--snapshot" => parsed.snapshot_path = Some(PathBuf::from(value)),
+        "--canvas-image" => parsed
+            .canvas_images
+            .push(crate::measure::canvas_images::parse_canvas_image_spec(value)?),
+        "--report-html" => parsed.report_html_path = Some(PathBuf::from(value)),
+        "--frames-dir" => {
+            if value.is_empty() {
+                return Err("--frames-dir path cannot be empty".into());
+            }
+            parsed.frames_dir = Some(PathBuf::from(value));
+        }
+        "--scenario" => {
+            if value.is_empty() {
+                return Err("--scenario path cannot be empty".into());
+            }
+            parsed.scenario_path = Some(PathBuf::from(value));
+        }
+        "--scenario-dir" => {
+            if value.is_empty() {
+                return Err("--scenario-dir path cannot be empty".into());
+            }
+            parsed.scenario_dir = Some(PathBuf::from(value));
+        }
+        "--sweep-scroll-dir" => {
+            if value.is_empty() {
+                return Err("--sweep-scroll-dir path cannot be empty".into());
+            }
+            parsed.sweep_scroll_dir = Some(PathBuf::from(value));
+            parsed.quality_options.sweep_scroll = true;
+        }
+        "--frame-count" => {
+            parsed.frame_count = value
+                .parse()
+                .map_err(|_| "--frame-count must be an integer from 1 to 3600")?;
+            if !(1..=3600).contains(&parsed.frame_count) {
+                return Err("--frame-count must be an integer from 1 to 3600".into());
+            }
+        }
+        "--frame-fps" => {
+            parsed.frame_fps = value
+                .parse()
+                .map_err(|_| "--frame-fps must be an integer from 1 to 240")?;
+            if !(1..=240).contains(&parsed.frame_fps) {
+                return Err("--frame-fps must be an integer from 1 to 240".into());
+            }
+        }
+        "--assets" => parsed.assets_dir = Some(PathBuf::from(value)),
+        "--full-page" => {
+            if value != "true" {
+                return Err("--full-page expects `true`".into());
+            }
+            parsed.full_page = true;
+        }
+        "--full-bleed" => {
+            if value != "true" {
+                return Err("--full-bleed expects `true`".into());
+            }
+            parsed.full_bleed = true;
+        }
+        "--content-max-width" => {
+            let trimmed = value.trim();
+            if trimmed.eq_ignore_ascii_case("none") {
+                parsed.content_max_width = Some(None);
+            } else {
+                let width: f32 = trimmed.parse().map_err(|_| {
+                    "--content-max-width expects a positive number in logical px or `none`"
+                })?;
+                if !width.is_finite() || width <= 0.0 || width > 32_768.0 {
+                    return Err(
+                        "--content-max-width must be finite and within (0, 32768] or `none`"
+                            .into(),
+                    );
+                }
+                parsed.content_max_width = Some(Some(width));
+            }
+        }
+        "--inspect" | "--inspect-hud" => {
+            if value != "true" {
+                return Err("--inspect expects `true`".into());
+            }
+            parsed.inspect_hud = true;
+        }
+        "--bindings" => {
+            // Inject initial binding values before the first frame renders:
+            // NAME=VALUE, where VALUE is typed true/false -> Bool, integer
+            // -> Int, decimal -> Float, everything else -> String. Repeat
+            // the flag for multiple bindings (values may not contain
+            // newlines; commas are allowed).
+            let value = value.trim();
+            let Some((name, raw)) = value.split_once('=') else {
+                return Err("--bindings expects NAME=VALUE".into());
+            };
+            let name = name.trim();
+            if name.is_empty() {
+                return Err("--bindings expects a non-empty binding name".into());
+            }
+            parsed
+                .injection_bindings
+                .push((name.to_owned(), raw.to_owned()));
+        }
+        "--scroll-y" => {
+            let offset = value
+                .parse::<f32>()
+                .map_err(|_| "invalid --scroll-y offset")?;
+            if !offset.is_finite() || offset < 0.0 {
+                return Err("--scroll-y must be finite and non-negative".into());
+            }
+            parsed.scroll_y = Some(offset);
+        }
+        "--scroll-x" => {
+            let offset = value
+                .parse::<f32>()
+                .map_err(|_| "invalid --scroll-x offset")?;
+            if !offset.is_finite() || offset < 0.0 {
+                return Err("--scroll-x must be finite and non-negative".into());
+            }
+            parsed.scroll_x = Some(offset);
+        }
+        "--baseline" => parsed.baseline_path = Some(PathBuf::from(value)),
+        "--approve-baseline" => parsed.approve_baseline_path = Some(PathBuf::from(value)),
+        "--diff" => parsed.diff_path = Some(PathBuf::from(value)),
+        "--threshold" => {
+            parsed.pixel_threshold = value
+                .parse()
+                .map_err(|_| "pixel threshold must be an integer from 0 to 255")?
+        }
+        "--max-changed-ratio" => {
+            parsed.max_changed_ratio = value
+                .parse()
+                .map_err(|_| "maximum changed ratio must be between 0 and 1")?
+        }
+        "--max-click-dispatch-ms" => {
+            parsed.max_click_dispatch_ms = Some(
+                value
+                    .parse()
+                    .map_err(|_| "maximum click dispatch time must be a finite non-negative number")?,
+            )
+        }
+        "--max-headless-frame-ms" => {
+            parsed.max_headless_frame_ms = Some(
+                value
+                    .parse()
+                    .map_err(|_| "maximum headless frame time must be a finite non-negative number")?,
+            )
+        }
+        "--max-overflows" => {
+            parsed.max_overflows = Some(
+                value
+                    .parse()
+                    .map_err(|_| "maximum overflow count must be a non-negative integer")?,
+            )
+        }
+        "--max-clipped-text-pixels" => {
+            parsed.max_clipped_text_pixels = Some(
+                value
+                    .parse()
+                    .map_err(|_| "maximum clipped text pixels must be a non-negative integer")?,
+            )
+        }
+        "--output" => {
+            parsed.output_format = match value {
+                "json" => "json",
+                "summary" => "summary",
+                "quiet" => "quiet",
+                _ => return Err("--output must be `json`, `summary`, or `quiet`".into()),
+            }
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+pub(crate) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, String> {
+    let mut parsed = ParsedArgs::default();
+    let normalized = normalize_arguments(arguments);
     let (pairs, remainder) = normalized.as_chunks::<2>();
     if !remainder.is_empty() {
         return Err(usage());
@@ -261,355 +637,13 @@ pub(crate) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
         if layout_assertions::try_parse_layout_assertion(flag, value, &mut parsed)? {
             continue;
         }
-        match flag.as_str() {
-            "--assert-window-title" => parsed.expected_window_title = Some(value.clone()),
-            "--probe-focus-order" => {
-                if value != "true" {
-                    return Err("--probe-focus-order expects `true`".into());
-                }
-                parsed.probe_focus_order = true;
-            }
-            "--expect-focus-order" => {
-                parsed.probe_focus_order = true;
-                parsed.focus_order_expectations.push(
-                    super::super::focus_order::FocusOrderExpectation {
-                        forward: super::super::focus_order::parse_focus_order_list(value),
-                        reverse: None,
-                    },
-                );
-            }
-            "--expect-reverse-focus-order" => {
-                parsed.probe_focus_order = true;
-                let reverse = super::super::focus_order::parse_focus_order_list(value);
-                if let Some(last) = parsed.focus_order_expectations.last_mut()
-                    && last.reverse.is_none()
-                {
-                    last.reverse = Some(reverse);
-                } else {
-                    parsed.focus_order_expectations.push(
-                        super::super::focus_order::FocusOrderExpectation {
-                            forward: reverse.iter().rev().cloned().collect(),
-                            reverse: Some(reverse),
-                        },
-                    );
-                }
-            }
-            "--mask" | "--baseline-mask" => {
-                if value.trim().is_empty() {
-                    return Err(format!("{flag} cannot be empty"));
-                }
-                parsed.baseline_masks.push(value.clone());
-            }
-            "--translations" => parsed
-                .translation_sources
-                .ame_files
-                .push(PathBuf::from(value)),
-            "--locales" => parsed
-                .translation_sources
-                .locales_dirs
-                .push(PathBuf::from(value)),
-            "--strict-locales" => {}
-            "--list-targets" => {
-                if value != "true" {
-                    return Err("--list-targets expects `true`".into());
-                }
-                parsed.list_targets = true;
-            }
-            "--width" => {
-                parsed.width = value.parse().map_err(|_| "invalid width")?;
-                parsed.explicit_width = true;
-                parsed.explicit_width_or_height = true;
-            }
-            "--height" => {
-                parsed.height = value.parse().map_err(|_| "invalid height")?;
-                parsed.explicit_width_or_height = true;
-            }
-            "--viewport" => {
-                let (width, height) = value
-                    .split_once('x')
-                    .ok_or("viewport must be WIDTHxHEIGHT")?;
-                parsed.viewports.push(ame_ui::app::Viewport {
-                    width: width.parse().map_err(|_| "invalid viewport width")?,
-                    height: height.parse().map_err(|_| "invalid viewport height")?,
-                });
-            }
-            "--sweep-width" => {
-                if parsed.width_sweep.is_some() {
-                    return Err("--sweep-width may only be specified once".into());
-                }
-                if parsed.find_min_width.is_some() {
-                    return Err("--sweep-width cannot be combined with --find-min-width".into());
-                }
-                parsed.width_sweep = Some(expand_width_sweep(value)?);
-            }
-            "--find-min-width" => {
-                if parsed.find_min_width.is_some() {
-                    return Err("--find-min-width may only be specified once".into());
-                }
-                if parsed.width_sweep.is_some() {
-                    return Err("--find-min-width cannot be combined with --sweep-width".into());
-                }
-                parsed.find_min_width =
-                    Some(crate::measure::min_width::parse_min_width_spec(value)?);
-            }
-            "--scale" => parsed
-                .scales
-                .push(value.parse().map_err(|_| "invalid scale")?),
-            "--app-bin" => {
-                if value.trim().is_empty() {
-                    return Err("--app-bin path cannot be empty".into());
-                }
-                parsed.app_bin = Some(PathBuf::from(value));
-            }
-            "--assert-visual-changed" => {
-                if value != "true" {
-                    return Err("--assert-visual-changed expects `true`".into());
-                }
-                parsed.assert_visual_changed = true;
-            }
-            "--min-changed-ratio" => {
-                let ratio: f64 = value
-                    .parse()
-                    .map_err(|_| "min-changed-ratio must be a float in [0.0, 1.0]")?;
-                if !ratio.is_finite() || !(0.0..=1.0).contains(&ratio) {
-                    return Err("min-changed-ratio must be in [0.0, 1.0]".into());
-                }
-                parsed.min_changed_ratio = Some(ratio);
-            }
-            "--snapshot" => parsed.snapshot_path = Some(PathBuf::from(value)),
-            "--canvas-image" => parsed
-                .canvas_images
-                .push(crate::measure::canvas_images::parse_canvas_image_spec(value)?),
-            "--report-html" => parsed.report_html_path = Some(PathBuf::from(value)),
-            "--frames-dir" => {
-                if value.is_empty() {
-                    return Err("--frames-dir path cannot be empty".into());
-                }
-                parsed.frames_dir = Some(PathBuf::from(value));
-            }
-            "--scenario" => {
-                if value.is_empty() {
-                    return Err("--scenario path cannot be empty".into());
-                }
-                parsed.scenario_path = Some(PathBuf::from(value));
-            }
-            "--scenario-dir" => {
-                if value.is_empty() {
-                    return Err("--scenario-dir path cannot be empty".into());
-                }
-                parsed.scenario_dir = Some(PathBuf::from(value));
-            }
-            "--sweep-scroll-dir" => {
-                if value.is_empty() {
-                    return Err("--sweep-scroll-dir path cannot be empty".into());
-                }
-                parsed.sweep_scroll_dir = Some(PathBuf::from(value));
-                parsed.quality_options.sweep_scroll = true;
-            }
-            "--frame-count" => {
-                parsed.frame_count = value
-                    .parse()
-                    .map_err(|_| "--frame-count must be an integer from 1 to 3600")?;
-                if !(1..=3600).contains(&parsed.frame_count) {
-                    return Err("--frame-count must be an integer from 1 to 3600".into());
-                }
-            }
-            "--frame-fps" => {
-                parsed.frame_fps = value
-                    .parse()
-                    .map_err(|_| "--frame-fps must be an integer from 1 to 240")?;
-                if !(1..=240).contains(&parsed.frame_fps) {
-                    return Err("--frame-fps must be an integer from 1 to 240".into());
-                }
-            }
-            "--assets" => parsed.assets_dir = Some(PathBuf::from(value)),
-            "--full-page" => {
-                if value != "true" {
-                    return Err("--full-page expects `true`".into());
-                }
-                parsed.full_page = true;
-            }
-            "--full-bleed" => {
-                if value != "true" {
-                    return Err("--full-bleed expects `true`".into());
-                }
-                parsed.full_bleed = true;
-            }
-            "--content-max-width" => {
-                let trimmed = value.trim();
-                if trimmed.eq_ignore_ascii_case("none") {
-                    parsed.content_max_width = Some(None);
-                } else {
-                    let width: f32 = trimmed.parse().map_err(|_| {
-                        "--content-max-width expects a positive number in logical px or `none`"
-                    })?;
-                    if !width.is_finite() || width <= 0.0 || width > 32_768.0 {
-                        return Err(
-                            "--content-max-width must be finite and within (0, 32768] or `none`"
-                                .into(),
-                        );
-                    }
-                    parsed.content_max_width = Some(Some(width));
-                }
-            }
-            "--inspect" | "--inspect-hud" => {
-                if value != "true" {
-                    return Err("--inspect expects `true`".into());
-                }
-                parsed.inspect_hud = true;
-            }
-            "--bindings" => {
-                // Inject initial binding values before the first frame renders:
-                // NAME=VALUE, where VALUE is typed true/false -> Bool, integer
-                // -> Int, decimal -> Float, everything else -> String. Repeat
-                // the flag for multiple bindings (values may not contain
-                // newlines; commas are allowed).
-                let value = value.trim();
-                let Some((name, raw)) = value.split_once('=') else {
-                    return Err("--bindings expects NAME=VALUE".into());
-                };
-                let name = name.trim();
-                if name.is_empty() {
-                    return Err("--bindings expects a non-empty binding name".into());
-                }
-                parsed
-                    .injection_bindings
-                    .push((name.to_owned(), raw.to_owned()));
-            }
-            "--scroll-y" => {
-                let offset = value
-                    .parse::<f32>()
-                    .map_err(|_| "invalid --scroll-y offset")?;
-                if !offset.is_finite() || offset < 0.0 {
-                    return Err("--scroll-y must be finite and non-negative".into());
-                }
-                parsed.scroll_y = Some(offset);
-            }
-            "--scroll-x" => {
-                let offset = value
-                    .parse::<f32>()
-                    .map_err(|_| "invalid --scroll-x offset")?;
-                if !offset.is_finite() || offset < 0.0 {
-                    return Err("--scroll-x must be finite and non-negative".into());
-                }
-                parsed.scroll_x = Some(offset);
-            }
-            "--baseline" => parsed.baseline_path = Some(PathBuf::from(value)),
-            "--approve-baseline" => parsed.approve_baseline_path = Some(PathBuf::from(value)),
-            "--diff" => parsed.diff_path = Some(PathBuf::from(value)),
-            "--threshold" => {
-                parsed.pixel_threshold = value
-                    .parse()
-                    .map_err(|_| "pixel threshold must be an integer from 0 to 255")?
-            }
-            "--max-changed-ratio" => {
-                parsed.max_changed_ratio = value
-                    .parse()
-                    .map_err(|_| "maximum changed ratio must be between 0 and 1")?
-            }
-            "--max-click-dispatch-ms" => {
-                parsed.max_click_dispatch_ms = Some(value.parse().map_err(
-                    |_| "maximum click dispatch time must be a finite non-negative number",
-                )?)
-            }
-            "--max-headless-frame-ms" => {
-                parsed.max_headless_frame_ms = Some(value.parse().map_err(
-                    |_| "maximum headless frame time must be a finite non-negative number",
-                )?)
-            }
-            "--max-overflows" => {
-                parsed.max_overflows = Some(
-                    value
-                        .parse()
-                        .map_err(|_| "maximum overflow count must be a non-negative integer")?,
-                )
-            }
-            "--max-clipped-text-pixels" => {
-                parsed.max_clipped_text_pixels =
-                    Some(value.parse().map_err(
-                        |_| "maximum clipped text pixels must be a non-negative integer",
-                    )?)
-            }
-            "--assert-no-overflow" => parsed.no_overflow_labels.push(value.clone()),
-            "--assert-no-clip" => parsed.no_clip_labels.push(value.clone()),
-            "--assert-text" => {
-                if value.is_empty() {
-                    return Err("text assertion value cannot be empty".into());
-                }
-                parsed.text_requests.push(TextRequest {
-                    expected: value.clone(),
-                    match_mode: TextMatchMode::Exact,
-                });
-            }
-            "--assert-text-contains" => {
-                if value.is_empty() {
-                    return Err("text substring assertion cannot be empty".into());
-                }
-                parsed.text_requests.push(TextRequest {
-                    expected: value.clone(),
-                    match_mode: TextMatchMode::Contains,
-                });
-            }
-            "--assert-focused" => {
-                if value.is_empty() {
-                    return Err("focus assertion label cannot be empty".into());
-                }
-                parsed.focus_requests.push(FocusRequest {
-                    label: value.clone(),
-                });
-            }
-            "--assert-enabled" | "--assert-visible" | "--assert-focusable" => {
-                let kind = match flag.as_str() {
-                    "--assert-enabled" => TargetStateKind::Enabled,
-                    "--assert-visible" => TargetStateKind::Visible,
-                    "--assert-focusable" => TargetStateKind::Focusable,
-                    _ => unreachable!(),
-                };
-                let (label, expected) = if let Some((l, r)) = value.rsplit_once('=') {
-                    let expected = match r {
-                        "true" => true,
-                        "false" => false,
-                        _ => {
-                            return Err(format!("{flag} expected `LABEL` or `LABEL=true|false`"));
-                        }
-                    };
-                    (l.to_owned(), expected)
-                } else {
-                    (value.clone(), true)
-                };
-                if label.is_empty() {
-                    return Err(format!("{flag} label cannot be empty"));
-                }
-                parsed.target_state_requests.push(TargetStateRequest {
-                    label,
-                    kind,
-                    expected,
-                });
-            }
-            "--assert-state" => {
-                let (name, expected) = value
-                    .split_once('=')
-                    .ok_or("state assertion must be written `NAME=JSON_VALUE`")?;
-                if name.is_empty() {
-                    return Err("state assertion name cannot be empty".into());
-                }
-                let expected = serde_json::from_str(expected)
-                    .map_err(|_| "state assertion value must be valid JSON")?;
-                parsed.state_requests.push(StateRequest {
-                    name: name.to_owned(),
-                    expected,
-                });
-            }
-            "--output" => {
-                parsed.output_format = match value.as_str() {
-                    "json" => "json",
-                    "summary" => "summary",
-                    "quiet" => "quiet",
-                    _ => return Err("--output must be `json`, `summary`, or `quiet`".into()),
-                }
-            }
-            _ => return Err(usage()),
+        if try_parse_assertion_flag(flag, value, &mut parsed)? {
+            continue;
         }
+        if try_parse_runtime_flag(flag, value, &mut parsed)? {
+            continue;
+        }
+        return Err(usage());
     }
     Ok(parsed)
 }
