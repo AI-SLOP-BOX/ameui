@@ -1,6 +1,3 @@
-// Paint helpers receive the explicit scene and frame context they operate on.
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
 use crate::layout::LayoutBox;
 
@@ -9,12 +6,12 @@ impl WidgetRenderer {
         &mut self,
         scene: &mut Scene,
         bounds: &LayoutBox,
-        x: f32,
-        y: f32,
+        origin: [f32; 2],
         theme: &Theme,
         rows: &[crate::view::DiffRow],
         mode: &crate::view::DiffMode,
     ) {
+        let [x, y] = origin;
         let width = bounds.size.width.max(320.0);
         let row_height = compact_control_height(self.theme.body_font_size);
         let font_size = (self.theme.body_font_size * 0.9).max(10.0);
