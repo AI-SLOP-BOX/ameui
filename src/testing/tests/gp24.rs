@@ -1,7 +1,4 @@
-#![allow(unused_imports)]
 use super::*;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 #[test]
 fn painted_nodes_reports_labels_and_rects_for_settled_builds() {

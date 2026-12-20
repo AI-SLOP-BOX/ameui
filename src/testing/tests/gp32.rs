@@ -1,4 +1,3 @@
-#![allow(unused_imports)]
 use super::*;
 
 fn table_harness() -> UiTestHarness<crate::lang::AmeRuntime> {
