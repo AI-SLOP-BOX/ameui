@@ -60,8 +60,6 @@ pub(crate) fn viewport_within_minimum_size(
 
 pub(super) use assertions::*;
 
-#[allow(unused_imports)]
-pub(super) use summary::summarize_measurement_output;
 /// REQ-390: load every supported image in `dir` (png/jpg/jpeg/webp/gif/svg)
 /// and register it under its file stem with revision 1 so `.ame` apps with
 /// `AssetImage` widgets render real images in offscreen snapshots.

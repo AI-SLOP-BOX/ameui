@@ -32,8 +32,6 @@ pub(crate) use agent_cli_dry_run::dry_run_command;
 pub(crate) use agent_cli_targets::build_list_targets_payload;
 pub(crate) use agent_cli_targets::collect_targets_with_state;
 pub(crate) use agent_cli_targets::collect_targets_with_view_ids;
-#[allow(unused_imports)]
-pub(crate) use agent_cli_targets::emit_list_targets;
 
 pub(super) fn print_json(value: &Value) {
     println!(
@@ -56,7 +54,7 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
     }
     let dry_run = rest.iter().any(|item| item == "--dry-run");
     let strict_locales = rest.iter().any(|item| item == "--strict-locales");
-    let strict_lint = rest.iter().any(|item| item == "--strict");
+    let strict_lint = rest.iter().any(|item == "--strict");
     let scenario = parse_option(rest, "--scenario");
     let translation_files = parse_all_options(rest, "--translations");
     let locales_dirs = parse_all_options(rest, "--locales");
