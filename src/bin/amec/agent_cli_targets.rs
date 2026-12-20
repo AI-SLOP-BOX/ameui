@@ -399,16 +399,6 @@ pub(crate) fn collect_targets(tree: &ViewTree, scale: f32, source: &str) -> Vec<
     collect_targets_with_state(tree, scale, source, false, |_| None, |_| None)
 }
 
-#[allow(dead_code)]
-pub(crate) fn collect_targets_with_bounds(
-    tree: &ViewTree,
-    scale: f32,
-    source: &str,
-    bounds_lookup: impl FnMut(ame_ui::view::ViewId) -> Option<[f32; 4]>,
-) -> Vec<Value> {
-    collect_targets_with_state(tree, scale, source, true, bounds_lookup, |_| None)
-}
-
 pub(crate) fn collect_targets_with_view_ids(
     tree: &ViewTree,
     scale: f32,
@@ -513,15 +503,6 @@ pub(crate) fn build_list_targets_payload(
         "targets": targets,
         "bindings": bindings,
     })
-}
-
-#[allow(dead_code)]
-pub(crate) fn emit_list_targets(
-    path: &str,
-    source: &str,
-    harness: &ame_ui::testing::UiTestHarness<ame_ui::lang::AmeRuntime>,
-) {
-    print_json(&build_list_targets_payload(path, source, harness));
 }
 
 #[cfg(test)]
