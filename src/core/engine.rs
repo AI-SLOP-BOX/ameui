@@ -43,9 +43,10 @@ fn create_pipeline_cache(
     Option<vello::wgpu::PipelineCache>,
     Option<std::path::PathBuf>,
 ) {
-    if !device
-        .features()
-        .contains(vello::wgpu::Features::PIPELINE_CACHE)
+    if cfg!(target_os = "windows")
+        || !device
+            .features()
+            .contains(vello::wgpu::Features::PIPELINE_CACHE)
     {
         return (None, None);
     }
