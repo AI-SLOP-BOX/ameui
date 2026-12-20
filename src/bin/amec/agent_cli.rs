@@ -36,9 +36,7 @@ pub(crate) use agent_cli_targets::collect_targets_with_view_ids;
 pub(super) fn print_json(value: &Value) {
     println!(
         "{}",
-        serde_json::to_string_pretty(value)
-            .map_err(|e| e.to_string())
-            .unwrap()
+        serde_json::to_string_pretty(value).expect("serialize JSON payload")
     );
 }
 
@@ -54,7 +52,7 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
     }
     let dry_run = rest.iter().any(|item| item == "--dry-run");
     let strict_locales = rest.iter().any(|item| item == "--strict-locales");
-    let strict_lint = rest.iter().any(|item == "--strict");
+    let strict_lint = rest.iter().any(|item| item == "--strict");
     let scenario = parse_option(rest, "--scenario");
     let translation_files = parse_all_options(rest, "--translations");
     let locales_dirs = parse_all_options(rest, "--locales");
