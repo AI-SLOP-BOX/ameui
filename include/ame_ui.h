@@ -50,6 +50,7 @@ char *ame_runtime_view_json_with_error(AmeRuntime *runtime, char **error_out);
 char *ame_runtime_app_name(const AmeRuntime *runtime);
 /* Typed state getters return 1 on success, 0 for missing/wrong type, -1 for invalid arguments. */
 int32_t ame_runtime_get_int(const AmeRuntime *runtime, const char *name, int64_t *output);
+int32_t ame_runtime_get_float(const AmeRuntime *runtime, const char *name, double *output);
 int32_t ame_runtime_get_bool(const AmeRuntime *runtime, const char *name, int32_t *output);
 /* Returned string is owned and must be freed with ame_string_free. */
 char *ame_runtime_get_string(const AmeRuntime *runtime, const char *name);
