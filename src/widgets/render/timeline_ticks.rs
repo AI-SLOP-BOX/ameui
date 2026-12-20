@@ -8,15 +8,14 @@ pub(crate) struct BeatDomainTick {
 }
 
 pub(crate) fn compute_beats_domain_ticks(
-    offset: f64,
-    visible_end: f64,
-    duration: f64,
+    range: [f64; 3],
     zoom: f32,
     min_major_px: f64,
-    default_num: u32,
-    default_den: u32,
+    default_sig: [u32; 2],
     changes: &[crate::view::TimeSignatureChange],
 ) -> Vec<BeatDomainTick> {
+    let [offset, visible_end, duration] = range;
+    let [default_num, default_den] = default_sig;
     let end_limit = visible_end.min(duration);
     let min_visible = offset.max(0.0);
     if end_limit < min_visible {
@@ -143,7 +142,7 @@ mod time_signature_map_tests {
                 denominator: 8,
             },
         ];
-        let ticks = compute_beats_domain_ticks(0.0, 24.0, 32.0, 80.0, 60.0, 4, 4, &changes);
+        let ticks = compute_beats_domain_ticks([0.0, 24.0, 32.0], 80.0, 60.0, [4, 4], &changes);
         let majors: Vec<(f64, i64)> = ticks
             .iter()
             .filter_map(|t| t.measure_number.map(|m| (t.beat, m)))
