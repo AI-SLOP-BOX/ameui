@@ -167,11 +167,9 @@ impl<A: App> UiTestHarness<A> {
         let mut any_consumed = self.canvas_pointer_with_delta(
             canvas_id,
             Phase::Down,
-            from.0,
-            from.1,
+            [from.0, from.1],
             modifiers,
-            0.0,
-            0.0,
+            [0.0, 0.0],
         )?;
         let n = steps.max(1);
         let mut prev = from;
@@ -182,22 +180,18 @@ impl<A: App> UiTestHarness<A> {
             any_consumed |= self.canvas_pointer_with_delta(
                 canvas_id,
                 Phase::Moved,
-                mx,
-                my,
+                [mx, my],
                 modifiers,
-                mx - prev.0,
-                my - prev.1,
+                [mx - prev.0, my - prev.1],
             )?;
             prev = (mx, my);
         }
         any_consumed |= self.canvas_pointer_with_delta(
             canvas_id,
             Phase::Up,
-            to.0,
-            to.1,
+            [to.0, to.1],
             modifiers,
-            0.0,
-            0.0,
+            [0.0, 0.0],
         )?;
         Ok(any_consumed)
     }
