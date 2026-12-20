@@ -50,7 +50,7 @@ fn build_parley_layout(
     }
     let mut sys = canvas_text_system()
         .lock()
-        .expect("canvas text system lock must not be poisoned");
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let sys_ref = &mut *sys;
     let mut builder =
         sys_ref
@@ -104,7 +104,7 @@ fn draw_text_glyphs_into_scene(
     }
     let mut sys = canvas_text_system()
         .lock()
-        .expect("canvas text system lock must not be poisoned");
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let sys_ref = &mut *sys;
     let line_height = font_size * 1.35;
     let mut builder =
