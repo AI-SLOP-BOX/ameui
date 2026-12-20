@@ -210,8 +210,8 @@ impl TextDecorationGpu {
     }
 }
 
-fn align256(bytes: u32) -> u32 {
-    bytes.div_ceil(256) * 256
+fn align256(bytes: u32) -> Option<u32> {
+    bytes.div_ceil(256).checked_mul(256)
 }
 
 /// Device + queue + cached pipeline, handed to the widget renderer so real
@@ -242,24 +242,21 @@ impl GpuDecorationHook {
         font_size: f32,
         scale: f32,
     ) -> Option<Vec<u8>> {
-        if width == 0 || height == 0 || mask.len() < (width * height * 4) as usize {
+        let expected_bytes = width
+            .checked_mul(height)
+            .and_then(|pixels| pixels.checked_mul(4))
+            .and_then(|bytes| usize::try_from(bytes).ok())?;
+        if width == 0 || height == 0 || mask.len() < expected_bytes {
             return None;
         }
         let params = decoration_params(mask, width, height, paint, font_size, scale);
         let device = &self.device;
         let queue = &self.queue;
-        {
-            let mut slot = self
-                .pipeline
-                .lock()
-                .unwrap_or_else(|poison| poison.into_inner());
-            slot.get_or_insert_with(|| TextDecorationGpu::new(device));
-        }
-        let pipeline = self
+        let mut slot = self
             .pipeline
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
-        let pipeline = pipeline.as_ref()?;
+        let pipeline = slot.get_or_insert_with(|| TextDecorationGpu::new(device));
         decorate_with_pipeline(device, queue, pipeline, mask, width, height, &params)
     }
 }
@@ -378,11 +375,16 @@ fn decorate_with_pipeline(
     height: u32,
     params: &DecorationParams,
 ) -> Option<Vec<u8>> {
-    let row_bytes = align256(width * 4);
-    let mut padded = vec![0u8; (row_bytes * height) as usize];
-    for y in 0..height {
-        let src = &mask[(y * width * 4) as usize..((y + 1) * width * 4) as usize];
-        let dst = &mut padded[(y * row_bytes) as usize..][..(width * 4) as usize];
+    let unpadded_row = width.checked_mul(4)?;
+    let row_bytes = align256(unpadded_row)?;
+    let padded_bytes = row_bytes.checked_mul(height)?;
+    let out_bytes = unpadded_row.checked_mul(height)?;
+    let row_usize = usize::try_from(row_bytes).ok()?;
+    let unpadded_usize = usize::try_from(unpadded_row).ok()?;
+    let mut padded = vec![0u8; usize::try_from(padded_bytes).ok()?];
+    for y in 0..height as usize {
+        let src = &mask[y * unpadded_usize..(y + 1) * unpadded_usize];
+        let dst = &mut padded[y * row_usize..][..unpadded_usize];
         dst.copy_from_slice(src);
     }
     let source = device.create_texture(&TextureDescriptor {
@@ -523,10 +525,10 @@ fn decorate_with_pipeline(
     device.poll(PollType::wait_indefinitely()).ok()?;
     receiver.recv().ok()?.ok()?;
     let mapped = slice.get_mapped_range().ok()?;
-    let mut out = vec![0u8; (width * height * 4) as usize];
-    for y in 0..height {
-        let src = &mapped[(y * row_bytes) as usize..][..(width * 4) as usize];
-        let dst = &mut out[(y * width * 4) as usize..((y + 1) * width * 4) as usize];
+    let mut out = vec![0u8; usize::try_from(out_bytes).ok()?];
+    for y in 0..height as usize {
+        let src = &mapped[y * row_usize..][..unpadded_usize];
+        let dst = &mut out[y * unpadded_usize..(y + 1) * unpadded_usize];
         dst.copy_from_slice(src);
     }
     drop(mapped);
