@@ -254,7 +254,7 @@ pub fn theme_colors(theme: &Theme) -> [Color; 24] {
 }
 
 /// WCAG-style contrast ratio over the linear luminance of two colors.
-#[allow(dead_code)] // reusable contrast helper for host palette checks
+#[cfg(test)] // reusable contrast helper for host palette checks
 fn contrast_ratio(a: HdrColor, b: HdrColor) -> f32 {
     let la = a.luminance();
     let lb = b.luminance();
