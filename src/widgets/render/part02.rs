@@ -307,7 +307,7 @@ impl WidgetRenderer {
             | ViewKind::TextSized { .. }
             | ViewKind::TextWeighted { .. }
             | ViewKind::ProgressBar { .. } => {
-                self.paint_text_or_progress(scene, node, &bounds, x, y, states, theme)?;
+                self.paint_text_or_progress(scene, node, &bounds, [x, y], states, theme)?;
             }
             ViewKind::DatePicker { .. }
             | ViewKind::Badge { .. }
@@ -336,7 +336,7 @@ impl WidgetRenderer {
                 self.paint_pickers_and_sliders(scene, node, &bounds, x, y, theme)?;
             }
             ViewKind::Diff { rows, mode } => {
-                self.paint_diff_node(scene, &bounds, x, y, theme, rows, mode);
+                self.paint_diff_node(scene, &bounds, [x, y], theme, rows, mode);
             }
             ViewKind::Timeline { .. } => {
                 self.paint_timeline_node(timeline::TimelinePaintArgs {
@@ -350,7 +350,7 @@ impl WidgetRenderer {
                 });
             }
             ViewKind::Select { .. } | ViewKind::CommandPalette { .. } => {
-                self.paint_select_or_palette(scene, node, &bounds, x, y, states, theme)?;
+                self.paint_select_or_palette(scene, node, &bounds, [x, y], states, theme)?;
             }
             ViewKind::Skeleton { radius, .. } => {
                 self.active_time_animations.set(true);
