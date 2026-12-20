@@ -1,7 +1,3 @@
-#![allow(unused_imports)]
-use super::*;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 #[test]
 fn harness_press_key_toggles_ame_shortcut_declared_in_source() {

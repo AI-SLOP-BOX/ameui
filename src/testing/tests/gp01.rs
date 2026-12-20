@@ -1,7 +1,4 @@
-#![allow(unused_imports)]
 use super::*;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 #[test]
 fn search_box_arrows_drive_list_selection_with_search_focus_kept() {
