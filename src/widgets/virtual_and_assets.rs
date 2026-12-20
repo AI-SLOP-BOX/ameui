@@ -225,7 +225,7 @@ impl WidgetRenderer {
                 let max_offset = (content_height - *height as f32).max(0.0);
                 let offset = finite_scroll_offset(motion.get().offset, max_offset);
                 let row_height = (*row_height as f32).max(1.0);
-                if *variable_height && grid.is_none() {
+                let (global_start, global_end) = if *variable_height && grid.is_none() {
                     // Variable-height rows: measured heights refine the extent,
                     // unmeasured rows use the declared estimate.
                     let height_at = |index: usize| -> f32 {
@@ -255,40 +255,15 @@ impl WidgetRenderer {
                         }
                         prefix += row_height_at;
                     }
-                    let global_start = global_start.unwrap_or_else(|| global_end.saturating_sub(1));
-                    let global_start = global_start.min(*total_count);
-                    let global_end = global_end.max(global_start + 1).min(*total_count);
-                    let global_start = global_start.saturating_sub(*overscan as usize);
-                    let global_end = global_end
-                        .saturating_add(*overscan as usize)
+                    let global_start = global_start
+                        .unwrap_or_else(|| global_end.saturating_sub(1))
                         .min(*total_count);
-                    if let Some(source_id) = source_id {
-                        requested.insert(source_id.clone(), global_start..global_end);
-                    }
-                    let local_start = global_start
-                        .saturating_sub(*start_index)
-                        .min(node.children.len());
-                    let local_end = global_end
-                        .saturating_sub(*start_index)
-                        .min(node.children.len());
-                    ranges.insert(node.identity.clone(), local_start.min(local_end)..local_end);
-                    let visible = ranges
-                        .get(&node.identity)
-                        .cloned()
-                        .unwrap_or(0..node.children.len().min(1));
-                    for child in &node.children[visible] {
-                        collect(
-                            child,
-                            states,
-                            ranges,
-                            requested,
-                            heights,
-                            heights_like_widths,
-                        )?;
-                    }
-                    return Ok(());
-                }
-                if grid.is_some() {
+                    let global_end = global_end.max(global_start + 1).min(*total_count);
+                    (
+                        global_start.saturating_sub(*overscan as usize),
+                        global_end.saturating_add(*overscan as usize).min(*total_count),
+                    )
+                } else if grid.is_some() {
                     // One scroll row holds `columns` items: convert grid rows
                     // to item indices before slicing the window.
                     let first_row = (offset / row_height).floor() as usize;
@@ -304,39 +279,17 @@ impl WidgetRenderer {
                         .saturating_add(*overscan as usize)
                         .min(*total_count)
                         .max(global_start);
-                    if let Some(source_id) = source_id {
-                        requested.insert(source_id.clone(), global_start..global_end);
-                    }
-                    let local_start = global_start
-                        .saturating_sub(*start_index)
-                        .min(node.children.len());
-                    let local_end = global_end
-                        .saturating_sub(*start_index)
-                        .min(node.children.len());
-                    ranges.insert(node.identity.clone(), local_start.min(local_end)..local_end);
-                    let visible = ranges
-                        .get(&node.identity)
-                        .cloned()
-                        .unwrap_or(0..node.children.len().min(1));
-                    for child in &node.children[visible] {
-                        collect(
-                            child,
-                            states,
-                            ranges,
-                            requested,
-                            heights,
-                            heights_like_widths,
-                        )?;
-                    }
-                    return Ok(());
-                }
-                let first = (offset / row_height).floor() as usize;
-                let end = ((offset + *height as f32) / row_height).ceil() as usize;
-                let global_start = first.saturating_sub(*overscan as usize).min(*total_count);
-                let global_end = end
-                    .saturating_add(*overscan as usize)
-                    .min(*total_count)
-                    .max(global_start);
+                    (global_start, global_end)
+                } else {
+                    let first = (offset / row_height).floor() as usize;
+                    let end = ((offset + *height as f32) / row_height).ceil() as usize;
+                    let global_start = first.saturating_sub(*overscan as usize).min(*total_count);
+                    let global_end = end
+                        .saturating_add(*overscan as usize)
+                        .min(*total_count)
+                        .max(global_start);
+                    (global_start, global_end)
+                };
                 if let Some(source_id) = source_id {
                     requested.insert(source_id.clone(), global_start..global_end);
                 }
