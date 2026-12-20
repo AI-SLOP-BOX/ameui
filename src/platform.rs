@@ -87,6 +87,36 @@ mod high_contrast_tests {
 
 
     #[test]
+    fn linux_file_filters_sanitize_delimiters_and_skip_empty_extensions() {
+        use super::{FileDialogFilter, format_kdialog_filter, format_zenity_file_filters};
+        let filters = vec![
+            FileDialogFilter {
+                name: "Images|Photos".to_owned(),
+                extensions: vec![".png".to_owned(), " ".to_owned(), ".".to_owned(), "jp|g".to_owned()],
+            },
+            FileDialogFilter {
+                name: "Empty".to_owned(),
+                extensions: vec![".".to_owned(), "".to_owned()],
+            },
+        ];
+        assert_eq!(
+            format_zenity_file_filters(&filters),
+            vec!["--file-filter=Images Photos | *.png *.jpg".to_owned()]
+        );
+        assert_eq!(
+            format_kdialog_filter(&filters),
+            Some("*.png *.jpg".to_owned())
+        );
+        assert_eq!(
+            format_kdialog_filter(&[FileDialogFilter {
+                name: "Empty".to_owned(),
+                extensions: vec![".".to_owned(), "   ".to_owned()],
+            }]),
+            None
+        );
+    }
+
+    #[test]
     fn windows_file_filter_sanitizes_delimiters_and_skips_empty_extensions() {
         use super::{FileDialogFilter, format_windows_file_filter};
         let filters = vec![
@@ -157,6 +187,42 @@ pub(crate) fn format_windows_file_filter(filters: &[FileDialogFilter]) -> Option
         parts.push(format!("{}|{}", label, patterns.join(";")));
     }
     (!parts.is_empty()).then(|| parts.join("|").replace('\'', "''"))
+}
+
+/// Build Linux `zenity --file-filter=...` arguments, sanitizing `|` in labels
+/// and extensions and skipping filters with no valid non-empty extensions.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn format_zenity_file_filters(filters: &[FileDialogFilter]) -> Vec<String> {
+    let mut args = Vec::new();
+    for filter in filters {
+        let patterns: Vec<String> = filter
+            .extensions
+            .iter()
+            .map(|ext| ext.trim().trim_start_matches('.').replace('|', ""))
+            .filter(|ext| !ext.is_empty())
+            .map(|ext| format!("*.{ext}"))
+            .collect();
+        if patterns.is_empty() {
+            continue;
+        }
+        let label = filter.name.replace('|', " ");
+        args.push(format!("--file-filter={} | {}", label, patterns.join(" ")));
+    }
+    args
+}
+
+/// Build a Linux `kdialog` space-separated glob filter string, skipping empty
+/// extensions so `""` or `"."` never turns into a stray `*.` pattern.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn format_kdialog_filter(filters: &[FileDialogFilter]) -> Option<String> {
+    let patterns: Vec<String> = filters
+        .iter()
+        .flat_map(|f| f.extensions.iter())
+        .map(|ext| ext.trim().trim_start_matches('.').replace('|', ""))
+        .filter(|ext| !ext.is_empty())
+        .map(|ext| format!("*.{ext}"))
+        .collect();
+    (!patterns.is_empty()).then(|| patterns.join(" "))
 }
 
 mod scroll_and_dialogs;
