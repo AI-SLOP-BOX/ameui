@@ -277,7 +277,7 @@ impl NativeHotkeyMonitor {
         use std::sync::mpsc;
 
         const WM_HOTKEY: u32 = 0x0312;
-        const WM_QUIT: u32 = 0x0012;
+        const PM_NOREMOVE: u32 = 0x0000;
         const HOTKEY_ID: i32 = 1;
 
         #[repr(C)]
@@ -296,7 +296,13 @@ impl NativeHotkeyMonitor {
             fn RegisterHotKey(hwnd: *mut c_void, id: i32, fs_modifiers: u32, vk: u32) -> i32;
             fn UnregisterHotKey(hwnd: *mut c_void, id: i32) -> i32;
             fn GetMessageW(lp_msg: *mut Msg, hwnd: *mut c_void, min: u32, max: u32) -> i32;
-            fn PostThreadMessageW(id_thread: u32, msg: u32, wparam: usize, lparam: isize) -> i32;
+            fn PeekMessageW(
+                lp_msg: *mut Msg,
+                hwnd: *mut c_void,
+                min: u32,
+                max: u32,
+                remove_msg: u32,
+            ) -> i32;
         }
         #[link(name = "kernel32")]
         unsafe extern "system" {
@@ -316,14 +322,20 @@ impl NativeHotkeyMonitor {
                     ));
                     return;
                 }
-                let _ = tx.send(Ok(tid));
                 let mut msg = core::mem::zeroed::<Msg>();
+                // Force creation of this thread's message queue before publishing `tid`,
+                // so `Drop`'s `PostThreadMessageW(WM_QUIT)` cannot race and drop.
+                let _ = PeekMessageW(
+                    &mut msg,
+                    core::ptr::null_mut(),
+                    0,
+                    0,
+                    PM_NOREMOVE,
+                );
+                let _ = tx.send(Ok(tid));
                 while GetMessageW(&mut msg, core::ptr::null_mut(), 0, 0) > 0 {
                     if msg.message == WM_HOTKEY && msg.wparam == HOTKEY_ID as usize {
                         let _ = proxy.send_event(RuntimeEvent::GlobalHotkey { chord_id });
-                    }
-                    if msg.message == WM_QUIT {
-                        break;
                     }
                 }
                 let _ = UnregisterHotKey(core::ptr::null_mut(), HOTKEY_ID);
