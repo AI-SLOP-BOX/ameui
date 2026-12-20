@@ -395,7 +395,6 @@ fn walk_targets(
     }
 }
 
-#[allow(dead_code)]
 pub(crate) fn collect_targets(tree: &ViewTree, scale: f32, source: &str) -> Vec<Value> {
     collect_targets_with_state(tree, scale, source, false, |_| None, |_| None)
 }
