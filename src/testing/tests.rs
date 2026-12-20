@@ -1,4 +1,3 @@
-#![allow(unused_imports)]
 use super::*;
 
 #[path = "tests/gp01.rs"]

@@ -1,7 +1,3 @@
-#![allow(unused_imports)]
-use super::*;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 #[test]
 fn harness_opens_notification_center_via_pill_click() {
@@ -38,4 +34,3 @@ Button("Bump", action: increment).toast(on_success: "Bumped")
     assert!(harness.notification_history_len() >= 1);
 }
 
-use super::*;

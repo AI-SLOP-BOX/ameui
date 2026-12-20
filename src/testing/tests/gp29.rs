@@ -1,4 +1,3 @@
-#![allow(unused_imports)]
 use super::*;
 
 /// An app that records the key events the harness delivered to `App::on_event`.
@@ -322,7 +321,7 @@ fn click_interactive_focuses_text_field_without_button_bounds() {
         r##"
 app FieldClick {
   window { title: "field" size: 420, 200 min_size: 200, 120 }
-  bind email: String = "a@b.c"
+  bind email: String = "a@b.c";
   view {
     VStack(spacing: 8) {
       TextField(email, "Email address")

@@ -1,4 +1,3 @@
-#![allow(unused_imports)]
 use super::*;
 
 /// Host-owned selection loop: a real `ActionValue::Selection` is applied to a

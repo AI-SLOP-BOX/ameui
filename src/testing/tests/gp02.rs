@@ -1,7 +1,3 @@
-#![allow(unused_imports)]
-use super::*;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 #[test]
 fn harness_invokes_hit_area_action_like_a_button() {

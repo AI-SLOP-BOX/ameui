@@ -1,5 +1,3 @@
-#![allow(unused_imports)]
-use super::*;
 
 fn runtime() -> crate::lang::AmeRuntime {
     crate::lang::compile_file(concat!(
