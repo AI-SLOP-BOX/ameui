@@ -84,15 +84,7 @@ impl NativeFileDialog {
             if let Some(dir) = &self.directory {
                 zargs.push(format!("--filename={}/", dir.display()));
             }
-            for filter in &self.filters {
-                let pattern = filter
-                    .extensions
-                    .iter()
-                    .map(|e| format!("*.{}", e.trim_start_matches('.')))
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                zargs.push(format!("--file-filter={} | {}", filter.name, pattern));
-            }
+            zargs.extend(super::format_zenity_file_filters(&self.filters));
             let mut kargs = vec![
                 "--getopenfilename".to_owned(),
                 self.directory
@@ -100,16 +92,8 @@ impl NativeFileDialog {
                     .map(|d| d.display().to_string())
                     .unwrap_or_else(|| ".".to_owned()),
             ];
-            if !self.filters.is_empty() {
-                let pats: Vec<String> = self
-                    .filters
-                    .iter()
-                    .flat_map(|f| f.extensions.iter())
-                    .map(|e| format!("*.{}", e.trim_start_matches('.')))
-                    .collect();
-                if !pats.is_empty() {
-                    kargs.push(pats.join(" "));
-                }
+            if let Some(filter) = super::format_kdialog_filter(&self.filters) {
+                kargs.push(filter);
             }
             if let Some(title) = &self.title {
                 kargs.push("--title".to_owned());
@@ -253,15 +237,7 @@ impl NativeFileDialog {
             if let Some(dir) = &self.directory {
                 zargs.push(format!("--filename={}/", dir.display()));
             }
-            for filter in &self.filters {
-                let pattern = filter
-                    .extensions
-                    .iter()
-                    .map(|e| format!("*.{}", e.trim_start_matches('.')))
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                zargs.push(format!("--file-filter={} | {}", filter.name, pattern));
-            }
+            zargs.extend(super::format_zenity_file_filters(&self.filters));
             let mut kargs = vec![
                 "--getopenfilename".to_owned(),
                 "--multiple".to_owned(),
@@ -271,6 +247,9 @@ impl NativeFileDialog {
                     .map(|d| d.display().to_string())
                     .unwrap_or_else(|| ".".to_owned()),
             ];
+            if let Some(filter) = super::format_kdialog_filter(&self.filters) {
+                kargs.push(filter);
+            }
             if let Some(title) = &self.title {
                 kargs.push("--title".to_owned());
                 kargs.push(title.clone());
@@ -329,6 +308,9 @@ impl NativeFileDialog {
                     " $f.InitialDirectory = '{}';",
                     dir.display().to_string().replace('\'', "''")
                 ));
+            }
+            if let Some(filter) = super::format_windows_file_filter(&self.filters) {
+                script.push_str(&format!(" $f.Filter = '{filter}';"));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { $f.FileNames | ForEach-Object { Write-Output $_ } }");
             use std::os::windows::process::CommandExt;
@@ -392,11 +374,6 @@ impl NativeFileDialog {
         {
             if let Some(path) = test_hooks::take_folder() {
                 return Ok(Some(path));
-            }
-            if let Some(res) = super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| {
-                h.pick_folder(self)
-            }) {
-                return res;
             }
             #[cfg(target_os = "android")]
             {
