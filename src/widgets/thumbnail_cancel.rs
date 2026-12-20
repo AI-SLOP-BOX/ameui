@@ -5,7 +5,7 @@ use super::*;
 impl WidgetRenderer {
     /// Cancel one in-flight decode by render key. Returns true when a token
     /// or an in-flight entry was actually removed.
-    #[allow(dead_code)] // host-facing; auto scroll-range wiring pending
+    #[cfg(test)] // host-facing; auto scroll-range wiring pending
     pub(crate) fn cancel_thumbnail(&mut self, key: &AssetRenderKey) -> bool {
         let token = self.asset_decode_tokens.remove(key);
         let in_flight = self.asset_decode_in_flight.remove(key);
@@ -18,7 +18,7 @@ impl WidgetRenderer {
 
     /// Cancel all decodes whose item index left `before` for `after` while
     /// keeping jobs newly revealed by the scroll.
-    #[allow(dead_code)] // host-facing; auto scroll-range wiring pending
+    #[cfg(test)] // host-facing; auto scroll-range wiring pending
     pub(crate) fn cancel_stale_thumbnails(
         &mut self,
         before: std::ops::Range<usize>,

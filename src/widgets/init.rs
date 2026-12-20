@@ -439,7 +439,7 @@ impl WidgetRenderer {
     /// REQ-462: coalesced undo session backing one slider/DragValue control.
     /// Hosts can read `undo_len()` / `undo()` from the returned session's
     /// history to treat a whole drag as one undo step.
-    #[allow(dead_code)] // host-facing drag-undo session accessor
+    #[cfg(test)] // host-facing drag-undo session accessor
     pub(crate) fn slider_undo_session(
         &self,
         id: crate::view::ViewId,
@@ -447,7 +447,7 @@ impl WidgetRenderer {
         self.slider_undo.get(&id.0)
     }
 
-    #[allow(dead_code)] // host-facing drag-undo session accessor
+    #[cfg(test)] // host-facing drag-undo session accessor
     pub(crate) fn slider_undo_session_mut(
         &mut self,
         id: crate::view::ViewId,
