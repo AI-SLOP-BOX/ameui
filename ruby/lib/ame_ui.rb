@@ -1,0 +1,275 @@
+# frozen_string_literal: true
+
+require "fiddle"
+require "fiddle/import"
+require "json"
+
+# Dependency-free Ruby binding for the AmeUI C ABI v2 (include/ame_ui.h).
+# Uses Ruby stdlib `fiddle` so no native gem compilation is required.
+module AmeUI
+  class Error < StandardError; end
+
+  module DrawCmd
+    RECT           = 1
+    ROUNDED_RECT   = 2
+    LINE           = 3
+    CIRCLE         = 4
+    CLIP_PUSH      = 5
+    CLIP_POP       = 6
+    RECT_OUTLINE   = 7
+    CIRCLE_OUTLINE = 8
+
+    # Pack a 32-byte little-endian/native AmeDrawCmd struct (`uint32 kind, uint32 color_rgba, float p[6]`).
+    def self.pack(kind, color_rgba, p0 = 0.0, p1 = 0.0, p2 = 0.0, p3 = 0.0, p4 = 0.0, p5 = 0.0)
+      [kind, color_rgba, p0, p1, p2, p3, p4, p5].pack("LLffffff")
+    end
+  end
+
+  module Native
+    extend Fiddle::Importer
+
+    DEFAULT_LIB_NAMES = case RbConfig::CONFIG["host_os"]
+                        when /darwin/i then ["libame_ui.dylib"]
+                        when /mswin|mingw|cygwin/i then ["ame_ui.dll"]
+                        else ["libame_ui.so"]
+                        end.freeze
+
+    def self.load!(path = nil)
+      candidates = path ? [path] : [ENV["AME_UI_LIB"], *DEFAULT_LIB_NAMES].compact
+      last_error = nil
+      candidates.each do |candidate|
+        begin
+          dlload(candidate)
+          bind_functions!
+          return candidate
+        rescue Fiddle::DLError => e
+          last_error = e
+        end
+      end
+      raise Error, "could not load AmeUI shared library (tried #{candidates.join(", ")}): #{last_error}"
+    end
+
+    def self.bind_functions!
+      return if @bound
+
+      extern "unsigned int ame_ui_abi_version()"
+      extern "int ame_runtime_theme(void *)"
+      extern "int ame_runtime_set_theme(void *, int, void **)"
+      extern "void *ame_runtime_new(const char *, void **)"
+      extern "void *ame_runtime_new_with_edition(const char *, unsigned int, void **)"
+      extern "int ame_runtime_invoke(void *, const char *, void **)"
+      extern "int ame_runtime_emit_text_change(void *, const char *, const char *, void **)"
+      extern "int ame_runtime_emit_checkbox_change(void *, const char *, int, void **)"
+      extern "int ame_runtime_emit_number_change(void *, const char *, double, void **)"
+      extern "void *ame_runtime_next_action(void *)"
+      extern "void *ame_runtime_next_event_json(void *)"
+      extern "void *ame_runtime_view_json(void *)"
+      extern "void *ame_runtime_app_name(void *)"
+      extern "int ame_runtime_get_int(void *, const char *, long long *)"
+      extern "int ame_runtime_get_float(void *, const char *, double *)"
+      extern "int ame_runtime_get_bool(void *, const char *, int *)"
+      extern "void *ame_runtime_get_string(void *, const char *)"
+      extern "int ame_runtime_set_int(void *, const char *, long long, void **)"
+      extern "int ame_runtime_set_float(void *, const char *, double, void **)"
+      extern "int ame_runtime_set_bool(void *, const char *, int, void **)"
+      extern "int ame_runtime_set_string(void *, const char *, const char *, void **)"
+      extern "int ame_runtime_set_binding_json(void *, const char *, const char *, void **)"
+      extern "void *ame_runtime_window_json(void *)"
+      extern "void ame_runtime_free(void *)"
+      extern "void ame_string_free(void *)"
+
+      extern "void *ame_canvas_new(unsigned int, unsigned int)"
+      extern "void ame_canvas_free(void *)"
+      extern "int ame_canvas_resize(void *, unsigned int, unsigned int)"
+      extern "int ame_canvas_clear(void *, unsigned int)"
+      extern "int ame_canvas_set_rgba(void *, unsigned int, unsigned int, const void *, size_t)"
+      extern "int ame_canvas_copy_rgba(void *, void *, size_t)"
+      extern "int ame_canvas_submit_commands(void *, const void *, size_t)"
+      extern "void *ame_canvas_rgba_ptr(void *, unsigned int *, unsigned int *, size_t *)"
+      extern "size_t ame_canvas_command_count(void *)"
+
+      @bound = true
+    end
+  end
+
+  def self.take_string(ptr)
+    return nil if ptr.nil? || ptr.null?
+
+    begin
+      ptr.to_s.force_encoding(Encoding::UTF_8)
+    ensure
+      Native.ame_string_free(ptr)
+    end
+  end
+
+  def self.with_error_slot
+    slot = Fiddle::Pointer.malloc(Fiddle::SIZEOF_VOIDP, Fiddle::RUBY_FREE)
+    slot[0, Fiddle::SIZEOF_VOIDP] = [0].pack("Q") if Fiddle::SIZEOF_VOIDP == 8
+    slot[0, Fiddle::SIZEOF_VOIDP] = [0].pack("L") if Fiddle::SIZEOF_VOIDP == 4
+    result = yield slot
+    err_ptr = Fiddle::Pointer.new(slot[0, Fiddle::SIZEOF_VOIDP].unpack1(Fiddle::SIZEOF_VOIDP == 8 ? "Q" : "L"))
+    message = AmeUI.take_string(err_ptr)
+    [result, message]
+  end
+
+  class Runtime
+    def initialize(source, edition: nil, lib: nil)
+      Native.load!(lib) unless Native.instance_variable_get(:@bound)
+      @handle, err = AmeUI.with_error_slot do |slot|
+        if edition.nil?
+          Native.ame_runtime_new(source.encode(Encoding::UTF_8), slot)
+        else
+          Native.ame_runtime_new_with_edition(source.encode(Encoding::UTF_8), edition, slot)
+        end
+      end
+      raise Error, err || "failed to compile Ame source" if @handle.nil? || @handle.null?
+    end
+
+    def close
+      return if @handle.nil? || @handle.null?
+
+      Native.ame_runtime_free(@handle)
+      @handle = nil
+    end
+
+    def app_name
+      AmeUI.take_string(Native.ame_runtime_app_name(@handle))
+    end
+
+    def theme
+      Native.ame_runtime_theme(@handle)
+    end
+
+    def set_theme(mode)
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_theme(@handle, mode, slot) }
+      raise Error, err || "set_theme failed" unless ok == 1
+    end
+
+    def invoke(action)
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_invoke(@handle, action, slot) }
+      raise Error, err || "invoke(#{action}) failed" unless ok == 1
+    end
+
+    def next_action
+      AmeUI.take_string(Native.ame_runtime_next_action(@handle))
+    end
+
+    def next_event
+      raw = AmeUI.take_string(Native.ame_runtime_next_event_json(@handle))
+      raw ? JSON.parse(raw) : nil
+    end
+
+    def view_tree
+      raw = AmeUI.take_string(Native.ame_runtime_view_json(@handle))
+      raw ? JSON.parse(raw) : nil
+    end
+
+    def window
+      raw = AmeUI.take_string(Native.ame_runtime_window_json(@handle))
+      raw ? JSON.parse(raw) : nil
+    end
+
+    def get_int(name)
+      buf = "\0".b * 8
+      rc = Native.ame_runtime_get_int(@handle, name, buf)
+      rc == 1 ? buf.unpack1("q") : nil
+    end
+
+    def get_float(name)
+      buf = "\0".b * 8
+      rc = Native.ame_runtime_get_float(@handle, name, buf)
+      rc == 1 ? buf.unpack1("d") : nil
+    end
+
+    def get_bool(name)
+      buf = "\0".b * 4
+      rc = Native.ame_runtime_get_bool(@handle, name, buf)
+      rc == 1 ? buf.unpack1("l") != 0 : nil
+    end
+
+    def get_string(name)
+      AmeUI.take_string(Native.ame_runtime_get_string(@handle, name))
+    end
+
+    def set_int(name, value)
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_int(@handle, name, value, slot) }
+      raise Error, err || "set_int(#{name}) failed" unless ok == 1
+    end
+
+    def set_float(name, value)
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_float(@handle, name, value, slot) }
+      raise Error, err || "set_float(#{name}) failed" unless ok == 1
+    end
+
+    def set_bool(name, value)
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_bool(@handle, name, value ? 1 : 0, slot) }
+      raise Error, err || "set_bool(#{name}) failed" unless ok == 1
+    end
+
+    def set_string(name, value)
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_string(@handle, name, value.encode(Encoding::UTF_8), slot) }
+      raise Error, err || "set_string(#{name}) failed" unless ok == 1
+    end
+
+    def set_binding(name, value)
+      json = JSON.generate(value)
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_binding_json(@handle, name, json, slot) }
+      raise Error, err || "set_binding(#{name}) failed" unless ok == 1
+    end
+  end
+
+  class Canvas
+    attr_reader :width, :height
+
+    def initialize(width, height, lib: nil)
+      Native.load!(lib) unless Native.instance_variable_get(:@bound)
+      @handle = Native.ame_canvas_new(width, height)
+      raise Error, "invalid canvas dimensions #{width}x#{height}" if @handle.nil? || @handle.null?
+
+      @width = width
+      @height = height
+    end
+
+    def close
+      return if @handle.nil? || @handle.null?
+
+      Native.ame_canvas_free(@handle)
+      @handle = nil
+    end
+
+    def resize(width, height)
+      raise Error, "canvas resize failed" unless Native.ame_canvas_resize(@handle, width, height) == 1
+
+      @width = width
+      @height = height
+    end
+
+    def clear(color_rgba)
+      raise Error, "canvas clear failed" unless Native.ame_canvas_clear(@handle, color_rgba) == 1
+    end
+
+    def submit_commands(packed_commands, count: packed_commands.bytesize / 32)
+      ok = Native.ame_canvas_submit_commands(@handle, packed_commands, count)
+      raise Error, "canvas submit_commands failed" unless ok == 1
+    end
+
+    def command_count
+      Native.ame_canvas_command_count(@handle)
+    end
+
+    def set_rgba(width, height, bytes)
+      ok = Native.ame_canvas_set_rgba(@handle, width, height, bytes, bytes.bytesize)
+      raise Error, "canvas set_rgba failed" unless ok == 1
+
+      @width = width
+      @height = height
+    end
+
+    def copy_rgba
+      buf = "\0".b * (@width * @height * 4)
+      raise Error, "canvas copy_rgba failed" unless Native.ame_canvas_copy_rgba(@handle, buf, buf.bytesize) == 1
+
+      buf
+    end
+  end
+end
