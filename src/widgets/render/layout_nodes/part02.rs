@@ -86,10 +86,8 @@ impl WidgetRenderer {
             } => self.create_grid_span_layout_node(
                 layout,
                 node,
-                *column,
-                *row,
-                *columns,
-                *rows,
+                [*column, *row],
+                [*columns, *rows],
                 parent_is_horizontal,
             ),
             ViewKind::Responsive { .. } => {

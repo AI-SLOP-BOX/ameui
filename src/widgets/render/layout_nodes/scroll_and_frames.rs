@@ -216,13 +216,15 @@ impl WidgetRenderer {
             } => self.create_horizontal_virtual_list_layout(
                 layout,
                 node,
-                *total_count,
-                *start_index,
-                *width,
-                *height,
-                *item_width,
-                *overscan,
-                parent_is_horizontal,
+                super::part03::HorizontalVirtualListLayoutArgs {
+                    total_count: *total_count,
+                    start_index: *start_index,
+                    width: *width,
+                    height: *height,
+                    item_width: *item_width,
+                    _overscan: *overscan,
+                    parent_is_horizontal,
+                },
             ),
             ViewKind::Frame {
                 width,

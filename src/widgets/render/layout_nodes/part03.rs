@@ -10,19 +10,32 @@ pub(crate) struct VirtualListLayoutArgs<'a> {
     pub(crate) parent_is_horizontal: bool,
 }
 
+pub(crate) struct HorizontalVirtualListLayoutArgs {
+    pub(crate) total_count: usize,
+    pub(crate) start_index: usize,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) item_width: Option<u32>,
+    pub(crate) _overscan: u32,
+    pub(crate) parent_is_horizontal: bool,
+}
+
 impl WidgetRenderer {
     pub(crate) fn create_horizontal_virtual_list_layout(
         &mut self,
         layout: &mut LayoutTree,
         node: &ViewNode,
-        total_count: usize,
-        start_index: usize,
-        width: u32,
-        height: u32,
-        item_width: Option<u32>,
-        _overscan: u32,
-        parent_is_horizontal: bool,
+        args: HorizontalVirtualListLayoutArgs,
     ) -> Result<taffy::NodeId, String> {
+        let HorizontalVirtualListLayoutArgs {
+            total_count,
+            start_index,
+            width,
+            height,
+            item_width,
+            _overscan,
+            parent_is_horizontal,
+        } = args;
         let range = self
             .virtual_ranges
             .get(&node.identity)
