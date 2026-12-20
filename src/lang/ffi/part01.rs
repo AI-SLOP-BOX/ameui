@@ -471,6 +471,7 @@ pub unsafe extern "C" fn ame_runtime_set_string(
     value: *const c_char,
     error_out: *mut *mut c_char,
 ) -> i32 {
+    clear_error(error_out);
     if runtime.is_null() || name.is_null() || value.is_null() {
         set_error(
             error_out,
@@ -478,14 +479,24 @@ pub unsafe extern "C" fn ame_runtime_set_string(
         );
         return 0;
     }
-    // SAFETY: caller provides live runtime and NUL-terminated UTF-8 strings.
-    let value = match unsafe { CStr::from_ptr(value) }.to_str() {
-        Ok(value) => Value::String(value.to_owned()),
-        Err(error) => {
-            set_error(error_out, &error.to_string());
-            return 0;
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: caller provides live runtime and NUL-terminated UTF-8 strings.
+        let value = unsafe { CStr::from_ptr(value) }
+            .to_str()
+            .map(|value| Value::String(value.to_owned()))
+            .map_err(|error| error.to_string())?;
+        // SAFETY: argument validity is checked by the shared FFI helper.
+        Ok::<i32, String>(unsafe { set_binding_from_ffi(runtime, name, value, error_out) })
+    }));
+    match result {
+        Ok(Ok(code)) => code,
+        Ok(Err(error)) => {
+            set_error(error_out, &error);
+            0
         }
-    };
-    // SAFETY: argument validity is checked by the shared FFI helper.
-    unsafe { set_binding_from_ffi(runtime, name, value, error_out) }
+        Err(_) => {
+            set_error(error_out, "panic while updating Ame string binding");
+            0
+        }
+    }
 }
