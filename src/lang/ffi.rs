@@ -34,7 +34,7 @@ fn clear_error(output: *mut *mut c_char) {
 fn set_error(output: *mut *mut c_char, message: &str) {
     if !output.is_null() {
         clear_error(output);
-        let safe_message = message.replace('\0', "�");
+        let safe_message = message.replace('\0', "");
         if let Some(message) = cstring(safe_message) {
             // SAFETY: the caller provides a writable out-pointer by contract.
             unsafe { *output = message.into_raw() };
@@ -74,3 +74,5 @@ mod part01;
 pub use part01::*;
 mod part02;
 pub use part02::*;
+mod canvas;
+pub use canvas::*;
