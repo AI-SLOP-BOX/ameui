@@ -292,7 +292,7 @@ pub fn validate_template(
             let ty = types.get(name).copied();
             let valid = match format {
                 ".0f" | ".1f" | ".2f" | ".3f" | ".4f" | ".5f" | ".6f" => ty == Some(AmeType::Float),
-                "02" | "03" | "04" | "05" | "06" | "08" | "09" | "," | "n" => {
+                "02" | "03" | "04" | "05" | "06" | "07" | "08" | "09" | "," | "n" => {
                     ty == Some(AmeType::Int)
                 }
                 _ => false,
