@@ -267,14 +267,8 @@ impl NativeFileDialog {
             if let Some(dir) = &self.directory {
                 cmd.arg(format!("--filename={}/", dir.display()));
             }
-            for filter in &self.filters {
-                let pattern = filter
-                    .extensions
-                    .iter()
-                    .map(|e| format!("*.{}", e.trim_start_matches('.')))
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                cmd.arg(format!("--file-filter={} | {}", filter.name, pattern));
+            for arg in super::format_zenity_file_filters(&self.filters) {
+                cmd.arg(arg);
             }
             let output = match cmd.output() {
                 Ok(out) => out,
@@ -287,16 +281,8 @@ impl NativeFileDialog {
                             .map(|d| d.display().to_string())
                             .unwrap_or_else(|| ".".to_owned()),
                     );
-                    if !self.filters.is_empty() {
-                        let pats: Vec<String> = self
-                            .filters
-                            .iter()
-                            .flat_map(|f| f.extensions.iter())
-                            .map(|e| format!("*.{}", e.trim_start_matches('.')))
-                            .collect();
-                        if !pats.is_empty() {
-                            kcmd.arg(pats.join(" "));
-                        }
+                    if let Some(filter) = super::format_kdialog_filter(&self.filters) {
+                        kcmd.arg(filter);
                     }
                     if let Some(title) = &self.title {
                         kcmd.arg("--title").arg(title);
@@ -521,14 +507,8 @@ impl NativeFileDialog {
                 }
                 (None, None) => {}
             }
-            for filter in &self.filters {
-                let pattern = filter
-                    .extensions
-                    .iter()
-                    .map(|e| format!("*.{}", e.trim_start_matches('.')))
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                cmd.arg(format!("--file-filter={} | {}", filter.name, pattern));
+            for arg in super::format_zenity_file_filters(&self.filters) {
+                cmd.arg(arg);
             }
             let output = match cmd.output() {
                 Ok(out) => out,
