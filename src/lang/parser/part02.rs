@@ -1,11 +1,6 @@
 use super::*;
 
 impl Parser {
-    #[allow(dead_code)]
-    pub(crate) fn parse(self, edition: super::AmeEdition) -> Result<AmeRuntime, Diagnostic> {
-        self.parse_with_translations(edition, None)
-    }
-
     pub(crate) fn parse_with_translations(
         mut self,
         edition: super::AmeEdition,
