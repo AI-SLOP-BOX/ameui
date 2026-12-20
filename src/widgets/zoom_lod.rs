@@ -10,8 +10,6 @@
 //! paint branch selection, and hit-test filtering are wired through
 //! `WidgetRenderer` (see `zoom_lod_scale` and `zoom_lod_hidden_details`).
 
-#![allow(dead_code)] // some Option-bound helpers are only used by tests today
-
 /// DSL default lower bound, shared with the parser so the documented
 /// `ZoomLod(...)` defaults and the renderer predicate cannot drift apart.
 pub(crate) const DEFAULT_MIN_SCALE: f32 = 0.5;
@@ -39,6 +37,7 @@ pub(crate) fn lod_allows(min_scale: f32, max_scale: f32, scale: f32) -> bool {
 /// Optional-bound form retained for hosts that leave one side unbounded.
 /// `None` means unbounded on that side; with both bounds absent every finite
 /// scale is allowed.
+#[cfg(test)]
 pub(crate) fn zoom_lod_visible(scale: f32, min_scale: Option<f32>, max_scale: Option<f32>) -> bool {
     in_band(scale, min_scale, max_scale)
 }
