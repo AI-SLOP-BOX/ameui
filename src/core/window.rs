@@ -1,40 +1,30 @@
 #![allow(clippy::items_after_test_module)]
 
-#[allow(unused_imports)]
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
-#[allow(unused_imports)]
 use accesskit_winit::{
     Adapter as AccessKitAdapter, Event as AccessKitEvent, WindowEvent as AccessKitWindowEvent,
 };
-#[allow(unused_imports)]
 use vello::{
     Scene,
-    kurbo::{Affine, Rect},
-    peniko::{Color, Fill},
+    kurbo::Affine,
+    peniko::Color,
     util::{RenderContext, RenderSurface},
 };
-#[allow(unused_imports)]
 use winit::{
     application::ApplicationHandler,
     dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
     event::WindowEvent,
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    window::{Window, WindowAttributes, WindowId, WindowLevel},
+    window::{Window, WindowId},
 };
 
-#[allow(unused_imports)]
 use super::engine::Engine;
-#[allow(unused_imports)]
 use crate::app::{App, CanvasContext, FrameMetrics, Viewport, WindowConfig};
-#[allow(unused_imports)]
 use crate::event::{self, AmeEvent, ClipboardOperation, KeyModifiers};
-#[allow(unused_imports)]
 use crate::state::{StateContext, ViewStateStore};
-#[allow(unused_imports)]
 use crate::view::{ActionRegistry, PressEvent};
 use crate::wasm_time::Instant;
-#[allow(unused_imports)]
 use crate::widgets::WidgetRenderer;
 
 #[path = "window/types.rs"]
