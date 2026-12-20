@@ -1,6 +1,3 @@
-// Paint helpers receive the explicit scene and frame context they operate on.
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
 use crate::layout::LayoutBox;
 
@@ -10,11 +7,11 @@ impl WidgetRenderer {
         scene: &mut Scene,
         node: &ViewNode,
         bounds: &LayoutBox,
-        x: f32,
-        y: f32,
+        origin: [f32; 2],
         states: &mut ViewStateStore,
         theme: &Theme,
     ) -> Result<bool, String> {
+        let [x, y] = origin;
         match &node.kind {
             ViewKind::Select {
                 selected,
