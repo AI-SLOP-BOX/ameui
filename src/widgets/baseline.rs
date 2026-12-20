@@ -92,7 +92,7 @@ pub(crate) fn text_baseline_y(top: f32, font_size: f32, line_height_factor: f32)
 ///
 /// Kept as the general top-based form; the renderer's row path uses
 /// [`baseline_paint_offsets`] because Taffy has already bottom-aligned leaves.
-#[allow(dead_code)]
+#[cfg(test)]
 pub(crate) fn align_baselines(items: &[(f32, f32, f32)]) -> Vec<f32> {
     if items.is_empty() {
         return Vec::new();
@@ -156,7 +156,7 @@ pub(crate) fn text_baseline_from_kind(kind: &crate::view::ViewKind, top: f32) ->
 ///
 /// Each input item is `(font_size, line_height)`. The returned vector has one
 /// finite offset per item; every offset is `<= 0` (nobody is pushed down).
-#[allow(dead_code)] // retained as the documented model-line-height reference
+#[cfg(test)] // retained as the documented model-line-height reference
 pub(crate) fn baseline_paint_offsets(items: &[(f32, f32)]) -> Vec<f32> {
     if items.is_empty() {
         return Vec::new();

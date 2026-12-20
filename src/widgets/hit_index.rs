@@ -279,12 +279,12 @@ impl ButtonHitIndex {
 }
 
 /// Spatial-hash index for widget hit targets backed by [`crate::spatial_grid::SpatialHashGrid`].
-#[allow(dead_code)]
+#[cfg(test)]
 pub(crate) struct SpatialTargetGrid {
     grid: crate::spatial_grid::SpatialHashGrid<usize>,
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 impl SpatialTargetGrid {
     pub(crate) fn new(cell_size: f32) -> Self {
         Self {
