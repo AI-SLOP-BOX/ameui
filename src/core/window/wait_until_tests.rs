@@ -4,8 +4,7 @@ use super::*;
 /// Kept in this file (separate from the external `tests` module) so the pin
 /// travels with the refactored helper it guards.
 #[cfg(test)]
-#[allow(clippy::module_inception)]
-mod wait_until_tests {
+mod tests {
     use super::*;
 
     #[test]

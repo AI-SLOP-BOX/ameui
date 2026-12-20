@@ -1,5 +1,14 @@
 use super::*;
 
+pub(crate) type CanvasHoverTarget<'a> = (
+    &'a str,
+    crate::app::CanvasBounds,
+    f64,
+    f64,
+    crate::app::CanvasPointerKind,
+    Option<u64>,
+);
+
 impl<A: App> AmeApplication<A> {
     pub(crate) fn current_logical_window_size(&self) -> (f32, f32) {
         self.window.as_ref().map_or_else(
@@ -29,18 +38,7 @@ impl<A: App> AmeApplication<A> {
             .or(self.pointer_gestures.last_touch_position)
     }
 
-    #[allow(clippy::type_complexity)]
-    pub(crate) fn update_canvas_hover(
-        &mut self,
-        next: Option<(
-            &str,
-            crate::app::CanvasBounds,
-            f64,
-            f64,
-            crate::app::CanvasPointerKind,
-            Option<u64>,
-        )>,
-    ) {
+    pub(crate) fn update_canvas_hover(&mut self, next: Option<CanvasHoverTarget<'_>>) {
         let next_id = next.as_ref().map(|(id, ..)| *id);
         if self.hovered_canvas.as_deref() == next_id {
             return;
@@ -64,7 +62,8 @@ impl<A: App> AmeApplication<A> {
                 local_y,
             );
         }
-        if let Some((new_id, bounds, x, y, kind, pointer_id)) = next {
+        if let Some(target) = next {
+            let (new_id, bounds, x, y, kind, pointer_id) = target;
             self.hovered_canvas = Some(new_id.to_owned());
             self.emit_canvas_hover_phase(
                 new_id,

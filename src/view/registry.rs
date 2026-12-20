@@ -1,6 +1,8 @@
 use super::*;
 
 /// Rust-only callbacks attached while a declarative view is lowered.
+pub(crate) type MarkerRangeCallback = Box<dyn FnMut(usize, f64, f64)>;
+
 #[derive(Default)]
 pub struct ActionRegistry {
     pub(crate) actions: HashMap<ViewId, Box<dyn FnMut(PressEvent)>>,
@@ -17,8 +19,7 @@ pub struct ActionRegistry {
     pub(crate) timeline_pans: HashMap<ViewId, Box<dyn FnMut(f64)>>,
     pub(crate) timeline_navigations: HashMap<ViewId, Box<dyn FnMut(f32, f64)>>,
     pub(crate) timeline_marker_moves: HashMap<ViewId, Box<dyn FnMut(usize, f64)>>,
-    #[allow(clippy::type_complexity)]
-    pub(crate) timeline_marker_range_changes: HashMap<ViewId, Box<dyn FnMut(usize, f64, f64)>>,
+    pub(crate) timeline_marker_range_changes: HashMap<ViewId, MarkerRangeCallback>,
     pub(crate) timeline_marker_adds: HashMap<ViewId, Box<dyn FnMut(f64)>>,
     pub(crate) timeline_marker_deletes: HashMap<ViewId, Box<dyn FnMut(usize)>>,
     pub(crate) timeline_loop_changes: HashMap<ViewId, Box<dyn FnMut(f64, f64)>>,

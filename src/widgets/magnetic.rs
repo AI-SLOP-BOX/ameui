@@ -3,17 +3,18 @@
 use super::magnetic_snap::{alignment_guides, snap_coord};
 use super::*;
 
+type SnapGuideSegment = (f32, f32, f32, f32);
+
 impl WidgetRenderer {
     /// Snap a dragged point to the edges/centers of cards painted in the most
     /// recent frame, and return the alignment guide segments that fired.
     /// `threshold` is in logical pixels on both axes.
-    #[allow(clippy::type_complexity)]
     pub fn snap_drag_point(
         &self,
         x: f32,
         y: f32,
         threshold: f32,
-    ) -> (f32, f32, Vec<(f32, f32, f32, f32)>) {
+    ) -> (f32, f32, Vec<SnapGuideSegment>) {
         let mut x_targets = Vec::new();
         let mut y_targets = Vec::new();
         for card in &self.card_bounds {
