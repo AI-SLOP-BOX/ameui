@@ -83,7 +83,7 @@ impl GpuShaderHook {
 
         // Compile/cache pipeline if needed.
         {
-            let mut cache = self.pipelines.lock().expect("shader pipeline cache mutex");
+            let mut cache = self.pipelines.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             cache.entry(pipeline_key).or_insert_with(|| {
                 compile_shader_pipeline(&self.device, node.wgsl_source(), &node.entrypoint)
             });
@@ -95,7 +95,7 @@ impl GpuShaderHook {
         // Compute uniform buffers and pixel cache key.
         let mut group_buffers: Vec<GroupUniformBuffer> = Vec::new();
         {
-            let cache = self.pipelines.lock().expect("shader pipeline cache mutex");
+            let cache = self.pipelines.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let compiled = cache
                 .get(&pipeline_key)
                 .and_then(|res| res.as_ref().ok())
@@ -115,7 +115,7 @@ impl GpuShaderHook {
         if let Some(cached) = self
             .pixel_cache
             .lock()
-            .expect("shader pixel cache mutex")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(&pixel_key)
             .cloned()
         {
@@ -123,7 +123,7 @@ impl GpuShaderHook {
         }
 
         let pixels = {
-            let cache = self.pipelines.lock().expect("shader pipeline cache mutex");
+            let cache = self.pipelines.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let compiled = cache
                 .get(&pipeline_key)
                 .and_then(|res| res.as_ref().ok())
@@ -138,7 +138,7 @@ impl GpuShaderHook {
             )?
         };
 
-        let mut px_cache = self.pixel_cache.lock().expect("shader pixel cache mutex");
+        let mut px_cache = self.pixel_cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if px_cache.len() > 128 {
             px_cache.clear();
         }
@@ -368,8 +368,16 @@ fn execute_shader_pass(
     }
 
     let align = COPY_BYTES_PER_ROW_ALIGNMENT;
-    let unpadded_row = width * 4;
-    let padded_row = unpadded_row.div_ceil(align) * align;
+    let unpadded_row = width
+        .checked_mul(4)
+        .ok_or_else(|| "shader target width overflow".to_owned())?;
+    let padded_row = unpadded_row
+        .div_ceil(align)
+        .checked_mul(align)
+        .ok_or_else(|| "shader padded row width overflow".to_owned())?;
+    let total_bytes = (unpadded_row as usize)
+        .checked_mul(height as usize)
+        .ok_or_else(|| "shader target byte size overflow".to_owned())?;
     let readback_size = u64::from(padded_row) * u64::from(height);
     let readback = device.create_buffer(&BufferDescriptor {
         label: Some("ameui_paint_effect_shader_readback"),
@@ -442,7 +450,7 @@ fn execute_shader_pass(
     let mapped = slice
         .get_mapped_range()
         .map_err(|e| format!("wgpu mapped range failed: {e:?}"))?;
-    let mut pixels = Vec::with_capacity((unpadded_row * height) as usize);
+    let mut pixels = Vec::with_capacity(total_bytes);
     for row in 0..height as usize {
         let start = row * padded_row as usize;
         pixels.extend_from_slice(&mapped[start..start + unpadded_row as usize]);
