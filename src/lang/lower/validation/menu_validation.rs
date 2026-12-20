@@ -2,6 +2,33 @@
 
 use super::*;
 
+fn scope_foreach_types(
+    state_types: &HashMap<String, AmeType>,
+    item_name: &str,
+    index_name: &Option<String>,
+    items_expr: &Expr,
+    records: &HashMap<String, HashMap<String, AmeType>>,
+    collection_types: &HashMap<String, String>,
+) -> (HashMap<String, AmeType>, bool) {
+    let mut scoped_types = state_types.clone();
+    if let Some(idx_name) = index_name {
+        scoped_types.insert(idx_name.clone(), AmeType::Int);
+    }
+    let resolved = if let Expr::Variable(collection) = items_expr
+        && let Some(record_name) = collection_types.get(collection)
+        && let Some(fields) = records.get(record_name)
+    {
+        scoped_types.insert(item_name.to_owned(), AmeType::ListRecord);
+        for (f, ty) in fields {
+            scoped_types.insert(format!("{item_name}.{f}"), *ty);
+        }
+        true
+    } else {
+        false
+    };
+    (scoped_types, resolved)
+}
+
 pub(super) fn validate_context_menu_nodes(
     nodes: &[ContextMenuNodeSpec],
     state_types: &HashMap<String, AmeType>,
@@ -83,19 +110,14 @@ pub(super) fn validate_context_menu_nodes(
                 items_expr,
                 body,
             } => {
-                let mut scoped_types = state_types.clone();
-                if let Some(idx_name) = index_name {
-                    scoped_types.insert(idx_name.clone(), AmeType::Int);
-                }
-                if let Expr::Variable(collection) = items_expr
-                    && let Some(record_name) = collection_types.get(collection)
-                    && let Some(fields) = records.get(record_name)
-                {
-                    scoped_types.insert(item_name.clone(), AmeType::ListRecord);
-                    for (f, ty) in fields {
-                        scoped_types.insert(format!("{item_name}.{f}"), *ty);
-                    }
-                }
+                let (scoped_types, _) = scope_foreach_types(
+                    state_types,
+                    item_name,
+                    index_name,
+                    items_expr,
+                    records,
+                    collection_types,
+                );
                 validate_context_menu_nodes(
                     body,
                     &scoped_types,
@@ -198,19 +220,14 @@ pub(super) fn validate_command_palette_nodes(
                 items_expr,
                 body,
             } => {
-                let mut scoped_types = state_types.clone();
-                if let Some(idx_name) = index_name {
-                    scoped_types.insert(idx_name.clone(), AmeType::Int);
-                }
-                if let Expr::Variable(collection) = items_expr
-                    && let Some(record_name) = collection_types.get(collection)
-                    && let Some(fields) = records.get(record_name)
-                {
-                    scoped_types.insert(item_name.clone(), AmeType::ListRecord);
-                    for (f, ty) in fields {
-                        scoped_types.insert(format!("{item_name}.{f}"), *ty);
-                    }
-                }
+                let (scoped_types, _) = scope_foreach_types(
+                    state_types,
+                    item_name,
+                    index_name,
+                    items_expr,
+                    records,
+                    collection_types,
+                );
                 validate_command_palette_nodes(
                     body,
                     &scoped_types,
@@ -351,19 +368,16 @@ pub(super) fn validate_select_option_nodes(
                         "Select `ForEach` source expects List<Record>, got {source_ty:?}"
                     ));
                 }
-                let mut scoped_types = state_types.clone();
+                let (mut scoped_types, resolved) = scope_foreach_types(
+                    state_types,
+                    item_name,
+                    index_name,
+                    items_expr,
+                    records,
+                    collection_types,
+                );
                 let mut scoped_untyped = untyped_items.clone();
-                if let Some(idx_name) = index_name {
-                    scoped_types.insert(idx_name.clone(), AmeType::Int);
-                }
-                if let Expr::Variable(collection) = items_expr
-                    && let Some(record_name) = collection_types.get(collection)
-                    && let Some(fields) = records.get(record_name)
-                {
-                    scoped_types.insert(item_name.clone(), AmeType::ListRecord);
-                    for (f, ty) in fields {
-                        scoped_types.insert(format!("{item_name}.{f}"), *ty);
-                    }
+                if resolved {
                     scoped_untyped.remove(item_name);
                 } else {
                     scoped_types.insert(item_name.clone(), AmeType::ListRecord);
