@@ -1,6 +1,3 @@
-// Paint helpers receive the explicit scene and frame context they operate on.
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
 #[path = "viewport_containers/tail.rs"]
 mod tail;
@@ -26,18 +23,21 @@ pub(super) fn finite_or_zero(value: f64) -> f64 {
 impl WidgetRenderer {
     pub(super) fn paint_viewport_container(
         &mut self,
-        scene: &mut Scene,
-        layout: &crate::layout::LayoutTree,
-        node: &ViewNode,
-        bounds: &crate::layout::LayoutBox,
-        x: f32,
-        y: f32,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+        args: ContainerPaintArgs<'_>,
     ) -> Result<bool, String> {
+        let ContainerPaintArgs {
+            scene,
+            layout,
+            node,
+            bounds,
+            x,
+            y,
+            states,
+            theme,
+            assets,
+            state_context,
+            canvas,
+        } = args;
         match &node.kind {
             ViewKind::Canvas { canvas_id } => {
                 let (clip_x, clip_y, clip_width, clip_height) = self.active_clips.iter().fold(
@@ -293,7 +293,7 @@ impl WidgetRenderer {
                             .or_else(|| self.focused_slider.as_ref().map(|identity| (identity, 2)))
                             .or_else(|| {
                                 self.focused_split_pane
-                                    .as_ref()
+                                     .as_ref()
                                     .map(|identity| (identity, 3))
                             })
                             .or_else(|| {
@@ -453,7 +453,7 @@ impl WidgetRenderer {
                 )?;
                 Ok(true)
             }
-            _ => self.paint_viewport_container_tail0(
+            _ => self.paint_viewport_container_tail0(ContainerPaintArgs {
                 scene,
                 layout,
                 node,
@@ -465,7 +465,7 @@ impl WidgetRenderer {
                 assets,
                 state_context,
                 canvas,
-            ),
+            }),
         }
     }
 }

@@ -9,6 +9,7 @@ impl WidgetRenderer {
     /// node's identity is re-entering from a presence ghost, paint its
     /// subtree into a scratch scene and composite it under a fading alpha
     /// layer whose value comes from the ghost's last appearance.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn paint_node(
         &mut self,
         scene: &mut Scene,
@@ -147,6 +148,7 @@ impl WidgetRenderer {
         result
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn paint_node_inner(
         &mut self,
         scene: &mut Scene,

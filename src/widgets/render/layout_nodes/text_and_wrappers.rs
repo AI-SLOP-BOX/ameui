@@ -163,12 +163,12 @@ impl WidgetRenderer {
         &mut self,
         layout: &mut LayoutTree,
         node: &ViewNode,
-        column: Option<u32>,
-        row: Option<u32>,
-        columns: u32,
-        rows: u32,
+        origin: [Option<u32>; 2],
+        size: [u32; 2],
         parent_is_horizontal: bool,
     ) -> Result<taffy::NodeId, String> {
+        let [column, row] = origin;
+        let [columns, rows] = size;
         let children = node
             .children
             .iter()

@@ -1,22 +1,23 @@
-#![allow(clippy::too_many_arguments)]
-
 use super::*;
 
 impl WidgetRenderer {
     pub(crate) fn paint_viewport_container_tail0(
         &mut self,
-        scene: &mut Scene,
-        layout: &crate::layout::LayoutTree,
-        node: &ViewNode,
-        bounds: &crate::layout::LayoutBox,
-        x: f32,
-        y: f32,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+        args: ContainerPaintArgs<'_>,
     ) -> Result<bool, String> {
+        let ContainerPaintArgs {
+            scene,
+            layout,
+            node,
+            bounds,
+            x,
+            y,
+            states,
+            theme,
+            assets,
+            state_context,
+            canvas,
+        } = args;
         match &node.kind {
             ViewKind::SplitPane { axis, .. } => {
                 let first = node
@@ -259,10 +260,7 @@ impl WidgetRenderer {
                 self.paint_material_backdrop_with_theme(
                     scene,
                     spec,
-                    x,
-                    y,
-                    bounds.size.width,
-                    bounds.size.height,
+                    [x, y, bounds.size.width, bounds.size.height],
                     Some(theme),
                 );
                 for child in &node.children {
@@ -639,7 +637,7 @@ impl WidgetRenderer {
                 }
                 Ok(true)
             }
-            _ => self.paint_viewport_container_tail(
+            _ => self.paint_viewport_container_tail(ContainerPaintArgs {
                 scene,
                 layout,
                 node,
@@ -651,7 +649,7 @@ impl WidgetRenderer {
                 assets,
                 state_context,
                 canvas,
-            ),
+            }),
         }
     }
 }

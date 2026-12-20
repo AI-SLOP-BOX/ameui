@@ -1,6 +1,3 @@
-// Paint helpers receive the explicit scene and frame context they operate on.
-#![allow(clippy::too_many_arguments)]
-
 //! Motion-wrapper paint arms (tilt, orbit, motion blur, page curl, chain,
 //! collision, flocking). Reached from `part02::paint_node_uncached` via
 //! `paint_viewport_container` -> tail0 -> this tail; the generic stack painter
@@ -27,7 +24,7 @@ mod motion_paint_tests {
                 | ViewKind::PageCurl { .. }
                 | ViewKind::Chain { .. }
                 | ViewKind::Collision { .. }
-                | ViewKind::Flocking { .. }
+                | ViewKind::Flocking {}
         )
     }
 
@@ -61,18 +58,21 @@ mod tail2;
 impl WidgetRenderer {
     pub(crate) fn paint_viewport_container_tail(
         &mut self,
-        scene: &mut Scene,
-        layout: &crate::layout::LayoutTree,
-        node: &ViewNode,
-        bounds: &crate::layout::LayoutBox,
-        x: f32,
-        y: f32,
-        states: &mut ViewStateStore,
-        theme: &Theme,
-        assets: &AssetStore,
-        state_context: &StateContext,
-        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+        args: ContainerPaintArgs<'_>,
     ) -> Result<bool, String> {
+        let ContainerPaintArgs {
+            scene,
+            layout,
+            node,
+            bounds,
+            x,
+            y,
+            states,
+            theme,
+            assets,
+            state_context,
+            canvas,
+        } = args;
         match &node.kind {
             ViewKind::Tilt { amplitude_rad } => {
                 // Card leans toward the pointer — a print-emulated 3D tilt.
@@ -492,7 +492,7 @@ impl WidgetRenderer {
                 }
                 Ok(true)
             }
-            _ => self.paint_viewport_container_tail2(
+            _ => self.paint_viewport_container_tail2(ContainerPaintArgs {
                 scene,
                 layout,
                 node,
@@ -504,7 +504,7 @@ impl WidgetRenderer {
                 assets,
                 state_context,
                 canvas,
-            ),
+            }),
         }
     }
 }
