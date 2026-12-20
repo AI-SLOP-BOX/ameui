@@ -316,100 +316,63 @@ impl NativeFileDialog {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn spawn_native_ui(
+        id: impl Into<String>,
+        sender: &crate::app::AppEventSender,
+        run: impl FnOnce() -> DialogOutcome + Send + 'static,
+    ) {
+        let Some(_guard) =
+            super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire(
+            )
+        else {
+            return;
+        };
+        let id = id.into();
+        let sender = sender.clone();
+        std::thread::spawn(move || {
+            let _guard = _guard;
+            let outcome = run();
+            if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
+                let _ = sender.send(msg);
+            }
+        });
+    }
+
     /// Spawns a file-picker dialog and marshals the [`DialogOutcome`] onto the UI event loop.
     pub fn pick_file_ui(self, id: impl Into<String>, sender: &crate::app::AppEventSender) {
         #[cfg(target_arch = "wasm32")]
-        {
-            Self::spawn_ui(id, sender, self.resolve_pick_file_wasm());
-        }
+        Self::spawn_ui(id, sender, self.resolve_pick_file_wasm());
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let Some(_guard) = super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire()
-            else {
-                return;
-            };
-            let id = id.into();
-            let sender = sender.clone();
-            std::thread::spawn(move || {
-                let _guard = _guard;
-                let outcome = outcome_from_single(self.pick_file_result());
-                if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
-                    let _ = sender.send(msg);
-                }
-            });
-        }
+        Self::spawn_native_ui(id, sender, move || outcome_from_single(self.pick_file_result()));
     }
 
     /// Spawns a multi-file-picker dialog and marshals the [`DialogOutcome`] onto the UI event loop (#127).
     pub fn pick_files_ui(self, id: impl Into<String>, sender: &crate::app::AppEventSender) {
         #[cfg(target_arch = "wasm32")]
-        {
-            Self::spawn_ui(id, sender, self.resolve_pick_files_wasm());
-        }
+        Self::spawn_ui(id, sender, self.resolve_pick_files_wasm());
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let Some(_guard) = super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire()
-            else {
-                return;
-            };
-            let id = id.into();
-            let sender = sender.clone();
-            std::thread::spawn(move || {
-                let _guard = _guard;
-                let outcome = outcome_from_multiple(self.pick_files_result());
-                if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
-                    let _ = sender.send(msg);
-                }
-            });
-        }
+        Self::spawn_native_ui(id, sender, move || {
+            outcome_from_multiple(self.pick_files_result())
+        });
     }
 
     /// Spawns a save-file dialog and marshals the [`DialogOutcome`] onto the UI event loop.
     pub fn save_file_ui(self, id: impl Into<String>, sender: &crate::app::AppEventSender) {
         #[cfg(target_arch = "wasm32")]
-        {
-            Self::spawn_ui(id, sender, self.resolve_save_file_wasm());
-        }
+        Self::spawn_ui(id, sender, self.resolve_save_file_wasm());
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let Some(_guard) = super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire()
-            else {
-                return;
-            };
-            let id = id.into();
-            let sender = sender.clone();
-            std::thread::spawn(move || {
-                let _guard = _guard;
-                let outcome = outcome_from_single(self.save_file_result());
-                if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
-                    let _ = sender.send(msg);
-                }
-            });
-        }
+        Self::spawn_native_ui(id, sender, move || outcome_from_single(self.save_file_result()));
     }
 
     /// Spawns a folder-picker dialog and marshals the [`DialogOutcome`] onto the UI event loop.
     pub fn pick_folder_ui(self, id: impl Into<String>, sender: &crate::app::AppEventSender) {
         #[cfg(target_arch = "wasm32")]
-        {
-            Self::spawn_ui(id, sender, self.resolve_pick_folder_wasm());
-        }
+        Self::spawn_ui(id, sender, self.resolve_pick_folder_wasm());
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let Some(_guard) = super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire()
-            else {
-                return;
-            };
-            let id = id.into();
-            let sender = sender.clone();
-            std::thread::spawn(move || {
-                let _guard = _guard;
-                let outcome = outcome_from_single(self.pick_folder_result());
-                if let Some(msg) = encode_dialog_result_message(&id, &outcome) {
-                    let _ = sender.send(msg);
-                }
-            });
-        }
+        Self::spawn_native_ui(id, sender, move || {
+            outcome_from_single(self.pick_folder_result())
+        });
     }
 }
 

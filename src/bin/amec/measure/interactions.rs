@@ -31,39 +31,6 @@ pub(super) struct MeasureInteractionRun<'a> {
     pub(super) ime_input_assertions: &'a mut Vec<serde_json::Value>,
 }
 
-fn find_scrub_target_id(
-    node: &ame_ui::view::ViewNode,
-    target: &str,
-) -> Option<ame_ui::view::ViewId> {
-    let a11y_match = node.accessibility.as_ref().and_then(|a| a.name.as_deref()) == Some(target);
-    match &node.kind {
-        ame_ui::view::ViewKind::TextField {
-            scrub: Some(_),
-            placeholder,
-            change_action_id,
-            submit_action_id,
-            ..
-        } => {
-            if a11y_match
-                || change_action_id.as_deref() == Some(target)
-                || submit_action_id.as_deref() == Some(target)
-                || placeholder == target
-            {
-                return Some(node.id);
-            }
-        }
-        ame_ui::view::ViewKind::Slider { action_id, .. }
-            if a11y_match || action_id.as_deref() == Some(target) =>
-        {
-            return Some(node.id);
-        }
-        _ => {}
-    }
-    node.children
-        .iter()
-        .find_map(|child| find_scrub_target_id(child, target))
-}
-
 fn resolve_target_selector(
     harness: &ame_ui::testing::UiTestHarness<ame_ui::lang::AmeRuntime>,
     source: &str,
@@ -218,36 +185,6 @@ pub(super) fn run_measure_interactions(
                     "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
                 }));
             }
-            MeasureInteraction::Scrub {
-                target,
-                dx,
-                shift,
-                alt,
-            } => {
-                let id = match resolve_target_selector(harness, ctx.source, target)? {
-                    Some(id) => id,
-                    None => find_scrub_target_id(&harness.tree().root, target)
-                        .or_else(|| harness.find_interactive(target))
-                        .ok_or_else(|| format!("could not find DragValue target `{target}`"))?,
-                };
-                let started = std::time::Instant::now();
-                let value = harness
-                    .scrub_drag_value(id, *dx, *shift, *alt)
-                    .map_err(|error| error.to_string())?;
-                let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
-                ctx.drag_timings.push(serde_json::json!({
-                    "kind": "scrub",
-                    "target": target,
-                    "dx": dx,
-                    "shift": shift,
-                    "alt": alt,
-                    "value": value,
-                    "viewport": [viewport.width, viewport.height],
-                    "scale_factor": harness.scale_factor(),
-                    "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
-                }));
-            }
             MeasureInteraction::Tab { reverse } => {
                 let started = std::time::Instant::now();
                 let changed = harness
@@ -258,91 +195,6 @@ pub(super) fn run_measure_interactions(
                 ctx.focus_timings.push(serde_json::json!({
                     "direction": if *reverse { "previous" } else { "next" },
                     "focus_changed": changed,
-                    "viewport": [viewport.width, viewport.height],
-                    "scale_factor": harness.scale_factor(),
-                    "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
-                }));
-            }
-            MeasureInteraction::Hover(target) => {
-                let (x, y) = if let Some(point) = target.strip_prefix("at:")
-                    && let Some((px, py)) = parse_click_point(point)
-                {
-                    (px, py)
-                } else {
-                    let id = match resolve_target_selector(harness, ctx.source, target)? {
-                        Some(id) => id,
-                        None => harness.find_interactive(target).ok_or_else(|| {
-                            format!("could not find an interactive target labeled `{target}`")
-                        })?,
-                    };
-                    let bounds = harness.layout_bounds(id).ok_or_else(|| {
-                        format!("hover target `{target}` has no laid-out bounds")
-                    })?;
-                    (
-                        f64::from(bounds[0] + bounds[2] * 0.5),
-                        f64::from(bounds[1] + bounds[3] * 0.5),
-                    )
-                };
-                pointer_position = Some((x, y));
-                let before_snapshot = harness
-                    .capture_snapshot()
-                    .map_err(|error| error.to_string())?;
-                let before_report = harness
-                    .measurement_report()
-                    .map_err(|error| error.to_string())?;
-                let started = std::time::Instant::now();
-                let hover_changed = harness
-                    .move_pointer(x, y)
-                    .map_err(|error| error.to_string())?;
-                if let Some(deadline) = harness.tooltip_deadline() {
-                    let now = std::time::Instant::now();
-                    if deadline >= now {
-                        let wait = deadline.saturating_duration_since(now)
-                            + std::time::Duration::from_millis(20);
-                        let _ = harness.advance_time_by(wait);
-                    }
-                }
-                let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
-                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
-                let after_snapshot = harness
-                    .capture_snapshot()
-                    .map_err(|error| error.to_string())?;
-                let after_report = harness
-                    .measurement_report()
-                    .map_err(|error| error.to_string())?;
-                let diff = ame_ui::testing::compare_snapshots(&before_snapshot, &after_snapshot, 4)?;
-                let mut layout_jitter_count = 0usize;
-                for before_node in &before_report.nodes {
-                    if let (Some(b_geo), Some(after_node)) = (
-                        before_node.geometry.as_ref(),
-                        after_report
-                            .nodes
-                            .iter()
-                            .find(|n| n.identity == before_node.identity),
-                    ) && let Some(a_geo) = after_node.geometry.as_ref()
-                    {
-                        let moved = (0..4).any(|idx| {
-                            (b_geo.bounds[idx] - a_geo.bounds[idx]).abs() > 0.5
-                        });
-                        if moved {
-                            layout_jitter_count += 1;
-                        }
-                    }
-                }
-                let tooltip_visible = harness.tooltip_shown_target().is_some()
-                    || harness.painted_tooltip_rect().is_some();
-                let tooltip_rect = harness.painted_tooltip_rect();
-                let cursor = harness.cursor_icon_at(x, y);
-                ctx.pointer_timings.push(serde_json::json!({
-                    "kind": "hover",
-                    "target": target,
-                    "position": [x, y],
-                    "hover_changed": hover_changed,
-                    "hover_changed_ratio": diff.changed_ratio,
-                    "tooltip_visible": tooltip_visible,
-                    "tooltip_rect": tooltip_rect,
-                    "cursor": cursor,
-                    "layout_jitter_count": layout_jitter_count,
                     "viewport": [viewport.width, viewport.height],
                     "scale_factor": harness.scale_factor(),
                     "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
@@ -382,23 +234,7 @@ pub(super) fn run_measure_interactions(
                         ctx.gpu_probe,
                     )
                     .map_err(|error| error.to_string())?;
-                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(trace.max_ms);
-                ctx.drag_timings.push(serde_json::json!({
-                    "from": [start_x, start_y],
-                    "to": [end_x, end_y],
-                    "steps": trace.steps,
-                    "p50_ms": trace.p50_ms,
-                    "p95_ms": trace.p95_ms,
-                    "max_ms": trace.max_ms,
-                    "mean_ms": trace.mean_ms,
-                    "layout_jitter_count": trace.layout_jitter_count,
-                    "layout_overflow_steps": trace.layout_overflow_steps,
-                    "gpu_p50_ms": trace.gpu_p50_ms,
-                    "gpu_p95_ms": trace.gpu_p95_ms,
-                    "timing_scope": trace.timing_scope,
-                    "viewport": [viewport.width, viewport.height],
-                    "scale_factor": harness.scale_factor(),
-                }));
+                push_drag_timing(ctx, viewport, harness.scale_factor(), (*start_x, *start_y), (*end_x, *end_y), trace, None);
             }
             MeasureInteraction::DragCanvas {
                 canvas_id,
@@ -422,25 +258,7 @@ pub(super) fn run_measure_interactions(
                         ctx.gpu_probe,
                     )
                     .map_err(|error| error.to_string())?;
-                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(trace.max_ms);
-                ctx.drag_timings.push(serde_json::json!({
-                    "kind": "canvas",
-                    "canvas_id": canvas_id,
-                    "from": [start_x, start_y],
-                    "to": [end_x, end_y],
-                    "steps": trace.steps,
-                    "p50_ms": trace.p50_ms,
-                    "p95_ms": trace.p95_ms,
-                    "max_ms": trace.max_ms,
-                    "mean_ms": trace.mean_ms,
-                    "layout_jitter_count": trace.layout_jitter_count,
-                    "layout_overflow_steps": trace.layout_overflow_steps,
-                    "gpu_p50_ms": trace.gpu_p50_ms,
-                    "gpu_p95_ms": trace.gpu_p95_ms,
-                    "timing_scope": trace.timing_scope,
-                    "viewport": [viewport.width, viewport.height],
-                    "scale_factor": harness.scale_factor(),
-                }));
+                push_drag_timing(ctx, viewport, harness.scale_factor(), (start_x, start_y), (end_x, end_y), trace, Some(("canvas", "canvas_id", canvas_id)));
             }
             MeasureInteraction::DragWidget {
                 label,
@@ -464,25 +282,7 @@ pub(super) fn run_measure_interactions(
                         ctx.gpu_probe,
                     )
                     .map_err(|error| error.to_string())?;
-                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(trace.max_ms);
-                ctx.drag_timings.push(serde_json::json!({
-                    "kind": "widget",
-                    "label": label,
-                    "from": [start_x, start_y],
-                    "to": [end_x, end_y],
-                    "steps": trace.steps,
-                    "p50_ms": trace.p50_ms,
-                    "p95_ms": trace.p95_ms,
-                    "max_ms": trace.max_ms,
-                    "mean_ms": trace.mean_ms,
-                    "layout_jitter_count": trace.layout_jitter_count,
-                    "layout_overflow_steps": trace.layout_overflow_steps,
-                    "gpu_p50_ms": trace.gpu_p50_ms,
-                    "gpu_p95_ms": trace.gpu_p95_ms,
-                    "timing_scope": trace.timing_scope,
-                    "viewport": [viewport.width, viewport.height],
-                    "scale_factor": harness.scale_factor(),
-                }));
+                push_drag_timing(ctx, viewport, harness.scale_factor(), (start_x, start_y), (end_x, end_y), trace, Some(("widget", "label", label)));
             }
             MeasureInteraction::ScaleChange { scale_factor } => {
                 if !scale_factor.is_finite() || !(0.25..=8.0).contains(scale_factor) {
@@ -655,4 +455,37 @@ pub(super) fn run_measure_interactions(
         }
     }
     Ok(())
+}
+
+fn push_drag_timing(
+    ctx: &mut MeasureInteractionRun<'_>,
+    viewport: ame_ui::app::Viewport,
+    scale_factor: f32,
+    from: (f64, f64),
+    to: (f64, f64),
+    trace: ame_ui::testing::DragStepTrace,
+    extra: Option<(&str, &str, &str)>,
+) {
+    *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(trace.max_ms);
+    let mut entry = serde_json::json!({
+        "from": [from.0, from.1],
+        "to": [to.0, to.1],
+        "steps": trace.steps,
+        "p50_ms": trace.p50_ms,
+        "p95_ms": trace.p95_ms,
+        "max_ms": trace.max_ms,
+        "mean_ms": trace.mean_ms,
+        "layout_jitter_count": trace.layout_jitter_count,
+        "layout_overflow_steps": trace.layout_overflow_steps,
+        "gpu_p50_ms": trace.gpu_p50_ms,
+        "gpu_p95_ms": trace.gpu_p95_ms,
+        "timing_scope": trace.timing_scope,
+        "viewport": [viewport.width, viewport.height],
+        "scale_factor": scale_factor,
+    });
+    if let (Some((kind, key, value)), Some(obj)) = (extra, entry.as_object_mut()) {
+        obj.insert("kind".to_owned(), serde_json::json!(kind));
+        obj.insert(key.to_owned(), serde_json::json!(value));
+    }
+    ctx.drag_timings.push(entry);
 }
