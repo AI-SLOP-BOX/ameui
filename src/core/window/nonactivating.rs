@@ -71,7 +71,7 @@ pub(crate) fn apply_nonactivating_window_style(
             dw_new_long: isize,
         ) -> isize;
         fn SetWindowPos(
-            hwnd: *mut c_void,
+            hwnd: *mut std::ffi::c_void,
             hwnd_insert_after: *mut std::ffi::c_void,
             x: i32,
             y: i32,
