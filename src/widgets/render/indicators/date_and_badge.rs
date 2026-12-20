@@ -1,5 +1,3 @@
-#![allow(clippy::too_many_arguments)]
-
 use super::super::*;
 
 impl WidgetRenderer {
@@ -8,11 +6,11 @@ impl WidgetRenderer {
         scene: &mut Scene,
         node: &ViewNode,
         bounds: &crate::layout::LayoutBox,
-        x: f32,
-        y: f32,
+        origin: [f32; 2],
         states: &mut ViewStateStore,
         theme: &Theme,
     ) -> Result<bool, String> {
+        let [x, y] = origin;
         match &node.kind {
             ViewKind::DatePicker { date, action_id: _ } => {
                 let Some((year, month, _day)) = crate::view::parse_iso_date(date) else {
