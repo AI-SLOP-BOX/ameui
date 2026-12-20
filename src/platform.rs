@@ -85,6 +85,27 @@ mod high_contrast_tests {
         assert_eq!(escape_applescript_string("a\nb\tc\0d"), "a\\nb\\tc d");
     }
 
+
+    #[test]
+    fn windows_file_filter_sanitizes_delimiters_and_skips_empty_extensions() {
+        use super::{FileDialogFilter, format_windows_file_filter};
+        let filters = vec![
+            FileDialogFilter {
+                name: "Empty".to_owned(),
+                extensions: vec!["".to_owned(), "...".to_owned()],
+            },
+            FileDialogFilter {
+                name: "Bob's|Images".to_owned(),
+                extensions: vec![".png".to_owned(), "jp|eg;".to_owned()],
+            },
+        ];
+        assert_eq!(
+            format_windows_file_filter(&filters).as_deref(),
+            Some("Bob''s Images|*.png;*.jpeg")
+        );
+        assert_eq!(format_windows_file_filter(&[]), None);
+    }
+
     #[test]
     fn detect_os_high_contrast_honors_env_override() {
         assert!(super::native_dialogs_and_safe_area::parse_high_contrast_override("1"));
@@ -111,6 +132,31 @@ pub(crate) fn escape_applescript_string(value: &str) -> String {
         }
     }
     out
+}
+
+
+/// Build a Windows Forms `FileDialog.Filter` string escaped for interpolation
+/// inside a PowerShell single-quoted literal. Strips delimiter characters from
+/// labels/extensions and omits filters with no valid extensions so Windows Forms
+/// never raises `ArgumentException`.
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn format_windows_file_filter(filters: &[FileDialogFilter]) -> Option<String> {
+    let mut parts = Vec::new();
+    for filter in filters {
+        let patterns: Vec<String> = filter
+            .extensions
+            .iter()
+            .map(|ext| ext.trim().trim_start_matches('.').replace(['|', ';'], ""))
+            .filter(|ext| !ext.is_empty())
+            .map(|ext| format!("*.{ext}"))
+            .collect();
+        if patterns.is_empty() {
+            continue;
+        }
+        let label = filter.name.replace('|', " ");
+        parts.push(format!("{}|{}", label, patterns.join(";")));
+    }
+    (!parts.is_empty()).then(|| parts.join("|").replace('\'', "''"))
 }
 
 mod scroll_and_dialogs;
