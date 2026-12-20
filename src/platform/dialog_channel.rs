@@ -248,6 +248,18 @@ impl NativeFileDialog {
         outcome_from_single(super::mobile_and_wasm_dialogs::wasm::pick_folder_async(&self).await)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn spawn_native_handle(
+        run: impl FnOnce() -> DialogOutcome + Send + 'static,
+    ) -> FileDialogHandle<DialogOutcome> {
+        let handle = FileDialogHandle::new();
+        let tx = handle.clone();
+        std::thread::spawn(move || {
+            tx.push(run());
+        });
+        handle
+    }
+
     /// Spawns a file-picker dialog and returns a queue-backed handle to poll on the UI thread.
     pub fn pick_file_handle(self) -> FileDialogHandle<DialogOutcome> {
         #[cfg(target_arch = "wasm32")]
@@ -255,14 +267,7 @@ impl NativeFileDialog {
             Self::spawn_handle(self.resolve_pick_file_wasm())
         }
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let handle = FileDialogHandle::new();
-            let tx = handle.clone();
-            std::thread::spawn(move || {
-                tx.push(outcome_from_single(self.pick_file_result()));
-            });
-            handle
-        }
+        Self::spawn_native_handle(move || outcome_from_single(self.pick_file_result()))
     }
 
     /// Spawns a multi-file-picker dialog and returns a queue-backed handle to poll on the UI thread (#127).
@@ -272,14 +277,7 @@ impl NativeFileDialog {
             Self::spawn_handle(self.resolve_pick_files_wasm())
         }
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let handle = FileDialogHandle::new();
-            let tx = handle.clone();
-            std::thread::spawn(move || {
-                tx.push(outcome_from_multiple(self.pick_files_result()));
-            });
-            handle
-        }
+        Self::spawn_native_handle(move || outcome_from_multiple(self.pick_files_result()))
     }
 
     /// Spawns a save-file dialog and returns a queue-backed handle to poll on the UI thread.
@@ -289,14 +287,7 @@ impl NativeFileDialog {
             Self::spawn_handle(self.resolve_save_file_wasm())
         }
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let handle = FileDialogHandle::new();
-            let tx = handle.clone();
-            std::thread::spawn(move || {
-                tx.push(outcome_from_single(self.save_file_result()));
-            });
-            handle
-        }
+        Self::spawn_native_handle(move || outcome_from_single(self.save_file_result()))
     }
 
     /// Spawns a folder-picker dialog and returns a queue-backed handle to poll on the UI thread.
@@ -306,14 +297,7 @@ impl NativeFileDialog {
             Self::spawn_handle(self.resolve_pick_folder_wasm())
         }
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let handle = FileDialogHandle::new();
-            let tx = handle.clone();
-            std::thread::spawn(move || {
-                tx.push(outcome_from_single(self.pick_folder_result()));
-            });
-            handle
-        }
+        Self::spawn_native_handle(move || outcome_from_single(self.pick_folder_result()))
     }
 
     #[cfg(not(target_arch = "wasm32"))]
