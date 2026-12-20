@@ -22,6 +22,79 @@ struct HorizontalRegionArgs<'a> {
 }
 
 impl WidgetRenderer {
+    #[allow(clippy::too_many_arguments)]
+    fn paint_scroll_children(
+        &mut self,
+        scene: &mut Scene,
+        layout: &crate::layout::LayoutTree,
+        node: &ViewNode,
+        children: &[ViewNode],
+        states: &mut ViewStateStore,
+        theme: &Theme,
+        assets: &AssetStore,
+        state_context: &StateContext,
+        motion: State<ScrollMotion>,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        max_offset: f32,
+        horizontal: bool,
+        scrollbar: crate::view::ScrollbarVisibility,
+        child_x: f32,
+        child_y: f32,
+        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+    ) -> Result<(), String> {
+        let clip = ClipBounds {
+            x,
+            y,
+            width,
+            height,
+        };
+        if !self.preserve_interaction_metadata {
+            self.scroll_bounds.push(ScrollBounds {
+                identity: node.identity.clone(),
+                motion,
+                x,
+                y,
+                width,
+                height,
+                max_offset,
+                horizontal,
+                scrollbar,
+                clips: self.active_clips.clone(),
+                paint_transform: self.paint_transform,
+            });
+        }
+        let clip_rect = Rect::new(
+            f64::from(x),
+            f64::from(y),
+            f64::from(x + width),
+            f64::from(y + height),
+        );
+        scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+        self.active_clips.push(clip);
+        self.active_scroll_paths.push(node.identity.clone());
+        for child in children {
+            self.paint_node(
+                scene,
+                layout,
+                child,
+                states,
+                theme,
+                assets,
+                state_context,
+                child_x,
+                child_y,
+                canvas,
+            )?;
+        }
+        self.active_scroll_paths.pop();
+        self.active_clips.pop();
+        scene.pop_layer();
+        Ok(())
+    }
+
     fn paint_horizontal_region(
         &mut self,
         args: HorizontalRegionArgs<'_>,
@@ -60,53 +133,11 @@ impl WidgetRenderer {
                 ..current_motion
             });
         }
-        let clip = ClipBounds {
-            x,
-            y,
-            width: bounds.size.width,
-            height: bounds.size.height,
-        };
-        if !self.preserve_interaction_metadata {
-            self.scroll_bounds.push(ScrollBounds {
-                identity: node.identity.clone(),
-                motion,
-                x,
-                y,
-                width: bounds.size.width,
-                height: bounds.size.height,
-                max_offset,
-                horizontal: true,
-                scrollbar,
-                clips: self.active_clips.clone(),
-                paint_transform: self.paint_transform,
-            });
-        }
-        let clip_rect = Rect::new(
-            f64::from(x),
-            f64::from(y),
-            f64::from(x + bounds.size.width),
-            f64::from(y + bounds.size.height),
-        );
-        scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
-        self.active_clips.push(clip);
-        self.active_scroll_paths.push(node.identity.clone());
-        for child in &node.children {
-            self.paint_node(
-                scene,
-                layout,
-                child,
-                states,
-                theme,
-                assets,
-                state_context,
-                x - paint_offset,
-                y,
-                canvas,
-            )?;
-        }
-        self.active_scroll_paths.pop();
-        self.active_clips.pop();
-        scene.pop_layer();
+        self.paint_scroll_children(
+            scene, layout, node, &node.children, states, theme, assets, state_context,
+            motion, x, y, bounds.size.width, bounds.size.height, max_offset, true, scrollbar,
+            x - paint_offset, y, canvas,
+        )?;
         if max_offset > 0.0 && bounds.size.width > 32.0 {
             let track_width = bounds.size.width - 10.0;
             let thumb_width = (track_width * bounds.size.width / content_width)
@@ -269,53 +300,11 @@ impl WidgetRenderer {
                     0.0
                 };
                 let paint_offset = current_offset + overscroll;
-                let clip = ClipBounds {
-                    x,
-                    y,
-                    width: bounds.size.width,
-                    height: bounds.size.height,
-                };
-                if !self.preserve_interaction_metadata {
-                    self.scroll_bounds.push(ScrollBounds {
-                        identity: node.identity.clone(),
-                        motion,
-                        x,
-                        y,
-                        width: bounds.size.width,
-                        height: bounds.size.height,
-                        max_offset,
-                        horizontal: true,
-                        scrollbar: *scrollbar,
-                        clips: self.active_clips.clone(),
-                        paint_transform: self.paint_transform,
-                    });
-                }
-                let clip_rect = Rect::new(
-                    f64::from(x),
-                    f64::from(y),
-                    f64::from(x + bounds.size.width),
-                    f64::from(y + bounds.size.height),
-                );
-                scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
-                self.active_clips.push(clip);
-                self.active_scroll_paths.push(node.identity.clone());
-                for child in &node.children {
-                    self.paint_node(
-                        scene,
-                        layout,
-                        child,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x - paint_offset,
-                        y,
-                        canvas,
-                    )?;
-                }
-                self.active_scroll_paths.pop();
-                self.active_clips.pop();
-                scene.pop_layer();
+                self.paint_scroll_children(
+                    scene, layout, node, &node.children, states, theme, assets, state_context,
+                    motion, x, y, bounds.size.width, bounds.size.height, max_offset, true, *scrollbar,
+                    x - paint_offset, y, canvas,
+                )?;
                 if max_offset > 0.0 && bounds.size.width > 32.0 {
                     let track_width = bounds.size.width - 10.0;
                     let thumb_width = (track_width * bounds.size.width / content_width)
@@ -412,53 +401,11 @@ impl WidgetRenderer {
                     motion.set(next_motion);
                 }
                 let paint_offset = current_offset + next_motion.overscroll;
-                let clip = ClipBounds {
-                    x,
-                    y,
-                    width: bounds.size.width,
-                    height: bounds.size.height,
-                };
-                if !self.preserve_interaction_metadata {
-                    self.scroll_bounds.push(ScrollBounds {
-                        identity: node.identity.clone(),
-                        motion,
-                        x,
-                        y,
-                        width: bounds.size.width,
-                        height: bounds.size.height,
-                        max_offset,
-                        horizontal: false,
-                        scrollbar: *scrollbar,
-                        clips: self.active_clips.clone(),
-                        paint_transform: self.paint_transform,
-                    });
-                }
-                let clip_rect = Rect::new(
-                    f64::from(x),
-                    f64::from(y),
-                    f64::from(x + bounds.size.width),
-                    f64::from(y + bounds.size.height),
-                );
-                scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
-                self.active_clips.push(clip);
-                self.active_scroll_paths.push(node.identity.clone());
-                for child in &node.children {
-                    self.paint_node(
-                        scene,
-                        layout,
-                        child,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x,
-                        y - paint_offset,
-                        canvas,
-                    )?;
-                }
-                self.active_scroll_paths.pop();
-                self.active_clips.pop();
-                scene.pop_layer();
+                self.paint_scroll_children(
+                    scene, layout, node, &node.children, states, theme, assets, state_context,
+                    motion, x, y, bounds.size.width, bounds.size.height, max_offset, false, *scrollbar,
+                    x, y - paint_offset, canvas,
+                )?;
                 if max_offset > 0.0 && bounds.size.height > 32.0 {
                     let track_top = y + 5.0;
                     let track_height = bounds.size.height - 10.0;
@@ -535,36 +482,6 @@ impl WidgetRenderer {
                         ..current_motion
                     });
                 }
-                let clip = ClipBounds {
-                    x,
-                    y,
-                    width: bounds.size.width,
-                    height: bounds.size.height,
-                };
-                if !self.preserve_interaction_metadata {
-                    self.scroll_bounds.push(ScrollBounds {
-                        identity: node.identity.clone(),
-                        motion,
-                        x,
-                        y,
-                        width: bounds.size.width,
-                        height: bounds.size.height,
-                        max_offset,
-                        horizontal: false,
-                        scrollbar: *scrollbar,
-                        clips: self.active_clips.clone(),
-                        paint_transform: self.paint_transform,
-                    });
-                }
-                let clip_rect = Rect::new(
-                    f64::from(x),
-                    f64::from(y),
-                    f64::from(x + bounds.size.width),
-                    f64::from(y + bounds.size.height),
-                );
-                scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
-                self.active_clips.push(clip);
-                self.active_scroll_paths.push(node.identity.clone());
                 let range = self
                     .virtual_ranges
                     .get(&node.identity)
@@ -572,23 +489,11 @@ impl WidgetRenderer {
                     .unwrap_or(0..0);
                 let start = range.start.min(node.children.len());
                 let end = range.end.clamp(start, node.children.len());
-                for child in &node.children[start..end] {
-                    self.paint_node(
-                        scene,
-                        layout,
-                        child,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x,
-                        y - paint_offset,
-                        canvas,
-                    )?;
-                }
-                self.active_scroll_paths.pop();
-                self.active_clips.pop();
-                scene.pop_layer();
+                self.paint_scroll_children(
+                    scene, layout, node, &node.children[start..end], states, theme, assets, state_context,
+                    motion, x, y, bounds.size.width, bounds.size.height, max_offset, false, *scrollbar,
+                    x, y - paint_offset, canvas,
+                )?;
                 if max_offset > 0.0 && bounds.size.height > 32.0 {
                     let track_top = y + 5.0;
                     let track_height = bounds.size.height - 10.0;
