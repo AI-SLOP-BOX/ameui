@@ -353,7 +353,12 @@ pub fn collect_binding_reads(widget: &Widget, output: &mut BTreeSet<String>) {
 pub fn collect_template_reads(template: &str, output: &mut BTreeSet<String>) {
     let mut remainder = template;
     while let Some(start) = remainder.find('{') {
-        remainder = &remainder[start + 1..];
+        let after_open = &remainder[start + 1..];
+        if let Some(stripped) = after_open.strip_prefix('{') {
+            remainder = stripped;
+            continue;
+        }
+        remainder = after_open;
         let Some(end) = remainder.find('}') else {
             break;
         };
@@ -361,18 +366,18 @@ pub fn collect_template_reads(template: &str, output: &mut BTreeSet<String>) {
         remainder = &remainder[end + 1..];
         let mut name = placeholder;
         // plural selector: the argument is a binding reference
-        if let Some(open) = name.find('[')
-            && let Some(close) = name.find(']')
+        if let Some((prefix, rest)) = name.split_once('[')
+            && let Some((plural_argument, _)) = rest.split_once(']')
         {
-            let plural_argument = name[open + 1..close].trim();
+            let plural_argument = plural_argument.trim();
             if !plural_argument.is_empty() {
                 output.insert(plural_argument.to_owned());
             }
-            name = name[..open].trim();
+            name = prefix.trim();
         }
         // format specifier: strip `:.NNf` / `:NN` etc.
-        if let Some(colon) = name.find(':') {
-            name = name[..colon].trim();
+        if let Some((prefix, _)) = name.split_once(':') {
+            name = prefix.trim();
         }
         if name.starts_with("t.") {
             continue; // localization key, not a binding
@@ -494,3 +499,18 @@ pub fn collect_binding_walk(widget: &Widget, output: &mut BTreeSet<String>) {
 #[path = "state_lookup.rs"]
 mod state_lookup;
 pub use state_lookup::*;
+
+#[cfg(test)]
+mod collect_template_reads_tests {
+    use super::*;
+
+    #[test]
+    fn collect_template_reads_handles_reversed_brackets_and_escaped_braces() {
+        let mut reads = BTreeSet::new();
+        collect_template_reads("{{ignored}} {a]b[c} {t.items[count]} {total:07}", &mut reads);
+        assert!(reads.contains("count"));
+        assert!(reads.contains("total"));
+        assert!(!reads.contains("ignored"));
+        assert!(!reads.contains("t.items"));
+    }
+}

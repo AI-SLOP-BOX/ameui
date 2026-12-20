@@ -101,7 +101,7 @@ impl<'a> CanvasContext<'a> {
     ) -> Self {
         canvas_text_system()
             .lock()
-            .expect("canvas text system lock must not be poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .ensure_fonts(app_fonts);
         engine.bind_queue_arc(Arc::clone(&queue));
         Self {
