@@ -142,36 +142,37 @@ impl NativeMessageDialog {
         #[cfg(target_os = "linux")]
         {
             let mut cmd = std::process::Command::new("zenity");
-            match self.level {
-                MessageDialogLevel::Info => cmd.arg("--info"),
-                MessageDialogLevel::Warning => cmd.arg("--warning"),
-                MessageDialogLevel::Error => cmd.arg("--error"),
-            };
+            match self.buttons {
+                MessageDialogButtons::Ok => {
+                    cmd.arg(match self.level {
+                        MessageDialogLevel::Info => "--info",
+                        MessageDialogLevel::Warning => "--warning",
+                        MessageDialogLevel::Error => "--error",
+                    });
+                }
+                MessageDialogButtons::OkCancel => {
+                    cmd.arg("--question")
+                        .arg("--ok-label=OK")
+                        .arg("--cancel-label=Cancel");
+                }
+                MessageDialogButtons::YesNo => {
+                    cmd.arg("--question")
+                        .arg("--ok-label=Yes")
+                        .arg("--cancel-label=No");
+                }
+            }
             cmd.arg("--no-markup")
                 .arg(format!("--text={}", self.message));
             if let Some(title) = &self.title {
                 cmd.arg(format!("--title={title}"));
             }
-            if self.buttons == MessageDialogButtons::OkCancel
-                || self.buttons == MessageDialogButtons::YesNo
-            {
-                cmd = std::process::Command::new("zenity");
-                cmd.arg("--question")
-                    .arg("--no-markup")
-                    .arg(format!("--text={}", self.message));
-                if let Some(title) = &self.title {
-                    cmd.arg(format!("--title={title}"));
-                }
-                if self.buttons == MessageDialogButtons::OkCancel {
-                    cmd.arg("--ok-label=OK").arg("--cancel-label=Cancel");
-                } else {
-                    cmd.arg("--ok-label=Yes").arg("--cancel-label=No");
-                }
-            }
             let output = match cmd.output() {
                 Ok(out) => Some(out),
                 Err(_) => {
                     let mut kcmd = std::process::Command::new("kdialog");
+                    if let Some(title) = &self.title {
+                        kcmd.arg("--title").arg(title);
+                    }
                     match self.buttons {
                         MessageDialogButtons::Ok => {
                             kcmd.arg(match self.level {
@@ -185,9 +186,6 @@ impl NativeMessageDialog {
                         }
                     }
                     kcmd.arg(&self.message);
-                    if let Some(title) = &self.title {
-                        kcmd.arg("--title").arg(title);
-                    }
                     kcmd.output().ok()
                 }
             };
