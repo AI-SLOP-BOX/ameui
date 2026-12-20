@@ -444,20 +444,19 @@ impl<A: App> UiTestHarness<A> {
         y: f64,
         modifiers: crate::event::KeyModifiers,
     ) -> Result<bool, UiTestError> {
-        self.canvas_pointer_with_delta(canvas_id, phase, x, y, modifiers, 0.0, 0.0)
+        self.canvas_pointer_with_delta(canvas_id, phase, [x, y], modifiers, [0.0, 0.0])
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn canvas_pointer_with_delta(
         &mut self,
         canvas_id: &str,
         phase: crate::app::CanvasPointerPhase,
-        x: f64,
-        y: f64,
+        pos: [f64; 2],
         modifiers: crate::event::KeyModifiers,
-        delta_x: f64,
-        delta_y: f64,
+        delta: [f64; 2],
     ) -> Result<bool, UiTestError> {
+        let [x, y] = pos;
+        let [delta_x, delta_y] = delta;
         let bounds = self.resolve_canvas_bounds(canvas_id)?;
         let button = match phase {
             crate::app::CanvasPointerPhase::Down | crate::app::CanvasPointerPhase::Up => {
@@ -552,7 +551,7 @@ impl<A: App> UiTestHarness<A> {
         use crate::app::CanvasPointerPhase as Phase;
         let mods = crate::event::KeyModifiers::default();
         let mut any_consumed =
-            self.canvas_pointer_with_delta(canvas_id, Phase::Down, from.0, from.1, mods, 0.0, 0.0)?;
+            self.canvas_pointer_with_delta(canvas_id, Phase::Down, [from.0, from.1], mods, [0.0, 0.0])?;
         let n = steps.max(1);
         let mut prev = from;
         for i in 1..=n {
@@ -562,16 +561,14 @@ impl<A: App> UiTestHarness<A> {
             any_consumed |= self.canvas_pointer_with_delta(
                 canvas_id,
                 Phase::Moved,
-                mx,
-                my,
+                [mx, my],
                 mods,
-                mx - prev.0,
-                my - prev.1,
+                [mx - prev.0, my - prev.1],
             )?;
             prev = (mx, my);
         }
         any_consumed |=
-            self.canvas_pointer_with_delta(canvas_id, Phase::Up, to.0, to.1, mods, 0.0, 0.0)?;
+            self.canvas_pointer_with_delta(canvas_id, Phase::Up, [to.0, to.1], mods, [0.0, 0.0])?;
         Ok(any_consumed)
     }
 }
