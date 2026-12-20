@@ -475,137 +475,6 @@ fn command_target_key(command: &WindowCommand) -> Option<&str> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::{Arc, Mutex};
-
-    #[test]
-    fn host_graph_modal_blocks_primary_and_cascade_closes() {
-        let sent = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::clone(&sent);
-        let manager = WindowManager::new(move |cmd| {
-            sink.lock().unwrap().push(cmd);
-            true
-        });
-
-        let mut host = MultiWindowHost::new();
-        host.set_manager(manager.clone());
-        let primary_winit = WindowId::from(1u64);
-        host.register_primary(primary_winit);
-        assert!(manager.is_open(PRIMARY_WINDOW_KEY));
-        assert_eq!(
-            manager.focused_window_key().as_deref(),
-            Some(PRIMARY_WINDOW_KEY)
-        );
-
-        let modal_winit = WindowId::from(2u64);
-        let modal_id = host
-            .record_secondary_in_graph(
-                "settings".to_owned(),
-                Some(PRIMARY_WINDOW_KEY),
-                WindowKind::Modal,
-                modal_winit,
-            )
-            .expect("modal child creation");
-        assert!(host.graph.is_blocked(host.primary_graph_id.unwrap()));
-        assert_eq!(host.graph.focused(), Some(modal_id));
-        assert_eq!(manager.focused_window_key().as_deref(), Some("settings"));
-        assert_eq!(
-            manager.open_window_keys(),
-            vec![PRIMARY_WINDOW_KEY.to_owned(), "settings".to_owned()]
-        );
-
-        let popup_winit = WindowId::from(3u64);
-        host.record_secondary_in_graph(
-            "settings_popup".to_owned(),
-            Some("settings"),
-            WindowKind::Popup,
-            popup_winit,
-        )
-        .expect("popup child creation");
-
-        // Focusing the blocked primary window must leave focus on the modal.
-        host.handle_focus_changed(primary_winit, true, None);
-        assert_eq!(host.graph.focused(), Some(modal_id));
-        assert_eq!(manager.focused_window_key().as_deref(), Some("settings"));
-
-        // Closing the modal cascades to its popup child and restores primary focus.
-        host.close_by_key("settings", None);
-        assert_eq!(
-            manager.open_window_keys(),
-            vec![PRIMARY_WINDOW_KEY.to_owned()]
-        );
-        assert_eq!(
-            manager.focused_window_key().as_deref(),
-            Some(PRIMARY_WINDOW_KEY)
-        );
-    }
-}
-
-pub(crate) fn dispatch_secondary_control_release<A: App>(
-    state: &mut SecondaryWindowState,
-    app: &mut A,
-    id: crate::view::ViewId,
-    lx: f64,
-    ly: f64,
-) {
-    let kind = state
-        .last_view_tree
-        .as_ref()
-        .and_then(|tree| tree.node(id))
-        .map(|node| node.kind.clone());
-    match kind {
-        Some(crate::view::ViewKind::Switch { disabled: true, .. })
-        | Some(crate::view::ViewKind::Checkbox { disabled: true, .. })
-        | Some(crate::view::ViewKind::Button { disabled: true, .. }) => {}
-        Some(crate::view::ViewKind::Switch { checked, .. }) => {
-            let next = !checked;
-            state.actions.invoke_checkbox_change(id, next);
-            app.on_event(&AmeEvent::CheckboxChanged {
-                target: id,
-                checked: next,
-            });
-            if let Some(action) = state.last_view_tree.as_ref().and_then(|tree| {
-                crate::event::action_invoked(
-                    tree,
-                    id,
-                    crate::event::ActionKind::CheckboxChange,
-                    Some(crate::event::ActionValue::Checked(next)),
-                )
-            }) {
-                app.on_event(&action);
-            }
-        }
-        Some(crate::view::ViewKind::Checkbox {
-            checked,
-            indeterminate,
-            ..
-        }) => {
-            let next = if indeterminate { true } else { !checked };
-            state.actions.invoke_checkbox_change(id, next);
-            app.on_event(&AmeEvent::CheckboxChanged {
-                target: id,
-                checked: next,
-            });
-            if let Some(action) = state.last_view_tree.as_ref().and_then(|tree| {
-                crate::event::action_invoked(
-                    tree,
-                    id,
-                    crate::event::ActionKind::CheckboxChange,
-                    Some(crate::event::ActionValue::Checked(next)),
-                )
-            }) {
-                app.on_event(&action);
-            }
-        }
-        _ => {
-            state.actions.invoke(id, PressEvent { x: lx, y: ly });
-            app.on_event(&AmeEvent::ButtonClicked(id));
-        }
-    }
-}
-
 pub(crate) fn route_secondary_ime_event(
     state: &mut SecondaryWindowState,
     app: &mut dyn App,
@@ -691,4 +560,135 @@ pub(crate) fn handle_secondary_select_activate<A: App>(
         return true;
     }
     false
+}
+
+pub(crate) fn dispatch_secondary_control_release<A: App>(
+    state: &mut SecondaryWindowState,
+    app: &mut A,
+    id: crate::view::ViewId,
+    lx: f64,
+    ly: f64,
+) {
+    let kind = state
+        .last_view_tree
+        .as_ref()
+        .and_then(|tree| tree.node(id))
+        .map(|node| node.kind.clone());
+    match kind {
+        Some(crate::view::ViewKind::Switch { disabled: true, .. })
+        | Some(crate::view::ViewKind::Checkbox { disabled: true, .. })
+        | Some(crate::view::ViewKind::Button { disabled: true, .. }) => {}
+        Some(crate::view::ViewKind::Switch { checked, .. }) => {
+            let next = !checked;
+            state.actions.invoke_checkbox_change(id, next);
+            app.on_event(&AmeEvent::CheckboxChanged {
+                target: id,
+                checked: next,
+            });
+            if let Some(action) = state.last_view_tree.as_ref().and_then(|tree| {
+                crate::event::action_invoked(
+                    tree,
+                    id,
+                    crate::event::ActionKind::CheckboxChange,
+                    Some(crate::event::ActionValue::Checked(next)),
+                )
+            }) {
+                app.on_event(&action);
+            }
+        }
+        Some(crate::view::ViewKind::Checkbox {
+            checked,
+            indeterminate,
+            ..
+        }) => {
+            let next = if indeterminate { true } else { !checked };
+            state.actions.invoke_checkbox_change(id, next);
+            app.on_event(&AmeEvent::CheckboxChanged {
+                target: id,
+                checked: next,
+            });
+            if let Some(action) = state.last_view_tree.as_ref().and_then(|tree| {
+                crate::event::action_invoked(
+                    tree,
+                    id,
+                    crate::event::ActionKind::CheckboxChange,
+                    Some(crate::event::ActionValue::Checked(next)),
+                )
+            }) {
+                app.on_event(&action);
+            }
+        }
+        _ => {
+            state.actions.invoke(id, PressEvent { x: lx, y: ly });
+            app.on_event(&AmeEvent::ButtonClicked(id));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn host_graph_modal_blocks_primary_and_cascade_closes() {
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&sent);
+        let manager = WindowManager::new(move |cmd| {
+            sink.lock().unwrap().push(cmd);
+            true
+        });
+
+        let mut host = MultiWindowHost::new();
+        host.set_manager(manager.clone());
+        let primary_winit = WindowId::from(1u64);
+        host.register_primary(primary_winit);
+        assert!(manager.is_open(PRIMARY_WINDOW_KEY));
+        assert_eq!(
+            manager.focused_window_key().as_deref(),
+            Some(PRIMARY_WINDOW_KEY)
+        );
+
+        let modal_winit = WindowId::from(2u64);
+        let modal_id = host
+            .record_secondary_in_graph(
+                "settings".to_owned(),
+                Some(PRIMARY_WINDOW_KEY),
+                WindowKind::Modal,
+                modal_winit,
+            )
+            .expect("modal child creation");
+        assert!(host.graph.is_blocked(host.primary_graph_id.unwrap()));
+        assert_eq!(host.graph.focused(), Some(modal_id));
+        assert_eq!(manager.focused_window_key().as_deref(), Some("settings"));
+        assert_eq!(
+            manager.open_window_keys(),
+            vec![PRIMARY_WINDOW_KEY.to_owned(), "settings".to_owned()]
+        );
+
+        let popup_winit = WindowId::from(3u64);
+        host.record_secondary_in_graph(
+            "settings_popup".to_owned(),
+            Some("settings"),
+            WindowKind::Popup,
+            popup_winit,
+        )
+        .expect("popup child creation");
+
+        // Focusing the blocked primary window must leave focus on the modal.
+        host.handle_focus_changed(primary_winit, true, None);
+        assert_eq!(host.graph.focused(), Some(modal_id));
+        assert_eq!(manager.focused_window_key().as_deref(), Some("settings"));
+
+        // Closing the modal cascades to its popup child and restores primary focus.
+        host.close_by_key("settings", None);
+        assert_eq!(
+            manager.open_window_keys(),
+            vec![PRIMARY_WINDOW_KEY.to_owned()]
+        );
+        assert_eq!(
+            manager.focused_window_key().as_deref(),
+            Some(PRIMARY_WINDOW_KEY)
+        );
+    }
 }
