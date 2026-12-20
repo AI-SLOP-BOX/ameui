@@ -12,19 +12,17 @@ impl WidgetRenderer {
         width: f32,
         height: f32,
     ) {
-        self.paint_material_backdrop_with_theme(scene, spec, x, y, width, height, None);
+        self.paint_material_backdrop_with_theme(scene, spec, [x, y, width, height], None);
     }
 
     pub(crate) fn paint_material_backdrop_with_theme(
         &mut self,
         scene: &mut Scene,
         spec: &crate::view::MaterialSpec,
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
+        rect: [f32; 4],
         theme: Option<&Theme>,
     ) {
+        let [x, y, width, height] = rect;
         let valid_geometry = x.is_finite()
             && y.is_finite()
             && width.is_finite()
