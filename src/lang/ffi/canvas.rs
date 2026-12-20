@@ -891,4 +891,162 @@ mod tests {
             ame_canvas_free(canvas);
         }
     }
+
+    #[test]
+    fn canvas_rounded_rect_line_and_alpha_blend_work() {
+        unsafe {
+            let canvas = ame_canvas_new(24, 24);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            let cmds = [
+                // Filled rounded rect at (2,2) size 12x12 radius 4
+                AmeDrawCmd {
+                    kind: AME_DRAW_ROUNDED_RECT,
+                    color_rgba: 0x0080_FFFF,
+                    p: [2.0, 2.0, 12.0, 12.0, 4.0, 0.0],
+                },
+                // Horizontal red line along row 20 from x=2 to x=18, thickness 2
+                AmeDrawCmd {
+                    kind: AME_DRAW_LINE,
+                    color_rgba: 0xFF00_00FF,
+                    p: [2.0, 20.5, 18.0, 20.5, 2.0, 0.0],
+                },
+                // Translucent white rect outline (50% alpha) — corners must not double-blend
+                AmeDrawCmd {
+                    kind: AME_DRAW_RECT_OUTLINE,
+                    color_rgba: 0xFFFF_FF80,
+                    p: [15.0, 2.0, 6.0, 6.0, 1.0, 0.0],
+                },
+            ];
+            assert_eq!(
+                ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()),
+                1
+            );
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            let buf = std::slice::from_raw_parts(ptr, len);
+
+            // Rounded rect outer corner (2,2) stays black; center (8,8) is filled
+            let rr_corner = (2 * 24 + 2) * 4;
+            assert_eq!(&buf[rr_corner..rr_corner + 4], &[0, 0, 0, 255]);
+            let rr_center = (8 * 24 + 8) * 4;
+            assert_eq!(&buf[rr_center..rr_center + 4], &[0, 128, 255, 255]);
+
+            // Line midpoint (10,20) is red; outside endpoint (22,20) stays black
+            let line_mid = (20 * 24 + 10) * 4;
+            assert_eq!(&buf[line_mid..line_mid + 4], &[255, 0, 0, 255]);
+            let line_out = (20 * 24 + 22) * 4;
+            assert_eq!(&buf[line_out..line_out + 4], &[0, 0, 0, 255]);
+
+            // Translucent stroke corner (15,2) matches straight edge (17,2)
+            let stroke_corner = (2 * 24 + 15) * 4;
+            let stroke_edge = (2 * 24 + 17) * 4;
+            assert_eq!(
+                &buf[stroke_corner..stroke_corner + 4],
+                &buf[stroke_edge..stroke_edge + 4]
+            );
+            assert!(buf[stroke_corner] > 0 && buf[stroke_corner] < 200);
+
+            ame_canvas_free(canvas);
+        }
+    }
+
+    #[test]
+    fn canvas_nested_clip_non_finite_and_null_handles_are_safe() {
+        unsafe {
+            // Null handle guards
+            ame_canvas_free(ptr::null_mut());
+            assert_eq!(ame_canvas_resize(ptr::null_mut(), 8, 8), 0);
+            assert_eq!(ame_canvas_clear(ptr::null_mut(), 0xFFFF_FFFF), 0);
+            assert_eq!(
+                ame_canvas_set_rgba(ptr::null_mut(), 1, 1, [0u8; 4].as_ptr(), 4),
+                0
+            );
+            assert_eq!(
+                ame_canvas_copy_rgba(ptr::null(), [0u8; 4].as_mut_ptr(), 4),
+                0
+            );
+            assert_eq!(ame_canvas_submit_commands(ptr::null_mut(), ptr::null(), 0), 0);
+            assert!(
+                ame_canvas_rgba_ptr(ptr::null(), ptr::null_mut(), ptr::null_mut(), ptr::null_mut())
+                    .is_null()
+            );
+            assert_eq!(ame_canvas_command_count(ptr::null()), 0);
+
+            let canvas = ame_canvas_new(16, 16);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            // Null cmds pointer with non-zero count is rejected
+            assert_eq!(ame_canvas_submit_commands(canvas, ptr::null(), 1), 0);
+
+            let cmds = [
+                // Nested clips intersect to [4..10, 4..10]
+                AmeDrawCmd {
+                    kind: AME_DRAW_CLIP_PUSH,
+                    color_rgba: 0,
+                    p: [2.0, 2.0, 8.0, 8.0, 0.0, 0.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_CLIP_PUSH,
+                    color_rgba: 0,
+                    p: [4.0, 4.0, 10.0, 10.0, 0.0, 0.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_RECT,
+                    color_rgba: 0x00FF_FFFF,
+                    p: [0.0, 0.0, 16.0, 16.0, 0.0, 0.0],
+                },
+                // Non-finite inputs are ignored cleanly
+                AmeDrawCmd {
+                    kind: AME_DRAW_RECT,
+                    color_rgba: 0xFF00_00FF,
+                    p: [f32::NAN, 0.0, 4.0, 4.0, 0.0, 0.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_LINE,
+                    color_rgba: 0xFF00_00FF,
+                    p: [0.0, 0.0, f32::INFINITY, 5.0, 2.0, 0.0],
+                },
+                // Extra pops cannot pop the root clip
+                AmeDrawCmd {
+                    kind: AME_DRAW_CLIP_POP,
+                    color_rgba: 0,
+                    p: [0.0; 6],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_CLIP_POP,
+                    color_rgba: 0,
+                    p: [0.0; 6],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_CLIP_POP,
+                    color_rgba: 0,
+                    p: [0.0; 6],
+                },
+            ];
+            assert_eq!(
+                ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()),
+                1
+            );
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            let buf = std::slice::from_raw_parts(ptr, len);
+
+            // (3,3) is inside first clip but outside intersection -> stays black
+            let outside = (3 * 16 + 3) * 4;
+            assert_eq!(&buf[outside..outside + 4], &[0, 0, 0, 255]);
+            // (5,5) is inside intersection -> cyan
+            let inside = (5 * 16 + 5) * 4;
+            assert_eq!(&buf[inside..inside + 4], &[0, 255, 255, 255]);
+            // (11,11) is inside second clip but outside first -> stays black
+            let outside2 = (11 * 16 + 11) * 4;
+            assert_eq!(&buf[outside2..outside2 + 4], &[0, 0, 0, 255]);
+
+            ame_canvas_free(canvas);
+        }
+    }
 }
