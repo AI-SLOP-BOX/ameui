@@ -437,4 +437,101 @@ app FloatProbe {
             ame_runtime_free(runtime);
         }
     }
+
+    #[test]
+    fn ame_runtime_theme_edition_typed_bindings_and_null_guards() {
+        let source = CString::new(
+            r#"
+app AbiProbe {
+  theme light;
+  window { title: "Probe" size: 320, 200 min_size: 240, 160 }
+  bind count: Int = 1;
+  bind gain: Float = 2.0;
+  bind enabled: Bool = false;
+  bind label: String = "init";
+  view { Text("{label}") }
+}
+"#,
+        )
+        .unwrap();
+        let count_name = CString::new("count").unwrap();
+        let gain_name = CString::new("gain").unwrap();
+        let enabled_name = CString::new("enabled").unwrap();
+        let label_name = CString::new("label").unwrap();
+        let new_label = CString::new("updated").unwrap();
+        let mut err: *mut c_char = ptr::null_mut();
+
+        unsafe {
+            // Null safety
+            ame_runtime_free(ptr::null_mut());
+            ame_string_free(ptr::null_mut());
+            assert_eq!(ame_runtime_theme(ptr::null()), -1);
+            assert!(ame_runtime_view_json_with_error(ptr::null_mut(), &mut err).is_null());
+            assert!(!err.is_null());
+
+            // Error slot reuse: invalid edition overwrites previous error safely
+            assert!(ame_runtime_new_with_edition(source.as_ptr(), 9999, &mut err).is_null());
+            assert!(!err.is_null());
+
+            // Valid compile with legacy edition clears error slot
+            let runtime = ame_runtime_new_with_edition(source.as_ptr(), 0, &mut err);
+            assert!(!runtime.is_null());
+            assert!(err.is_null());
+
+            // Theme get/set and invalid theme rejection
+            assert_eq!(ame_runtime_theme(runtime), 0);
+            assert_eq!(ame_runtime_set_theme(runtime, 1, &mut err), 1);
+            assert!(err.is_null());
+            assert_eq!(ame_runtime_theme(runtime), 1);
+            assert_eq!(ame_runtime_set_theme(runtime, 7, &mut err), 0);
+            assert!(!err.is_null());
+            ame_string_free(err);
+            err = ptr::null_mut();
+
+            // Int round-trip & mismatch
+            let mut iv = 0_i64;
+            assert_eq!(ame_runtime_get_int(runtime, count_name.as_ptr(), &mut iv), 1);
+            assert_eq!(iv, 1);
+            assert_eq!(ame_runtime_get_int(runtime, label_name.as_ptr(), &mut iv), 0);
+            assert_eq!(ame_runtime_set_int(runtime, count_name.as_ptr(), 42, &mut err), 1);
+            assert_eq!(ame_runtime_get_int(runtime, count_name.as_ptr(), &mut iv), 1);
+            assert_eq!(iv, 42);
+
+            // Float rejects non-finite values
+            assert_eq!(ame_runtime_set_float(runtime, gain_name.as_ptr(), f64::NAN, &mut err), 0);
+            assert!(!err.is_null());
+            assert_eq!(
+                ame_runtime_set_float(runtime, gain_name.as_ptr(), f64::INFINITY, &mut err),
+                0
+            );
+            assert!(!err.is_null());
+            ame_string_free(err);
+            err = ptr::null_mut();
+
+            // Bool round-trip
+            let mut bv = -1_i32;
+            assert_eq!(ame_runtime_get_bool(runtime, enabled_name.as_ptr(), &mut bv), 1);
+            assert_eq!(bv, 0);
+            assert_eq!(ame_runtime_set_bool(runtime, enabled_name.as_ptr(), 1, &mut err), 1);
+            assert_eq!(ame_runtime_get_bool(runtime, enabled_name.as_ptr(), &mut bv), 1);
+            assert_eq!(bv, 1);
+
+            // String round-trip & mismatch
+            assert!(ame_runtime_get_string(runtime, count_name.as_ptr()).is_null());
+            let s0 = ame_runtime_get_string(runtime, label_name.as_ptr());
+            assert!(!s0.is_null());
+            assert_eq!(CStr::from_ptr(s0).to_str().unwrap(), "init");
+            ame_string_free(s0);
+            assert_eq!(
+                ame_runtime_set_string(runtime, label_name.as_ptr(), new_label.as_ptr(), &mut err),
+                1
+            );
+            let s1 = ame_runtime_get_string(runtime, label_name.as_ptr());
+            assert!(!s1.is_null());
+            assert_eq!(CStr::from_ptr(s1).to_str().unwrap(), "updated");
+            ame_string_free(s1);
+
+            ame_runtime_free(runtime);
+        }
+    }
 }
