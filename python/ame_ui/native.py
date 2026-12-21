@@ -49,6 +49,12 @@ AME_DRAW_OCTAGON = 33
 AME_DRAW_OCTAGON_OUTLINE = 34
 AME_DRAW_ARROW = 35
 AME_DRAW_DASHED_LINE = 36
+AME_DRAW_PARALLELOGRAM = 37
+AME_DRAW_PARALLELOGRAM_OUTLINE = 38
+AME_DRAW_TRAPEZOID = 39
+AME_DRAW_TRAPEZOID_OUTLINE = 40
+AME_DRAW_DOUBLE_ARROW = 41
+AME_DRAW_DOTTED_LINE = 42
 
 
 class AmeDrawCmd(ctypes.Structure):
@@ -487,6 +493,106 @@ class AmeDrawCmd(ctypes.Structure):
             AME_DRAW_DASHED_LINE,
             color_rgba,
             (ctypes.c_float * 6)(x0, y0, x1, y1, thickness, dash_len),
+        )
+
+    @classmethod
+    def parallelogram(
+        cls,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        skew_x: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_PARALLELOGRAM,
+            color_rgba,
+            (ctypes.c_float * 6)(x, y, w, h, skew_x, 0.0),
+        )
+
+    @classmethod
+    def parallelogram_outline(
+        cls,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        skew_x: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_PARALLELOGRAM_OUTLINE,
+            color_rgba,
+            (ctypes.c_float * 6)(x, y, w, h, skew_x, thickness),
+        )
+
+    @classmethod
+    def trapezoid(
+        cls,
+        cx: float,
+        top_y: float,
+        top_w: float,
+        bottom_y: float,
+        bottom_w: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_TRAPEZOID,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, top_y, top_w, bottom_y, bottom_w, 0.0),
+        )
+
+    @classmethod
+    def trapezoid_outline(
+        cls,
+        cx: float,
+        top_y: float,
+        top_w: float,
+        bottom_y: float,
+        bottom_w: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_TRAPEZOID_OUTLINE,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, top_y, top_w, bottom_y, bottom_w, thickness),
+        )
+
+    @classmethod
+    def double_arrow(
+        cls,
+        x0: float,
+        y0: float,
+        x1: float,
+        y1: float,
+        head_size: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_DOUBLE_ARROW,
+            color_rgba,
+            (ctypes.c_float * 6)(x0, y0, x1, y1, head_size, thickness),
+        )
+
+    @classmethod
+    def dotted_line(
+        cls,
+        x0: float,
+        y0: float,
+        x1: float,
+        y1: float,
+        radius: float,
+        spacing: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_DOTTED_LINE,
+            color_rgba,
+            (ctypes.c_float * 6)(x0, y0, x1, y1, radius, spacing),
         )
 
     @classmethod
