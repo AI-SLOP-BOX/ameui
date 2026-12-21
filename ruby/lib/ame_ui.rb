@@ -41,6 +41,12 @@ module AmeUI
     HEXAGON_OUTLINE      = 28
     STAR                 = 29
     STAR_OUTLINE         = 30
+    PENTAGON             = 31
+    PENTAGON_OUTLINE     = 32
+    OCTAGON              = 33
+    OCTAGON_OUTLINE      = 34
+    ARROW                = 35
+    DASHED_LINE          = 36
 
     # Pack a 32-byte little-endian/native AmeDrawCmd struct (`uint32 kind, uint32 color_rgba, float p[6]`).
     def self.pack(kind, color_rgba, p0 = 0.0, p1 = 0.0, p2 = 0.0, p3 = 0.0, p4 = 0.0, p5 = 0.0)
@@ -165,6 +171,30 @@ module AmeUI
 
     def self.star_outline(cx, cy, outer_radius, inner_radius, rotation_rad, thickness, color_rgba)
       pack(STAR_OUTLINE, color_rgba, cx, cy, outer_radius, inner_radius, rotation_rad, thickness)
+    end
+
+    def self.pentagon(cx, cy, radius, rotation_rad, color_rgba)
+      pack(PENTAGON, color_rgba, cx, cy, radius, rotation_rad)
+    end
+
+    def self.pentagon_outline(cx, cy, radius, rotation_rad, thickness, color_rgba)
+      pack(PENTAGON_OUTLINE, color_rgba, cx, cy, radius, rotation_rad, thickness)
+    end
+
+    def self.octagon(cx, cy, radius, rotation_rad, color_rgba)
+      pack(OCTAGON, color_rgba, cx, cy, radius, rotation_rad)
+    end
+
+    def self.octagon_outline(cx, cy, radius, rotation_rad, thickness, color_rgba)
+      pack(OCTAGON_OUTLINE, color_rgba, cx, cy, radius, rotation_rad, thickness)
+    end
+
+    def self.arrow(x0, y0, x1, y1, head_size, thickness, color_rgba)
+      pack(ARROW, color_rgba, x0, y0, x1, y1, head_size, thickness)
+    end
+
+    def self.dashed_line(x0, y0, x1, y1, thickness, dash_len, color_rgba)
+      pack(DASHED_LINE, color_rgba, x0, y0, x1, y1, thickness, dash_len)
     end
   end
 
