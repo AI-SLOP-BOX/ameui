@@ -119,7 +119,7 @@ int main() {
     assert(canvas != nullptr);
     assert(ame_canvas_resize(canvas, 12, 12) == 1);
     assert(ame_canvas_clear(canvas, 0x000000FFu) == 1);
-    const AmeDrawCmd cmds[15] = {
+    const AmeDrawCmd cmds[21] = {
         {AME_DRAW_CLIP_PUSH, 0u, {0.0f, 0.0f, 12.0f, 12.0f, 0.0f, 0.0f}},
         {AME_DRAW_ROUNDED_RECT, 0x0080FFFFu, {0.0f, 0.0f, 6.0f, 6.0f, 2.0f, 0.0f}},
         {AME_DRAW_LINE, 0xFF0000FFu, {0.0f, 10.0f, 11.0f, 10.0f, 1.0f, 0.0f}},
@@ -135,9 +135,15 @@ int main() {
         {AME_DRAW_QUAD_BEZIER, 0x0088FFFFu, {0.0f, 11.0f, 6.0f, 0.0f, 11.0f, 11.0f}},
         {AME_DRAW_PIE_OUTLINE, 0xFF8800FFu, {1.5f, 1.5f, 4.0f, 0.0f, 1.5707964f, 1.0f}},
         {AME_DRAW_RING, 0x00FF88FFu, {6.0f, 6.0f, 2.0f, 4.0f, 0.0f, 6.2831855f}},
+        {AME_DRAW_RING_OUTLINE, 0xFF0000FFu, {6.0f, 6.0f, 2.0f, 4.0f, 1.0f, 0.0f}},
+        {AME_DRAW_CAPSULE, 0x00FF00FFu, {2.0f, 2.0f, 8.0f, 2.0f, 1.5f, 0.0f}},
+        {AME_DRAW_CAPSULE_OUTLINE, 0x0000FFFFu, {2.0f, 8.0f, 8.0f, 8.0f, 1.5f, 1.0f}},
+        {AME_DRAW_CROSS, 0xFFFF00FFu, {6.0f, 6.0f, 3.0f, 1.0f, 0.0f, 0.0f}},
+        {AME_DRAW_DIAMOND, 0x00FFFFFFu, {6.0f, 6.0f, 3.0f, 3.0f, 0.0f, 0.0f}},
+        {AME_DRAW_DIAMOND_OUTLINE, 0xFF00FFFFu, {6.0f, 6.0f, 4.0f, 4.0f, 1.0f, 0.0f}},
     };
-    assert(ame_canvas_submit_commands(canvas, cmds, 15) == 1);
-    assert(ame_canvas_command_count(canvas) == 15);
+    assert(ame_canvas_submit_commands(canvas, cmds, 21) == 1);
+    assert(ame_canvas_command_count(canvas) == 21);
     uint32_t w = 0, h = 0;
     size_t byte_len = 0;
     const uint8_t *rgba = ame_canvas_rgba_ptr(canvas, &w, &h, &byte_len);
