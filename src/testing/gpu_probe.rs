@@ -11,11 +11,31 @@ pub struct GpuProbeReport {
     pub error: Option<String>,
 }
 
+fn gpu_trace_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        std::env::var("AME_TRACE_GPU")
+            .map(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes" | "on"))
+            .unwrap_or(false)
+    })
+}
+
+fn trace_probe(msg: &str) {
+    if !gpu_trace_enabled() {
+        return;
+    }
+    use std::io::Write;
+    let mut stderr = std::io::stderr().lock();
+    let _ = writeln!(stderr, "[ame:gpu_probe] {msg}");
+    let _ = stderr.flush();
+}
+
 /// Probes the host's headless `wgpu` GPU adapter and, when available, renders a
 /// 16x16 offscreen Vello scene to verify the GPU compute pipeline end-to-end.
 pub fn probe_headless_wgpu() -> GpuProbeReport {
     let instance =
         vello::wgpu::Instance::new(vello::wgpu::InstanceDescriptor::new_without_display_handle());
+    trace_probe("before instance.request_adapter");
     let adapter = pollster::block_on(instance.request_adapter(
         &vello::wgpu::RequestAdapterOptions {
             power_preference: vello::wgpu::PowerPreference::HighPerformance,
@@ -36,7 +56,14 @@ pub fn probe_headless_wgpu() -> GpuProbeReport {
     let adapter_name = Some(info.name.clone());
     let backend = Some(format!("{:?}", info.backend));
     let device_type = Some(format!("{:?}", info.device_type));
+    if gpu_trace_enabled() {
+        trace_probe(&format!(
+            "adapter selected: name={:?} backend={:?} device_type={:?} driver={:?} driver_info={:?}",
+            info.name, info.backend, info.device_type, info.driver, info.driver_info
+        ));
+    }
 
+    trace_probe("before adapter.request_device");
     let device_res =
         pollster::block_on(adapter.request_device(&vello::wgpu::DeviceDescriptor::default()));
     let Ok((device, queue)) = device_res else {
@@ -50,6 +77,7 @@ pub fn probe_headless_wgpu() -> GpuProbeReport {
         };
     };
 
+    trace_probe("before vello::Renderer::new");
     let renderer = vello::Renderer::new(
         &device,
         vello::RendererOptions {
@@ -70,6 +98,7 @@ pub fn probe_headless_wgpu() -> GpuProbeReport {
         };
     };
 
+    trace_probe("before device.create_texture 16x16");
     let texture = device.create_texture(&vello::wgpu::TextureDescriptor {
         label: Some("amec_gpu_probe"),
         size: vello::wgpu::Extent3d {
@@ -94,6 +123,7 @@ pub fn probe_headless_wgpu() -> GpuProbeReport {
         None,
         &vello::kurbo::Rect::new(0.0, 0.0, 16.0, 16.0),
     );
+    trace_probe("before renderer.render_to_texture 16x16");
     let render_res = renderer.render_to_texture(
         &device,
         &queue,
@@ -106,6 +136,7 @@ pub fn probe_headless_wgpu() -> GpuProbeReport {
             antialiasing_method: vello::AaConfig::Area,
         },
     );
+    trace_probe(&format!("render_to_texture done: ok={}", render_res.is_ok()));
     GpuProbeReport {
         adapter_available: true,
         vello_render_ok: render_res.is_ok(),
