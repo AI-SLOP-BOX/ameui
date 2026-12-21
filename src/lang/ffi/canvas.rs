@@ -604,6 +604,61 @@ pub unsafe extern "C" fn ame_canvas_set_rgba(
     .unwrap_or(0)
 }
 
+/// Alpha-blend a tightly packed RGBA8 image sprite onto the canvas at `(dst_x, dst_y)`.
+/// Pixels outside the canvas bounds are clipped cleanly. Returns 1 on success, 0 on
+/// null handle/buffer, zero dimensions, dimension overflow, or length mismatch.
+///
+/// # Safety
+/// `canvas` must be null or a live mutable handle; `src_pixels` must be null or readable
+/// for `src_byte_len` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ame_canvas_blit_rgba(
+    canvas: *mut FfiCanvas,
+    dst_x: i32,
+    dst_y: i32,
+    src_w: u32,
+    src_h: u32,
+    src_pixels: *const u8,
+    src_byte_len: usize,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if canvas.is_null() || src_pixels.is_null() {
+            return 0;
+        }
+        let Some(expected) = checked_rgba_len(src_w, src_h) else {
+            return 0;
+        };
+        if src_byte_len != expected {
+            return 0;
+        }
+        // SAFETY: caller guarantees `src_pixels` is readable for `src_byte_len` bytes.
+        let src = unsafe { std::slice::from_raw_parts(src_pixels, src_byte_len) };
+        let canvas = unsafe { &mut *canvas };
+        let clip = canvas.full_clip();
+        let sw = src_w as usize;
+        for sy in 0..src_h as usize {
+            let Some(ty) = i32::try_from(sy).ok().and_then(|v| dst_y.checked_add(v)) else {
+                continue;
+            };
+            if ty < clip.y0 || ty >= clip.y1 {
+                continue;
+            }
+            for sx in 0..sw {
+                let Some(tx) = i32::try_from(sx).ok().and_then(|v| dst_x.checked_add(v)) else {
+                    continue;
+                };
+                if tx < clip.x0 || tx >= clip.x1 {
+                    continue;
+                }
+                let idx = (sy * sw + sx) * 4;
+                canvas.blend_pixel(tx, ty, clip, [src[idx], src[idx + 1], src[idx + 2], src[idx + 3]]);
+            }
+        }
+        1
+    }))
+    .unwrap_or(0)
+}
+
 /// Copy the tightly packed RGBA8 buffer into a caller-owned output buffer.
 /// Returns 1 on success, 0 on null handle/buffer or insufficient `out_byte_len`.
 ///
@@ -1045,6 +1100,48 @@ mod tests {
             // (11,11) is inside second clip but outside first -> stays black
             let outside2 = (11 * 16 + 11) * 4;
             assert_eq!(&buf[outside2..outside2 + 4], &[0, 0, 0, 255]);
+
+            ame_canvas_free(canvas);
+        }
+    }
+
+    #[test]
+    fn canvas_blit_rgba_clips_and_alpha_blends() {
+        unsafe {
+            assert_eq!(
+                ame_canvas_blit_rgba(ptr::null_mut(), 0, 0, 1, 1, [0u8; 4].as_ptr(), 4),
+                0
+            );
+            let canvas = ame_canvas_new(8, 8);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            // Reject mismatched byte length
+            assert_eq!(
+                ame_canvas_blit_rgba(canvas, 0, 0, 2, 2, [255u8; 4].as_ptr(), 4),
+                0
+            );
+
+            // 2x2 red sprite, second row 50% alpha, blitted partially off-left at (-1, 2)
+            let sprite: [u8; 16] = [
+                255, 0, 0, 255,  0, 255, 0, 255,
+                0, 0, 255, 128,  255, 255, 255, 0,
+            ];
+            assert_eq!(
+                ame_canvas_blit_rgba(canvas, -1, 2, 2, 2, sprite.as_ptr(), sprite.len()),
+                1
+            );
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            let buf = std::slice::from_raw_parts(ptr, len);
+
+            // Sprite (1,0) green lands at canvas (0,2); sprite (0,0) red is clipped
+            let g_idx = (2 * 8) * 4;
+            assert_eq!(&buf[g_idx..g_idx + 4], &[0, 255, 0, 255]);
+            // Sprite (1,1) transparent leaves canvas (0,3) black
+            let t_idx = (3 * 8) * 4;
+            assert_eq!(&buf[t_idx..t_idx + 4], &[0, 0, 0, 255]);
 
             ame_canvas_free(canvas);
         }
