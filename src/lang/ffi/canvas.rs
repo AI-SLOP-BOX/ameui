@@ -14,6 +14,8 @@ pub const AME_DRAW_ROUNDED_RECT_OUTLINE: u32 = 9;
 pub const AME_DRAW_ELLIPSE: u32 = 10;
 pub const AME_DRAW_ELLIPSE_OUTLINE: u32 = 11;
 pub const AME_DRAW_TRIANGLE: u32 = 12;
+pub const AME_DRAW_TRIANGLE_OUTLINE: u32 = 13;
+pub const AME_DRAW_ARC: u32 = 14;
 
 /// Maximum pixel buffer allocation accepted by the C canvas ABI (256 MiB).
 const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
@@ -33,6 +35,8 @@ const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
 /// - `AME_DRAW_ELLIPSE`: `[cx, cy, rx, ry, 0, 0]`
 /// - `AME_DRAW_ELLIPSE_OUTLINE`: `[cx, cy, rx, ry, thickness, 0]`
 /// - `AME_DRAW_TRIANGLE`: `[x0, y0, x1, y1, x2, y2]`
+/// - `AME_DRAW_TRIANGLE_OUTLINE`: `[x0, y0, x1, y1, x2, y2]` (1px outline)
+/// - `AME_DRAW_ARC`: `[cx, cy, radius, start_angle_rad, end_angle_rad, thickness]`
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmeDrawCmd {
@@ -521,6 +525,67 @@ impl FfiCanvas {
         }
     }
 
+    fn stroke_triangle(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        if !p.into_iter().all(f32::is_finite) {
+            return;
+        }
+        let [x0, y0, x1, y1, x2, y2] = p;
+        self.draw_line(clip, [x0, y0, x1, y1], 1.0, src);
+        self.draw_line(clip, [x1, y1, x2, y2], 1.0, src);
+        self.draw_line(clip, [x2, y2, x0, y0], 1.0, src);
+    }
+
+    fn stroke_arc(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, radius, start_rad, end_rad, thickness] = p;
+        if ![cx, cy, radius, start_rad, end_rad, thickness]
+            .into_iter()
+            .all(f32::is_finite)
+            || radius <= 0.0
+        {
+            return;
+        }
+        let sweep = end_rad - start_rad;
+        if sweep.abs() <= 1e-6 {
+            return;
+        }
+        let t = thickness.max(1.0);
+        let half_t = t * 0.5;
+        let inner_r = (radius - half_t).max(0.0);
+        let outer_r = radius + half_t;
+        let inner_r2 = inner_r * inner_r;
+        let outer_r2 = outer_r * outer_r;
+        let full_circle = sweep.abs() >= std::f32::consts::TAU - 1e-5;
+        let (a_start, a_sweep) = if sweep >= 0.0 {
+            (start_rad.rem_euclid(std::f32::consts::TAU), sweep)
+        } else {
+            (end_rad.rem_euclid(std::f32::consts::TAU), -sweep)
+        };
+
+        let x0 = ((cx - outer_r).floor() as i32).max(clip.x0);
+        let y0 = ((cy - outer_r).floor() as i32).max(clip.y0);
+        let x1 = ((cx + outer_r).ceil() as i32).min(clip.x1);
+        let y1 = ((cy + outer_r).ceil() as i32).min(clip.y1);
+        for py in y0..y1 {
+            let dy = (py as f32 + 0.5) - cy;
+            let dy2 = dy * dy;
+            for px in x0..x1 {
+                let dx = (px as f32 + 0.5) - cx;
+                let d2 = dx * dx + dy2;
+                if d2 < inner_r2 || d2 > outer_r2 {
+                    continue;
+                }
+                if !full_circle {
+                    let angle = dy.atan2(dx).rem_euclid(std::f32::consts::TAU);
+                    let rel = (angle - a_start).rem_euclid(std::f32::consts::TAU);
+                    if rel > a_sweep {
+                        continue;
+                    }
+                }
+                self.blend_pixel(px, py, clip, src);
+            }
+        }
+    }
+
     fn execute(&mut self, cmds: &[AmeDrawCmd]) {
         let mut clips = vec![self.full_clip()];
         for cmd in cmds {
@@ -599,6 +664,12 @@ impl FfiCanvas {
                 }
                 AME_DRAW_TRIANGLE => {
                     self.fill_triangle(clip, cmd.p, src);
+                }
+                AME_DRAW_TRIANGLE_OUTLINE => {
+                    self.stroke_triangle(clip, cmd.p, src);
+                }
+                AME_DRAW_ARC => {
+                    self.stroke_arc(clip, cmd.p, src);
                 }
                 _ => {}
             }
@@ -1493,6 +1564,49 @@ mod tests {
             assert_eq!(px(4, 14), &[0, 0, 0, 255]);
             // Degenerate triangle row stays black
             assert_eq!(px(8, 15), &[0, 0, 0, 255]);
+
+            ame_canvas_free(canvas);
+        }
+    }
+
+    #[test]
+    fn canvas_triangle_outline_and_arc_render_and_clip() {
+        unsafe {
+            let canvas = ame_canvas_new(24, 24);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            let cmds = [
+                // Hollow red triangle outline
+                AmeDrawCmd {
+                    kind: AME_DRAW_TRIANGLE_OUTLINE,
+                    color_rgba: 0xFF00_00FF,
+                    p: [2.0, 2.0, 10.0, 2.0, 6.0, 10.0],
+                },
+                // Green arc covering 0..PI/2 (bottom-right quadrant in screen coords)
+                AmeDrawCmd {
+                    kind: AME_DRAW_ARC,
+                    color_rgba: 0x00FF_00FF,
+                    p: [12.0, 12.0, 7.0, 0.0, std::f32::consts::FRAC_PI_2, 2.0],
+                },
+            ];
+            assert_eq!(ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()), 1);
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            let buf = std::slice::from_raw_parts(ptr, len);
+            let px = |x: usize, y: usize| -> &[u8] {
+                let i = (y * 24 + x) * 4;
+                &buf[i..i + 4]
+            };
+
+            // Top edge of triangle outline is red; interior is black
+            assert_eq!(px(6, 2), &[255, 0, 0, 255]);
+            assert_eq!(px(6, 5), &[0, 0, 0, 255]);
+            // Arc hits right-middle (19, 12) and bottom-middle (12, 19), misses top (12, 5)
+            assert_eq!(px(19, 12), &[0, 255, 0, 255]);
+            assert_eq!(px(12, 19), &[0, 255, 0, 255]);
+            assert_eq!(px(12, 5), &[0, 0, 0, 255]);
 
             ame_canvas_free(canvas);
         }
