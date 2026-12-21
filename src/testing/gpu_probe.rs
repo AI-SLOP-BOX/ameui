@@ -62,6 +62,27 @@ pub fn probe_headless_wgpu() -> GpuProbeReport {
             info.name, info.backend, info.device_type, info.driver, info.driver_info
         ));
     }
+    let allow_warp = std::env::var("AME_ALLOW_DX12_WARP")
+        .map(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes" | "on"))
+        .unwrap_or(false);
+    if crate::testing::assertion_helpers::should_skip_dx12_warp(
+        cfg!(target_os = "windows"),
+        info.backend,
+        info.device_type,
+        allow_warp,
+    ) {
+        return GpuProbeReport {
+            adapter_available: true,
+            vello_render_ok: false,
+            adapter_name,
+            backend,
+            device_type,
+            error: Some(format!(
+                "DX12 software adapter ({}) skipped on Windows to avoid d3d10warp.dll 0xC0000005 crash (#462); set AME_ALLOW_DX12_WARP=1 to override",
+                info.name
+            )),
+        };
+    }
 
     trace_probe("before adapter.request_device");
     let device_res =

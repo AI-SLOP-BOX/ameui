@@ -1,5 +1,23 @@
 use super::*;
 
+fn allow_dx12_warp() -> bool {
+    std::env::var("AME_ALLOW_DX12_WARP")
+        .map(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes" | "on"))
+        .unwrap_or(false)
+}
+
+pub(crate) fn should_skip_dx12_warp(
+    is_windows: bool,
+    backend: vello::wgpu::Backend,
+    device_type: vello::wgpu::DeviceType,
+    allow_override: bool,
+) -> bool {
+    is_windows
+        && !allow_override
+        && backend == vello::wgpu::Backend::Dx12
+        && device_type == vello::wgpu::DeviceType::Cpu
+}
+
 fn gpu_trace_enabled() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ENABLED.get_or_init(|| {
@@ -85,12 +103,23 @@ impl<A: App> UiTestHarness<A> {
         trace_gpu("before RenderContext::device(None)");
         let device_id = pollster::block_on(context.device(None))
             .ok_or_else(|| UiTestError::Render("no wgpu adapter found".into()))?;
+        let info = context.devices[device_id].adapter().get_info();
         if gpu_trace_enabled() {
-            let info = context.devices[device_id].adapter().get_info();
             trace_gpu(&format!(
                 "adapter selected: name={:?} backend={:?} device_type={:?} driver={:?} driver_info={:?}",
                 info.name, info.backend, info.device_type, info.driver, info.driver_info
             ));
+        }
+        if should_skip_dx12_warp(
+            cfg!(target_os = "windows"),
+            info.backend,
+            info.device_type,
+            allow_dx12_warp(),
+        ) {
+            return Err(UiTestError::Render(format!(
+                "DX12 software adapter ({}) is skipped on Windows to avoid d3d10warp.dll 0xC0000005 crash during readback (#462); set AME_ALLOW_DX12_WARP=1 to override",
+                info.name
+            )));
         }
         let device = &context.devices[device_id].device;
         let queue = &context.devices[device_id].queue;
@@ -491,5 +520,20 @@ impl<A: App> UiTestHarness<A> {
                 })
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod dx12_warp_guard_tests {
+    use super::*;
+    use vello::wgpu::{Backend, DeviceType};
+
+    #[test]
+    fn skips_only_windows_dx12_cpu_without_override() {
+        assert!(should_skip_dx12_warp(true, Backend::Dx12, DeviceType::Cpu, false));
+        assert!(!should_skip_dx12_warp(true, Backend::Dx12, DeviceType::Cpu, true));
+        assert!(!should_skip_dx12_warp(true, Backend::Dx12, DeviceType::DiscreteGpu, false));
+        assert!(!should_skip_dx12_warp(true, Backend::Vulkan, DeviceType::Cpu, false));
+        assert!(!should_skip_dx12_warp(false, Backend::Dx12, DeviceType::Cpu, false));
     }
 }
