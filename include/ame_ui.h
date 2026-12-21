@@ -106,6 +106,12 @@ typedef struct AmeCanvas AmeCanvas;
 #define AME_DRAW_OCTAGON_OUTLINE 34u
 #define AME_DRAW_ARROW 35u
 #define AME_DRAW_DASHED_LINE 36u
+#define AME_DRAW_PARALLELOGRAM 37u
+#define AME_DRAW_PARALLELOGRAM_OUTLINE 38u
+#define AME_DRAW_TRAPEZOID 39u
+#define AME_DRAW_TRAPEZOID_OUTLINE 40u
+#define AME_DRAW_DOUBLE_ARROW 41u
+#define AME_DRAW_DOTTED_LINE 42u
 
 /* Fixed-size 32-byte POD draw command. `color_rgba` is packed 0xRRGGBBAA.
  * `p` layout by kind:
@@ -144,7 +150,13 @@ typedef struct AmeCanvas AmeCanvas;
  *   OCTAGON:              [cx, cy, radius, rotation_rad, 0, 0]
  *   OCTAGON_OUTLINE:      [cx, cy, radius, rotation_rad, thickness, 0]
  *   ARROW:                [x0, y0, x1, y1, head_size, thickness]
- *   DASHED_LINE:          [x0, y0, x1, y1, thickness, dash_len] */
+ *   DASHED_LINE:          [x0, y0, x1, y1, thickness, dash_len]
+ *   PARALLELOGRAM:        [x, y, w, h, skew_x, 0]
+ *   PARALLELOGRAM_OUTLINE:[x, y, w, h, skew_x, thickness]
+ *   TRAPEZOID:            [cx, top_y, top_w, bottom_y, bottom_w, 0]
+ *   TRAPEZOID_OUTLINE:    [cx, top_y, top_w, bottom_y, bottom_w, thickness]
+ *   DOUBLE_ARROW:         [x0, y0, x1, y1, head_size, thickness]
+ *   DOTTED_LINE:          [x0, y0, x1, y1, radius, spacing] */
 typedef struct AmeDrawCmd {
     uint32_t kind;
     uint32_t color_rgba;
