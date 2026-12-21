@@ -68,7 +68,7 @@ comptime {
 
 pub extern "c" fn ame_ui_abi_version() u32;
 pub extern "c" fn ame_runtime_theme(runtime: ?*const Runtime) i32;
-pub extern "c" fn ame_runtime_set_theme(runtime: ?*Runtime, theme: i32, error_out: ?*?*[*:0]u8) i32;
+pub extern "c" fn ame_runtime_set_theme(runtime: ?*Runtime, theme: i32, error_out: ?*?[*:0]u8) i32;
 pub extern "c" fn ame_runtime_new(source: [*:0]const u8, error_out: ?*?[*:0]u8) ?*Runtime;
 pub extern "c" fn ame_runtime_new_with_edition(source: [*:0]const u8, edition: u32, error_out: ?*?[*:0]u8) ?*Runtime;
 pub extern "c" fn ame_runtime_invoke(runtime: ?*Runtime, action: [*:0]const u8, error_out: ?*?[*:0]u8) i32;
