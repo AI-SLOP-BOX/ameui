@@ -36,6 +36,12 @@ pub const draw_hexagon: u32 = 27;
 pub const draw_hexagon_outline: u32 = 28;
 pub const draw_star: u32 = 29;
 pub const draw_star_outline: u32 = 30;
+pub const draw_pentagon: u32 = 31;
+pub const draw_pentagon_outline: u32 = 32;
+pub const draw_octagon: u32 = 33;
+pub const draw_octagon_outline: u32 = 34;
+pub const draw_arrow: u32 = 35;
+pub const draw_dashed_line: u32 = 36;
 
 /// Fixed-size 32-byte POD draw command matching `AmeDrawCmd` in `include/ame_ui.h`.
 pub const DrawCmd = extern struct {
@@ -162,6 +168,30 @@ pub const DrawCmd = extern struct {
 
     pub fn starOutline(cx: f32, cy: f32, outer_radius: f32, inner_radius: f32, rotation_rad: f32, thickness: f32, color_rgba: u32) DrawCmd {
         return .{ .kind = draw_star_outline, .color_rgba = color_rgba, .p = .{ cx, cy, outer_radius, inner_radius, rotation_rad, thickness } };
+    }
+
+    pub fn pentagon(cx: f32, cy: f32, radius: f32, rotation_rad: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_pentagon, .color_rgba = color_rgba, .p = .{ cx, cy, radius, rotation_rad, 0, 0 } };
+    }
+
+    pub fn pentagonOutline(cx: f32, cy: f32, radius: f32, rotation_rad: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_pentagon_outline, .color_rgba = color_rgba, .p = .{ cx, cy, radius, rotation_rad, thickness, 0 } };
+    }
+
+    pub fn octagon(cx: f32, cy: f32, radius: f32, rotation_rad: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_octagon, .color_rgba = color_rgba, .p = .{ cx, cy, radius, rotation_rad, 0, 0 } };
+    }
+
+    pub fn octagonOutline(cx: f32, cy: f32, radius: f32, rotation_rad: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_octagon_outline, .color_rgba = color_rgba, .p = .{ cx, cy, radius, rotation_rad, thickness, 0 } };
+    }
+
+    pub fn arrow(x0: f32, y0: f32, x1: f32, y1: f32, head_size: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_arrow, .color_rgba = color_rgba, .p = .{ x0, y0, x1, y1, head_size, thickness } };
+    }
+
+    pub fn dashedLine(x0: f32, y0: f32, x1: f32, y1: f32, thickness: f32, dash_len: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_dashed_line, .color_rgba = color_rgba, .p = .{ x0, y0, x1, y1, thickness, dash_len } };
     }
 };
 
