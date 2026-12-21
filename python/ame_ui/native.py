@@ -92,6 +92,14 @@ class AmeDrawCmd(ctypes.Structure):
             (ctypes.c_float * 6)(cx, cy, radius, thickness, 0.0, 0.0),
         )
 
+    @classmethod
+    def clip_push(cls, x: float, y: float, w: float, h: float) -> AmeDrawCmd:
+        return cls(AME_DRAW_CLIP_PUSH, 0, (ctypes.c_float * 6)(x, y, w, h, 0.0, 0.0))
+
+    @classmethod
+    def clip_pop(cls) -> AmeDrawCmd:
+        return cls(AME_DRAW_CLIP_POP, 0, (ctypes.c_float * 6)(0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+
 
 def _default_lib_name() -> str:
     if sys.platform == "darwin":
@@ -228,6 +236,45 @@ class NativeRuntime:
     def get_string(self, name: str) -> str | None:
         return _take_owned_string(self._lib, self._lib.ame_runtime_get_string(self._handle, name.encode("utf-8")))
 
+    def theme(self) -> int:
+        return int(self._lib.ame_runtime_theme(self._handle))
+
+    def set_theme(self, mode: int) -> None:
+        err = ctypes.c_void_p(None)
+        if self._lib.ame_runtime_set_theme(self._handle, mode, ctypes.byref(err)) != 1:
+            raise RuntimeError(_take_owned_string(self._lib, err.value) or "set_theme failed")
+
+    def invoke(self, action: str) -> None:
+        err = ctypes.c_void_p(None)
+        if self._lib.ame_runtime_invoke(self._handle, action.encode("utf-8"), ctypes.byref(err)) != 1:
+            raise RuntimeError(_take_owned_string(self._lib, err.value) or f"invoke({action}) failed")
+
+    def set_int(self, name: str, value: int) -> None:
+        err = ctypes.c_void_p(None)
+        if self._lib.ame_runtime_set_int(self._handle, name.encode("utf-8"), value, ctypes.byref(err)) != 1:
+            raise RuntimeError(_take_owned_string(self._lib, err.value) or f"set_int({name}) failed")
+
+    def set_float(self, name: str, value: float) -> None:
+        err = ctypes.c_void_p(None)
+        if self._lib.ame_runtime_set_float(self._handle, name.encode("utf-8"), value, ctypes.byref(err)) != 1:
+            raise RuntimeError(_take_owned_string(self._lib, err.value) or f"set_float({name}) failed")
+
+    def set_bool(self, name: str, value: bool) -> None:
+        err = ctypes.c_void_p(None)
+        if self._lib.ame_runtime_set_bool(self._handle, name.encode("utf-8"), 1 if value else 0, ctypes.byref(err)) != 1:
+            raise RuntimeError(_take_owned_string(self._lib, err.value) or f"set_bool({name}) failed")
+
+    def set_string(self, name: str, value: str) -> None:
+        err = ctypes.c_void_p(None)
+        if self._lib.ame_runtime_set_string(
+            self._handle, name.encode("utf-8"), value.encode("utf-8"), ctypes.byref(err)
+        ) != 1:
+            raise RuntimeError(_take_owned_string(self._lib, err.value) or f"set_string({name}) failed")
+
+    def view_tree(self) -> dict[str, Any] | None:
+        raw = _take_owned_string(self._lib, self._lib.ame_runtime_view_json(self._handle))
+        return json.loads(raw) if raw is not None else None
+
     def set_binding(self, name: str, value: Any) -> None:
         err = ctypes.c_void_p(None)
         ok = self._lib.ame_runtime_set_binding_json(
@@ -280,6 +327,16 @@ class NativeCanvas:
             ok = self._lib.ame_canvas_submit_commands(self._handle, array, count)
         if ok != 1:
             raise RuntimeError("canvas submit_commands failed")
+
+    def command_count(self) -> int:
+        return int(self._lib.ame_canvas_command_count(self._handle))
+
+    def set_rgba(self, width: int, height: int, pixels: bytes | bytearray | memoryview) -> None:
+        buf = bytes(pixels)
+        if self._lib.ame_canvas_set_rgba(self._handle, width, height, buf, len(buf)) != 1:
+            raise ValueError(f"canvas set_rgba failed: {width}x{height} ({len(buf)} bytes)")
+        self.width = width
+        self.height = height
 
     def copy_rgba(self) -> bytes:
         size = self.width * self.height * 4
