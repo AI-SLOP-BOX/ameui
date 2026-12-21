@@ -80,6 +80,25 @@ impl SnapshotDiff {
     }
 }
 
+fn gpu_trace_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        std::env::var("AME_TRACE_GPU")
+            .map(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes" | "on"))
+            .unwrap_or(false)
+    })
+}
+
+fn trace_snap(msg: &str) {
+    if !gpu_trace_enabled() {
+        return;
+    }
+    use std::io::Write;
+    let mut stderr = std::io::stderr().lock();
+    let _ = writeln!(stderr, "[ame:snap] {msg}");
+    let _ = stderr.flush();
+}
+
 pub(crate) fn read_snapshot_texture(
     device: &vello::wgpu::Device,
     queue: &vello::wgpu::Queue,
@@ -91,6 +110,7 @@ pub(crate) fn read_snapshot_texture(
     let row_bytes = width * 4;
     let padded =
         row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    trace_snap("before create_buffer");
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Ame UI snapshot readback"),
         size: u64::from(padded) * u64::from(height),
@@ -121,12 +141,15 @@ pub(crate) fn read_snapshot_texture(
             depth_or_array_layers: 1,
         },
     );
+    trace_snap("before submit");
     queue.submit([encoder.finish()]);
     let slice = buffer.slice(..);
     let (sender, receiver) = std::sync::mpsc::channel();
+    trace_snap("before map_async");
     slice.map_async(wgpu::MapMode::Read, move |result| {
         let _ = sender.send(result);
     });
+    trace_snap("after map_async, before device.poll");
     device
         .poll(wgpu::PollType::wait_indefinitely())
         .map_err(|error| UiTestError::Render(error.to_string()))?;
@@ -143,6 +166,7 @@ pub(crate) fn read_snapshot_texture(
         pixels.extend_from_slice(&mapped[start..start + row_bytes as usize]);
     }
     drop(mapped);
+    trace_snap("after get_mapped_range, unmapping");
     buffer.unmap();
     image::RgbaImage::from_raw(width, height, pixels)
         .ok_or_else(|| UiTestError::Render("GPU readback returned an invalid image size".into()))
