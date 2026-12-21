@@ -369,11 +369,11 @@ pub unsafe extern "C" fn ame_string_free(value: *mut c_char) {
 }
 
 #[cfg(test)]
-mod ffi_get_float_tests {
+mod tests {
     use super::*;
 
     #[test]
-    fn ame_runtime_get_float_reads_float_and_rejects_bad_args() {
+    fn get_float_reads_value_and_rejects_invalid_args() {
         let source = CString::new(
             r#"
 app FloatProbe {
@@ -439,7 +439,7 @@ app FloatProbe {
     }
 
     #[test]
-    fn ame_runtime_theme_edition_typed_bindings_and_null_guards() {
+    fn theme_edition_and_typed_bindings_guard_null_ptrs() {
         let source = CString::new(
             r#"
 app AbiProbe {
@@ -536,7 +536,7 @@ app AbiProbe {
     }
 
     #[test]
-    fn ame_runtime_events_actions_and_binding_json_work() {
+    fn events_actions_and_binding_json_round_trip() {
         let source = CString::new(
             r#"
 app EventsProbe {
@@ -685,7 +685,7 @@ app EventsProbe {
     }
 
     #[test]
-    fn ame_runtime_remaining_abi_and_null_matrix() {
+    fn runtime_abi_rejects_null_and_invalid_inputs() {
         let source = CString::new(
             r#"
 app Edition2026Probe {
