@@ -26,6 +26,12 @@ pub const AME_DRAW_CAPSULE_OUTLINE: u32 = 21;
 pub const AME_DRAW_CROSS: u32 = 22;
 pub const AME_DRAW_DIAMOND: u32 = 23;
 pub const AME_DRAW_DIAMOND_OUTLINE: u32 = 24;
+pub const AME_DRAW_X_CROSS: u32 = 25;
+pub const AME_DRAW_CHECKMARK: u32 = 26;
+pub const AME_DRAW_HEXAGON: u32 = 27;
+pub const AME_DRAW_HEXAGON_OUTLINE: u32 = 28;
+pub const AME_DRAW_STAR: u32 = 29;
+pub const AME_DRAW_STAR_OUTLINE: u32 = 30;
 
 /// Maximum pixel buffer allocation accepted by the C canvas ABI (256 MiB).
 const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
@@ -57,6 +63,12 @@ const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
 /// - `AME_DRAW_CROSS`: `[cx, cy, half_size, thickness, 0, 0]`
 /// - `AME_DRAW_DIAMOND`: `[cx, cy, half_w, half_h, 0, 0]`
 /// - `AME_DRAW_DIAMOND_OUTLINE`: `[cx, cy, half_w, half_h, thickness, 0]`
+/// - `AME_DRAW_X_CROSS`: `[cx, cy, half_size, thickness, 0, 0]`
+/// - `AME_DRAW_CHECKMARK`: `[cx, cy, size, thickness, 0, 0]`
+/// - `AME_DRAW_HEXAGON`: `[cx, cy, radius, rotation_rad, 0, 0]`
+/// - `AME_DRAW_HEXAGON_OUTLINE`: `[cx, cy, radius, rotation_rad, thickness, 0]`
+/// - `AME_DRAW_STAR`: `[cx, cy, outer_radius, inner_radius, rotation_rad, 0]`
+/// - `AME_DRAW_STAR_OUTLINE`: `[cx, cy, outer_radius, inner_radius, rotation_rad, thickness]`
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmeDrawCmd {
@@ -878,6 +890,185 @@ impl FfiCanvas {
         self.draw_line(clip, [cx - hw, cy, cx, cy - hh], t, src);
     }
 
+    fn fill_polygon_points(&mut self, clip: ClipRect, pts: &[(f32, f32)], src: [u8; 4]) {
+        if pts.len() < 3 {
+            return;
+        }
+        let mut min_xf = f32::INFINITY;
+        let mut min_yf = f32::INFINITY;
+        let mut max_xf = f32::NEG_INFINITY;
+        let mut max_yf = f32::NEG_INFINITY;
+        for &(x, y) in pts {
+            if !x.is_finite() || !y.is_finite() {
+                return;
+            }
+            min_xf = min_xf.min(x);
+            min_yf = min_yf.min(y);
+            max_xf = max_xf.max(x);
+            max_yf = max_yf.max(y);
+        }
+        let min_x = (min_xf.floor() as i32).max(clip.x0);
+        let min_y = (min_yf.floor() as i32).max(clip.y0);
+        let max_x = (max_xf.ceil() as i32).min(clip.x1);
+        let max_y = (max_yf.ceil() as i32).min(clip.y1);
+        let n = pts.len();
+        for py in min_y..max_y {
+            let y = py as f32 + 0.5;
+            for px in min_x..max_x {
+                let x = px as f32 + 0.5;
+                let mut inside = false;
+                let mut j = n - 1;
+                for i in 0..n {
+                    let (xi, yi) = pts[i];
+                    let (xj, yj) = pts[j];
+                    let intersects =
+                        ((yi > y) != (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+                    if intersects {
+                        inside = !inside;
+                    }
+                    j = i;
+                }
+                if inside {
+                    self.blend_pixel(px, py, clip, src);
+                }
+            }
+        }
+    }
+
+    fn stroke_polyline_closed(
+        &mut self,
+        clip: ClipRect,
+        pts: &[(f32, f32)],
+        thickness: f32,
+        src: [u8; 4],
+    ) {
+        if pts.len() < 2 {
+            return;
+        }
+        let t = thickness.max(1.0);
+        let n = pts.len();
+        for i in 0..n {
+            let (x0, y0) = pts[i];
+            let (x1, y1) = pts[(i + 1) % n];
+            self.draw_line(clip, [x0, y0, x1, y1], t, src);
+        }
+    }
+
+    fn draw_x_cross(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, half_size, thickness, _, _] = p;
+        if ![cx, cy, half_size, thickness].into_iter().all(f32::is_finite) || half_size <= 0.0 {
+            return;
+        }
+        let t = thickness.max(1.0);
+        self.draw_line(
+            clip,
+            [cx - half_size, cy - half_size, cx + half_size, cy + half_size],
+            t,
+            src,
+        );
+        self.draw_line(
+            clip,
+            [cx - half_size, cy + half_size, cx + half_size, cy - half_size],
+            t,
+            src,
+        );
+    }
+
+    fn draw_checkmark(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, size, thickness, _, _] = p;
+        if ![cx, cy, size, thickness].into_iter().all(f32::is_finite) || size <= 0.0 {
+            return;
+        }
+        let t = thickness.max(1.0);
+        let x0 = cx - size * 0.45;
+        let y0 = cy + size * 0.02;
+        let xm = cx - size * 0.12;
+        let ym = cy + size * 0.35;
+        let x1 = cx + size * 0.45;
+        let y1 = cy - size * 0.35;
+        self.draw_line(clip, [x0, y0, xm, ym], t, src);
+        self.draw_line(clip, [xm, ym, x1, y1], t, src);
+    }
+
+    fn hexagon_points(cx: f32, cy: f32, radius: f32, rotation_rad: f32) -> [(f32, f32); 6] {
+        let mut pts = [(0.0f32, 0.0f32); 6];
+        for (i, pt) in pts.iter_mut().enumerate() {
+            let a = rotation_rad + (i as f32) * (std::f32::consts::TAU / 6.0);
+            *pt = (cx + radius * a.cos(), cy + radius * a.sin());
+        }
+        pts
+    }
+
+    fn fill_hexagon(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, radius, rotation_rad, _, _] = p;
+        if ![cx, cy, radius, rotation_rad].into_iter().all(f32::is_finite) || radius <= 0.0 {
+            return;
+        }
+        let pts = Self::hexagon_points(cx, cy, radius, rotation_rad);
+        self.fill_polygon_points(clip, &pts, src);
+    }
+
+    fn stroke_hexagon(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, radius, rotation_rad, thickness, _] = p;
+        if ![cx, cy, radius, rotation_rad, thickness]
+            .into_iter()
+            .all(f32::is_finite)
+            || radius <= 0.0
+        {
+            return;
+        }
+        let pts = Self::hexagon_points(cx, cy, radius, rotation_rad);
+        self.stroke_polyline_closed(clip, &pts, thickness, src);
+    }
+
+    fn star_points(
+        cx: f32,
+        cy: f32,
+        outer_radius: f32,
+        inner_radius: f32,
+        rotation_rad: f32,
+    ) -> [(f32, f32); 10] {
+        let mut pts = [(0.0f32, 0.0f32); 10];
+        for (i, pt) in pts.iter_mut().enumerate() {
+            let r = if i % 2 == 0 {
+                outer_radius
+            } else {
+                inner_radius
+            };
+            let a = rotation_rad + (i as f32) * (std::f32::consts::TAU / 10.0);
+            *pt = (cx + r * a.cos(), cy + r * a.sin());
+        }
+        pts
+    }
+
+    fn fill_star(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, outer_r, inner_r, rotation_rad, _] = p;
+        if ![cx, cy, outer_r, inner_r, rotation_rad]
+            .into_iter()
+            .all(f32::is_finite)
+            || outer_r <= 0.0
+            || inner_r <= 0.0
+        {
+            return;
+        }
+        let pts = Self::star_points(cx, cy, outer_r, inner_r, rotation_rad);
+        self.fill_polygon_points(clip, &pts, src);
+    }
+
+    fn stroke_star(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, outer_r, inner_r, rotation_rad, thickness] = p;
+        if ![cx, cy, outer_r, inner_r, rotation_rad, thickness]
+            .into_iter()
+            .all(f32::is_finite)
+            || outer_r <= 0.0
+            || inner_r <= 0.0
+        {
+            return;
+        }
+        let pts = Self::star_points(cx, cy, outer_r, inner_r, rotation_rad);
+        self.stroke_polyline_closed(clip, &pts, thickness, src);
+    }
+
     fn execute(&mut self, cmds: &[AmeDrawCmd]) {
         let mut clips = vec![self.full_clip()];
         for cmd in cmds {
@@ -992,6 +1183,24 @@ impl FfiCanvas {
                 }
                 AME_DRAW_DIAMOND_OUTLINE => {
                     self.stroke_diamond(clip, cmd.p, src);
+                }
+                AME_DRAW_X_CROSS => {
+                    self.draw_x_cross(clip, cmd.p, src);
+                }
+                AME_DRAW_CHECKMARK => {
+                    self.draw_checkmark(clip, cmd.p, src);
+                }
+                AME_DRAW_HEXAGON => {
+                    self.fill_hexagon(clip, cmd.p, src);
+                }
+                AME_DRAW_HEXAGON_OUTLINE => {
+                    self.stroke_hexagon(clip, cmd.p, src);
+                }
+                AME_DRAW_STAR => {
+                    self.fill_star(clip, cmd.p, src);
+                }
+                AME_DRAW_STAR_OUTLINE => {
+                    self.stroke_star(clip, cmd.p, src);
                 }
                 _ => {}
             }
@@ -2095,6 +2304,88 @@ mod tests {
             // Outlined diamond top vertex (28, 20) is magenta; center (28, 24) is black
             assert_eq!(px(28, 20), &[255, 0, 255, 255]);
             assert_eq!(px(28, 24), &[0, 0, 0, 255]);
+
+            ame_canvas_free(canvas);
+        }
+    }
+
+    #[test]
+    fn canvas_extended_primitives_25_to_30_render_correctly() {
+        unsafe {
+            let canvas = ame_canvas_new(48, 48);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            let cmds = [
+                // 25: Red X-cross centered at (8.5, 8.5), half_size=4.0, thickness=1.5
+                AmeDrawCmd {
+                    kind: AME_DRAW_X_CROSS,
+                    color_rgba: 0xFF00_00FF,
+                    p: [8.5, 8.5, 4.0, 1.5, 0.0, 0.0],
+                },
+                // 26: Green checkmark centered at (24.5, 8.5), size=10.0, thickness=1.5
+                AmeDrawCmd {
+                    kind: AME_DRAW_CHECKMARK,
+                    color_rgba: 0x00FF_00FF,
+                    p: [24.5, 8.5, 10.0, 1.5, 0.0, 0.0],
+                },
+                // 27: Blue filled hexagon centered at (10.5, 24.5), radius=6.0, rot=0.0
+                AmeDrawCmd {
+                    kind: AME_DRAW_HEXAGON,
+                    color_rgba: 0x0000_FFFF,
+                    p: [10.5, 24.5, 6.0, 0.0, 0.0, 0.0],
+                },
+                // 28: Yellow outlined hexagon centered at (26.5, 24.5), radius=6.0, rot=0.0, t=1.5
+                AmeDrawCmd {
+                    kind: AME_DRAW_HEXAGON_OUTLINE,
+                    color_rgba: 0xFFFF_00FF,
+                    p: [26.5, 24.5, 6.0, 0.0, 1.5, 0.0],
+                },
+                // 29: Cyan filled 5-point star centered at (12.5, 39.5), outer=6.0, inner=2.5, rot=-PI/2
+                AmeDrawCmd {
+                    kind: AME_DRAW_STAR,
+                    color_rgba: 0x00FF_FFFF,
+                    p: [12.5, 39.5, 6.0, 2.5, -std::f32::consts::FRAC_PI_2, 0.0],
+                },
+                // 30: Magenta outlined 5-point star centered at (32.5, 39.5), outer=6.0, inner=2.5, rot=-PI/2, t=1.5
+                AmeDrawCmd {
+                    kind: AME_DRAW_STAR_OUTLINE,
+                    color_rgba: 0xFF00_FFFF,
+                    p: [32.5, 39.5, 6.0, 2.5, -std::f32::consts::FRAC_PI_2, 1.5],
+                },
+            ];
+            assert_eq!(
+                ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()),
+                1
+            );
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            let buf = std::slice::from_raw_parts(ptr, len);
+            let px = |x: usize, y: usize| -> &[u8] {
+                let i = (y * 48 + x) * 4;
+                &buf[i..i + 4]
+            };
+
+            // X-cross hits center (8, 8) and diagonal (5, 5), misses side (5, 8)
+            assert_eq!(px(8, 8), &[255, 0, 0, 255]);
+            assert_eq!(px(5, 5), &[255, 0, 0, 255]);
+            assert_eq!(px(5, 8), &[0, 0, 0, 255]);
+            // Checkmark hits vertex (23, 12) and misses top-left (20, 5)
+            assert_eq!(px(23, 12), &[0, 255, 0, 255]);
+            assert_eq!(px(20, 5), &[0, 0, 0, 255]);
+            // Filled hexagon hits center (10, 24), misses outside corner (4, 18)
+            assert_eq!(px(10, 24), &[0, 0, 255, 255]);
+            assert_eq!(px(4, 18), &[0, 0, 0, 255]);
+            // Outlined hexagon hits right vertex (32, 24), leaves center (26, 24) black
+            assert_eq!(px(32, 24), &[255, 255, 0, 255]);
+            assert_eq!(px(26, 24), &[0, 0, 0, 255]);
+            // Filled star hits center (12, 39) and top spike (12, 35)
+            assert_eq!(px(12, 39), &[0, 255, 255, 255]);
+            assert_eq!(px(12, 35), &[0, 255, 255, 255]);
+            // Outlined star hits top spike (32, 34), leaves center (32, 39) black
+            assert_eq!(px(32, 34), &[255, 0, 255, 255]);
+            assert_eq!(px(32, 39), &[0, 0, 0, 255]);
 
             ame_canvas_free(canvas);
         }
