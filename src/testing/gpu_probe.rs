@@ -173,7 +173,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn headless_wgpu_probe_returns_structured_report_without_panicking() {
+    fn probe_reports_adapter_metadata_or_error() {
         let report = probe_headless_wgpu();
         if report.adapter_available {
             assert!(report.adapter_name.is_some());
