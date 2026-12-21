@@ -79,6 +79,9 @@ typedef struct AmeCanvas AmeCanvas;
 #define AME_DRAW_RECT_OUTLINE 7u
 #define AME_DRAW_CIRCLE_OUTLINE 8u
 #define AME_DRAW_ROUNDED_RECT_OUTLINE 9u
+#define AME_DRAW_ELLIPSE 10u
+#define AME_DRAW_ELLIPSE_OUTLINE 11u
+#define AME_DRAW_TRIANGLE 12u
 
 /* Fixed-size 32-byte POD draw command. `color_rgba` is packed 0xRRGGBBAA.
  * `p` layout by kind:
@@ -90,7 +93,10 @@ typedef struct AmeCanvas AmeCanvas;
  *   CLIP_POP:       ignored
  *   RECT_OUTLINE:   [x, y, w, h, thickness, 0]
  *   CIRCLE_OUTLINE:       [cx, cy, radius, thickness, 0, 0]
- *   ROUNDED_RECT_OUTLINE: [x, y, w, h, radius, thickness] */
+ *   ROUNDED_RECT_OUTLINE: [x, y, w, h, radius, thickness]
+ *   ELLIPSE:              [cx, cy, rx, ry, 0, 0]
+ *   ELLIPSE_OUTLINE:      [cx, cy, rx, ry, thickness, 0]
+ *   TRIANGLE:             [x0, y0, x1, y1, x2, y2] */
 typedef struct AmeDrawCmd {
     uint32_t kind;
     uint32_t color_rgba;
