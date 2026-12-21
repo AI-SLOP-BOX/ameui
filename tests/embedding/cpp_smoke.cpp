@@ -119,7 +119,7 @@ int main() {
     assert(canvas != nullptr);
     assert(ame_canvas_resize(canvas, 12, 12) == 1);
     assert(ame_canvas_clear(canvas, 0x000000FFu) == 1);
-    const AmeDrawCmd cmds[13] = {
+    const AmeDrawCmd cmds[15] = {
         {AME_DRAW_CLIP_PUSH, 0u, {0.0f, 0.0f, 12.0f, 12.0f, 0.0f, 0.0f}},
         {AME_DRAW_ROUNDED_RECT, 0x0080FFFFu, {0.0f, 0.0f, 6.0f, 6.0f, 2.0f, 0.0f}},
         {AME_DRAW_LINE, 0xFF0000FFu, {0.0f, 10.0f, 11.0f, 10.0f, 1.0f, 0.0f}},
@@ -133,9 +133,11 @@ int main() {
         {AME_DRAW_ARC, 0x00FFFFFFu, {6.0f, 6.0f, 4.0f, 0.0f, 1.5707964f, 1.5f}},
         {AME_DRAW_PIE, 0xFF0088FFu, {3.0f, 3.0f, 4.0f, 0.0f, 1.5707964f, 0.0f}},
         {AME_DRAW_QUAD_BEZIER, 0x0088FFFFu, {0.0f, 11.0f, 6.0f, 0.0f, 11.0f, 11.0f}},
+        {AME_DRAW_PIE_OUTLINE, 0xFF8800FFu, {1.5f, 1.5f, 4.0f, 0.0f, 1.5707964f, 1.0f}},
+        {AME_DRAW_RING, 0x00FF88FFu, {6.0f, 6.0f, 2.0f, 4.0f, 0.0f, 6.2831855f}},
     };
-    assert(ame_canvas_submit_commands(canvas, cmds, 13) == 1);
-    assert(ame_canvas_command_count(canvas) == 13);
+    assert(ame_canvas_submit_commands(canvas, cmds, 15) == 1);
+    assert(ame_canvas_command_count(canvas) == 15);
     uint32_t w = 0, h = 0;
     size_t byte_len = 0;
     const uint8_t *rgba = ame_canvas_rgba_ptr(canvas, &w, &h, &byte_len);
