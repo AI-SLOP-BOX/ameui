@@ -30,6 +30,12 @@ public static class AmeDrawKind
     public const uint Cross = 22;
     public const uint Diamond = 23;
     public const uint DiamondOutline = 24;
+    public const uint XCross = 25;
+    public const uint Checkmark = 26;
+    public const uint Hexagon = 27;
+    public const uint HexagonOutline = 28;
+    public const uint Star = 29;
+    public const uint StarOutline = 30;
 }
 
 /// <summary>Fixed-size 32-byte POD draw command matching AmeDrawCmd in include/ame_ui.h.</summary>
@@ -116,6 +122,24 @@ public struct AmeDrawCmd
 
     public static AmeDrawCmd DiamondOutline(float cx, float cy, float halfW, float halfH, float thickness, uint colorRgba) =>
         new() { Kind = AmeDrawKind.DiamondOutline, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = halfW, P3 = halfH, P4 = thickness };
+
+    public static AmeDrawCmd XCross(float cx, float cy, float halfSize, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.XCross, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = halfSize, P3 = thickness };
+
+    public static AmeDrawCmd Checkmark(float cx, float cy, float size, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Checkmark, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = size, P3 = thickness };
+
+    public static AmeDrawCmd Hexagon(float cx, float cy, float radius, float rotationRad, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Hexagon, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius, P3 = rotationRad };
+
+    public static AmeDrawCmd HexagonOutline(float cx, float cy, float radius, float rotationRad, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.HexagonOutline, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius, P3 = rotationRad, P4 = thickness };
+
+    public static AmeDrawCmd Star(float cx, float cy, float outerRadius, float innerRadius, float rotationRad, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Star, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = outerRadius, P3 = innerRadius, P4 = rotationRad };
+
+    public static AmeDrawCmd StarOutline(float cx, float cy, float outerRadius, float innerRadius, float rotationRad, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.StarOutline, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = outerRadius, P3 = innerRadius, P4 = rotationRad, P5 = thickness };
 }
 
 public static class AmeNative
