@@ -20,6 +20,9 @@ module AmeUI
     RECT_OUTLINE   = 7
     CIRCLE_OUTLINE = 8
     ROUNDED_RECT_OUTLINE = 9
+    ELLIPSE              = 10
+    ELLIPSE_OUTLINE      = 11
+    TRIANGLE             = 12
 
     # Pack a 32-byte little-endian/native AmeDrawCmd struct (`uint32 kind, uint32 color_rgba, float p[6]`).
     def self.pack(kind, color_rgba, p0 = 0.0, p1 = 0.0, p2 = 0.0, p3 = 0.0, p4 = 0.0, p5 = 0.0)
@@ -60,6 +63,18 @@ module AmeUI
 
     def self.rounded_rect_outline(x, y, w, h, radius, thickness, color_rgba)
       pack(ROUNDED_RECT_OUTLINE, color_rgba, x, y, w, h, radius, thickness)
+    end
+
+    def self.ellipse(cx, cy, rx, ry, color_rgba)
+      pack(ELLIPSE, color_rgba, cx, cy, rx, ry)
+    end
+
+    def self.ellipse_outline(cx, cy, rx, ry, thickness, color_rgba)
+      pack(ELLIPSE_OUTLINE, color_rgba, cx, cy, rx, ry, thickness)
+    end
+
+    def self.triangle(x0, y0, x1, y1, x2, y2, color_rgba)
+      pack(TRIANGLE, color_rgba, x0, y0, x1, y1, x2, y2)
     end
   end
 
