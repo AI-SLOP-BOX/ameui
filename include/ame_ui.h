@@ -94,6 +94,12 @@ typedef struct AmeCanvas AmeCanvas;
 #define AME_DRAW_CROSS 22u
 #define AME_DRAW_DIAMOND 23u
 #define AME_DRAW_DIAMOND_OUTLINE 24u
+#define AME_DRAW_X_CROSS 25u
+#define AME_DRAW_CHECKMARK 26u
+#define AME_DRAW_HEXAGON 27u
+#define AME_DRAW_HEXAGON_OUTLINE 28u
+#define AME_DRAW_STAR 29u
+#define AME_DRAW_STAR_OUTLINE 30u
 
 /* Fixed-size 32-byte POD draw command. `color_rgba` is packed 0xRRGGBBAA.
  * `p` layout by kind:
@@ -120,7 +126,13 @@ typedef struct AmeCanvas AmeCanvas;
  *   CAPSULE_OUTLINE:      [x0, y0, x1, y1, radius, thickness]
  *   CROSS:                [cx, cy, half_size, thickness, 0, 0]
  *   DIAMOND:              [cx, cy, half_w, half_h, 0, 0]
- *   DIAMOND_OUTLINE:      [cx, cy, half_w, half_h, thickness, 0] */
+ *   DIAMOND_OUTLINE:      [cx, cy, half_w, half_h, thickness, 0]
+ *   X_CROSS:              [cx, cy, half_size, thickness, 0, 0]
+ *   CHECKMARK:            [cx, cy, size, thickness, 0, 0]
+ *   HEXAGON:              [cx, cy, radius, rotation_rad, 0, 0]
+ *   HEXAGON_OUTLINE:      [cx, cy, radius, rotation_rad, thickness, 0]
+ *   STAR:                 [cx, cy, outer_radius, inner_radius, rotation_rad, 0]
+ *   STAR_OUTLINE:         [cx, cy, outer_radius, inner_radius, rotation_rad, thickness] */
 typedef struct AmeDrawCmd {
     uint32_t kind;
     uint32_t color_rgba;

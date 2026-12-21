@@ -37,6 +37,12 @@ AME_DRAW_CAPSULE_OUTLINE = 21
 AME_DRAW_CROSS = 22
 AME_DRAW_DIAMOND = 23
 AME_DRAW_DIAMOND_OUTLINE = 24
+AME_DRAW_X_CROSS = 25
+AME_DRAW_CHECKMARK = 26
+AME_DRAW_HEXAGON = 27
+AME_DRAW_HEXAGON_OUTLINE = 28
+AME_DRAW_STAR = 29
+AME_DRAW_STAR_OUTLINE = 30
 
 
 class AmeDrawCmd(ctypes.Structure):
@@ -300,6 +306,85 @@ class AmeDrawCmd(ctypes.Structure):
             AME_DRAW_DIAMOND_OUTLINE,
             color_rgba,
             (ctypes.c_float * 6)(cx, cy, half_w, half_h, thickness, 0.0),
+        )
+
+    @classmethod
+    def x_cross(
+        cls, cx: float, cy: float, half_size: float, thickness: float, color_rgba: int
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_X_CROSS,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, half_size, thickness, 0.0, 0.0),
+        )
+
+    @classmethod
+    def checkmark(
+        cls, cx: float, cy: float, size: float, thickness: float, color_rgba: int
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_CHECKMARK,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, size, thickness, 0.0, 0.0),
+        )
+
+    @classmethod
+    def hexagon(
+        cls, cx: float, cy: float, radius: float, rotation_rad: float, color_rgba: int
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_HEXAGON,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, radius, rotation_rad, 0.0, 0.0),
+        )
+
+    @classmethod
+    def hexagon_outline(
+        cls,
+        cx: float,
+        cy: float,
+        radius: float,
+        rotation_rad: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_HEXAGON_OUTLINE,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, radius, rotation_rad, thickness, 0.0),
+        )
+
+    @classmethod
+    def star(
+        cls,
+        cx: float,
+        cy: float,
+        outer_radius: float,
+        inner_radius: float,
+        rotation_rad: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_STAR,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, outer_radius, inner_radius, rotation_rad, 0.0),
+        )
+
+    @classmethod
+    def star_outline(
+        cls,
+        cx: float,
+        cy: float,
+        outer_radius: float,
+        inner_radius: float,
+        rotation_rad: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_STAR_OUTLINE,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, outer_radius, inner_radius, rotation_rad, thickness),
         )
 
     @classmethod
