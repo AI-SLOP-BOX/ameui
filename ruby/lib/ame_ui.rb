@@ -53,6 +53,12 @@ module AmeUI
     TRAPEZOID_OUTLINE    = 40
     DOUBLE_ARROW         = 41
     DOTTED_LINE          = 42
+    CHEVRON              = 43
+    RIGHT_TRIANGLE       = 44
+    RIGHT_TRIANGLE_OUTLINE = 45
+    CIRCLE_SEGMENT       = 46
+    REGULAR_POLYGON      = 47
+    REGULAR_POLYGON_OUTLINE = 48
 
     # Pack a 32-byte little-endian/native AmeDrawCmd struct (`uint32 kind, uint32 color_rgba, float p[6]`).
     def self.pack(kind, color_rgba, p0 = 0.0, p1 = 0.0, p2 = 0.0, p3 = 0.0, p4 = 0.0, p5 = 0.0)
@@ -225,6 +231,30 @@ module AmeUI
 
     def self.dotted_line(x0, y0, x1, y1, radius, spacing, color_rgba)
       pack(DOTTED_LINE, color_rgba, x0, y0, x1, y1, radius, spacing)
+    end
+
+    def self.chevron(cx, cy, size, angle_rad, thickness, color_rgba)
+      pack(CHEVRON, color_rgba, cx, cy, size, angle_rad, thickness)
+    end
+
+    def self.right_triangle(x, y, w, h, color_rgba)
+      pack(RIGHT_TRIANGLE, color_rgba, x, y, w, h)
+    end
+
+    def self.right_triangle_outline(x, y, w, h, thickness, color_rgba)
+      pack(RIGHT_TRIANGLE_OUTLINE, color_rgba, x, y, w, h, thickness)
+    end
+
+    def self.circle_segment(cx, cy, radius, start_angle_rad, end_angle_rad, color_rgba)
+      pack(CIRCLE_SEGMENT, color_rgba, cx, cy, radius, start_angle_rad, end_angle_rad)
+    end
+
+    def self.regular_polygon(cx, cy, radius, sides, rotation_rad, color_rgba)
+      pack(REGULAR_POLYGON, color_rgba, cx, cy, radius, sides, rotation_rad)
+    end
+
+    def self.regular_polygon_outline(cx, cy, radius, sides, rotation_rad, thickness, color_rgba)
+      pack(REGULAR_POLYGON_OUTLINE, color_rgba, cx, cy, radius, sides, rotation_rad, thickness)
     end
   end
 
