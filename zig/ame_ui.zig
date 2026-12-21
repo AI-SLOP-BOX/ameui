@@ -22,6 +22,8 @@ pub const draw_triangle_outline: u32 = 13;
 pub const draw_arc: u32 = 14;
 pub const draw_pie: u32 = 15;
 pub const draw_quad_bezier: u32 = 16;
+pub const draw_pie_outline: u32 = 17;
+pub const draw_ring: u32 = 18;
 
 /// Fixed-size 32-byte POD draw command matching `AmeDrawCmd` in `include/ame_ui.h`.
 pub const DrawCmd = extern struct {
@@ -92,6 +94,14 @@ pub const DrawCmd = extern struct {
 
     pub fn quadBezier(x0: f32, y0: f32, cx: f32, cy: f32, x1: f32, y1: f32, color_rgba: u32) DrawCmd {
         return .{ .kind = draw_quad_bezier, .color_rgba = color_rgba, .p = .{ x0, y0, cx, cy, x1, y1 } };
+    }
+
+    pub fn pieOutline(cx: f32, cy: f32, radius: f32, start_angle_rad: f32, end_angle_rad: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_pie_outline, .color_rgba = color_rgba, .p = .{ cx, cy, radius, start_angle_rad, end_angle_rad, thickness } };
+    }
+
+    pub fn ring(cx: f32, cy: f32, inner_radius: f32, outer_radius: f32, start_angle_rad: f32, end_angle_rad: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_ring, .color_rgba = color_rgba, .p = .{ cx, cy, inner_radius, outer_radius, start_angle_rad, end_angle_rad } };
     }
 };
 
