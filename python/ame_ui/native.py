@@ -140,6 +140,22 @@ def _bind_signatures(lib: ctypes.CDLL) -> None:
     lib.ame_runtime_set_theme.restype = c_int32
     lib.ame_runtime_invoke.argtypes = [c_void_p, c_char_p, err_p]
     lib.ame_runtime_invoke.restype = c_int32
+    lib.ame_runtime_emit_text_change.argtypes = [c_void_p, c_char_p, c_char_p, err_p]
+    lib.ame_runtime_emit_text_change.restype = c_int32
+    lib.ame_runtime_emit_string_action.argtypes = [c_void_p, c_char_p, c_char_p, err_p]
+    lib.ame_runtime_emit_string_action.restype = c_int32
+    lib.ame_runtime_emit_checkbox_change.argtypes = [c_void_p, c_char_p, c_int32, err_p]
+    lib.ame_runtime_emit_checkbox_change.restype = c_int32
+    lib.ame_runtime_emit_number_change.argtypes = [c_void_p, c_char_p, c_double, err_p]
+    lib.ame_runtime_emit_number_change.restype = c_int32
+    lib.ame_runtime_next_action.argtypes = [c_void_p]
+    lib.ame_runtime_next_action.restype = c_void_p
+    lib.ame_runtime_next_event_json.argtypes = [c_void_p]
+    lib.ame_runtime_next_event_json.restype = c_void_p
+    lib.ame_runtime_app_name.argtypes = [c_void_p]
+    lib.ame_runtime_app_name.restype = c_void_p
+    lib.ame_runtime_window_json.argtypes = [c_void_p]
+    lib.ame_runtime_window_json.restype = c_void_p
     lib.ame_runtime_get_int.argtypes = [c_void_p, c_char_p, ctypes.POINTER(c_int64)]
     lib.ame_runtime_get_int.restype = c_int32
     lib.ame_runtime_get_float.argtypes = [c_void_p, c_char_p, ctypes.POINTER(c_double)]
@@ -248,6 +264,48 @@ class NativeRuntime:
         err = ctypes.c_void_p(None)
         if self._lib.ame_runtime_invoke(self._handle, action.encode("utf-8"), ctypes.byref(err)) != 1:
             raise RuntimeError(_take_owned_string(self._lib, err.value) or f"invoke({action}) failed")
+
+    def emit_text_change(self, action: str, value: str) -> None:
+        err = ctypes.c_void_p(None)
+        if self._lib.ame_runtime_emit_text_change(
+            self._handle, action.encode("utf-8"), value.encode("utf-8"), ctypes.byref(err)
+        ) != 1:
+            raise RuntimeError(_take_owned_string(self._lib, err.value) or f"emit_text_change({action}) failed")
+
+    def emit_string_action(self, action: str, value: str) -> None:
+        err = ctypes.c_void_p(None)
+        if self._lib.ame_runtime_emit_string_action(
+            self._handle, action.encode("utf-8"), value.encode("utf-8"), ctypes.byref(err)
+        ) != 1:
+            raise RuntimeError(_take_owned_string(self._lib, err.value) or f"emit_string_action({action}) failed")
+
+    def emit_checkbox_change(self, action: str, checked: bool) -> None:
+        err = ctypes.c_void_p(None)
+        if self._lib.ame_runtime_emit_checkbox_change(
+            self._handle, action.encode("utf-8"), 1 if checked else 0, ctypes.byref(err)
+        ) != 1:
+            raise RuntimeError(_take_owned_string(self._lib, err.value) or f"emit_checkbox_change({action}) failed")
+
+    def emit_number_change(self, action: str, value: float) -> None:
+        err = ctypes.c_void_p(None)
+        if self._lib.ame_runtime_emit_number_change(
+            self._handle, action.encode("utf-8"), value, ctypes.byref(err)
+        ) != 1:
+            raise RuntimeError(_take_owned_string(self._lib, err.value) or f"emit_number_change({action}) failed")
+
+    def next_action(self) -> str | None:
+        return _take_owned_string(self._lib, self._lib.ame_runtime_next_action(self._handle))
+
+    def next_event(self) -> dict[str, Any] | None:
+        raw = _take_owned_string(self._lib, self._lib.ame_runtime_next_event_json(self._handle))
+        return json.loads(raw) if raw is not None else None
+
+    def app_name(self) -> str | None:
+        return _take_owned_string(self._lib, self._lib.ame_runtime_app_name(self._handle))
+
+    def window(self) -> dict[str, Any] | None:
+        raw = _take_owned_string(self._lib, self._lib.ame_runtime_window_json(self._handle))
+        return json.loads(raw) if raw is not None else None
 
     def set_int(self, name: str, value: int) -> None:
         err = ctypes.c_void_p(None)
