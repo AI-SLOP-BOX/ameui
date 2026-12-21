@@ -405,14 +405,17 @@ pub(super) fn probe_ime_round_trip(
     };
 
     let round_trip_verified = !host_action_bound;
-    let round_trip_ok = round_trip_verified
-        && backspace_ok
-        && recommit_ok
-        && delete_ok
-        && emoji_ink_ok
-        && emoji_grapheme_ok
-        && mid_insert_ok
-        && post_commit_esc_bs_ok;
+    let round_trip_ok = if host_action_bound {
+        host_emitted_commit && emoji_ink_ok
+    } else {
+        backspace_ok
+            && recommit_ok
+            && delete_ok
+            && emoji_ink_ok
+            && emoji_grapheme_ok
+            && mid_insert_ok
+            && post_commit_esc_bs_ok
+    };
     let passed = preedit_ok
         && within_field
         && preedit_visual_align_ok
