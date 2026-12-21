@@ -15,6 +15,9 @@ pub const draw_clip_pop: u32 = 6;
 pub const draw_rect_outline: u32 = 7;
 pub const draw_circle_outline: u32 = 8;
 pub const draw_rounded_rect_outline: u32 = 9;
+pub const draw_ellipse: u32 = 10;
+pub const draw_ellipse_outline: u32 = 11;
+pub const draw_triangle: u32 = 12;
 
 /// Fixed-size 32-byte POD draw command matching `AmeDrawCmd` in `include/ame_ui.h`.
 pub const DrawCmd = extern struct {
@@ -57,6 +60,18 @@ pub const DrawCmd = extern struct {
 
     pub fn roundedRectOutline(x: f32, y: f32, w: f32, h: f32, radius: f32, thickness: f32, color_rgba: u32) DrawCmd {
         return .{ .kind = draw_rounded_rect_outline, .color_rgba = color_rgba, .p = .{ x, y, w, h, radius, thickness } };
+    }
+
+    pub fn ellipse(cx: f32, cy: f32, rx: f32, ry: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_ellipse, .color_rgba = color_rgba, .p = .{ cx, cy, rx, ry, 0, 0 } };
+    }
+
+    pub fn ellipseOutline(cx: f32, cy: f32, rx: f32, ry: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_ellipse_outline, .color_rgba = color_rgba, .p = .{ cx, cy, rx, ry, thickness, 0 } };
+    }
+
+    pub fn triangle(x0: f32, y0: f32, x1: f32, y1: f32, x2: f32, y2: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_triangle, .color_rgba = color_rgba, .p = .{ x0, y0, x1, y1, x2, y2 } };
     }
 };
 
