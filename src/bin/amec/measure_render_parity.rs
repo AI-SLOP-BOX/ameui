@@ -79,12 +79,27 @@ pub(super) fn probe_render_parity(
     let gpu_res = harness.capture_snapshot();
     harness.set_gpu_glyph_text(was_gpu);
 
-    let (Ok(cpu_img), Ok(gpu_img)) = (cpu_res, gpu_res) else {
-        return serde_json::json!({
-            "kind": "render_parity",
-            "passed": false,
-            "error": "failed to capture CPU and/or GPU snapshot",
-        });
+    let (cpu_img, gpu_img) = match (cpu_res, gpu_res) {
+        (Ok(cpu), Ok(gpu)) => (cpu, gpu),
+        (cpu, gpu) => {
+            let mut details = Vec::new();
+            if let Err(err) = cpu {
+                details.push(format!("cpu: {err}"));
+            }
+            if let Err(err) = gpu {
+                details.push(format!("gpu: {err}"));
+            }
+            let message = if details.is_empty() {
+                "failed to capture CPU and/or GPU snapshot".to_owned()
+            } else {
+                format!("failed to capture CPU and/or GPU snapshot ({})", details.join("; "))
+            };
+            return serde_json::json!({
+                "kind": "render_parity",
+                "passed": false,
+                "error": message,
+            });
+        }
     };
 
     let img_w = cpu_img.width().min(gpu_img.width());
