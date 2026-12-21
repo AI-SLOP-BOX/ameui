@@ -3,6 +3,8 @@ import unittest
 
 from ame_ui.native import (
     AME_DRAW_CIRCLE_OUTLINE,
+    AME_DRAW_CLIP_POP,
+    AME_DRAW_CLIP_PUSH,
     AME_DRAW_RECT,
     AME_DRAW_RECT_OUTLINE,
     AME_DRAW_ROUNDED_RECT_OUTLINE,
@@ -34,6 +36,13 @@ class NativeAbiLayoutTests(unittest.TestCase):
         rr = AmeDrawCmd.rounded_rect_outline(2.0, 2.0, 20.0, 20.0, 6.0, 2.0, 0xFF88_00FF)
         self.assertEqual(rr.kind, AME_DRAW_ROUNDED_RECT_OUTLINE)
         self.assertEqual(list(rr.p), [2.0, 2.0, 20.0, 20.0, 6.0, 2.0])
+
+        clip_in = AmeDrawCmd.clip_push(1.0, 2.0, 10.0, 12.0)
+        self.assertEqual(clip_in.kind, AME_DRAW_CLIP_PUSH)
+        self.assertEqual(list(clip_in.p)[:4], [1.0, 2.0, 10.0, 12.0])
+
+        clip_out = AmeDrawCmd.clip_pop()
+        self.assertEqual(clip_out.kind, AME_DRAW_CLIP_POP)
 
 
 if __name__ == "__main__":
