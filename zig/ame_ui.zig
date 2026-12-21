@@ -48,6 +48,12 @@ pub const draw_trapezoid: u32 = 39;
 pub const draw_trapezoid_outline: u32 = 40;
 pub const draw_double_arrow: u32 = 41;
 pub const draw_dotted_line: u32 = 42;
+pub const draw_chevron: u32 = 43;
+pub const draw_right_triangle: u32 = 44;
+pub const draw_right_triangle_outline: u32 = 45;
+pub const draw_circle_segment: u32 = 46;
+pub const draw_regular_polygon: u32 = 47;
+pub const draw_regular_polygon_outline: u32 = 48;
 
 /// Fixed-size 32-byte POD draw command matching `AmeDrawCmd` in `include/ame_ui.h`.
 pub const DrawCmd = extern struct {
@@ -222,6 +228,30 @@ pub const DrawCmd = extern struct {
 
     pub fn dottedLine(x0: f32, y0: f32, x1: f32, y1: f32, radius: f32, spacing: f32, color_rgba: u32) DrawCmd {
         return .{ .kind = draw_dotted_line, .color_rgba = color_rgba, .p = .{ x0, y0, x1, y1, radius, spacing } };
+    }
+
+    pub fn chevron(cx: f32, cy: f32, size: f32, angle_rad: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_chevron, .color_rgba = color_rgba, .p = .{ cx, cy, size, angle_rad, thickness, 0 } };
+    }
+
+    pub fn rightTriangle(x: f32, y: f32, w: f32, h: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_right_triangle, .color_rgba = color_rgba, .p = .{ x, y, w, h, 0, 0 } };
+    }
+
+    pub fn rightTriangleOutline(x: f32, y: f32, w: f32, h: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_right_triangle_outline, .color_rgba = color_rgba, .p = .{ x, y, w, h, thickness, 0 } };
+    }
+
+    pub fn circleSegment(cx: f32, cy: f32, radius: f32, start_angle_rad: f32, end_angle_rad: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_circle_segment, .color_rgba = color_rgba, .p = .{ cx, cy, radius, start_angle_rad, end_angle_rad, 0 } };
+    }
+
+    pub fn regularPolygon(cx: f32, cy: f32, radius: f32, sides: f32, rotation_rad: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_regular_polygon, .color_rgba = color_rgba, .p = .{ cx, cy, radius, sides, rotation_rad, 0 } };
+    }
+
+    pub fn regularPolygonOutline(cx: f32, cy: f32, radius: f32, sides: f32, rotation_rad: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_regular_polygon_outline, .color_rgba = color_rgba, .p = .{ cx, cy, radius, sides, rotation_rad, thickness } };
     }
 };
 

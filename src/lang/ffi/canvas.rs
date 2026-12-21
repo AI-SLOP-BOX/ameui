@@ -44,6 +44,12 @@ pub const AME_DRAW_TRAPEZOID: u32 = 39;
 pub const AME_DRAW_TRAPEZOID_OUTLINE: u32 = 40;
 pub const AME_DRAW_DOUBLE_ARROW: u32 = 41;
 pub const AME_DRAW_DOTTED_LINE: u32 = 42;
+pub const AME_DRAW_CHEVRON: u32 = 43;
+pub const AME_DRAW_RIGHT_TRIANGLE: u32 = 44;
+pub const AME_DRAW_RIGHT_TRIANGLE_OUTLINE: u32 = 45;
+pub const AME_DRAW_CIRCLE_SEGMENT: u32 = 46;
+pub const AME_DRAW_REGULAR_POLYGON: u32 = 47;
+pub const AME_DRAW_REGULAR_POLYGON_OUTLINE: u32 = 48;
 
 /// Maximum pixel buffer allocation accepted by the C canvas ABI (256 MiB).
 const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
@@ -93,6 +99,12 @@ const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
 /// - `AME_DRAW_TRAPEZOID_OUTLINE`: `[cx, top_y, top_w, bottom_y, bottom_w, thickness]`
 /// - `AME_DRAW_DOUBLE_ARROW`: `[x0, y0, x1, y1, head_size, thickness]`
 /// - `AME_DRAW_DOTTED_LINE`: `[x0, y0, x1, y1, radius, spacing]`
+/// - `AME_DRAW_CHEVRON`: `[cx, cy, size, angle_rad, thickness, 0]`
+/// - `AME_DRAW_RIGHT_TRIANGLE`: `[x, y, w, h, 0, 0]`
+/// - `AME_DRAW_RIGHT_TRIANGLE_OUTLINE`: `[x, y, w, h, thickness, 0]`
+/// - `AME_DRAW_CIRCLE_SEGMENT`: `[cx, cy, radius, start_angle_rad, end_angle_rad, 0]`
+/// - `AME_DRAW_REGULAR_POLYGON`: `[cx, cy, radius, sides, rotation_rad, 0]`
+/// - `AME_DRAW_REGULAR_POLYGON_OUTLINE`: `[cx, cy, radius, sides, rotation_rad, thickness]`
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmeDrawCmd {
@@ -1328,6 +1340,149 @@ impl FfiCanvas {
         }
     }
 
+    fn draw_chevron(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, size, angle_rad, thickness, _] = p;
+        if ![cx, cy, size, angle_rad, thickness]
+            .into_iter()
+            .all(f32::is_finite)
+            || size <= 0.0
+        {
+            return;
+        }
+        let ux = angle_rad.cos();
+        let uy = angle_rad.sin();
+        let vx = -uy;
+        let vy = ux;
+        let tip_x = cx + ux * (size * 0.5);
+        let tip_y = cy + uy * (size * 0.5);
+        let back_x = cx - ux * (size * 0.5);
+        let back_y = cy - uy * (size * 0.5);
+        let w1x = back_x + vx * size;
+        let w1y = back_y + vy * size;
+        let w2x = back_x - vx * size;
+        let w2y = back_y - vy * size;
+        let t = thickness.max(1.0);
+        self.draw_line(clip, [w1x, w1y, tip_x, tip_y], t, src);
+        self.draw_line(clip, [w2x, w2y, tip_x, tip_y], t, src);
+    }
+
+    fn fill_right_triangle(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [x, y, w, h, _, _] = p;
+        if ![x, y, w, h].into_iter().all(f32::is_finite) || w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        self.fill_triangle(clip, [x, y, x, y + h, x + w, y + h], src);
+    }
+
+    fn stroke_right_triangle(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [x, y, w, h, thickness, _] = p;
+        if ![x, y, w, h, thickness].into_iter().all(f32::is_finite) || w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let t = thickness.max(1.0);
+        self.draw_line(clip, [x, y, x, y + h], t, src);
+        self.draw_line(clip, [x, y + h, x + w, y + h], t, src);
+        self.draw_line(clip, [x + w, y + h, x, y], t, src);
+    }
+
+    fn fill_circle_segment(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, radius, start_rad, end_rad, _] = p;
+        if ![cx, cy, radius, start_rad, end_rad]
+            .into_iter()
+            .all(f32::is_finite)
+            || radius <= 0.0
+        {
+            return;
+        }
+        let sweep = end_rad - start_rad;
+        if sweep.abs() < 1e-4 {
+            return;
+        }
+        if sweep.abs() >= std::f32::consts::TAU - 1e-4 {
+            self.fill_circle(clip, cx, cy, radius, src);
+            return;
+        }
+        let (a0, a1) = if sweep >= 0.0 {
+            (start_rad, end_rad)
+        } else {
+            (end_rad, start_rad)
+        };
+        let span = a1 - a0;
+        let segs = ((span * radius).ceil() as usize).clamp(8, 128);
+        let p0x = cx + radius * a0.cos();
+        let p0y = cy + radius * a0.sin();
+        let p1x = cx + radius * a1.cos();
+        let p1y = cy + radius * a1.sin();
+        if span <= std::f32::consts::PI + 1e-4 {
+            let mx = (p0x + p1x) * 0.5;
+            let my = (p0y + p1y) * 0.5;
+            for i in 0..segs {
+                let t0 = i as f32 / segs as f32;
+                let t1 = (i + 1) as f32 / segs as f32;
+                let ang0 = a0 + span * t0;
+                let ang1 = a0 + span * t1;
+                self.fill_triangle(
+                    clip,
+                    [
+                        mx,
+                        my,
+                        cx + radius * ang0.cos(),
+                        cy + radius * ang0.sin(),
+                        cx + radius * ang1.cos(),
+                        cy + radius * ang1.sin(),
+                    ],
+                    src,
+                );
+            }
+        } else {
+            for i in 0..segs {
+                let t0 = i as f32 / segs as f32;
+                let t1 = (i + 1) as f32 / segs as f32;
+                let ang0 = a0 + span * t0;
+                let ang1 = a0 + span * t1;
+                self.fill_triangle(
+                    clip,
+                    [
+                        cx,
+                        cy,
+                        cx + radius * ang0.cos(),
+                        cy + radius * ang0.sin(),
+                        cx + radius * ang1.cos(),
+                        cy + radius * ang1.sin(),
+                    ],
+                    src,
+                );
+            }
+            self.fill_triangle(clip, [cx, cy, p0x, p0y, p1x, p1y], src);
+        }
+    }
+
+    fn fill_ngon(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, radius, sides, rotation_rad, _] = p;
+        if ![cx, cy, radius, sides, rotation_rad]
+            .into_iter()
+            .all(f32::is_finite)
+            || radius <= 0.0
+        {
+            return;
+        }
+        let n = sides.round().clamp(3.0, 64.0) as usize;
+        self.fill_regular_polygon(clip, [cx, cy, radius, rotation_rad, 0.0, 0.0], n, src);
+    }
+
+    fn stroke_ngon(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, radius, sides, rotation_rad, thickness] = p;
+        if ![cx, cy, radius, sides, rotation_rad, thickness]
+            .into_iter()
+            .all(f32::is_finite)
+            || radius <= 0.0
+        {
+            return;
+        }
+        let n = sides.round().clamp(3.0, 64.0) as usize;
+        self.stroke_regular_polygon(clip, [cx, cy, radius, rotation_rad, thickness, 0.0], n, src);
+    }
+
     fn execute(&mut self, cmds: &[AmeDrawCmd]) {
         let mut clips = vec![self.full_clip()];
         for cmd in cmds {
@@ -1496,6 +1651,24 @@ impl FfiCanvas {
                 }
                 AME_DRAW_DOTTED_LINE => {
                     self.draw_dotted_line(clip, cmd.p, src);
+                }
+                AME_DRAW_CHEVRON => {
+                    self.draw_chevron(clip, cmd.p, src);
+                }
+                AME_DRAW_RIGHT_TRIANGLE => {
+                    self.fill_right_triangle(clip, cmd.p, src);
+                }
+                AME_DRAW_RIGHT_TRIANGLE_OUTLINE => {
+                    self.stroke_right_triangle(clip, cmd.p, src);
+                }
+                AME_DRAW_CIRCLE_SEGMENT => {
+                    self.fill_circle_segment(clip, cmd.p, src);
+                }
+                AME_DRAW_REGULAR_POLYGON => {
+                    self.fill_ngon(clip, cmd.p, src);
+                }
+                AME_DRAW_REGULAR_POLYGON_OUTLINE => {
+                    self.stroke_ngon(clip, cmd.p, src);
                 }
                 _ => {}
             }
@@ -2836,6 +3009,79 @@ mod tests {
             assert_eq!(px(44, 30), &[255, 0, 255, 255]);
             assert_eq!(px(47, 30), &[0, 0, 0, 255]);
             assert_eq!(px(50, 30), &[255, 0, 255, 255]);
+
+            ame_canvas_free(canvas);
+        }
+    }
+
+    #[test]
+    fn canvas_extended_primitives_43_to_48_render_correctly() {
+        unsafe {
+            let canvas = ame_canvas_new(64, 48);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            let cmds = [
+                AmeDrawCmd {
+                    kind: AME_DRAW_CHEVRON,
+                    color_rgba: 0xFF00_00FF,
+                    p: [10.5, 10.5, 8.0, 0.0, 2.0, 0.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_RIGHT_TRIANGLE,
+                    color_rgba: 0x00FF_00FF,
+                    p: [22.0, 4.0, 12.0, 12.0, 0.0, 0.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_RIGHT_TRIANGLE_OUTLINE,
+                    color_rgba: 0x0000_FFFF,
+                    p: [40.0, 4.0, 12.0, 12.0, 1.5, 0.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_CIRCLE_SEGMENT,
+                    color_rgba: 0xFFFF_00FF,
+                    p: [12.0, 32.0, 8.0, 0.0, std::f32::consts::PI, 0.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_REGULAR_POLYGON,
+                    color_rgba: 0x00FF_FFFF,
+                    p: [32.0, 32.0, 7.0, 7.0, -std::f32::consts::FRAC_PI_2, 0.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_REGULAR_POLYGON_OUTLINE,
+                    color_rgba: 0xFF00_FFFF,
+                    p: [52.0, 32.0, 7.0, 7.0, -std::f32::consts::FRAC_PI_2, 1.5],
+                },
+            ];
+            assert_eq!(
+                ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()),
+                1
+            );
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            let buf = std::slice::from_raw_parts(ptr, len);
+            let px = |x: usize, y: usize| -> &[u8] {
+                let i = (y * 64 + x) * 4;
+                &buf[i..i + 4]
+            };
+
+            // Chevron tip near (14, 10)
+            assert_eq!(px(14, 10), &[255, 0, 0, 255]);
+            // Filled right triangle hits bottom-left interior (25, 13), misses top-right (32, 5)
+            assert_eq!(px(25, 13), &[0, 255, 0, 255]);
+            assert_eq!(px(32, 5), &[0, 0, 0, 255]);
+            // Outlined right triangle hits left edge (40, 10), leaves interior (43, 13) black
+            assert_eq!(px(40, 10), &[0, 0, 255, 255]);
+            assert_eq!(px(43, 13), &[0, 0, 0, 255]);
+            // Circle segment (bottom half y >= 32) hits (12, 36), misses top half (12, 28)
+            assert_eq!(px(12, 36), &[255, 255, 0, 255]);
+            assert_eq!(px(12, 28), &[0, 0, 0, 255]);
+            // Filled regular heptagon hits center (32, 32)
+            assert_eq!(px(32, 32), &[0, 255, 255, 255]);
+            // Outlined regular heptagon hits top vertex (52, 25), leaves center (52, 32) black
+            assert_eq!(px(52, 25), &[255, 0, 255, 255]);
+            assert_eq!(px(52, 32), &[0, 0, 0, 255]);
 
             ame_canvas_free(canvas);
         }
