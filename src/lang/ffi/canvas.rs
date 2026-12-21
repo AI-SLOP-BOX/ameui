@@ -38,6 +38,12 @@ pub const AME_DRAW_OCTAGON: u32 = 33;
 pub const AME_DRAW_OCTAGON_OUTLINE: u32 = 34;
 pub const AME_DRAW_ARROW: u32 = 35;
 pub const AME_DRAW_DASHED_LINE: u32 = 36;
+pub const AME_DRAW_PARALLELOGRAM: u32 = 37;
+pub const AME_DRAW_PARALLELOGRAM_OUTLINE: u32 = 38;
+pub const AME_DRAW_TRAPEZOID: u32 = 39;
+pub const AME_DRAW_TRAPEZOID_OUTLINE: u32 = 40;
+pub const AME_DRAW_DOUBLE_ARROW: u32 = 41;
+pub const AME_DRAW_DOTTED_LINE: u32 = 42;
 
 /// Maximum pixel buffer allocation accepted by the C canvas ABI (256 MiB).
 const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
@@ -81,6 +87,12 @@ const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
 /// - `AME_DRAW_OCTAGON_OUTLINE`: `[cx, cy, radius, rotation_rad, thickness, 0]`
 /// - `AME_DRAW_ARROW`: `[x0, y0, x1, y1, head_size, thickness]`
 /// - `AME_DRAW_DASHED_LINE`: `[x0, y0, x1, y1, thickness, dash_len]`
+/// - `AME_DRAW_PARALLELOGRAM`: `[x, y, w, h, skew_x, 0]`
+/// - `AME_DRAW_PARALLELOGRAM_OUTLINE`: `[x, y, w, h, skew_x, thickness]`
+/// - `AME_DRAW_TRAPEZOID`: `[cx, top_y, top_w, bottom_y, bottom_w, 0]`
+/// - `AME_DRAW_TRAPEZOID_OUTLINE`: `[cx, top_y, top_w, bottom_y, bottom_w, thickness]`
+/// - `AME_DRAW_DOUBLE_ARROW`: `[x0, y0, x1, y1, head_size, thickness]`
+/// - `AME_DRAW_DOTTED_LINE`: `[x0, y0, x1, y1, radius, spacing]`
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmeDrawCmd {
@@ -1180,6 +1192,142 @@ impl FfiCanvas {
         }
     }
 
+    fn parallelogram_points(p: [f32; 6]) -> Option<[(f32, f32); 4]> {
+        let [x, y, w, h, skew_x, _] = p;
+        if ![x, y, w, h, skew_x].into_iter().all(f32::is_finite) || w <= 0.0 || h <= 0.0 {
+            return None;
+        }
+        Some([
+            (x + skew_x, y),
+            (x + w + skew_x, y),
+            (x + w, y + h),
+            (x, y + h),
+        ])
+    }
+
+    fn fill_parallelogram(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        if let Some(pts) = Self::parallelogram_points(p) {
+            self.fill_polygon_points(clip, &pts, src);
+        }
+    }
+
+    fn stroke_parallelogram(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        if !p[5].is_finite() {
+            return;
+        }
+        if let Some(pts) = Self::parallelogram_points(p) {
+            self.stroke_polyline_closed(clip, &pts, p[5], src);
+        }
+    }
+
+    fn trapezoid_points(p: [f32; 6]) -> Option<[(f32, f32); 4]> {
+        let [cx, top_y, top_w, bottom_y, bottom_w, _] = p;
+        if ![cx, top_y, top_w, bottom_y, bottom_w]
+            .into_iter()
+            .all(f32::is_finite)
+            || top_w < 0.0
+            || bottom_w < 0.0
+            || (top_w == 0.0 && bottom_w == 0.0)
+            || (bottom_y - top_y).abs() < 1e-4
+        {
+            return None;
+        }
+        let th = top_w * 0.5;
+        let bh = bottom_w * 0.5;
+        Some([
+            (cx - th, top_y),
+            (cx + th, top_y),
+            (cx + bh, bottom_y),
+            (cx - bh, bottom_y),
+        ])
+    }
+
+    fn fill_trapezoid(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        if let Some(pts) = Self::trapezoid_points(p) {
+            self.fill_polygon_points(clip, &pts, src);
+        }
+    }
+
+    fn stroke_trapezoid(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        if !p[5].is_finite() {
+            return;
+        }
+        if let Some(pts) = Self::trapezoid_points(p) {
+            self.stroke_polyline_closed(clip, &pts, p[5], src);
+        }
+    }
+
+    fn draw_double_arrow(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [x0, y0, x1, y1, head_size, thickness] = p;
+        if ![x0, y0, x1, y1, head_size, thickness]
+            .into_iter()
+            .all(f32::is_finite)
+            || head_size <= 0.0
+        {
+            return;
+        }
+        let dx = x1 - x0;
+        let dy = y1 - y0;
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-4 {
+            return;
+        }
+        let ux = dx / len;
+        let uy = dy / len;
+        let head_len = head_size.min(len * 0.5);
+        let base0_x = x0 + ux * head_len;
+        let base0_y = y0 + uy * head_len;
+        let base1_x = x1 - ux * head_len;
+        let base1_y = y1 - uy * head_len;
+        let half_w = head_len * 0.55;
+        let px = -uy * half_w;
+        let py = ux * half_w;
+        if len > head_len * 2.0 {
+            self.draw_line(
+                clip,
+                [base0_x, base0_y, base1_x, base1_y],
+                thickness.max(1.0),
+                src,
+            );
+        }
+        self.fill_triangle(
+            clip,
+            [x0, y0, base0_x + px, base0_y + py, base0_x - px, base0_y - py],
+            src,
+        );
+        self.fill_triangle(
+            clip,
+            [x1, y1, base1_x + px, base1_y + py, base1_x - px, base1_y - py],
+            src,
+        );
+    }
+
+    fn draw_dotted_line(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [x0, y0, x1, y1, radius, spacing] = p;
+        if ![x0, y0, x1, y1, radius, spacing]
+            .into_iter()
+            .all(f32::is_finite)
+            || radius <= 0.0
+        {
+            return;
+        }
+        let dx = x1 - x0;
+        let dy = y1 - y0;
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-4 {
+            self.fill_circle(clip, x0, y0, radius, src);
+            return;
+        }
+        let ux = dx / len;
+        let uy = dy / len;
+        let step = spacing.max(radius * 2.0).max(1.0);
+        let mut d = 0.0;
+        while d <= len + 1e-4 {
+            self.fill_circle(clip, x0 + ux * d, y0 + uy * d, radius, src);
+            d += step;
+        }
+    }
+
     fn execute(&mut self, cmds: &[AmeDrawCmd]) {
         let mut clips = vec![self.full_clip()];
         for cmd in cmds {
@@ -1330,6 +1478,24 @@ impl FfiCanvas {
                 }
                 AME_DRAW_DASHED_LINE => {
                     self.draw_dashed_line(clip, cmd.p, src);
+                }
+                AME_DRAW_PARALLELOGRAM => {
+                    self.fill_parallelogram(clip, cmd.p, src);
+                }
+                AME_DRAW_PARALLELOGRAM_OUTLINE => {
+                    self.stroke_parallelogram(clip, cmd.p, src);
+                }
+                AME_DRAW_TRAPEZOID => {
+                    self.fill_trapezoid(clip, cmd.p, src);
+                }
+                AME_DRAW_TRAPEZOID_OUTLINE => {
+                    self.stroke_trapezoid(clip, cmd.p, src);
+                }
+                AME_DRAW_DOUBLE_ARROW => {
+                    self.draw_double_arrow(clip, cmd.p, src);
+                }
+                AME_DRAW_DOTTED_LINE => {
+                    self.draw_dotted_line(clip, cmd.p, src);
                 }
                 _ => {}
             }
@@ -2594,6 +2760,81 @@ mod tests {
             // Dashed line hits first dash (42, 30), skips gap (46, 30), hits second dash (50, 30)
             assert_eq!(px(42, 30), &[255, 0, 255, 255]);
             assert_eq!(px(46, 30), &[0, 0, 0, 255]);
+            assert_eq!(px(50, 30), &[255, 0, 255, 255]);
+
+            ame_canvas_free(canvas);
+        }
+    }
+
+    #[test]
+    fn canvas_extended_primitives_37_to_42_render_correctly() {
+        unsafe {
+            let canvas = ame_canvas_new(64, 48);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            let cmds = [
+                AmeDrawCmd {
+                    kind: AME_DRAW_PARALLELOGRAM,
+                    color_rgba: 0xFF00_00FF,
+                    p: [4.0, 4.0, 12.0, 10.0, 4.0, 0.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_PARALLELOGRAM_OUTLINE,
+                    color_rgba: 0x00FF_00FF,
+                    p: [24.0, 4.0, 12.0, 10.0, 4.0, 1.5],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_TRAPEZOID,
+                    color_rgba: 0x0000_FFFF,
+                    p: [12.0, 22.0, 8.0, 34.0, 16.0, 0.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_TRAPEZOID_OUTLINE,
+                    color_rgba: 0xFFFF_00FF,
+                    p: [32.0, 22.0, 8.0, 34.0, 16.0, 1.5],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_DOUBLE_ARROW,
+                    color_rgba: 0x00FF_FFFF,
+                    p: [42.5, 12.5, 60.5, 12.5, 5.0, 2.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_DOTTED_LINE,
+                    color_rgba: 0xFF00_FFFF,
+                    p: [44.5, 30.5, 60.5, 30.5, 1.5, 6.0],
+                },
+            ];
+            assert_eq!(
+                ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()),
+                1
+            );
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            let buf = std::slice::from_raw_parts(ptr, len);
+            let px = |x: usize, y: usize| -> &[u8] {
+                let i = (y * 64 + x) * 4;
+                &buf[i..i + 4]
+            };
+
+            // Filled parallelogram hits center (12, 9)
+            assert_eq!(px(12, 9), &[255, 0, 0, 255]);
+            // Outlined parallelogram hits top edge (32, 4), leaves center (32, 9) black
+            assert_eq!(px(32, 4), &[0, 255, 0, 255]);
+            assert_eq!(px(32, 9), &[0, 0, 0, 255]);
+            // Filled trapezoid hits center (12, 28)
+            assert_eq!(px(12, 28), &[0, 0, 255, 255]);
+            // Outlined trapezoid hits top edge (32, 22), leaves center (32, 28) black
+            assert_eq!(px(32, 22), &[255, 255, 0, 255]);
+            assert_eq!(px(32, 28), &[0, 0, 0, 255]);
+            // Double arrow hits left head (45, 12), shaft (51, 12), right head (57, 12)
+            assert_eq!(px(45, 12), &[0, 255, 255, 255]);
+            assert_eq!(px(51, 12), &[0, 255, 255, 255]);
+            assert_eq!(px(57, 12), &[0, 255, 255, 255]);
+            // Dotted line hits first dot (44, 30), skips gap (47, 30), hits second dot (50, 30)
+            assert_eq!(px(44, 30), &[255, 0, 255, 255]);
+            assert_eq!(px(47, 30), &[0, 0, 0, 255]);
             assert_eq!(px(50, 30), &[255, 0, 255, 255]);
 
             ame_canvas_free(canvas);
