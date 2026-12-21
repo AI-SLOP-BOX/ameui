@@ -153,6 +153,28 @@ class NativeRuntimeIntegrationTests(unittest.TestCase):
             self.assertEqual(px(20, 24), [0, 255, 255, 255])
             self.assertEqual(px(28, 20), [255, 0, 255, 255])
 
+        with NativeCanvas(48, 48) as cv3:
+            cv3.clear(0x0000_00FF)
+            cv3.submit_commands([
+                AmeDrawCmd.x_cross(8.5, 8.5, 4.0, 1.5, 0xFF00_00FF),
+                AmeDrawCmd.checkmark(24.5, 8.5, 10.0, 1.5, 0x00FF_00FF),
+                AmeDrawCmd.hexagon(10.5, 24.5, 6.0, 0.0, 0x0000_FFFF),
+                AmeDrawCmd.hexagon_outline(26.5, 24.5, 6.0, 0.0, 1.5, 0xFFFF_00FF),
+                AmeDrawCmd.star(12.5, 39.5, 6.0, 2.5, -1.5707964, 0x00FF_FFFF),
+                AmeDrawCmd.star_outline(32.5, 39.5, 6.0, 2.5, -1.5707964, 1.5, 0xFF00_FFFF),
+            ])
+            b3 = cv3.copy_rgba()
+            px3 = lambda x, y: list(b3[(y * 48 + x) * 4 : (y * 48 + x) * 4 + 4])
+            self.assertEqual(px3(8, 8), [255, 0, 0, 255])
+            self.assertEqual(px3(5, 8), [0, 0, 0, 255])
+            self.assertEqual(px3(23, 12), [0, 255, 0, 255])
+            self.assertEqual(px3(10, 24), [0, 0, 255, 255])
+            self.assertEqual(px3(32, 24), [255, 255, 0, 255])
+            self.assertEqual(px3(26, 24), [0, 0, 0, 255])
+            self.assertEqual(px3(12, 39), [0, 255, 255, 255])
+            self.assertEqual(px3(32, 34), [255, 0, 255, 255])
+            self.assertEqual(px3(32, 39), [0, 0, 0, 255])
+
 
 if __name__ == "__main__":
     unittest.main()
