@@ -344,7 +344,7 @@ impl<A: App> UiTestHarness<A> {
 }
 
 #[cfg(test)]
-mod wait_until_tests {
+mod tests {
     use super::*;
     use crate::view::View;
     use std::sync::atomic::{AtomicBool, Ordering};
