@@ -175,6 +175,30 @@ class NativeRuntimeIntegrationTests(unittest.TestCase):
             self.assertEqual(px3(32, 34), [255, 0, 255, 255])
             self.assertEqual(px3(32, 39), [0, 0, 0, 255])
 
+        with NativeCanvas(64, 48) as cv4:
+            cv4.clear(0x0000_00FF)
+            cv4.submit_commands([
+                AmeDrawCmd.pentagon(10.5, 10.5, 6.0, -1.5707964, 0xFF00_00FF),
+                AmeDrawCmd.pentagon_outline(28.5, 10.5, 6.0, -1.5707964, 1.5, 0x00FF_00FF),
+                AmeDrawCmd.octagon(10.5, 28.5, 6.0, 0.0, 0x0000_FFFF),
+                AmeDrawCmd.octagon_outline(28.5, 28.5, 6.0, 0.0, 1.5, 0xFFFF_00FF),
+                AmeDrawCmd.arrow(40.5, 12.5, 58.5, 12.5, 6.0, 2.0, 0x00FF_FFFF),
+                AmeDrawCmd.dashed_line(40.5, 30.5, 60.5, 30.5, 1.5, 4.0, 0xFF00_FFFF),
+            ])
+            b4 = cv4.copy_rgba()
+            px4 = lambda x, y: list(b4[(y * 64 + x) * 4 : (y * 64 + x) * 4 + 4])
+            self.assertEqual(px4(10, 10), [255, 0, 0, 255])
+            self.assertEqual(px4(28, 4), [0, 255, 0, 255])
+            self.assertEqual(px4(28, 10), [0, 0, 0, 255])
+            self.assertEqual(px4(10, 28), [0, 0, 255, 255])
+            self.assertEqual(px4(34, 28), [255, 255, 0, 255])
+            self.assertEqual(px4(28, 28), [0, 0, 0, 255])
+            self.assertEqual(px4(45, 12), [0, 255, 255, 255])
+            self.assertEqual(px4(55, 12), [0, 255, 255, 255])
+            self.assertEqual(px4(42, 30), [255, 0, 255, 255])
+            self.assertEqual(px4(46, 30), [0, 0, 0, 255])
+            self.assertEqual(px4(50, 30), [255, 0, 255, 255])
+
 
 if __name__ == "__main__":
     unittest.main()

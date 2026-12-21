@@ -100,6 +100,12 @@ typedef struct AmeCanvas AmeCanvas;
 #define AME_DRAW_HEXAGON_OUTLINE 28u
 #define AME_DRAW_STAR 29u
 #define AME_DRAW_STAR_OUTLINE 30u
+#define AME_DRAW_PENTAGON 31u
+#define AME_DRAW_PENTAGON_OUTLINE 32u
+#define AME_DRAW_OCTAGON 33u
+#define AME_DRAW_OCTAGON_OUTLINE 34u
+#define AME_DRAW_ARROW 35u
+#define AME_DRAW_DASHED_LINE 36u
 
 /* Fixed-size 32-byte POD draw command. `color_rgba` is packed 0xRRGGBBAA.
  * `p` layout by kind:
@@ -132,7 +138,13 @@ typedef struct AmeCanvas AmeCanvas;
  *   HEXAGON:              [cx, cy, radius, rotation_rad, 0, 0]
  *   HEXAGON_OUTLINE:      [cx, cy, radius, rotation_rad, thickness, 0]
  *   STAR:                 [cx, cy, outer_radius, inner_radius, rotation_rad, 0]
- *   STAR_OUTLINE:         [cx, cy, outer_radius, inner_radius, rotation_rad, thickness] */
+ *   STAR_OUTLINE:         [cx, cy, outer_radius, inner_radius, rotation_rad, thickness]
+ *   PENTAGON:             [cx, cy, radius, rotation_rad, 0, 0]
+ *   PENTAGON_OUTLINE:     [cx, cy, radius, rotation_rad, thickness, 0]
+ *   OCTAGON:              [cx, cy, radius, rotation_rad, 0, 0]
+ *   OCTAGON_OUTLINE:      [cx, cy, radius, rotation_rad, thickness, 0]
+ *   ARROW:                [x0, y0, x1, y1, head_size, thickness]
+ *   DASHED_LINE:          [x0, y0, x1, y1, thickness, dash_len] */
 typedef struct AmeDrawCmd {
     uint32_t kind;
     uint32_t color_rgba;
