@@ -524,12 +524,12 @@ impl<A: App> UiTestHarness<A> {
 }
 
 #[cfg(test)]
-mod dx12_warp_guard_tests {
+mod tests {
     use super::*;
     use vello::wgpu::{Backend, DeviceType};
 
     #[test]
-    fn skips_only_windows_dx12_cpu_without_override() {
+    fn skips_windows_dx12_cpu_adapter_unless_override_is_set() {
         assert!(should_skip_dx12_warp(true, Backend::Dx12, DeviceType::Cpu, false));
         assert!(!should_skip_dx12_warp(true, Backend::Dx12, DeviceType::Cpu, true));
         assert!(!should_skip_dx12_warp(true, Backend::Dx12, DeviceType::DiscreteGpu, false));
