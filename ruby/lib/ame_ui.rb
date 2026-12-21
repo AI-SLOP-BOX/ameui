@@ -23,6 +23,8 @@ module AmeUI
     ELLIPSE              = 10
     ELLIPSE_OUTLINE      = 11
     TRIANGLE             = 12
+    TRIANGLE_OUTLINE     = 13
+    ARC                  = 14
 
     # Pack a 32-byte little-endian/native AmeDrawCmd struct (`uint32 kind, uint32 color_rgba, float p[6]`).
     def self.pack(kind, color_rgba, p0 = 0.0, p1 = 0.0, p2 = 0.0, p3 = 0.0, p4 = 0.0, p5 = 0.0)
@@ -75,6 +77,14 @@ module AmeUI
 
     def self.triangle(x0, y0, x1, y1, x2, y2, color_rgba)
       pack(TRIANGLE, color_rgba, x0, y0, x1, y1, x2, y2)
+    end
+
+    def self.triangle_outline(x0, y0, x1, y1, x2, y2, color_rgba)
+      pack(TRIANGLE_OUTLINE, color_rgba, x0, y0, x1, y1, x2, y2)
+    end
+
+    def self.arc(cx, cy, radius, start_angle_rad, end_angle_rad, thickness, color_rgba)
+      pack(ARC, color_rgba, cx, cy, radius, start_angle_rad, end_angle_rad, thickness)
     end
   end
 

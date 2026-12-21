@@ -18,6 +18,8 @@ pub const draw_rounded_rect_outline: u32 = 9;
 pub const draw_ellipse: u32 = 10;
 pub const draw_ellipse_outline: u32 = 11;
 pub const draw_triangle: u32 = 12;
+pub const draw_triangle_outline: u32 = 13;
+pub const draw_arc: u32 = 14;
 
 /// Fixed-size 32-byte POD draw command matching `AmeDrawCmd` in `include/ame_ui.h`.
 pub const DrawCmd = extern struct {
@@ -72,6 +74,14 @@ pub const DrawCmd = extern struct {
 
     pub fn triangle(x0: f32, y0: f32, x1: f32, y1: f32, x2: f32, y2: f32, color_rgba: u32) DrawCmd {
         return .{ .kind = draw_triangle, .color_rgba = color_rgba, .p = .{ x0, y0, x1, y1, x2, y2 } };
+    }
+
+    pub fn triangleOutline(x0: f32, y0: f32, x1: f32, y1: f32, x2: f32, y2: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_triangle_outline, .color_rgba = color_rgba, .p = .{ x0, y0, x1, y1, x2, y2 } };
+    }
+
+    pub fn arc(cx: f32, cy: f32, radius: f32, start_angle_rad: f32, end_angle_rad: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_arc, .color_rgba = color_rgba, .p = .{ cx, cy, radius, start_angle_rad, end_angle_rad, thickness } };
     }
 };
 
