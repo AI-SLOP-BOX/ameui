@@ -24,6 +24,12 @@ pub const draw_pie: u32 = 15;
 pub const draw_quad_bezier: u32 = 16;
 pub const draw_pie_outline: u32 = 17;
 pub const draw_ring: u32 = 18;
+pub const draw_ring_outline: u32 = 19;
+pub const draw_capsule: u32 = 20;
+pub const draw_capsule_outline: u32 = 21;
+pub const draw_cross: u32 = 22;
+pub const draw_diamond: u32 = 23;
+pub const draw_diamond_outline: u32 = 24;
 
 /// Fixed-size 32-byte POD draw command matching `AmeDrawCmd` in `include/ame_ui.h`.
 pub const DrawCmd = extern struct {
@@ -102,6 +108,30 @@ pub const DrawCmd = extern struct {
 
     pub fn ring(cx: f32, cy: f32, inner_radius: f32, outer_radius: f32, start_angle_rad: f32, end_angle_rad: f32, color_rgba: u32) DrawCmd {
         return .{ .kind = draw_ring, .color_rgba = color_rgba, .p = .{ cx, cy, inner_radius, outer_radius, start_angle_rad, end_angle_rad } };
+    }
+
+    pub fn ringOutline(cx: f32, cy: f32, inner_radius: f32, outer_radius: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_ring_outline, .color_rgba = color_rgba, .p = .{ cx, cy, inner_radius, outer_radius, thickness, 0 } };
+    }
+
+    pub fn capsule(x0: f32, y0: f32, x1: f32, y1: f32, radius: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_capsule, .color_rgba = color_rgba, .p = .{ x0, y0, x1, y1, radius, 0 } };
+    }
+
+    pub fn capsuleOutline(x0: f32, y0: f32, x1: f32, y1: f32, radius: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_capsule_outline, .color_rgba = color_rgba, .p = .{ x0, y0, x1, y1, radius, thickness } };
+    }
+
+    pub fn cross(cx: f32, cy: f32, half_size: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_cross, .color_rgba = color_rgba, .p = .{ cx, cy, half_size, thickness, 0, 0 } };
+    }
+
+    pub fn diamond(cx: f32, cy: f32, half_w: f32, half_h: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_diamond, .color_rgba = color_rgba, .p = .{ cx, cy, half_w, half_h, 0, 0 } };
+    }
+
+    pub fn diamondOutline(cx: f32, cy: f32, half_w: f32, half_h: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_diamond_outline, .color_rgba = color_rgba, .p = .{ cx, cy, half_w, half_h, thickness, 0 } };
     }
 };
 

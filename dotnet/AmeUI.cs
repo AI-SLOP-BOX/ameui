@@ -24,6 +24,12 @@ public static class AmeDrawKind
     public const uint QuadBezier = 16;
     public const uint PieOutline = 17;
     public const uint Ring = 18;
+    public const uint RingOutline = 19;
+    public const uint Capsule = 20;
+    public const uint CapsuleOutline = 21;
+    public const uint Cross = 22;
+    public const uint Diamond = 23;
+    public const uint DiamondOutline = 24;
 }
 
 /// <summary>Fixed-size 32-byte POD draw command matching AmeDrawCmd in include/ame_ui.h.</summary>
@@ -92,6 +98,24 @@ public struct AmeDrawCmd
 
     public static AmeDrawCmd Ring(float cx, float cy, float innerRadius, float outerRadius, float startAngleRad, float endAngleRad, uint colorRgba) =>
         new() { Kind = AmeDrawKind.Ring, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = innerRadius, P3 = outerRadius, P4 = startAngleRad, P5 = endAngleRad };
+
+    public static AmeDrawCmd RingOutline(float cx, float cy, float innerRadius, float outerRadius, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.RingOutline, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = innerRadius, P3 = outerRadius, P4 = thickness };
+
+    public static AmeDrawCmd Capsule(float x0, float y0, float x1, float y1, float radius, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Capsule, ColorRgba = colorRgba, P0 = x0, P1 = y0, P2 = x1, P3 = y1, P4 = radius };
+
+    public static AmeDrawCmd CapsuleOutline(float x0, float y0, float x1, float y1, float radius, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.CapsuleOutline, ColorRgba = colorRgba, P0 = x0, P1 = y0, P2 = x1, P3 = y1, P4 = radius, P5 = thickness };
+
+    public static AmeDrawCmd Cross(float cx, float cy, float halfSize, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Cross, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = halfSize, P3 = thickness };
+
+    public static AmeDrawCmd Diamond(float cx, float cy, float halfW, float halfH, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Diamond, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = halfW, P3 = halfH };
+
+    public static AmeDrawCmd DiamondOutline(float cx, float cy, float halfW, float halfH, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.DiamondOutline, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = halfW, P3 = halfH, P4 = thickness };
 }
 
 public static class AmeNative
