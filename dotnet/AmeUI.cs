@@ -42,6 +42,12 @@ public struct AmeDrawCmd
     public static AmeDrawCmd Circle(float cx, float cy, float radius, uint colorRgba) =>
         new() { Kind = AmeDrawKind.Circle, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius };
 
+    public static AmeDrawCmd ClipPush(float x, float y, float w, float h) =>
+        new() { Kind = AmeDrawKind.ClipPush, ColorRgba = 0, P0 = x, P1 = y, P2 = w, P3 = h };
+
+    public static AmeDrawCmd ClipPop() =>
+        new() { Kind = AmeDrawKind.ClipPop, ColorRgba = 0 };
+
     public static AmeDrawCmd RectOutline(float x, float y, float w, float h, float thickness, uint colorRgba) =>
         new() { Kind = AmeDrawKind.RectOutline, ColorRgba = colorRgba, P0 = x, P1 = y, P2 = w, P3 = h, P4 = thickness };
 
@@ -69,7 +75,34 @@ public static class AmeNative
     public static extern IntPtr ame_runtime_new([MarshalAs(UnmanagedType.LPUTF8Str)] string source, ref IntPtr errorOut);
 
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr ame_runtime_new_with_edition([MarshalAs(UnmanagedType.LPUTF8Str)] string source, uint edition, ref IntPtr errorOut);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int ame_runtime_invoke(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string action, ref IntPtr errorOut);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_emit_text_change(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string action, [MarshalAs(UnmanagedType.LPUTF8Str)] string value, ref IntPtr errorOut);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_emit_string_action(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string action, [MarshalAs(UnmanagedType.LPUTF8Str)] string value, ref IntPtr errorOut);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_emit_checkbox_change(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string action, int checkedValue, ref IntPtr errorOut);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_runtime_emit_number_change(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string action, double value, ref IntPtr errorOut);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr ame_runtime_next_action(IntPtr runtime);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr ame_runtime_next_event_json(IntPtr runtime);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr ame_runtime_app_name(IntPtr runtime);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr ame_runtime_window_json(IntPtr runtime);
 
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int ame_runtime_get_int(IntPtr runtime, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, out long output);
