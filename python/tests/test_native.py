@@ -86,6 +86,12 @@ class NativeRuntimeIntegrationTests(unittest.TestCase):
             g_idx = (2 * 8) * 4
             self.assertEqual(list(buf[g_idx : g_idx + 4]), [0, 255, 0, 255])
 
+            atlas = bytes([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 0])
+            cv.blit_rgba_region(2, 2, atlas, 0, 1, 1, 1, 4, 4, 2, 2)
+            buf2 = cv.copy_rgba()
+            b_idx = (5 * 8 + 5) * 4
+            self.assertEqual(list(buf2[b_idx : b_idx + 4]), [0, 0, 255, 255])
+
 
 if __name__ == "__main__":
     unittest.main()
