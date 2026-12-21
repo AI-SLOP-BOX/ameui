@@ -11,6 +11,9 @@ pub const AME_DRAW_CLIP_POP: u32 = 6;
 pub const AME_DRAW_RECT_OUTLINE: u32 = 7;
 pub const AME_DRAW_CIRCLE_OUTLINE: u32 = 8;
 pub const AME_DRAW_ROUNDED_RECT_OUTLINE: u32 = 9;
+pub const AME_DRAW_ELLIPSE: u32 = 10;
+pub const AME_DRAW_ELLIPSE_OUTLINE: u32 = 11;
+pub const AME_DRAW_TRIANGLE: u32 = 12;
 
 /// Maximum pixel buffer allocation accepted by the C canvas ABI (256 MiB).
 const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
@@ -27,6 +30,9 @@ const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
 /// - `AME_DRAW_RECT_OUTLINE`: `[x, y, w, h, thickness, 0]`
 /// - `AME_DRAW_CIRCLE_OUTLINE`: `[cx, cy, radius, thickness, 0, 0]`
 /// - `AME_DRAW_ROUNDED_RECT_OUTLINE`: `[x, y, w, h, radius, thickness]`
+/// - `AME_DRAW_ELLIPSE`: `[cx, cy, rx, ry, 0, 0]`
+/// - `AME_DRAW_ELLIPSE_OUTLINE`: `[cx, cy, rx, ry, thickness, 0]`
+/// - `AME_DRAW_TRIANGLE`: `[x0, y0, x1, y1, x2, y2]`
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmeDrawCmd {
@@ -418,6 +424,103 @@ impl FfiCanvas {
         }
     }
 
+    fn fill_ellipse(&mut self, clip: ClipRect, cx: f32, cy: f32, rx: f32, ry: f32, src: [u8; 4]) {
+        if ![cx, cy, rx, ry].into_iter().all(f32::is_finite) || rx <= 0.0 || ry <= 0.0 {
+            return;
+        }
+        let x0 = ((cx - rx).floor() as i32).max(clip.x0);
+        let y0 = ((cy - ry).floor() as i32).max(clip.y0);
+        let x1 = ((cx + rx).ceil() as i32).min(clip.x1);
+        let y1 = ((cy + ry).ceil() as i32).min(clip.y1);
+        let inv_rx = 1.0 / rx;
+        let inv_ry = 1.0 / ry;
+        for py in y0..y1 {
+            let ny = ((py as f32 + 0.5) - cy) * inv_ry;
+            let ny2 = ny * ny;
+            for px in x0..x1 {
+                let nx = ((px as f32 + 0.5) - cx) * inv_rx;
+                if nx * nx + ny2 <= 1.0 {
+                    self.blend_pixel(px, py, clip, src);
+                }
+            }
+        }
+    }
+
+    fn stroke_ellipse(
+        &mut self,
+        clip: ClipRect,
+        radii: [f32; 4],
+        thickness: f32,
+        src: [u8; 4],
+    ) {
+        let [cx, cy, rx, ry] = radii;
+        if ![cx, cy, rx, ry, thickness].into_iter().all(f32::is_finite) || rx <= 0.0 || ry <= 0.0 {
+            return;
+        }
+        let t = thickness.max(1.0);
+        if rx <= t || ry <= t {
+            self.fill_ellipse(clip, cx, cy, rx, ry, src);
+            return;
+        }
+        let ix = rx - t;
+        let iy = ry - t;
+        let inv_rx = 1.0 / rx;
+        let inv_ry = 1.0 / ry;
+        let inv_ix = 1.0 / ix;
+        let inv_iy = 1.0 / iy;
+        let x0 = ((cx - rx).floor() as i32).max(clip.x0);
+        let y0 = ((cy - ry).floor() as i32).max(clip.y0);
+        let x1 = ((cx + rx).ceil() as i32).min(clip.x1);
+        let y1 = ((cy + ry).ceil() as i32).min(clip.y1);
+        for py in y0..y1 {
+            let dy = (py as f32 + 0.5) - cy;
+            let oy = dy * inv_ry;
+            let iy_n = dy * inv_iy;
+            let oy2 = oy * oy;
+            let iy2 = iy_n * iy_n;
+            for px in x0..x1 {
+                let dx = (px as f32 + 0.5) - cx;
+                let ox = dx * inv_rx;
+                if ox * ox + oy2 > 1.0 {
+                    continue;
+                }
+                let ix_n = dx * inv_ix;
+                if ix_n * ix_n + iy2 >= 1.0 {
+                    self.blend_pixel(px, py, clip, src);
+                }
+            }
+        }
+    }
+
+    fn fill_triangle(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        if !p.into_iter().all(f32::is_finite) {
+            return;
+        }
+        let [x0, y0, x1, y1, x2, y2] = p;
+        let edge = |ax: f32, ay: f32, bx: f32, by: f32, px: f32, py: f32| {
+            (px - ax) * (by - ay) - (py - ay) * (bx - ax)
+        };
+        if edge(x0, y0, x1, y1, x2, y2).abs() <= f32::EPSILON {
+            return;
+        }
+        let bx0 = (x0.min(x1).min(x2).floor() as i32).max(clip.x0);
+        let by0 = (y0.min(y1).min(y2).floor() as i32).max(clip.y0);
+        let bx1 = (x0.max(x1).max(x2).ceil() as i32).min(clip.x1);
+        let by1 = (y0.max(y1).max(y2).ceil() as i32).min(clip.y1);
+        for py in by0..by1 {
+            let fy = py as f32 + 0.5;
+            for px in bx0..bx1 {
+                let fx = px as f32 + 0.5;
+                let w0 = edge(x1, y1, x2, y2, fx, fy);
+                let w1 = edge(x2, y2, x0, y0, fx, fy);
+                let w2 = edge(x0, y0, x1, y1, fx, fy);
+                if (w0 >= 0.0 && w1 >= 0.0 && w2 >= 0.0) || (w0 <= 0.0 && w1 <= 0.0 && w2 <= 0.0) {
+                    self.blend_pixel(px, py, clip, src);
+                }
+            }
+        }
+    }
+
     fn execute(&mut self, cmds: &[AmeDrawCmd]) {
         let mut clips = vec![self.full_clip()];
         for cmd in cmds {
@@ -482,6 +585,20 @@ impl FfiCanvas {
                         cmd.p[5],
                         src,
                     );
+                }
+                AME_DRAW_ELLIPSE => {
+                    self.fill_ellipse(clip, cmd.p[0], cmd.p[1], cmd.p[2], cmd.p[3], src);
+                }
+                AME_DRAW_ELLIPSE_OUTLINE => {
+                    self.stroke_ellipse(
+                        clip,
+                        [cmd.p[0], cmd.p[1], cmd.p[2], cmd.p[3]],
+                        cmd.p[4],
+                        src,
+                    );
+                }
+                AME_DRAW_TRIANGLE => {
+                    self.fill_triangle(clip, cmd.p, src);
                 }
                 _ => {}
             }
@@ -1306,6 +1423,76 @@ mod tests {
             // Clipped blue pixel lands at (7,0) and (7,1)
             assert_eq!(&buf[(7) * 4..(7) * 4 + 4], &[0, 0, 255, 255]);
             assert_eq!(&buf[(8 + 7) * 4..(8 + 7) * 4 + 4], &[0, 0, 255, 255]);
+
+            ame_canvas_free(canvas);
+        }
+    }
+
+    #[test]
+    fn canvas_ellipse_and_triangle_render_and_clip() {
+        unsafe {
+            let canvas = ame_canvas_new(16, 16);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            let cmds = [
+                // Filled red ellipse centered at (4, 8) with rx=3, ry=5
+                AmeDrawCmd {
+                    kind: AME_DRAW_ELLIPSE,
+                    color_rgba: 0xFF00_00FF,
+                    p: [4.0, 8.0, 3.0, 5.0, 0.0, 0.0],
+                },
+                // Stroked green ellipse centered at (11, 8) with rx=4, ry=5, thickness=1.5
+                AmeDrawCmd {
+                    kind: AME_DRAW_ELLIPSE_OUTLINE,
+                    color_rgba: 0x00FF_00FF,
+                    p: [11.0, 8.0, 4.0, 5.0, 1.5, 0.0],
+                },
+                // Blue triangle (CW winding) in top-left clipped to (0,0,8,4)
+                AmeDrawCmd {
+                    kind: AME_DRAW_CLIP_PUSH,
+                    color_rgba: 0,
+                    p: [0.0, 0.0, 8.0, 4.0, 0.0, 0.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_TRIANGLE,
+                    color_rgba: 0x0000_FFFF,
+                    p: [0.0, 0.0, 8.0, 0.0, 4.0, 8.0],
+                },
+                AmeDrawCmd {
+                    kind: AME_DRAW_CLIP_POP,
+                    color_rgba: 0,
+                    p: [0.0; 6],
+                },
+                // Degenerate collinear triangle should be a no-op
+                AmeDrawCmd {
+                    kind: AME_DRAW_TRIANGLE,
+                    color_rgba: 0xFFFF_FFFF,
+                    p: [0.0, 15.0, 8.0, 15.0, 15.0, 15.0],
+                },
+            ];
+            assert_eq!(ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()), 1);
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            let buf = std::slice::from_raw_parts(ptr, len);
+            let px = |x: usize, y: usize| -> &[u8] {
+                let i = (y * 16 + x) * 4;
+                &buf[i..i + 4]
+            };
+
+            // Center of red ellipse is red
+            assert_eq!(px(4, 8), &[255, 0, 0, 255]);
+            // Center of green ellipse outline stays black (hollow)
+            assert_eq!(px(11, 8), &[0, 0, 0, 255]);
+            // Edge of green ellipse outline is green
+            assert_eq!(px(11, 3), &[0, 255, 0, 255]);
+            // Triangle inside clip is blue
+            assert_eq!(px(4, 1), &[0, 0, 255, 255]);
+            // Triangle below clip stays black
+            assert_eq!(px(4, 14), &[0, 0, 0, 255]);
+            // Degenerate triangle row stays black
+            assert_eq!(px(8, 15), &[0, 0, 0, 255]);
 
             ame_canvas_free(canvas);
         }
