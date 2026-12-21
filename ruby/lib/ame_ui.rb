@@ -35,6 +35,12 @@ module AmeUI
     CROSS                = 22
     DIAMOND              = 23
     DIAMOND_OUTLINE      = 24
+    X_CROSS              = 25
+    CHECKMARK            = 26
+    HEXAGON              = 27
+    HEXAGON_OUTLINE      = 28
+    STAR                 = 29
+    STAR_OUTLINE         = 30
 
     # Pack a 32-byte little-endian/native AmeDrawCmd struct (`uint32 kind, uint32 color_rgba, float p[6]`).
     def self.pack(kind, color_rgba, p0 = 0.0, p1 = 0.0, p2 = 0.0, p3 = 0.0, p4 = 0.0, p5 = 0.0)
@@ -135,6 +141,30 @@ module AmeUI
 
     def self.diamond_outline(cx, cy, half_w, half_h, thickness, color_rgba)
       pack(DIAMOND_OUTLINE, color_rgba, cx, cy, half_w, half_h, thickness)
+    end
+
+    def self.x_cross(cx, cy, half_size, thickness, color_rgba)
+      pack(X_CROSS, color_rgba, cx, cy, half_size, thickness)
+    end
+
+    def self.checkmark(cx, cy, size, thickness, color_rgba)
+      pack(CHECKMARK, color_rgba, cx, cy, size, thickness)
+    end
+
+    def self.hexagon(cx, cy, radius, rotation_rad, color_rgba)
+      pack(HEXAGON, color_rgba, cx, cy, radius, rotation_rad)
+    end
+
+    def self.hexagon_outline(cx, cy, radius, rotation_rad, thickness, color_rgba)
+      pack(HEXAGON_OUTLINE, color_rgba, cx, cy, radius, rotation_rad, thickness)
+    end
+
+    def self.star(cx, cy, outer_radius, inner_radius, rotation_rad, color_rgba)
+      pack(STAR, color_rgba, cx, cy, outer_radius, inner_radius, rotation_rad)
+    end
+
+    def self.star_outline(cx, cy, outer_radius, inner_radius, rotation_rad, thickness, color_rgba)
+      pack(STAR_OUTLINE, color_rgba, cx, cy, outer_radius, inner_radius, rotation_rad, thickness)
     end
   end
 
