@@ -112,6 +112,12 @@ typedef struct AmeCanvas AmeCanvas;
 #define AME_DRAW_TRAPEZOID_OUTLINE 40u
 #define AME_DRAW_DOUBLE_ARROW 41u
 #define AME_DRAW_DOTTED_LINE 42u
+#define AME_DRAW_CHEVRON 43u
+#define AME_DRAW_RIGHT_TRIANGLE 44u
+#define AME_DRAW_RIGHT_TRIANGLE_OUTLINE 45u
+#define AME_DRAW_CIRCLE_SEGMENT 46u
+#define AME_DRAW_REGULAR_POLYGON 47u
+#define AME_DRAW_REGULAR_POLYGON_OUTLINE 48u
 
 /* Fixed-size 32-byte POD draw command. `color_rgba` is packed 0xRRGGBBAA.
  * `p` layout by kind:
@@ -156,7 +162,13 @@ typedef struct AmeCanvas AmeCanvas;
  *   TRAPEZOID:            [cx, top_y, top_w, bottom_y, bottom_w, 0]
  *   TRAPEZOID_OUTLINE:    [cx, top_y, top_w, bottom_y, bottom_w, thickness]
  *   DOUBLE_ARROW:         [x0, y0, x1, y1, head_size, thickness]
- *   DOTTED_LINE:          [x0, y0, x1, y1, radius, spacing] */
+ *   DOTTED_LINE:          [x0, y0, x1, y1, radius, spacing]
+ *   CHEVRON:              [cx, cy, size, angle_rad, thickness, 0]
+ *   RIGHT_TRIANGLE:       [x, y, w, h, 0, 0]
+ *   RIGHT_TRIANGLE_OUTLINE:[x, y, w, h, thickness, 0]
+ *   CIRCLE_SEGMENT:       [cx, cy, radius, start_angle_rad, end_angle_rad, 0]
+ *   REGULAR_POLYGON:      [cx, cy, radius, sides, rotation_rad, 0]
+ *   REGULAR_POLYGON_OUTLINE:[cx, cy, radius, sides, rotation_rad, thickness] */
 typedef struct AmeDrawCmd {
     uint32_t kind;
     uint32_t color_rgba;
