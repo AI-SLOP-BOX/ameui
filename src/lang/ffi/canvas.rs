@@ -659,6 +659,93 @@ pub unsafe extern "C" fn ame_canvas_blit_rgba(
     .unwrap_or(0)
 }
 
+
+/// Alpha-blend a sub-rectangle of a tightly packed RGBA8 sprite onto the canvas,
+/// scaling it to `(dst_w, dst_h)` at `(dst_x, dst_y)` with nearest-neighbor sampling.
+/// Destination pixels outside the canvas bounds are clipped cleanly. Returns 1 on success,
+/// 0 on null handle/buffer, zero dimensions, out-of-bounds source region, overflow, or
+/// length mismatch.
+///
+/// # Safety
+/// `canvas` must be null or a live mutable handle; `src_pixels` must be null or readable
+/// for `src_byte_len` bytes.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn ame_canvas_blit_rgba_region(
+    canvas: *mut FfiCanvas,
+    src_w: u32,
+    src_h: u32,
+    src_pixels: *const u8,
+    src_byte_len: usize,
+    src_x: u32,
+    src_y: u32,
+    region_w: u32,
+    region_h: u32,
+    dst_x: i32,
+    dst_y: i32,
+    dst_w: u32,
+    dst_h: u32,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if canvas.is_null() || src_pixels.is_null() {
+            return 0;
+        }
+        if region_w == 0 || region_h == 0 || dst_w == 0 || dst_h == 0 {
+            return 0;
+        }
+        let Some(expected) = checked_rgba_len(src_w, src_h) else {
+            return 0;
+        };
+        if src_byte_len != expected {
+            return 0;
+        }
+        let (Some(src_x_end), Some(src_y_end)) =
+            (src_x.checked_add(region_w), src_y.checked_add(region_h))
+        else {
+            return 0;
+        };
+        if src_x_end > src_w || src_y_end > src_h {
+            return 0;
+        }
+        // SAFETY: caller guarantees `src_pixels` is readable for `src_byte_len` bytes.
+        let src = unsafe { std::slice::from_raw_parts(src_pixels, src_byte_len) };
+        let canvas = unsafe { &mut *canvas };
+        let clip = canvas.full_clip();
+        let sw = src_w as usize;
+        let rw = u64::from(region_w);
+        let rh = u64::from(region_h);
+        let dw = u64::from(dst_w);
+        let dh = u64::from(dst_h);
+        for dy in 0..dst_h {
+            let Some(ty) = i32::try_from(dy).ok().and_then(|v| dst_y.checked_add(v)) else {
+                continue;
+            };
+            if ty < clip.y0 || ty >= clip.y1 {
+                continue;
+            }
+            let sy = (src_y as usize) + ((u64::from(dy) * rh) / dh) as usize;
+            for dx in 0..dst_w {
+                let Some(tx) = i32::try_from(dx).ok().and_then(|v| dst_x.checked_add(v)) else {
+                    continue;
+                };
+                if tx < clip.x0 || tx >= clip.x1 {
+                    continue;
+                }
+                let sx = (src_x as usize) + ((u64::from(dx) * rw) / dw) as usize;
+                let idx = (sy * sw + sx) * 4;
+                canvas.blend_pixel(
+                    tx,
+                    ty,
+                    clip,
+                    [src[idx], src[idx + 1], src[idx + 2], src[idx + 3]],
+                );
+            }
+        }
+        1
+    }))
+    .unwrap_or(0)
+}
+
 /// Copy the tightly packed RGBA8 buffer into a caller-owned output buffer.
 /// Returns 1 on success, 0 on null handle/buffer or insufficient `out_byte_len`.
 ///
@@ -1142,6 +1229,83 @@ mod tests {
             // Sprite (1,1) transparent leaves canvas (0,3) black
             let t_idx = (3 * 8) * 4;
             assert_eq!(&buf[t_idx..t_idx + 4], &[0, 0, 0, 255]);
+
+            ame_canvas_free(canvas);
+        }
+    }
+
+    #[test]
+    fn canvas_blit_rgba_region_crops_scales_and_validates() {
+        unsafe {
+            let canvas = ame_canvas_new(8, 8);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            // 2x2 atlas: top-left red, top-right green, bottom-left blue, bottom-right transparent
+            let atlas: [u8; 16] = [
+                255, 0, 0, 255,   0, 255, 0, 255,
+                0, 0, 255, 255,   255, 255, 255, 0,
+            ];
+
+            // Reject null, zero region/dst, out-of-bounds region, and wrong byte length
+            assert_eq!(
+                ame_canvas_blit_rgba_region(
+                    ptr::null_mut(), 2, 2, atlas.as_ptr(), atlas.len(), 0, 0, 1, 1, 0, 0, 2, 2
+                ),
+                0
+            );
+            assert_eq!(
+                ame_canvas_blit_rgba_region(
+                    canvas, 2, 2, atlas.as_ptr(), atlas.len(), 0, 0, 0, 1, 0, 0, 2, 2
+                ),
+                0
+            );
+            assert_eq!(
+                ame_canvas_blit_rgba_region(
+                    canvas, 2, 2, atlas.as_ptr(), atlas.len(), 1, 0, 2, 1, 0, 0, 2, 2
+                ),
+                0
+            );
+            assert_eq!(
+                ame_canvas_blit_rgba_region(
+                    canvas, 2, 2, atlas.as_ptr(), 4, 0, 0, 1, 1, 0, 0, 2, 2
+                ),
+                0
+            );
+
+            // Crop top-right green pixel (1,0,1,1) and scale to 3x3 at (2, 1)
+            assert_eq!(
+                ame_canvas_blit_rgba_region(
+                    canvas, 2, 2, atlas.as_ptr(), atlas.len(), 1, 0, 1, 1, 2, 1, 3, 3
+                ),
+                1
+            );
+
+            // Crop bottom-left blue pixel (0,1,1,1) and blit partially off-right to (7, 0) size 2x2
+            assert_eq!(
+                ame_canvas_blit_rgba_region(
+                    canvas, 2, 2, atlas.as_ptr(), atlas.len(), 0, 1, 1, 1, 7, 0, 2, 2
+                ),
+                1
+            );
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            let buf = std::slice::from_raw_parts(ptr, len);
+
+            // Green scaled region covers (2..5, 1..4)
+            for y in 1..4 {
+                for x in 2..5 {
+                    let i = (y * 8 + x) * 4;
+                    assert_eq!(&buf[i..i + 4], &[0, 255, 0, 255]);
+                }
+            }
+            // Outside green region stays black
+            let out_i = (8 + 1) * 4;
+            assert_eq!(&buf[out_i..out_i + 4], &[0, 0, 0, 255]);
+            // Clipped blue pixel lands at (7,0) and (7,1)
+            assert_eq!(&buf[(7) * 4..(7) * 4 + 4], &[0, 0, 255, 255]);
+            assert_eq!(&buf[(8 + 7) * 4..(8 + 7) * 4 + 4], &[0, 0, 255, 255]);
 
             ame_canvas_free(canvas);
         }
