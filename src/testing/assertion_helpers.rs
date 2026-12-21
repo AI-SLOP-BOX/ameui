@@ -1,5 +1,24 @@
 use super::*;
 
+fn gpu_trace_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        std::env::var("AME_TRACE_GPU")
+            .map(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes" | "on"))
+            .unwrap_or(false)
+    })
+}
+
+fn trace_gpu(msg: &str) {
+    if !gpu_trace_enabled() {
+        return;
+    }
+    use std::io::Write;
+    let mut stderr = std::io::stderr().lock();
+    let _ = writeln!(stderr, "[ame:gpu] {msg}");
+    let _ = stderr.flush();
+}
+
 impl<A: App> UiTestHarness<A> {
     /// Render headless frames with an alpha-zero canvas (REQ-559 `record
     /// --transparent`). Cached snapshots from earlier opaque frames are
@@ -63,23 +82,35 @@ impl<A: App> UiTestHarness<A> {
             return Ok(pipeline);
         }
         let mut context = RenderContext::new();
+        trace_gpu("before RenderContext::device(None)");
         let device_id = pollster::block_on(context.device(None))
             .ok_or_else(|| UiTestError::Render("no wgpu adapter found".into()))?;
+        if gpu_trace_enabled() {
+            let info = context.devices[device_id].adapter().get_info();
+            trace_gpu(&format!(
+                "adapter selected: name={:?} backend={:?} device_type={:?} driver={:?} driver_info={:?}",
+                info.name, info.backend, info.device_type, info.driver, info.driver_info
+            ));
+        }
         let device = &context.devices[device_id].device;
         let queue = &context.devices[device_id].queue;
+        trace_gpu("before GpuDecorationHook::new");
         #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
         let decoration_hook = std::sync::Arc::new(
             crate::core::text_decoration_gpu::GpuDecorationHook::new(device, queue),
         );
         self.renderer
             .set_gpu_text_decoration(Some(std::sync::Arc::clone(&decoration_hook)));
+        trace_gpu("before GpuShaderHook::new");
         #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
         let shader_hook = std::sync::Arc::new(crate::core::shader_effect_gpu::GpuShaderHook::new(
             device, queue,
         ));
         self.renderer
             .set_gpu_shader_hook(Some(std::sync::Arc::clone(&shader_hook)));
+        trace_gpu("before Engine::new");
         let engine = Engine::new(device).map_err(|error| UiTestError::Render(error.to_string()))?;
+        trace_gpu("gpu pipeline ready");
         Ok(HarnessGpuPipeline {
             context,
             device_id,
@@ -228,6 +259,7 @@ impl<A: App> UiTestHarness<A> {
                 .as_ref()
                 .is_none_or(|t| t.width != width || t.height != height);
             if needs_new_target {
+                trace_gpu(&format!("before create_texture {}x{}", width, height));
                 let texture = device.create_texture(&vello::wgpu::TextureDescriptor {
                     label: Some("Ame UI visual regression snapshot"),
                     size: vello::wgpu::Extent3d {
@@ -258,6 +290,7 @@ impl<A: App> UiTestHarness<A> {
                 .expect("offscreen target initialized");
 
             let gpu_started = Instant::now();
+            trace_gpu(&format!("before Engine::render_to_texture {}x{}", width, height));
             engine
                 .render_to_texture(
                     device,
@@ -274,6 +307,7 @@ impl<A: App> UiTestHarness<A> {
                 )
                 .map_err(|error| UiTestError::Render(error.to_string()))?;
             let image = if readback {
+                trace_gpu(&format!("before read_snapshot_texture {}x{}", width, height));
                 Some(read_snapshot_texture(
                     device,
                     queue,
@@ -282,6 +316,7 @@ impl<A: App> UiTestHarness<A> {
                     height,
                 )?)
             } else {
+                trace_gpu("before device.poll");
                 device
                     .poll(vello::wgpu::PollType::wait_indefinitely())
                     .map_err(|error| UiTestError::Render(format!("gpu poll failed: {error}")))?;
@@ -289,6 +324,7 @@ impl<A: App> UiTestHarness<A> {
             };
             let gpu_ms = gpu_started.elapsed().as_secs_f64() * 1000.0;
             let total_ms = frame_started.elapsed().as_secs_f64() * 1000.0;
+            trace_gpu(&format!("render_offscreen_internal ok ({total_ms:.1}ms)"));
             Ok((
                 image,
                 FrameTimingSample {
