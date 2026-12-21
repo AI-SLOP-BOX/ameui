@@ -82,21 +82,25 @@ typedef struct AmeCanvas AmeCanvas;
 #define AME_DRAW_ELLIPSE 10u
 #define AME_DRAW_ELLIPSE_OUTLINE 11u
 #define AME_DRAW_TRIANGLE 12u
+#define AME_DRAW_TRIANGLE_OUTLINE 13u
+#define AME_DRAW_ARC 14u
 
 /* Fixed-size 32-byte POD draw command. `color_rgba` is packed 0xRRGGBBAA.
  * `p` layout by kind:
- *   RECT:           [x, y, w, h, 0, 0]
- *   ROUNDED_RECT:   [x, y, w, h, radius, 0]
- *   LINE:           [x0, y0, x1, y1, thickness, 0]
- *   CIRCLE:         [cx, cy, radius, 0, 0, 0]
- *   CLIP_PUSH:      [x, y, w, h, 0, 0]
- *   CLIP_POP:       ignored
- *   RECT_OUTLINE:   [x, y, w, h, thickness, 0]
+ *   RECT:                 [x, y, w, h, 0, 0]
+ *   ROUNDED_RECT:         [x, y, w, h, radius, 0]
+ *   LINE:                 [x0, y0, x1, y1, thickness, 0]
+ *   CIRCLE:               [cx, cy, radius, 0, 0, 0]
+ *   CLIP_PUSH:            [x, y, w, h, 0, 0]
+ *   CLIP_POP:             ignored
+ *   RECT_OUTLINE:         [x, y, w, h, thickness, 0]
  *   CIRCLE_OUTLINE:       [cx, cy, radius, thickness, 0, 0]
  *   ROUNDED_RECT_OUTLINE: [x, y, w, h, radius, thickness]
  *   ELLIPSE:              [cx, cy, rx, ry, 0, 0]
  *   ELLIPSE_OUTLINE:      [cx, cy, rx, ry, thickness, 0]
- *   TRIANGLE:             [x0, y0, x1, y1, x2, y2] */
+ *   TRIANGLE:             [x0, y0, x1, y1, x2, y2]
+ *   TRIANGLE_OUTLINE:     [x0, y0, x1, y1, x2, y2] (1px outline)
+ *   ARC:                  [cx, cy, radius, start_angle_rad, end_angle_rad, thickness] */
 typedef struct AmeDrawCmd {
     uint32_t kind;
     uint32_t color_rgba;

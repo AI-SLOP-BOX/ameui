@@ -104,6 +104,15 @@ class NativeRuntimeIntegrationTests(unittest.TestCase):
             t_idx = (1 * 8 + 2) * 4
             self.assertEqual(list(buf3[t_idx : t_idx + 4]), [0, 0, 255, 255])
 
+            cv.clear(0x0000_00FF)
+            cv.submit_commands([
+                AmeDrawCmd.triangle_outline(0.0, 0.0, 6.0, 0.0, 3.0, 6.0, 0xFF00_00FF),
+                AmeDrawCmd.arc(4.0, 4.0, 3.0, 0.0, 1.5707964, 1.5, 0x00FF_00FF),
+            ])
+            buf4 = cv.copy_rgba()
+            self.assertEqual(list(buf4[(0 * 8 + 3) * 4 : (0 * 8 + 3) * 4 + 4]), [255, 0, 0, 255])
+            self.assertEqual(list(buf4[(4 * 8 + 7) * 4 : (4 * 8 + 7) * 4 + 4]), [0, 255, 0, 255])
+
 
 if __name__ == "__main__":
     unittest.main()
