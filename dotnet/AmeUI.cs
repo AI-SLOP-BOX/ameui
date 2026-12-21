@@ -159,6 +159,9 @@ public static class AmeNative
     public static extern int ame_canvas_blit_rgba(IntPtr canvas, int dstX, int dstY, uint srcW, uint srcH, byte[] srcPixels, nuint srcByteLen);
 
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ame_canvas_blit_rgba_region(IntPtr canvas, uint srcW, uint srcH, byte[] srcPixels, nuint srcByteLen, uint srcX, uint srcY, uint regionW, uint regionH, int dstX, int dstY, uint dstW, uint dstH);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int ame_canvas_copy_rgba(IntPtr canvas, byte[] outPixels, nuint outByteLen);
 
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
