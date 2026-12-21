@@ -20,6 +20,8 @@ public static class AmeDrawKind
     public const uint Triangle = 12;
     public const uint TriangleOutline = 13;
     public const uint Arc = 14;
+    public const uint Pie = 15;
+    public const uint QuadBezier = 16;
 }
 
 /// <summary>Fixed-size 32-byte POD draw command matching AmeDrawCmd in include/ame_ui.h.</summary>
@@ -76,6 +78,12 @@ public struct AmeDrawCmd
 
     public static AmeDrawCmd Arc(float cx, float cy, float radius, float startAngleRad, float endAngleRad, float thickness, uint colorRgba) =>
         new() { Kind = AmeDrawKind.Arc, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius, P3 = startAngleRad, P4 = endAngleRad, P5 = thickness };
+
+    public static AmeDrawCmd Pie(float cx, float cy, float radius, float startAngleRad, float endAngleRad, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Pie, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius, P3 = startAngleRad, P4 = endAngleRad };
+
+    public static AmeDrawCmd QuadBezier(float x0, float y0, float cx, float cy, float x1, float y1, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.QuadBezier, ColorRgba = colorRgba, P0 = x0, P1 = y0, P2 = cx, P3 = cy, P4 = x1, P5 = y1 };
 }
 
 public static class AmeNative
