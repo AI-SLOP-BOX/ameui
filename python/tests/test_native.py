@@ -224,6 +224,29 @@ class NativeRuntimeIntegrationTests(unittest.TestCase):
             self.assertEqual(px5(47, 30), [0, 0, 0, 255])
             self.assertEqual(px5(50, 30), [255, 0, 255, 255])
 
+        with NativeCanvas(64, 48) as cv6:
+            cv6.clear(0x0000_00FF)
+            cv6.submit_commands([
+                AmeDrawCmd.chevron(10.5, 10.5, 8.0, 0.0, 2.0, 0xFF00_00FF),
+                AmeDrawCmd.right_triangle(22.0, 4.0, 12.0, 12.0, 0x00FF_00FF),
+                AmeDrawCmd.right_triangle_outline(40.0, 4.0, 12.0, 12.0, 1.5, 0x0000_FFFF),
+                AmeDrawCmd.circle_segment(12.0, 32.0, 8.0, 0.0, 3.14159265, 0xFFFF_00FF),
+                AmeDrawCmd.regular_polygon(32.0, 32.0, 7.0, 7.0, -1.57079633, 0x00FF_FFFF),
+                AmeDrawCmd.regular_polygon_outline(52.0, 32.0, 7.0, 7.0, -1.57079633, 1.5, 0xFF00_FFFF),
+            ])
+            b6 = cv6.copy_rgba()
+            px6 = lambda x, y: list(b6[(y * 64 + x) * 4 : (y * 64 + x) * 4 + 4])
+            self.assertEqual(px6(14, 10), [255, 0, 0, 255])
+            self.assertEqual(px6(25, 13), [0, 255, 0, 255])
+            self.assertEqual(px6(32, 5), [0, 0, 0, 255])
+            self.assertEqual(px6(40, 10), [0, 0, 255, 255])
+            self.assertEqual(px6(43, 13), [0, 0, 0, 255])
+            self.assertEqual(px6(12, 36), [255, 255, 0, 255])
+            self.assertEqual(px6(12, 28), [0, 0, 0, 255])
+            self.assertEqual(px6(32, 32), [0, 255, 255, 255])
+            self.assertEqual(px6(52, 25), [255, 0, 255, 255])
+            self.assertEqual(px6(52, 32), [0, 0, 0, 255])
+
 
 if __name__ == "__main__":
     unittest.main()
