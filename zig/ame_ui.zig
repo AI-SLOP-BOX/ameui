@@ -30,6 +30,12 @@ pub const draw_capsule_outline: u32 = 21;
 pub const draw_cross: u32 = 22;
 pub const draw_diamond: u32 = 23;
 pub const draw_diamond_outline: u32 = 24;
+pub const draw_x_cross: u32 = 25;
+pub const draw_checkmark: u32 = 26;
+pub const draw_hexagon: u32 = 27;
+pub const draw_hexagon_outline: u32 = 28;
+pub const draw_star: u32 = 29;
+pub const draw_star_outline: u32 = 30;
 
 /// Fixed-size 32-byte POD draw command matching `AmeDrawCmd` in `include/ame_ui.h`.
 pub const DrawCmd = extern struct {
@@ -132,6 +138,30 @@ pub const DrawCmd = extern struct {
 
     pub fn diamondOutline(cx: f32, cy: f32, half_w: f32, half_h: f32, thickness: f32, color_rgba: u32) DrawCmd {
         return .{ .kind = draw_diamond_outline, .color_rgba = color_rgba, .p = .{ cx, cy, half_w, half_h, thickness, 0 } };
+    }
+
+    pub fn xCross(cx: f32, cy: f32, half_size: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_x_cross, .color_rgba = color_rgba, .p = .{ cx, cy, half_size, thickness, 0, 0 } };
+    }
+
+    pub fn checkmark(cx: f32, cy: f32, size: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_checkmark, .color_rgba = color_rgba, .p = .{ cx, cy, size, thickness, 0, 0 } };
+    }
+
+    pub fn hexagon(cx: f32, cy: f32, radius: f32, rotation_rad: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_hexagon, .color_rgba = color_rgba, .p = .{ cx, cy, radius, rotation_rad, 0, 0 } };
+    }
+
+    pub fn hexagonOutline(cx: f32, cy: f32, radius: f32, rotation_rad: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_hexagon_outline, .color_rgba = color_rgba, .p = .{ cx, cy, radius, rotation_rad, thickness, 0 } };
+    }
+
+    pub fn star(cx: f32, cy: f32, outer_radius: f32, inner_radius: f32, rotation_rad: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_star, .color_rgba = color_rgba, .p = .{ cx, cy, outer_radius, inner_radius, rotation_rad, 0 } };
+    }
+
+    pub fn starOutline(cx: f32, cy: f32, outer_radius: f32, inner_radius: f32, rotation_rad: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_star_outline, .color_rgba = color_rgba, .p = .{ cx, cy, outer_radius, inner_radius, rotation_rad, thickness } };
     }
 };
 
