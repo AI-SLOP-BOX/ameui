@@ -25,6 +25,8 @@ module AmeUI
     TRIANGLE             = 12
     TRIANGLE_OUTLINE     = 13
     ARC                  = 14
+    PIE                  = 15
+    QUAD_BEZIER          = 16
 
     # Pack a 32-byte little-endian/native AmeDrawCmd struct (`uint32 kind, uint32 color_rgba, float p[6]`).
     def self.pack(kind, color_rgba, p0 = 0.0, p1 = 0.0, p2 = 0.0, p3 = 0.0, p4 = 0.0, p5 = 0.0)
@@ -85,6 +87,14 @@ module AmeUI
 
     def self.arc(cx, cy, radius, start_angle_rad, end_angle_rad, thickness, color_rgba)
       pack(ARC, color_rgba, cx, cy, radius, start_angle_rad, end_angle_rad, thickness)
+    end
+
+    def self.pie(cx, cy, radius, start_angle_rad, end_angle_rad, color_rgba)
+      pack(PIE, color_rgba, cx, cy, radius, start_angle_rad, end_angle_rad)
+    end
+
+    def self.quad_bezier(x0, y0, cx, cy, x1, y1, color_rgba)
+      pack(QUAD_BEZIER, color_rgba, x0, y0, cx, cy, x1, y1)
     end
   end
 
