@@ -136,6 +136,16 @@ int main() {
     std::vector<uint8_t> copied(byte_len, 0);
     assert(ame_canvas_copy_rgba(canvas, copied.data(), copied.size()) == 1);
     assert(std::memcmp(copied.data(), rgba, byte_len) == 0);
+    const uint8_t sprite[16] = {
+        255, 0, 0, 255,   0, 255, 0, 255,
+        0, 0, 255, 255,   255, 255, 255, 0,
+    };
+    assert(ame_canvas_blit_rgba(canvas, -1, 0, 2, 1, sprite, 8) == 1);
+    assert(ame_canvas_blit_rgba_region(canvas, 2, 2, sprite, sizeof(sprite), 0, 1, 1, 1, 6, 6, 2, 2) == 1);
+    rgba = ame_canvas_rgba_ptr(canvas, &w, &h, &byte_len);
+    assert(rgba[0] == 0 && rgba[1] == 255 && rgba[2] == 0 && rgba[3] == 255);
+    const size_t blue_idx = (7 * 12 + 7) * 4;
+    assert(rgba[blue_idx] == 0 && rgba[blue_idx + 1] == 0 && rgba[blue_idx + 2] == 255 && rgba[blue_idx + 3] == 255);
     ame_canvas_free(canvas);
     return 0;
 }

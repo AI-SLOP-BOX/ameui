@@ -103,6 +103,7 @@ int32_t ame_canvas_resize(AmeCanvas *canvas, uint32_t width, uint32_t height);
 int32_t ame_canvas_clear(AmeCanvas *canvas, uint32_t color_rgba);
 int32_t ame_canvas_set_rgba(AmeCanvas *canvas, uint32_t width, uint32_t height, const uint8_t *pixels, size_t byte_len);
 int32_t ame_canvas_blit_rgba(AmeCanvas *canvas, int32_t dst_x, int32_t dst_y, uint32_t src_w, uint32_t src_h, const uint8_t *src_pixels, size_t src_byte_len);
+int32_t ame_canvas_blit_rgba_region(AmeCanvas *canvas, uint32_t src_w, uint32_t src_h, const uint8_t *src_pixels, size_t src_byte_len, uint32_t src_x, uint32_t src_y, uint32_t region_w, uint32_t region_h, int32_t dst_x, int32_t dst_y, uint32_t dst_w, uint32_t dst_h);
 int32_t ame_canvas_copy_rgba(const AmeCanvas *canvas, uint8_t *out_pixels, size_t out_byte_len);
 int32_t ame_canvas_submit_commands(AmeCanvas *canvas, const AmeDrawCmd *cmds, size_t count);
 const uint8_t *ame_canvas_rgba_ptr(const AmeCanvas *canvas, uint32_t *out_width, uint32_t *out_height, size_t *out_byte_len);

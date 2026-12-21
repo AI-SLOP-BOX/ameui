@@ -193,6 +193,8 @@ def _bind_signatures(lib: ctypes.CDLL) -> None:
     lib.ame_canvas_set_rgba.restype = c_int32
     lib.ame_canvas_blit_rgba.argtypes = [c_void_p, c_int32, c_int32, c_uint32, c_uint32, c_void_p, c_size_t]
     lib.ame_canvas_blit_rgba.restype = c_int32
+    lib.ame_canvas_blit_rgba_region.argtypes = [c_void_p, c_uint32, c_uint32, c_void_p, c_size_t, c_uint32, c_uint32, c_uint32, c_uint32, c_int32, c_int32, c_uint32, c_uint32]
+    lib.ame_canvas_blit_rgba_region.restype = c_int32
     lib.ame_canvas_copy_rgba.argtypes = [c_void_p, c_void_p, c_size_t]
     lib.ame_canvas_copy_rgba.restype = c_int32
     lib.ame_canvas_submit_commands.argtypes = [
@@ -406,6 +408,40 @@ class NativeCanvas:
             self._handle, dst_x, dst_y, src_w, src_h, buf, len(buf)
         ) != 1:
             raise ValueError(f"canvas blit_rgba failed: {src_w}x{src_h} ({len(buf)} bytes)")
+
+    def blit_rgba_region(
+        self,
+        src_w: int,
+        src_h: int,
+        pixels: bytes | bytearray | memoryview,
+        src_x: int,
+        src_y: int,
+        region_w: int,
+        region_h: int,
+        dst_x: int,
+        dst_y: int,
+        dst_w: int,
+        dst_h: int,
+    ) -> None:
+        buf = bytes(pixels)
+        if self._lib.ame_canvas_blit_rgba_region(
+            self._handle,
+            src_w,
+            src_h,
+            buf,
+            len(buf),
+            src_x,
+            src_y,
+            region_w,
+            region_h,
+            dst_x,
+            dst_y,
+            dst_w,
+            dst_h,
+        ) != 1:
+            raise ValueError(
+                f"canvas blit_rgba_region failed: src={src_w}x{src_h} region={src_x},{src_y},{region_w}x{region_h} dst={dst_x},{dst_y},{dst_w}x{dst_h}"
+            )
 
     def copy_rgba(self) -> bytes:
         size = self.width * self.height * 4
