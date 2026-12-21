@@ -132,6 +132,27 @@ class NativeRuntimeIntegrationTests(unittest.TestCase):
             self.assertEqual(list(buf6[(2 * 8 + 4) * 4 : (2 * 8 + 4) * 4 + 4]), [0, 255, 0, 255])
             self.assertEqual(list(buf6[(4 * 8 + 4) * 4 : (4 * 8 + 4) * 4 + 4]), [0, 0, 0, 255])
 
+        with NativeCanvas(32, 32) as cv2:
+            cv2.clear(0x0000_00FF)
+            cv2.submit_commands([
+                AmeDrawCmd.ring_outline(8.5, 8.5, 3.0, 6.0, 1.5, 0xFF00_00FF),
+                AmeDrawCmd.capsule(18.5, 5.5, 26.5, 5.5, 2.5, 0x00FF_00FF),
+                AmeDrawCmd.capsule_outline(18.5, 13.5, 26.5, 13.5, 3.0, 1.2, 0x0000_FFFF),
+                AmeDrawCmd.cross(8.5, 23.5, 4.0, 1.0, 0xFFFF_00FF),
+                AmeDrawCmd.diamond(20.5, 24.5, 4.0, 4.0, 0x00FF_FFFF),
+                AmeDrawCmd.diamond_outline(28.5, 24.5, 3.0, 4.0, 1.0, 0xFF00_FFFF),
+            ])
+            b = cv2.copy_rgba()
+            px = lambda x, y: list(b[(y * 32 + x) * 4 : (y * 32 + x) * 4 + 4])
+            self.assertEqual(px(14, 8), [255, 0, 0, 255])
+            self.assertEqual(px(8, 8), [0, 0, 0, 255])
+            self.assertEqual(px(22, 5), [0, 255, 0, 255])
+            self.assertEqual(px(22, 10), [0, 0, 255, 255])
+            self.assertEqual(px(22, 13), [0, 0, 0, 255])
+            self.assertEqual(px(8, 23), [255, 255, 0, 255])
+            self.assertEqual(px(20, 24), [0, 255, 255, 255])
+            self.assertEqual(px(28, 20), [255, 0, 255, 255])
+
 
 if __name__ == "__main__":
     unittest.main()
