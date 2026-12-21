@@ -157,6 +157,55 @@ fn renderer_ime_timeline_syncs_composition_machine() {
 }
 
 #[test]
+fn oversized_ime_preedit_is_clamped_to_req500_caps() {
+    let context = StateContext::default();
+    let tree = View::TextField(crate::view::TextFieldView::new("", "Input"))
+        .build()
+        .expect("field builds")
+        .tree;
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 300,
+                height: 120,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("field draws");
+    let bounds = renderer.text_field_bounds[0].clone();
+    renderer.set_focus_at(
+        f64::from(bounds.x + bounds.width / 2.0),
+        f64::from(bounds.y + bounds.height / 2.0),
+    );
+
+    // 80,000 CJK chars = 240,000 UTF-8 bytes (exceeds both MAX_PASTE_BYTES and MAX_PASTE_CHARS).
+    let huge = "あ".repeat(80_000);
+    assert!(renderer.update_preedit(huge.clone(), Some((0, huge.len()))));
+    let kept = renderer.machines.ime.preedit_text().expect("preedit set");
+    let kept_len = kept.len();
+    assert!(kept_len <= crate::cap_policy::MAX_PASTE_BYTES);
+    assert!(kept.chars().count() <= crate::cap_policy::MAX_PASTE_CHARS);
+    assert_eq!(kept_len % 3, 0, "must remain on UTF-8 char boundary");
+    let editor = renderer.focused_field().expect("focused").editor.get();
+    assert_eq!(editor.preedit.len(), kept_len);
+    assert_eq!(editor.preedit_cursor, Some((0, kept_len)));
+
+    // Ascii string exceeding MAX_PASTE_CHARS is clipped at character cap.
+    let huge_ascii = "x".repeat(crate::cap_policy::MAX_PASTE_CHARS + 500);
+    assert!(renderer.update_preedit(huge_ascii, Some((10, 999_999))));
+    let kept_ascii = renderer.machines.ime.preedit_text().expect("preedit set");
+    assert_eq!(kept_ascii.chars().count(), crate::cap_policy::MAX_PASTE_CHARS);
+    let editor = renderer.focused_field().expect("focused").editor.get();
+    assert_eq!(editor.preedit_cursor, Some((10, crate::cap_policy::MAX_PASTE_CHARS)));
+}
+
+#[test]
 fn renderer_dispatch_event_routes_through_unified_step() {
     let tree = View::Button(crate::view::ButtonView::new("Dispatch"))
         .build()

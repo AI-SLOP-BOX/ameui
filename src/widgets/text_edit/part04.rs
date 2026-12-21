@@ -254,6 +254,19 @@ impl WidgetRenderer {
         if !field.editable {
             return false;
         }
+        // Enforce REQ-500 text safety caps on transient IME preedit too.
+        let (clamped, clipped) = crate::cap_policy::clamp_paste_text(&text);
+        let text = if clipped { clamped.to_owned() } else { text };
+        let floor_boundary = |s: &str, idx: usize| {
+            let mut i = idx.min(s.len());
+            while i > 0 && !s.is_char_boundary(i) {
+                i -= 1;
+            }
+            i
+        };
+        let cursor_range = cursor_range.map(|(start, end)| {
+            (floor_boundary(&text, start), floor_boundary(&text, end))
+        });
         // Drive the discrete IME timeline (REQ-384 ph3).
         let machine_changed = self.machines.ime.update_preedit(
             text.clone(),

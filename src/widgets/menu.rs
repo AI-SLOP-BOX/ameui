@@ -182,6 +182,7 @@ impl WidgetRenderer {
         if self.active_palette.is_none() {
             return false;
         }
+        let (text, _clipped) = crate::cap_policy::clamp_paste_text(text);
         if self.palette_preedit == text {
             return false;
         }
