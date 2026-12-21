@@ -43,6 +43,12 @@ AME_DRAW_HEXAGON = 27
 AME_DRAW_HEXAGON_OUTLINE = 28
 AME_DRAW_STAR = 29
 AME_DRAW_STAR_OUTLINE = 30
+AME_DRAW_PENTAGON = 31
+AME_DRAW_PENTAGON_OUTLINE = 32
+AME_DRAW_OCTAGON = 33
+AME_DRAW_OCTAGON_OUTLINE = 34
+AME_DRAW_ARROW = 35
+AME_DRAW_DASHED_LINE = 36
 
 
 class AmeDrawCmd(ctypes.Structure):
@@ -385,6 +391,102 @@ class AmeDrawCmd(ctypes.Structure):
             AME_DRAW_STAR_OUTLINE,
             color_rgba,
             (ctypes.c_float * 6)(cx, cy, outer_radius, inner_radius, rotation_rad, thickness),
+        )
+
+    @classmethod
+    def pentagon(
+        cls,
+        cx: float,
+        cy: float,
+        radius: float,
+        rotation_rad: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_PENTAGON,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, radius, rotation_rad, 0.0, 0.0),
+        )
+
+    @classmethod
+    def pentagon_outline(
+        cls,
+        cx: float,
+        cy: float,
+        radius: float,
+        rotation_rad: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_PENTAGON_OUTLINE,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, radius, rotation_rad, thickness, 0.0),
+        )
+
+    @classmethod
+    def octagon(
+        cls,
+        cx: float,
+        cy: float,
+        radius: float,
+        rotation_rad: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_OCTAGON,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, radius, rotation_rad, 0.0, 0.0),
+        )
+
+    @classmethod
+    def octagon_outline(
+        cls,
+        cx: float,
+        cy: float,
+        radius: float,
+        rotation_rad: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_OCTAGON_OUTLINE,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, radius, rotation_rad, thickness, 0.0),
+        )
+
+    @classmethod
+    def arrow(
+        cls,
+        x0: float,
+        y0: float,
+        x1: float,
+        y1: float,
+        head_size: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_ARROW,
+            color_rgba,
+            (ctypes.c_float * 6)(x0, y0, x1, y1, head_size, thickness),
+        )
+
+    @classmethod
+    def dashed_line(
+        cls,
+        x0: float,
+        y0: float,
+        x1: float,
+        y1: float,
+        thickness: float,
+        dash_len: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_DASHED_LINE,
+            color_rgba,
+            (ctypes.c_float * 6)(x0, y0, x1, y1, thickness, dash_len),
         )
 
     @classmethod
