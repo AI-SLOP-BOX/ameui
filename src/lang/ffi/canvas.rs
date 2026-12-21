@@ -32,6 +32,12 @@ pub const AME_DRAW_HEXAGON: u32 = 27;
 pub const AME_DRAW_HEXAGON_OUTLINE: u32 = 28;
 pub const AME_DRAW_STAR: u32 = 29;
 pub const AME_DRAW_STAR_OUTLINE: u32 = 30;
+pub const AME_DRAW_PENTAGON: u32 = 31;
+pub const AME_DRAW_PENTAGON_OUTLINE: u32 = 32;
+pub const AME_DRAW_OCTAGON: u32 = 33;
+pub const AME_DRAW_OCTAGON_OUTLINE: u32 = 34;
+pub const AME_DRAW_ARROW: u32 = 35;
+pub const AME_DRAW_DASHED_LINE: u32 = 36;
 
 /// Maximum pixel buffer allocation accepted by the C canvas ABI (256 MiB).
 const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
@@ -69,6 +75,12 @@ const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
 /// - `AME_DRAW_HEXAGON_OUTLINE`: `[cx, cy, radius, rotation_rad, thickness, 0]`
 /// - `AME_DRAW_STAR`: `[cx, cy, outer_radius, inner_radius, rotation_rad, 0]`
 /// - `AME_DRAW_STAR_OUTLINE`: `[cx, cy, outer_radius, inner_radius, rotation_rad, thickness]`
+/// - `AME_DRAW_PENTAGON`: `[cx, cy, radius, rotation_rad, 0, 0]`
+/// - `AME_DRAW_PENTAGON_OUTLINE`: `[cx, cy, radius, rotation_rad, thickness, 0]`
+/// - `AME_DRAW_OCTAGON`: `[cx, cy, radius, rotation_rad, 0, 0]`
+/// - `AME_DRAW_OCTAGON_OUTLINE`: `[cx, cy, radius, rotation_rad, thickness, 0]`
+/// - `AME_DRAW_ARROW`: `[x0, y0, x1, y1, head_size, thickness]`
+/// - `AME_DRAW_DASHED_LINE`: `[x0, y0, x1, y1, thickness, dash_len]`
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmeDrawCmd {
@@ -1069,6 +1081,105 @@ impl FfiCanvas {
         self.stroke_polyline_closed(clip, &pts, thickness, src);
     }
 
+    fn regular_polygon_points(
+        cx: f32,
+        cy: f32,
+        radius: f32,
+        rotation_rad: f32,
+        sides: usize,
+    ) -> Vec<(f32, f32)> {
+        let mut pts = Vec::with_capacity(sides);
+        for i in 0..sides {
+            let a = rotation_rad + (i as f32) * (std::f32::consts::TAU / sides as f32);
+            pts.push((cx + radius * a.cos(), cy + radius * a.sin()));
+        }
+        pts
+    }
+
+    fn fill_regular_polygon(&mut self, clip: ClipRect, p: [f32; 6], sides: usize, src: [u8; 4]) {
+        let [cx, cy, radius, rotation_rad, _, _] = p;
+        if ![cx, cy, radius, rotation_rad].into_iter().all(f32::is_finite) || radius <= 0.0 {
+            return;
+        }
+        let pts = Self::regular_polygon_points(cx, cy, radius, rotation_rad, sides);
+        self.fill_polygon_points(clip, &pts, src);
+    }
+
+    fn stroke_regular_polygon(&mut self, clip: ClipRect, p: [f32; 6], sides: usize, src: [u8; 4]) {
+        let [cx, cy, radius, rotation_rad, thickness, _] = p;
+        if ![cx, cy, radius, rotation_rad, thickness]
+            .into_iter()
+            .all(f32::is_finite)
+            || radius <= 0.0
+        {
+            return;
+        }
+        let pts = Self::regular_polygon_points(cx, cy, radius, rotation_rad, sides);
+        self.stroke_polyline_closed(clip, &pts, thickness, src);
+    }
+
+    fn draw_arrow(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [x0, y0, x1, y1, head_size, thickness] = p;
+        if ![x0, y0, x1, y1, head_size, thickness]
+            .into_iter()
+            .all(f32::is_finite)
+            || head_size <= 0.0
+        {
+            return;
+        }
+        let dx = x1 - x0;
+        let dy = y1 - y0;
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-4 {
+            return;
+        }
+        let ux = dx / len;
+        let uy = dy / len;
+        let head_len = head_size.min(len);
+        let base_x = x1 - ux * head_len;
+        let base_y = y1 - uy * head_len;
+        let half_w = head_len * 0.55;
+        let px = -uy * half_w;
+        let py = ux * half_w;
+        self.draw_line(clip, [x0, y0, base_x, base_y], thickness.max(1.0), src);
+        self.fill_triangle(
+            clip,
+            [x1, y1, base_x + px, base_y + py, base_x - px, base_y - py],
+            src,
+        );
+    }
+
+    fn draw_dashed_line(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [x0, y0, x1, y1, thickness, dash_len] = p;
+        if ![x0, y0, x1, y1, thickness, dash_len]
+            .into_iter()
+            .all(f32::is_finite)
+        {
+            return;
+        }
+        let dx = x1 - x0;
+        let dy = y1 - y0;
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-4 {
+            return;
+        }
+        let ux = dx / len;
+        let uy = dy / len;
+        let step = dash_len.max(1.0);
+        let t = thickness.max(1.0);
+        let mut d = 0.0;
+        while d < len {
+            let end = (d + step).min(len);
+            self.draw_line(
+                clip,
+                [x0 + ux * d, y0 + uy * d, x0 + ux * end, y0 + uy * end],
+                t,
+                src,
+            );
+            d += step * 2.0;
+        }
+    }
+
     fn execute(&mut self, cmds: &[AmeDrawCmd]) {
         let mut clips = vec![self.full_clip()];
         for cmd in cmds {
@@ -1201,6 +1312,24 @@ impl FfiCanvas {
                 }
                 AME_DRAW_STAR_OUTLINE => {
                     self.stroke_star(clip, cmd.p, src);
+                }
+                AME_DRAW_PENTAGON => {
+                    self.fill_regular_polygon(clip, cmd.p, 5, src);
+                }
+                AME_DRAW_PENTAGON_OUTLINE => {
+                    self.stroke_regular_polygon(clip, cmd.p, 5, src);
+                }
+                AME_DRAW_OCTAGON => {
+                    self.fill_regular_polygon(clip, cmd.p, 8, src);
+                }
+                AME_DRAW_OCTAGON_OUTLINE => {
+                    self.stroke_regular_polygon(clip, cmd.p, 8, src);
+                }
+                AME_DRAW_ARROW => {
+                    self.draw_arrow(clip, cmd.p, src);
+                }
+                AME_DRAW_DASHED_LINE => {
+                    self.draw_dashed_line(clip, cmd.p, src);
                 }
                 _ => {}
             }
@@ -2386,6 +2515,86 @@ mod tests {
             // Outlined star hits top spike (32, 34), leaves center (32, 39) black
             assert_eq!(px(32, 34), &[255, 0, 255, 255]);
             assert_eq!(px(32, 39), &[0, 0, 0, 255]);
+
+            ame_canvas_free(canvas);
+        }
+    }
+
+    #[test]
+    fn canvas_extended_primitives_31_to_36_render_correctly() {
+        unsafe {
+            let canvas = ame_canvas_new(64, 48);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            let cmds = [
+                // 31: Red filled pentagon centered at (10.5, 10.5), r=6.0, rot=-PI/2
+                AmeDrawCmd {
+                    kind: AME_DRAW_PENTAGON,
+                    color_rgba: 0xFF00_00FF,
+                    p: [10.5, 10.5, 6.0, -std::f32::consts::FRAC_PI_2, 0.0, 0.0],
+                },
+                // 32: Green outlined pentagon centered at (28.5, 10.5), r=6.0, rot=-PI/2, t=1.5
+                AmeDrawCmd {
+                    kind: AME_DRAW_PENTAGON_OUTLINE,
+                    color_rgba: 0x00FF_00FF,
+                    p: [28.5, 10.5, 6.0, -std::f32::consts::FRAC_PI_2, 1.5, 0.0],
+                },
+                // 33: Blue filled octagon centered at (10.5, 28.5), r=6.0, rot=0.0
+                AmeDrawCmd {
+                    kind: AME_DRAW_OCTAGON,
+                    color_rgba: 0x0000_FFFF,
+                    p: [10.5, 28.5, 6.0, 0.0, 0.0, 0.0],
+                },
+                // 34: Yellow outlined octagon centered at (28.5, 28.5), r=6.0, rot=0.0, t=1.5
+                AmeDrawCmd {
+                    kind: AME_DRAW_OCTAGON_OUTLINE,
+                    color_rgba: 0xFFFF_00FF,
+                    p: [28.5, 28.5, 6.0, 0.0, 1.5, 0.0],
+                },
+                // 35: Cyan arrow from (40.5, 12.5) to (58.5, 12.5), head=6.0, t=2.0
+                AmeDrawCmd {
+                    kind: AME_DRAW_ARROW,
+                    color_rgba: 0x00FF_FFFF,
+                    p: [40.5, 12.5, 58.5, 12.5, 6.0, 2.0],
+                },
+                // 36: Magenta dashed line from (40.5, 30.5) to (60.5, 30.5), t=1.5, dash=4.0
+                AmeDrawCmd {
+                    kind: AME_DRAW_DASHED_LINE,
+                    color_rgba: 0xFF00_FFFF,
+                    p: [40.5, 30.5, 60.5, 30.5, 1.5, 4.0],
+                },
+            ];
+            assert_eq!(
+                ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()),
+                1
+            );
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            let buf = std::slice::from_raw_parts(ptr, len);
+            let px = |x: usize, y: usize| -> &[u8] {
+                let i = (y * 64 + x) * 4;
+                &buf[i..i + 4]
+            };
+
+            // Filled pentagon hits center (10, 10)
+            assert_eq!(px(10, 10), &[255, 0, 0, 255]);
+            // Outlined pentagon hits top vertex (28, 4), leaves center (28, 10) black
+            assert_eq!(px(28, 4), &[0, 255, 0, 255]);
+            assert_eq!(px(28, 10), &[0, 0, 0, 255]);
+            // Filled octagon hits center (10, 28)
+            assert_eq!(px(10, 28), &[0, 0, 255, 255]);
+            // Outlined octagon hits right vertex (34, 28), leaves center (28, 28) black
+            assert_eq!(px(34, 28), &[255, 255, 0, 255]);
+            assert_eq!(px(28, 28), &[0, 0, 0, 255]);
+            // Arrow hits shaft (45, 12) and arrowhead interior (55, 12)
+            assert_eq!(px(45, 12), &[0, 255, 255, 255]);
+            assert_eq!(px(55, 12), &[0, 255, 255, 255]);
+            // Dashed line hits first dash (42, 30), skips gap (46, 30), hits second dash (50, 30)
+            assert_eq!(px(42, 30), &[255, 0, 255, 255]);
+            assert_eq!(px(46, 30), &[0, 0, 0, 255]);
+            assert_eq!(px(50, 30), &[255, 0, 255, 255]);
 
             ame_canvas_free(canvas);
         }
