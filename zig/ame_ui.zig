@@ -42,6 +42,12 @@ pub const draw_octagon: u32 = 33;
 pub const draw_octagon_outline: u32 = 34;
 pub const draw_arrow: u32 = 35;
 pub const draw_dashed_line: u32 = 36;
+pub const draw_parallelogram: u32 = 37;
+pub const draw_parallelogram_outline: u32 = 38;
+pub const draw_trapezoid: u32 = 39;
+pub const draw_trapezoid_outline: u32 = 40;
+pub const draw_double_arrow: u32 = 41;
+pub const draw_dotted_line: u32 = 42;
 
 /// Fixed-size 32-byte POD draw command matching `AmeDrawCmd` in `include/ame_ui.h`.
 pub const DrawCmd = extern struct {
@@ -192,6 +198,30 @@ pub const DrawCmd = extern struct {
 
     pub fn dashedLine(x0: f32, y0: f32, x1: f32, y1: f32, thickness: f32, dash_len: f32, color_rgba: u32) DrawCmd {
         return .{ .kind = draw_dashed_line, .color_rgba = color_rgba, .p = .{ x0, y0, x1, y1, thickness, dash_len } };
+    }
+
+    pub fn parallelogram(x: f32, y: f32, w: f32, h: f32, skew_x: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_parallelogram, .color_rgba = color_rgba, .p = .{ x, y, w, h, skew_x, 0 } };
+    }
+
+    pub fn parallelogramOutline(x: f32, y: f32, w: f32, h: f32, skew_x: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_parallelogram_outline, .color_rgba = color_rgba, .p = .{ x, y, w, h, skew_x, thickness } };
+    }
+
+    pub fn trapezoid(cx: f32, top_y: f32, top_w: f32, bottom_y: f32, bottom_w: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_trapezoid, .color_rgba = color_rgba, .p = .{ cx, top_y, top_w, bottom_y, bottom_w, 0 } };
+    }
+
+    pub fn trapezoidOutline(cx: f32, top_y: f32, top_w: f32, bottom_y: f32, bottom_w: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_trapezoid_outline, .color_rgba = color_rgba, .p = .{ cx, top_y, top_w, bottom_y, bottom_w, thickness } };
+    }
+
+    pub fn doubleArrow(x0: f32, y0: f32, x1: f32, y1: f32, head_size: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_double_arrow, .color_rgba = color_rgba, .p = .{ x0, y0, x1, y1, head_size, thickness } };
+    }
+
+    pub fn dottedLine(x0: f32, y0: f32, x1: f32, y1: f32, radius: f32, spacing: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_dotted_line, .color_rgba = color_rgba, .p = .{ x0, y0, x1, y1, radius, spacing } };
     }
 };
 
