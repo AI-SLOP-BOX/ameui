@@ -94,6 +94,7 @@ impl WidgetRenderer {
         if !self.searchable_select_open() {
             return false;
         }
+        let (text, _clipped) = crate::cap_policy::clamp_paste_text(text);
         if self.select_search_preedit == text {
             return false;
         }
