@@ -55,6 +55,12 @@ AME_DRAW_TRAPEZOID = 39
 AME_DRAW_TRAPEZOID_OUTLINE = 40
 AME_DRAW_DOUBLE_ARROW = 41
 AME_DRAW_DOTTED_LINE = 42
+AME_DRAW_CHEVRON = 43
+AME_DRAW_RIGHT_TRIANGLE = 44
+AME_DRAW_RIGHT_TRIANGLE_OUTLINE = 45
+AME_DRAW_CIRCLE_SEGMENT = 46
+AME_DRAW_REGULAR_POLYGON = 47
+AME_DRAW_REGULAR_POLYGON_OUTLINE = 48
 
 
 class AmeDrawCmd(ctypes.Structure):
@@ -593,6 +599,102 @@ class AmeDrawCmd(ctypes.Structure):
             AME_DRAW_DOTTED_LINE,
             color_rgba,
             (ctypes.c_float * 6)(x0, y0, x1, y1, radius, spacing),
+        )
+
+    @classmethod
+    def chevron(
+        cls,
+        cx: float,
+        cy: float,
+        size: float,
+        angle_rad: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_CHEVRON,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, size, angle_rad, thickness, 0.0),
+        )
+
+    @classmethod
+    def right_triangle(
+        cls,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_RIGHT_TRIANGLE,
+            color_rgba,
+            (ctypes.c_float * 6)(x, y, w, h, 0.0, 0.0),
+        )
+
+    @classmethod
+    def right_triangle_outline(
+        cls,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_RIGHT_TRIANGLE_OUTLINE,
+            color_rgba,
+            (ctypes.c_float * 6)(x, y, w, h, thickness, 0.0),
+        )
+
+    @classmethod
+    def circle_segment(
+        cls,
+        cx: float,
+        cy: float,
+        radius: float,
+        start_angle_rad: float,
+        end_angle_rad: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_CIRCLE_SEGMENT,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, radius, start_angle_rad, end_angle_rad, 0.0),
+        )
+
+    @classmethod
+    def regular_polygon(
+        cls,
+        cx: float,
+        cy: float,
+        radius: float,
+        sides: float,
+        rotation_rad: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_REGULAR_POLYGON,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, radius, sides, rotation_rad, 0.0),
+        )
+
+    @classmethod
+    def regular_polygon_outline(
+        cls,
+        cx: float,
+        cy: float,
+        radius: float,
+        sides: float,
+        rotation_rad: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_REGULAR_POLYGON_OUTLINE,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, radius, sides, rotation_rad, thickness),
         )
 
     @classmethod

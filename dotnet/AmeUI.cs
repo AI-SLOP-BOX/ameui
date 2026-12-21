@@ -48,6 +48,12 @@ public static class AmeDrawKind
     public const uint TrapezoidOutline = 40;
     public const uint DoubleArrow = 41;
     public const uint DottedLine = 42;
+    public const uint Chevron = 43;
+    public const uint RightTriangle = 44;
+    public const uint RightTriangleOutline = 45;
+    public const uint CircleSegment = 46;
+    public const uint RegularPolygon = 47;
+    public const uint RegularPolygonOutline = 48;
 }
 
 /// <summary>Fixed-size 32-byte POD draw command matching AmeDrawCmd in include/ame_ui.h.</summary>
@@ -188,6 +194,24 @@ public struct AmeDrawCmd
 
     public static AmeDrawCmd DottedLine(float x0, float y0, float x1, float y1, float radius, float spacing, uint colorRgba) =>
         new() { Kind = AmeDrawKind.DottedLine, ColorRgba = colorRgba, P0 = x0, P1 = y0, P2 = x1, P3 = y1, P4 = radius, P5 = spacing };
+
+    public static AmeDrawCmd Chevron(float cx, float cy, float size, float angleRad, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Chevron, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = size, P3 = angleRad, P4 = thickness };
+
+    public static AmeDrawCmd RightTriangle(float x, float y, float w, float h, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.RightTriangle, ColorRgba = colorRgba, P0 = x, P1 = y, P2 = w, P3 = h };
+
+    public static AmeDrawCmd RightTriangleOutline(float x, float y, float w, float h, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.RightTriangleOutline, ColorRgba = colorRgba, P0 = x, P1 = y, P2 = w, P3 = h, P4 = thickness };
+
+    public static AmeDrawCmd CircleSegment(float cx, float cy, float radius, float startAngleRad, float endAngleRad, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.CircleSegment, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius, P3 = startAngleRad, P4 = endAngleRad };
+
+    public static AmeDrawCmd RegularPolygon(float cx, float cy, float radius, float sides, float rotationRad, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.RegularPolygon, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius, P3 = sides, P4 = rotationRad };
+
+    public static AmeDrawCmd RegularPolygonOutline(float cx, float cy, float radius, float sides, float rotationRad, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.RegularPolygonOutline, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius, P3 = sides, P4 = rotationRad, P5 = thickness };
 }
 
 public static class AmeNative
