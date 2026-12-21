@@ -1,4 +1,5 @@
 import ctypes
+import os
 import unittest
 
 from ame_ui.native import (
@@ -9,6 +10,8 @@ from ame_ui.native import (
     AME_DRAW_RECT_OUTLINE,
     AME_DRAW_ROUNDED_RECT_OUTLINE,
     AmeDrawCmd,
+    NativeCanvas,
+    NativeRuntime,
 )
 
 
@@ -43,6 +46,45 @@ class NativeAbiLayoutTests(unittest.TestCase):
 
         clip_out = AmeDrawCmd.clip_pop()
         self.assertEqual(clip_out.kind, AME_DRAW_CLIP_POP)
+
+
+class NativeRuntimeIntegrationTests(unittest.TestCase):
+    @unittest.skipUnless(
+        os.environ.get("AME_UI_LIB") and os.path.exists(os.environ["AME_UI_LIB"]),
+        "set AME_UI_LIB to a built libame_ui shared library to run integration tests",
+    )
+    def test_runtime_and_canvas_end_to_end(self) -> None:
+        source = """app PyInt {
+          theme light;
+          window { title: "PyTest" size: 320, 240 min_size: 200, 150 }
+          bind count: Int = 1;
+          bind label: String = "init";
+          action ping;
+          action query_changed;
+          view { Text("{label}") }
+        }"""
+        with NativeRuntime(source) as rt:
+            self.assertEqual(rt.app_name(), "PyInt")
+            self.assertEqual(rt.window()["title"], "PyTest")
+            self.assertEqual(rt.theme(), 0)
+            rt.set_theme(1)
+            self.assertEqual(rt.theme(), 1)
+            rt.set_int("count", 9)
+            self.assertEqual(rt.get_int("count"), 9)
+            rt.invoke("ping")
+            self.assertEqual(rt.next_action(), "ping")
+            rt.emit_text_change("query_changed", "東京")
+            ev = rt.next_event()
+            self.assertEqual(ev["name"], "query_changed")
+            self.assertEqual(ev["value"], "東京")
+
+        with NativeCanvas(8, 8) as cv:
+            cv.clear(0x0000_00FF)
+            sprite = bytes([255, 0, 0, 255, 0, 255, 0, 255])
+            cv.blit_rgba(-1, 2, 2, 1, sprite)
+            buf = cv.copy_rgba()
+            g_idx = (2 * 8) * 4
+            self.assertEqual(list(buf[g_idx : g_idx + 4]), [0, 255, 0, 255])
 
 
 if __name__ == "__main__":

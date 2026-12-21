@@ -191,6 +191,8 @@ def _bind_signatures(lib: ctypes.CDLL) -> None:
     lib.ame_canvas_clear.restype = c_int32
     lib.ame_canvas_set_rgba.argtypes = [c_void_p, c_uint32, c_uint32, c_void_p, c_size_t]
     lib.ame_canvas_set_rgba.restype = c_int32
+    lib.ame_canvas_blit_rgba.argtypes = [c_void_p, c_int32, c_int32, c_uint32, c_uint32, c_void_p, c_size_t]
+    lib.ame_canvas_blit_rgba.restype = c_int32
     lib.ame_canvas_copy_rgba.argtypes = [c_void_p, c_void_p, c_size_t]
     lib.ame_canvas_copy_rgba.restype = c_int32
     lib.ame_canvas_submit_commands.argtypes = [
@@ -395,6 +397,15 @@ class NativeCanvas:
             raise ValueError(f"canvas set_rgba failed: {width}x{height} ({len(buf)} bytes)")
         self.width = width
         self.height = height
+
+    def blit_rgba(
+        self, dst_x: int, dst_y: int, src_w: int, src_h: int, pixels: bytes | bytearray | memoryview
+    ) -> None:
+        buf = bytes(pixels)
+        if self._lib.ame_canvas_blit_rgba(
+            self._handle, dst_x, dst_y, src_w, src_h, buf, len(buf)
+        ) != 1:
+            raise ValueError(f"canvas blit_rgba failed: {src_w}x{src_h} ({len(buf)} bytes)")
 
     def copy_rgba(self) -> bytes:
         size = self.width * self.height * 4
