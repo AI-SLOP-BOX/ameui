@@ -22,6 +22,42 @@ pub const DrawCmd = extern struct {
     /// Packed `0xRRGGBBAA` color.
     color_rgba: u32,
     p: [6]f32,
+
+    pub fn rect(x: f32, y: f32, w: f32, h: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_rect, .color_rgba = color_rgba, .p = .{ x, y, w, h, 0, 0 } };
+    }
+
+    pub fn roundedRect(x: f32, y: f32, w: f32, h: f32, radius: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_rounded_rect, .color_rgba = color_rgba, .p = .{ x, y, w, h, radius, 0 } };
+    }
+
+    pub fn line(x0: f32, y0: f32, x1: f32, y1: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_line, .color_rgba = color_rgba, .p = .{ x0, y0, x1, y1, thickness, 0 } };
+    }
+
+    pub fn circle(cx: f32, cy: f32, radius: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_circle, .color_rgba = color_rgba, .p = .{ cx, cy, radius, 0, 0, 0 } };
+    }
+
+    pub fn clipPush(x: f32, y: f32, w: f32, h: f32) DrawCmd {
+        return .{ .kind = draw_clip_push, .color_rgba = 0, .p = .{ x, y, w, h, 0, 0 } };
+    }
+
+    pub fn clipPop() DrawCmd {
+        return .{ .kind = draw_clip_pop, .color_rgba = 0, .p = .{ 0, 0, 0, 0, 0, 0 } };
+    }
+
+    pub fn rectOutline(x: f32, y: f32, w: f32, h: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_rect_outline, .color_rgba = color_rgba, .p = .{ x, y, w, h, thickness, 0 } };
+    }
+
+    pub fn circleOutline(cx: f32, cy: f32, radius: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_circle_outline, .color_rgba = color_rgba, .p = .{ cx, cy, radius, thickness, 0, 0 } };
+    }
+
+    pub fn roundedRectOutline(x: f32, y: f32, w: f32, h: f32, radius: f32, thickness: f32, color_rgba: u32) DrawCmd {
+        return .{ .kind = draw_rounded_rect_outline, .color_rgba = color_rgba, .p = .{ x, y, w, h, radius, thickness } };
+    }
 };
 
 comptime {
@@ -37,6 +73,7 @@ pub extern "c" fn ame_runtime_new(source: [*:0]const u8, error_out: ?*?[*:0]u8) 
 pub extern "c" fn ame_runtime_new_with_edition(source: [*:0]const u8, edition: u32, error_out: ?*?[*:0]u8) ?*Runtime;
 pub extern "c" fn ame_runtime_invoke(runtime: ?*Runtime, action: [*:0]const u8, error_out: ?*?[*:0]u8) i32;
 pub extern "c" fn ame_runtime_emit_text_change(runtime: ?*Runtime, action: [*:0]const u8, value: [*:0]const u8, error_out: ?*?[*:0]u8) i32;
+pub extern "c" fn ame_runtime_emit_string_action(runtime: ?*Runtime, action: [*:0]const u8, value: [*:0]const u8, error_out: ?*?[*:0]u8) i32;
 pub extern "c" fn ame_runtime_emit_checkbox_change(runtime: ?*Runtime, action: [*:0]const u8, checked: i32, error_out: ?*?[*:0]u8) i32;
 pub extern "c" fn ame_runtime_emit_number_change(runtime: ?*Runtime, action: [*:0]const u8, value: f64, error_out: ?*?[*:0]u8) i32;
 pub extern "c" fn ame_runtime_next_action(runtime: ?*Runtime) ?[*:0]u8;
