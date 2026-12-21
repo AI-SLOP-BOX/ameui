@@ -25,6 +25,42 @@ module AmeUI
     def self.pack(kind, color_rgba, p0 = 0.0, p1 = 0.0, p2 = 0.0, p3 = 0.0, p4 = 0.0, p5 = 0.0)
       [kind, color_rgba, p0, p1, p2, p3, p4, p5].pack("LLffffff")
     end
+
+    def self.rect(x, y, w, h, color_rgba)
+      pack(RECT, color_rgba, x, y, w, h)
+    end
+
+    def self.rounded_rect(x, y, w, h, radius, color_rgba)
+      pack(ROUNDED_RECT, color_rgba, x, y, w, h, radius)
+    end
+
+    def self.line(x0, y0, x1, y1, thickness, color_rgba)
+      pack(LINE, color_rgba, x0, y0, x1, y1, thickness)
+    end
+
+    def self.circle(cx, cy, radius, color_rgba)
+      pack(CIRCLE, color_rgba, cx, cy, radius)
+    end
+
+    def self.clip_push(x, y, w, h)
+      pack(CLIP_PUSH, 0, x, y, w, h)
+    end
+
+    def self.clip_pop
+      pack(CLIP_POP, 0)
+    end
+
+    def self.rect_outline(x, y, w, h, thickness, color_rgba)
+      pack(RECT_OUTLINE, color_rgba, x, y, w, h, thickness)
+    end
+
+    def self.circle_outline(cx, cy, radius, thickness, color_rgba)
+      pack(CIRCLE_OUTLINE, color_rgba, cx, cy, radius, thickness)
+    end
+
+    def self.rounded_rect_outline(x, y, w, h, radius, thickness, color_rgba)
+      pack(ROUNDED_RECT_OUTLINE, color_rgba, x, y, w, h, radius, thickness)
+    end
   end
 
   module Native
@@ -61,6 +97,7 @@ module AmeUI
       extern "void *ame_runtime_new_with_edition(const char *, unsigned int, void **)"
       extern "int ame_runtime_invoke(void *, const char *, void **)"
       extern "int ame_runtime_emit_text_change(void *, const char *, const char *, void **)"
+      extern "int ame_runtime_emit_string_action(void *, const char *, const char *, void **)"
       extern "int ame_runtime_emit_checkbox_change(void *, const char *, int, void **)"
       extern "int ame_runtime_emit_number_change(void *, const char *, double, void **)"
       extern "void *ame_runtime_next_action(void *)"
@@ -150,6 +187,34 @@ module AmeUI
     def invoke(action)
       ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_invoke(@handle, action, slot) }
       raise Error, err || "invoke(#{action}) failed" unless ok == 1
+    end
+
+    def emit_text_change(action, value)
+      ok, err = AmeUI.with_error_slot do |slot|
+        Native.ame_runtime_emit_text_change(@handle, action, value.encode(Encoding::UTF_8), slot)
+      end
+      raise Error, err || "emit_text_change(#{action}) failed" unless ok == 1
+    end
+
+    def emit_string_action(action, value)
+      ok, err = AmeUI.with_error_slot do |slot|
+        Native.ame_runtime_emit_string_action(@handle, action, value.encode(Encoding::UTF_8), slot)
+      end
+      raise Error, err || "emit_string_action(#{action}) failed" unless ok == 1
+    end
+
+    def emit_checkbox_change(action, checked)
+      ok, err = AmeUI.with_error_slot do |slot|
+        Native.ame_runtime_emit_checkbox_change(@handle, action, checked ? 1 : 0, slot)
+      end
+      raise Error, err || "emit_checkbox_change(#{action}) failed" unless ok == 1
+    end
+
+    def emit_number_change(action, value)
+      ok, err = AmeUI.with_error_slot do |slot|
+        Native.ame_runtime_emit_number_change(@handle, action, value.to_f, slot)
+      end
+      raise Error, err || "emit_number_change(#{action}) failed" unless ok == 1
     end
 
     def next_action
