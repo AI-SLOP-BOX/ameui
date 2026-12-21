@@ -199,6 +199,31 @@ class NativeRuntimeIntegrationTests(unittest.TestCase):
             self.assertEqual(px4(46, 30), [0, 0, 0, 255])
             self.assertEqual(px4(50, 30), [255, 0, 255, 255])
 
+        with NativeCanvas(64, 48) as cv5:
+            cv5.clear(0x0000_00FF)
+            cv5.submit_commands([
+                AmeDrawCmd.parallelogram(4.0, 4.0, 12.0, 10.0, 4.0, 0xFF00_00FF),
+                AmeDrawCmd.parallelogram_outline(24.0, 4.0, 12.0, 10.0, 4.0, 1.5, 0x00FF_00FF),
+                AmeDrawCmd.trapezoid(12.0, 22.0, 8.0, 34.0, 16.0, 0x0000_FFFF),
+                AmeDrawCmd.trapezoid_outline(32.0, 22.0, 8.0, 34.0, 16.0, 1.5, 0xFFFF_00FF),
+                AmeDrawCmd.double_arrow(42.5, 12.5, 60.5, 12.5, 5.0, 2.0, 0x00FF_FFFF),
+                AmeDrawCmd.dotted_line(44.5, 30.5, 60.5, 30.5, 1.5, 6.0, 0xFF00_FFFF),
+            ])
+            b5 = cv5.copy_rgba()
+            px5 = lambda x, y: list(b5[(y * 64 + x) * 4 : (y * 64 + x) * 4 + 4])
+            self.assertEqual(px5(12, 9), [255, 0, 0, 255])
+            self.assertEqual(px5(32, 4), [0, 255, 0, 255])
+            self.assertEqual(px5(32, 9), [0, 0, 0, 255])
+            self.assertEqual(px5(12, 28), [0, 0, 255, 255])
+            self.assertEqual(px5(32, 22), [255, 255, 0, 255])
+            self.assertEqual(px5(32, 28), [0, 0, 0, 255])
+            self.assertEqual(px5(45, 12), [0, 255, 255, 255])
+            self.assertEqual(px5(51, 12), [0, 255, 255, 255])
+            self.assertEqual(px5(57, 12), [0, 255, 255, 255])
+            self.assertEqual(px5(44, 30), [255, 0, 255, 255])
+            self.assertEqual(px5(47, 30), [0, 0, 0, 255])
+            self.assertEqual(px5(50, 30), [255, 0, 255, 255])
+
 
 if __name__ == "__main__":
     unittest.main()
