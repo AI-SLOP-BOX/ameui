@@ -36,6 +36,12 @@ public static class AmeDrawKind
     public const uint HexagonOutline = 28;
     public const uint Star = 29;
     public const uint StarOutline = 30;
+    public const uint Pentagon = 31;
+    public const uint PentagonOutline = 32;
+    public const uint Octagon = 33;
+    public const uint OctagonOutline = 34;
+    public const uint Arrow = 35;
+    public const uint DashedLine = 36;
 }
 
 /// <summary>Fixed-size 32-byte POD draw command matching AmeDrawCmd in include/ame_ui.h.</summary>
@@ -140,6 +146,24 @@ public struct AmeDrawCmd
 
     public static AmeDrawCmd StarOutline(float cx, float cy, float outerRadius, float innerRadius, float rotationRad, float thickness, uint colorRgba) =>
         new() { Kind = AmeDrawKind.StarOutline, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = outerRadius, P3 = innerRadius, P4 = rotationRad, P5 = thickness };
+
+    public static AmeDrawCmd Pentagon(float cx, float cy, float radius, float rotationRad, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Pentagon, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius, P3 = rotationRad };
+
+    public static AmeDrawCmd PentagonOutline(float cx, float cy, float radius, float rotationRad, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.PentagonOutline, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius, P3 = rotationRad, P4 = thickness };
+
+    public static AmeDrawCmd Octagon(float cx, float cy, float radius, float rotationRad, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Octagon, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius, P3 = rotationRad };
+
+    public static AmeDrawCmd OctagonOutline(float cx, float cy, float radius, float rotationRad, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.OctagonOutline, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius, P3 = rotationRad, P4 = thickness };
+
+    public static AmeDrawCmd Arrow(float x0, float y0, float x1, float y1, float headSize, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Arrow, ColorRgba = colorRgba, P0 = x0, P1 = y0, P2 = x1, P3 = y1, P4 = headSize, P5 = thickness };
+
+    public static AmeDrawCmd DashedLine(float x0, float y0, float x1, float y1, float thickness, float dashLen, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.DashedLine, ColorRgba = colorRgba, P0 = x0, P1 = y0, P2 = x1, P3 = y1, P4 = thickness, P5 = dashLen };
 }
 
 public static class AmeNative
