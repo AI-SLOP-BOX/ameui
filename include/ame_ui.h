@@ -84,6 +84,8 @@ typedef struct AmeCanvas AmeCanvas;
 #define AME_DRAW_TRIANGLE 12u
 #define AME_DRAW_TRIANGLE_OUTLINE 13u
 #define AME_DRAW_ARC 14u
+#define AME_DRAW_PIE 15u
+#define AME_DRAW_QUAD_BEZIER 16u
 
 /* Fixed-size 32-byte POD draw command. `color_rgba` is packed 0xRRGGBBAA.
  * `p` layout by kind:
@@ -100,7 +102,9 @@ typedef struct AmeCanvas AmeCanvas;
  *   ELLIPSE_OUTLINE:      [cx, cy, rx, ry, thickness, 0]
  *   TRIANGLE:             [x0, y0, x1, y1, x2, y2]
  *   TRIANGLE_OUTLINE:     [x0, y0, x1, y1, x2, y2] (1px outline)
- *   ARC:                  [cx, cy, radius, start_angle_rad, end_angle_rad, thickness] */
+ *   ARC:                  [cx, cy, radius, start_angle_rad, end_angle_rad, thickness]
+ *   PIE:                  [cx, cy, radius, start_angle_rad, end_angle_rad, 0]
+ *   QUAD_BEZIER:          [x0, y0, cx, cy, x1, y1] (1px stroke) */
 typedef struct AmeDrawCmd {
     uint32_t kind;
     uint32_t color_rgba;

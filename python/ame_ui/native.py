@@ -27,6 +27,8 @@ AME_DRAW_ELLIPSE_OUTLINE = 11
 AME_DRAW_TRIANGLE = 12
 AME_DRAW_TRIANGLE_OUTLINE = 13
 AME_DRAW_ARC = 14
+AME_DRAW_PIE = 15
+AME_DRAW_QUAD_BEZIER = 16
 
 
 class AmeDrawCmd(ctypes.Structure):
@@ -150,6 +152,39 @@ class AmeDrawCmd(ctypes.Structure):
             AME_DRAW_ARC,
             color_rgba,
             (ctypes.c_float * 6)(cx, cy, radius, start_angle_rad, end_angle_rad, thickness),
+        )
+
+    @classmethod
+    def pie(
+        cls,
+        cx: float,
+        cy: float,
+        radius: float,
+        start_angle_rad: float,
+        end_angle_rad: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_PIE,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, radius, start_angle_rad, end_angle_rad, 0.0),
+        )
+
+    @classmethod
+    def quad_bezier(
+        cls,
+        x0: float,
+        y0: float,
+        cx: float,
+        cy: float,
+        x1: float,
+        y1: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_QUAD_BEZIER,
+            color_rgba,
+            (ctypes.c_float * 6)(x0, y0, cx, cy, x1, y1),
         )
 
     @classmethod
