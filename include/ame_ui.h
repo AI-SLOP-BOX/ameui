@@ -88,6 +88,12 @@ typedef struct AmeCanvas AmeCanvas;
 #define AME_DRAW_QUAD_BEZIER 16u
 #define AME_DRAW_PIE_OUTLINE 17u
 #define AME_DRAW_RING 18u
+#define AME_DRAW_RING_OUTLINE 19u
+#define AME_DRAW_CAPSULE 20u
+#define AME_DRAW_CAPSULE_OUTLINE 21u
+#define AME_DRAW_CROSS 22u
+#define AME_DRAW_DIAMOND 23u
+#define AME_DRAW_DIAMOND_OUTLINE 24u
 
 /* Fixed-size 32-byte POD draw command. `color_rgba` is packed 0xRRGGBBAA.
  * `p` layout by kind:
@@ -108,7 +114,13 @@ typedef struct AmeCanvas AmeCanvas;
  *   PIE:                  [cx, cy, radius, start_angle_rad, end_angle_rad, 0]
  *   QUAD_BEZIER:          [x0, y0, cx, cy, x1, y1] (1px stroke)
  *   PIE_OUTLINE:          [cx, cy, radius, start_angle_rad, end_angle_rad, thickness]
- *   RING:                 [cx, cy, inner_radius, outer_radius, start_angle_rad, end_angle_rad] */
+ *   RING:                 [cx, cy, inner_radius, outer_radius, start_angle_rad, end_angle_rad]
+ *   RING_OUTLINE:         [cx, cy, inner_radius, outer_radius, thickness, 0]
+ *   CAPSULE:              [x0, y0, x1, y1, radius, 0]
+ *   CAPSULE_OUTLINE:      [x0, y0, x1, y1, radius, thickness]
+ *   CROSS:                [cx, cy, half_size, thickness, 0, 0]
+ *   DIAMOND:              [cx, cy, half_w, half_h, 0, 0]
+ *   DIAMOND_OUTLINE:      [cx, cy, half_w, half_h, thickness, 0] */
 typedef struct AmeDrawCmd {
     uint32_t kind;
     uint32_t color_rgba;
