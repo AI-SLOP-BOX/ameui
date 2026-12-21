@@ -31,6 +31,12 @@ AME_DRAW_PIE = 15
 AME_DRAW_QUAD_BEZIER = 16
 AME_DRAW_PIE_OUTLINE = 17
 AME_DRAW_RING = 18
+AME_DRAW_RING_OUTLINE = 19
+AME_DRAW_CAPSULE = 20
+AME_DRAW_CAPSULE_OUTLINE = 21
+AME_DRAW_CROSS = 22
+AME_DRAW_DIAMOND = 23
+AME_DRAW_DIAMOND_OUTLINE = 24
 
 
 class AmeDrawCmd(ctypes.Structure):
@@ -221,6 +227,79 @@ class AmeDrawCmd(ctypes.Structure):
             AME_DRAW_RING,
             color_rgba,
             (ctypes.c_float * 6)(cx, cy, inner_radius, outer_radius, start_angle_rad, end_angle_rad),
+        )
+
+    @classmethod
+    def ring_outline(
+        cls,
+        cx: float,
+        cy: float,
+        inner_radius: float,
+        outer_radius: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_RING_OUTLINE,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, inner_radius, outer_radius, thickness, 0.0),
+        )
+
+    @classmethod
+    def capsule(
+        cls, x0: float, y0: float, x1: float, y1: float, radius: float, color_rgba: int
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_CAPSULE,
+            color_rgba,
+            (ctypes.c_float * 6)(x0, y0, x1, y1, radius, 0.0),
+        )
+
+    @classmethod
+    def capsule_outline(
+        cls,
+        x0: float,
+        y0: float,
+        x1: float,
+        y1: float,
+        radius: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_CAPSULE_OUTLINE,
+            color_rgba,
+            (ctypes.c_float * 6)(x0, y0, x1, y1, radius, thickness),
+        )
+
+    @classmethod
+    def cross(
+        cls, cx: float, cy: float, half_size: float, thickness: float, color_rgba: int
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_CROSS,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, half_size, thickness, 0.0, 0.0),
+        )
+
+    @classmethod
+    def diamond(
+        cls, cx: float, cy: float, half_w: float, half_h: float, color_rgba: int
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_DIAMOND,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, half_w, half_h, 0.0, 0.0),
+        )
+
+    @classmethod
+    def diamond_outline(
+        cls, cx: float, cy: float, half_w: float, half_h: float, thickness: float, color_rgba: int
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_DIAMOND_OUTLINE,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, half_w, half_h, thickness, 0.0),
         )
 
     @classmethod
