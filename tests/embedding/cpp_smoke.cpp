@@ -119,7 +119,7 @@ int main() {
     assert(canvas != nullptr);
     assert(ame_canvas_resize(canvas, 12, 12) == 1);
     assert(ame_canvas_clear(canvas, 0x000000FFu) == 1);
-    const AmeDrawCmd cmds[39] = {
+    const AmeDrawCmd cmds[45] = {
         {AME_DRAW_CLIP_PUSH, 0u, {0.0f, 0.0f, 12.0f, 12.0f, 0.0f, 0.0f}},
         {AME_DRAW_ROUNDED_RECT, 0x0080FFFFu, {0.0f, 0.0f, 6.0f, 6.0f, 2.0f, 0.0f}},
         {AME_DRAW_LINE, 0xFF0000FFu, {0.0f, 10.0f, 11.0f, 10.0f, 1.0f, 0.0f}},
@@ -159,9 +159,15 @@ int main() {
         {AME_DRAW_TRAPEZOID_OUTLINE, 0xFFFF00FFu, {6.0f, 2.0f, 4.0f, 8.0f, 8.0f, 1.0f}},
         {AME_DRAW_DOUBLE_ARROW, 0x00FFFFFFu, {1.0f, 6.0f, 10.0f, 6.0f, 2.5f, 1.0f}},
         {AME_DRAW_DOTTED_LINE, 0xFF00FFFFu, {1.0f, 9.0f, 10.0f, 9.0f, 1.0f, 3.0f}},
+        {AME_DRAW_CHEVRON, 0xFF0000FFu, {6.0f, 6.0f, 4.0f, 0.0f, 1.0f, 0.0f}},
+        {AME_DRAW_RIGHT_TRIANGLE, 0x00FF00FFu, {1.0f, 1.0f, 6.0f, 6.0f, 0.0f, 0.0f}},
+        {AME_DRAW_RIGHT_TRIANGLE_OUTLINE, 0x0000FFFFu, {1.0f, 1.0f, 6.0f, 6.0f, 1.0f, 0.0f}},
+        {AME_DRAW_CIRCLE_SEGMENT, 0xFFFF00FFu, {6.0f, 6.0f, 4.0f, 0.0f, 3.14159265f, 0.0f}},
+        {AME_DRAW_REGULAR_POLYGON, 0x00FFFFFFu, {6.0f, 6.0f, 4.0f, 7.0f, -1.57079633f, 0.0f}},
+        {AME_DRAW_REGULAR_POLYGON_OUTLINE, 0xFF00FFFFu, {6.0f, 6.0f, 4.0f, 7.0f, -1.57079633f, 1.0f}},
     };
-    assert(ame_canvas_submit_commands(canvas, cmds, 39) == 1);
-    assert(ame_canvas_command_count(canvas) == 39);
+    assert(ame_canvas_submit_commands(canvas, cmds, 45) == 1);
+    assert(ame_canvas_command_count(canvas) == 45);
     uint32_t w = 0, h = 0;
     size_t byte_len = 0;
     const uint8_t *rgba = ame_canvas_rgba_ptr(canvas, &w, &h, &byte_len);
