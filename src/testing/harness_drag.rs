@@ -214,7 +214,7 @@ impl<A: App> UiTestHarness<A> {
 }
 
 #[cfg(test)]
-mod drag_tests {
+mod tests {
     use crate::app::{App, CanvasPointerPhase, Viewport};
     use crate::lang::{AmeRuntime, compile};
     use crate::testing::UiTestHarness;
