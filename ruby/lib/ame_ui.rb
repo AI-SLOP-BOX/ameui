@@ -47,6 +47,12 @@ module AmeUI
     OCTAGON_OUTLINE      = 34
     ARROW                = 35
     DASHED_LINE          = 36
+    PARALLELOGRAM        = 37
+    PARALLELOGRAM_OUTLINE = 38
+    TRAPEZOID            = 39
+    TRAPEZOID_OUTLINE    = 40
+    DOUBLE_ARROW         = 41
+    DOTTED_LINE          = 42
 
     # Pack a 32-byte little-endian/native AmeDrawCmd struct (`uint32 kind, uint32 color_rgba, float p[6]`).
     def self.pack(kind, color_rgba, p0 = 0.0, p1 = 0.0, p2 = 0.0, p3 = 0.0, p4 = 0.0, p5 = 0.0)
@@ -195,6 +201,30 @@ module AmeUI
 
     def self.dashed_line(x0, y0, x1, y1, thickness, dash_len, color_rgba)
       pack(DASHED_LINE, color_rgba, x0, y0, x1, y1, thickness, dash_len)
+    end
+
+    def self.parallelogram(x, y, w, h, skew_x, color_rgba)
+      pack(PARALLELOGRAM, color_rgba, x, y, w, h, skew_x)
+    end
+
+    def self.parallelogram_outline(x, y, w, h, skew_x, thickness, color_rgba)
+      pack(PARALLELOGRAM_OUTLINE, color_rgba, x, y, w, h, skew_x, thickness)
+    end
+
+    def self.trapezoid(cx, top_y, top_w, bottom_y, bottom_w, color_rgba)
+      pack(TRAPEZOID, color_rgba, cx, top_y, top_w, bottom_y, bottom_w)
+    end
+
+    def self.trapezoid_outline(cx, top_y, top_w, bottom_y, bottom_w, thickness, color_rgba)
+      pack(TRAPEZOID_OUTLINE, color_rgba, cx, top_y, top_w, bottom_y, bottom_w, thickness)
+    end
+
+    def self.double_arrow(x0, y0, x1, y1, head_size, thickness, color_rgba)
+      pack(DOUBLE_ARROW, color_rgba, x0, y0, x1, y1, head_size, thickness)
+    end
+
+    def self.dotted_line(x0, y0, x1, y1, radius, spacing, color_rgba)
+      pack(DOTTED_LINE, color_rgba, x0, y0, x1, y1, radius, spacing)
     end
   end
 

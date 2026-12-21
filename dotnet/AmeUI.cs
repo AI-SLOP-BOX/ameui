@@ -42,6 +42,12 @@ public static class AmeDrawKind
     public const uint OctagonOutline = 34;
     public const uint Arrow = 35;
     public const uint DashedLine = 36;
+    public const uint Parallelogram = 37;
+    public const uint ParallelogramOutline = 38;
+    public const uint Trapezoid = 39;
+    public const uint TrapezoidOutline = 40;
+    public const uint DoubleArrow = 41;
+    public const uint DottedLine = 42;
 }
 
 /// <summary>Fixed-size 32-byte POD draw command matching AmeDrawCmd in include/ame_ui.h.</summary>
@@ -164,6 +170,24 @@ public struct AmeDrawCmd
 
     public static AmeDrawCmd DashedLine(float x0, float y0, float x1, float y1, float thickness, float dashLen, uint colorRgba) =>
         new() { Kind = AmeDrawKind.DashedLine, ColorRgba = colorRgba, P0 = x0, P1 = y0, P2 = x1, P3 = y1, P4 = thickness, P5 = dashLen };
+
+    public static AmeDrawCmd Parallelogram(float x, float y, float w, float h, float skewX, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Parallelogram, ColorRgba = colorRgba, P0 = x, P1 = y, P2 = w, P3 = h, P4 = skewX };
+
+    public static AmeDrawCmd ParallelogramOutline(float x, float y, float w, float h, float skewX, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.ParallelogramOutline, ColorRgba = colorRgba, P0 = x, P1 = y, P2 = w, P3 = h, P4 = skewX, P5 = thickness };
+
+    public static AmeDrawCmd Trapezoid(float cx, float topY, float topW, float bottomY, float bottomW, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Trapezoid, ColorRgba = colorRgba, P0 = cx, P1 = topY, P2 = topW, P3 = bottomY, P4 = bottomW };
+
+    public static AmeDrawCmd TrapezoidOutline(float cx, float topY, float topW, float bottomY, float bottomW, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.TrapezoidOutline, ColorRgba = colorRgba, P0 = cx, P1 = topY, P2 = topW, P3 = bottomY, P4 = bottomW, P5 = thickness };
+
+    public static AmeDrawCmd DoubleArrow(float x0, float y0, float x1, float y1, float headSize, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.DoubleArrow, ColorRgba = colorRgba, P0 = x0, P1 = y0, P2 = x1, P3 = y1, P4 = headSize, P5 = thickness };
+
+    public static AmeDrawCmd DottedLine(float x0, float y0, float x1, float y1, float radius, float spacing, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.DottedLine, ColorRgba = colorRgba, P0 = x0, P1 = y0, P2 = x1, P3 = y1, P4 = radius, P5 = spacing };
 }
 
 public static class AmeNative
