@@ -25,6 +25,8 @@ AME_DRAW_ROUNDED_RECT_OUTLINE = 9
 AME_DRAW_ELLIPSE = 10
 AME_DRAW_ELLIPSE_OUTLINE = 11
 AME_DRAW_TRIANGLE = 12
+AME_DRAW_TRIANGLE_OUTLINE = 13
+AME_DRAW_ARC = 14
 
 
 class AmeDrawCmd(ctypes.Structure):
@@ -121,6 +123,33 @@ class AmeDrawCmd(ctypes.Structure):
             AME_DRAW_TRIANGLE,
             color_rgba,
             (ctypes.c_float * 6)(x0, y0, x1, y1, x2, y2),
+        )
+
+    @classmethod
+    def triangle_outline(
+        cls, x0: float, y0: float, x1: float, y1: float, x2: float, y2: float, color_rgba: int
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_TRIANGLE_OUTLINE,
+            color_rgba,
+            (ctypes.c_float * 6)(x0, y0, x1, y1, x2, y2),
+        )
+
+    @classmethod
+    def arc(
+        cls,
+        cx: float,
+        cy: float,
+        radius: float,
+        start_angle_rad: float,
+        end_angle_rad: float,
+        thickness: float,
+        color_rgba: int,
+    ) -> AmeDrawCmd:
+        return cls(
+            AME_DRAW_ARC,
+            color_rgba,
+            (ctypes.c_float * 6)(cx, cy, radius, start_angle_rad, end_angle_rad, thickness),
         )
 
     @classmethod
