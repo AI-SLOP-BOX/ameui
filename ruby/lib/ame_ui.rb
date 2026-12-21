@@ -29,6 +29,12 @@ module AmeUI
     QUAD_BEZIER          = 16
     PIE_OUTLINE          = 17
     RING                 = 18
+    RING_OUTLINE         = 19
+    CAPSULE              = 20
+    CAPSULE_OUTLINE      = 21
+    CROSS                = 22
+    DIAMOND              = 23
+    DIAMOND_OUTLINE      = 24
 
     # Pack a 32-byte little-endian/native AmeDrawCmd struct (`uint32 kind, uint32 color_rgba, float p[6]`).
     def self.pack(kind, color_rgba, p0 = 0.0, p1 = 0.0, p2 = 0.0, p3 = 0.0, p4 = 0.0, p5 = 0.0)
@@ -105,6 +111,30 @@ module AmeUI
 
     def self.ring(cx, cy, inner_radius, outer_radius, start_angle_rad, end_angle_rad, color_rgba)
       pack(RING, color_rgba, cx, cy, inner_radius, outer_radius, start_angle_rad, end_angle_rad)
+    end
+
+    def self.ring_outline(cx, cy, inner_radius, outer_radius, thickness, color_rgba)
+      pack(RING_OUTLINE, color_rgba, cx, cy, inner_radius, outer_radius, thickness)
+    end
+
+    def self.capsule(x0, y0, x1, y1, radius, color_rgba)
+      pack(CAPSULE, color_rgba, x0, y0, x1, y1, radius)
+    end
+
+    def self.capsule_outline(x0, y0, x1, y1, radius, thickness, color_rgba)
+      pack(CAPSULE_OUTLINE, color_rgba, x0, y0, x1, y1, radius, thickness)
+    end
+
+    def self.cross(cx, cy, half_size, thickness, color_rgba)
+      pack(CROSS, color_rgba, cx, cy, half_size, thickness)
+    end
+
+    def self.diamond(cx, cy, half_w, half_h, color_rgba)
+      pack(DIAMOND, color_rgba, cx, cy, half_w, half_h)
+    end
+
+    def self.diamond_outline(cx, cy, half_w, half_h, thickness, color_rgba)
+      pack(DIAMOND_OUTLINE, color_rgba, cx, cy, half_w, half_h, thickness)
     end
   end
 
