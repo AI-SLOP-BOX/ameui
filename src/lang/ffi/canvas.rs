@@ -20,6 +20,12 @@ pub const AME_DRAW_PIE: u32 = 15;
 pub const AME_DRAW_QUAD_BEZIER: u32 = 16;
 pub const AME_DRAW_PIE_OUTLINE: u32 = 17;
 pub const AME_DRAW_RING: u32 = 18;
+pub const AME_DRAW_RING_OUTLINE: u32 = 19;
+pub const AME_DRAW_CAPSULE: u32 = 20;
+pub const AME_DRAW_CAPSULE_OUTLINE: u32 = 21;
+pub const AME_DRAW_CROSS: u32 = 22;
+pub const AME_DRAW_DIAMOND: u32 = 23;
+pub const AME_DRAW_DIAMOND_OUTLINE: u32 = 24;
 
 /// Maximum pixel buffer allocation accepted by the C canvas ABI (256 MiB).
 const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
@@ -45,6 +51,12 @@ const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
 /// - `AME_DRAW_QUAD_BEZIER`: `[x0, y0, cx, cy, x1, y1]` (1px stroke)
 /// - `AME_DRAW_PIE_OUTLINE`: `[cx, cy, radius, start_angle_rad, end_angle_rad, thickness]`
 /// - `AME_DRAW_RING`: `[cx, cy, inner_radius, outer_radius, start_angle_rad, end_angle_rad]`
+/// - `AME_DRAW_RING_OUTLINE`: `[cx, cy, inner_radius, outer_radius, thickness, 0]`
+/// - `AME_DRAW_CAPSULE`: `[x0, y0, x1, y1, radius, 0]`
+/// - `AME_DRAW_CAPSULE_OUTLINE`: `[x0, y0, x1, y1, radius, thickness]`
+/// - `AME_DRAW_CROSS`: `[cx, cy, half_size, thickness, 0, 0]`
+/// - `AME_DRAW_DIAMOND`: `[cx, cy, half_w, half_h, 0, 0]`
+/// - `AME_DRAW_DIAMOND_OUTLINE`: `[cx, cy, half_w, half_h, thickness, 0]`
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmeDrawCmd {
@@ -734,6 +746,138 @@ impl FfiCanvas {
         }
     }
 
+    fn stroke_ring(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, inner_r, outer_r, thickness, _] = p;
+        if ![cx, cy, inner_r, outer_r, thickness]
+            .into_iter()
+            .all(f32::is_finite)
+            || outer_r <= 0.0
+        {
+            return;
+        }
+        let ir = inner_r.max(0.0);
+        if ir >= outer_r {
+            return;
+        }
+        let t = thickness.max(1.0);
+        self.stroke_circle(clip, [cx, cy, outer_r], t, src);
+        if ir > 0.0 {
+            self.stroke_circle(clip, [cx, cy, ir], t, src);
+        }
+    }
+
+    fn point_to_segment_dist(px: f32, py: f32, x0: f32, y0: f32, x1: f32, y1: f32) -> f32 {
+        let vx = x1 - x0;
+        let vy = y1 - y0;
+        let len2 = vx * vx + vy * vy;
+        let t = if len2 <= 1e-12 {
+            0.0
+        } else {
+            (((px - x0) * vx + (py - y0) * vy) / len2).clamp(0.0, 1.0)
+        };
+        let dx = px - (x0 + t * vx);
+        let dy = py - (y0 + t * vy);
+        (dx * dx + dy * dy).sqrt()
+    }
+
+    fn fill_capsule(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [x0, y0, x1, y1, radius, _] = p;
+        if ![x0, y0, x1, y1, radius].into_iter().all(f32::is_finite) || radius <= 0.0 {
+            return;
+        }
+        let min_x = ((x0.min(x1) - radius).floor() as i32).max(clip.x0);
+        let min_y = ((y0.min(y1) - radius).floor() as i32).max(clip.y0);
+        let max_x = ((x0.max(x1) + radius).ceil() as i32).min(clip.x1);
+        let max_y = ((y0.max(y1) + radius).ceil() as i32).min(clip.y1);
+        for py in min_y..max_y {
+            let fy = py as f32 + 0.5;
+            for px in min_x..max_x {
+                let fx = px as f32 + 0.5;
+                if Self::point_to_segment_dist(fx, fy, x0, y0, x1, y1) <= radius {
+                    self.blend_pixel(px, py, clip, src);
+                }
+            }
+        }
+    }
+
+    fn stroke_capsule(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [x0, y0, x1, y1, radius, thickness] = p;
+        if ![x0, y0, x1, y1, radius, thickness]
+            .into_iter()
+            .all(f32::is_finite)
+            || radius <= 0.0
+        {
+            return;
+        }
+        let half_t = thickness.max(1.0) * 0.5;
+        let pad = radius + half_t;
+        let min_x = ((x0.min(x1) - pad).floor() as i32).max(clip.x0);
+        let min_y = ((y0.min(y1) - pad).floor() as i32).max(clip.y0);
+        let max_x = ((x0.max(x1) + pad).ceil() as i32).min(clip.x1);
+        let max_y = ((y0.max(y1) + pad).ceil() as i32).min(clip.y1);
+        for py in min_y..max_y {
+            let fy = py as f32 + 0.5;
+            for px in min_x..max_x {
+                let fx = px as f32 + 0.5;
+                let d = Self::point_to_segment_dist(fx, fy, x0, y0, x1, y1);
+                if (d - radius).abs() <= half_t {
+                    self.blend_pixel(px, py, clip, src);
+                }
+            }
+        }
+    }
+
+    fn draw_cross(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, half_size, thickness, _, _] = p;
+        if ![cx, cy, half_size, thickness]
+            .into_iter()
+            .all(f32::is_finite)
+            || half_size <= 0.0
+        {
+            return;
+        }
+        let t = thickness.max(1.0);
+        self.draw_line(clip, [cx - half_size, cy, cx + half_size, cy], t, src);
+        self.draw_line(clip, [cx, cy - half_size, cx, cy + half_size], t, src);
+    }
+
+    fn fill_diamond(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, hw, hh, _, _] = p;
+        if ![cx, cy, hw, hh].into_iter().all(f32::is_finite) || hw <= 0.0 || hh <= 0.0 {
+            return;
+        }
+        let min_x = ((cx - hw).floor() as i32).max(clip.x0);
+        let min_y = ((cy - hh).floor() as i32).max(clip.y0);
+        let max_x = ((cx + hw).ceil() as i32).min(clip.x1);
+        let max_y = ((cy + hh).ceil() as i32).min(clip.y1);
+        for py in min_y..max_y {
+            let ay = ((py as f32 + 0.5) - cy).abs() / hh;
+            for px in min_x..max_x {
+                let ax = ((px as f32 + 0.5) - cx).abs() / hw;
+                if ax + ay <= 1.0 {
+                    self.blend_pixel(px, py, clip, src);
+                }
+            }
+        }
+    }
+
+    fn stroke_diamond(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, hw, hh, thickness, _] = p;
+        if ![cx, cy, hw, hh, thickness]
+            .into_iter()
+            .all(f32::is_finite)
+            || hw <= 0.0
+            || hh <= 0.0
+        {
+            return;
+        }
+        let t = thickness.max(1.0);
+        self.draw_line(clip, [cx, cy - hh, cx + hw, cy], t, src);
+        self.draw_line(clip, [cx + hw, cy, cx, cy + hh], t, src);
+        self.draw_line(clip, [cx, cy + hh, cx - hw, cy], t, src);
+        self.draw_line(clip, [cx - hw, cy, cx, cy - hh], t, src);
+    }
+
     fn execute(&mut self, cmds: &[AmeDrawCmd]) {
         let mut clips = vec![self.full_clip()];
         for cmd in cmds {
@@ -830,6 +974,24 @@ impl FfiCanvas {
                 }
                 AME_DRAW_RING => {
                     self.fill_ring(clip, cmd.p, src);
+                }
+                AME_DRAW_RING_OUTLINE => {
+                    self.stroke_ring(clip, cmd.p, src);
+                }
+                AME_DRAW_CAPSULE => {
+                    self.fill_capsule(clip, cmd.p, src);
+                }
+                AME_DRAW_CAPSULE_OUTLINE => {
+                    self.stroke_capsule(clip, cmd.p, src);
+                }
+                AME_DRAW_CROSS => {
+                    self.draw_cross(clip, cmd.p, src);
+                }
+                AME_DRAW_DIAMOND => {
+                    self.fill_diamond(clip, cmd.p, src);
+                }
+                AME_DRAW_DIAMOND_OUTLINE => {
+                    self.stroke_diamond(clip, cmd.p, src);
                 }
                 _ => {}
             }
@@ -1853,6 +2015,86 @@ mod tests {
             assert_eq!(px(12, 11), &[0, 255, 0, 255]);
             assert_eq!(px(12, 16), &[0, 0, 0, 255]);
             assert_eq!(px(12, 21), &[0, 0, 0, 255]);
+
+            ame_canvas_free(canvas);
+        }
+    }
+
+    #[test]
+    fn canvas_extended_primitives_19_to_24_render_correctly() {
+        unsafe {
+            let canvas = ame_canvas_new(32, 32);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            let cmds = [
+                // 19: Red ring outline at (8.5, 8.5) inner=3, outer=6, thickness=1.5
+                AmeDrawCmd {
+                    kind: AME_DRAW_RING_OUTLINE,
+                    color_rgba: 0xFF00_00FF,
+                    p: [8.5, 8.5, 3.0, 6.0, 1.5, 0.0],
+                },
+                // 20: Green filled capsule from (18.5, 5.5) to (26.5, 5.5), radius=2.5
+                AmeDrawCmd {
+                    kind: AME_DRAW_CAPSULE,
+                    color_rgba: 0x00FF_00FF,
+                    p: [18.5, 5.5, 26.5, 5.5, 2.5, 0.0],
+                },
+                // 21: Blue outlined capsule from (18.5, 13.5) to (26.5, 13.5), radius=3.0, thickness=1.2
+                AmeDrawCmd {
+                    kind: AME_DRAW_CAPSULE_OUTLINE,
+                    color_rgba: 0x0000_FFFF,
+                    p: [18.5, 13.5, 26.5, 13.5, 3.0, 1.2],
+                },
+                // 22: Yellow cross centered at (8.5, 23.5), half_size=4.0, thickness=1.0
+                AmeDrawCmd {
+                    kind: AME_DRAW_CROSS,
+                    color_rgba: 0xFFFF_00FF,
+                    p: [8.5, 23.5, 4.0, 1.0, 0.0, 0.0],
+                },
+                // 23: Cyan filled diamond centered at (20.5, 24.5), hw=4.0, hh=4.0
+                AmeDrawCmd {
+                    kind: AME_DRAW_DIAMOND,
+                    color_rgba: 0x00FF_FFFF,
+                    p: [20.5, 24.5, 4.0, 4.0, 0.0, 0.0],
+                },
+                // 24: Magenta outlined diamond centered at (28.5, 24.5), hw=3.0, hh=4.0, thickness=1.0
+                AmeDrawCmd {
+                    kind: AME_DRAW_DIAMOND_OUTLINE,
+                    color_rgba: 0xFF00_FFFF,
+                    p: [28.5, 24.5, 3.0, 4.0, 1.0, 0.0],
+                },
+            ];
+            assert_eq!(ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()), 1);
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            let buf = std::slice::from_raw_parts(ptr, len);
+            let px = |x: usize, y: usize| -> &[u8] {
+                let i = (y * 32 + x) * 4;
+                &buf[i..i + 4]
+            };
+
+            // Ring outline hits outer (14, 8) and inner (11, 8), leaves center (8, 8) black
+            assert_eq!(px(14, 8), &[255, 0, 0, 255]);
+            assert_eq!(px(11, 8), &[255, 0, 0, 255]);
+            assert_eq!(px(8, 8), &[0, 0, 0, 255]);
+            // Filled capsule center (22, 5) is green
+            assert_eq!(px(22, 5), &[0, 255, 0, 255]);
+            // Outlined capsule top edge (22, 10) is blue, center (22, 13) is black
+            assert_eq!(px(22, 10), &[0, 0, 255, 255]);
+            assert_eq!(px(22, 13), &[0, 0, 0, 255]);
+            // Cross center (8, 23) and arms (5, 23), (8, 20) are yellow; corner (5, 20) is black
+            assert_eq!(px(8, 23), &[255, 255, 0, 255]);
+            assert_eq!(px(5, 23), &[255, 255, 0, 255]);
+            assert_eq!(px(8, 20), &[255, 255, 0, 255]);
+            assert_eq!(px(5, 20), &[0, 0, 0, 255]);
+            // Filled diamond center (20, 24) is cyan; corner (16, 20) is black
+            assert_eq!(px(20, 24), &[0, 255, 255, 255]);
+            assert_eq!(px(16, 20), &[0, 0, 0, 255]);
+            // Outlined diamond top vertex (28, 20) is magenta; center (28, 24) is black
+            assert_eq!(px(28, 20), &[255, 0, 255, 255]);
+            assert_eq!(px(28, 24), &[0, 0, 0, 255]);
 
             ame_canvas_free(canvas);
         }
