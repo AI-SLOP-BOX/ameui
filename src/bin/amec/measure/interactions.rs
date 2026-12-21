@@ -216,6 +216,27 @@ pub(super) fn run_measure_interactions(
                     "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
                 }));
             }
+            MeasureInteraction::Hover(label) => {
+                let bounds = ame_ui::testing::resolve_widget_bounds_any(harness, label)?;
+                let x = f64::from(bounds[0] + bounds[2] * 0.5);
+                let y = f64::from(bounds[1] + bounds[3] * 0.5);
+                pointer_position = Some((x, y));
+                let started = std::time::Instant::now();
+                let hover_changed = harness
+                    .move_pointer(x, y)
+                    .map_err(|error| error.to_string())?;
+                let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
+                *ctx.headless_frame_max_ms = ctx.headless_frame_max_ms.max(dispatch_and_rebuild_ms);
+                ctx.pointer_timings.push(serde_json::json!({
+                    "kind": "hover",
+                    "label": label,
+                    "position": [x, y],
+                    "hover_changed": hover_changed,
+                    "viewport": [viewport.width, viewport.height],
+                    "scale_factor": harness.scale_factor(),
+                    "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
+                }));
+            }
             MeasureInteraction::Drag {
                 start_x,
                 start_y,
@@ -283,6 +304,42 @@ pub(super) fn run_measure_interactions(
                     )
                     .map_err(|error| error.to_string())?;
                 push_drag_timing(ctx, viewport, harness.scale_factor(), (start_x, start_y), (end_x, end_y), trace, Some(("widget", "label", label)));
+            }
+            MeasureInteraction::Scrub {
+                target,
+                dx,
+                shift,
+                alt,
+            } => {
+                let bounds = ame_ui::testing::resolve_widget_bounds_any(harness, target)?;
+                let start_x = f64::from(bounds[0] + bounds[2] * 0.5);
+                let start_y = f64::from(bounds[1] + bounds[3] * 0.5);
+                let end_x = start_x + *dx;
+                let end_y = start_y;
+                pointer_position = Some((end_x, end_y));
+                let trace = harness
+                    .drag_pointer_timed(
+                        start_x,
+                        start_y,
+                        end_x,
+                        end_y,
+                        ctx.drag_steps,
+                        ctx.gpu_probe,
+                    )
+                    .map_err(|error| error.to_string())?;
+                push_drag_timing(
+                    ctx,
+                    viewport,
+                    harness.scale_factor(),
+                    (start_x, start_y),
+                    (end_x, end_y),
+                    trace,
+                    Some(("scrub", "target", target)),
+                );
+                if let Some(obj) = ctx.drag_timings.last_mut().and_then(|v| v.as_object_mut()) {
+                    obj.insert("shift".to_owned(), serde_json::json!(shift));
+                    obj.insert("alt".to_owned(), serde_json::json!(alt));
+                }
             }
             MeasureInteraction::ScaleChange { scale_factor } => {
                 if !scale_factor.is_finite() || !(0.25..=8.0).contains(scale_factor) {
