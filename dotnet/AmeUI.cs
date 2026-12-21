@@ -18,6 +18,8 @@ public static class AmeDrawKind
     public const uint Ellipse = 10;
     public const uint EllipseOutline = 11;
     public const uint Triangle = 12;
+    public const uint TriangleOutline = 13;
+    public const uint Arc = 14;
 }
 
 /// <summary>Fixed-size 32-byte POD draw command matching AmeDrawCmd in include/ame_ui.h.</summary>
@@ -68,6 +70,12 @@ public struct AmeDrawCmd
 
     public static AmeDrawCmd Triangle(float x0, float y0, float x1, float y1, float x2, float y2, uint colorRgba) =>
         new() { Kind = AmeDrawKind.Triangle, ColorRgba = colorRgba, P0 = x0, P1 = y0, P2 = x1, P3 = y1, P4 = x2, P5 = y2 };
+
+    public static AmeDrawCmd TriangleOutline(float x0, float y0, float x1, float y1, float x2, float y2, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.TriangleOutline, ColorRgba = colorRgba, P0 = x0, P1 = y0, P2 = x1, P3 = y1, P4 = x2, P5 = y2 };
+
+    public static AmeDrawCmd Arc(float cx, float cy, float radius, float startAngleRad, float endAngleRad, float thickness, uint colorRgba) =>
+        new() { Kind = AmeDrawKind.Arc, ColorRgba = colorRgba, P0 = cx, P1 = cy, P2 = radius, P3 = startAngleRad, P4 = endAngleRad, P5 = thickness };
 }
 
 public static class AmeNative
