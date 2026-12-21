@@ -122,6 +122,7 @@ module AmeUI
       extern "int ame_canvas_resize(void *, unsigned int, unsigned int)"
       extern "int ame_canvas_clear(void *, unsigned int)"
       extern "int ame_canvas_set_rgba(void *, unsigned int, unsigned int, const void *, size_t)"
+      extern "int ame_canvas_blit_rgba(void *, int, int, unsigned int, unsigned int, const void *, size_t)"
       extern "int ame_canvas_copy_rgba(void *, void *, size_t)"
       extern "int ame_canvas_submit_commands(void *, const void *, size_t)"
       extern "void *ame_canvas_rgba_ptr(void *, unsigned int *, unsigned int *, size_t *)"
@@ -330,6 +331,11 @@ module AmeUI
 
       @width = width
       @height = height
+    end
+
+    def blit_rgba(dst_x, dst_y, src_w, src_h, bytes)
+      ok = Native.ame_canvas_blit_rgba(@handle, dst_x, dst_y, src_w, src_h, bytes, bytes.bytesize)
+      raise Error, "canvas blit_rgba failed" unless ok == 1
     end
 
     def copy_rgba
