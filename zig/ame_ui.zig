@@ -99,6 +99,7 @@ pub extern "c" fn ame_canvas_resize(canvas: ?*Canvas, width: u32, height: u32) i
 pub extern "c" fn ame_canvas_clear(canvas: ?*Canvas, color_rgba: u32) i32;
 pub extern "c" fn ame_canvas_set_rgba(canvas: ?*Canvas, width: u32, height: u32, pixels: [*]const u8, byte_len: usize) i32;
 pub extern "c" fn ame_canvas_blit_rgba(canvas: ?*Canvas, dst_x: i32, dst_y: i32, src_w: u32, src_h: u32, src_pixels: [*]const u8, src_byte_len: usize) i32;
+pub extern "c" fn ame_canvas_blit_rgba_region(canvas: ?*Canvas, src_w: u32, src_h: u32, src_pixels: [*]const u8, src_byte_len: usize, src_x: u32, src_y: u32, region_w: u32, region_h: u32, dst_x: i32, dst_y: i32, dst_w: u32, dst_h: u32) i32;
 pub extern "c" fn ame_canvas_copy_rgba(canvas: ?*const Canvas, out_pixels: [*]u8, out_byte_len: usize) i32;
 pub extern "c" fn ame_canvas_submit_commands(canvas: ?*Canvas, cmds: [*]const DrawCmd, count: usize) i32;
 pub extern "c" fn ame_canvas_rgba_ptr(canvas: ?*const Canvas, out_width: ?*u32, out_height: ?*u32, out_byte_len: ?*usize) ?[*]const u8;
