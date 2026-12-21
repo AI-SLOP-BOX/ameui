@@ -683,4 +683,123 @@ app EventsProbe {
             ame_runtime_free(runtime);
         }
     }
+
+    #[test]
+    fn ame_runtime_remaining_abi_and_null_matrix() {
+        let source = CString::new(
+            r#"
+app Edition2026Probe {
+  window { title: "E2026" size: 320, 200 min_size: 200, 150 }
+  bind note: String? = null;
+  action tab_selected;
+  view { Text("ok") }
+}
+"#,
+        )
+        .unwrap();
+        let tab_selected = CString::new("tab_selected").unwrap();
+        let tab_value = CString::new("settings").unwrap();
+        let note_name = CString::new("note").unwrap();
+        let note_str = CString::new(r#""hello""#).unwrap();
+        let note_null = CString::new("null").unwrap();
+        let mut err: *mut c_char = ptr::null_mut();
+
+        unsafe {
+            assert_eq!(ame_ui_abi_version(), 2);
+
+            // Null-pointer safety matrix across action/event/json/polling entrypoints
+            assert_eq!(ame_runtime_invoke(ptr::null_mut(), tab_selected.as_ptr(), &mut err), 0);
+            assert!(!err.is_null());
+            assert_eq!(
+                ame_runtime_emit_text_change(
+                    ptr::null_mut(),
+                    tab_selected.as_ptr(),
+                    tab_value.as_ptr(),
+                    &mut err
+                ),
+                0
+            );
+            assert_eq!(
+                ame_runtime_emit_checkbox_change(
+                    ptr::null_mut(),
+                    tab_selected.as_ptr(),
+                    1,
+                    &mut err
+                ),
+                0
+            );
+            assert_eq!(
+                ame_runtime_emit_number_change(
+                    ptr::null_mut(),
+                    tab_selected.as_ptr(),
+                    1.0,
+                    &mut err
+                ),
+                0
+            );
+            assert_eq!(
+                ame_runtime_set_binding_json(
+                    ptr::null_mut(),
+                    note_name.as_ptr(),
+                    note_str.as_ptr(),
+                    &mut err
+                ),
+                0
+            );
+            assert!(ame_runtime_next_action(ptr::null_mut()).is_null());
+            assert!(ame_runtime_next_event_json(ptr::null_mut()).is_null());
+            assert!(ame_runtime_view_json(ptr::null_mut()).is_null());
+            ame_string_free(err);
+            err = ptr::null_mut();
+
+            // Edition 2026 compilation
+            let runtime = ame_runtime_new_with_edition(source.as_ptr(), 2026, &mut err);
+            assert!(!runtime.is_null(), "expected edition 2026 runtime to compile");
+            assert!(err.is_null());
+
+            // emit_string_action alias
+            assert_eq!(
+                ame_runtime_emit_string_action(
+                    runtime,
+                    tab_selected.as_ptr(),
+                    tab_value.as_ptr(),
+                    &mut err
+                ),
+                1
+            );
+            let ev = ame_runtime_next_event_json(runtime);
+            assert!(!ev.is_null());
+            let ev_str = CStr::from_ptr(ev).to_str().unwrap();
+            assert!(ev_str.contains("tab_selected") && ev_str.contains("settings"));
+            ame_string_free(ev);
+
+            // Optional<String> binding updated to string then back to null via JSON
+            assert_eq!(
+                ame_runtime_set_binding_json(
+                    runtime,
+                    note_name.as_ptr(),
+                    note_str.as_ptr(),
+                    &mut err
+                ),
+                1
+            );
+            let s = ame_runtime_get_string(runtime, note_name.as_ptr());
+            assert!(!s.is_null());
+            assert_eq!(CStr::from_ptr(s).to_str().unwrap(), "hello");
+            ame_string_free(s);
+
+            assert_eq!(
+                ame_runtime_set_binding_json(
+                    runtime,
+                    note_name.as_ptr(),
+                    note_null.as_ptr(),
+                    &mut err
+                ),
+                1
+            );
+            assert!(ame_runtime_get_string(runtime, note_name.as_ptr()).is_null());
+
+            ame_runtime_free(runtime);
+        }
+    }
 }
