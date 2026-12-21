@@ -122,6 +122,16 @@ class NativeRuntimeIntegrationTests(unittest.TestCase):
             self.assertEqual(list(buf5[(3 * 8 + 3) * 4 : (3 * 8 + 3) * 4 + 4]), [255, 0, 0, 255])
             self.assertEqual(list(buf5[(7 * 8 + 0) * 4 : (7 * 8 + 0) * 4 + 4]), [0, 0, 255, 255])
 
+            cv.clear(0x0000_00FF)
+            cv.submit_commands([
+                AmeDrawCmd.pie_outline(0.5, 0.5, 3.0, 0.0, 1.5707964, 1.5, 0xFF00_00FF),
+                AmeDrawCmd.ring(4.5, 4.5, 1.5, 3.5, 3.1415927, 6.2831855, 0x00FF_00FF),
+            ])
+            buf6 = cv.copy_rgba()
+            self.assertEqual(list(buf6[(0 * 8 + 3) * 4 : (0 * 8 + 3) * 4 + 4]), [255, 0, 0, 255])
+            self.assertEqual(list(buf6[(2 * 8 + 4) * 4 : (2 * 8 + 4) * 4 + 4]), [0, 255, 0, 255])
+            self.assertEqual(list(buf6[(4 * 8 + 4) * 4 : (4 * 8 + 4) * 4 + 4]), [0, 0, 0, 255])
+
 
 if __name__ == "__main__":
     unittest.main()
