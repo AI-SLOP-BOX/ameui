@@ -16,6 +16,8 @@ pub const AME_DRAW_ELLIPSE_OUTLINE: u32 = 11;
 pub const AME_DRAW_TRIANGLE: u32 = 12;
 pub const AME_DRAW_TRIANGLE_OUTLINE: u32 = 13;
 pub const AME_DRAW_ARC: u32 = 14;
+pub const AME_DRAW_PIE: u32 = 15;
+pub const AME_DRAW_QUAD_BEZIER: u32 = 16;
 
 /// Maximum pixel buffer allocation accepted by the C canvas ABI (256 MiB).
 const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
@@ -37,6 +39,8 @@ const MAX_CANVAS_BYTES: usize = 256 * 1024 * 1024;
 /// - `AME_DRAW_TRIANGLE`: `[x0, y0, x1, y1, x2, y2]`
 /// - `AME_DRAW_TRIANGLE_OUTLINE`: `[x0, y0, x1, y1, x2, y2]` (1px outline)
 /// - `AME_DRAW_ARC`: `[cx, cy, radius, start_angle_rad, end_angle_rad, thickness]`
+/// - `AME_DRAW_PIE`: `[cx, cy, radius, start_angle_rad, end_angle_rad, 0]`
+/// - `AME_DRAW_QUAD_BEZIER`: `[x0, y0, cx, cy, x1, y1]` (1px stroke)
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmeDrawCmd {
@@ -586,6 +590,70 @@ impl FfiCanvas {
         }
     }
 
+    fn fill_pie(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        let [cx, cy, radius, start_rad, end_rad, _] = p;
+        if ![cx, cy, radius, start_rad, end_rad]
+            .into_iter()
+            .all(f32::is_finite)
+            || radius <= 0.0
+        {
+            return;
+        }
+        let sweep = end_rad - start_rad;
+        if sweep.abs() <= 1e-6 {
+            return;
+        }
+        let r2 = radius * radius;
+        let full_circle = sweep.abs() >= std::f32::consts::TAU - 1e-5;
+        let (a_start, a_sweep) = if sweep >= 0.0 {
+            (start_rad.rem_euclid(std::f32::consts::TAU), sweep)
+        } else {
+            (end_rad.rem_euclid(std::f32::consts::TAU), -sweep)
+        };
+        let x0 = ((cx - radius).floor() as i32).max(clip.x0);
+        let y0 = ((cy - radius).floor() as i32).max(clip.y0);
+        let x1 = ((cx + radius).ceil() as i32).min(clip.x1);
+        let y1 = ((cy + radius).ceil() as i32).min(clip.y1);
+        for py in y0..y1 {
+            let dy = (py as f32 + 0.5) - cy;
+            let dy2 = dy * dy;
+            for px in x0..x1 {
+                let dx = (px as f32 + 0.5) - cx;
+                if dx * dx + dy2 > r2 {
+                    continue;
+                }
+                if !full_circle {
+                    let angle = dy.atan2(dx).rem_euclid(std::f32::consts::TAU);
+                    let rel = (angle - a_start).rem_euclid(std::f32::consts::TAU);
+                    if rel > a_sweep {
+                        continue;
+                    }
+                }
+                self.blend_pixel(px, py, clip, src);
+            }
+        }
+    }
+
+    fn stroke_quad_bezier(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+        if !p.into_iter().all(f32::is_finite) {
+            return;
+        }
+        let [x0, y0, cx, cy, x1, y1] = p;
+        let chord_len = ((cx - x0).hypot(cy - y0) + (x1 - cx).hypot(y1 - cy)).max(0.0);
+        let steps = (chord_len.ceil() as usize).clamp(8, 64);
+        let mut prev_x = x0;
+        let mut prev_y = y0;
+        for i in 1..=steps {
+            let t = i as f32 / steps as f32;
+            let u = 1.0 - t;
+            let x = u * u * x0 + 2.0 * u * t * cx + t * t * x1;
+            let y = u * u * y0 + 2.0 * u * t * cy + t * t * y1;
+            self.draw_line(clip, [prev_x, prev_y, x, y], 1.0, src);
+            prev_x = x;
+            prev_y = y;
+        }
+    }
+
     fn execute(&mut self, cmds: &[AmeDrawCmd]) {
         let mut clips = vec![self.full_clip()];
         for cmd in cmds {
@@ -670,6 +738,12 @@ impl FfiCanvas {
                 }
                 AME_DRAW_ARC => {
                     self.stroke_arc(clip, cmd.p, src);
+                }
+                AME_DRAW_PIE => {
+                    self.fill_pie(clip, cmd.p, src);
+                }
+                AME_DRAW_QUAD_BEZIER => {
+                    self.stroke_quad_bezier(clip, cmd.p, src);
                 }
                 _ => {}
             }
@@ -1607,6 +1681,49 @@ mod tests {
             assert_eq!(px(19, 12), &[0, 255, 0, 255]);
             assert_eq!(px(12, 19), &[0, 255, 0, 255]);
             assert_eq!(px(12, 5), &[0, 0, 0, 255]);
+
+            ame_canvas_free(canvas);
+        }
+    }
+
+    #[test]
+    fn canvas_pie_and_quad_bezier_render_correctly() {
+        unsafe {
+            let canvas = ame_canvas_new(24, 24);
+            assert!(!canvas.is_null());
+            assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+            let cmds = [
+                // Filled red pie slice covering 0..PI/2 (bottom-right quadrant)
+                AmeDrawCmd {
+                    kind: AME_DRAW_PIE,
+                    color_rgba: 0xFF00_00FF,
+                    p: [10.0, 10.0, 8.0, 0.0, std::f32::consts::FRAC_PI_2, 0.0],
+                },
+                // Blue quadratic bezier curve peaking at (12, 1.5) when control is (12, 0) from (2, 20) to (22, 20)
+                AmeDrawCmd {
+                    kind: AME_DRAW_QUAD_BEZIER,
+                    color_rgba: 0x0000_FFFF,
+                    p: [2.5, 20.5, 12.5, 0.5, 22.5, 20.5],
+                },
+            ];
+            assert_eq!(ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()), 1);
+
+            let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+            let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+            let buf = std::slice::from_raw_parts(ptr, len);
+            let px = |x: usize, y: usize| -> &[u8] {
+                let i = (y * 24 + x) * 4;
+                &buf[i..i + 4]
+            };
+
+            // Inside bottom-right pie wedge is red; top-left quadrant stays black
+            assert_eq!(px(13, 13), &[255, 0, 0, 255]);
+            assert_eq!(px(6, 6), &[0, 0, 0, 255]);
+            // Bezier endpoints (2,20), (22,20) and midpoint t=0.5 -> (12, 10) are blue
+            assert_eq!(px(2, 20), &[0, 0, 255, 255]);
+            assert_eq!(px(22, 20), &[0, 0, 255, 255]);
+            assert_eq!(px(12, 10), &[0, 0, 255, 255]);
 
             ame_canvas_free(canvas);
         }
