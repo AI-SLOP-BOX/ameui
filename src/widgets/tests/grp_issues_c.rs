@@ -13,7 +13,7 @@ use crate::view::{
 use vello::Scene;
 
 #[test]
-fn issue_104_106_117_app_trait_hooks_and_events_compile_and_roundtrip() {
+fn app_trait_hooks_and_events_compile_and_roundtrip() {
     struct HookApp {
         ticks: u32,
         mapped: bool,
@@ -86,7 +86,7 @@ fn issue_104_106_117_app_trait_hooks_and_events_compile_and_roundtrip() {
 }
 
 #[test]
-fn issue_107_108_110_platform_handle_native_menu_and_dialog_channel() {
+fn platform_handle_native_menu_and_dialog_channel() {
     let handle = crate::app::PlatformWindowHandle::X11Window(0x1234);
     assert_eq!(handle.as_u64(), 0x1234);
 
@@ -130,7 +130,7 @@ fn issue_107_108_110_platform_handle_native_menu_and_dialog_channel() {
 }
 
 #[test]
-fn issue_109_116_dynamic_context_menu_and_command_palette_dsl_and_runtime() {
+fn dynamic_context_menu_and_command_palette_dsl_and_runtime() {
     let src = r#"
 app DynamicMenus {
   window { title: "Menus" size: 640, 480 min_size: 320, 240 }
@@ -230,7 +230,7 @@ app DynamicMenus {
 }
 
 #[test]
-fn issue_111_canvas_revision_and_invalidate() {
+fn canvas_revision_and_invalidate() {
     struct RevDispatch {
         rev: u64,
         draws: usize,
@@ -328,7 +328,7 @@ fn issue_111_canvas_revision_and_invalidate() {
 }
 
 #[test]
-fn issue_112_113_115_ranged_markers_scrollbar_visibility_and_dynamic_context_menu() {
+fn ranged_markers_scrollbar_visibility_and_dynamic_context_menu() {
     let src = r##"
 app TimelineRanges {
   window { title: "TL" size: 640, 240 min_size: 320, 160 }
