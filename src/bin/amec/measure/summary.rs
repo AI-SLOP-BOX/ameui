@@ -458,11 +458,11 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
 }
 
 #[cfg(test)]
-mod req736_tests {
+mod tests {
     use super::summarize_measurement_output;
 
     #[test]
-    fn req736_summary_preserves_drags_array_and_defaults_to_empty() {
+    fn summary_preserves_drags_array_and_defaults_to_empty() {
         let mut output = serde_json::json!({
             "compile_ms": 1.0,
             "headless_build_layout_and_record_ms": 2.0,
