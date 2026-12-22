@@ -27,7 +27,7 @@ fn contains_text(node: &ViewNode, text: &str) -> bool {
 }
 
 #[test]
-fn req560_all_three_declarations_lower_and_are_queryable() {
+fn all_three_declarations_lower_and_are_queryable() {
     // Compile proves the parser + type checker accept all three declarations.
     let runtime = compile("req560_parity.ame", SOURCE).expect(".ame source compiles");
     // Lowering used to reject these wrappers outright; view_tree must now build.
@@ -77,7 +77,7 @@ fn req560_all_three_declarations_lower_and_are_queryable() {
 }
 
 #[test]
-fn req560_mapping_table_matches_lowered_nodes() {
+fn mapping_table_matches_lowered_nodes() {
     let runtime = compile("req560_mapping.ame", SOURCE).expect(".ame source compiles");
     let tree = runtime.view_tree().expect("tree builds");
     for mapping in parity::mappings() {

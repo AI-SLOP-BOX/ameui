@@ -236,7 +236,7 @@ fn clocked_draw(rig: &mut Rig, clock: FrameClock, specs: &[AnimationSpec]) -> im
 /// PIN: advancing the caller-supplied clock really repaints pixels, and the
 /// settled frame lands pixel-for-pixel on the unmodified target.
 #[test]
-fn req_anim_paint_frame_clock_changes_pixels_and_settles() {
+fn frame_clock_changes_pixels_and_settles() {
     let mut rig = Rig::new();
     let specs = scroll_specs();
     let early = clocked_draw(&mut rig, FrameClock::at(0), &specs);
@@ -314,7 +314,7 @@ fn reflow_draw(rig: &mut Rig, t: f32) -> image::RgbaImage {
 /// PIN: a `fluid_reflow` plan reaches paint too. The cluster's interpolated Y
 /// delta shifts the drawn subtree, and t = 1 settles exactly on the target.
 #[test]
-fn req_anim_paint_reflow_plan_changes_pixels_and_settles() {
+fn reflow_plan_changes_pixels_and_settles() {
     let mut rig = Rig::new();
     let early = reflow_draw(&mut rig, 0.0);
     let mid = reflow_draw(&mut rig, 0.5);
