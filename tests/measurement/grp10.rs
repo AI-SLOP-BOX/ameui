@@ -8,7 +8,7 @@ use std::time::Duration;
 /// only path leaves a visible residual at that deadline, so this pins the
 /// wired restore curve rather than the pure helper alone.
 #[test]
-fn req451_overscroll_resists_and_restores_to_zero() {
+fn overscroll_resists_and_restores_to_zero() {
     let mut harness = UiTestHarness::new(
         ClippedApp,
         Viewport {
@@ -80,7 +80,7 @@ fn req451_overscroll_resists_and_restores_to_zero() {
 /// PIN (REQ-451): when snapping is configured, releasing an overscroll lands
 /// the settled logical offset on the nearest configured child boundary.
 #[test]
-fn req451_overscroll_release_snaps_to_nearest_boundary() {
+fn overscroll_release_snaps_to_nearest_boundary() {
     let mut harness = UiTestHarness::new(
         ClippedApp,
         Viewport {

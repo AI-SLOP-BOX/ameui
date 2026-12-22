@@ -87,7 +87,7 @@ fn scroll(values: &SampledValues) -> (f32, f32, f32) {
 /// value / digit-wheel slides advance monotonically. A paint pass that ignored
 /// the frame clock would repeat the same text on all four frames.
 #[test]
-fn req561_roll_painted_text_changes_across_frames() {
+fn roll_painted_text_changes_across_frames() {
     let specs = [roll_spec()];
     let frames: Vec<_> = clocks()
         .into_iter()
@@ -148,7 +148,7 @@ fn req561_roll_painted_text_changes_across_frames() {
 /// monotonically from the identity 1.0 to the configured 0.97 and saturates
 /// outside the window instead of sticking at one value.
 #[test]
-fn req561_press_transform_scale_changes_across_frames() {
+fn press_transform_scale_changes_across_frames() {
     let specs = [press_spec()];
     let frames: Vec<_> = clocks()
         .into_iter()
@@ -183,7 +183,7 @@ fn req561_press_transform_scale_changes_across_frames() {
 /// sampled offset walks 0 -> 200 px, normalized progress walks 0 -> 1, and the
 /// driven header height shrinks 64 -> 24 monotonically.
 #[test]
-fn req561_scroll_driven_value_changes_across_frames() {
+fn scroll_driven_value_changes_across_frames() {
     let specs = [scroll_spec()];
     let frames: Vec<_> = clocks()
         .into_iter()
@@ -217,7 +217,7 @@ fn req561_scroll_driven_value_changes_across_frames() {
 /// Identical clock + specs gives identical values (determinism), while moving
 /// ONLY the clock moves every painted value (no stub / no wall-clock read).
 #[test]
-fn req561_combined_sampling_is_driven_by_the_clock() {
+fn combined_sampling_is_driven_by_the_clock() {
     let specs = [roll_spec(), press_spec(), scroll_spec()];
     let early = samples_at(FrameClock::at(0), &specs);
     let early_again = samples_at(FrameClock::at(0), &specs);
@@ -242,7 +242,7 @@ fn req561_combined_sampling_is_driven_by_the_clock() {
 /// PIN (REQ-561): the clock is caller-supplied — advancing it is saturating and
 /// extreme timestamps still yield finite, settled painted values.
 #[test]
-fn req561_frame_clock_is_caller_supplied_and_saturating() {
+fn frame_clock_is_caller_supplied_and_saturating() {
     let mut clock = FrameClock::new(-20);
     assert_eq!(clock.now_ms(), -20);
     assert_eq!(clock.advance(50), 30);
@@ -268,7 +268,7 @@ fn req561_frame_clock_is_caller_supplied_and_saturating() {
 /// press, zero-length scroll range) stay finite and pinned to their rest or
 /// target value rather than producing NaN or a bogus animation.
 #[test]
-fn req561_degenerate_specs_stay_finite() {
+fn degenerate_specs_stay_finite() {
     let specs = [
         AnimationSpec::NumberRoll {
             roll: NumberRoll::instant(3.0, 9.0),

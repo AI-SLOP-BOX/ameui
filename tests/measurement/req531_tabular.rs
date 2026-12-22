@@ -25,7 +25,7 @@ fn proportional_advance(glyph: char) -> f32 {
 /// in width, while the same runs under the proportional policy differ. Removing
 /// the per-digit normalization lets the ~0.36 gap through and fails this test.
 #[test]
-fn req531_tabular_numbers_equalize_digit_widths() {
+fn tabular_numbers_equalize_digit_widths() {
     let advance = 0.6f32;
     let proportional = TabularText::proportional();
     let raw_ones = proportional.width("111", proportional_advance, advance);
@@ -56,7 +56,7 @@ fn req531_tabular_numbers_equalize_digit_widths() {
 /// from line-box centring, and metric-derived baselines of mixed-size runs
 /// coincide once `baseline_delta` is applied.
 #[test]
-fn req531_cap_height_aligns_icons_and_baselines() {
+fn cap_height_aligns_icons_and_baselines() {
     let lhf = 1.35f32;
     let text = VerticalAlign::new(20.0, FontVerticalMetrics::japanese());
     let line_height = text.font_size * lhf;

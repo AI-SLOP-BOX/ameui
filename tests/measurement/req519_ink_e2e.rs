@@ -102,7 +102,7 @@ fn assert_unchanged(canvas: &InkCanvas, baseline: &CanvasFingerprint, phase: &st
 /// The completion-condition pin: continuous strokes -> zoom change -> page
 /// switch -> undo, with stable counts and no duplicated/missing geometry.
 #[test]
-fn req519_headless_sequence_strokes_zoom_switch_undo_is_stable() {
+fn headless_sequence_strokes_zoom_switch_undo_is_stable() {
     let (mut canvas, baseline, committed) = build_document();
     assert_eq!(canvas.total_stroke_count(), 6);
 
@@ -188,7 +188,7 @@ fn req519_headless_sequence_strokes_zoom_switch_undo_is_stable() {
 /// Repeated zoom/pan and a full page scan never mutate stroke geometry; invalid
 /// zoom/pan input is a strict no-op.
 #[test]
-fn req519_zoom_pan_virtualization_never_mutate_geometry() {
+fn zoom_pan_virtualization_never_mutate_geometry() {
     let (mut canvas, baseline, _) = build_document();
     let page0 = canvas.page_at(0).expect("page 0");
     let before: Vec<_> = canvas.strokes(page0)[0].points().to_vec();
@@ -221,7 +221,7 @@ fn req519_zoom_pan_virtualization_never_mutate_geometry() {
 /// Undoing the whole history and redoing it returns the exact same ordered,
 /// uniquely-identified stroke set.
 #[test]
-fn req519_full_undo_redo_cycle_restores_exact_document() {
+fn full_undo_redo_cycle_restores_exact_document() {
     let (mut canvas, baseline, _) = build_document();
     let total = canvas.total_stroke_count();
 
@@ -249,7 +249,7 @@ fn req519_full_undo_redo_cycle_restores_exact_document() {
 /// A new stroke after undo never reuses an old id, never duplicates one, and a
 /// fresh commit discards the redo branch so an undone stroke cannot reappear.
 #[test]
-fn req519_ids_never_reused_or_duplicated_across_edits() {
+fn ids_never_reused_or_duplicated_across_edits() {
     let (mut canvas, _, _) = build_document();
     let original_ids = canvas.fingerprint().ids();
     assert_eq!(original_ids.len(), 6);

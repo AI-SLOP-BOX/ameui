@@ -63,7 +63,7 @@ fn painted_item_labels(harness: &mut UiTestHarness<BreadcrumbWidthApp>) -> Vec<S
 /// PIN (REQ-480, part 1): clicking a navigable breadcrumb item fires the shared
 /// action with that item's target as the action value.
 #[test]
-fn req480_breadcrumb_item_click_fires_action_with_target_value() {
+fn breadcrumb_item_click_fires_action_with_target_value() {
     let recorded = Rc::new(RefCell::new(Vec::new()));
     let app = BreadcrumbClickApp {
         recorded: Rc::clone(&recorded),
@@ -94,7 +94,7 @@ fn req480_breadcrumb_item_click_fires_action_with_target_value() {
 /// PIN (REQ-480, part 2): the pure elision policy keeps the last item and drops
 /// earlier ones once the available width can no longer hold the whole trail.
 #[test]
-fn req480_breadcrumb_visible_indices_policy() {
+fn breadcrumb_visible_indices_policy() {
     let widths = [90.0, 160.0, 170.0];
     assert_eq!(
         breadcrumb_visible_indices(&widths, 600.0),
@@ -113,7 +113,7 @@ fn req480_breadcrumb_visible_indices_policy() {
 /// PIN (REQ-480, part 3): through the real paint path, a 160px-wide panel paints
 /// fewer breadcrumb item labels than a 400px panel, while the last item stays.
 #[test]
-fn req480_breadcrumb_elides_on_narrow_width_in_paint() {
+fn breadcrumb_elides_on_narrow_width_in_paint() {
     let mut wide = UiTestHarness::new(
         BreadcrumbWidthApp(400),
         Viewport {

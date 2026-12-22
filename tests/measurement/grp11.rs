@@ -43,7 +43,7 @@ impl App for ReducedMotionCaretApp {
 /// unit tests do not prove the renderer actually consults it, so this pin goes
 /// through a real `UiTestHarness` and its painted-caret accessor.
 #[test]
-fn req456_drawn_caret_eases_between_old_and_new() {
+fn drawn_caret_eases_between_old_and_new() {
     let mut harness = UiTestHarness::new(
         CaretMotionApp,
         Viewport {
@@ -105,7 +105,7 @@ fn req456_drawn_caret_eases_between_old_and_new() {
 /// PIN (REQ-456): reduced motion opts out of the glide entirely — the bar is
 /// already at the destination on the move frame.
 #[test]
-fn req456_reduced_motion_jumps_straight_to_target() {
+fn reduced_motion_jumps_straight_to_target() {
     let mut harness = UiTestHarness::new(
         ReducedMotionCaretApp,
         Viewport {

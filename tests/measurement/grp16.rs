@@ -89,7 +89,7 @@ fn value_side_x(harness: &UiTestHarness<AmeRuntime>, label: &str) -> f32 {
 /// is kept in the same pin so the assertion is discriminating: it must fail
 /// (the X values diverge) the moment the group stops sharing its width.
 #[test]
-fn req450_align_group_pins_value_side_x_across_rows() {
+fn align_group_pins_value_side_x_across_rows() {
     let baseline = build(false);
     let base_language = value_side_x(&baseline, "Language");
     let base_folder = value_side_x(&baseline, "Default Project Folder");

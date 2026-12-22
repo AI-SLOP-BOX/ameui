@@ -5,7 +5,7 @@ use super::*;
 /// The test builds a real compiled tree so a stub that only echoes hardcoded
 /// values cannot satisfy it.
 #[test]
-fn req468_export_button_role_label_enabled_and_physical_bounds() {
+fn export_button_role_label_enabled_and_physical_bounds() {
     use ame_ui::semantic_export::semantic_tree;
 
     let source = r#"
