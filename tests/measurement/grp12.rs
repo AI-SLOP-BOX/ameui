@@ -51,7 +51,7 @@ impl App for ConcentricCardApp {
 /// the painted card, so it fails if the concentric helper is never consulted
 /// (child would keep 24) or is neutered to return the parent's radius (16).
 #[test]
-fn req440_child_card_uses_concentric_radius() {
+fn child_card_uses_concentric_radius() {
     let harness = UiTestHarness::new(
         ConcentricCardApp,
         Viewport {
