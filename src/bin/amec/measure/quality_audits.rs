@@ -973,7 +973,7 @@ app MotionAndMicroProbe {
         assert!(micro.get("focus_feedback_count").is_some());
     }
     #[test]
-    fn req746_media_ink_scroll_dead_space_and_selection_contrast_audits() {
+    fn media_ink_scroll_dead_space_and_selection_contrast_audits() {
         let source = r##"
 app AmecAuditGapsProbe {
   theme {
@@ -1065,7 +1065,7 @@ app AmecAuditGapsProbe {
     }
 
     #[test]
-    fn req748_ellipsis_multiline_and_modal_occlusion_audits() {
+    fn ellipsis_multiline_and_modal_occlusion_audits() {
         let mut opts = QualityAuditOptions::default();
         assert!(is_boolean_flag("--assert-no-ellipsis"));
         assert!(is_boolean_flag("--assert-no-unexpected-multiline"));
