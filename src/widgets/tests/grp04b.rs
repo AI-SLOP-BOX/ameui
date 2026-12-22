@@ -35,7 +35,7 @@ fn command_palette_filter_ranks_prefixes_then_subsequences() {
 }
 
 #[test]
-fn req742_command_palette_filter_matches_category_after_label_and_hint_within_scope() {
+fn command_palette_filter_matches_category_after_label_and_hint_within_scope() {
     use crate::view::CommandEntry;
     let commands = [
         CommandEntry::new("file.save", "Save Project").with_category("File"),
@@ -60,7 +60,7 @@ fn req742_command_palette_filter_matches_category_after_label_and_hint_within_sc
 }
 
 #[test]
-fn req739_command_palette_autofocus_in_rust_and_ame() {
+fn command_palette_autofocus_in_rust_and_ame() {
     use crate::view::{CommandEntry, CommandPaletteView, View};
     let make_tree = |autofocus: bool| {
         View::CommandPalette(
