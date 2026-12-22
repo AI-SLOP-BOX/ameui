@@ -441,7 +441,7 @@ app SecureMaskBase {
   }
 }
 "#;
-        let runtime = crate::lang::compile("req497_secure.ame", SOURCE).expect("compiles");
+        let runtime = crate::lang::compile("secure_export.ame", SOURCE).expect("compiles");
         let mut tree = runtime.view_tree().expect("view tree builds");
         let before = serde_json::to_string(&tree).expect("serializes");
         assert!(
