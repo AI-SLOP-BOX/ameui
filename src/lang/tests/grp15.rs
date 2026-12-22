@@ -28,7 +28,7 @@ app StaticDsl {
 }
 
 #[test]
-fn req473_virtual_list_empty_slot_renders_only_when_empty() {
+fn virtual_list_empty_slot_renders_only_when_empty() {
     let source = r#"
 app EmptySlotProbe {
   window { title: "EmptySlot" size: 640, 480 min_size: 400, 300 }
@@ -250,7 +250,7 @@ app ColorPickerBadProbe {{
 /// `crate::view::MenuBar` Rust API into real view-tree menu nodes (a labelled
 /// menu header button plus one context-menu item per declared action).
 #[test]
-fn req469_menubar_dsl_lowers_to_view_tree_menu_nodes() {
+fn menubar_dsl_lowers_to_view_tree_menu_nodes() {
     let source = r#"
 app MenuBarDsl {
   window { title: "MenuBarDsl" size: 640, 480 min_size: 320, 240 }
@@ -329,7 +329,7 @@ app MenuBarDsl {
 }
 
 #[test]
-fn req471_gradient_picker_rejects_css_color_first_form_at_check() {
+fn gradient_picker_rejects_css_color_first_form_at_check() {
     // REQ-471: the CSS-like "color position%" stop order is ambiguous with the
     // DSL's canonical "<pos>% #RRGGBB" form. A static initializer using it must
     // be rejected at check time with a diagnostic that names the expected form.
