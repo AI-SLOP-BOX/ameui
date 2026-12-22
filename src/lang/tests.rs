@@ -125,19 +125,19 @@ mod grp19;
 mod grp19b;
 #[path = "tests/grp20.rs"]
 mod grp20;
-#[path = "tests/req495_tabs_fallback.rs"]
+#[path = "tests/tabs_fallback.rs"]
 mod tabs_fallback;
-#[path = "tests/req498_import_sandbox.rs"]
+#[path = "tests/import_sandbox.rs"]
 mod import_sandbox;
-#[path = "tests/req513_async_guard.rs"]
+#[path = "tests/async_guard.rs"]
 mod async_guard;
-#[path = "tests/req514_form_validation.rs"]
+#[path = "tests/form_validation.rs"]
 mod form_validation;
-#[path = "tests/req685_timeline.rs"]
+#[path = "tests/timeline.rs"]
 mod timeline;
-#[path = "tests/req711_theme_tokens.rs"]
+#[path = "tests/theme_tokens.rs"]
 mod theme_tokens;
-#[path = "tests/req712_zstack_align.rs"]
+#[path = "tests/zstack_align.rs"]
 mod zstack_align;
-#[path = "tests/req714_slider_style.rs"]
+#[path = "tests/slider_style.rs"]
 mod slider_style;
