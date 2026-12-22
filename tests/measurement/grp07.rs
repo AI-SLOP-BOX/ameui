@@ -23,7 +23,7 @@ fn assert_fits_panel(
 }
 
 #[test]
-fn req485_switch_long_label_respects_narrow_panel() {
+fn switch_long_label_respects_narrow_panel() {
     let source = r#"
 app SwitchLongProbe {
   window { title: "SwitchLongProbe" size: 220, 160 min_size: 220, 160 }
@@ -55,7 +55,7 @@ app SwitchLongProbe {
 }
 
 #[test]
-fn req486_stepper_respects_narrow_panel() {
+fn stepper_respects_narrow_panel() {
     let source = r#"
 app StepperNarrowProbe {
   window { title: "StepperNarrowProbe" size: 180, 140 min_size: 180, 140 }
@@ -85,7 +85,7 @@ app StepperNarrowProbe {
 }
 
 #[test]
-fn req478_table_narrow_cells_respect_panel() {
+fn table_narrow_cells_respect_panel() {
     let source = r#"
 app TableNarrowProbe {
   window { title: "TableNarrowProbe" size: 280, 260 min_size: 280, 260 }
@@ -155,7 +155,7 @@ app TableNarrowProbe {
 }
 
 #[test]
-fn req481_command_palette_narrow_commands_respect_panel() {
+fn command_palette_narrow_commands_respect_panel() {
     let source = r#"
 app CmdPaletteNarrowProbe {
   window { title: "CmdPaletteNarrowProbe" size: 260, 300 min_size: 260, 300 }
@@ -185,7 +185,7 @@ app CmdPaletteNarrowProbe {
 }
 
 #[test]
-fn req489_radio_group_long_labels_respect_narrow_panel() {
+fn radio_group_long_labels_respect_narrow_panel() {
     let source = r#"
 app RadioLongProbe {
   window { title: "RadioLongProbe" size: 220, 200 min_size: 220, 200 }
