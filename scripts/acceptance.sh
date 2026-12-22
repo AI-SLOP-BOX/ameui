@@ -63,8 +63,8 @@ run_cargo 'cargo test --offline -j 2 --test codegen_cli -q' >/dev/null 2>&1
 record $? "codegen_cli"
 run_cargo 'cargo test --offline -j 2 --test cli_e2e -q' >/dev/null 2>&1
 record $? "cli_e2e"
-run_cargo 'cargo test --offline -j 2 --test req547_cli -q' >/dev/null 2>&1
-record $? "req547_cli"
+run_cargo 'cargo test --offline -j 2 --test cli_ime_escape -q' >/dev/null 2>&1
+record $? "cli_ime_escape"
 run_cargo 'cargo test --offline -j 2 --test acceptance_dead_capability -q' >/dev/null 2>&1
 record $? "dead capability pin"
 run_cargo 'bash scripts/check_examples.sh' >/dev/null 2>&1
