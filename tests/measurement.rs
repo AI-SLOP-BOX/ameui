@@ -272,7 +272,7 @@ mod grp15;
 mod grp16;
 #[path = "measurement/grp17.rs"]
 mod grp17;
-#[path = "measurement/req432_paint.rs"]
+#[path = "measurement/paint_measurement.rs"]
 mod paint_measurement;
 #[path = "measurement/smooth_corners.rs"]
 mod smooth_corners;
@@ -280,21 +280,21 @@ mod smooth_corners;
 mod baseline_tnum;
 #[path = "measurement/inner_shadow.rs"]
 mod inner_shadow;
-#[path = "measurement/req519_ink_e2e.rs"]
+#[path = "measurement/ink_e2e.rs"]
 mod ink_e2e;
 #[path = "measurement/table_bar_inset.rs"]
 mod table_bar_inset;
 #[path = "measurement/tabular.rs"]
 mod tabular;
-#[path = "measurement/req552_gpu_paint.rs"]
+#[path = "measurement/gpu_paint.rs"]
 mod gpu_paint;
-#[path = "measurement/req554_reflow_paint.rs"]
+#[path = "measurement/reflow_paint.rs"]
 mod reflow_paint;
 #[path = "measurement/parity.rs"]
 mod parity;
-#[path = "measurement/req561_frame_animation.rs"]
+#[path = "measurement/frame_animation.rs"]
 mod frame_animation;
-#[path = "measurement/req562_shape_effects.rs"]
+#[path = "measurement/shape_effects.rs"]
 mod shape_effects;
 #[path = "measurement/req_anim_paint.rs"]
 mod anim_paint;
