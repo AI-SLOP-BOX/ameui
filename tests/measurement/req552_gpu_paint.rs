@@ -188,7 +188,7 @@ fn assert_confined_to_effect(d: &ame_ui::testing::SnapshotDiff) {
 /// differ from the no-effect baseline. Changing a declared uniform repaints
 /// those pixels, so a declaration-ignoring paint path cannot pass.
 #[test]
-fn req552_shader_declaration_lowers_and_paints_offscreen() {
+fn shader_declaration_lowers_and_paints_offscreen() {
     let spec = shader_spec(0.9, [0.2, 0.6, 1.0], [0.5, 0.5]);
     let kind = GpuEffectKind::from_shader_spec(&spec).expect("valid shader spec lowers");
     let GpuEffectKind::Shader(node) = &kind else {
@@ -231,7 +231,7 @@ fn req552_shader_declaration_lowers_and_paints_offscreen() {
 /// and paints inside its bounds; two different declarations produce different
 /// pixels. A constant or no-op SDF paint fails all three comparisons.
 #[test]
-fn req552_sdf_declaration_lowers_and_paints_offscreen() {
+fn sdf_declaration_lowers_and_paints_offscreen() {
     let circle = SdfExpr::shape(sdf::SdfShape::circle(0.0, 0.0, 0.6));
     let kind = GpuEffectKind::from_sdf_expr(&circle);
     assert_eq!(kind.kind_name(), "sdf");
@@ -262,7 +262,7 @@ fn req552_sdf_declaration_lowers_and_paints_offscreen() {
 /// math as paint, so it too produces real offscreen pixels rather than only a
 /// computation result.
 #[test]
-fn req552_liquid_glass_declaration_paints_offscreen() {
+fn liquid_glass_declaration_paints_offscreen() {
     let sdf_expr = SdfExpr::shape(sdf::SdfShape::circle(0.0, 0.0, 0.7));
     let kind = GpuEffectKind::liquid_glass(sdf_expr);
     assert_eq!(kind.kind_name(), "liquid_glass");
@@ -281,7 +281,7 @@ fn req552_liquid_glass_declaration_paints_offscreen() {
 /// PIN (REQ-552): empty bounds are a genuine no-op — the paint helper emits no
 /// scene operations, so the frame matches the untouched baseline exactly.
 #[test]
-fn req552_empty_bounds_are_a_noop() {
+fn empty_bounds_are_a_noop() {
     let spec = shader_spec(0.9, [0.2, 0.6, 1.0], [0.5, 0.5]);
     let kind = GpuEffectKind::from_shader_spec(&spec).expect("spec lowers");
     let mut rig = Rig::new();
