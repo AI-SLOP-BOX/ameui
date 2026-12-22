@@ -9,7 +9,7 @@ fn lowered(source: &str) -> Vec<TextSpan> {
 }
 
 #[test]
-fn req499_helper_allows_only_http_and_https_with_authority() {
+fn helper_allows_only_http_and_https_with_authority() {
     for allowed in [
         "https://example.com",
         "http://example.com/path?q=1",
@@ -48,7 +48,7 @@ fn req499_helper_allows_only_http_and_https_with_authority() {
 }
 
 #[test]
-fn req499_pin_javascript_link_is_plain_https_link_is_link() {
+fn javascript_link_is_plain_https_link_is_link() {
     // Discriminating pin: bypassing the guard in `parse_markdown_spans` makes
     // the first assertion fail (the label becomes a Link with a target).
     let dangerous = lowered("[run](javascript:evil)");
@@ -72,7 +72,7 @@ fn req499_pin_javascript_link_is_plain_https_link_is_link() {
 }
 
 #[test]
-fn req499_pin_end_to_end_compile_lowers_scheme_allowlist() {
+fn end_to_end_compile_lowers_scheme_allowlist() {
     let runtime = crate::lang::compile(
         "req499.ame",
         r#"

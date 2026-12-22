@@ -43,7 +43,7 @@ fn node(id: u64, path: NodePath, paint: [f32; 4], layout: [f32; 4]) -> Inspector
 }
 
 #[test]
-fn req448_inspector_api_is_absent_when_inspect_is_disabled() {
+fn inspector_api_is_absent_when_inspect_is_disabled() {
     let renderer = WidgetRenderer::new();
     assert!(renderer.inspect_hud_metadata(metrics()).is_none());
     assert_eq!(
@@ -53,7 +53,7 @@ fn req448_inspector_api_is_absent_when_inspect_is_disabled() {
 }
 
 #[test]
-fn req448_inspector_api_measures_painted_bounds_and_live_frame_timing() {
+fn inspector_api_measures_painted_bounds_and_live_frame_timing() {
     let mut renderer = WidgetRenderer::new();
     renderer.set_layout_inspector_enabled(true);
     // Painted bounds differ from layout bounds on purpose: a builder that uses

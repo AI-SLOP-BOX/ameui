@@ -56,7 +56,7 @@ fn node_at<'a>(hud: &'a serde_json::Value, id: &str) -> &'a serde_json::Value {
 }
 
 #[test]
-fn req448_cli_hud_exposes_painted_parent_insets_neighbor_gaps_and_timing() {
+fn cli_hud_exposes_painted_parent_insets_neighbor_gaps_and_timing() {
     let frame_budget = budget();
     let timing = hud_frame_timing(&frame_budget, None);
     let hud = build_inspect_hud(&report(), &frame_budget, &timing);
@@ -104,7 +104,7 @@ fn req448_cli_hud_exposes_painted_parent_insets_neighbor_gaps_and_timing() {
 }
 
 #[test]
-fn req448_cli_frame_timing_uses_frames_summary_fps_when_available() {
+fn cli_frame_timing_uses_frames_summary_fps_when_available() {
     let timing = hud_frame_timing(&budget(), Some(&serde_json::json!({ "fps": 60 })));
     assert_eq!(timing.fps, 60.0);
     assert_eq!(timing.gpu_frame_time_ms, 8.0);
@@ -112,7 +112,7 @@ fn req448_cli_frame_timing_uses_frames_summary_fps_when_available() {
 }
 
 #[test]
-fn req448_cli_frame_timing_is_honest_when_no_frame_was_measured() {
+fn cli_frame_timing_is_honest_when_no_frame_was_measured() {
     let budget = serde_json::json!({ "budget_ms": null, "max_ms": 0.0 });
     let timing = hud_frame_timing(&budget, None);
     assert_eq!(timing.fps, 60.0, "nominal display refresh budget");
@@ -125,7 +125,7 @@ fn req448_cli_frame_timing_is_honest_when_no_frame_was_measured() {
 }
 
 #[test]
-fn req448_cli_hud_is_null_when_inspect_is_disabled() {
+fn cli_hud_is_null_when_inspect_is_disabled() {
     let frame_budget = budget();
     let timing = hud_frame_timing(&frame_budget, None);
     let value = hud_or_null(false, || -> serde_json::Value {
@@ -144,7 +144,7 @@ fn req448_cli_hud_is_null_when_inspect_is_disabled() {
 }
 
 #[test]
-fn req448_aggregate_hud_carries_distances_and_timing_for_each_report() {
+fn aggregate_hud_carries_distances_and_timing_for_each_report() {
     let frame_budget = budget();
     let timing = hud_frame_timing(&frame_budget, None);
     let reports = vec![serde_json::json!({ "report": report() })];
