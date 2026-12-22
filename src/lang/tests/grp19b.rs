@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn issue_24_translations_accepts_literal_locale() {
+fn translations_accepts_literal_locale() {
     let source = r#"
 app LiteralLocaleApp {
     component Greeting() { Text("{t.hello}") }
@@ -43,7 +43,7 @@ app LiteralLocaleApp {
 }
 
 #[test]
-fn issue_23_window_title_renders_templates_and_validates_keys() {
+fn window_title_renders_templates_and_validates_keys() {
     let source = r#"
 app TitleTemplateApp {
     bind doc: String = "Notes"
@@ -93,7 +93,7 @@ app BadTitleApp {
 }
 
 #[test]
-fn issue_21_record_list_binding_reports_field_level_diff() {
+fn record_list_binding_reports_field_level_diff() {
     let source = r#"
 app ListDiagApp {
     record Item {
@@ -153,7 +153,7 @@ app ListDiagApp {
 }
 
 #[test]
-fn issue_22_external_translations_and_locale_parity() {
+fn external_translations_and_locale_parity() {
     let dir = std::env::temp_dir().join(format!("ame_i22_{}", std::process::id()));
     let locales_dir = dir.join("locales");
     let _ = std::fs::remove_dir_all(&dir);
@@ -192,7 +192,7 @@ app ExtI18nApp {
 }
 
 #[test]
-fn issue_22_bidirectional_parity_and_json_plural_validation() {
+fn bidirectional_parity_and_json_plural_validation() {
     let dir = std::env::temp_dir().join(format!("ame_i22_bidir_{}", std::process::id()));
     let locales_dir = dir.join("locales");
     let _ = std::fs::remove_dir_all(&dir);
@@ -259,7 +259,7 @@ app BidirI18nApp {
 }
 
 #[test]
-fn issue_23_aot_emits_rendered_window_title_and_compile_time_list_diff() {
+fn aot_emits_rendered_window_title_and_compile_time_list_diff() {
     let source = r#"
 app AotTitleApp {
     bind doc: String = "Spec"
