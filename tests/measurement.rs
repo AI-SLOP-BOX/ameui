@@ -296,45 +296,45 @@ mod parity;
 mod frame_animation;
 #[path = "measurement/shape_effects.rs"]
 mod shape_effects;
-#[path = "measurement/req_anim_paint.rs"]
+#[path = "measurement/anim_paint.rs"]
 mod anim_paint;
-#[path = "measurement/req_backdrop_native.rs"]
+#[path = "measurement/backdrop_native.rs"]
 mod backdrop_native;
-#[path = "measurement/req_backdrop_visual.rs"]
+#[path = "measurement/backdrop_visual.rs"]
 mod backdrop_visual;
-#[path = "measurement/req_control_center_mac.rs"]
+#[path = "measurement/control_center_mac.rs"]
 mod control_center_mac;
-#[path = "measurement/req_default_squircle.rs"]
+#[path = "measurement/default_squircle.rs"]
 mod default_squircle;
-#[path = "measurement/req_filer_actions.rs"]
+#[path = "measurement/filer_actions.rs"]
 mod filer_actions;
-#[path = "measurement/req_filer_model.rs"]
+#[path = "measurement/filer_model.rs"]
 mod filer_model;
-#[path = "measurement/req_filer_row.rs"]
+#[path = "measurement/filer_row.rs"]
 mod filer_row;
-#[path = "measurement/req_filer_thumbnails.rs"]
+#[path = "measurement/filer_thumbnails.rs"]
 mod filer_thumbnails;
-#[path = "measurement/req_glass_paint.rs"]
+#[path = "measurement/glass_paint.rs"]
 mod glass_paint;
-#[path = "measurement/req_global_hotkey.rs"]
+#[path = "measurement/global_hotkey.rs"]
 mod global_hotkey;
-#[path = "measurement/req_icon_set.rs"]
+#[path = "measurement/icon_set.rs"]
 mod icon_set;
-#[path = "measurement/req_icon_text_row.rs"]
+#[path = "measurement/icon_text_row.rs"]
 mod icon_text_row;
-#[path = "measurement/req_ime_visual.rs"]
+#[path = "measurement/ime_visual.rs"]
 mod ime_visual;
-#[path = "measurement/req_knob.rs"]
+#[path = "measurement/knob.rs"]
 mod knob;
-#[path = "measurement/req_quiet_card_default.rs"]
+#[path = "measurement/quiet_card_default.rs"]
 mod quiet_card_default;
-#[path = "measurement/req_text_tracking.rs"]
+#[path = "measurement/text_tracking.rs"]
 mod text_tracking;
-#[path = "measurement/req_theme_palette.rs"]
+#[path = "measurement/theme_palette.rs"]
 mod theme_palette;
-#[path = "measurement/req_translucent_card.rs"]
+#[path = "measurement/translucent_card.rs"]
 mod translucent_card;
-#[path = "measurement/req_virtual_filter_panic.rs"]
+#[path = "measurement/virtual_filter_panic.rs"]
 mod virtual_filter_panic;
-#[path = "measurement/req_visual_gate.rs"]
+#[path = "measurement/visual_gate.rs"]
 mod visual_gate;
