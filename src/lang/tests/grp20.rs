@@ -109,7 +109,7 @@ app TreeDepthAndSpacedI18n {
 }
 
 #[test]
-fn issue_29_locales_ignores_underscore_metadata_keys() {
+fn locales_ignores_underscore_metadata_keys() {
     let dir = std::env::temp_dir().join(format!("ame_i29_{}", std::process::id()));
     let locales_dir = dir.join("locales");
     let _ = std::fs::remove_dir_all(&dir);
