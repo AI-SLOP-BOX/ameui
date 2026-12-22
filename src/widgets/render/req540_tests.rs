@@ -57,7 +57,7 @@ fn headline_ink_width(text: &str, width: f32, font_size: f32, height: f32) -> (u
 }
 
 #[test]
-fn req540_japanese_headlines_keep_every_glyph_on_one_line() {
+fn japanese_headlines_keep_every_glyph_on_one_line() {
     assert_eq!(crate::view::tracking_for_font_size(13.0), 400);
     // Each case has ample width for its full glyph run at 13px: the paint
     // path must not wrap or ellipsize it. The threshold of 4 em rejects the
