@@ -390,7 +390,7 @@ app Req475Probe {
 }
 
 #[test]
-fn req476_radio_group_lowers_to_tone_switched_buttons() {
+fn radio_group_lowers_to_tone_switched_buttons() {
     let source = r#"
 app RadioProbe {
   window { title: "R" size: 400, 300 min_size: 300, 200 }
@@ -467,7 +467,7 @@ app RadioProbe {
 /// The DSL used to reject `read_only` as an unknown option, which this pin
 /// catches at the very first `compile` call.
 #[test]
-fn req488_read_only_text_inputs_compile_and_reject_typing() {
+fn read_only_text_inputs_compile_and_reject_typing() {
     let source = r#"
 app Req488Probe {
   window { title: "RO" size: 420, 260 min_size: 240, 160 }

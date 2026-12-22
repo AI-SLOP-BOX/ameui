@@ -275,7 +275,7 @@ app DiffViewSideBySide {
 /// canonical `[[x, y], ...]` JSON format. The canonical form must still
 /// compile and lower to a `ViewKind::CurveEditor` node.
 #[test]
-fn req491_curve_editor_rejects_semicolon_points_at_check() {
+fn curve_editor_rejects_semicolon_points_at_check() {
     const BAD_POINTS: &str = "0,0;0.3,0.9;0.7,0.1;1,1";
     const GOOD_POINTS: &str = "[[0,0],[0.3,0.9],[0.7,0.1],[1,1]]";
     let source = format!(
@@ -315,7 +315,7 @@ app CurveFormatBase {{
 }
 
 #[test]
-fn req427_material_wgsl_is_validated_at_check() {
+fn material_wgsl_is_validated_at_check() {
     // REQ-427: an invalid WGSL string in a material declaration must be a
     // check-time diagnostic; a valid shader must compile.
     let bad = r#"

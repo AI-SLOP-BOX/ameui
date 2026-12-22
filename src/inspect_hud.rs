@@ -350,7 +350,7 @@ mod req448_tests {
     }
 
     #[test]
-    fn req448_parent_insets_are_derived_from_painted_bounds() {
+    fn parent_insets_are_derived_from_painted_bounds() {
         // Painted child is offset and smaller than its painted parent; the
         // four insets must be the actual gaps, not layout padding guesses.
         let nodes = vec![
@@ -381,7 +381,7 @@ mod req448_tests {
     }
 
     #[test]
-    fn req448_neighbor_gaps_are_edge_to_edge_and_pick_the_nearest_neighbor() {
+    fn neighbor_gaps_are_edge_to_edge_and_pick_the_nearest_neighbor() {
         let nodes = vec![
             node("root", [0.0, 0.0, 400.0, 300.0], None),
             node("a", [10.0, 20.0, 30.0, 40.0], Some("root")),
@@ -416,7 +416,7 @@ mod req448_tests {
     }
 
     #[test]
-    fn req448_frame_timing_tracks_fps_and_gpu_frame_time_inputs() {
+    fn frame_timing_tracks_fps_and_gpu_frame_time_inputs() {
         let metadata = InspectHudMetadata::build(&[], timing(), Some("card"), true).unwrap();
         assert_eq!(metadata.frame_timing.fps, 120.0);
         assert_eq!(metadata.frame_timing.gpu_frame_time_ms, 2.5);
@@ -436,7 +436,7 @@ mod req448_tests {
     }
 
     #[test]
-    fn req448_live_frame_metrics_map_to_hud_frame_timing() {
+    fn live_frame_metrics_map_to_hud_frame_timing() {
         let metrics = crate::app::FrameMetrics {
             frames_per_second: 60.0,
             frame_interval_ms: 16.666,
@@ -453,7 +453,7 @@ mod req448_tests {
     }
 
     #[test]
-    fn req448_metadata_is_absent_when_inspect_is_disabled() {
+    fn metadata_is_absent_when_inspect_is_disabled() {
         let nodes = vec![node("a", [0.0, 0.0, 10.0, 10.0], None)];
         assert!(InspectHudMetadata::build(&nodes, timing(), None, false).is_none());
         assert_eq!(
@@ -463,7 +463,7 @@ mod req448_tests {
     }
 
     #[test]
-    fn req448_non_finite_bounds_do_not_leak_nan_into_pixels() {
+    fn non_finite_bounds_do_not_leak_nan_into_pixels() {
         let nodes = vec![
             node("root", [0.0, 0.0, f32::NAN, 10.0], None),
             node("child", [5.0, 5.0, 10.0, 10.0], Some("root")),
