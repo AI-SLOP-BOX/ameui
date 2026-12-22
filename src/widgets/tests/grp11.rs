@@ -294,7 +294,7 @@ fn rtl_text_field_click_maps_to_expected_logical_bytes() {
 }
 
 #[test]
-fn req654_hstack_button_not_squished_by_long_checkbox() {
+fn hstack_button_not_squished_by_long_checkbox() {
     let source = r#"
 app LongTokenProbe {
   window { title: "LongToken" size: 420, 120 min_size: 200, 100 }
@@ -335,7 +335,7 @@ app LongTokenProbe {
 }
 
 #[test]
-fn req660_surface_clips_child_to_rounded_corners() {
+fn surface_clips_child_to_rounded_corners() {
     let source = r##"
 app ClipProbe {
   window { title: "ClipProbe" size: 200, 200 min_size: 160, 160 }
@@ -392,7 +392,7 @@ app ClipProbe {
 }
 
 #[test]
-fn req657_explicit_child_radius_not_squished_by_concentric_parent() {
+fn explicit_child_radius_not_squished_by_concentric_parent() {
     let source = r##"
 app ConcentricRadiusProbe {
   window { title: "Concentric" size: 240, 240 min_size: 160, 160 }
@@ -449,7 +449,7 @@ app ConcentricRadiusProbe {
 }
 
 #[test]
-fn req644_645_646_cjk_badge_tabs_and_title_width_probes() {
+fn cjk_badge_tabs_and_title_width_probes() {
     let badge_src = r#"
 app BadgeCjkClipProbe {
   theme light;
@@ -535,7 +535,7 @@ app TitleWidthProbe {
 }
 
 #[test]
-fn req653_emoji_text_renders_nonzero_ink_pixels() {
+fn emoji_text_renders_nonzero_ink_pixels() {
     let source = r#"
 app EmojiOnly {
   theme light;
@@ -568,7 +568,7 @@ app EmojiOnly {
 }
 
 #[test]
-fn req670_dump_layout_json_round_trips_measurement_report() {
+fn dump_layout_json_round_trips_measurement_report() {
     let mut harness = crate::testing::UiTestHarness::from_view_factory(
         || {
             View::VStack(vec![
@@ -592,7 +592,7 @@ fn req670_dump_layout_json_round_trips_measurement_report() {
 }
 
 #[test]
-fn req650_hint_and_help_modifiers_compile_with_shortcut_and_delay() {
+fn hint_and_help_modifiers_compile_with_shortcut_and_delay() {
     let source = r#"
 app HoverHintProbe {
   theme dark;
