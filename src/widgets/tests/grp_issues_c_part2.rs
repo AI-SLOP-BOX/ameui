@@ -83,7 +83,7 @@ app AotParity {
 }
 
 #[test]
-fn dynamic_context_menu_prefix_jump_works_without_bounds() {
+fn dynamic_context_menu_prefix_jumps_without_bounds() {
     let mut renderer = WidgetRenderer::new();
     assert!(renderer.open_dynamic_context_menu_at(
         crate::view::ViewId(99),
