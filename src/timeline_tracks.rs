@@ -154,7 +154,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keyframe_interpolation_and_clip_snapping_work() {
+    fn keyframe_interpolation_and_clip_snapping_compute_expected_positions() {
         let kfs = vec![
             Keyframe {
                 time_sec: 0.0,

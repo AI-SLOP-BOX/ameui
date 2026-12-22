@@ -919,7 +919,7 @@ app DeepNestedScroll {
     }
 
     #[test]
-    fn probe_motion_and_microinteractions_flags_and_reports_work() {
+    fn probe_motion_and_microinteractions_parse_flags_and_emit_reports() {
         let mut opts = QualityAuditOptions::default();
         assert!(is_boolean_flag("--probe-motion"));
         assert!(is_boolean_flag("--probe-microinteractions"));

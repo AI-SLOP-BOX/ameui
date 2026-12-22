@@ -649,7 +649,7 @@ pub(crate) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
 }
 
 #[cfg(test)]
-mod req737_tests {
+mod tests {
     use super::super::MeasureInteraction;
     use super::parse_arguments;
 

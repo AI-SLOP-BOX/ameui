@@ -333,7 +333,7 @@ fn nearest_neighbor_gaps(nodes: &[HudNode], node: &HudNode) -> NeighborGapsPx {
 }
 
 #[cfg(test)]
-mod req448_tests {
+mod tests {
     use super::*;
 
     fn node(id: &str, bounds: [f32; 4], parent: Option<&str>) -> HudNode {
