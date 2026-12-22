@@ -694,7 +694,7 @@ mod harness_drag;
 pub use harness_drag::DragStepTrace;
 
 #[cfg(test)]
-mod reveal_and_reclick_tests {
+mod tests {
     use super::*;
     use crate::view::{ButtonView, View};
 

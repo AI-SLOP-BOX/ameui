@@ -649,7 +649,7 @@ pub(super) fn audit_modal_occlusion(
 }
 
 #[cfg(test)]
-mod hex_color_alpha_tests {
+mod tests {
     use super::hex_color_alpha;
 
     #[test]
