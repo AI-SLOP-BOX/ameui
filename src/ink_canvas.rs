@@ -7,7 +7,7 @@
 //! the observable [`CanvasFingerprint`] to prove that no stroke was lost,
 //! duplicated or moved by a UI operation.
 //!
-//! Design invariants (all pinned by `tests/measurement/req519_ink_e2e.rs`):
+//! Design invariants (all pinned by `tests/measurement/ink_e2e.rs`):
 //!
 //! * A [`StrokeId`] is assigned once, at `begin_stroke`, is never reused (not
 //!   even after undo/redo), and a committed stroke stays on the page it was
