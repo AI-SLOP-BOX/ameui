@@ -228,7 +228,7 @@ fn checked_checkbox_dims_label_and_draws_strikethrough() {
 }
 
 #[test]
-fn req735_checkbox_strikethrough_opt_out_in_rust_and_ame() {
+fn checkbox_strikethrough_opt_out_in_rust_and_ame() {
     let tree_default =
         crate::view::View::Checkbox(crate::view::CheckboxView::new("Setting", true))
             .build()

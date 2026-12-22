@@ -140,7 +140,7 @@ fn clean_canvas_slots_replay_the_cached_scene_without_host_callbacks() {
 }
 
 #[test]
-fn req745_canvas_revision_and_oneshot_dirty_share_frame_evaluation() {
+fn canvas_revision_and_oneshot_dirty_share_frame_evaluation() {
     struct OneShotAndRevisionDispatch {
         draws: usize,
         one_shot_dirty: std::cell::Cell<bool>,
