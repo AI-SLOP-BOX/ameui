@@ -689,7 +689,7 @@ mod safe_area_tests {
     }
 
     #[test]
-    fn req681_safe_area_insets_override_and_host_combination() {
+    fn safe_area_insets_override_and_host_combination() {
         safe_area_test_hooks::set_safe_area_insets(Some(crate::view::EdgeInsets {
             top: 44,
             right: 0,

@@ -298,7 +298,7 @@ impl crate::app::App for Issue129App {
 }
 
 #[test]
-fn issue_129_textfield_autofocus_and_on_submit_value() {
+fn textfield_autofocus_and_on_submit_value() {
     let value = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
     let submitted = std::rc::Rc::new(std::cell::RefCell::new(None));
     let mut harness = UiTestHarness::new(
@@ -350,7 +350,7 @@ impl crate::app::App for Issue130App {
 }
 
 #[test]
-fn issue_130_text_overflow_and_max_lines_bound_layout_and_render() {
+fn text_overflow_and_max_lines_bound_layout_and_render() {
     let mut harness = UiTestHarness::new(
         Issue130App,
         crate::app::Viewport {
@@ -413,7 +413,7 @@ impl crate::app::App for Issue202RowApp {
 }
 
 #[test]
-fn issue_202_button_content_ellipsis_does_not_truncate_fitting_labels() {
+fn button_content_ellipsis_does_not_truncate_fitting_labels() {
     let vp = crate::app::Viewport {
         width: 240,
         height: 200,
@@ -442,7 +442,7 @@ fn issue_202_button_content_ellipsis_does_not_truncate_fitting_labels() {
 }
 
 #[test]
-fn issue_202_overflowing_label_still_ellipsizes_to_allocated_width() {
+fn overflowing_label_still_ellipsizes_to_allocated_width() {
     let mut r = crate::widgets::WidgetRenderer::new();
     let full = "Very Long Category Name That Overflows";
     let full_w = r.measure_text(full, 12.0).0;
