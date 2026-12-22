@@ -21,9 +21,9 @@ Viewport and output:
   --scale F                  scale factor (e.g. 2.0); repeat for multi-scale with {scale} in paths
   --bindings NAME=VALUE      inject an initial binding value; repeat for multiple
                              bindings. Scalars: true/false -> Bool, int -> Int, decimal ->
-                              Float, otherwise String. JSON `[...]`/`{...}` is parsed into
-                              List/Record values (quotes inside are JSON strings, e.g.
-                              rows=[{id: 1, title: \"Draft\"}])
+                             Float, otherwise String. JSON `[...]`/`{...}` is parsed into
+                             List/Record values (quotes inside are JSON strings, e.g.
+                             rows=[{id: 1, title: \"Draft\"}])
   --report-html PATH            write a self-contained offline HTML audit report
   --snapshot PATH            write a PNG capture (requires --width/--height or accepts full-page)
   --full-page / --full-bleed extend the capture beyond the viewport
