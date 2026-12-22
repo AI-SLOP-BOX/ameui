@@ -444,7 +444,7 @@ fn internal_drag_released_outside_calls_detach_hook_once_with_physical_coords() 
 }
 
 #[test]
-fn req640_643_ime_enabled_does_not_suppress_text_input_and_single_line_caret_stays_in_box() {
+fn ime_enabled_does_not_suppress_text_input_and_single_line_caret_stays_in_box() {
     let mut app = AmeApplication::new(
         RecordingApp { events: Vec::new() },
         StateContext::default(),
