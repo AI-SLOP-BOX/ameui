@@ -144,7 +144,7 @@ fn cursor_moves_by_grapheme_not_inside_a_combining_character() {
 }
 
 #[test]
-fn req366_text_field_paint_uses_cj_safe_minimum_height() {
+fn text_field_paint_uses_cjk_safe_minimum_height() {
     let tree = crate::view::View::TextField(crate::view::TextFieldView::new(
         "フォルダー名",
         "placeholder",

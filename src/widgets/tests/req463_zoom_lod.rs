@@ -87,7 +87,7 @@ fn detail_button_center(renderer: &WidgetRenderer) -> (f64, f64, ViewId) {
 /// skipped in the paint walk — its Canvas slot never reaches the host dispatch
 /// — while at an in-range scale the same slot is painted exactly once.
 #[test]
-fn req463_detail_branch_is_not_painted_below_min_scale() {
+fn detail_branch_is_not_painted_below_min_scale() {
     let tree = zoom_lod_tree();
     let context = StateContext::default();
     let mut states = context.view_state_store();
@@ -113,7 +113,7 @@ fn req463_detail_branch_is_not_painted_below_min_scale() {
 /// skipped in hit testing — the Detail button that was hittable in range is no
 /// longer returned by `button_at`.
 #[test]
-fn req463_detail_branch_is_not_hit_tested_below_min_scale() {
+fn detail_branch_is_not_hit_tested_below_min_scale() {
     let tree = zoom_lod_tree();
     let context = StateContext::default();
     let mut states = context.view_state_store();
@@ -144,7 +144,7 @@ fn req463_detail_branch_is_not_hit_tested_below_min_scale() {
 /// repaint, the hit-test path consults the LOD decision recorded by paint and
 /// still refuses the hit while the branch is hidden.
 #[test]
-fn req463_hidden_detail_bounds_are_not_hit_even_if_stale() {
+fn hidden_detail_bounds_are_not_hit_even_if_stale() {
     let tree = zoom_lod_tree();
     let context = StateContext::default();
     let mut states = context.view_state_store();
