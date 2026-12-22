@@ -196,7 +196,7 @@ fn ink_near(
 /// PIN (REQ-578): the Vello paint path really paints a knob and its pixels move
 /// with the value. A body-less or value-ignoring paint path fails these checks.
 #[test]
-fn req_knob_paint_pixels_change_with_value() {
+fn knob_paint_pixels_change_with_value() {
     let mut rig = Rig::new();
     let low = frame(&mut rig, 0.0);
     let mid = frame(&mut rig, 0.5);
@@ -260,7 +260,7 @@ fn req_knob_paint_pixels_change_with_value() {
 /// PIN (REQ-578): pointer drag changes the value, keyboard steps it, and the
 /// accessibility name/focus key stay stable while the value text changes.
 #[test]
-fn req_knob_drag_updates_value_and_a11y_stays_stable() {
+fn knob_drag_updates_value_and_a11y_stays_stable() {
     // Pure drag mapping is monotonic in upward travel and clamps.
     let t = drag_normalized(0.25, 100.0, 40.0, 180.0);
     assert!(
@@ -345,7 +345,7 @@ fn req_knob_drag_updates_value_and_a11y_stays_stable() {
 /// PIN (REQ-578): `View::Knob` lowers to a real tree node carrying the declared
 /// bounds/step/value and a stable slider role + name. A bad range is rejected.
 #[test]
-fn req_knob_declarative_node_carries_value_and_stable_name() {
+fn knob_declarative_node_carries_value_and_stable_name() {
     let view = ame_ui::view::KnobView::new(37.5, -10.0, 90.0)
         .step(2.5)
         .default_value(0.0)
