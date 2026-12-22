@@ -157,7 +157,7 @@ fn renderer_ime_timeline_syncs_composition_machine() {
 }
 
 #[test]
-fn oversized_ime_preedit_is_clamped_to_req500_caps() {
+fn oversized_ime_preedit_is_clamped_to_paste_caps() {
     let context = StateContext::default();
     let tree = View::TextField(crate::view::TextFieldView::new("", "Input"))
         .build()

@@ -300,7 +300,7 @@ app ToggleProbe {
 }
 
 #[test]
-fn issue_275_virtual_list_lays_out_rows_vertically() {
+fn virtual_list_lays_out_rows_vertically() {
     let source = r#"
 app VirtualListProbe {
   window { title: "VirtualList" size: 640, 480 min_size: 400, 300 }
@@ -362,7 +362,7 @@ app VirtualListProbe {
 }
 
 #[test]
-fn issue_256_for_each_adaptive_grid_places_first_item_in_cell_0_0() {
+fn for_each_adaptive_grid_places_first_item_in_cell_0_0() {
     let source = r#"
 app AdaptiveGridProbe {
   window { title: "AdaptiveGrid" size: 1024, 600 min_size: 400, 300 }
@@ -454,7 +454,7 @@ app AdaptiveGridProbe {
 }
 
 #[test]
-fn issue_255_button_labels_do_not_false_clip_while_cramped_text_clips() {
+fn button_labels_do_not_false_clip_while_cramped_text_clips() {
     let source = r#"
 app ButtonClipProbe {
   window { title: "ButtonClip" size: 640, 480 min_size: 400, 300 }
@@ -499,7 +499,7 @@ app ButtonClipProbe {
 }
 
 #[test]
-fn issue_267_nested_scroll_view_wheel_chains_to_parent_at_edges() {
+fn nested_scroll_view_wheel_chains_to_parent_at_edges() {
     let source = r#"
 app NestedScrollChainProbe {
   window { title: "NestedScrollChain" size: 640, 480 min_size: 400, 300 }
@@ -582,7 +582,7 @@ app NestedScrollChainProbe {
 }
 
 #[test]
-fn issue_260_virtual_list_lazy_window_advance_does_not_underflow() {
+fn virtual_list_lazy_window_advance_does_not_underflow() {
     let src = r#"
 app VirtualListRangeProbe {
   window { title: "VirtualList Range Probe" size: 640, 480 min_size: 320, 240 }
@@ -642,7 +642,7 @@ app VirtualListRangeProbe {
 }
 
 #[test]
-fn issue_261_dynamic_icon_names_in_icon_and_icon_button() {
+fn dynamic_icon_names_in_icon_and_icon_button() {
     let src = r#"
 app DynamicIconProbe {
   window { title: "Dynamic icon" size: 320, 200 min_size: 240, 120 }
@@ -699,7 +699,7 @@ app BadDynamicIcon {
 }
 
 #[test]
-fn issue_279_scroll_to_reapplies_same_offset_after_none() {
+fn scroll_to_reapplies_same_offset_after_none() {
     use crate::app::Viewport;
 
     let mut renderer = WidgetRenderer::new();
