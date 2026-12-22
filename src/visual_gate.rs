@@ -435,7 +435,7 @@ mod tests {
     // -- spacing (4 pins) ---------------------------------------------------
 
     #[test]
-    fn pin_spacing_snap_14_to_16() {
+    fn spacing_snap_rounds_14px_to_16px_grid() {
         let s = SpacingScale::default_grid();
         // Fixture control: matcher is a 4 px grid and 14 is genuinely off-grid.
         assert_eq!(s.base, 4.0);

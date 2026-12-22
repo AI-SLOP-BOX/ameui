@@ -329,7 +329,7 @@ mod tests {
     }
 
     #[test]
-    fn dsp_viz_and_midi_meter_integrations_work() {
+    fn dsp_viz_and_midi_meter_integrations_produce_expected_levels() {
         let mut ch = DspMeterChannel::new(
             crate::audio_dsp::BiquadMode::LowPass,
             48_000.0,
