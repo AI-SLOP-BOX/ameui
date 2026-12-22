@@ -105,7 +105,7 @@ fn changed_in_box(
 /// makes both frames identical and collapses the inside-border gradient to
 /// zero, which fails the assertions below.
 #[test]
-fn req449_inner_shadow_changes_inside_border_luminance_gradient() {
+fn inner_shadow_changes_inside_border_luminance_gradient() {
     let mut plain = harness(false);
     let mut shadowed = harness(true);
 
@@ -195,7 +195,7 @@ impl App for SoftShadowApp {
 /// PIN (REQ-449): the two-layer (key + ambient) soft shadow option survives
 /// lowering to the built CardStyled node that the paint path reads.
 #[test]
-fn req449_soft_shadow_option_survives_lowering() {
+fn soft_shadow_option_survives_lowering() {
     let harness = UiTestHarness::new(
         SoftShadowApp,
         Viewport {

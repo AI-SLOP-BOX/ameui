@@ -45,7 +45,7 @@ fn first_cell_x(selected: bool) -> f32 {
 }
 
 #[test]
-fn req527_selected_row_text_is_inset_past_the_accent_bar() {
+fn selected_row_text_is_inset_past_the_accent_bar() {
     let plain_x = first_cell_x(false);
     let selected_x = first_cell_x(true);
 

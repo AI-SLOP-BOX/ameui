@@ -45,7 +45,7 @@ impl App for BaselineProbe {
 /// small run's painted top drops by `(60 - 14) * 1.35`, so the two reported
 /// baselines differ by about 24 px and this assertion fails.
 #[test]
-fn req442_differently_sized_text_shares_one_baseline() {
+fn differently_sized_text_shares_one_baseline() {
     let mut harness = UiTestHarness::new(
         BaselineProbe,
         Viewport {
@@ -134,7 +134,7 @@ fn painted_text_width(text: &str, spacing: i16, feature: Option<&'static str>) -
 /// first pair and fails. Removing the `font_feature` field from the span or
 /// the check in `tabular_display_width` has the same effect.
 #[test]
-fn req442_tnum_makes_111_and_888_equal_width() {
+fn tnum_makes_111_and_888_equal_width() {
     let plain_ones = painted_text_width("111", 0, None);
     let plain_eights = painted_text_width("888", 9, None);
     assert!(
