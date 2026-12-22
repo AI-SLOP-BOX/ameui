@@ -332,7 +332,7 @@ fn pending_input_release_stats_and_pointer_profile_track_latency() {
 }
 
 #[test]
-fn req738_resolve_primary_view_tree_prefers_shared_tree_and_resets_rust_actions() {
+fn resolve_primary_view_tree_prefers_shared_tree_and_resets_rust_actions() {
     struct SharedOrFallbackApp {
         shared: Option<Result<Arc<crate::view::ViewTree>, String>>,
         fallback_text: &'static str,
@@ -402,7 +402,7 @@ fn req738_resolve_primary_view_tree_prefers_shared_tree_and_resets_rust_actions(
 }
 
 #[test]
-fn req740_palette_focus_accepts_text_input_even_with_global_shortcuts() {
+fn palette_focus_accepts_text_input_even_with_global_shortcuts() {
     struct PaletteShortcutApp;
     impl App for PaletteShortcutApp {
         fn view(&mut self) -> View {
@@ -465,7 +465,7 @@ fn req740_palette_focus_accepts_text_input_even_with_global_shortcuts() {
 }
 
 #[test]
-fn req741_animation_redraw_deadline_is_preserved_across_about_to_wait_calls() {
+fn animation_redraw_deadline_is_preserved_across_about_to_wait_calls() {
     let ctx = StateContext::default();
     let vs = ctx.view_state_store();
     let mut app = AmeApplication::new(RecordingApp { events: Vec::new() }, ctx, vs);
