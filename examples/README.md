@@ -224,7 +224,7 @@ fragments meant only for `import` (for example `layout.ame`, `motion.ame`,
 - `motion_home.ame` — MotionHome
 - `motion_preferences.ame` — MotionPreferences
 - `motion_studio.ame` — MotionStudio
-- `dock_workspace.ame` — A dock-style workspace built from SplitPane and Tabs; see req545_repro.ame for the declarative DockWorkspace DSL:
+- `dock_workspace.ame` — A dock-style workspace built from SplitPane and Tabs; see declarative_docking.ame for the declarative DockWorkspace DSL:
 - `photo_home.ame` — PhotoStudioHome
 - `photo_home_authentic.ame` — Hosts can lift the default 1240 px content cap through
 - `raster_studio.ame` — RasterStudio

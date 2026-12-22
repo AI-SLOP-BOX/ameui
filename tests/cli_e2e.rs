@@ -17,7 +17,7 @@ static TEMP_SEQ: AtomicUsize = AtomicUsize::new(0);
 
 #[test]
 fn measure_click_dispatches_timeline_scrub_and_marker_delete() {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/req685_timeline.ame");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/timeline_cli.ame");
     let output = amec(&[
         "measure",
         path_str(&source),
