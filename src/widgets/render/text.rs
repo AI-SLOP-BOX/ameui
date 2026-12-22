@@ -28,7 +28,7 @@ pub(crate) use super::text_metrics::tracking_px_to_em;
 
 #[cfg(test)]
 #[path = "req540_tests.rs"]
-mod req540_tests;
+mod text_draw_tests;
 
 pub(crate) struct TextDrawRequest<'a> {
     pub scene: &'a mut Scene,
