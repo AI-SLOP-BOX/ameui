@@ -348,7 +348,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn run_amec_audit_and_inertia_and_playback_probes_work() {
+    fn run_amec_audit_emits_inertia_and_playback_probes() {
         struct ProbeApp {
             scroll_events: usize,
             drag_modifiers_seen: bool,
