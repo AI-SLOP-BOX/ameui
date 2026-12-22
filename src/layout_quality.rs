@@ -310,7 +310,7 @@ mod tests {
     }
 
     #[test]
-    fn req663_detects_default_gap_overconstrained_hstack() {
+    fn detects_default_gap_overconstrained_hstack() {
         let parent = [0.0, 0.0, 220.0, 40.0];
         let nodes = vec![
             node(

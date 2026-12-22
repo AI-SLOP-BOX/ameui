@@ -45,7 +45,7 @@ fn json(value: ActionValue) -> serde_json::Value {
 }
 
 #[test]
-fn req685_timeline_delivers_all_seven_named_actions() {
+fn timeline_delivers_all_seven_named_actions() {
     let app = compile("timeline_actions.ame", SOURCE).unwrap();
     let mut ui = UiTestHarness::new(
         app,
@@ -107,7 +107,7 @@ fn req685_timeline_delivers_all_seven_named_actions() {
 }
 
 #[test]
-fn req685_timeline_rejects_missing_and_repeated_action_options() {
+fn timeline_rejects_missing_and_repeated_action_options() {
     let unknown = SOURCE.replace("on_marker_add: added", "on_marker_add: missing");
     assert!(
         compile("timeline_actions.ame", &unknown)
