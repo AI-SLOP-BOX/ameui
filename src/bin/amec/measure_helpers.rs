@@ -781,5 +781,5 @@ pub(crate) fn build_measurement_output(req: MeasurementOutputRequest<'_>) -> Res
 }
 
 #[cfg(test)]
-#[path = "measure/req448_hud_tests.rs"]
+#[path = "measure/hud_tests.rs"]
 mod hud_tests;
