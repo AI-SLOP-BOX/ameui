@@ -273,29 +273,29 @@ mod grp16;
 #[path = "measurement/grp17.rs"]
 mod grp17;
 #[path = "measurement/req432_paint.rs"]
-mod req432_paint;
+mod paint_measurement;
 #[path = "measurement/req441_smooth_corners.rs"]
-mod req441_smooth_corners;
+mod smooth_corners;
 #[path = "measurement/req442_baseline_tnum.rs"]
-mod req442_baseline_tnum;
+mod baseline_tnum;
 #[path = "measurement/req449_inner_shadow.rs"]
-mod req449_inner_shadow;
+mod inner_shadow;
 #[path = "measurement/req519_ink_e2e.rs"]
-mod req519_ink_e2e;
+mod ink_e2e;
 #[path = "measurement/req527_table_bar_inset.rs"]
-mod req527_table_bar_inset;
+mod table_bar_inset;
 #[path = "measurement/req531_tabular.rs"]
-mod req531_tabular;
+mod tabular;
 #[path = "measurement/req552_gpu_paint.rs"]
-mod req552_gpu_paint;
+mod gpu_paint;
 #[path = "measurement/req554_reflow_paint.rs"]
-mod req554_reflow_paint;
+mod reflow_paint;
 #[path = "measurement/req560_parity.rs"]
-mod req560_parity;
+mod parity;
 #[path = "measurement/req561_frame_animation.rs"]
-mod req561_frame_animation;
+mod frame_animation;
 #[path = "measurement/req562_shape_effects.rs"]
-mod req562_shape_effects;
+mod shape_effects;
 #[path = "measurement/req_anim_paint.rs"]
 mod req_anim_paint;
 #[path = "measurement/req_backdrop_native.rs"]
