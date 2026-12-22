@@ -71,7 +71,7 @@ fn strings(value: &Value) -> Vec<String> {
 /// The positive pin: `--minimal --platform wasm32` records every size setting
 /// named in REQ-508, including the wasm-opt -Oz post-pass.
 #[test]
-fn req508_minimal_manifest_carries_size_profile() {
+fn minimal_manifest_carries_size_profile() {
     let dir = workspace("minimal");
     let output = run_build(
         &dir,
@@ -129,7 +129,7 @@ fn req508_minimal_manifest_carries_size_profile() {
 /// The negative pin: omitting `--minimal` must yield the ordinary release
 /// profile, with none of the size settings above present.
 #[test]
-fn req508_without_minimal_manifest_keeps_release_defaults() {
+fn without_minimal_manifest_keeps_release_defaults() {
     let dir = workspace("release");
     let output = run_build(
         &dir,
@@ -167,7 +167,7 @@ fn req508_without_minimal_manifest_keeps_release_defaults() {
 /// A minimal native build still documents the wasm-opt -Oz post-pass in its
 /// manifest, but must not claim to run it (there is no wasm artifact).
 #[test]
-fn req508_minimal_native_configures_wasm_opt_without_running_it() {
+fn minimal_native_configures_wasm_opt_without_running_it() {
     let dir = workspace("native");
     let output = run_build(&dir, &["--minimal", "--manifest", "native.json"]);
     assert_success(&output, "amec build --minimal (native)");
@@ -185,7 +185,7 @@ fn req508_minimal_native_configures_wasm_opt_without_running_it() {
 /// Guard against silently accepting a misspelled platform, which would make a
 /// misleading manifest look like a successful minimal build.
 #[test]
-fn req508_unknown_platform_is_rejected() {
+fn unknown_platform_is_rejected() {
     let dir = workspace("bad-platform");
     let output = run_build(
         &dir,
