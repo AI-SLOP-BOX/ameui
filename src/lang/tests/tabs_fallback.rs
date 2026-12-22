@@ -38,7 +38,7 @@ fn has_text(node: &ViewNode, text: &str) -> bool {
 
 #[test]
 fn tabs_unknown_key_lowers_to_first_tab() {
-    let runtime = compile("req495_tabs_unknown.ame", SOURCE).expect("source compiles");
+    let runtime = compile("tabs_unknown.ame", SOURCE).expect("source compiles");
     let tree = runtime
         .view_tree()
         .expect("lowers without a layout failure");
