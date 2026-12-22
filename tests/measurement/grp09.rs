@@ -95,7 +95,7 @@ fn intent_keys(actions: &[(ame_ui::view::ViewId, ActionValue)]) -> Vec<String> {
 /// the identical set (direction-independent normalization), and a click must
 /// select nothing.
 #[test]
-fn req464_marquee_drag_selects_every_intersecting_item_id() {
+fn marquee_drag_selects_every_intersecting_item_id() {
     let selected = Rc::new(RefCell::new(BTreeSet::new()));
     let mut harness = UiTestHarness::new(
         MarqueeHostApp {
@@ -192,7 +192,7 @@ fn req464_marquee_drag_selects_every_intersecting_item_id() {
 /// selection. Without the clear intent the action list stays empty and the
 /// host keeps the previously selected row.
 #[test]
-fn req524_marquee_over_empty_space_clears_selection() {
+fn marquee_over_empty_space_clears_selection() {
     let selected = Rc::new(RefCell::new(BTreeSet::new()));
     let mut harness = UiTestHarness::new(
         MarqueeHostApp {

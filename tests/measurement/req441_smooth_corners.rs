@@ -96,7 +96,7 @@ fn changed_corner_pixels(
 /// from 0.0. Neutering the paint path (e.g. always generating a circular
 /// corner) makes both snapshots byte-identical and trips the assertion below.
 #[test]
-fn req441_corner_smoothing_changes_corner_pixels() {
+fn corner_smoothing_changes_corner_pixels() {
     let mut circular = harness(0.0);
     let mut smoothed = harness(0.6);
 

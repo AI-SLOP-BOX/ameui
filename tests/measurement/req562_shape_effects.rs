@@ -174,7 +174,7 @@ fn white_count(image: &image::RgbaImage) -> u64 {
 /// PIN (REQ-562, DSL half): the declaration lowers into every concrete option,
 /// while a plain view lowers to a spec with no effects.
 #[test]
-fn req562_declaration_lowers_into_shape_effect_options() {
+fn declaration_lowers_into_shape_effect_options() {
     let spec = parse_shape_effects_view(FULL_DECL)
         .expect("declaration parses")
         .lower();
@@ -204,7 +204,7 @@ fn req562_declaration_lowers_into_shape_effect_options() {
 /// PIN (REQ-562, pixel half): disabling the effects makes both frames equal and
 /// flattens each localized signal, which fails the assertions below.
 #[test]
-fn req562_effects_change_painted_pixels() {
+fn effects_change_painted_pixels() {
     let mut rig = Rig::new();
     let effects = parse_shape_effects_view(FULL_DECL)
         .expect("declaration parses")

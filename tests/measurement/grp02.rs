@@ -666,7 +666,7 @@ app Faq {
 }
 
 #[test]
-fn req744_exit_retention_with_virtual_list_hide_and_reshow_does_not_panic() {
+fn exit_retention_with_virtual_list_hide_and_reshow_does_not_panic() {
     let source = r#"
 app VirtualListExitRetention {
   window { title: "VL Retention" size: 420, 360 min_size: 320, 240 }

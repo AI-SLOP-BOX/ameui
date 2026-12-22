@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn req472_unified_disabled_option_gates_controls_and_dims_paint() {
+fn unified_disabled_option_gates_controls_and_dims_paint() {
     // REQ-472: a single `disabled:` option must exist on Checkbox / Slider /
     // Select / TextField, survive lowering into `ViewKind`, exclude the
     // control from pointer/keyboard activation, and paint it in the theme's

@@ -75,7 +75,7 @@ fn find_target<'a>(targets: &'a [Value], label: &str) -> &'a Value {
 /// `valid_options` for a broken source, and a clean `ok` document for a valid
 /// source. Removing the JSON emission makes this fail at `parse_json`.
 #[test]
-fn req494_check_json_reports_structured_diagnostics() {
+fn check_json_reports_structured_diagnostics() {
     let dir = temp_dir("check");
     std::fs::write(
         dir.join("bad.ame"),
@@ -141,7 +141,7 @@ fn req494_check_json_reports_structured_diagnostics() {
 /// Pin (2): `amec schema` must enumerate widgets with argument order, modifier
 /// names, theme keys and accessibility keys as one JSON document.
 #[test]
-fn req494_schema_describes_widgets_arguments_modifiers_theme_accessibility() {
+fn schema_describes_widgets_arguments_modifiers_theme_accessibility() {
     let dir = temp_dir("schema");
     let out = run_amec(&dir, &["schema"]);
     assert!(
@@ -202,7 +202,7 @@ fn req494_schema_describes_widgets_arguments_modifiers_theme_accessibility() {
 /// Pin (3): `amec measure --list-targets` must report the "Search" and "Run"
 /// operation targets with label, role, bounds, current value and binding name.
 #[test]
-fn req494_list_targets_reports_search_and_run() {
+fn list_targets_reports_search_and_run() {
     let dir = temp_dir("targets");
     std::fs::write(dir.join("app.ame"), BASE).unwrap();
 
@@ -267,7 +267,7 @@ fn req494_list_targets_reports_search_and_run() {
 /// Pin (4): `check --dry-run` must validate a recorded scenario against the
 /// live target list, reporting per-step resolution as JSON.
 #[test]
-fn req494_dry_run_validates_scenario_targets() {
+fn dry_run_validates_scenario_targets() {
     let dir = temp_dir("dryrun");
     std::fs::write(dir.join("app.ame"), BASE).unwrap();
     std::fs::write(
