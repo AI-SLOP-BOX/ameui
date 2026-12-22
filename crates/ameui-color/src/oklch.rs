@@ -405,7 +405,7 @@ mod tests {
     /// Dark, light, saturated and non-finite accents are all exercised; the
     /// raw OKLCH-derived pair fails several of these without `enforce_contrast`.
     #[test]
-    fn req447_harmonized_pair_meets_minimum_contrast_for_many_accents() {
+    fn harmonized_pair_meets_minimum_contrast_for_many_accents() {
         let accents: [[f32; 3]; 10] = [
             [1.0, 0.0, 0.0],                              // pure red
             [0.0, 0.0, 0.0],                              // black
@@ -439,7 +439,7 @@ mod tests {
     /// Pins the contrast helper's absolute anchors, so a stubbed constant
     /// ratio cannot satisfy the harmonize pin by accident.
     #[test]
-    fn req447_contrast_ratio_is_symmetric_with_known_extremes() {
+    fn contrast_ratio_is_symmetric_with_known_extremes() {
         let black = [0.0_f32, 0.0, 0.0];
         let white = [1.0_f32, 1.0, 1.0];
         let mid = [0.18_f32, 0.42, 0.73];
@@ -455,7 +455,7 @@ mod tests {
     /// The derived hover/pressed/border variants stay in gamut, inherit the
     /// accent hue's lightness ordering, and are not all identical.
     #[test]
-    fn req447_harmony_variants_are_distinct_and_ordered() {
+    fn harmony_variants_are_distinct_and_ordered() {
         for accent in [
             [1.0_f32, 0.0, 0.0],
             [0.1, 0.2, 0.9],
@@ -490,7 +490,7 @@ mod tests {
     /// while scrolling is recent, then decays monotonically to the idle value
     /// as idle time grows. A no-op fade (constant opacity) fails this.
     #[test]
-    fn req447_scrollbar_opacity_decays_with_idle_time() {
+    fn scrollbar_opacity_decays_with_idle_time() {
         let style = ScrollbarStyle::default();
         assert_eq!(scrollbar_opacity(0), style.hover_opacity);
         assert_eq!(scrollbar_opacity(style.fade_start_ms), style.hover_opacity);
@@ -522,7 +522,7 @@ mod tests {
     /// Thickness, radius, hover growth and fade timing are independently
     /// configurable, and a custom fade schedule yields a different curve.
     #[test]
-    fn req447_scrollbar_style_is_customizable() {
+    fn scrollbar_style_is_customizable() {
         let custom = ScrollbarStyle {
             thickness: 14.0,
             radius: 99.0,
