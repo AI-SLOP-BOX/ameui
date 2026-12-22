@@ -26,7 +26,6 @@ pub enum MeasureInteraction {
         x: f64,
         y: f64,
     },
-    Hover(String),
     Drag {
         start_x: f64,
         start_y: f64,
@@ -45,12 +44,6 @@ pub enum MeasureInteraction {
         dx: f64,
         dy: f64,
         steps: Option<usize>,
-    },
-    Scrub {
-        target: String,
-        dx: f64,
-        shift: bool,
-        alt: bool,
     },
     ScaleChange {
         scale_factor: f32,
@@ -789,4 +782,4 @@ pub(crate) fn build_measurement_output(req: MeasurementOutputRequest<'_>) -> Res
 
 #[cfg(test)]
 #[path = "measure/req448_hud_tests.rs"]
-mod req448_hud_tests;
+mod hud_tests;
