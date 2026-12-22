@@ -344,14 +344,14 @@ mod grp10;
 mod grp11;
 #[path = "tests/grp12.rs"]
 mod grp12;
-#[path = "tests/req463_zoom_lod.rs"]
+#[path = "tests/zoom_lod.rs"]
 mod zoom_lod;
-#[path = "tests/req525_select_stem.rs"]
+#[path = "tests/select_stem.rs"]
 mod select_stem;
 
-#[path = "tests/req452_magnetic_drag.rs"]
+#[path = "tests/magnetic_drag.rs"]
 mod magnetic_drag;
-#[path = "tests/req503_row_reorder.rs"]
+#[path = "tests/row_reorder.rs"]
 mod row_reorder;
 
 #[path = "tests/grp_issues.rs"]

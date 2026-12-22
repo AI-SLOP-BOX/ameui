@@ -27,7 +27,7 @@ pub(crate) use super::text_metrics::snap_text_viewport_to_lines;
 pub(crate) use super::text_metrics::tracking_px_to_em;
 
 #[cfg(test)]
-#[path = "req540_tests.rs"]
+#[path = "text_draw_tests.rs"]
 mod text_draw_tests;
 
 pub(crate) struct TextDrawRequest<'a> {

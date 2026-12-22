@@ -544,5 +544,5 @@ impl WidgetRenderer {
 }
 
 #[cfg(test)]
-#[path = "inspector/req448_hud_tests.rs"]
+#[path = "inspector/hud_tests.rs"]
 mod hud_tests;
