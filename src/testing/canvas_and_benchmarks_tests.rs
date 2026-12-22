@@ -10,7 +10,7 @@ fn percentile_nearest_rank_handles_empty_and_single_samples() {
 }
 
 #[test]
-fn req674_canvas_pointer_scroll_drag_and_req675_bounds() {
+fn canvas_pointer_scroll_drag_and_bounds() {
     struct CanvasHarnessApp {
         value: f64,
         scroll_sum: f64,
@@ -93,7 +93,7 @@ fn req674_canvas_pointer_scroll_drag_and_req675_bounds() {
 }
 
 #[test]
-fn req673_canvas_a11y_button_dispatches_action_invoked() {
+fn canvas_a11y_button_dispatches_action_invoked() {
     struct DeclarativeCanvasApp {
         invoked: Vec<String>,
     }
