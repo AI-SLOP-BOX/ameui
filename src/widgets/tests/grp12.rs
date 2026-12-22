@@ -340,7 +340,7 @@ fn split_pane_layout_clamps_to_parent_size() {
 }
 
 #[test]
-fn req407_zstack_conditional_modal_layouts_and_draws() {
+fn zstack_conditional_modal_layouts_and_draws() {
     let source = r##"
 app Req407 {
   window { title: "Req407" size: 800, 600 min_size: 400, 300 }
@@ -406,7 +406,7 @@ ZStack {
 }
 
 #[test]
-fn req406_card_expands_to_max_width_and_centers() {
+fn card_expands_to_max_width_and_centers() {
     let source = r#"
 app Req406 {
   window { title: "Req406" size: 800, 600 min_size: 400, 300 }
@@ -491,7 +491,7 @@ ZStack {
 }
 
 #[test]
-fn req408_relative_frame_accepts_width_bounds() {
+fn relative_frame_accepts_width_bounds() {
     let source = r#"
 app Req408 {
   window { title: "Req408" size: 800, 600 min_size: 400, 300 }
@@ -546,7 +546,7 @@ Card { Text("Sized") }
 }
 
 #[test]
-fn req415_checkbox_respects_max_width_without_overlap() {
+fn checkbox_respects_max_width_without_overlap() {
     let source = r#"
 app ChkWrap {
   window { title: "ChkWrap" size: 600, 200 min_size: 320, 160 }
@@ -595,7 +595,7 @@ app ChkWrap {
 }
 
 #[test]
-fn req419_button_badge_respect_max_width() {
+fn button_badge_respect_max_width() {
     let source = r#"
 app BtnBadgeClip {
   window { title: "BtnBadgeClip" size: 600, 200 min_size: 320, 160 }
@@ -653,7 +653,7 @@ app BtnBadgeClip {
 }
 
 #[test]
-fn req420_tabs_labels_do_not_overlap_under_max_width() {
+fn tabs_labels_do_not_overlap_under_max_width() {
     let source = r#"
 app TabsOverlap {
   window { title: "TabsOverlap" size: 480, 240 min_size: 320, 160 }
@@ -718,7 +718,7 @@ app TabsOverlap {
 }
 
 #[test]
-fn req421_system_theme_event_switches_default_app_palette() {
+fn system_theme_event_switches_default_app_palette() {
     let source = r#"
 app ThemeFollow {
   window { title: "ThemeFollow" size: 400, 200 min_size: 240, 160 }
@@ -760,7 +760,7 @@ app ThemeFollow {
 }
 
 #[test]
-fn req418_accordion_expanded_body_does_not_overlap_next_card() {
+fn accordion_expanded_body_does_not_overlap_next_card() {
     let source = r#"
 app AccOverlap {
   window { title: "AccOverlap" size: 640, 480 min_size: 320, 240 }
