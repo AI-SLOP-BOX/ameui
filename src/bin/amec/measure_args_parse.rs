@@ -654,7 +654,7 @@ mod req737_tests {
     use super::parse_arguments;
 
     #[test]
-    fn req737_per_drag_steps_parsing_and_conflict_diagnostics() {
+    fn per_drag_steps_parsing_and_conflict_diagnostics() {
         let parsed = parse_arguments(vec![
             "--drag".into(),
             "10,20->100,20@12".into(),
