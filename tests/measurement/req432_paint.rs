@@ -228,7 +228,7 @@ fn frame(rig: &mut Rig, progress: f32, trim: Option<TrimWindow>) -> image::RgbaI
 /// must move monotonically, and the earlier stroke stays a prefix of the
 /// later one. A progress-ignoring paint path makes all three frames equal.
 #[test]
-fn req432_progress_pixels_change_continuously() {
+fn progress_pixels_change_continuously() {
     let mut rig = Rig::new();
     let p0 = frame(&mut rig, 0.0, None);
     let p05 = frame(&mut rig, 0.5, None);
@@ -285,7 +285,7 @@ fn req432_progress_pixels_change_continuously() {
 /// strictly longer, prefix-contained stroke with a large changed-pixel set.
 /// A trim-ignoring paint path makes both frames identical.
 #[test]
-fn req432_trim_end_pixels_change_continuously() {
+fn trim_end_pixels_change_continuously() {
     let mut rig = Rig::new();
     let short = frame(&mut rig, 1.0, Some(TrimWindow::new(0.0, 0.3, 0.0)));
     let long = frame(&mut rig, 1.0, Some(TrimWindow::new(0.0, 0.7, 0.0)));

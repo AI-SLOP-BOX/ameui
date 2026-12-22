@@ -58,7 +58,7 @@ fn material_intensities(node: &ViewNode, out: &mut Vec<f32>) {
 /// second capture. If lowering ever ignores the bound expression, both frames
 /// are byte-identical and this assertion fails.
 #[test]
-fn req437_binding_change_alters_material_pixels() {
+fn binding_change_alters_material_pixels() {
     let mut harness = build();
     let dim = harness.capture_snapshot();
 
