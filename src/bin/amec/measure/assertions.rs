@@ -509,12 +509,12 @@ pub(crate) fn region_color_assertions(
 }
 
 #[cfg(test)]
-mod req743_tests {
+mod tests {
     use super::super::RegionColorRequest;
     use super::region_color_assertions;
 
     #[test]
-    fn req743_region_color_assertions_dpi_and_isolation() {
+    fn region_color_assertions_respect_dpi_and_isolation() {
         let mut img = image::RgbaImage::from_pixel(200, 200, image::Rgba([20, 20, 20, 255]));
         for y in 20..60 {
             for x in 20..60 {
