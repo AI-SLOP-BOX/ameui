@@ -116,7 +116,7 @@ fn tab_id(harness: &UiTestHarness<TabSwitchApp>, label: &str) -> ame_ui::view::V
 /// tab at the deadline. Without renderer wiring the accessor would either be
 /// absent or report a jump straight to the target, so this test fails.
 #[test]
-fn req445_indicator_x_and_width_ease_between_old_and_new_tab() {
+fn indicator_x_and_width_ease_between_old_and_new_tab() {
     let selected = Rc::new(RefCell::new("a".to_owned()));
     let app = TabSwitchApp {
         selected: Rc::clone(&selected),
@@ -216,7 +216,7 @@ fn req445_indicator_x_and_width_ease_between_old_and_new_tab() {
 /// lowering, not just a hand-built button row. The local action flips the bound
 /// selection on click, so the primary tone follows the lowered tab buttons.
 #[test]
-fn req445_ame_tabs_lowering_eases_the_indicator() {
+fn ame_tabs_lowering_eases_the_indicator() {
     let source = r#"
 app TabIndicatorProbe {
   window { title: "Tabs" size: 480, 240 min_size: 360, 180 }
@@ -276,7 +276,7 @@ app TabIndicatorProbe {
 /// PIN (REQ-445): reduced motion skips the glide and paints the destination
 /// immediately on the switch frame, with no intermediate frame to observe.
 #[test]
-fn req445_reduced_motion_indicator_jumps_to_target() {
+fn reduced_motion_indicator_jumps_to_target() {
     let selected = Rc::new(RefCell::new("a".to_owned()));
     let mut harness = UiTestHarness::new(
         ReducedMotionTabSwitchApp {

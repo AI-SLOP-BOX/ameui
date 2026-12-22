@@ -39,7 +39,7 @@ fn center(bounds: [f32; 4]) -> (f64, f64) {
 /// its tooltip on the very same pointer move (no full delay). A control outside
 /// the warmed group still has to wait.
 #[test]
-fn req446_adjacent_hover_reuses_tooltip_warmup() {
+fn adjacent_hover_reuses_tooltip_warmup() {
     let mut harness = UiTestHarness::new(
         SmartTooltipApp,
         Viewport {
@@ -132,7 +132,7 @@ fn req446_adjacent_hover_reuses_tooltip_warmup() {
 /// is shifted back inside the viewport; its resolved right edge never exceeds
 /// the logical viewport width.
 #[test]
-fn req446_right_edge_tooltip_stays_inside_viewport() {
+fn right_edge_tooltip_stays_inside_viewport() {
     let mut harness = UiTestHarness::new(
         SmartTooltipApp,
         Viewport {
