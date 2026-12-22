@@ -21,9 +21,9 @@ Viewport and output:
   --scale F                  scale factor (e.g. 2.0); repeat for multi-scale with {scale} in paths
   --bindings NAME=VALUE      inject an initial binding value; repeat for multiple
                              bindings. Scalars: true/false -> Bool, int -> Int, decimal ->
-                             Float, otherwise String. JSON `[...]`/`{...}` is parsed into
-                             List/Record values (quotes inside are JSON strings, e.g.
-                             rows=[{id: 1, title: \"Draft\"}])
+                              Float, otherwise String. JSON `[...]`/`{...}` is parsed into
+                              List/Record values (quotes inside are JSON strings, e.g.
+                              rows=[{id: 1, title: \"Draft\"}])
   --report-html PATH            write a self-contained offline HTML audit report
   --snapshot PATH            write a PNG capture (requires --width/--height or accepts full-page)
   --full-page / --full-bleed extend the capture beyond the viewport
@@ -46,7 +46,8 @@ Interactions and assertions:
   --action NAME              dispatch a named action
   --type FIELD|SELECTOR=TEXT type into a field matched by placeholder or selector
   --key-press FIELD=KEY      press a key with modifiers (e.g. Notes=Primary+A)
-  --assert-text LABEL=TEXT / --assert-text-contains LABEL=SUBSTRING
+  --assert-text TEXT|LABEL=TEXT / --assert-text-contains SUBSTRING|LABEL=SUBSTRING
+                             match painted node label or accessibility name
   --assert-bounds LABEL=RECT / --assert-width-range LABEL=MIN,MAX
   --assert-region-color X,Y,W,H=#HEX[,TOL[,MIN_RATIO]]  verify region pixel color
   --assert-focused LABEL     expect a labeled node to hold focus
