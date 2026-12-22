@@ -137,7 +137,7 @@ fn apply_paint_deltas(offsets: &Rc<RefCell<HashMap<String, i32>>>, plan: &Reflow
 /// old line to its new line while the final layout is already at the narrow
 /// target. Every matched word is endpoint-exact at its own coordinates.
 #[test]
-fn req554_interpolated_reflow_paint_y_moves_monotonically() {
+fn interpolated_reflow_paint_y_moves_monotonically() {
     // Old layout: a wide row, all words on one line, no paint offsets.
     let (mut harness, offsets) = harness_for(WIDE);
     let old = all_painted_bounds(&mut harness);
