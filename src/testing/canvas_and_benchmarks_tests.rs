@@ -222,7 +222,7 @@ fn canvas_dynamic_tooltip_uses_standard_delay_and_tracks_pointer() {
 }
 
 #[test]
-fn issue331_canvas_scroll_card_glass_and_resize_preserve_bounds_and_redraw() {
+fn canvas_scroll_card_glass_and_resize_preserve_bounds_and_redraw() {
     struct ScrollCardCanvasApp {
         drawn_bounds: Vec<(String, crate::app::CanvasBounds)>,
         last_drag_bounds: Option<crate::app::CanvasBounds>,

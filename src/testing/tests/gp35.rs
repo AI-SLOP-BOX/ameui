@@ -104,7 +104,7 @@ impl crate::app::App for Issue126And132App {
 }
 
 #[test]
-fn click_checkbox_toggles_state_and_invoke_action_plus_texts_work() {
+fn click_checkbox_toggles_state_and_invoke_action_updates_texts() {
     let mut harness = UiTestHarness::new(
         Issue126And132App {
             checked: false,
