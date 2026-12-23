@@ -296,3 +296,81 @@ pub(super) fn resolve_node_binding(
         None
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn binding_ident_and_unquote_helpers() {
+        assert!(is_ident_char(b'a'));
+        assert!(is_ident_char(b'_'));
+        assert!(is_ident_char(b'9'));
+        assert!(!is_ident_char(b'.'));
+
+        assert!(is_binding_ident("state.name"));
+        assert!(is_binding_ident("_value_2"));
+        assert!(!is_binding_ident(""));
+        assert!(!is_binding_ident("1abc"));
+        assert!(!is_binding_ident("a-b"));
+
+        assert_eq!(
+            unquote_string_literal(" \"hello\" "),
+            Some("hello".to_owned())
+        );
+        assert_eq!(unquote_string_literal("\"\""), Some(String::new()));
+        assert_eq!(unquote_string_literal("plain"), None);
+    }
+
+    #[test]
+    fn split_top_level_args_respects_nesting_and_quotes() {
+        let args = split_top_level_args(
+            r#"state.query, placeholder: "a, \"b\"", fn(1, 2), [3, 4], { x: 5, y: 6 }"#,
+        );
+        assert_eq!(
+            args,
+            vec![
+                "state.query",
+                r#"placeholder: "a, \"b\"""#,
+                "fn(1, 2)",
+                "[3, 4]",
+                "{ x: 5, y: 6 }",
+            ]
+        );
+        assert!(split_top_level_args("   ").is_empty());
+    }
+
+    #[test]
+    fn find_matching_paren_skips_strings_and_comments() {
+        let src = r#"TextField(a, ")" /* ) */, // )
+b)"#;
+        let open = src.find('(').unwrap();
+        let close = find_matching_paren(src, open).unwrap();
+        assert_eq!(close, src.len() - 1);
+        assert_eq!(find_matching_paren("(unclosed", 0), None);
+    }
+
+    #[test]
+    fn parse_source_binding_calls_extracts_bindings_labels_and_actions() {
+        let src = r#"
+            // TextField(ignored_comment)
+            /* Slider(ignored_block) */
+            let s = "TextField(ignored_string)";
+            MyTextField(ignored_prefix)
+            TextField(search_query, placeholder: "Search...", action: on_search)
+            Checkbox("Enabled", is_enabled, action: toggle_enabled)
+        "#;
+        let calls = parse_source_binding_calls(src);
+        assert_eq!(calls.len(), 2);
+
+        assert_eq!(calls[0].widget, "TextField");
+        assert_eq!(calls[0].binding.as_deref(), Some("search_query"));
+        assert_eq!(calls[0].label.as_deref(), Some("Search..."));
+        assert_eq!(calls[0].action.as_deref(), Some("on_search"));
+
+        assert_eq!(calls[1].widget, "Checkbox");
+        assert_eq!(calls[1].binding.as_deref(), Some("is_enabled"));
+        assert_eq!(calls[1].label.as_deref(), Some("Enabled"));
+        assert_eq!(calls[1].action.as_deref(), Some("toggle_enabled"));
+    }
+}
