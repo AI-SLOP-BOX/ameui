@@ -273,6 +273,7 @@ impl<A: App> AmeApplication<A> {
 
 pub(crate) const NATIVE_MENU_ACTION_PREFIX: &str = "__ame_native_menu__:";
 
+#[cfg(any(target_os = "linux", test))]
 fn format_shortcut_label(shortcut: &crate::event::Shortcut) -> String {
     let mut parts = Vec::new();
     if shortcut.modifiers.control {
@@ -291,6 +292,7 @@ fn format_shortcut_label(shortcut: &crate::event::Shortcut) -> String {
     parts.join("+")
 }
 
+#[cfg(any(target_os = "linux", test))]
 fn native_item_to_context_item(item: &crate::app::NativeMenuItem) -> crate::view::ContextMenuItem {
     if item.separator {
         return crate::view::ContextMenuItem::separator();
@@ -316,6 +318,7 @@ fn native_item_to_context_item(item: &crate::app::NativeMenuItem) -> crate::view
         .checked(item.checked.unwrap_or(false))
 }
 
+#[cfg(any(target_os = "linux", test))]
 pub(crate) fn build_in_window_native_menu_bar(
     menus: &[crate::app::NativeMenu],
 ) -> crate::view::View {
@@ -340,6 +343,7 @@ pub(crate) fn build_in_window_native_menu_bar(
     )
 }
 
+#[cfg(any(target_os = "linux", test))]
 pub(crate) fn wrap_view_with_in_window_menu_bar(
     menus: &[crate::app::NativeMenu],
     content: crate::view::View,
