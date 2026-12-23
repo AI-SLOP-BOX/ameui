@@ -33,6 +33,82 @@ pub fn nested_radius(parent: f32, inset: f32) -> f32 {
     (parent - inset * NESTED_RADIUS_RATIO).max(0.0)
 }
 
+/// Interactive control state for unified state polish (`#612`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InteractiveState {
+    Idle,
+    Hover,
+    Press,
+    Focus,
+    Disabled,
+}
+
+/// Unified contrast step, subtle elevation shift, and transition duration for
+/// built-in buttons, rows, inputs, toggles, and sliders (`#612`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct InteractiveStatePolish {
+    /// Relative luminance step delta (negative darkens on light mode; positive
+    /// lifts on dark mode) applied to the resting control fill.
+    pub surface_shift_light: f32,
+    pub surface_shift_dark: f32,
+    /// Subtle vertical elevation offset in logical px (negative lifts, positive presses).
+    pub elevation_y_px: f32,
+    /// Content opacity multiplier for disabled/active polish.
+    pub opacity: f32,
+    /// Focus ring stroke width in logical px (`0.0` when not focused).
+    pub focus_ring_px: f32,
+    /// Transition duration in ms aligned with `MotionTokens::shared()`.
+    pub transition_ms: u64,
+}
+
+impl InteractiveStatePolish {
+    /// Shared state polish parameters for `state`.
+    pub const fn for_state(state: InteractiveState) -> Self {
+        match state {
+            InteractiveState::Idle => Self {
+                surface_shift_light: 0.0,
+                surface_shift_dark: 0.0,
+                elevation_y_px: 0.0,
+                opacity: 1.0,
+                focus_ring_px: 0.0,
+                transition_ms: 140,
+            },
+            InteractiveState::Hover => Self {
+                surface_shift_light: -0.04,
+                surface_shift_dark: 0.05,
+                elevation_y_px: -0.5,
+                opacity: 1.0,
+                focus_ring_px: 0.0,
+                transition_ms: 140,
+            },
+            InteractiveState::Press => Self {
+                surface_shift_light: -0.09,
+                surface_shift_dark: 0.10,
+                elevation_y_px: 0.5,
+                opacity: 0.96,
+                focus_ring_px: 0.0,
+                transition_ms: 70,
+            },
+            InteractiveState::Focus => Self {
+                surface_shift_light: 0.0,
+                surface_shift_dark: 0.0,
+                elevation_y_px: 0.0,
+                opacity: 1.0,
+                focus_ring_px: 2.0,
+                transition_ms: 140,
+            },
+            InteractiveState::Disabled => Self {
+                surface_shift_light: 0.02,
+                surface_shift_dark: -0.04,
+                elevation_y_px: 0.0,
+                opacity: 0.52,
+                focus_ring_px: 0.0,
+                transition_ms: 140,
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,5 +141,25 @@ mod tests {
     #[test]
     fn border_alpha_is_quiet_but_visible() {
         assert!((0.2..=0.35).contains(&BORDER_ALPHA));
+    }
+
+    #[test]
+    fn interactive_state_polish_matches_shared_motion_and_elevation_rules() {
+        let idle = InteractiveStatePolish::for_state(InteractiveState::Idle);
+        let hover = InteractiveStatePolish::for_state(InteractiveState::Hover);
+        let press = InteractiveStatePolish::for_state(InteractiveState::Press);
+        let focus = InteractiveStatePolish::for_state(InteractiveState::Focus);
+        let disabled = InteractiveStatePolish::for_state(InteractiveState::Disabled);
+
+        assert!(hover.surface_shift_light < idle.surface_shift_light);
+        assert!(press.surface_shift_light < hover.surface_shift_light);
+        assert!(hover.surface_shift_dark > idle.surface_shift_dark);
+        assert!(press.surface_shift_dark > hover.surface_shift_dark);
+        assert!(hover.elevation_y_px < 0.0);
+        assert!(press.elevation_y_px > 0.0);
+        assert_eq!(press.transition_ms, 70);
+        assert_eq!(hover.transition_ms, 140);
+        assert_eq!(focus.focus_ring_px, 2.0);
+        assert!(disabled.opacity < 0.7 && disabled.opacity > 0.3);
     }
 }
