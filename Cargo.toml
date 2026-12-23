@@ -57,13 +57,14 @@ desktop = ["aot-runtime", "compiler", "svg", "tray", "ffi"]
 studio = ["aot-runtime", "compiler", "watch", "svg", "tray", "ffi", "motion-fx"]
 
 [dependencies]
-ameui-color = { path = "crates/ameui-color" }
-ameui-motion = { path = "crates/ameui-motion" }
-ameui-resident = { path = "crates/ameui-resident" }
+ameui-color = { path = "crates/ameui-color", version = "0.1.0" }
+ameui-motion = { path = "crates/ameui-motion", version = "0.1.0" }
+ameui-resident = { path = "crates/ameui-resident", version = "0.1.0" }
 accesskit = "0.25"
 accesskit_winit = "0.34"
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+naga = { version = "=31.0.1", features = ["wgsl-in"] }
 notify = { version = "8.2", optional = true }
 parley = { version = "0.13", features = ["complex-scripts"] }
 pollster = "1.0"
@@ -144,12 +145,6 @@ jsonschema = { version = "0.29", default-features = false }
 # The version matches the image crate's optional dependency so the lockfile
 # does not grow a second copy.
 png = "0.18"
-# REQ-453: parse the emitted WGSL prelude with naga's WGSL frontend so that
-# "the generated shader is valid WGSL" is verified by a real parser rather
-# than only the REQ-427 structural heuristic. Pinned to the version already
-# locked via wgpu/vello (offline cache has it); `wgsl-in` is enabled transitively
-# by wgpu-core but declared explicitly so the pin survives dependency changes.
-naga = { version = "=31.0.1", features = ["wgsl-in"] }
 
 
 [[example]]
