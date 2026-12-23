@@ -42,6 +42,10 @@ pub(super) fn resolve_accessibility_label(
             .find(|option| &option.id == selected)
             .map(|option| option.label.clone()),
         ViewKind::SelectionItem { key, .. } => Some(key.clone()),
+        ViewKind::CommandPalette { placeholder, .. } => placeholder
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| Some("Command palette".to_owned())),
         _ => None,
     }
     .filter(|s| !s.trim().is_empty());

@@ -7,6 +7,10 @@ mod a11y_kind_state;
 mod a11y_nodes;
 
 impl WidgetRenderer {
+    pub(crate) fn is_accessibility_enabled(&self) -> bool {
+        self.accessibility_enabled
+    }
+
     pub(crate) fn set_accessibility_enabled(&mut self, enabled: bool) {
         if self.accessibility_enabled != enabled {
             self.accessibility_enabled = enabled;
@@ -245,6 +249,19 @@ pub(super) fn canvas_item_accesskit_id(view_id: ViewId, item_index: usize) -> ac
     let canvas_slot = (view_id.0.saturating_add(1)) & 0x3FFF_FFFF;
     let item_slot = (item_index as u64) & 0xFFFF_FFFF;
     accesskit::NodeId(0x8000_0000_0000_0000 | (canvas_slot << 32) | item_slot)
+}
+
+/// Stable auxiliary node ID for a `CommandPalette` query input.
+pub(super) fn palette_query_accesskit_id(view_id: ViewId) -> accesskit::NodeId {
+    let slot = (view_id.0.saturating_add(1)) & 0x3FFF_FFFF;
+    accesskit::NodeId(0xC000_0000_0000_0000 | (slot << 32))
+}
+
+/// Stable auxiliary node ID for a visible `CommandPalette` row.
+pub(super) fn palette_command_accesskit_id(view_id: ViewId, row_index: usize) -> accesskit::NodeId {
+    let slot = (view_id.0.saturating_add(1)) & 0x3FFF_FFFF;
+    let item_slot = (row_index.saturating_add(1) as u64) & 0xFFFF_FFFF;
+    accesskit::NodeId(0xC000_0000_0000_0000 | (slot << 32) | item_slot)
 }
 
 #[cfg(test)]
