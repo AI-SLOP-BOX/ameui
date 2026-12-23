@@ -28,6 +28,8 @@ fn visual_parser_accepts_expected_args() {
             "dark",
             "--format",
             "text",
+            "--diff-image",
+            "diff.png",
             "--output",
             "report.json",
         ]
@@ -46,6 +48,7 @@ fn visual_parser_accepts_expected_args() {
     assert_eq!(args.theme, "dark");
     assert_eq!(args.format, "text");
     assert_eq!(args.output, Some(PathBuf::from("report.json")));
+    assert_eq!(args.diff_image, Some(PathBuf::from("diff.png")));
 
     let minimal =
         visual::parse_visual_args(["a.png", "b.png"].into_iter().map(str::to_owned).collect())
@@ -347,6 +350,58 @@ app VisualMaskProbe {
     ]);
     // Smoke check that selector resolution ran without error (even if text bounds didn't cover 2..6).
     assert!(sel_res.is_ok() || sel_res.unwrap_err().contains("changed pixels"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn visual_reports_changed_ratio_and_writes_diff_overlay_png() {
+    let dir = std::env::temp_dir().join(format!("amec-visual-diff-overlay-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let base_path = dir.join("base.png");
+    let actual_path = dir.join("actual.png");
+    let report_path = dir.join("report.json");
+    let overlay_path = dir.join("diff.png");
+
+    let base = image::RgbaImage::from_pixel(4, 4, image::Rgba([20, 40, 60, 255]));
+    let mut actual = base.clone();
+    actual.put_pixel(1, 2, image::Rgba([220, 40, 60, 255]));
+    actual.put_pixel(3, 0, image::Rgba([20, 240, 60, 255]));
+    base.save(&base_path).unwrap();
+    actual.save(&actual_path).unwrap();
+
+    let res = crate::visual::run(vec![
+        base_path.display().to_string(),
+        actual_path.display().to_string(),
+        "--diff-image".into(),
+        overlay_path.display().to_string(),
+        "--output".into(),
+        report_path.display().to_string(),
+        "--format".into(),
+        "text".into(),
+    ]);
+    assert!(
+        res.is_err(),
+        "changed pixels must fail under default exact policy"
+    );
+
+    let report: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&report_path).unwrap()).unwrap();
+    assert_eq!(report["diff"]["total_pixels"], 16);
+    assert_eq!(report["diff"]["changed_pixels"], 2);
+    let ratio = report["diff"]["changed_ratio"].as_f64().unwrap();
+    assert!(
+        (ratio - 0.125).abs() < 1e-9,
+        "unexpected changed_ratio: {ratio}"
+    );
+    assert_eq!(report["diff"]["bbox"], json!([1, 0, 3, 3]));
+
+    let overlay = image::open(&overlay_path).unwrap().to_rgba8();
+    assert_eq!(overlay.dimensions(), (4, 4));
+    assert_eq!(overlay.get_pixel(1, 2), &image::Rgba([255, 48, 48, 255]));
+    assert_eq!(overlay.get_pixel(3, 0), &image::Rgba([255, 48, 48, 255]));
+    assert_eq!(overlay.get_pixel(0, 0), &image::Rgba([10, 20, 30, 255]));
 
     let _ = std::fs::remove_dir_all(&dir);
 }

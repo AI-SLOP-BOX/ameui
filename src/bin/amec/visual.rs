@@ -16,7 +16,7 @@ use ame_ui::visual_regression::{
 };
 
 pub(super) fn usage() -> String {
-    "usage: amec visual BASELINE.png ACTUAL.png [options]\n\nDecodes two PNG files to RGBA8, compares them with the pure CPU policy, and\nprints a JSON report. Exits nonzero when the comparison FAILS, so CI can gate\non the verdict. A size mismatch is always a FAIL.\n\n  BASELINE.png      stored reference image\n  ACTUAL.png        freshly captured image to compare against it\n  --width PX        assert the decoded baseline width (default: PNG width)\n  --per-channel N   per-channel dead zone in RGBA8 units (default 0 = exact)\n  --max-changed-pixels N  residual change budget (default 0)\n  --ignore-alpha    skip the alpha lane when comparing\n  --case NAME       baseline case name (default: baseline file stem)\n  --theme THEME     baseline theme (default: default)\n  --format json|text  stdout format (default json)\n  --output PATH     also write the JSON report to PATH\n  --help, -h        show this help"
+    "usage: amec visual BASELINE.png ACTUAL.png [options]\n\nDecodes two PNG files to RGBA8, compares them with the pure CPU policy, and\nprints a JSON report. Exits nonzero when the comparison FAILS, so CI can gate\non the verdict. A size mismatch is always a FAIL.\n\n  BASELINE.png      stored reference image\n  ACTUAL.png        freshly captured image to compare against it\n  --width PX        assert the decoded baseline width (default: PNG width)\n  --per-channel N   per-channel dead zone in RGBA8 units (default 0 = exact)\n  --max-changed-pixels N  residual change budget (default 0)\n  --ignore-alpha    skip the alpha lane when comparing\n  --case NAME       baseline case name (default: baseline file stem)\n  --theme THEME     baseline theme (default: default)\n  --format json|text  stdout format (default json)\n  --diff-image PATH write a red-highlighted diff overlay PNG to PATH\n  --output PATH     also write the JSON report to PATH\n  --help, -h        show this help"
         .to_owned()
 }
 
@@ -36,6 +36,7 @@ pub(super) struct VisualArgs {
     pub(super) ame_path: Option<PathBuf>,
     pub(super) output: Option<PathBuf>,
     pub(super) report_html: Option<PathBuf>,
+    pub(super) diff_image: Option<PathBuf>,
 }
 
 /// Parse flags in any order; the two positional paths must be PNG files.
@@ -53,6 +54,7 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
     let mut ame_path = None;
     let mut output = None;
     let mut report_html = None;
+    let mut diff_image = None;
 
     let mut iter = arguments.into_iter();
     while let Some(item) = iter.next() {
@@ -123,6 +125,12 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
                         .ok_or("--output requires a file path".to_owned())?,
                 ));
             }
+            "--diff-image" => {
+                diff_image = Some(PathBuf::from(
+                    iter.next()
+                        .ok_or("--diff-image requires a file path".to_owned())?,
+                ));
+            }
             other if other.starts_with('-') => {
                 return Err(format!("unexpected visual option `{other}`"));
             }
@@ -156,6 +164,7 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
         ame_path,
         output,
         report_html,
+        diff_image,
     })
 }
 
@@ -221,6 +230,12 @@ fn build_report(input: VisualReportArgs<'_>) -> serde_json::Value {
     let bbox = diff
         .bbox
         .map(|rect| serde_json::json!([rect.x, rect.y, rect.width, rect.height]));
+    let total_pixels = u64::from(diff.expected_size.width) * u64::from(diff.expected_size.height);
+    let changed_ratio = if total_pixels == 0 {
+        0.0
+    } else {
+        diff.changed_pixels as f64 / total_pixels as f64
+    };
     serde_json::json!({
         "command": "visual",
         "baseline": args.baseline.display().to_string(),
@@ -240,6 +255,8 @@ fn build_report(input: VisualReportArgs<'_>) -> serde_json::Value {
             "expected_size": [diff.expected_size.width, diff.expected_size.height],
             "actual_size": [diff.actual_size.width, diff.actual_size.height],
             "changed_pixels": diff.changed_pixels,
+            "total_pixels": total_pixels,
+            "changed_ratio": changed_ratio,
             "max_channel_delta": diff.max_channel_delta,
             "bbox": bbox,
             "size_mismatch": diff.size_mismatch,
@@ -297,6 +314,48 @@ fn emit(report: &serde_json::Value, args: &VisualArgs, diff: &VisualDiff) -> Res
     Ok(())
 }
 
+pub(super) fn write_diff_overlay(
+    path: &Path,
+    baseline_rgba: &[u8],
+    actual_rgba: &[u8],
+    width: u32,
+    height: u32,
+    policy: &Tolerance,
+) -> Result<u64, String> {
+    let expected_len = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(|| "diff overlay dimensions overflow usize".to_owned())?;
+    if baseline_rgba.len() != expected_len || actual_rgba.len() != expected_len {
+        return Err(format!(
+            "cannot write diff overlay {}: baseline/actual sizes do not match {width}x{height}",
+            path.display()
+        ));
+    }
+    let mut overlay = image::RgbaImage::new(width, height);
+    let mut highlighted = 0u64;
+    let lanes = if policy.ignore_alpha { 3 } else { 4 };
+    for y in 0..height {
+        for x in 0..width {
+            let idx = ((y * width + x) * 4) as usize;
+            let b = &baseline_rgba[idx..idx + 4];
+            let a = &actual_rgba[idx..idx + 4];
+            let changed = (0..lanes).any(|c| b[c].abs_diff(a[c]) > policy.per_channel);
+            let px = if changed {
+                highlighted += 1;
+                image::Rgba([255, 48, 48, 255])
+            } else {
+                image::Rgba([b[0] / 2, b[1] / 2, b[2] / 2, b[3]])
+            };
+            overlay.put_pixel(x, y, px);
+        }
+    }
+    overlay
+        .save(path)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(highlighted)
+}
+
 pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
     let args = match parse_visual_args(arguments) {
         Ok(args) => args,
@@ -347,6 +406,24 @@ pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
         diff: &diff,
         verdict: &verdict,
     });
+    if let Some(diff_path) = &args.diff_image {
+        if !diff.size_mismatch {
+            write_diff_overlay(
+                diff_path,
+                &baseline_rgba,
+                &actual_rgba,
+                diff.expected_size.width,
+                diff.expected_size.height,
+                &policy,
+            )?;
+            eprintln!("wrote diff overlay to {}", diff_path.display());
+        } else {
+            eprintln!(
+                "skipped diff overlay {}: size mismatch",
+                diff_path.display()
+            );
+        }
+    }
     emit(&report, &args, &diff)?;
 
     if verdict.passed {
@@ -482,6 +559,18 @@ fn run_masked(args: VisualArgs) -> Result<(), String> {
             ),
         )
         .map_err(|error| format!("{}: {error}", path.display()))?;
+    }
+    if let Some(diff_path) = &args.diff_image {
+        let policy = Tolerance::new(args.per_channel, args.max_changed_pixels, args.ignore_alpha);
+        write_diff_overlay(
+            diff_path,
+            expected.as_raw(),
+            actual.as_raw(),
+            baseline_width,
+            baseline_height,
+            &policy,
+        )?;
+        eprintln!("wrote diff overlay to {}", diff_path.display());
     }
     if passed { Ok(()) } else { Err(reason) }
 }
