@@ -220,10 +220,20 @@ impl Engine {
         {
             if let Some(parent) = path.parent()
                 && !parent.as_os_str().is_empty()
+                && let Err(error) = std::fs::create_dir_all(parent)
             {
-                let _ = std::fs::create_dir_all(parent);
+                eprintln!(
+                    "ame-ui: failed to create pipeline cache directory {}: {error}",
+                    parent.display()
+                );
+                return;
             }
-            let _ = std::fs::write(path, bytes);
+            if let Err(error) = std::fs::write(path, bytes) {
+                eprintln!(
+                    "ame-ui: failed to write pipeline cache {}: {error}",
+                    path.display()
+                );
+            }
         }
     }
 
