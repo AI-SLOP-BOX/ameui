@@ -161,3 +161,83 @@ pub(super) fn run(path: String, arguments: Vec<String>) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| (*item).to_owned()).collect()
+    }
+
+    #[test]
+    fn parse_args_uses_defaults() {
+        let args = parse_args(Vec::new()).expect("defaults should parse");
+        assert!(args.output.is_none());
+        assert_eq!(args.frames, 1);
+        assert_eq!(args.viewport.width, 1280);
+        assert_eq!(args.viewport.height, 800);
+    }
+
+    #[test]
+    fn parse_args_accepts_output_frames_and_viewport() {
+        let args = parse_args(s(&[
+            "-o",
+            "trace.json",
+            "--frames",
+            "5",
+            "--width",
+            "1920",
+            "--height",
+            "1080",
+        ]))
+        .expect("valid flags should parse");
+        assert_eq!(args.output, Some(PathBuf::from("trace.json")));
+        assert_eq!(args.frames, 5);
+        assert_eq!(args.viewport.width, 1920);
+        assert_eq!(args.viewport.height, 1080);
+
+        let args_long = parse_args(s(&["--output", "out.json"])).expect("long output flag");
+        assert_eq!(args_long.output, Some(PathBuf::from("out.json")));
+    }
+
+    #[test]
+    fn parse_args_rejects_invalid_and_missing_values() {
+        assert!(parse_args(s(&["--output"])).is_err());
+        assert!(parse_args(s(&["--frames"])).is_err());
+        assert!(parse_args(s(&["--frames", "0"])).is_err());
+        assert!(parse_args(s(&["--frames", "1001"])).is_err());
+        assert!(parse_args(s(&["--frames", "abc"])).is_err());
+        assert!(parse_args(s(&["--width"])).is_err());
+        assert!(parse_args(s(&["--width", "0"])).is_err());
+        assert!(parse_args(s(&["--height"])).is_err());
+        assert!(parse_args(s(&["--height", "0"])).is_err());
+        assert!(parse_args(s(&["--unknown"])).is_err());
+    }
+
+    #[test]
+    fn parse_args_returns_help_sentinel() {
+        let err = parse_args(s(&["--help"]))
+            .err()
+            .expect("help should return Err");
+        assert!(err.starts_with("__HELP__\n"));
+        let err_short = parse_args(s(&["-h"]))
+            .err()
+            .expect("short help should return Err");
+        assert!(err_short.starts_with("__HELP__\n"));
+    }
+
+    #[test]
+    fn trace_event_complete_populates_perfetto_fields() {
+        let base = std::time::Instant::now();
+        let started = base + std::time::Duration::from_micros(250);
+        let event = TraceEvent::complete("layout", started, base);
+        assert_eq!(event.name, "layout");
+        assert_eq!(event.cat, "ameui.frame");
+        assert_eq!(event.ph, "X");
+        assert_eq!(event.ts, 250);
+        assert!(event.dur >= 1);
+        assert_eq!(event.pid, 1);
+        assert_eq!(event.tid, 1);
+    }
+}

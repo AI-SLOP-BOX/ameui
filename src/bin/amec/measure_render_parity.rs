@@ -235,3 +235,51 @@ pub(super) fn probe_render_parity(
         "passed": passed,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn is_emoji_char_classifies_ranges() {
+        assert!(is_emoji_char('😀'));
+        assert!(is_emoji_char('🚀'));
+        assert!(is_emoji_char('✓'));
+        assert!(is_emoji_char('\u{FE0F}'));
+        assert!(!is_emoji_char('A'));
+        assert!(!is_emoji_char('あ'));
+        assert!(!is_emoji_char(' '));
+    }
+
+    #[test]
+    fn channel_diff_uses_max_rgb_delta() {
+        assert_eq!(channel_diff([10, 20, 30, 0], [10, 20, 30, 255]), 0);
+        assert_eq!(channel_diff([10, 20, 30, 255], [15, 50, 28, 255]), 30);
+    }
+
+    #[test]
+    fn sample_local_bg_picks_majority_corner() {
+        let bg = image::Rgba([240, 240, 240, 255]);
+        let outlier = image::Rgba([0, 0, 0, 255]);
+        let mut img = image::RgbaImage::from_pixel(4, 4, bg);
+        img.put_pixel(3, 3, outlier);
+        assert_eq!(sample_local_bg(&img, 0, 0, 4, 4), bg.0);
+    }
+
+    #[test]
+    fn measure_ink_in_rect_counts_and_computes_centroid() {
+        let bg = image::Rgba([255, 255, 255, 255]);
+        let ink = image::Rgba([0, 0, 0, 255]);
+        let img_empty = image::RgbaImage::from_pixel(6, 6, bg);
+        assert_eq!(measure_ink_in_rect(&img_empty, bg.0, 0, 0, 6, 6), (0, None));
+
+        let mut img = image::RgbaImage::from_pixel(6, 6, bg);
+        img.put_pixel(2, 1, ink);
+        img.put_pixel(4, 3, ink);
+        let (count, centroid) = measure_ink_in_rect(&img, bg.0, 0, 0, 6, 6);
+        assert_eq!(count, 2);
+        let center = centroid.expect("centroid should be present");
+        assert!((center[0] - 3.0).abs() < 1e-9);
+        assert!((center[1] - 2.0).abs() < 1e-9);
+    }
+}
