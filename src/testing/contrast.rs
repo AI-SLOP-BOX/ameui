@@ -65,6 +65,17 @@ pub fn audit_text_contrast(
     report: &HeadlessMeasurementReport,
     min_ratio: f64,
 ) -> ContrastAuditReport {
+    audit_text_contrast_with_occluded(image, report, min_ratio, &std::collections::HashSet::new())
+}
+
+/// Variant of [`audit_text_contrast`] that skips nodes known to be occluded by
+/// an opaque overlay or later z-order sibling (issue #595).
+pub fn audit_text_contrast_with_occluded(
+    image: &image::RgbaImage,
+    report: &HeadlessMeasurementReport,
+    min_ratio: f64,
+    occluded: &std::collections::HashSet<super::ViewId>,
+) -> ContrastAuditReport {
     let img_w = image.width();
     let img_h = image.height();
     let scale = if report.scale_factor.is_finite() && report.scale_factor > 0.0 {
@@ -77,7 +88,7 @@ pub fn audit_text_contrast(
     let mut issues = Vec::new();
 
     for node in &report.nodes {
-        if !is_text_kind(&node.kind) {
+        if occluded.contains(&node.id) || !is_text_kind(&node.kind) {
             continue;
         }
         let is_input = matches!(node.kind.as_str(), "text_field" | "text_area");
@@ -238,5 +249,52 @@ mod tests {
         let filled_audit = audit_text_contrast(&img, &make_report(Some("hello")), 4.5);
         assert_eq!(filled_audit.checked_texts, 1);
         assert_eq!(filled_audit.low_contrast_count, 1);
+    }
+
+    #[test]
+    fn occluded_nodes_are_skipped_while_visible_low_contrast_remains_flagged() {
+        use crate::testing::{HeadlessMeasurementReport, HeadlessNodeMeasurement, LayoutMetrics};
+        use crate::view::ViewId;
+
+        let img = image::RgbaImage::from_pixel(120, 40, image::Rgba([255, 255, 255, 255]));
+        let report = HeadlessMeasurementReport {
+            viewport: [120, 40],
+            scale_factor: 1.0,
+            overflows: vec![],
+            paint_clips: vec![],
+            text_rasters: vec![],
+            layout_quality: Default::default(),
+            nodes: vec![HeadlessNodeMeasurement {
+                id: ViewId(7),
+                identity: Default::default(),
+                kind: "text".into(),
+                label: Some("Hidden behind modal".into()),
+                input_text: None,
+                accessibility_name: None,
+                geometry: Some(LayoutMetrics {
+                    bounds: [10.0, 10.0, 80.0, 20.0],
+                    center: [50.0, 20.0],
+                    parent_bounds: None,
+                    parent_center_delta: None,
+                    alignment_reference_bounds: None,
+                    alignment_center_delta: None,
+                }),
+                visual_bounds: Some([10.0, 10.0, 80.0, 20.0]),
+                animation: None,
+                animation_progress: None,
+                adaptive_grid: None,
+                text_baseline: None,
+                paint_centered: false,
+            }],
+        };
+
+        let unoccluded = audit_text_contrast(&img, &report, 4.5);
+        assert_eq!(unoccluded.checked_texts, 1);
+        assert_eq!(unoccluded.low_contrast_count, 1);
+
+        let occluded = std::collections::HashSet::from([ViewId(7)]);
+        let skipped = audit_text_contrast_with_occluded(&img, &report, 4.5, &occluded);
+        assert_eq!(skipped.checked_texts, 0);
+        assert_eq!(skipped.low_contrast_count, 0);
     }
 }
