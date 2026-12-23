@@ -174,8 +174,17 @@ pub fn audit_text_contrast(
     audit_text_contrast_with_occluded(image, report, min_ratio, &std::collections::HashSet::new())
 }
 
+fn intersect_rect(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    let x0 = a[0].max(b[0]);
+    let y0 = a[1].max(b[1]);
+    let x1 = (a[0] + a[2]).min(b[0] + b[2]);
+    let y1 = (a[1] + a[3]).min(b[1] + b[3]);
+    [x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)]
+}
+
 /// Variant of [`audit_text_contrast`] that skips nodes known to be occluded by
-/// an opaque overlay or later z-order sibling (issue #595).
+/// an opaque overlay or later z-order sibling (issue #595) and intersects
+/// sampled bounds with `report.paint_clips` visible bounds (issue #669).
 pub fn audit_text_contrast_with_occluded(
     image: &image::RgbaImage,
     report: &HeadlessMeasurementReport,
@@ -189,6 +198,15 @@ pub fn audit_text_contrast_with_occluded(
     } else {
         1.0
     };
+    let mut clip_map: std::collections::HashMap<super::ViewId, [f32; 4]> =
+        std::collections::HashMap::with_capacity(report.paint_clips.len());
+    for clip in &report.paint_clips {
+        clip_map
+            .entry(clip.node)
+            .and_modify(|existing| *existing = intersect_rect(*existing, clip.visible_bounds))
+            .or_insert(clip.visible_bounds);
+    }
+
     let mut checked_texts = 0usize;
     let mut min_observed: Option<f64> = None;
     let mut issues = Vec::new();
@@ -212,16 +230,20 @@ pub fn audit_text_contrast_with_occluded(
         let Some(geom) = node.geometry else {
             continue;
         };
-        if !(geom.bounds[2] >= 2.0 && geom.bounds[3] >= 2.0) {
+        let sampled_bounds = match clip_map.get(&node.id) {
+            Some(&visible) => intersect_rect(geom.bounds, visible),
+            None => geom.bounds,
+        };
+        if !(sampled_bounds[2] >= 2.0 && sampled_bounds[3] >= 2.0) {
             continue;
         }
-        let raw_x0 = ((f64::from(geom.bounds[0]) * scale).floor().max(0.0) as u32).min(img_w);
-        let raw_y0 = ((f64::from(geom.bounds[1]) * scale).floor().max(0.0) as u32).min(img_h);
-        let raw_x1 = ((f64::from(geom.bounds[0] + geom.bounds[2]) * scale)
+        let raw_x0 = ((f64::from(sampled_bounds[0]) * scale).floor().max(0.0) as u32).min(img_w);
+        let raw_y0 = ((f64::from(sampled_bounds[1]) * scale).floor().max(0.0) as u32).min(img_h);
+        let raw_x1 = ((f64::from(sampled_bounds[0] + sampled_bounds[2]) * scale)
             .ceil()
             .max(0.0) as u32)
             .min(img_w);
-        let raw_y1 = ((f64::from(geom.bounds[1] + geom.bounds[3]) * scale)
+        let raw_y1 = ((f64::from(sampled_bounds[1] + sampled_bounds[3]) * scale)
             .ceil()
             .max(0.0) as u32)
             .min(img_h);
@@ -402,5 +424,70 @@ mod tests {
         let skipped = audit_text_contrast_with_occluded(&img, &report, 4.5, &occluded);
         assert_eq!(skipped.checked_texts, 0);
         assert_eq!(skipped.low_contrast_count, 0);
+    }
+
+    #[test]
+    fn scroll_clipped_nodes_are_skipped_and_partial_clips_sample_visible_bounds() {
+        use crate::testing::{
+            HeadlessMeasurementReport, HeadlessNodeMeasurement, LayoutMetrics, PaintClip,
+        };
+        use crate::view::ViewId;
+
+        let mut img = image::RgbaImage::from_pixel(200, 60, image::Rgba([255, 255, 255, 255]));
+        // Draw dark text only in the visible top half of node 11 ([10, 10, 80, 10]).
+        for x in 20..50 {
+            for y in 12..18 {
+                img.put_pixel(x, y, image::Rgba([0, 0, 0, 255]));
+            }
+        }
+        let make_node = |id: u64, label: &str, bounds: [f32; 4]| HeadlessNodeMeasurement {
+            id: ViewId(id),
+            identity: Default::default(),
+            kind: "text".into(),
+            label: Some(label.into()),
+            input_text: None,
+            accessibility_name: None,
+            geometry: Some(LayoutMetrics {
+                bounds,
+                center: [bounds[0] + bounds[2] * 0.5, bounds[1] + bounds[3] * 0.5],
+                parent_bounds: None,
+                parent_center_delta: None,
+                alignment_reference_bounds: None,
+                alignment_center_delta: None,
+            }),
+            visual_bounds: Some(bounds),
+            animation: None,
+            animation_progress: None,
+            adaptive_grid: None,
+            text_baseline: None,
+            paint_centered: false,
+        };
+        let report = HeadlessMeasurementReport {
+            viewport: [200, 60],
+            scale_factor: 1.0,
+            overflows: vec![],
+            paint_clips: vec![
+                PaintClip {
+                    node: ViewId(10),
+                    bounds: [100.0, 20.0, 80.0, 20.0],
+                    visible_bounds: [100.0, 20.0, 80.0, 0.0],
+                },
+                PaintClip {
+                    node: ViewId(11),
+                    bounds: [10.0, 10.0, 80.0, 20.0],
+                    visible_bounds: [10.0, 10.0, 80.0, 10.0],
+                },
+            ],
+            text_rasters: vec![],
+            layout_quality: Default::default(),
+            nodes: vec![
+                make_node(10, "Clipped row", [100.0, 20.0, 80.0, 20.0]),
+                make_node(11, "Partial row", [10.0, 10.0, 80.0, 20.0]),
+            ],
+        };
+
+        let audit = audit_text_contrast(&img, &report, 4.5);
+        assert_eq!(audit.checked_texts, 1);
+        assert_eq!(audit.low_contrast_count, 0);
     }
 }
