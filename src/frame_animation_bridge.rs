@@ -25,7 +25,7 @@
 //! Residual (intentional): this is the sampling bridge, not a paint path. The
 //! renderer adapters that feed [`SampledValues`] into a Vello scene, the
 //! `.ame` modifier declarations and the ScrollView offset plumbing remain
-//! pending. The measurement pin `tests/measurement/req561_frame_animation.rs`
+//! pending. The measurement pin `tests/measurement/frame_animation.rs`
 //! consumes these samples today.
 #![forbid(unsafe_code)]
 
