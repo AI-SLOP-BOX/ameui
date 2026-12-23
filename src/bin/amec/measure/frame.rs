@@ -68,6 +68,36 @@ pub(super) struct MeasureFrameFailures {
     pub text_clip_budget_failed: bool,
 }
 
+impl MeasureFrameFailures {
+    pub(super) fn failed_names(&self) -> Vec<String> {
+        let mut failures = Vec::new();
+        for (flag, name) in [
+            (self.overflow_budget_failed, "max_overflows"),
+            (self.text_clip_budget_failed, "max_clipped_text_pixels"),
+            (self.overflow_assertion_failed, "assert_no_overflow"),
+            (self.paint_clip_assertion_failed, "assert_no_clip"),
+            (self.text_assertion_failed, "assert_text"),
+            (self.focus_assertion_failed, "assert_focused"),
+            (self.focus_order_failed, "focus_order"),
+            (self.target_state_assertion_failed, "assert_target_state"),
+            (self.state_assertion_failed, "assert_state"),
+            (self.size_range_failed, "assert_size_range"),
+            (self.alignment_failed, "assert_aligned"),
+            (self.overlap_failed, "assert_no_overlap"),
+            (self.gap_failed, "assert_gap"),
+            (self.centering_failed, "assert_centered"),
+            (self.bounds_failed, "assert_bounds"),
+            (self.visual_center_failed, "assert_visual_center"),
+            (self.regression_failed, "quality_audits"),
+        ] {
+            if flag {
+                failures.push(name.to_owned());
+            }
+        }
+        failures
+    }
+}
+
 pub(super) struct MeasureFrameOutcome {
     pub frame: serde_json::Value,
     pub failures: MeasureFrameFailures,
