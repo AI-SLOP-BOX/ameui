@@ -174,6 +174,7 @@ pub(crate) enum Widget {
         border_color: Option<String>,
         radius: Option<f32>,
         border: Option<bool>,
+        border_width: Option<f32>,
     },
     Overlay {
         children: Vec<Widget>,
