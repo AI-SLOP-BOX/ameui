@@ -242,6 +242,77 @@ pub(crate) const PALETTE_MAX_ROWS: usize = 8;
 /// Height reserved at the bottom of the palette when the highlighted row has
 /// a hint describing what activating it does (action result preview).
 pub(crate) const PALETTE_PREVIEW_ROW_HEIGHT: f32 = 26.0;
+
+/// Accessible name for a command-palette row, combining label, optional
+/// category, and optional hint/shortcut annotation.
+#[doc(hidden)]
+pub fn palette_command_accessible_name(entry: &crate::view::CommandEntry) -> String {
+    let mut parts = vec![entry.label.clone()];
+    if let Some(category) = entry
+        .category
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        parts.push(category.to_owned());
+    }
+    if let Some(hint) = entry
+        .hint
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        parts.push(hint.to_owned());
+    }
+    parts.join(" — ")
+}
+
+/// Computes the query-row label/rect and visible command rows/rects inside a
+/// `CommandPalette` using the same geometry rules as painting and hit-testing.
+#[doc(hidden)]
+pub fn palette_visible_layout<'a>(
+    commands: &'a [crate::view::CommandEntry],
+    placeholder: Option<&str>,
+    bounds: [f32; 4],
+    query: &str,
+    selected: usize,
+    recent: &[String],
+) -> (
+    String,
+    [f32; 4],
+    Vec<(&'a crate::view::CommandEntry, [f32; 4])>,
+) {
+    let [x, y, width, height] = bounds;
+    let query_label = palette_query_display_text(query, "", placeholder);
+    let query_height = PALETTE_QUERY_ROW_HEIGHT.min(height.max(0.0));
+    let query_rect = [x, y, width, query_height];
+    let filtered = palette_filter(commands, query, recent);
+    let preview_height = if palette_preview_text(commands, &filtered, selected).is_some() {
+        PALETTE_PREVIEW_ROW_HEIGHT
+    } else {
+        0.0
+    };
+    let rows_area = (height - PALETTE_QUERY_ROW_HEIGHT - 12.0 - preview_height).max(0.0);
+    let visible_rows = ((rows_area / PALETTE_ROW_HEIGHT).floor() as usize).min(PALETTE_MAX_ROWS);
+    let selected_clamped = selected.min(filtered.len().saturating_sub(1));
+    let scroll_offset = if visible_rows == 0 || selected_clamped < visible_rows {
+        0
+    } else {
+        selected_clamped + 1 - visible_rows
+    };
+    let mut rows = Vec::with_capacity(visible_rows);
+    for row_index in 0..visible_rows {
+        let Some(&command_index) = filtered.get(scroll_offset + row_index) else {
+            break;
+        };
+        let Some(entry) = commands.get(command_index) else {
+            continue;
+        };
+        let row_y = y + PALETTE_QUERY_ROW_HEIGHT + (row_index as f32) * PALETTE_ROW_HEIGHT;
+        rows.push((entry, [x, row_y, width, PALETTE_ROW_HEIGHT]));
+    }
+    (query_label, query_rect, rows)
+}
 /// Text shown in a command-palette query row. When the query and IME preedit
 /// are both empty, the configured placeholder (REQ-412) is shown instead of a
 /// hard-coded string; otherwise the typed text plus preedit is shown.

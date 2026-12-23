@@ -77,6 +77,8 @@ pub(crate) mod hover;
 #[path = "widgets/interaction_helpers.rs"]
 pub(crate) mod interaction_helpers;
 pub(crate) use interaction_helpers::*;
+#[doc(hidden)]
+pub use interaction_helpers::{palette_command_accessible_name, palette_visible_layout};
 #[path = "widgets/virtual_and_assets.rs"]
 pub(crate) mod virtual_and_assets;
 pub(crate) use virtual_and_assets::*;

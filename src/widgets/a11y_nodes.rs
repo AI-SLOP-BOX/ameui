@@ -1,6 +1,9 @@
 use super::super::*;
 use super::a11y_kind_state::{apply_kind_accessibility_state, resolve_accessibility_label};
-use super::{accesskit_id, canvas_item_accesskit_id, password_reveal_accesskit_id};
+use super::{
+    accesskit_id, canvas_item_accesskit_id, palette_command_accesskit_id,
+    palette_query_accesskit_id, password_reveal_accesskit_id,
+};
 use crate::view::{AccessibilityLive, AccessibilityRole, ViewKind, ViewNode};
 use accesskit::{Action, Node, Rect, Role};
 use std::collections::HashMap;
@@ -224,6 +227,32 @@ pub(super) fn append_accessibility_nodes(
     if let ViewKind::Canvas { canvas_id } = &view.kind {
         append_canvas_item_nodes(view.id, canvas_id, scale, &mut child_ids, ctx);
     }
+    let palette_children = if let ViewKind::CommandPalette {
+        commands,
+        placeholder,
+        ..
+    } = &view.kind
+    {
+        let (query_label, query_rect, rows) = crate::widgets::palette_visible_layout(
+            commands,
+            placeholder.as_deref(),
+            [x, y, width, height],
+            "",
+            0,
+            &[],
+        );
+        let query_id = palette_query_accesskit_id(view.id);
+        child_ids.push(query_id);
+        let mut row_ids = Vec::with_capacity(rows.len());
+        for (idx, _) in rows.iter().enumerate() {
+            let row_id = palette_command_accesskit_id(view.id, idx);
+            child_ids.push(row_id);
+            row_ids.push(row_id);
+        }
+        Some((query_id, query_label, query_rect, rows, row_ids))
+    } else {
+        None
+    };
     node.set_children(child_ids);
 
     let explicit_name = view
@@ -279,6 +308,36 @@ pub(super) fn append_accessibility_nodes(
     apply_kind_accessibility_state(&view.kind, &mut node);
 
     ctx.output.push((accesskit_id(view.id), node));
+    if let Some((query_id, query_label, query_rect, rows, row_ids)) = palette_children {
+        let mut query_node = Node::new(Role::TextInput);
+        query_node.set_label(query_label);
+        query_node.set_bounds(Rect {
+            x0: physical(query_rect[0]),
+            y0: physical(query_rect[1]),
+            x1: physical(query_rect[0] + query_rect[2]),
+            y1: physical(query_rect[1] + query_rect[3]),
+        });
+        query_node.add_action(Action::Focus);
+        query_node.add_action(Action::SetValue);
+        ctx.output.push((query_id, query_node));
+        for ((entry, row_rect), row_id) in rows.into_iter().zip(row_ids) {
+            let mut item_node = Node::new(Role::ListItem);
+            item_node.set_label(crate::widgets::palette_command_accessible_name(entry));
+            item_node.set_bounds(Rect {
+                x0: physical(row_rect[0]),
+                y0: physical(row_rect[1]),
+                x1: physical(row_rect[0] + row_rect[2]),
+                y1: physical(row_rect[1] + row_rect[3]),
+            });
+            if entry.disabled {
+                item_node.set_disabled();
+            } else {
+                item_node.add_action(Action::Click);
+                item_node.add_action(Action::Focus);
+            }
+            ctx.output.push((row_id, item_node));
+        }
+    }
     if matches!(
         view.kind,
         ViewKind::TextField {
