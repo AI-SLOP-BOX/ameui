@@ -321,6 +321,78 @@ fn compile_file_inner(
     })
 }
 
+/// Compile a component/library `.ame` file that has no top-level `app` block (#621).
+///
+/// Relative imports are expanded and diagnostics are remapped back to the
+/// original component file and line number.
+pub fn compile_library_file(
+    path: impl AsRef<std::path::Path>,
+    sources: &ExternalTranslationSources,
+) -> Result<AmeRuntime, Diagnostic> {
+    let path = path.as_ref();
+    let external = if !sources.ame_files.is_empty() || !sources.locales_dirs.is_empty() {
+        Some(load_external_translations(sources)?)
+    } else {
+        None
+    };
+    let edition = manifest::edition_for_source(path)?;
+    super::parser::module_graph::validate_file_graph(path)?.verify()?;
+    let mut visited = HashSet::new();
+    let mut active = HashSet::new();
+    let mut total_bytes = 0usize;
+    let expanded = expand_ame_file(
+        path,
+        false,
+        &mut visited,
+        &mut active,
+        &mut total_bytes,
+        None,
+    )?;
+    let source_name = display_path_without_verbatim(path);
+    let header_lines = [
+        "app __AmeLibCheck {".to_owned(),
+        "  window { title: \"LibCheck\" size: 800, 600 min_size: 200, 100 }".to_owned(),
+    ];
+    let footer_lines = [
+        "  view {".to_owned(),
+        "    VStack(spacing: 0) {}".to_owned(),
+        "  }".to_owned(),
+        "}".to_owned(),
+    ];
+    let mut locations =
+        Vec::with_capacity(header_lines.len() + expanded.locations.len() + footer_lines.len());
+    for _ in &header_lines {
+        locations.push(SourceLocation {
+            source: source_name.clone(),
+            line: 1,
+        });
+    }
+    locations.extend(expanded.locations.iter().cloned());
+    for _ in &footer_lines {
+        locations.push(SourceLocation {
+            source: source_name.clone(),
+            line: 1,
+        });
+    }
+    let wrapped = format!(
+        "{}\n{}\n{}",
+        header_lines.join("\n"),
+        expanded.text,
+        footer_lines.join("\n"),
+    );
+    let synthetic = ExpandedAmeFile {
+        text: wrapped,
+        locations,
+    };
+    compile_with_edition_and_translations(source_name, &synthetic.text, edition, external.as_ref())
+        .map_err(|mut diagnostic| {
+            let flattened_line = diagnostic.line;
+            remap_expanded_diagnostic(&mut diagnostic, &synthetic.locations);
+            add_previous_declaration_location(&mut diagnostic, &synthetic, flattened_line);
+            diagnostic
+        })
+}
+
 #[path = "compile_translations.rs"]
 mod compile_translations;
 pub(crate) use compile_translations::*;
