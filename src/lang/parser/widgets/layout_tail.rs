@@ -74,6 +74,7 @@ impl Parser {
                     border_color,
                     radius,
                     border,
+                    border_width,
                 ) = if self.at_symbol('(') {
                     self.expect_symbol('(')?;
                     let mut padding = None;
@@ -89,6 +90,7 @@ impl Parser {
                     let mut border_color = None;
                     let mut radius = None;
                     let mut border = None;
+                    let mut border_width = None;
                     while !self.at_symbol(')') {
                         let property = self.take_ident("Card property")?;
                         self.expect_symbol(':')?;
@@ -225,6 +227,18 @@ impl Parser {
                                     );
                                 }
                             }
+                            "border_width" => {
+                                let value = self.take_f64("surface border width")? as f32;
+                                if !value.is_finite() || !(0.0..=32.0).contains(&value) {
+                                    return Err(self
+                                        .error_here("Card border_width must be between 0 and 32"));
+                                }
+                                if border_width.replace(value).is_some() {
+                                    return Err(
+                                        self.error_here("Card property `border_width` is repeated")
+                                    );
+                                }
+                            }
                             "hover_strength" => {
                                 let value = self.take_f64("Card hover strength")? as f32;
                                 if !value.is_finite() || !(0.0..=1.0).contains(&value) {
@@ -275,11 +289,12 @@ impl Parser {
                         border_color,
                         radius,
                         border,
+                        border_width,
                     )
                 } else {
                     (
                         None, None, None, None, None, None, None, None, None, None, None, None,
-                        None,
+                        None, None,
                     )
                 };
                 let children = self.parse_widget_block_children()?;
@@ -303,6 +318,7 @@ impl Parser {
                         border_color,
                         radius,
                         border,
+                        border_width,
                     })
                 } else if padding.is_some()
                     || spacing.is_some()
@@ -317,6 +333,7 @@ impl Parser {
                     || border_color.is_some()
                     || radius.is_some()
                     || border.is_some()
+                    || border_width.is_some()
                 {
                     Ok(Widget::CardStyled {
                         children,
@@ -333,6 +350,7 @@ impl Parser {
                         border_color,
                         radius,
                         border,
+                        border_width,
                     })
                 } else {
                     Ok(Widget::Card(children))
