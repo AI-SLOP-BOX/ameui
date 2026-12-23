@@ -76,6 +76,26 @@ impl WidgetRenderer {
                     f64::from(center_y + half_track),
                     f64::from(half_track),
                 );
+                let bg_rgba = theme.background.to_rgba8();
+                let is_light_theme = (u32::from(bg_rgba.r) * 299
+                    + u32::from(bg_rgba.g) * 587
+                    + u32::from(bg_rgba.b) * 114)
+                    > 128_000;
+                let accent_rgba = theme.accent.to_rgba8();
+                let accent_is_light = (u32::from(accent_rgba.r) * 299
+                    + u32::from(accent_rgba.g) * 587
+                    + u32::from(accent_rgba.b) * 114)
+                    > 180_000;
+                let default_track = if is_light_theme {
+                    Color::from_rgba8(20, 24, 31, 36)
+                } else {
+                    theme.secondary_button
+                };
+                let default_active = if is_light_theme && accent_is_light {
+                    theme.secondary_text
+                } else {
+                    theme.accent
+                };
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
@@ -85,7 +105,7 @@ impl WidgetRenderer {
                         track_color
                             .as_deref()
                             .and_then(parse_slider_hex_color)
-                            .unwrap_or(theme.secondary_button)
+                            .unwrap_or(default_track)
                     },
                     None,
                     &track,
@@ -116,7 +136,7 @@ impl WidgetRenderer {
                             active_color
                                 .as_deref()
                                 .and_then(parse_slider_hex_color)
-                                .unwrap_or(theme.accent)
+                                .unwrap_or(default_active)
                         },
                         None,
                         &active,
@@ -191,10 +211,20 @@ impl WidgetRenderer {
                     &thumb,
                 );
                 if !*disabled && custom_thumb.is_none() {
+                    let ring_color = if is_light_theme && accent_is_light {
+                        Color::from_rgba8(20, 24, 31, 64)
+                    } else {
+                        theme.accent
+                    };
+                    let ring_width = if is_light_theme && accent_is_light {
+                        1.25
+                    } else {
+                        2.0
+                    };
                     scene.stroke(
-                        &vello::kurbo::Stroke::new(2.0),
+                        &vello::kurbo::Stroke::new(ring_width),
                         Affine::IDENTITY,
-                        theme.accent,
+                        ring_color,
                         None,
                         &thumb,
                     );
