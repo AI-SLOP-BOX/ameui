@@ -607,8 +607,11 @@ fn try_parse_runtime_flag(
             parsed.output_format = match value {
                 "json" => "json",
                 "summary" => "summary",
+                "compact" => "compact",
                 "quiet" => "quiet",
-                _ => return Err("--output must be `json`, `summary`, or `quiet`".into()),
+                _ => {
+                    return Err("--output must be `json`, `summary`, `compact`, or `quiet`".into());
+                }
             }
         }
         _ => return Ok(false),
