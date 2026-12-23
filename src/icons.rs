@@ -193,6 +193,18 @@ const PATHS: &[(&str, &str)] = &[
     ),
     ("forward", "<path d='M5 12h14m-6-6 6 6-6 6'/>"),
     (
+        "git_branch",
+        "<line x1='6' y1='3' x2='6' y2='15'/><circle cx='18' cy='6' r='3'/><circle cx='6' cy='18' r='3'/><path d='M18 9a9 9 0 0 1-9 9'/>",
+    ),
+    (
+        "git_commit",
+        "<circle cx='12' cy='12' r='3'/><path d='M3 12h6M15 12h6'/>",
+    ),
+    (
+        "git_merge",
+        "<circle cx='18' cy='18' r='3'/><circle cx='6' cy='6' r='3'/><path d='M6 21V9a9 9 0 0 0 9 9'/>",
+    ),
+    (
         "grid",
         "<rect x='3' y='3' width='7' height='7' rx='1'/><rect x='14' y='3' width='7' height='7' rx='1'/><rect x='3' y='14' width='7' height='7' rx='1'/><rect x='14' y='14' width='7' height='7' rx='1'/>",
     ),
@@ -340,6 +352,10 @@ const PATHS: &[(&str, &str)] = &[
         "repeat",
         "<path d='M17 2.5 21 6.5l-4 4M21 6.5H8a5 5 0 0 0-5 5v1M7 21.5 3 17.5l4-4M3 17.5h13a5 5 0 0 0 5-5v-1'/>",
     ),
+    (
+        "repeat_one",
+        "<path d='M17 2.5 21 6.5l-4 4M21 6.5H8a5 5 0 0 0-5 5v1M7 21.5 3 17.5l4-4M3 17.5h13a5 5 0 0 0 5-5v-1M11 10.5l1-1v5'/>",
+    ),
     ("reset", "<path d='M3 12a9 9 0 1 0 2.6-6.4M3 4v5h5'/>"),
     (
         "rewind",
@@ -368,6 +384,14 @@ const PATHS: &[(&str, &str)] = &[
         "<circle cx='12' cy='12' r='3'/><circle cx='12' cy='12' r='7'/><path d='M12 2v3M12 19v3M2 12h3M19 12h3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12'/>",
     ),
     ("shape", "<rect x='4' y='4' width='16' height='16' rx='2'/>"),
+    (
+        "shuffle",
+        "<path d='M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5'/>",
+    ),
+    (
+        "shuffle_off",
+        "<path d='M16 3h5v5M21 16v5h-5M4 20 9 15M15 9l6-6M15 15l6 6M4 4l16 16'/>",
+    ),
     ("skip_back", "<path d='M19 5 8 12l11 7zM5 5v14'/>"),
     ("skip_forward", "<path d='M5 5l11 7-11 7zM19 5v14'/>"),
     (
