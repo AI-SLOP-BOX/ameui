@@ -21,7 +21,7 @@ pub(super) fn check_multiple_files(
         let single_res =
             check_single_file_result(path, sources, strict_locales, strict_lint, lib_mode);
         match single_res {
-            Ok((app_name, window_title, edition, locale_warnings)) => {
+            Ok((app_name, window_title, edition, locale_warnings, icon_warnings)) => {
                 if format == "json" {
                     results.push(json!({
                         "source": path,
@@ -31,6 +31,7 @@ pub(super) fn check_multiple_files(
                         "edition": edition,
                         "diagnostics": [],
                         "locale_warnings": locale_warnings,
+                        "icon_contrast_warnings": icon_warnings,
                     }));
                 } else {
                     println!("{path}: ok ({app_name}, {window_title}, Ame edition {edition})");
@@ -81,7 +82,7 @@ fn check_single_file_result(
     strict_locales: bool,
     strict_lint: bool,
     lib_mode: bool,
-) -> Result<(String, String, String, Vec<Value>), (Vec<Value>, String)> {
+) -> Result<(String, String, String, Vec<Value>, Vec<Value>), (Vec<Value>, String)> {
     let source = std::fs::read_to_string(path).map_err(|error| {
         let message = format!("{path}: {error}");
         (
@@ -170,10 +171,95 @@ fn check_single_file_result(
             })
         })
         .collect();
+    let icon_warnings = icon_contrast_warnings(&ame_ui::app::App::theme(&runtime));
     Ok((
         runtime.app_name.clone(),
         runtime.rendered_window_title(),
         runtime.language_edition().label().to_owned(),
         locale_warnings,
+        icon_warnings,
     ))
+}
+
+/// WCAG 2.1 non-text UI contrast floor (3.0:1) for icon/glyph tokens vs surface.
+const MIN_ICON_CONTRAST_RATIO: f64 = 3.0;
+
+fn color_to_rgb8(color: ame_ui::theme::Color, bg: [f32; 4]) -> [u8; 3] {
+    let fg = color.components;
+    let a = fg[3].clamp(0.0, 1.0);
+    let to_u8 = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
+    [
+        to_u8(fg[0] * a + bg[0] * (1.0 - a)),
+        to_u8(fg[1] * a + bg[1] * (1.0 - a)),
+        to_u8(fg[2] * a + bg[2] * (1.0 - a)),
+    ]
+}
+
+pub(super) fn icon_contrast_warnings(theme: &ame_ui::theme::Theme) -> Vec<Value> {
+    let surface_bg = [
+        theme.surface.components[0],
+        theme.surface.components[1],
+        theme.surface.components[2],
+        1.0,
+    ];
+    let surface_rgb = color_to_rgb8(theme.surface, surface_bg);
+    let mut warnings = Vec::new();
+    for (token, color) in [
+        ("text", theme.text),
+        ("secondary_text", theme.secondary_text),
+    ] {
+        let fg_rgb = color_to_rgb8(color, surface_bg);
+        let ratio = ame_ui::testing::contrast_ratio(fg_rgb, surface_rgb);
+        if ratio + 1e-6 < MIN_ICON_CONTRAST_RATIO {
+            warnings.push(json!({
+                "code": "low_icon_contrast",
+                "token": token,
+                "surface": "surface",
+                "contrast_ratio": (ratio * 100.0).round() / 100.0,
+                "required_ratio": MIN_ICON_CONTRAST_RATIO,
+                "message": format!(
+                    "theme `{token}` vs `surface` contrast is {:.2}:1 (below WCAG non-text minimum {MIN_ICON_CONTRAST_RATIO:.1}:1)",
+                    ratio
+                ),
+            }));
+        }
+    }
+    warnings
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icon_contrast_warnings_flags_low_contrast_token_on_surface() {
+        let mut theme = ame_ui::theme::Theme::dark();
+        theme.secondary_text = ame_ui::theme::Color {
+            components: [
+                theme.surface.components[0],
+                theme.surface.components[1],
+                theme.surface.components[2],
+                1.0,
+            ],
+        };
+        let warnings = icon_contrast_warnings(&theme);
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w["token"] == "secondary_text" && w["code"] == "low_icon_contrast"),
+            "expected low_icon_contrast for secondary_text: {warnings:?}"
+        );
+    }
+
+    #[test]
+    fn icon_contrast_warnings_passes_default_themes() {
+        assert!(
+            icon_contrast_warnings(&ame_ui::theme::Theme::dark()).is_empty(),
+            "default dark theme should meet 3.0:1 icon contrast"
+        );
+        assert!(
+            icon_contrast_warnings(&ame_ui::theme::Theme::light()).is_empty(),
+            "default light theme should meet 3.0:1 icon contrast"
+        );
+    }
 }
