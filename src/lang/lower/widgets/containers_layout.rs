@@ -237,6 +237,7 @@ pub(crate) fn lower_containers_layout(
             border_color,
             radius,
             border,
+            border_width,
         } => View::CardStyled {
             children: children
                 .iter()
@@ -255,6 +256,7 @@ pub(crate) fn lower_containers_layout(
             border_color: border_color.clone(),
             radius: *radius,
             border: *border,
+            border_width: *border_width,
             // REQ-441 residual: no `.ame` modifier lowers this yet; the Rust
             // `View::surface_smoothed` / `card_smoothed` constructors are the
             // supported entry point until the DSL option is added.
@@ -530,6 +532,7 @@ pub(crate) fn lower_containers_layout(
                     border_color: None,
                     radius: None,
                     border: None,
+                    border_width: None,
                     corner_smoothing: None,
                     shadows: None,
                 }
