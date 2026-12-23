@@ -98,6 +98,7 @@ pub fn DividerWithThickness(thickness: u32) -> View {
             border_color: None,
             radius: Some(0.0),
             border: Some(false),
+            border_width: None,
             corner_smoothing: None,
             shadows: None,
         }),
