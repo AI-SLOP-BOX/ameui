@@ -14,7 +14,7 @@ fn parse_button_tone_ident(ident: &str) -> Option<ButtonTone> {
 fn parse_button_size_ident(ident: &str) -> Option<ButtonSize> {
     match ident {
         "small" => Some(ButtonSize::Small),
-        "regular" => Some(ButtonSize::Regular),
+        "regular" | "medium" => Some(ButtonSize::Regular),
         "large" => Some(ButtonSize::Large),
         _ => None,
     }
@@ -113,7 +113,7 @@ impl Parser {
                         self.error_at(
                             option_line,
                             option_column,
-                            "button size must be `small`, `regular`, or `large`",
+                            "button size must be `small`, `regular` (or `medium`), or `large`",
                         )
                     })?;
                 }
