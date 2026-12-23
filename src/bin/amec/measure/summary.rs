@@ -457,9 +457,94 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
     })
 }
 
+pub fn compact_measurement_output(output: &serde_json::Value) -> serde_json::Value {
+    use serde_json::json;
+
+    let summary = summarize_measurement_output(output);
+    let passed = summary["passed"].as_bool().unwrap_or(false);
+    let source = output["source"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let mut overflows = 0u64;
+    let mut clipped = 0u64;
+    let mut missing_glyphs = 0u64;
+    let mut issues = Vec::new();
+
+    if let Some(viewports) = summary["viewports"].as_array() {
+        for vp in viewports {
+            let vp_overflows = vp["layout_overflows"].as_u64().unwrap_or(0);
+            let vp_clipped = vp["clipped_text_pixels"].as_u64().unwrap_or(0);
+            let vp_missing = vp["missing_glyphs"].as_u64().unwrap_or(0);
+            overflows += vp_overflows;
+            clipped += vp_clipped;
+            missing_glyphs += vp_missing;
+
+            if let Some(details) = vp["overflow_details"].as_array() {
+                for detail in details {
+                    let mut issue = json!({
+                        "kind": "overflow",
+                        "node": detail["node"],
+                        "parent": detail["parent"],
+                        "overflow_x": detail["overflow_x"],
+                        "overflow_y": detail["overflow_y"],
+                        "hint": "constrain child width/height or allow wrapping/scrolling",
+                    });
+                    if let Some(src) = &source {
+                        issue["location"] = json!(src);
+                    }
+                    issues.push(issue);
+                }
+            }
+            if vp_clipped > 0 {
+                let mut issue = json!({
+                    "kind": "clipped_text",
+                    "pixels": vp_clipped,
+                    "hint": "increase container bounds or shorten label text",
+                });
+                if let Some(src) = &source {
+                    issue["location"] = json!(src);
+                }
+                issues.push(issue);
+            }
+            if vp_missing > 0 {
+                let mut issue = json!({
+                    "kind": "missing_glyphs",
+                    "count": vp_missing,
+                    "hint": "ensure fallback fonts cover the rendered script/emoji",
+                });
+                if let Some(src) = &source {
+                    issue["location"] = json!(src);
+                }
+                issues.push(issue);
+            }
+        }
+    }
+
+    if !passed && issues.is_empty() {
+        let mut issue = json!({
+            "kind": "assertion_failed",
+            "hint": "re-run with --output summary or --output json for full details",
+        });
+        if let Some(src) = &source {
+            issue["location"] = json!(src);
+        }
+        issues.push(issue);
+    }
+
+    json!({
+        "format": "amec.measure.compact.v1",
+        "passed": passed,
+        "overflows": overflows,
+        "clipped": clipped,
+        "missing_glyphs": missing_glyphs,
+        "issues": issues,
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::summarize_measurement_output;
+    use super::{compact_measurement_output, summarize_measurement_output};
 
     #[test]
     fn summary_preserves_drags_array_and_defaults_to_empty() {
@@ -530,5 +615,71 @@ mod tests {
         assert_eq!(drags[1]["steps"], 40);
         assert_eq!(drags[1]["gpu_p95_ms"], 0.5);
         assert_eq!(drags[1]["layout_jitter_count"], 1);
+    }
+    #[test]
+    fn compact_output_is_concise_and_surfaces_issues() {
+        let passing = serde_json::json!({
+            "overflow_budget_passed": true,
+            "overflow_assertions_passed": true,
+            "paint_clip_assertions_passed": true,
+            "overlap_assertions_passed": true,
+            "gap_assertions_passed": true,
+            "text_clip_budget_passed": true,
+            "click_dispatch_budget_passed": true,
+            "headless_frame_budget_passed": true,
+            "reports": []
+        });
+        let compact = compact_measurement_output(&passing);
+        assert_eq!(compact["format"], "amec.measure.compact.v1");
+        assert_eq!(compact["passed"], true);
+        assert_eq!(compact["overflows"], 0);
+        assert_eq!(compact["clipped"], 0);
+        assert_eq!(compact["missing_glyphs"], 0);
+        assert_eq!(compact["issues"], serde_json::json!([]));
+        let pretty = serde_json::to_string_pretty(&compact).expect("serialize compact");
+        assert!(
+            pretty.lines().count() < 15,
+            "compact output too long:\n{pretty}"
+        );
+
+        let failing = serde_json::json!({
+            "source": "app.ame",
+            "overflow_budget_passed": false,
+            "overflow_assertions_passed": true,
+            "paint_clip_assertions_passed": true,
+            "overlap_assertions_passed": true,
+            "gap_assertions_passed": true,
+            "text_clip_budget_passed": false,
+            "click_dispatch_budget_passed": true,
+            "headless_frame_budget_passed": true,
+            "reports": [{
+                "viewport": { "width": 800, "height": 600 },
+                "scale_factor": 1.0,
+                "nodes": [],
+                "overflows": [{
+                    "node": 1,
+                    "parent": 0,
+                    "horizontal": true,
+                    "vertical": false,
+                    "overflow_x": 12.0,
+                    "overflow_y": 0.0
+                }],
+                "text_rasters": [{
+                    "clipped_pixels": 5,
+                    "missing_glyphs": 2
+                }]
+            }]
+        });
+        let fail_compact = compact_measurement_output(&failing);
+        assert_eq!(fail_compact["passed"], false);
+        assert_eq!(fail_compact["overflows"], 1);
+        assert_eq!(fail_compact["clipped"], 5);
+        assert_eq!(fail_compact["missing_glyphs"], 2);
+        let issues = fail_compact["issues"].as_array().expect("issues array");
+        assert_eq!(issues.len(), 3);
+        assert_eq!(issues[0]["kind"], "overflow");
+        assert_eq!(issues[0]["location"], "app.ame");
+        assert_eq!(issues[1]["kind"], "clipped_text");
+        assert_eq!(issues[2]["kind"], "missing_glyphs");
     }
 }
