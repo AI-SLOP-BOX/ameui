@@ -21,6 +21,7 @@ use ame_ui::lang::{
 use ame_ui::view::{AccessibilityRole, ViewKind, ViewNode, ViewTree};
 use serde_json::{Value, json};
 
+mod agent_cli_batch;
 mod agent_cli_catalog;
 mod agent_cli_diagnostics;
 mod agent_cli_dry_run;
@@ -46,7 +47,7 @@ pub(super) fn print_json(value: &Value) {
 // (1) `amec check --format json`
 // ---------------------------------------------------------------------------
 
-/// `amec check FILE.ame [--format json|text] [--dry-run] [--scenario F.json] [--translations F.ame] [--locales DIR] [--strict-locales]`
+/// `amec check FILE.ame... [--format json|text] [--dry-run] [--scenario F.json] [--translations F.ame] [--locales DIR] [--strict-locales]`
 pub fn check_command(rest: &[String]) -> Result<(), String> {
     let format = parse_option(rest, "--format").unwrap_or_else(|| "text".to_owned());
     if format != "json" && format != "text" {
@@ -78,7 +79,7 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
             value_arg_indices.insert(idx + 1);
         }
     }
-    let mut path_opt: Option<&String> = None;
+    let mut paths: Vec<&String> = Vec::new();
     for (idx, item) in rest.iter().enumerate() {
         if value_arg_indices.contains(&idx) {
             continue;
@@ -86,8 +87,8 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
         match item.as_str() {
             "--format" | "--scenario" | "--translations" | "--locales" | "--dry-run"
             | "--strict-locales" | "--strict" | "--lib" => {}
-            other if other.ends_with(".ame") && path_opt.is_none() => {
-                path_opt = Some(item);
+            other if other.ends_with(".ame") => {
+                paths.push(item);
             }
             other => {
                 let message = format!("unexpected check argument `{other}`");
@@ -127,7 +128,35 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
         }
         return Err(message);
     }
-    let path = match path_opt {
+    if paths.len() > 1 {
+        if dry_run || scenario.is_some() {
+            let message = "--dry-run/--scenario accepts only a single .ame file".to_owned();
+            if format == "json" {
+                print_json(&json!({
+                    "status": "error",
+                    "format": "json",
+                    "diagnostics": [{
+                        "source": "",
+                        "line": 1,
+                        "column": 1,
+                        "code": "invalid_argument",
+                        "message": message,
+                    }],
+                }));
+                return Err(String::new());
+            }
+            return Err(message);
+        }
+        return agent_cli_batch::check_multiple_files(
+            &paths,
+            &format,
+            &sources,
+            strict_locales,
+            strict_lint,
+            lib_mode,
+        );
+    }
+    let path = match paths.into_iter().next() {
         Some(path) => path,
         None => {
             let message = "check requires a .ame file".to_owned();
@@ -570,6 +599,75 @@ component BrokenPill(label: String) {
         let err = check_command(&["--lib".to_owned(), bad_path.to_string_lossy().into_owned()])
             .expect_err("invalid component must fail with --lib");
         assert!(err.contains("UnknownWidget"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn check_command_supports_multiple_files_in_batch() {
+        let dir = std::env::temp_dir().join(format!(
+            "amec_check_batch_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let ok_a = dir.join("a.ame");
+        let ok_b = dir.join("b.ame");
+        let bad = dir.join("bad.ame");
+        std::fs::write(
+            &ok_a,
+            r#"
+app A {
+  window { title: "A" size: 400, 200 min_size: 200, 100 }
+  view { Text("A") }
+}
+"#,
+        )
+        .expect("write a");
+        std::fs::write(
+            &ok_b,
+            r#"
+app B {
+  window { title: "B" size: 400, 200 min_size: 200, 100 }
+  view { Text("B") }
+}
+"#,
+        )
+        .expect("write b");
+        std::fs::write(
+            &bad,
+            r#"
+app Bad {
+  window { title: "Bad" size: 400, 200 min_size: 200, 100 }
+  view { MissingWidget("x") }
+}
+"#,
+        )
+        .expect("write bad");
+
+        check_command(&[
+            ok_a.to_string_lossy().into_owned(),
+            ok_b.to_string_lossy().into_owned(),
+        ])
+        .expect("batch of valid files should pass");
+
+        let err = check_command(&[
+            ok_a.to_string_lossy().into_owned(),
+            bad.to_string_lossy().into_owned(),
+        ])
+        .expect_err("batch with invalid file must fail");
+        assert!(err.contains("1/2 file(s)"), "unexpected error: {err}");
+        assert!(err.contains("MissingWidget"), "unexpected error: {err}");
+
+        let dry_err = check_command(&[
+            ok_a.to_string_lossy().into_owned(),
+            ok_b.to_string_lossy().into_owned(),
+            "--dry-run".to_owned(),
+        ])
+        .expect_err("--dry-run must reject multiple files");
+        assert!(dry_err.contains("single .ame file"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
