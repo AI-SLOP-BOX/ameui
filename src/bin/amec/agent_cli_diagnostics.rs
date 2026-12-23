@@ -59,6 +59,25 @@ fn classify(message: &str, source: &str) -> (&'static str, String, Vec<String>) 
             lower(&["compact", "standard", "comfortable"]),
         );
     }
+    if message.starts_with("unknown Ame icon") {
+        let icons: Vec<&str> = ame_ui::icons::names().collect();
+        let hint = match closest(message, &icons) {
+            Some(name) => format!("hint: did you mean `{name}`?"),
+            None => "hint: check the icon name against `amec catalog`".to_owned(),
+        };
+        return (
+            "unknown_icon",
+            hint,
+            icons.into_iter().map(str::to_owned).collect(),
+        );
+    }
+    if message.starts_with("button size must be") {
+        return (
+            "invalid_button_size",
+            "hint: use `small`, `regular`, or `large`".to_owned(),
+            lower(&["small", "regular", "large"]),
+        );
+    }
     let declared = declarations_in_source(source);
     let declared_refs = declared.iter().map(String::as_str).collect::<Vec<_>>();
     if message.starts_with("unknown state") || message.starts_with("unknown binding") {
@@ -153,4 +172,26 @@ pub(super) fn diagnostic_json(diagnostic: &Diagnostic, source: &str) -> Value {
         );
     }
     entry
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_unknown_icon_with_closest_suggestion() {
+        let (code, hint, options) = classify("unknown Ame icon `serch`", "");
+        assert_eq!(code, "unknown_icon");
+        assert!(hint.contains("search"), "unexpected hint: {hint}");
+        assert!(options.iter().any(|name| name == "search"));
+    }
+
+    #[test]
+    fn classifies_invalid_button_size() {
+        let (code, hint, options) =
+            classify("button size must be `small`, `regular`, or `large`", "");
+        assert_eq!(code, "invalid_button_size");
+        assert!(hint.contains("regular"), "unexpected hint: {hint}");
+        assert_eq!(options, vec!["small", "regular", "large"]);
+    }
 }
