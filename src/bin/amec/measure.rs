@@ -211,31 +211,7 @@ pub(super) fn run(
                 },
             )?;
             let frame = outcome.frame;
-            let f = outcome.failures;
-            let mut failures = Vec::new();
-            for (flag, name) in [
-                (f.overflow_budget_failed, "max_overflows"),
-                (f.text_clip_budget_failed, "max_clipped_text_pixels"),
-                (f.overflow_assertion_failed, "assert_no_overflow"),
-                (f.paint_clip_assertion_failed, "assert_no_clip"),
-                (f.text_assertion_failed, "assert_text"),
-                (f.focus_assertion_failed, "assert_focused"),
-                (f.focus_order_failed, "focus_order"),
-                (f.target_state_assertion_failed, "assert_target_state"),
-                (f.state_assertion_failed, "assert_state"),
-                (f.size_range_failed, "assert_size_range"),
-                (f.alignment_failed, "assert_aligned"),
-                (f.overlap_failed, "assert_no_overlap"),
-                (f.gap_failed, "assert_gap"),
-                (f.centering_failed, "assert_centered"),
-                (f.bounds_failed, "assert_bounds"),
-                (f.visual_center_failed, "assert_visual_center"),
-                (f.regression_failed, "quality_audits"),
-            ] {
-                if flag {
-                    failures.push(name.to_owned());
-                }
-            }
+            let failures = outcome.failures.failed_names();
             let overflows = frame["layout_assertions"]["observed"].as_u64().unwrap_or(0) as usize;
             let clipped_text_pixels = frame["text_clip_assertions"]["observed"]
                 .as_u64()
