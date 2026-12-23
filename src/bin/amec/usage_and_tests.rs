@@ -46,7 +46,8 @@ Interactions and assertions:
   --action NAME              dispatch a named action
   --type FIELD|SELECTOR=TEXT type into a field matched by placeholder or selector
   --key-press FIELD=KEY      press a key with modifiers (e.g. Notes=Primary+A)
-  --assert-text LABEL=TEXT / --assert-text-contains LABEL=SUBSTRING
+  --assert-text TEXT|LABEL=TEXT / --assert-text-contains SUBSTRING|LABEL=SUBSTRING
+                             match painted node label or accessibility name
   --assert-bounds LABEL=RECT / --assert-width-range LABEL=MIN,MAX
   --assert-region-color X,Y,W,H=#HEX[,TOL[,MIN_RATIO]]  verify region pixel color
   --assert-focused LABEL     expect a labeled node to hold focus
