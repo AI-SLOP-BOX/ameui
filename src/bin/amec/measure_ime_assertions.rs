@@ -144,9 +144,66 @@ pub(crate) fn is_ime_editable_text_node(
 /// the field bounds and aligns with rendered preedit pixels, and run a
 /// Commit -> Backspace -> Commit -> ArrowLeft -> Delete round-trip (plus
 /// scrolled TextArea preedit alignment when a TextArea is present).
+fn ime_node_label(node: &ame_ui::view::ViewNode) -> Option<&str> {
+    if let Some(name) = node.accessibility.as_ref().and_then(|a| a.name.as_deref())
+        && !name.is_empty()
+    {
+        return Some(name);
+    }
+    match &node.kind {
+        ame_ui::view::ViewKind::TextField { placeholder, .. } if !placeholder.is_empty() => {
+            Some(placeholder.as_str())
+        }
+        ame_ui::view::ViewKind::TextArea { placeholder, .. } if !placeholder.is_empty() => {
+            Some(placeholder.as_str())
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn matches_ime_field(node: &ame_ui::view::ViewNode, query: &str) -> bool {
+    let q = query.trim();
+    if q.is_empty() {
+        return false;
+    }
+    if node.accessibility.as_ref().and_then(|a| a.name.as_deref()) == Some(q) {
+        return true;
+    }
+    match &node.kind {
+        ame_ui::view::ViewKind::TextField {
+            placeholder, value, ..
+        } => placeholder == q || value == q,
+        ame_ui::view::ViewKind::TextArea {
+            placeholder, value, ..
+        } => placeholder == q || value == q,
+        _ => false,
+    }
+}
+
+pub(super) fn matches_ime_field_contains(node: &ame_ui::view::ViewNode, query: &str) -> bool {
+    let q = query.trim();
+    if q.is_empty() {
+        return false;
+    }
+    if node
+        .accessibility
+        .as_ref()
+        .and_then(|a| a.name.as_deref())
+        .is_some_and(|name| name.contains(q))
+    {
+        return true;
+    }
+    match &node.kind {
+        ame_ui::view::ViewKind::TextField { placeholder, .. } => placeholder.contains(q),
+        ame_ui::view::ViewKind::TextArea { placeholder, .. } => placeholder.contains(q),
+        _ => false,
+    }
+}
+
 pub(super) fn probe_ime_round_trip(
     harness: &mut UiTestHarness<ame_ui::lang::AmeRuntime>,
     report: &ame_ui::testing::HeadlessMeasurementReport,
+    target_field: Option<&str>,
 ) -> serde_json::Value {
     let fallback_password = report.nodes.iter().find(|n| {
         n.kind == "text_field"
@@ -171,32 +228,70 @@ pub(super) fn probe_ime_round_trip(
                 && is_ime_editable_text_node(harness.tree(), n.id)
         })
         .collect();
-    let preferred = candidates.iter().copied().find(|n| {
-        let b = n.geometry.expect("checked above").bounds;
-        let x = f64::from(b[0]) + f64::from(b[2]) * 0.5;
-        let y = f64::from(b[1]) + f64::from(b[3]) * 0.5;
-        if !harness.focus_at(x, y) {
-            return false;
-        }
-        let before = harness.focused_text_value().unwrap_or_default();
-        let committed = harness.ime_commit("a").unwrap_or(false);
-        let after = harness.focused_text_value().unwrap_or_default();
-        let bound_updated = committed && after != before;
-        if bound_updated {
-            let _ = harness.press_key("Named(Backspace)", ame_ui::event::KeyModifiers::default());
-        }
-        bound_updated
-    });
-    let Some(field) = preferred
-        .or_else(|| candidates.first().copied())
-        .or(fallback_password)
-    else {
+    let (selected, selected_by) = if let Some(query) = target_field {
+        let exact = candidates.iter().copied().find(|n| {
+            harness
+                .tree()
+                .node(n.id)
+                .is_some_and(|vn| matches_ime_field(vn, query))
+        });
+        let partial = exact.or_else(|| {
+            candidates.iter().copied().find(|n| {
+                harness
+                    .tree()
+                    .node(n.id)
+                    .is_some_and(|vn| matches_ime_field_contains(vn, query))
+            })
+        });
+        let Some(matched) = partial else {
+            return json!({
+                "kind": "ime_probe",
+                "requested_field": query,
+                "error": format!("no editable text_field or text_area matched --ime-field `{query}`"),
+                "passed": false,
+            });
+        };
+        (Some(matched), "explicit")
+    } else {
+        let preferred = candidates.iter().copied().find(|n| {
+            let b = n.geometry.expect("checked above").bounds;
+            let x = f64::from(b[0]) + f64::from(b[2]) * 0.5;
+            let y = f64::from(b[1]) + f64::from(b[3]) * 0.5;
+            if !harness.focus_at(x, y) {
+                return false;
+            }
+            let before = harness.focused_text_value().unwrap_or_default();
+            let committed = harness.ime_commit("a").unwrap_or(false);
+            let after = harness.focused_text_value().unwrap_or_default();
+            let bound_updated = committed && after != before;
+            if bound_updated {
+                let _ =
+                    harness.press_key("Named(Backspace)", ame_ui::event::KeyModifiers::default());
+            }
+            bound_updated
+        });
+        let picked = preferred
+            .or_else(|| candidates.first().copied())
+            .or(fallback_password);
+        let reason = if preferred.is_some() {
+            "auto_bound_writeback"
+        } else {
+            "fallback_first"
+        };
+        (picked, reason)
+    };
+    let Some(field) = selected else {
         return json!({
             "kind": "ime_probe",
             "error": "no editable text_field or text_area found in view tree",
             "passed": false,
         });
     };
+    let field_label = harness
+        .tree()
+        .node(field.id)
+        .and_then(ime_node_label)
+        .map(str::to_owned);
     let bounds = field.geometry.expect("checked above").bounds;
     let field_rect = [
         f64::from(bounds[0]),
@@ -459,6 +554,9 @@ pub(super) fn probe_ime_round_trip(
     json!({
         "kind": "ime_probe",
         "host_action_bound": host_action_bound,
+        "host_writeback_missing": host_action_bound,
+        "selected_by": selected_by,
+        "field_label": field_label,
         "round_trip_verified": round_trip_verified,
         "field_bounds": field_rect,
         "ime_cursor_area": ime_area,
@@ -657,5 +755,42 @@ mod tests {
             preedit_diff_y_band(&gray_only, &base, [0.0, 0.0, 20.0, 20.0], f64::NAN),
             Some((2, 6.0, 8.0))
         );
+    }
+
+    #[test]
+    fn ime_field_matchers_support_exact_and_contains_on_placeholder_and_a11y_name() {
+        let mut node = make_node(
+            1,
+            ViewKind::TextField {
+                value: "20%".to_owned(),
+                placeholder: "設定を検索...".to_owned(),
+                invalid: false,
+                disabled: false,
+                password: false,
+                allow_reveal: false,
+                change_action_id: Some("settings_search_changed".to_owned()),
+                submit_action_id: None,
+                debounce_ms: None,
+                read_only: false,
+                select_stem: false,
+                scrub: None,
+                leading_icon: None,
+                autofocus: false,
+            },
+            Vec::new(),
+        );
+        assert!(matches_ime_field(&node, "設定を検索..."));
+        assert!(matches_ime_field(&node, "20%"));
+        assert!(!matches_ime_field(&node, "検索"));
+        assert!(matches_ime_field_contains(&node, "検索"));
+        assert_eq!(ime_node_label(&node), Some("設定を検索..."));
+
+        node.accessibility = Some(ame_ui::view::AccessibilityProperties {
+            name: Some("Search settings".to_owned()),
+            ..Default::default()
+        });
+        assert!(matches_ime_field(&node, "Search settings"));
+        assert!(matches_ime_field_contains(&node, "Search"));
+        assert_eq!(ime_node_label(&node), Some("Search settings"));
     }
 }
