@@ -23,7 +23,7 @@ app RowReorderProbe {
 "#;
 
 fn renderer_with_rows() -> WidgetRenderer {
-    let runtime = crate::lang::compile("req503_rows.ame", SOURCE).expect("compiles");
+    let runtime = crate::lang::compile("rows.ame", SOURCE).expect("compiles");
     let tree = runtime.view_tree().expect("view tree builds");
     let context = StateContext::default();
     let mut states = context.view_state_store();

@@ -12,7 +12,7 @@ app AsyncGuardProbe {
 "#;
 
 fn runtime() -> AmeRuntime {
-    compile("req513_async_guard.ame", SOURCE).expect("source compiles")
+    compile("async_guard.ame", SOURCE).expect("source compiles")
 }
 
 #[test]

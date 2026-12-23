@@ -251,8 +251,8 @@ app StableOrdinal {
 #[test]
 fn horizontal_virtual_list_explicit_id_is_stable_in_view_tree() {
     let source = r#"
-app Req409 {
-  window { title: "Req409" size: 600, 200 min_size: 320, 120 }
+app HorizontalVirtualListProbe {
+  window { title: "HorizontalVirtualListProbe" size: 600, 200 min_size: 320, 120 }
   record Item { id: String; label: String; }
   bind items: List<Item> = [];
   action pick;
@@ -263,7 +263,7 @@ app Req409 {
   }
 }
 "#;
-    let mut runtime = compile("req409.ame", source).expect("compiles");
+    let mut runtime = compile("horizontal_virtual_list.ame", source).expect("compiles");
     let items: Vec<Value> = (0..4)
         .map(|id| {
             Value::Record(std::collections::BTreeMap::from([
@@ -354,7 +354,7 @@ fn text_field_secure_option_lowers_to_password_with_reveal() {
     // REQ-475: `secure: true` is DSL sugar for a masked TextField whose
     // built-in reveal control is enabled. The binding itself stays plaintext.
     let source = r#"
-app Req475Probe {
+app SecureProbe {
   window { title: "P" size: 400, 240 min_size: 240, 140 }
   bind pw: String = "s3cret";
   view {
@@ -362,7 +362,7 @@ app Req475Probe {
   }
 }
 "#;
-    let runtime = compile("req475_secure_probe.ame", source).expect("compiles");
+    let runtime = compile("secure_probe.ame", source).expect("compiles");
     assert_eq!(
         runtime.state("pw"),
         Some(&Value::String("s3cret".to_owned()))
@@ -469,7 +469,7 @@ app RadioProbe {
 #[test]
 fn read_only_text_inputs_compile_and_reject_typing() {
     let source = r#"
-app Req488Probe {
+app ReadOnlyProbe {
   window { title: "RO" size: 420, 260 min_size: 240, 160 }
   bind title: String = "fixed";
   bind notes: String = "pinned";
@@ -482,7 +482,7 @@ app Req488Probe {
 }
 "#;
     let runtime =
-        compile("req488_read_only_probe.ame", source).expect("read_only DSL option compiles");
+        compile("read_only_probe.ame", source).expect("read_only DSL option compiles");
     let tree = runtime.view_tree().expect("view tree builds");
 
     fn collect_read_only(node: &crate::view::ViewNode, out: &mut Vec<bool>) {
