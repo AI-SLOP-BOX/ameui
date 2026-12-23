@@ -231,14 +231,19 @@ pub(super) fn lower_modifiers(
             child,
         } => {
             let child = lower_widget(child, states, components, component_stack)?;
+            let resolved_text = render_template(text, states)?;
+            let resolved_shortcut = shortcut
+                .as_deref()
+                .map(|value| render_template(value, states))
+                .transpose()?;
             let spec = crate::widget_markers::TooltipMarkerSpec {
-                text: text.clone(),
-                shortcut: shortcut.clone(),
+                text: resolved_text.clone(),
+                shortcut: resolved_shortcut.clone(),
                 delay_ms: *delay_ms,
             };
             let tooltip = View::Tooltip {
-                text: text.clone(),
-                shortcut: shortcut.clone(),
+                text: resolved_text,
+                shortcut: resolved_shortcut,
                 delay_ms: *delay_ms,
                 child: Box::new(child),
             };

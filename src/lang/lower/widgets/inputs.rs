@@ -64,7 +64,7 @@ pub(super) fn lower_inputs(
                 button
             };
             let button = if let Some(tooltip) = tooltip {
-                button.tooltip(tooltip)
+                button.tooltip(render_template(tooltip, states)?)
             } else {
                 button
             };
