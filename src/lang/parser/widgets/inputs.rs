@@ -62,9 +62,17 @@ impl Parser {
                         );
                     }
                     ProgressBarValue::Literal(value as u8)
+                } else if matches!(&self.tokens[self.cursor].kind, TokenKind::Float(_)) {
+                    let value = self.take_f64("progress fraction")?;
+                    if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+                        return Err(
+                            self.error_here("progress fraction must be between 0.0 and 1.0")
+                        );
+                    }
+                    ProgressBarValue::Literal((value * 100.0).round() as u8)
                 } else {
                     ProgressBarValue::Binding(
-                        self.take_ident("Int binding or progress percentage")?,
+                        self.take_ident("Int/Float binding or progress value")?,
                     )
                 };
                 self.expect_symbol(')')?;
