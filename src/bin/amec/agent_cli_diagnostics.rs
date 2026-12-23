@@ -194,4 +194,41 @@ mod tests {
         assert!(hint.contains("regular"), "unexpected hint: {hint}");
         assert_eq!(options, vec!["small", "regular", "large"]);
     }
+
+    #[test]
+    fn classifies_widget_modifier_and_theme_errors() {
+        let (code, hint, _) = classify("unknown widget `Buton`", "");
+        assert_eq!(code, "unknown_widget");
+        assert!(hint.contains("Button"), "unexpected hint: {hint}");
+
+        let (code, hint, _) = classify("found unknown modifier `.pading`", "");
+        assert_eq!(code, "unknown_modifier");
+        assert!(hint.contains("padding"), "unexpected hint: {hint}");
+
+        let (code, hint, _) = classify("unknown theme token `acccent`", "");
+        assert_eq!(code, "unknown_theme_token");
+        assert!(hint.contains("accent"), "unexpected hint: {hint}");
+
+        let (code, _, options) = classify("unknown theme mode `sepia`", "");
+        assert_eq!(code, "unknown_theme_mode");
+        assert_eq!(options, vec!["light", "dark"]);
+
+        let (code, _, options) = classify("unknown theme density `tiny`", "");
+        assert_eq!(code, "unknown_theme_density");
+        assert_eq!(options, vec!["compact", "standard", "comfortable"]);
+
+        let (code, _, options) = classify("unexpected syntax error", "");
+        assert_eq!(code, "compile_error");
+        assert!(options.is_empty());
+    }
+
+    #[test]
+    fn edit_distance_and_declarations_helpers() {
+        assert_eq!(edit_distance("kitten", "sitting"), 3);
+        assert_eq!(edit_distance("same", "same"), 0);
+        assert_eq!(
+            declarations_in_source("state count = 0; action count() {}"),
+            vec!["state", "count", "0", "action"]
+        );
+    }
 }
