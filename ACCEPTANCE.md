@@ -6,14 +6,14 @@
 | ID | 基準 | 検証手段 | 合格条件 |
 |---|---|---|---|
 | C1 | CI が緑 | Linux CI ログ | `UNIT TEST OK` かつ `done` |
-| C2 | 全ローカルテストが緑 | `cargo test --lib` / `measurement` / `codegen_cli` / `cli_e2e` / `req547_cli` | すべて `0 failed` |
+| C2 | 全ローカルテストが緑 | `cargo test --lib` / `measurement` / `codegen_cli` / `cli_e2e` / `cli_ime_escape` | すべて `0 failed` |
 | C3 | examples ゲートが緑 | `scripts/check_examples.sh` | `amec check` / `measure` / wasm / `cargo test --examples` すべて PASS |
 | C4 | 旗艦画面の実ピクセル E2E が緑 | `tools/*_e2e.py` 5 本 | `FILER` / `FILER_ACTIONS` / `VISUAL` / `STANDARD_VISUAL` / `CONTROL_CENTER_MAC` すべて PASS |
 | C5 | dead capability が無い | `tests/acceptance_dead_capability.rs` | 宣言した全機能がテスト・example・CLI のいずれかから到達可能 |
 | C6 | 800 行制約 | `wc -l` 走査 | 全 `.rs` が 800 行以下 |
 | C7 | 環境先回り | `scripts/preflight.sh` | 全ビルド/CI エントリポイントで先に実行され、容量・SSH・CI 異常を検知/是正する |
 | REQ-683 | ビューポート式 | `viewport_expressions_follow_headless_resize_in_logical_pixels` | 幅・高さの閾値を越えると、HiDPI でも論理ピクセルに従ってスタックの方向が切り替わる |
-| REQ-685 | `.ame` の Timeline 操作 | `req685_timeline` と `measure_click_dispatches_timeline_scrub_and_marker_delete` | 7 種類の操作が指定したアクションに届き、CLI からのスクラブとマーカー削除でも状態が変わる |
+| REQ-685 | `.ame` の Timeline 操作 | `timeline_cli` と `measure_click_dispatches_timeline_scrub_and_marker_delete` | 7 種類の操作が指定したアクションに届き、CLI からのスクラブとマーカー削除でも状態が変わる |
 | REQ-686 | プレビューの状態保持 | `preview_reload_keeps_text_edits_and_resets_changed_binding_types` | 入力とトグルは保存後も残り、型が変わったバインディングには新しい初期値が入る |
 | REQ-695 | ロケール別の数値・日時 | `locale_negotiation::formatting` のテスト | 同じ値を日本語・ドイツ語・英語の各書式で表示できる |
 | REQ-709 | GPU テキストの安全な高速路 | `gpu_glyph::tests::*` 4 本 + `gpu_glyph_text_is_opt_in` | アウトライン書体だけが `draw_glyphs` に載り、色/ビットマップ絵文字は CPU ラスタへ落ちる。既定は CPU で、ネイティブホストだけが opt-in する（REQ-653 と既存の画素ピンが緑のまま） |
