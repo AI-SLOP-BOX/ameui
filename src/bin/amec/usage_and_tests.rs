@@ -1,5 +1,5 @@
 pub(super) fn usage() -> String {
-    "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec doctor PATH... [--format json|text] [--strict-fmt] [--fix-fmt]  (batch compile + lower + bytecode + headless render + fmt check)\n  amec check FILE.ame [--format json|text] [--dry-run --scenario FILE.json]  (REQ-494: structured diagnostics / scenario validation)\n  amec lsp [--stdio]
+    "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec doctor PATH... [--format json|text] [--strict-fmt] [--fix-fmt]  (batch compile + lower + bytecode + headless render + fmt check)\n  amec check FILE.ame... [--format json|text] [--dry-run --scenario FILE.json]  (REQ-494: structured diagnostics / scenario validation)\n  amec lsp [--stdio]
   amec schema  (REQ-494: self-describing widgets, arguments, modifiers, theme/accessibility keys as JSON)
   amec tree FILE.ame [--action NAME ...]
   amec semantic-tree FILE.ame [--scale F]
