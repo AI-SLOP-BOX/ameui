@@ -4,6 +4,8 @@ pub(super) mod annotate;
 pub(super) mod microinteractions_probe;
 #[path = "motion_probe.rs"]
 pub(super) mod motion_probe;
+#[path = "snapshot_state.rs"]
+pub(super) mod snapshot_state;
 #[path = "sweep_scroll_audit.rs"]
 pub(super) mod sweep_scroll_audit;
 #[path = "visual_gap_audits.rs"]
@@ -48,6 +50,7 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) max_unexpected_multiline: Option<usize>,
     pub(crate) audit_modal_occlusion: bool,
     pub(crate) annotate_path: Option<std::path::PathBuf>,
+    pub(crate) snapshot_state: Option<snapshot_state::SnapshotStateSpec>,
 }
 
 impl Default for QualityAuditOptions {
@@ -85,6 +88,7 @@ impl Default for QualityAuditOptions {
             max_unexpected_multiline: None,
             audit_modal_occlusion: false,
             annotate_path: None,
+            snapshot_state: None,
         }
     }
 }
@@ -312,6 +316,10 @@ pub(crate) fn parse_flag(
                 return Err("--annotate requires a non-empty PNG output path".into());
             }
             opts.annotate_path = Some(std::path::PathBuf::from(value));
+            Ok(true)
+        }
+        "--snapshot-state" => {
+            opts.snapshot_state = Some(snapshot_state::parse(value)?);
             Ok(true)
         }
         _ => Ok(false),
