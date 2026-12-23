@@ -38,24 +38,23 @@ pub(super) fn lower_dynamic(
             // drops it — so non-visible screens pay no lowering cost and their
             // windowed collections never consume virtual-list ordinals
             // (keeping the IDs in `virtual_list_source_indices` stable).
-            let placeholder = || View::Text(String::new());
             if condition_value {
                 View::If {
                     condition: true,
-                    then_view: Box::new(lower_widget(
+                    then_branch: Box::new(lower_widget(
                         then_widget,
                         states,
                         components,
                         component_stack,
                     )?),
-                    else_view: else_widget.as_ref().map(|_| Box::new(placeholder())),
+                    else_branch: None,
                 }
             } else {
                 View::If {
                     condition: false,
-                    then_view: Box::new(placeholder()),
-                    else_view: else_widget
-                        .as_ref()
+                    then_branch: Box::new(View::VStack(Vec::new())),
+                    else_branch: else_widget
+                        .as_deref()
                         .map(|widget| {
                             lower_widget(widget, states, components, component_stack).map(Box::new)
                         })
@@ -63,19 +62,15 @@ pub(super) fn lower_dynamic(
                 }
             }
         }
-        Widget::Responsive {
-            breakpoint,
-            narrow,
-            wide,
-        } => {
-            // Keep BOTH branches in the built tree: the renderer picks by
-            // measured width using `breakpoint`. Previously only `wide` was
-            // lowered, so responsive layouts never responded to narrow widths.
-            View::Responsive {
-                breakpoint: *breakpoint,
-                regular_breakpoint: None,
-                compact: Some(Box::new(lower_widget(
-                    narrow,
+        Widget::Adaptive { compact, wide } => {
+            // REQ-379: `build_node` picks one of `compact` / `wide` using the
+            // live viewport width, so unlike `View::If` both branches are
+            // needed at build time.
+            View::Adaptive {
+                compact: compact.as_deref().map(|widget| {
+                    lower_widget(widget, states, components, component_stack).map(Box::new)
+                }).transpose()?.unwrap_or_else(|| Box::new(lower_widget(
+                    wide,
                     states,
                     components,
                     component_stack,
@@ -130,7 +125,16 @@ pub(super) fn lower_dynamic(
                         }
                     }
                 } else {
-                    super::optionalize(parameter.ty, evaluate(expression, states)?)
+                    let value = match evaluate(expression, states)? {
+                        Value::String(text)
+                            if matches!(expression, Expr::Literal(Value::String(_)))
+                                && text.contains('{') =>
+                        {
+                            Value::String(render_template(&text, states)?)
+                        }
+                        other => other,
+                    };
+                    super::optionalize(parameter.ty, value)
                 };
                 evaluated_arguments.push((parameter.name.clone(), value));
             }
