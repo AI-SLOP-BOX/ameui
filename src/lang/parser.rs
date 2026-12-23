@@ -136,15 +136,24 @@ use super::*;
 
 fn parse_theme_color(value: &str) -> Option<vello::peniko::Color> {
     let hex = value.strip_prefix('#')?;
-    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
     let channel = |range| u8::from_str_radix(&hex[range], 16).ok();
-    Some(vello::peniko::Color::from_rgb8(
-        channel(0..2)?,
-        channel(2..4)?,
-        channel(4..6)?,
-    ))
+    match hex.len() {
+        6 => Some(vello::peniko::Color::from_rgb8(
+            channel(0..2)?,
+            channel(2..4)?,
+            channel(4..6)?,
+        )),
+        8 => Some(vello::peniko::Color::from_rgba8(
+            channel(0..2)?,
+            channel(2..4)?,
+            channel(4..6)?,
+            channel(6..8)?,
+        )),
+        _ => None,
+    }
 }
 
 pub(super) fn insert_record_path_types(
