@@ -18,6 +18,16 @@ fn parse_click_point(point: &str) -> Option<(f64, f64)> {
 
 pub(super) fn run(
     path: String,
+    source: String,
+    runtime: AmeRuntime,
+    compile_ms: f64,
+    arguments: Vec<String>,
+) -> Result<(), String> {
+    theme_override::run_with_theme_override(path, source, runtime, compile_ms, arguments, run_inner)
+}
+
+fn run_inner(
+    path: String,
     _source: String,
     runtime: AmeRuntime,
     compile_ms: f64,
@@ -775,6 +785,8 @@ pub(crate) mod quality_audits;
 mod scenario;
 #[path = "measure/summary.rs"]
 mod summary;
+#[path = "measure/theme_override.rs"]
+mod theme_override;
 pub(crate) use quality_audits::QualityAuditOptions;
 
 #[cfg(test)]
