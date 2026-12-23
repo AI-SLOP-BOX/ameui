@@ -67,14 +67,15 @@ pub(super) fn lower_dynamic(
             // live viewport width, so unlike `View::If` both branches are
             // needed at build time.
             View::Adaptive {
-                compact: compact.as_deref().map(|widget| {
-                    lower_widget(widget, states, components, component_stack).map(Box::new)
-                }).transpose()?.unwrap_or_else(|| Box::new(lower_widget(
-                    wide,
-                    states,
-                    components,
-                    component_stack,
-                )?)),
+                compact: compact
+                    .as_deref()
+                    .map(|widget| {
+                        lower_widget(widget, states, components, component_stack).map(Box::new)
+                    })
+                    .transpose()?
+                    .unwrap_or_else(|| {
+                        Box::new(lower_widget(wide, states, components, component_stack)?)
+                    }),
                 regular: None,
                 wide: Box::new(lower_widget(wide, states, components, component_stack)?),
             }
