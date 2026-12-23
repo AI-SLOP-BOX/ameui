@@ -84,6 +84,27 @@ fn lint_widget_tree(
             lint_if_condition(condition, select_option_ids, diagnostics, seen);
         }
 
+        if let Widget::ComponentCall {
+            name, arguments, ..
+        } = widget
+        {
+            for (arg_name, expr) in arguments {
+                if let Expr::Literal(Value::String(s)) = expr
+                    && let Some(placeholder) = single_template_placeholder(s)
+                {
+                    push_unique(
+                        diagnostics,
+                        seen,
+                        "literal_template_in_component_arg",
+                        format!(
+                            "component `{name}` argument `{arg_name}` passes literal template `\"{s}\"`; pass `{placeholder}` directly or bind it as an expression so it is not rendered verbatim"
+                        ),
+                        false,
+                    );
+                }
+            }
+        }
+
         if let Widget::Stack {
             axis: StackAxis::Horizontal,
             children,
@@ -284,6 +305,19 @@ fn visible_text_expression(widget: &Widget) -> Option<&Expr> {
         } => Some(expr),
         _ => None,
     }
+}
+
+fn single_template_placeholder(value: &str) -> Option<&str> {
+    let inner = value.strip_prefix('{')?.strip_suffix('}')?.trim();
+    if inner.is_empty() || inner.contains('{') || inner.contains('}') {
+        return None;
+    }
+    let valid_ident = inner.split('.').all(|segment| {
+        let mut chars = segment.chars();
+        matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
+            && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+    });
+    valid_ident.then_some(inner)
 }
 
 fn extract_placeholders(template: &str) -> Vec<&str> {
@@ -501,5 +535,47 @@ app SelectNonEmptyLintRepro {
             !diags.iter().any(|d| d.code == "select_if_literal_mismatch"),
             "unexpected select_if_literal_mismatch: {diags:?}"
         );
+    }
+
+    #[test]
+    fn flags_literal_template_string_in_component_argument() {
+        let source = r#"
+component BadgeCard(label: String) {
+  Text(label)
+}
+
+app ComponentLiteralTemplateProbe {
+  window { title: "Template Arg Probe" size: 400, 240 min_size: 200, 120 }
+  state user_name: String = "Ada";
+  view {
+    VStack(spacing: 8) {
+      BadgeCard(label: "{user_name}")
+      BadgeCard(label: user_name)
+    }
+  }
+}
+"#;
+        let program = compile("component_literal_template.ame", source).unwrap();
+        let diags = program.check_gui_lints(false);
+        let hits: Vec<_> = diags
+            .iter()
+            .filter(|d| d.code == "literal_template_in_component_arg")
+            .collect();
+        assert_eq!(hits.len(), 1, "expected 1 literal template lint: {diags:?}");
+        assert!(hits[0].message.contains("BadgeCard"));
+        assert!(hits[0].message.contains("user_name"));
+    }
+
+    #[test]
+    fn single_template_placeholder_parses_idents_and_ignores_plain_text() {
+        assert_eq!(super::single_template_placeholder("{foo}"), Some("foo"));
+        assert_eq!(
+            super::single_template_placeholder("{item.title}"),
+            Some("item.title")
+        );
+        assert_eq!(super::single_template_placeholder("plain"), None);
+        assert_eq!(super::single_template_placeholder("{a} {b}"), None);
+        assert_eq!(super::single_template_placeholder("{}"), None);
+        assert_eq!(super::single_template_placeholder("{123}"), None);
     }
 }
