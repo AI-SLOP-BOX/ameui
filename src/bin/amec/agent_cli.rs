@@ -323,6 +323,8 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
             })
         })
         .collect();
+    let icon_contrast_warnings =
+        agent_cli_batch::icon_contrast_warnings(&ame_ui::app::App::theme(&runtime));
     if format == "json" {
         print_json(&json!({
             "status": "ok",
@@ -332,8 +334,14 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
             "edition": runtime.language_edition().label(),
             "diagnostics": [],
             "locale_warnings": locale_warnings,
+            "icon_contrast_warnings": icon_contrast_warnings,
         }));
         return Ok(());
+    }
+    for warning in &icon_contrast_warnings {
+        if let Some(message) = warning["message"].as_str() {
+            eprintln!("warning: {message}");
+        }
     }
     for issue in &parity_issues {
         eprintln!(
