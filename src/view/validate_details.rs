@@ -25,7 +25,7 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
                 let Some(hex) = value.strip_prefix('#') else {
                     return true;
                 };
-                hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+                !matches!(hex.len(), 6 | 8) || !hex.bytes().all(|byte| byte.is_ascii_hexdigit())
             })
             || hover_strength
                 .is_some_and(|value| !value.is_finite() || !(0.0..=1.0).contains(&value)) =>
