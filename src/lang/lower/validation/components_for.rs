@@ -24,7 +24,8 @@ pub(super) fn validate_components_and_loops(
                     format!("component `{name}` does not declare a `slot`")
                 });
             }
-            if arguments.len() != component.parameters.len() {
+            let has_defaults = component.parameters.iter().any(|p| p.default.is_some());
+            if !has_defaults && arguments.len() != component.parameters.len() {
                 return Err(format!(
                     "component `{name}` expects {} arguments, got {}",
                     component.parameters.len(),
@@ -33,6 +34,15 @@ pub(super) fn validate_components_and_loops(
             }
             let mut argument_values = HashMap::new();
             for (argument_name, expression) in arguments {
+                if !component
+                    .parameters
+                    .iter()
+                    .any(|p| p.name == *argument_name)
+                {
+                    return Err(format!(
+                        "unknown argument `{argument_name}` for component `{name}`"
+                    ));
+                }
                 if argument_values
                     .insert(argument_name.as_str(), expression)
                     .is_some()
@@ -55,6 +65,8 @@ pub(super) fn validate_components_and_loops(
             for parameter in &component.parameters {
                 let expression = argument_values
                     .get(parameter.name.as_str())
+                    .copied()
+                    .or(parameter.default.as_ref())
                     .ok_or_else(|| {
                         format!(
                             "component `{name}` is missing argument `{}`",
@@ -338,4 +350,37 @@ pub(super) fn validate_components_and_loops(
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+#[cfg(test)]
+mod default_param_tests {
+    #[test]
+    fn component_parameters_support_default_values_and_overrides() {
+        let source = r#"
+app DefaultParamProbe {
+  window { title: "Defaults" size: 400, 200 min_size: 200, 100 }
+  component Pill(label: String, prefix: String = "ON") {
+    Text("{prefix}: {label}")
+  }
+  view {
+    VStack(spacing: 8) {
+      Pill(label: "Ready")
+      Pill(label: "Busy", prefix: "OFF")
+    }
+  }
+}
+"#;
+        let runtime = crate::lang::compile("default_params.ame", source)
+            .expect("component defaults should compile");
+        let tree = runtime.view_tree().expect("view tree should lower");
+        let debug = format!("{tree:?}");
+        assert!(
+            debug.contains("ON: Ready"),
+            "expected default prefix: {debug}"
+        );
+        assert!(
+            debug.contains("OFF: Busy"),
+            "expected overridden prefix: {debug}"
+        );
+    }
 }
