@@ -96,7 +96,11 @@ impl AtlasPacker {
         let mut best_idx = None;
         let mut best_waste = u32::MAX;
         for (idx, shelf) in self.shelves.iter().enumerate() {
-            if shelf.height >= ph && shelf.next_x.checked_add(pw).is_some_and(|end| end <= self.width)
+            if shelf.height >= ph
+                && shelf
+                    .next_x
+                    .checked_add(pw)
+                    .is_some_and(|end| end <= self.width)
             {
                 let waste = shelf.height - ph;
                 if waste < best_waste {
@@ -115,7 +119,9 @@ impl AtlasPacker {
                 height: h,
             };
             shelf.next_x = shelf.next_x.saturating_add(pw);
-            self.allocated_area = self.allocated_area.saturating_add(u64::from(w) * u64::from(h));
+            self.allocated_area = self
+                .allocated_area
+                .saturating_add(u64::from(w) * u64::from(h));
             return Some(rect);
         }
 
@@ -136,7 +142,9 @@ impl AtlasPacker {
             next_x: pw,
         });
         self.used_y = next_used_y;
-        self.allocated_area = self.allocated_area.saturating_add(u64::from(w) * u64::from(h));
+        self.allocated_area = self
+            .allocated_area
+            .saturating_add(u64::from(w) * u64::from(h));
         Some(rect)
     }
 }

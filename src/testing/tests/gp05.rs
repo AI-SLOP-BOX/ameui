@@ -1,4 +1,3 @@
-
 #[test]
 fn harness_per_node_presence_retains_ghost_when_app_gate_off() {
     let source = r#"

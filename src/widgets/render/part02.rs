@@ -27,7 +27,10 @@ pub(crate) struct PaintNodeRequest<'a> {
 }
 
 impl WidgetRenderer {
-    pub(crate) fn paint_node_uncached(&mut self, mut req: PaintNodeRequest<'_>) -> Result<(), String> {
+    pub(crate) fn paint_node_uncached(
+        &mut self,
+        mut req: PaintNodeRequest<'_>,
+    ) -> Result<(), String> {
         req.cached_bounds = None;
         self.paint_node_uncached_with_bounds(req)
     }

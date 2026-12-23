@@ -111,8 +111,7 @@ pub(super) fn audit_scroll_dead_space(
             .find(|node| node.identity == container.identity)
             .and_then(|node| node.geometry)
             .and_then(|geom| geom.parent_bounds);
-        let parent_bottom = node_parent_bounds
-            .map_or(viewport.height as f32, |pb| pb[1] + pb[3]);
+        let parent_bottom = node_parent_bounds.map_or(viewport.height as f32, |pb| pb[1] + pb[3]);
         let view_bottom = container.y + container.height;
         let has_sibling_below = report.nodes.iter().any(|n| {
             n.identity != container.identity
@@ -494,16 +493,18 @@ fn inspect_overlay_cards(
         && let Some(&card_bounds) = geom_map.get(&node.id)
     {
         *checked_cards += 1;
-        let overlaps_bg_text = bg_text_rects.iter().any(|&bg| rects_overlap(card_bounds, bg));
+        let overlaps_bg_text = bg_text_rects
+            .iter()
+            .any(|&bg| rects_overlap(card_bounds, bg));
         if overlaps_bg_text {
             let material_alpha = active_material.and_then(|spec| {
-                spec.tint.map(|t| t[3]).or(
-                    if matches!(spec.kind, MaterialKind::LiquidGlass) {
+                spec.tint
+                    .map(|t| t[3])
+                    .or(if matches!(spec.kind, MaterialKind::LiquidGlass) {
                         Some(0.65)
                     } else {
                         None
-                    },
-                )
+                    })
             });
             let uses_glass_without_opaque_bg = active_material
                 .is_some_and(|spec| matches!(spec.kind, MaterialKind::LiquidGlass))

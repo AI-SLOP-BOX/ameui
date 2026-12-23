@@ -423,8 +423,7 @@ fn try_parse_runtime_flag(
             if parsed.width_sweep.is_some() {
                 return Err("--find-min-width cannot be combined with --sweep-width".into());
             }
-            parsed.find_min_width =
-                Some(crate::measure::min_width::parse_min_width_spec(value)?);
+            parsed.find_min_width = Some(crate::measure::min_width::parse_min_width_spec(value)?);
         }
         "--scale" => parsed
             .scales
@@ -445,9 +444,13 @@ fn try_parse_runtime_flag(
             parsed.min_changed_ratio = Some(ratio);
         }
         "--snapshot" => parsed.snapshot_path = Some(PathBuf::from(value)),
-        "--canvas-image" => parsed
-            .canvas_images
-            .push(crate::measure::canvas_images::parse_canvas_image_spec(value)?),
+        "--canvas-image" => {
+            parsed
+                .canvas_images
+                .push(crate::measure::canvas_images::parse_canvas_image_spec(
+                    value,
+                )?)
+        }
         "--report-html" => parsed.report_html_path = Some(PathBuf::from(value)),
         "--frames-dir" => {
             if value.is_empty() {
@@ -508,13 +511,12 @@ fn try_parse_runtime_flag(
             if trimmed.eq_ignore_ascii_case("none") {
                 parsed.content_max_width = Some(None);
             } else {
-                let width: f32 = trimmed.parse().map_err(|_| {
-                    "--content-max-width expects a positive number in logical px or `none`"
-                })?;
+                let width: f32 = trimmed.parse().map_err(
+                    |_| "--content-max-width expects a positive number in logical px or `none`",
+                )?;
                 if !width.is_finite() || width <= 0.0 || width > 32_768.0 {
                     return Err(
-                        "--content-max-width must be finite and within (0, 32768] or `none`"
-                            .into(),
+                        "--content-max-width must be finite and within (0, 32768] or `none`".into(),
                     );
                 }
                 parsed.content_max_width = Some(Some(width));
@@ -576,18 +578,16 @@ fn try_parse_runtime_flag(
                 .map_err(|_| "maximum changed ratio must be between 0 and 1")?
         }
         "--max-click-dispatch-ms" => {
-            parsed.max_click_dispatch_ms = Some(
-                value
-                    .parse()
-                    .map_err(|_| "maximum click dispatch time must be a finite non-negative number")?,
-            )
+            parsed.max_click_dispatch_ms =
+                Some(value.parse().map_err(
+                    |_| "maximum click dispatch time must be a finite non-negative number",
+                )?)
         }
         "--max-headless-frame-ms" => {
-            parsed.max_headless_frame_ms = Some(
-                value
-                    .parse()
-                    .map_err(|_| "maximum headless frame time must be a finite non-negative number")?,
-            )
+            parsed.max_headless_frame_ms =
+                Some(value.parse().map_err(
+                    |_| "maximum headless frame time must be a finite non-negative number",
+                )?)
         }
         "--max-overflows" => {
             parsed.max_overflows = Some(
@@ -743,5 +743,4 @@ mod tests {
             } if label == "Scrubber" && (*dx + 20.0).abs() < 1e-6 && (*dy - 5.0).abs() < 1e-6
         ));
     }
-
 }

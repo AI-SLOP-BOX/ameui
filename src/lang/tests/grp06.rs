@@ -693,9 +693,11 @@ app LeafFastPathProbe {
         crate::retained_tree::LeafPropTarget::ProgressBarValue,
     ));
 
-    assert!(runtime
-        .set_binding_by_handle(handle, Value::Int(75))
-        .expect("set binding"));
+    assert!(
+        runtime
+            .set_binding_by_handle(handle, Value::Int(75))
+            .expect("set binding")
+    );
     assert!(runtime.can_fast_path_leaf_update());
     assert!(runtime.try_drain_leaf_fast_path(&mut retained, &mut tree));
     assert!(!runtime.can_fast_path_leaf_update());
@@ -747,12 +749,18 @@ app SweepApp {
         crate::retained_tree::LeafPropTarget::ProgressBarValue,
     ));
 
-    runtime.set_binding("show", Value::Bool(false)).expect("hide branch");
+    runtime
+        .set_binding("show", Value::Bool(false))
+        .expect("hide branch");
     let tree2 = runtime.view_tree().expect("updated view_tree");
     retained.reconcile(&tree2.root, crate::wasm_time::Instant::now());
     assert_eq!(runtime.unsubscribe_swept_nodes(&mut retained), 1);
 
-    assert!(runtime.set_binding_by_handle(handle, Value::Int(80)).expect("set binding"));
+    assert!(
+        runtime
+            .set_binding_by_handle(handle, Value::Int(80))
+            .expect("set binding")
+    );
     assert!(!runtime.can_fast_path_leaf_update());
 }
 

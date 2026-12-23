@@ -1,5 +1,5 @@
-use ame_ui::view::{ViewKind, ViewNode};
 use super::{BOUND_WIDGETS, action_id};
+use ame_ui::view::{ViewKind, ViewNode};
 
 #[derive(Debug, Clone)]
 pub(super) struct SourceBindingCall {

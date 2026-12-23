@@ -254,9 +254,12 @@ impl WidgetRenderer {
             let spans = font_profile_spans(&source, profile);
             let font_family = self.font_family.clone();
             let full_text: String = spans.iter().map(|s| s.text.as_str()).collect();
-            let mut builder =
-                self.parley_layout_cx
-                    .ranged_builder(&mut self.parley_font_cx, &full_text, 1.0, true);
+            let mut builder = self.parley_layout_cx.ranged_builder(
+                &mut self.parley_font_cx,
+                &full_text,
+                1.0,
+                true,
+            );
             builder.push_default(parley::style::FontFamily::named(
                 font_family.as_deref().unwrap_or(DEFAULT_UI_FONT_FAMILY),
             ));
@@ -327,7 +330,10 @@ impl WidgetRenderer {
         }
         let mut layout = builder.build(text);
         layout.break_all_lines(max_width.map(|w| w.max(1.0)));
-        (layout.width().max(1.0), layout.height().max(font_size * 1.35))
+        (
+            layout.width().max(1.0),
+            layout.height().max(font_size * 1.35),
+        )
     }
 
     pub(crate) fn measure_text_weighted(

@@ -172,7 +172,10 @@ impl ExternalTextureRegistry {
 
     /// Registers a descriptor-only slot (useful in headless/deferred setups or tests)
     /// and returns its unique [`ExternalTextureId`].
-    pub fn register_desc(&mut self, desc: ExternalTextureDesc) -> Result<ExternalTextureId, &'static str> {
+    pub fn register_desc(
+        &mut self,
+        desc: ExternalTextureDesc,
+    ) -> Result<ExternalTextureId, &'static str> {
         if !desc.is_valid() {
             return Err("external texture dimensions must be non-zero");
         }
@@ -235,7 +238,10 @@ impl ExternalTextureRegistry {
         id: ExternalTextureId,
         texture: Arc<wgpu::Texture>,
     ) -> Result<u64, &'static str> {
-        let slot = self.slots.get_mut(&id).ok_or("unknown external texture id")?;
+        let slot = self
+            .slots
+            .get_mut(&id)
+            .ok_or("unknown external texture id")?;
         let size = texture.size();
         if size.width == 0 || size.height == 0 {
             return Err("external wgpu texture dimensions must be non-zero");
@@ -255,7 +261,10 @@ impl ExternalTextureRegistry {
     /// Marks an existing slot as updated (e.g., when a swapchain/ring-buffer texture
     /// was written in-place by an external GPU pass) and bumps its generation.
     pub fn mark_updated(&mut self, id: ExternalTextureId) -> Result<u64, &'static str> {
-        let slot = self.slots.get_mut(&id).ok_or("unknown external texture id")?;
+        let slot = self
+            .slots
+            .get_mut(&id)
+            .ok_or("unknown external texture id")?;
         slot.generation = slot.generation.wrapping_add(1);
         slot.dirty = true;
         Ok(slot.generation)
@@ -305,9 +314,14 @@ mod tests {
     #[test]
     fn registry_tracks_generations_and_dirty_nodes() {
         let mut reg = ExternalTextureRegistry::new();
-        assert!(reg
-            .register_desc(ExternalTextureDesc::new(0, 100, wgpu::TextureFormat::Rgba8Unorm))
-            .is_err());
+        assert!(
+            reg.register_desc(ExternalTextureDesc::new(
+                0,
+                100,
+                wgpu::TextureFormat::Rgba8Unorm
+            ))
+            .is_err()
+        );
 
         let id = reg
             .register_desc(
@@ -338,13 +352,15 @@ mod tests {
 
     #[test]
     fn texture_placement_contain_and_cover_preserve_aspect() {
-        let contain = compute_texture_placement(1600, 900, [0.0, 0.0, 200.0, 200.0], TextureFitMode::Contain);
+        let contain =
+            compute_texture_placement(1600, 900, [0.0, 0.0, 200.0, 200.0], TextureFitMode::Contain);
         assert!((contain.dest_rect[0] - 0.0).abs() < 1e-4);
         assert!((contain.dest_rect[1] - 43.75).abs() < 1e-4);
         assert!((contain.dest_rect[2] - 200.0).abs() < 1e-4);
         assert!((contain.dest_rect[3] - 112.5).abs() < 1e-4);
 
-        let cover = compute_texture_placement(1600, 900, [0.0, 0.0, 200.0, 200.0], TextureFitMode::Cover);
+        let cover =
+            compute_texture_placement(1600, 900, [0.0, 0.0, 200.0, 200.0], TextureFitMode::Cover);
         assert_eq!(cover.dest_rect, [0.0, 0.0, 200.0, 200.0]);
         assert!((cover.uv_rect[0] - 0.21875).abs() < 1e-4);
         assert!((cover.uv_rect[2] - 0.78125).abs() < 1e-4);

@@ -157,7 +157,10 @@ pub fn probe_headless_wgpu() -> GpuProbeReport {
             antialiasing_method: vello::AaConfig::Area,
         },
     );
-    trace_probe(&format!("render_to_texture done: ok={}", render_res.is_ok()));
+    trace_probe(&format!(
+        "render_to_texture done: ok={}",
+        render_res.is_ok()
+    ));
     GpuProbeReport {
         adapter_available: true,
         vello_render_ok: render_res.is_ok(),

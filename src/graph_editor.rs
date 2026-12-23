@@ -513,7 +513,6 @@ impl GraphModel {
         self.edges.remove(&edge).is_some()
     }
 
-
     /// Computes a deterministic layered DAG layout via `crate::graph_layout::layout_layered_dag`
     /// and updates every node's position in the model.
     pub fn auto_layout_dag(

@@ -113,7 +113,11 @@ impl CommandPaletteIndex {
                 })
             })
             .collect();
-        hits.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.entry.title.cmp(&b.entry.title)));
+        hits.sort_by(|a, b| {
+            b.score
+                .cmp(&a.score)
+                .then_with(|| a.entry.title.cmp(&b.entry.title))
+        });
         hits.truncate(limit);
         hits
     }

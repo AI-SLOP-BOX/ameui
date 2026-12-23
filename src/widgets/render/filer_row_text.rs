@@ -4,7 +4,6 @@ use std::{
     sync::Arc,
 };
 
-
 use vello::{
     Scene,
     kurbo::Affine,
@@ -42,7 +41,9 @@ impl TextRasterizer {
     fn new() -> Self {
         let mut font_cx = parley::FontContext::default();
         // Guarantees glyph coverage even on hosts with no usable font database.
-        font_cx.collection.register_fonts(FALLBACK_FONT.to_vec().into(), None);
+        font_cx
+            .collection
+            .register_fonts(FALLBACK_FONT.to_vec().into(), None);
         Self {
             font_cx,
             layout_cx: parley::LayoutContext::new(),

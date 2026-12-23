@@ -670,7 +670,6 @@ impl AmeRuntime {
     }
 }
 
-
 fn apply_leaf_value_to_view_node(
     node: &mut crate::view::ViewNode,
     target_id: crate::view::ViewId,
@@ -693,7 +692,9 @@ fn apply_leaf_value_to_view_node(
                 true
             }
             (
-                crate::view::ViewKind::Slider { value: v, min, max, .. },
+                crate::view::ViewKind::Slider {
+                    value: v, min, max, ..
+                },
                 crate::retained_tree::LeafPropTarget::SliderValue,
             ) => {
                 let next = match value {

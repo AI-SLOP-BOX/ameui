@@ -1,4 +1,3 @@
-
 #[test]
 fn debounce_ms_keyword_on_textfield_compiles_through_ame() {
     let source = include_str!("../../../examples/search_debounce.ame");

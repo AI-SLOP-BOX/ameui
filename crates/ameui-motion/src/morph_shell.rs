@@ -271,7 +271,10 @@ mod tests {
             MorphShellConfig::snappy(),
         );
         shell.snap(bad);
-        assert_eq!(shell.current(), MorphShellSpec::new(0.0, 0.0, 0.0, 0.0, 0.0));
+        assert_eq!(
+            shell.current(),
+            MorphShellSpec::new(0.0, 0.0, 0.0, 0.0, 0.0)
+        );
         assert!(shell.is_settled());
     }
 

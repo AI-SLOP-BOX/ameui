@@ -46,8 +46,8 @@ impl WidgetRenderer {
             ViewKind::Stepper { .. } | ViewKind::Pagination { .. } => {
                 self.paint_stepper_and_pagination(scene, node, bounds, x, y, theme)
             }
-            ViewKind::Accordion { .. } | ViewKind::ColorPicker { .. } => {
-                self.paint_picker_and_accordion(ContainerPaintArgs {
+            ViewKind::Accordion { .. } | ViewKind::ColorPicker { .. } => self
+                .paint_picker_and_accordion(ContainerPaintArgs {
                     scene,
                     layout,
                     node,
@@ -59,8 +59,7 @@ impl WidgetRenderer {
                     assets,
                     state_context,
                     canvas,
-                })
-            }
+                }),
             _ => Ok(false),
         }
     }

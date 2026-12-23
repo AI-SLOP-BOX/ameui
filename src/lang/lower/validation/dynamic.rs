@@ -1,6 +1,9 @@
 use super::*;
 
-pub(super) fn validate_dynamic(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
+pub(super) fn validate_dynamic(
+    widget: &Widget,
+    ctx: &mut WidgetValidationCtx<'_>,
+) -> Result<bool, String> {
     match widget {
         Widget::If {
             condition,

@@ -1,4 +1,3 @@
-
 #[test]
 fn harness_opens_notification_center_via_pill_click() {
     let source = r#"
@@ -33,4 +32,3 @@ Button("Bump", action: increment).toast(on_success: "Bumped")
     );
     assert!(harness.notification_history_len() >= 1);
 }
-

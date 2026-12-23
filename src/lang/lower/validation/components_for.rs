@@ -1,13 +1,17 @@
 use super::*;
 
-pub(super) fn validate_components_and_loops(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
+pub(super) fn validate_components_and_loops(
+    widget: &Widget,
+    ctx: &mut WidgetValidationCtx<'_>,
+) -> Result<bool, String> {
     match widget {
         Widget::ComponentCall {
             name,
             arguments,
             children,
         } => {
-            let component = ctx.components
+            let component = ctx
+                .components
                 .get(name)
                 .ok_or_else(|| format!("unknown component `{name}`"))?;
             if ctx.component_stack.contains(name) {
@@ -63,7 +67,12 @@ pub(super) fn validate_components_and_loops(widget: &Widget, ctx: &mut WidgetVal
                 let actual = if parameter.ty == AmeType::Action {
                     match expression {
                         Expr::Variable(action_name) => {
-                            if known_action(action_name, ctx.actions, ctx.host_actions, ctx.state_types) {
+                            if known_action(
+                                action_name,
+                                ctx.actions,
+                                ctx.host_actions,
+                                ctx.state_types,
+                            ) {
                                 AmeType::Action
                             } else {
                                 return Err(format!(
@@ -261,10 +270,12 @@ pub(super) fn validate_components_and_loops(widget: &Widget, ctx: &mut WidgetVal
                     "{label} source `{collection}` must have type List<Record>"
                 ));
             }
-            let record_name = ctx.collection_types
+            let record_name = ctx
+                .collection_types
                 .get(collection)
                 .ok_or_else(|| format!("{label} source `{collection}` has no record type"))?;
-            let fields = ctx.records
+            let fields = ctx
+                .records
                 .get(record_name)
                 .ok_or_else(|| format!("unknown record type `{record_name}`"))?;
             let key_type = fields.get(key_field).ok_or_else(|| {

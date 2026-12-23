@@ -233,7 +233,10 @@ pub(super) fn lower_pickers_tail(
             // the last valid id remembered from a previous build (or the
             // first option) and record a non-fatal diagnostic note instead
             // of aborting the whole view tree (the Kagari black window).
-            let selected_id = if localized_options.iter().any(|option| option.id == *selected) {
+            let selected_id = if localized_options
+                .iter()
+                .any(|option| option.id == *selected)
+            {
                 selected.clone()
             } else {
                 let label_matches = localized_options

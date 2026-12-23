@@ -319,7 +319,10 @@ impl<A: App> UiTestHarness<A> {
                 .expect("offscreen target initialized");
 
             let gpu_started = Instant::now();
-            trace_gpu(&format!("before Engine::render_to_texture {}x{}", width, height));
+            trace_gpu(&format!(
+                "before Engine::render_to_texture {}x{}",
+                width, height
+            ));
             engine
                 .render_to_texture(
                     device,
@@ -336,7 +339,10 @@ impl<A: App> UiTestHarness<A> {
                 )
                 .map_err(|error| UiTestError::Render(error.to_string()))?;
             let image = if readback {
-                trace_gpu(&format!("before read_snapshot_texture {}x{}", width, height));
+                trace_gpu(&format!(
+                    "before read_snapshot_texture {}x{}",
+                    width, height
+                ));
                 Some(read_snapshot_texture(
                     device,
                     queue,
@@ -530,10 +536,35 @@ mod tests {
 
     #[test]
     fn skips_windows_dx12_cpu_adapter_unless_override_is_set() {
-        assert!(should_skip_dx12_warp(true, Backend::Dx12, DeviceType::Cpu, false));
-        assert!(!should_skip_dx12_warp(true, Backend::Dx12, DeviceType::Cpu, true));
-        assert!(!should_skip_dx12_warp(true, Backend::Dx12, DeviceType::DiscreteGpu, false));
-        assert!(!should_skip_dx12_warp(true, Backend::Vulkan, DeviceType::Cpu, false));
-        assert!(!should_skip_dx12_warp(false, Backend::Dx12, DeviceType::Cpu, false));
+        assert!(should_skip_dx12_warp(
+            true,
+            Backend::Dx12,
+            DeviceType::Cpu,
+            false
+        ));
+        assert!(!should_skip_dx12_warp(
+            true,
+            Backend::Dx12,
+            DeviceType::Cpu,
+            true
+        ));
+        assert!(!should_skip_dx12_warp(
+            true,
+            Backend::Dx12,
+            DeviceType::DiscreteGpu,
+            false
+        ));
+        assert!(!should_skip_dx12_warp(
+            true,
+            Backend::Vulkan,
+            DeviceType::Cpu,
+            false
+        ));
+        assert!(!should_skip_dx12_warp(
+            false,
+            Backend::Dx12,
+            DeviceType::Cpu,
+            false
+        ));
     }
 }

@@ -423,4 +423,3 @@ impl<T: PartialEq> BindingArena<T> {
         true
     }
 }
-

@@ -148,7 +148,10 @@ fn capability_from_modifiers(
 ) -> Option<RuntimeCapability> {
     let bag = node.modifiers.as_deref()?;
     let detail = match declaration {
-        DeclarationKind::FocusScope => bag.focus_scope.as_ref().map(crate::widget_markers::encode)?,
+        DeclarationKind::FocusScope => bag
+            .focus_scope
+            .as_ref()
+            .map(crate::widget_markers::encode)?,
         DeclarationKind::Transformable => bag
             .transformable
             .as_ref()

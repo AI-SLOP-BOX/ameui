@@ -135,7 +135,10 @@ pub fn paint_gpu_effect_with_gpu(
             if let Some(hook) = gpu_shader {
                 match hook.render_shader(node, width, height, time_secs, pointer_uv) {
                     Ok(gpu_pixels) => gpu_pixels,
-                    Err(err) => { eprintln!("shader_effect_gpu error: {err}"); raster_shader(node, width, height) }
+                    Err(err) => {
+                        eprintln!("shader_effect_gpu error: {err}");
+                        raster_shader(node, width, height)
+                    }
                 }
             } else {
                 raster_shader(node, width, height)

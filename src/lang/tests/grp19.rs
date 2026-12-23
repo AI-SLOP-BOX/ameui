@@ -520,4 +520,3 @@ app AllWidgetsAot {
     assert!(rust.contains("AccordionView::new"));
     assert!(rust.contains("PaginationView::new"));
 }
-

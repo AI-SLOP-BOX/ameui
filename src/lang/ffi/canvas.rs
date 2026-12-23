@@ -280,13 +280,7 @@ impl FfiCanvas {
         }
     }
 
-    fn stroke_rect(
-        &mut self,
-        clip: ClipRect,
-        rect: [f32; 4],
-        thickness: f32,
-        src: [u8; 4],
-    ) {
+    fn stroke_rect(&mut self, clip: ClipRect, rect: [f32; 4], thickness: f32, src: [u8; 4]) {
         let [x, y, w, h] = rect;
         if ![x, y, w, h, thickness].into_iter().all(f32::is_finite) || w <= 0.0 || h <= 0.0 {
             return;
@@ -307,13 +301,7 @@ impl FfiCanvas {
         }
     }
 
-    fn fill_rounded_rect(
-        &mut self,
-        clip: ClipRect,
-        rect: [f32; 4],
-        radius: f32,
-        src: [u8; 4],
-    ) {
+    fn fill_rounded_rect(&mut self, clip: ClipRect, rect: [f32; 4], radius: f32, src: [u8; 4]) {
         let [x, y, w, h] = rect;
         if ![x, y, w, h, radius].into_iter().all(f32::is_finite) || w <= 0.0 || h <= 0.0 {
             return;
@@ -366,7 +354,9 @@ impl FfiCanvas {
         src: [u8; 4],
     ) {
         let [x, y, w, h] = rect;
-        if ![x, y, w, h, radius, thickness].into_iter().all(f32::is_finite)
+        if ![x, y, w, h, radius, thickness]
+            .into_iter()
+            .all(f32::is_finite)
             || w <= 0.0
             || h <= 0.0
         {
@@ -422,13 +412,7 @@ impl FfiCanvas {
         }
     }
 
-    fn stroke_circle(
-        &mut self,
-        clip: ClipRect,
-        circle: [f32; 3],
-        thickness: f32,
-        src: [u8; 4],
-    ) {
+    fn stroke_circle(&mut self, clip: ClipRect, circle: [f32; 3], thickness: f32, src: [u8; 4]) {
         let [cx, cy, radius] = circle;
         if ![cx, cy, radius, thickness].into_iter().all(f32::is_finite) || radius <= 0.0 {
             return;
@@ -454,13 +438,7 @@ impl FfiCanvas {
         }
     }
 
-    fn draw_line(
-        &mut self,
-        clip: ClipRect,
-        seg: [f32; 4],
-        thickness: f32,
-        src: [u8; 4],
-    ) {
+    fn draw_line(&mut self, clip: ClipRect, seg: [f32; 4], thickness: f32, src: [u8; 4]) {
         let [x0, y0, x1, y1] = seg;
         if ![x0, y0, x1, y1, thickness].into_iter().all(f32::is_finite) {
             return;
@@ -518,13 +496,7 @@ impl FfiCanvas {
         }
     }
 
-    fn stroke_ellipse(
-        &mut self,
-        clip: ClipRect,
-        radii: [f32; 4],
-        thickness: f32,
-        src: [u8; 4],
-    ) {
+    fn stroke_ellipse(&mut self, clip: ClipRect, radii: [f32; 4], thickness: f32, src: [u8; 4]) {
         let [cx, cy, rx, ry] = radii;
         if ![cx, cy, rx, ry, thickness].into_iter().all(f32::is_finite) || rx <= 0.0 || ry <= 0.0 {
             return;
@@ -911,12 +883,7 @@ impl FfiCanvas {
 
     fn stroke_diamond(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, hw, hh, thickness, _] = p;
-        if ![cx, cy, hw, hh, thickness]
-            .into_iter()
-            .all(f32::is_finite)
-            || hw <= 0.0
-            || hh <= 0.0
-        {
+        if ![cx, cy, hw, hh, thickness].into_iter().all(f32::is_finite) || hw <= 0.0 || hh <= 0.0 {
             return;
         }
         let t = thickness.max(1.0);
@@ -992,19 +959,33 @@ impl FfiCanvas {
 
     fn draw_x_cross(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, half_size, thickness, _, _] = p;
-        if ![cx, cy, half_size, thickness].into_iter().all(f32::is_finite) || half_size <= 0.0 {
+        if ![cx, cy, half_size, thickness]
+            .into_iter()
+            .all(f32::is_finite)
+            || half_size <= 0.0
+        {
             return;
         }
         let t = thickness.max(1.0);
         self.draw_line(
             clip,
-            [cx - half_size, cy - half_size, cx + half_size, cy + half_size],
+            [
+                cx - half_size,
+                cy - half_size,
+                cx + half_size,
+                cy + half_size,
+            ],
             t,
             src,
         );
         self.draw_line(
             clip,
-            [cx - half_size, cy + half_size, cx + half_size, cy - half_size],
+            [
+                cx - half_size,
+                cy + half_size,
+                cx + half_size,
+                cy - half_size,
+            ],
             t,
             src,
         );
@@ -1037,7 +1018,11 @@ impl FfiCanvas {
 
     fn fill_hexagon(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, radius, rotation_rad, _, _] = p;
-        if ![cx, cy, radius, rotation_rad].into_iter().all(f32::is_finite) || radius <= 0.0 {
+        if ![cx, cy, radius, rotation_rad]
+            .into_iter()
+            .all(f32::is_finite)
+            || radius <= 0.0
+        {
             return;
         }
         let pts = Self::hexagon_points(cx, cy, radius, rotation_rad);
@@ -1122,7 +1107,11 @@ impl FfiCanvas {
 
     fn fill_regular_polygon(&mut self, clip: ClipRect, p: [f32; 6], sides: usize, src: [u8; 4]) {
         let [cx, cy, radius, rotation_rad, _, _] = p;
-        if ![cx, cy, radius, rotation_rad].into_iter().all(f32::is_finite) || radius <= 0.0 {
+        if ![cx, cy, radius, rotation_rad]
+            .into_iter()
+            .all(f32::is_finite)
+            || radius <= 0.0
+        {
             return;
         }
         let pts = Self::regular_polygon_points(cx, cy, radius, rotation_rad, sides);
@@ -1304,12 +1293,26 @@ impl FfiCanvas {
         }
         self.fill_triangle(
             clip,
-            [x0, y0, base0_x + px, base0_y + py, base0_x - px, base0_y - py],
+            [
+                x0,
+                y0,
+                base0_x + px,
+                base0_y + py,
+                base0_x - px,
+                base0_y - py,
+            ],
             src,
         );
         self.fill_triangle(
             clip,
-            [x1, y1, base1_x + px, base1_y + py, base1_x - px, base1_y - py],
+            [
+                x1,
+                y1,
+                base1_x + px,
+                base1_y + py,
+                base1_x - px,
+                base1_y - py,
+            ],
             src,
         );
     }
@@ -1708,11 +1711,7 @@ pub unsafe extern "C" fn ame_canvas_free(canvas: *mut FfiCanvas) {
 /// # Safety
 /// `canvas` must be null or a live mutable handle returned by `ame_canvas_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ame_canvas_resize(
-    canvas: *mut FfiCanvas,
-    width: u32,
-    height: u32,
-) -> i32 {
+pub unsafe extern "C" fn ame_canvas_resize(canvas: *mut FfiCanvas, width: u32, height: u32) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
         if canvas.is_null() {
             return 0;
@@ -1838,14 +1837,18 @@ pub unsafe extern "C" fn ame_canvas_blit_rgba(
                     continue;
                 }
                 let idx = (sy * sw + sx) * 4;
-                canvas.blend_pixel(tx, ty, clip, [src[idx], src[idx + 1], src[idx + 2], src[idx + 3]]);
+                canvas.blend_pixel(
+                    tx,
+                    ty,
+                    clip,
+                    [src[idx], src[idx + 1], src[idx + 2], src[idx + 3]],
+                );
             }
         }
         1
     }))
     .unwrap_or(0)
 }
-
 
 /// Alpha-blend a sub-rectangle of a tightly packed RGBA8 sprite onto the canvas,
 /// scaling it to `(dst_w, dst_h)` at `(dst_x, dst_y)` with nearest-neighbor sampling.
@@ -2118,7 +2121,10 @@ mod tests {
 
             // Copy out rejects too-small buffer, succeeds for exact size
             let mut small = [0u8; 4];
-            assert_eq!(ame_canvas_copy_rgba(canvas, small.as_mut_ptr(), small.len()), 0);
+            assert_eq!(
+                ame_canvas_copy_rgba(canvas, small.as_mut_ptr(), small.len()),
+                0
+            );
             let mut copied = vec![0u8; len];
             assert_eq!(
                 ame_canvas_copy_rgba(canvas, copied.as_mut_ptr(), copied.len()),
@@ -2297,10 +2303,18 @@ mod tests {
                 ame_canvas_copy_rgba(ptr::null(), [0u8; 4].as_mut_ptr(), 4),
                 0
             );
-            assert_eq!(ame_canvas_submit_commands(ptr::null_mut(), ptr::null(), 0), 0);
+            assert_eq!(
+                ame_canvas_submit_commands(ptr::null_mut(), ptr::null(), 0),
+                0
+            );
             assert!(
-                ame_canvas_rgba_ptr(ptr::null(), ptr::null_mut(), ptr::null_mut(), ptr::null_mut())
-                    .is_null()
+                ame_canvas_rgba_ptr(
+                    ptr::null(),
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                    ptr::null_mut()
+                )
+                .is_null()
             );
             assert_eq!(ame_canvas_command_count(ptr::null()), 0);
 
@@ -2398,8 +2412,7 @@ mod tests {
 
             // 2x2 red sprite, second row 50% alpha, blitted partially off-left at (-1, 2)
             let sprite: [u8; 16] = [
-                255, 0, 0, 255,  0, 255, 0, 255,
-                0, 0, 255, 128,  255, 255, 255, 0,
+                255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 128, 255, 255, 255, 0,
             ];
             assert_eq!(
                 ame_canvas_blit_rgba(canvas, -1, 2, 2, 2, sprite.as_ptr(), sprite.len()),
@@ -2430,32 +2443,79 @@ mod tests {
 
             // 2x2 atlas: top-left red, top-right green, bottom-left blue, bottom-right transparent
             let atlas: [u8; 16] = [
-                255, 0, 0, 255,   0, 255, 0, 255,
-                0, 0, 255, 255,   255, 255, 255, 0,
+                255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 0,
             ];
 
             // Reject null, zero region/dst, out-of-bounds region, and wrong byte length
             assert_eq!(
                 ame_canvas_blit_rgba_region(
-                    ptr::null_mut(), 2, 2, atlas.as_ptr(), atlas.len(), 0, 0, 1, 1, 0, 0, 2, 2
+                    ptr::null_mut(),
+                    2,
+                    2,
+                    atlas.as_ptr(),
+                    atlas.len(),
+                    0,
+                    0,
+                    1,
+                    1,
+                    0,
+                    0,
+                    2,
+                    2
                 ),
                 0
             );
             assert_eq!(
                 ame_canvas_blit_rgba_region(
-                    canvas, 2, 2, atlas.as_ptr(), atlas.len(), 0, 0, 0, 1, 0, 0, 2, 2
+                    canvas,
+                    2,
+                    2,
+                    atlas.as_ptr(),
+                    atlas.len(),
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    2,
+                    2
                 ),
                 0
             );
             assert_eq!(
                 ame_canvas_blit_rgba_region(
-                    canvas, 2, 2, atlas.as_ptr(), atlas.len(), 1, 0, 2, 1, 0, 0, 2, 2
+                    canvas,
+                    2,
+                    2,
+                    atlas.as_ptr(),
+                    atlas.len(),
+                    1,
+                    0,
+                    2,
+                    1,
+                    0,
+                    0,
+                    2,
+                    2
                 ),
                 0
             );
             assert_eq!(
                 ame_canvas_blit_rgba_region(
-                    canvas, 2, 2, atlas.as_ptr(), 4, 0, 0, 1, 1, 0, 0, 2, 2
+                    canvas,
+                    2,
+                    2,
+                    atlas.as_ptr(),
+                    4,
+                    0,
+                    0,
+                    1,
+                    1,
+                    0,
+                    0,
+                    2,
+                    2
                 ),
                 0
             );
@@ -2463,7 +2523,19 @@ mod tests {
             // Crop top-right green pixel (1,0,1,1) and scale to 3x3 at (2, 1)
             assert_eq!(
                 ame_canvas_blit_rgba_region(
-                    canvas, 2, 2, atlas.as_ptr(), atlas.len(), 1, 0, 1, 1, 2, 1, 3, 3
+                    canvas,
+                    2,
+                    2,
+                    atlas.as_ptr(),
+                    atlas.len(),
+                    1,
+                    0,
+                    1,
+                    1,
+                    2,
+                    1,
+                    3,
+                    3
                 ),
                 1
             );
@@ -2471,7 +2543,19 @@ mod tests {
             // Crop bottom-left blue pixel (0,1,1,1) and blit partially off-right to (7, 0) size 2x2
             assert_eq!(
                 ame_canvas_blit_rgba_region(
-                    canvas, 2, 2, atlas.as_ptr(), atlas.len(), 0, 1, 1, 1, 7, 0, 2, 2
+                    canvas,
+                    2,
+                    2,
+                    atlas.as_ptr(),
+                    atlas.len(),
+                    0,
+                    1,
+                    1,
+                    1,
+                    7,
+                    0,
+                    2,
+                    2
                 ),
                 1
             );
@@ -2541,7 +2625,10 @@ mod tests {
                     p: [0.0, 15.0, 8.0, 15.0, 15.0, 15.0],
                 },
             ];
-            assert_eq!(ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()), 1);
+            assert_eq!(
+                ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()),
+                1
+            );
 
             let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
             let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
@@ -2589,7 +2676,10 @@ mod tests {
                     p: [12.0, 12.0, 7.0, 0.0, std::f32::consts::FRAC_PI_2, 2.0],
                 },
             ];
-            assert_eq!(ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()), 1);
+            assert_eq!(
+                ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()),
+                1
+            );
 
             let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
             let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
@@ -2632,7 +2722,10 @@ mod tests {
                     p: [2.5, 20.5, 12.5, 0.5, 22.5, 20.5],
                 },
             ];
-            assert_eq!(ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()), 1);
+            assert_eq!(
+                ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()),
+                1
+            );
 
             let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
             let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
@@ -2672,10 +2765,20 @@ mod tests {
                 AmeDrawCmd {
                     kind: AME_DRAW_RING,
                     color_rgba: 0x00FF_00FF,
-                    p: [12.5, 16.5, 3.0, 7.0, std::f32::consts::PI, std::f32::consts::TAU],
+                    p: [
+                        12.5,
+                        16.5,
+                        3.0,
+                        7.0,
+                        std::f32::consts::PI,
+                        std::f32::consts::TAU,
+                    ],
                 },
             ];
-            assert_eq!(ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()), 1);
+            assert_eq!(
+                ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()),
+                1
+            );
 
             let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
             let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
@@ -2742,7 +2845,10 @@ mod tests {
                     p: [28.5, 24.5, 3.0, 4.0, 1.0, 0.0],
                 },
             ];
-            assert_eq!(ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()), 1);
+            assert_eq!(
+                ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()),
+                1
+            );
 
             let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
             let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);

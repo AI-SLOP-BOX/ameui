@@ -85,7 +85,14 @@ impl WidgetRenderer {
         self.invalidate_paint_cache();
         let mut backdrop_scene = Scene::new();
         self.set_backdrop_skip_pass(true);
-        let backdrop_res = self.draw(&mut backdrop_scene, tree, viewport, states, theme, scale_factor);
+        let backdrop_res = self.draw(
+            &mut backdrop_scene,
+            tree,
+            viewport,
+            states,
+            theme,
+            scale_factor,
+        );
         self.set_backdrop_skip_pass(false);
         backdrop_res?;
 
@@ -95,7 +102,14 @@ impl WidgetRenderer {
 
         self.invalidate_paint_cache();
         let mut foreground_scene = Scene::new();
-        self.draw(&mut foreground_scene, tree, viewport, states, theme, scale_factor)?;
+        self.draw(
+            &mut foreground_scene,
+            tree,
+            viewport,
+            states,
+            theme,
+            scale_factor,
+        )?;
         self.repaint_boundary_stats.render_pass_boundaries = boundary_count;
 
         Ok(RenderPassSplit {
@@ -336,10 +350,14 @@ impl WidgetRenderer {
                     (p, uv)
                 }
                 ViewPaintEffect::GpuEffect(GpuEffectKind::Shader(node)) => {
-                    let uses_time = node
-                        .uniforms
-                        .iter()
-                        .any(|u| matches!(u.source, crate::shader_effect::UniformSource::Builtin(crate::shader_effect::BuiltinUniform::Time)));
+                    let uses_time = node.uniforms.iter().any(|u| {
+                        matches!(
+                            u.source,
+                            crate::shader_effect::UniformSource::Builtin(
+                                crate::shader_effect::BuiltinUniform::Time
+                            )
+                        )
+                    });
                     let time_secs = if uses_time && !self.reduced_motion {
                         self.active_time_animations.set(true);
                         self.followup_redraw_requested = true;
@@ -377,7 +395,14 @@ impl WidgetRenderer {
                 }
             }
             if transform == vello::kurbo::Affine::IDENTITY {
-                paint_effect_at_with_gpu(scene, bounds, &request.effect, phase, pointer_uv, self.gpu_shader_hook.as_deref());
+                paint_effect_at_with_gpu(
+                    scene,
+                    bounds,
+                    &request.effect,
+                    phase,
+                    pointer_uv,
+                    self.gpu_shader_hook.as_deref(),
+                );
             } else {
                 let mut sub = Scene::new();
                 paint_effect_at(&mut sub, bounds, &request.effect, phase, pointer_uv);
@@ -468,4 +493,3 @@ impl WidgetRenderer {
         None
     }
 }
-

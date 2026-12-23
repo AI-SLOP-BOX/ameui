@@ -88,7 +88,6 @@ pub fn gutter_width_px(line_count: usize, char_width_px: f32, padding_px: f32) -
     gutter_digits(line_count) as f32 * cw + pad * 2.0
 }
 
-
 /// Color and style mapping for [`crate::syntax_highlight::TokenKind`] spans.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SyntaxPalette {
@@ -269,10 +268,7 @@ pub fn styled_lines_from_syntax(
 }
 
 /// Parses a Markdown document via [`crate::markdown_lite::parse_markdown`] into [`StyledLine`]s.
-pub fn styled_lines_from_markdown(
-    input: &str,
-    style: &MarkdownTextStyle,
-) -> Vec<StyledLine> {
+pub fn styled_lines_from_markdown(input: &str, style: &MarkdownTextStyle) -> Vec<StyledLine> {
     use crate::markdown_lite::MarkdownBlock;
     let mut lines = Vec::new();
     for block in crate::markdown_lite::parse_markdown(input) {
@@ -291,7 +287,9 @@ pub fn styled_lines_from_markdown(
             MarkdownBlock::BulletItem(spans) => {
                 let mut prefixed = vec![crate::markdown_lite::InlineSpan::Text("• ".to_owned())];
                 prefixed.extend(spans);
-                lines.push(StyledLine::from_markdown_spans(&prefixed, style, None, false));
+                lines.push(StyledLine::from_markdown_spans(
+                    &prefixed, style, None, false,
+                ));
             }
             MarkdownBlock::CodeBlock { code, .. } => {
                 let code_style = TextSpanStyle {
@@ -375,7 +373,10 @@ mod tests {
         );
         assert_eq!(md_lines.len(), 2);
         assert!(md_lines[0].spans[0].style.bold);
-        assert_eq!(md_lines[0].spans[0].style.fg_rgba, Some(md_style.heading_fg));
+        assert_eq!(
+            md_lines[0].spans[0].style.fg_rgba,
+            Some(md_style.heading_fg)
+        );
         assert!(md_lines[1].text.starts_with("• Bold code link"));
         assert!(md_lines[1].spans.iter().any(|s| s.style.underline));
     }

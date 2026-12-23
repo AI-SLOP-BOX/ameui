@@ -130,7 +130,9 @@ impl RetainedTree {
                 {
                     parent.children.retain(|&c| c != id);
                     parent.child_lookup.remove(&removed.local_id);
-                    parent.dirty.insert(DirtyFlags::NEEDS_LAYOUT | DirtyFlags::NEEDS_PAINT);
+                    parent
+                        .dirty
+                        .insert(DirtyFlags::NEEDS_LAYOUT | DirtyFlags::NEEDS_PAINT);
                     dirty_leaves.push((parent_id, true, true));
                 }
             }
@@ -171,11 +173,9 @@ impl RetainedTree {
                 .arena
                 .get(pid)
                 .and_then(|p| p.child_lookup.get(&local_id).copied()),
-            None => self.root.filter(|&rid| {
-                self.arena
-                    .get(rid)
-                    .is_some_and(|r| r.local_id == local_id)
-            }),
+            None => self
+                .root
+                .filter(|&rid| self.arena.get(rid).is_some_and(|r| r.local_id == local_id)),
         };
 
         let (node_id, mut props_changed) = if let Some(id) = existing_id {
@@ -282,7 +282,11 @@ impl RetainedTree {
         node_id
     }
 
-    fn bubble_layout(&mut self, start_id: RetainedNodeId, relayout_roots: &mut HashSet<RetainedNodeId>) {
+    fn bubble_layout(
+        &mut self,
+        start_id: RetainedNodeId,
+        relayout_roots: &mut HashSet<RetainedNodeId>,
+    ) {
         let mut cursor = Some(start_id);
         while let Some(id) = cursor {
             let Some(node) = self.arena.get_mut(id) else {
@@ -470,12 +474,7 @@ impl RetainedTree {
             return None;
         }
         let root_id = self.root?;
-        self.hit_test_subtree(
-            root_id,
-            vello::kurbo::Affine::IDENTITY,
-            world_x,
-            world_y,
-        )
+        self.hit_test_subtree(root_id, vello::kurbo::Affine::IDENTITY, world_x, world_y)
     }
 
     fn hit_test_subtree(
@@ -604,4 +603,3 @@ impl RetainedTree {
         }
     }
 }
-

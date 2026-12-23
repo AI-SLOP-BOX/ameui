@@ -10,11 +10,11 @@
 
 use crate::view::{NodePath, NodePathSegment, ViewId, ViewKind, ViewNode};
 use crate::wasm_time::Instant;
-use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
+use std::time::Duration;
 
 // ---------------------------------------------------------------------------
 // Generational Arena / RetainedNodeId
@@ -430,9 +430,8 @@ pub struct RetainedTree {
     last_swept_ids: Vec<RetainedNodeId>,
 }
 
-
-mod tree_ops;
 mod bindings;
+mod tree_ops;
 pub use bindings::*;
 
 #[cfg(test)]

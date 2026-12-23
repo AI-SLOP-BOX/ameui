@@ -1,4 +1,3 @@
-
 #[test]
 fn harness_press_key_toggles_ame_shortcut_declared_in_source() {
     let source = r#"

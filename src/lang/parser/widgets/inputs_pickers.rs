@@ -492,7 +492,10 @@ impl Parser {
                             self.visible_types
                                 .insert(format!("{item_name}.{field}"), ty);
                         }
-                    } else if matches!(self.visible_types.get(&collection), Some(AmeType::ListRecord)) {
+                    } else if matches!(
+                        self.visible_types.get(&collection),
+                        Some(AmeType::ListRecord)
+                    ) {
                         self.visible_types
                             .insert(item_name.clone(), AmeType::ListRecord);
                     }

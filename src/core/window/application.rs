@@ -13,7 +13,9 @@ pub(super) mod nonactivating;
 mod platform_menus;
 #[path = "window_placement.rs"]
 mod window_placement;
-pub(crate) use window_placement::{WakePlacementBounds, centered_outer_position, wake_placement_position};
+pub(crate) use window_placement::{
+    WakePlacementBounds, centered_outer_position, wake_placement_position,
+};
 
 #[derive(Default)]
 pub(crate) struct PointerDispatchProfile {

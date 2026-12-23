@@ -11,7 +11,11 @@ pub(crate) enum EnumExpr<T> {
 }
 
 impl<T: Copy> EnumExpr<T> {
-    pub(crate) fn check(&self, types: &HashMap<String, AmeType>, label: &str) -> Result<(), String> {
+    pub(crate) fn check(
+        &self,
+        types: &HashMap<String, AmeType>,
+        label: &str,
+    ) -> Result<(), String> {
         match self {
             Self::Literal(_) => Ok(()),
             Self::Conditional {

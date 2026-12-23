@@ -83,7 +83,10 @@ fn switch_toggle_animates_between_states_and_settles() {
         .draw(
             &mut Scene::new(),
             &off_tree,
-            Viewport { width: 360, height: 120 },
+            Viewport {
+                width: 360,
+                height: 120,
+            },
             &mut states,
             &Theme::dark(),
             1.0,
@@ -100,7 +103,10 @@ fn switch_toggle_animates_between_states_and_settles() {
         .draw(
             &mut Scene::new(),
             &on_tree,
-            Viewport { width: 360, height: 120 },
+            Viewport {
+                width: 360,
+                height: 120,
+            },
             &mut states,
             &Theme::dark(),
             1.0,
@@ -113,7 +119,10 @@ fn switch_toggle_animates_between_states_and_settles() {
         .draw(
             &mut Scene::new(),
             &on_tree,
-            Viewport { width: 360, height: 120 },
+            Viewport {
+                width: 360,
+                height: 120,
+            },
             &mut states,
             &Theme::dark(),
             1.0,
@@ -138,7 +147,10 @@ fn checkbox_toggle_animates_and_settles() {
         .draw(
             &mut Scene::new(),
             &unchecked,
-            Viewport { width: 360, height: 120 },
+            Viewport {
+                width: 360,
+                height: 120,
+            },
             &mut states,
             &Theme::light(),
             1.0,
@@ -154,7 +166,10 @@ fn checkbox_toggle_animates_and_settles() {
         .draw(
             &mut Scene::new(),
             &checked,
-            Viewport { width: 360, height: 120 },
+            Viewport {
+                width: 360,
+                height: 120,
+            },
             &mut states,
             &Theme::light(),
             1.0,
@@ -167,7 +182,10 @@ fn checkbox_toggle_animates_and_settles() {
         .draw(
             &mut Scene::new(),
             &checked,
-            Viewport { width: 360, height: 120 },
+            Viewport {
+                width: 360,
+                height: 120,
+            },
             &mut states,
             &Theme::light(),
             1.0,
@@ -192,7 +210,10 @@ fn button_hover_animates_and_respects_reduced_motion() {
         .draw(
             &mut Scene::new(),
             &tree,
-            Viewport { width: 360, height: 120 },
+            Viewport {
+                width: 360,
+                height: 120,
+            },
             &mut states,
             &Theme::dark(),
             1.0,
@@ -207,7 +228,10 @@ fn button_hover_animates_and_respects_reduced_motion() {
         .draw(
             &mut Scene::new(),
             &tree,
-            Viewport { width: 360, height: 120 },
+            Viewport {
+                width: 360,
+                height: 120,
+            },
             &mut states,
             &Theme::dark(),
             1.0,
@@ -220,7 +244,10 @@ fn button_hover_animates_and_respects_reduced_motion() {
         .draw(
             &mut Scene::new(),
             &tree,
-            Viewport { width: 360, height: 120 },
+            Viewport {
+                width: 360,
+                height: 120,
+            },
             &mut states,
             &Theme::dark(),
             1.0,
@@ -245,7 +272,10 @@ fn slider_hover_animates_thumb_cue_and_settles() {
         .draw(
             &mut Scene::new(),
             &tree,
-            Viewport { width: 360, height: 120 },
+            Viewport {
+                width: 360,
+                height: 120,
+            },
             &mut states,
             &Theme::dark(),
             1.0,
@@ -261,7 +291,10 @@ fn slider_hover_animates_thumb_cue_and_settles() {
         .draw(
             &mut Scene::new(),
             &tree,
-            Viewport { width: 360, height: 120 },
+            Viewport {
+                width: 360,
+                height: 120,
+            },
             &mut states,
             &Theme::dark(),
             1.0,
@@ -274,7 +307,10 @@ fn slider_hover_animates_thumb_cue_and_settles() {
         .draw(
             &mut Scene::new(),
             &tree,
-            Viewport { width: 360, height: 120 },
+            Viewport {
+                width: 360,
+                height: 120,
+            },
             &mut states,
             &Theme::dark(),
             1.0,

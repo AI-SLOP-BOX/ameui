@@ -92,7 +92,10 @@ pub(super) fn probe_render_parity(
             let message = if details.is_empty() {
                 "failed to capture CPU and/or GPU snapshot".to_owned()
             } else {
-                format!("failed to capture CPU and/or GPU snapshot ({})", details.join("; "))
+                format!(
+                    "failed to capture CPU and/or GPU snapshot ({})",
+                    details.join("; ")
+                )
             };
             return serde_json::json!({
                 "kind": "render_parity",

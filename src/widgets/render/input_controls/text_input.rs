@@ -571,8 +571,10 @@ impl WidgetRenderer {
             preedit_scene.pop_layer();
             self.active_text_overlay_scene
                 .append(&preedit_scene, Some(self.paint_transform));
-            self.active_text_overlay_clip_rect =
-                Some(self.paint_transform.transform_rect_bbox(effective_clip_rect));
+            self.active_text_overlay_clip_rect = Some(
+                self.paint_transform
+                    .transform_rect_bbox(effective_clip_rect),
+            );
         }
         if focused && !self.backdrop_skip_pass {
             // Covering rects recorded before this field (e.g. a modal scrim behind a

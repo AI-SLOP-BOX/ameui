@@ -1,7 +1,10 @@
 use super::widget_misc::WidgetMisc;
 use super::*;
 
-pub(super) fn validate_modifiers(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
+pub(super) fn validate_modifiers(
+    widget: &Widget,
+    ctx: &mut WidgetValidationCtx<'_>,
+) -> Result<bool, String> {
     match widget {
         Widget::DragSource {
             payload,

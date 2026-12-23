@@ -328,7 +328,9 @@ impl NativeFileDialog {
         #[cfg(target_arch = "wasm32")]
         Self::spawn_ui(id, sender, self.resolve_pick_file_wasm());
         #[cfg(not(target_arch = "wasm32"))]
-        Self::spawn_native_ui(id, sender, move || outcome_from_single(self.pick_file_result()));
+        Self::spawn_native_ui(id, sender, move || {
+            outcome_from_single(self.pick_file_result())
+        });
     }
 
     /// Spawns a multi-file-picker dialog and marshals the [`DialogOutcome`] onto the UI event loop (#127).
@@ -346,7 +348,9 @@ impl NativeFileDialog {
         #[cfg(target_arch = "wasm32")]
         Self::spawn_ui(id, sender, self.resolve_save_file_wasm());
         #[cfg(not(target_arch = "wasm32"))]
-        Self::spawn_native_ui(id, sender, move || outcome_from_single(self.save_file_result()));
+        Self::spawn_native_ui(id, sender, move || {
+            outcome_from_single(self.save_file_result())
+        });
     }
 
     /// Spawns a folder-picker dialog and marshals the [`DialogOutcome`] onto the UI event loop.

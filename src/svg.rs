@@ -272,7 +272,9 @@ impl SvgRasterizer {
             || draw_h <= 0.0
             || scale_factor <= 0.0
         {
-            return Err("SVG render dimensions and scale_factor must be finite and positive".to_owned());
+            return Err(
+                "SVG render dimensions and scale_factor must be finite and positive".to_owned(),
+            );
         }
         let scaled_w = (draw_w * scale_factor).ceil();
         let scaled_h = (draw_h * scale_factor).ceil();

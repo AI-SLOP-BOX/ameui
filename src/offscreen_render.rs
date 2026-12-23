@@ -626,7 +626,10 @@ mod tests {
     fn checked_texture_bytes_rejects_zero_and_overflow() {
         assert!(matches!(
             checked_texture_bytes(0, 10, 1024),
-            Err(BakeError::InvalidDimensions { width: 0, height: 10 })
+            Err(BakeError::InvalidDimensions {
+                width: 0,
+                height: 10
+            })
         ));
         assert!(matches!(
             checked_texture_bytes(u32::MAX, u32::MAX, 1024),
