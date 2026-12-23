@@ -257,6 +257,25 @@ impl MotionTokens {
         }
     }
 
+    /// Shared timing level for a UI surface transition (`#614`).
+    pub const fn for_surface(&self, surface: MotionSurface) -> TransitionSpec {
+        match surface {
+            MotionSurface::Disclosure => self.smooth,
+            MotionSurface::Tabs => self.normal,
+            MotionSurface::ListItem => self.normal,
+            MotionSurface::Toast => self.smooth,
+        }
+    }
+
+    /// Whether `surface` should use the shared critically damped spring when enabled.
+    pub const fn uses_spring(&self, surface: MotionSurface) -> bool {
+        self.spring.is_some()
+            && matches!(
+                surface,
+                MotionSurface::Disclosure | MotionSurface::Tabs | MotionSurface::Toast
+            )
+    }
+
     /// The level that owns `event`.
     pub const fn level_for(&self, event: EventKind) -> MotionLevel {
         match event {
@@ -265,6 +284,15 @@ impl MotionTokens {
             EventKind::Select => MotionLevel::Smooth,
         }
     }
+}
+
+/// Shared UI surfaces that consume unified motion tokens (`#614`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MotionSurface {
+    Disclosure,
+    Tabs,
+    ListItem,
+    Toast,
 }
 
 /// Which shared token an event reads.
@@ -440,6 +468,27 @@ impl UnifiedMotion {
             .copied()
             .filter(|event| self.slots[event.index()].is_some_and(|slot| slot.active))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod surface_motion_tests {
+    use super::*;
+
+    #[test]
+    fn shared_motion_tokens_cover_disclosure_tabs_lists_and_toasts() {
+        let tokens = MotionTokens::shared();
+        assert_eq!(
+            tokens.for_surface(MotionSurface::Disclosure).duration_ms,
+            240
+        );
+        assert_eq!(tokens.for_surface(MotionSurface::Tabs).duration_ms, 140);
+        assert_eq!(tokens.for_surface(MotionSurface::ListItem).duration_ms, 140);
+        assert_eq!(tokens.for_surface(MotionSurface::Toast).duration_ms, 240);
+        assert!(tokens.uses_spring(MotionSurface::Disclosure));
+        assert!(tokens.uses_spring(MotionSurface::Tabs));
+        assert!(tokens.uses_spring(MotionSurface::Toast));
+        assert!(!tokens.uses_spring(MotionSurface::ListItem));
     }
 }
 
