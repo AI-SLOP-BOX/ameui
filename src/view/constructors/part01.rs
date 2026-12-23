@@ -82,6 +82,7 @@ impl View {
             border_color: None,
             radius: None,
             border: None,
+            border_width: None,
             corner_smoothing: None,
             shadows: None,
         }
@@ -109,6 +110,7 @@ impl View {
             border_color: None,
             radius: None,
             border: None,
+            border_width: None,
             corner_smoothing: None,
             shadows: None,
         }
@@ -147,6 +149,7 @@ impl View {
             border_color: None,
             radius: None,
             border: None,
+            border_width: None,
             corner_smoothing: None,
             shadows: None,
         }
@@ -194,6 +197,7 @@ impl View {
             border_color,
             radius,
             border,
+            border_width: None,
             corner_smoothing: None,
             shadows: None,
         }
@@ -377,6 +381,7 @@ impl View {
                     border_color: None,
                     radius: Some(0.0),
                     border: Some(false),
+                    border_width: None,
                     corner_smoothing: None,
                     shadows: None,
                 }
@@ -400,6 +405,7 @@ impl View {
             border_color: has_border.then(|| css(resolved.border.color)),
             radius: Some(resolved.radius),
             border: Some(has_border),
+            border_width: None,
             corner_smoothing: None,
             shadows: (theme != FrostedTheme::HighContrast).then(|| ShadowEffects {
                 inner: Some(InnerShadowSpec::new("#ffffff1f", 8.0, [0.0, -2.0])),
@@ -539,6 +545,7 @@ impl View {
             border_color: None,
             radius: Some(14.0),
             border: Some(true),
+            border_width: None,
             corner_smoothing: Some(0.6),
             shadows: Some(ShadowEffects {
                 soft: Some(SoftShadowSpec::new([0.0, 8.0], 24.0, 96, 48.0, 48)),

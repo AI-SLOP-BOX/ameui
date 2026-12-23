@@ -662,6 +662,7 @@ fn aot_emitter_preserves_virtual_list_and_diff_fields() {
             border_color: None,
             radius: Some(8.0),
             border: Some(true),
+            border_width: Some(1.5),
             corner_smoothing: Some(0.6),
             shadows: Some(ShadowEffects {
                 inner: None,
@@ -721,6 +722,7 @@ fn aot_emitter_preserves_virtual_list_and_diff_fields() {
         "hover_duration_ms: Some(180)",
         "hover_easing: Some(ame_ui::view::Easing::EaseOut)",
         "hover_scale: Some(1.02)",
+        "border_width: Some(1.5)",
         "SoftShadowSpec",
         "duration_ms: 200",
         "duration_ms: 150",

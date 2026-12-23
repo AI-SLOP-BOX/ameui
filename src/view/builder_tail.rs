@@ -249,6 +249,7 @@ pub(crate) fn build_node_tail(
             border_color,
             radius,
             border,
+            border_width,
             corner_smoothing,
             shadows,
         } => (
@@ -266,6 +267,7 @@ pub(crate) fn build_node_tail(
                 border_color,
                 radius,
                 border,
+                border_width,
                 corner_smoothing,
                 shadows,
             },
