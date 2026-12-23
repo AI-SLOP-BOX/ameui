@@ -15,16 +15,15 @@
 //! `include_str!` test at the bottom of the file. That keeps the discriminating
 //! pins cheap, offline and deterministic.
 //!
-//! HONEST SCOPE / RESIDUAL: the Cargo.toml features are declared with **empty
-//! activation** and no existing module is gated with `#[cfg(feature = ...)]`
-//! yet, and no dependency is marked `optional`. A real
-//! `cargo build --no-default-features --features aot-runtime` therefore still
-//! links today's full dependency set — the delta below is an *estimate of the
-//! intended partition*, not a measurement. Making dependencies optional,
-//! gating modules, shrinking `image` decoders, switching `crate-type` and
-//! actually measuring release binary / `.wasm` bytes are follow-up work owned
-//! by the centralized Linux CI. Both configurations do compile today because
-//! the empty feature activations cannot break any existing code path.
+//! HONEST SCOPE / RESIDUAL: `Cargo.toml` already marks `toml_edit`, `notify`,
+//! `resvg`, `arboard`, `muda`, and `tray-icon` as `optional` and wires them to
+//! `compiler`, `watch`, `svg`, and `tray` (with `motion-fx` forwarding to
+//! `ameui-motion/morph-fx`), while `aot-runtime` and `ffi` remain empty flags.
+//! Full module-level `#[cfg(feature = ...)]` gating, shrinking `image`
+//! decoders, switching `crate-type`, and actually measuring release binary /
+//! `.wasm` bytes remain follow-up work owned by the centralized Linux CI.
+//! The delta below is still an *estimate of the intended partition*, not a
+//! measured binary-size reduction.
 
 use std::collections::BTreeSet;
 use std::str::FromStr;
