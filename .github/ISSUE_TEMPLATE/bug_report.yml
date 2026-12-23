@@ -1,0 +1,48 @@
+name: Bug report
+description: Report a bug in AmeUI, amec, rendering, layout, or host adapters
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Concise description of what is broken.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Include the smallest `.ame` snippet or CLI command that reproduces the issue.
+      placeholder: |
+        ```ame
+        app Repro {
+          window { title: "Repro" size: 480, 320 }
+          view { Text("...") }
+        }
+        ```
+        ```sh
+        amec measure repro.ame --output json
+        ```
+    validations:
+      required: true
+  - type: textarea
+    id: actual-expected
+    attributes:
+      label: Actual vs Expected
+      description: What happened, and what you expected instead (include JSON report snippets if relevant).
+    validations:
+      required: true
+  - type: input
+    id: build-info
+    attributes:
+      label: Commit SHA / amec build date
+      description: Helps catch stale prebuilt binaries (e.g. `git rev-parse HEAD` and `amec` build date).
+      placeholder: "e.g. fbde5759 / built 2026-12-23"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: OS, backend, viewport / scale
+      placeholder: "e.g. Linux (Wayland), 640x480 @ 1x"
