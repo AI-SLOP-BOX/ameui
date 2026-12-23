@@ -280,7 +280,7 @@ mod tests;
 pub use ame_runtime::{AmeRuntime, SubmitOutcome};
 pub use compile::{
     CompileOptions, ExternalTranslationSources, compile, compile_file, compile_file_with_options,
-    compile_file_with_translations, compile_with_edition,
+    compile_file_with_translations, compile_library_file, compile_with_edition,
 };
 pub use diagnostic::Diagnostic;
 pub use gui_lint::GuiLintDiagnostic;
