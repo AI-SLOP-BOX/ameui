@@ -264,6 +264,8 @@ pub(crate) fn format_applescript_file_types(filters: &[FileDialogFilter]) -> Opt
 
 mod scroll_and_dialogs;
 pub use scroll_and_dialogs::*;
+mod system_appearance;
+pub use system_appearance::*;
 mod native_dialogs_and_safe_area;
 pub use native_dialogs_and_safe_area::*;
 pub(crate) mod dialog_channel;
