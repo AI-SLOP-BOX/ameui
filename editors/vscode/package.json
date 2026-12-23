@@ -1,0 +1,83 @@
+{
+  "name": "ameui-vscode",
+  "displayName": "AmeUI (.ame)",
+  "description": "Syntax highlighting and Language Server Protocol support (via `amec lsp --stdio`) for AmeUI `.ame` files.",
+  "version": "0.1.0",
+  "publisher": "ai-slop-box",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AI-SLOP-BOX/ameui"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:ame"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "ame",
+        "aliases": [
+          "Ame",
+          "AmeUI"
+        ],
+        "extensions": [
+          ".ame"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "ame",
+        "scopeName": "source.ame",
+        "path": "./syntaxes/ame.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "ame.restartLsp",
+        "title": "AmeUI: Restart Language Server"
+      }
+    ],
+    "configuration": {
+      "title": "AmeUI",
+      "properties": {
+        "ame.amecPath": {
+          "type": "string",
+          "default": "amec",
+          "description": "Path to the `amec` binary used to run `amec lsp --stdio`."
+        },
+        "ame.lsp.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Trace communication between VS Code and the `amec` language server."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "vscode:prepublish": "npm run compile"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.0"
+  }
+}
