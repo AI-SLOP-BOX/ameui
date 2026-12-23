@@ -257,7 +257,10 @@ fn widget_renderer_reconciles_retained_tree_and_resets_pipeline_guard() {
     let mut renderer = WidgetRenderer::new();
     let context = StateContext::default();
     let mut states = context.view_state_store();
-    let viewport = Viewport { width: 640, height: 480 };
+    let viewport = Viewport {
+        width: 640,
+        height: 480,
+    };
     let tree1 = View::VStack(vec![
         View::Text("Static".into()),
         View::Button(crate::view::ButtonView::new("Count: 0")),
@@ -267,9 +270,19 @@ fn widget_renderer_reconciles_retained_tree_and_resets_pipeline_guard() {
     .tree;
     let mut scene = Scene::new();
     renderer
-        .draw(&mut scene, &tree1, viewport, &mut states, &Theme::light(), 1.0)
+        .draw(
+            &mut scene,
+            &tree1,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
         .expect("frame 1 draws");
-    assert_eq!(renderer.pipeline_guard().current_pass(), crate::retained_tree::FramePass::Idle);
+    assert_eq!(
+        renderer.pipeline_guard().current_pass(),
+        crate::retained_tree::FramePass::Idle
+    );
     assert_eq!(renderer.last_reconcile_stats().mounted, 3);
     let root_id = renderer.retained_tree().root().expect("retained root");
     let text_id = renderer.retained_tree().get(root_id).unwrap().children[0];
@@ -283,14 +296,26 @@ fn widget_renderer_reconciles_retained_tree_and_resets_pipeline_guard() {
     .tree;
     scene = Scene::new();
     renderer
-        .draw(&mut scene, &tree2, viewport, &mut states, &Theme::light(), 1.0)
+        .draw(
+            &mut scene,
+            &tree2,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
         .expect("frame 2 draws");
-    assert_eq!(renderer.pipeline_guard().current_pass(), crate::retained_tree::FramePass::Idle);
+    assert_eq!(
+        renderer.pipeline_guard().current_pass(),
+        crate::retained_tree::FramePass::Idle
+    );
     assert_eq!(renderer.last_reconcile_stats().reused, 3);
     assert_eq!(renderer.last_reconcile_stats().updated_props, 1);
-    assert_eq!(renderer.retained_tree().get(root_id).unwrap().children[0], text_id);
+    assert_eq!(
+        renderer.retained_tree().get(root_id).unwrap().children[0],
+        text_id
+    );
 }
-
 
 #[test]
 fn repaint_boundary_caches_card_and_replays_when_sibling_changes() {
@@ -315,7 +340,14 @@ fn repaint_boundary_caches_card_and_replays_when_sibling_changes() {
 
     let mut scene = Scene::new();
     renderer
-        .draw(&mut scene, &tree1, viewport, &mut states, &Theme::light(), 1.0)
+        .draw(
+            &mut scene,
+            &tree1,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
         .expect("first frame draws");
     let stats1 = renderer.repaint_boundary_stats();
     assert!(stats1.boundary_misses >= 1);
@@ -323,7 +355,14 @@ fn repaint_boundary_caches_card_and_replays_when_sibling_changes() {
 
     scene = Scene::new();
     renderer
-        .draw(&mut scene, &tree2, viewport, &mut states, &Theme::light(), 1.0)
+        .draw(
+            &mut scene,
+            &tree2,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
         .expect("second frame draws");
     let stats2 = renderer.repaint_boundary_stats();
     assert!(
@@ -356,13 +395,27 @@ fn opacity_push_layer_isolates_child_boundary_when_alpha_changes() {
 
     let mut scene = Scene::new();
     renderer
-        .draw(&mut scene, &tree1, viewport, &mut states, &Theme::light(), 1.0)
+        .draw(
+            &mut scene,
+            &tree1,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
         .expect("first frame draws");
     assert!(renderer.repaint_boundary_stats().boundary_misses >= 1);
 
     scene = Scene::new();
     renderer
-        .draw(&mut scene, &tree2, viewport, &mut states, &Theme::light(), 1.0)
+        .draw(
+            &mut scene,
+            &tree2,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
         .expect("second frame draws");
     let stats2 = renderer.repaint_boundary_stats();
     assert!(

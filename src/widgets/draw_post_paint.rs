@@ -140,7 +140,10 @@ impl WidgetRenderer {
             self.followup_redraw_requested = true;
         }
         if let Some(active) = self.active_palette.as_ref()
-            && !self.palette_bounds.iter().any(|palette| &palette.identity == active)
+            && !self
+                .palette_bounds
+                .iter()
+                .any(|palette| &palette.identity == active)
         {
             self.active_palette = None;
             self.palette_preedit.clear();

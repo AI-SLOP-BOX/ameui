@@ -47,7 +47,11 @@ pub(crate) fn lerp_color(
     b: vello::peniko::Color,
     t: f32,
 ) -> vello::peniko::Color {
-    let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 };
+    let t = if t.is_finite() {
+        t.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     if t <= 0.0 {
         return a;
     }

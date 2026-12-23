@@ -51,7 +51,11 @@ impl Rgba {
     /// Converts this color into [`vello::peniko::Color`] after finite-safe clamping.
     pub fn to_peniko(self) -> vello::peniko::Color {
         let c = |v: f32| {
-            let v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+            let v = if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             (v * 255.0).round() as u8
         };
         vello::peniko::Color::from_rgba8(c(self.r), c(self.g), c(self.b), c(self.a))

@@ -467,21 +467,19 @@ impl Parser {
             }
         }
 
-        self.validate_translations_and_menus(
-            super::validation::TranslationMenuValidationSpec {
-                translation_locale_binding: translation_locale_binding.as_deref(),
-                translation_literal_locale: translation_literal_locale.as_deref(),
-                translation_fallback_locale: translation_fallback_locale.as_deref(),
-                window_title: &window.title,
-                translations: &translations,
-                state_types: &state_types,
-                view: &view,
-                components: &components,
-                shortcuts: &shortcuts,
-                native_menus: &native_menus,
-                actions: &actions,
-            },
-        )?;
+        self.validate_translations_and_menus(super::validation::TranslationMenuValidationSpec {
+            translation_locale_binding: translation_locale_binding.as_deref(),
+            translation_literal_locale: translation_literal_locale.as_deref(),
+            translation_fallback_locale: translation_fallback_locale.as_deref(),
+            window_title: &window.title,
+            translations: &translations,
+            state_types: &state_types,
+            view: &view,
+            components: &components,
+            shortcuts: &shortcuts,
+            native_menus: &native_menus,
+            actions: &actions,
+        })?;
         self.validate_state_and_collection_types(
             &collection_types,
             &states,

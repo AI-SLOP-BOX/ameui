@@ -33,7 +33,12 @@ impl SpatialRect {
     pub fn to_kurbo(self) -> vello::kurbo::Rect {
         let x0 = f64::from(self.x);
         let y0 = f64::from(self.y);
-        vello::kurbo::Rect::new(x0, y0, x0 + f64::from(self.width), y0 + f64::from(self.height))
+        vello::kurbo::Rect::new(
+            x0,
+            y0,
+            x0 + f64::from(self.width),
+            y0 + f64::from(self.height),
+        )
     }
 
     /// Creates a [`SpatialRect`] from [`vello::kurbo::Rect`].

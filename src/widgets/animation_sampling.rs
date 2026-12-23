@@ -48,10 +48,13 @@ impl WidgetRenderer {
         now: Instant,
     ) -> f32 {
         let duration = std::time::Duration::from_millis(u64::from(animation.duration_ms));
-        let existing_state = self
-            .tween_map_mut(which)
-            .get(identity)
-            .map(|tween| (tween.target.to_bits() != target.to_bits(), tween.position_at(now), tween.spring_velocity()));
+        let existing_state = self.tween_map_mut(which).get(identity).map(|tween| {
+            (
+                tween.target.to_bits() != target.to_bits(),
+                tween.position_at(now),
+                tween.spring_velocity(),
+            )
+        });
         // REQ-356 phase 3: a SplitPane drag released with momentum carries
         // its outgoing flick velocity into the next spring-physics tween for
         // this identity, regardless of which way the binding retargets it.

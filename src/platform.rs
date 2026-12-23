@@ -105,14 +105,18 @@ mod high_contrast_tests {
         assert_eq!(escape_applescript_string("a\nb\tc\0d"), "a\\nb\\tc d");
     }
 
-
     #[test]
     fn linux_file_filters_sanitize_delimiters_and_skip_empty_extensions() {
         use super::{FileDialogFilter, format_kdialog_filter, format_zenity_file_filters};
         let filters = vec![
             FileDialogFilter {
                 name: "Images|Photos".to_owned(),
-                extensions: vec![".png".to_owned(), " ".to_owned(), ".".to_owned(), "jp|g".to_owned()],
+                extensions: vec![
+                    ".png".to_owned(),
+                    " ".to_owned(),
+                    ".".to_owned(),
+                    "jp|g".to_owned(),
+                ],
             },
             FileDialogFilter {
                 name: "Empty".to_owned(),
@@ -183,7 +187,6 @@ pub(crate) fn escape_applescript_string(value: &str) -> String {
     }
     out
 }
-
 
 /// Build a Windows Forms `FileDialog.Filter` string escaped for interpolation
 /// inside a PowerShell single-quoted literal. Strips delimiter characters from

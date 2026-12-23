@@ -194,7 +194,11 @@ impl SpectrumAnalyzer {
             } else {
                 0.0
             };
-            let raw_coeff = if norm > prev { self.attack } else { self.release };
+            let raw_coeff = if norm > prev {
+                self.attack
+            } else {
+                self.release
+            };
             let coeff = if raw_coeff.is_finite() {
                 raw_coeff.clamp(0.0, 1.0)
             } else {
@@ -241,11 +245,27 @@ mod tests {
 
         let mut spec = SpectrumAnalyzer::new(8);
         spec.attack = f32::NAN;
-        assert!(spec.process_frame(&samples, f32::NAN).iter().all(|v| v.is_finite()));
-        assert!(spec.process_frame(&samples, f32::INFINITY).iter().all(|v| v.is_finite()));
+        assert!(
+            spec.process_frame(&samples, f32::NAN)
+                .iter()
+                .all(|v| v.is_finite())
+        );
+        assert!(
+            spec.process_frame(&samples, f32::INFINITY)
+                .iter()
+                .all(|v| v.is_finite())
+        );
         spec.db_ceil = spec.db_floor;
-        assert!(spec.process_frame(&samples, 48_000.0).iter().all(|v| v.is_finite()));
+        assert!(
+            spec.process_frame(&samples, 48_000.0)
+                .iter()
+                .all(|v| v.is_finite())
+        );
         spec.db_ceil = 0.0;
-        assert!(spec.process_frame(&samples, 48_000.0).iter().all(|v| v.is_finite()));
+        assert!(
+            spec.process_frame(&samples, 48_000.0)
+                .iter()
+                .all(|v| v.is_finite())
+        );
     }
 }

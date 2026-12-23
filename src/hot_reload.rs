@@ -94,7 +94,6 @@ impl AmeRuntime {
     }
 }
 
-
 /// Line-level diff summary between two `.ame` source revisions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SourceDiffSummary {

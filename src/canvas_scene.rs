@@ -172,7 +172,6 @@ impl<T> CanvasScene<T> {
     }
 }
 
-
 /// Deterministic 2D circle physics world backed by `physics_2d` that projects
 /// into a `CanvasScene` for camera culling and pointer hit-testing.
 #[derive(Debug, Clone)]
@@ -419,7 +418,16 @@ mod tests {
         assert_eq!(phys_scene.visible(camera()).len(), 2);
 
         let mut emitter = SceneParticleEmitter::new(8);
-        emitter.spawn(500.0, 200.0, 10.0, 0.0, 1.0, 12.0, 4.0, [1.0, 0.5, 0.0, 1.0]);
+        emitter.spawn(
+            500.0,
+            200.0,
+            10.0,
+            0.0,
+            1.0,
+            12.0,
+            4.0,
+            [1.0, 0.5, 0.0, 1.0],
+        );
         emitter.step(0.1);
         let particle_scene = emitter.to_canvas_scene();
         assert_eq!(particle_scene.visible(camera()).len(), 1);

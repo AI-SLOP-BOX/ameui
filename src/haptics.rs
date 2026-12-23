@@ -73,8 +73,14 @@ mod tests {
     #[test]
     fn haptic_kind_maps_to_macos_feedback_patterns() {
         assert_eq!(HapticKind::Tap.macos_feedback_pattern_name(), "generic");
-        assert_eq!(HapticKind::Selection.macos_feedback_pattern_name(), "alignment");
-        assert_eq!(HapticKind::Step.macos_feedback_pattern_name(), "levelChange");
+        assert_eq!(
+            HapticKind::Selection.macos_feedback_pattern_name(),
+            "alignment"
+        );
+        assert_eq!(
+            HapticKind::Step.macos_feedback_pattern_name(),
+            "levelChange"
+        );
         assert_eq!(HapticKind::Commit.macos_feedback_pattern_name(), "generic");
     }
 }

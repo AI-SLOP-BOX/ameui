@@ -34,7 +34,6 @@ pub(crate) fn centered_outer_position(
     )
 }
 
-
 /// Computes the physical outer position that anchors a `window_w x window_h`
 /// window to the bottom-right of a work area with `margin` physical pixels of
 /// breathing room, clamped so it never leaves the work area origin.

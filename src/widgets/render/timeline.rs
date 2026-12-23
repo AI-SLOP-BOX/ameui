@@ -164,7 +164,7 @@ impl WidgetRenderer {
                                 Affine::IDENTITY,
                                 if is_major {
                                     theme.secondary_text
-                                 } else {
+                                } else {
                                     theme.surface_border
                                 },
                                 None,

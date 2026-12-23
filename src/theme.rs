@@ -185,7 +185,7 @@ impl Theme {
             input_border: Color::from_rgb8(201, 205, 214),   // #c9cdd6 focus/input border
             selection: Color::from_rgba8(110, 115, 125, 45),
             focus_ring: Color::from_rgb8(110, 115, 125), // #6e737d slate focus ring
-            ime_underline: Color::from_rgb8(82, 88, 102),  // #525866 neutral slate
+            ime_underline: Color::from_rgb8(82, 88, 102), // #525866 neutral slate
         }
     }
 

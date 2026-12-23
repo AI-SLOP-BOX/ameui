@@ -89,7 +89,6 @@ impl AsyncActionGuard {
     }
 }
 
-
 /// Deterministic debounced action scheduler backed by [`crate::timer_wheel::TimerScheduler`].
 #[derive(Debug, Default)]
 pub(crate) struct DebouncedActionQueue {

@@ -1,4 +1,3 @@
-
 #[test]
 fn harness_invokes_hit_area_action_like_a_button() {
     let source = r#"

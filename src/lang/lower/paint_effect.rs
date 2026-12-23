@@ -288,7 +288,10 @@ pub(super) fn lower_paint_effect(
 
 /// Validate a built-in paint-effect call, including its child subtree.
 /// Returns `Ok(true)` when the widget was handled here.
-pub(super) fn validate_paint_effect_call(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
+pub(super) fn validate_paint_effect_call(
+    widget: &Widget,
+    ctx: &mut WidgetValidationCtx<'_>,
+) -> Result<bool, String> {
     let Widget::ComponentCall {
         name,
         arguments,
@@ -541,10 +544,8 @@ app AliasProbe {
         );
         assert!(missing_ep.is_err());
 
-        let bad_wgsl = probe(
-            r##"    PaintEffect(kind: shader, wgsl: "not valid wgsl {{{") { Text("Bad") }"##,
-        );
+        let bad_wgsl =
+            probe(r##"    PaintEffect(kind: shader, wgsl: "not valid wgsl {{{") { Text("Bad") }"##);
         assert!(bad_wgsl.is_err());
     }
-
 }

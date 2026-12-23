@@ -12,10 +12,7 @@ pub(super) struct ImagePaintArgs<'a> {
 }
 
 impl WidgetRenderer {
-    pub(super) fn paint_image_or_svg(
-        &mut self,
-        args: ImagePaintArgs<'_>,
-    ) -> Result<(), String> {
+    pub(super) fn paint_image_or_svg(&mut self, args: ImagePaintArgs<'_>) -> Result<(), String> {
         let ImagePaintArgs {
             scene,
             node,

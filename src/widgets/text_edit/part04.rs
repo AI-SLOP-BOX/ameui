@@ -264,9 +264,8 @@ impl WidgetRenderer {
             }
             i
         };
-        let cursor_range = cursor_range.map(|(start, end)| {
-            (floor_boundary(&text, start), floor_boundary(&text, end))
-        });
+        let cursor_range = cursor_range
+            .map(|(start, end)| (floor_boundary(&text, start), floor_boundary(&text, end)));
         // Drive the discrete IME timeline (REQ-384 ph3).
         let machine_changed = self.machines.ime.update_preedit(
             text.clone(),
@@ -346,7 +345,10 @@ mod preedit_commit_tests {
             .draw(&mut scene, &tree, viewport, &mut states, &theme, 1.0)
             .expect("draws text field");
         let b = renderer.text_field_bounds[0].clone();
-        assert!(renderer.set_focus_at(f64::from(b.x + b.width - 12.0), f64::from(b.y + b.height * 0.5)));
+        assert!(renderer.set_focus_at(
+            f64::from(b.x + b.width - 12.0),
+            f64::from(b.y + b.height * 0.5)
+        ));
         assert!(renderer.update_preedit("あいう".to_owned(), Some((0, 9))));
         let committed = renderer.commit_preedit();
         assert_eq!(committed, Some((id, "hello あいう".to_owned())));

@@ -261,7 +261,9 @@ impl WidgetRenderer {
                     let global_end = global_end.max(global_start + 1).min(*total_count);
                     (
                         global_start.saturating_sub(*overscan as usize),
-                        global_end.saturating_add(*overscan as usize).min(*total_count),
+                        global_end
+                            .saturating_add(*overscan as usize)
+                            .min(*total_count),
                     )
                 } else if grid.is_some() {
                     // One scroll row holds `columns` items: convert grid rows

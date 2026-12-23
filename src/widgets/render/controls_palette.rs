@@ -225,7 +225,12 @@ impl WidgetRenderer {
                     Affine::IDENTITY,
                     theme.surface_border,
                     None,
-                    &Rect::new(f64::from(x), divider_y - 1.0, f64::from(x + width), divider_y),
+                    &Rect::new(
+                        f64::from(x),
+                        divider_y - 1.0,
+                        f64::from(x + width),
+                        divider_y,
+                    ),
                 );
                 let text_left = x + 36.0;
                 let empty_query = query.is_empty() && self.palette_preedit.is_empty();
@@ -474,10 +479,7 @@ impl WidgetRenderer {
                         .as_deref()
                         .map(|hint| self.measure_text(hint, font_size).0)
                         .unwrap_or(0.0);
-                    let has_icon = command
-                        .icon
-                        .as_deref()
-                        .is_some_and(|icon| !icon.is_empty());
+                    let has_icon = command.icon.as_deref().is_some_and(|icon| !icon.is_empty());
                     let icon_offset = if has_icon { 22.0 } else { 0.0 };
                     if let Some(icon) = command.icon.as_deref().filter(|i| !i.is_empty()) {
                         let (_, icon_h) = self.measure_text(icon, font_size);

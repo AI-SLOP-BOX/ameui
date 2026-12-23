@@ -52,7 +52,10 @@ pub fn parse_markdown(input: &str) -> Vec<MarkdownBlock> {
             });
             continue;
         }
-        if let Some(item) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
+        if let Some(item) = trimmed
+            .strip_prefix("- ")
+            .or_else(|| trimmed.strip_prefix("* "))
+        {
             blocks.push(MarkdownBlock::BulletItem(parse_inline(item.trim())));
             continue;
         }

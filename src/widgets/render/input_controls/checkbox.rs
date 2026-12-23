@@ -80,13 +80,21 @@ impl WidgetRenderer {
         let hover_t = self.sample_control_transition(
             crate::widgets::animation_sampling::TweenMap::ControlHover,
             &node.identity,
-            if !*disabled && hovered.get() { 1.0 } else { 0.0 },
+            if !*disabled && hovered.get() {
+                1.0
+            } else {
+                0.0
+            },
             110,
         );
         let press_t = self.sample_control_transition(
             crate::widgets::animation_sampling::TweenMap::ControlPress,
             &node.identity,
-            if !*disabled && pressed.get() { 1.0 } else { 0.0 },
+            if !*disabled && pressed.get() {
+                1.0
+            } else {
+                0.0
+            },
             75,
         );
         let box_scale = f64::from(1.0 - 0.08 * press_t);

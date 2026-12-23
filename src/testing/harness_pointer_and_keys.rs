@@ -705,15 +705,11 @@ mod tests {
 
     impl App for ReclickApp {
         fn view(&mut self) -> View {
-            let mut items = vec![View::Button(
-                ButtonView::new("First").action_id("first"),
-            )];
+            let mut items = vec![View::Button(ButtonView::new("First").action_id("first"))];
             if self.step >= 1 {
                 items.push(View::Text(format!("Step {}", self.step)));
             }
-            items.push(View::Button(
-                ButtonView::new("Second").action_id("second"),
-            ));
+            items.push(View::Button(ButtonView::new("Second").action_id("second")));
             View::VStack(items)
         }
 
@@ -741,7 +737,12 @@ mod tests {
             rows.push(View::Button(
                 ButtonView::new("Bottom Action").action_id("bottom_btn"),
             ));
-            View::ScrollView { height: 220, follow_bottom: false, scroll_to: None, children: vec![View::VStack(rows)] }
+            View::ScrollView {
+                height: 220,
+                follow_bottom: false,
+                scroll_to: None,
+                children: vec![View::VStack(rows)],
+            }
         }
 
         fn on_event(&mut self, event: &crate::event::AmeEvent) {

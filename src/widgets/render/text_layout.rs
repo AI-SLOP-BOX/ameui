@@ -159,7 +159,9 @@ pub(super) fn build_parley_entry(
         .map_or(full_text_len, |line| line.text_range().end)
         .min(full_text_len);
     let mut full_text = String::with_capacity(full_text_len);
-    for b in &bound { full_text.push_str(b); }
+    for b in &bound {
+        full_text.push_str(b);
+    }
     let boundaries: Vec<usize> = full_text[..limit_end]
         .char_indices()
         .map(|(i, _)| i)
@@ -197,8 +199,14 @@ pub(super) fn build_parley_entry(
     };
     let mut fits = |byte_end: usize| -> bool {
         let (sub_spans, sub_bound) = slice_spans(byte_end);
-        let candidate_layout =
-            build_parley_layout_from_spans(font_cx, layout_cx, &sub_spans, &sub_bound, spec, Some("…"));
+        let candidate_layout = build_parley_layout_from_spans(
+            font_cx,
+            layout_cx,
+            &sub_spans,
+            &sub_bound,
+            spec,
+            Some("…"),
+        );
         candidate_layout.len() <= visible_lines
             && candidate_layout
                 .lines()

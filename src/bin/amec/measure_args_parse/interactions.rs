@@ -114,7 +114,9 @@ pub(super) fn try_parse_interaction(
             if value.trim().is_empty() {
                 return Err("--hover target cannot be empty".into());
             }
-            parsed.interactions.push(MeasureInteraction::Hover(value.to_owned()));
+            parsed
+                .interactions
+                .push(MeasureInteraction::Hover(value.to_owned()));
         }
         "--click" => {
             parsed

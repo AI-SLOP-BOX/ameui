@@ -149,14 +149,33 @@ mod tests {
     #[test]
     fn tile_cache_evicts_lru_and_falls_back_to_parent() {
         let mut cache = TileCache::new(1024);
-        let parent = TileKey { level: 1, tx: 1, ty: 2 };
-        let child = TileKey { level: 2, tx: 3, ty: 5 };
+        let parent = TileKey {
+            level: 1,
+            tx: 1,
+            ty: 2,
+        };
+        let child = TileKey {
+            level: 2,
+            tx: 3,
+            ty: 5,
+        };
         cache.insert(parent, "parent_tile", 600);
         cache.advance_frame();
-        assert_eq!(cache.get_with_fallback(child), Some((parent, &"parent_tile")));
+        assert_eq!(
+            cache.get_with_fallback(child),
+            Some((parent, &"parent_tile"))
+        );
 
         cache.advance_frame();
-        cache.insert(TileKey { level: 1, tx: 9, ty: 9 }, "new_tile", 600);
+        cache.insert(
+            TileKey {
+                level: 1,
+                tx: 9,
+                ty: 9,
+            },
+            "new_tile",
+            600,
+        );
         assert!(cache.used_bytes() <= 1024);
         assert_eq!(cache.get(parent), None);
 
@@ -171,7 +190,15 @@ mod tests {
         assert!(visible_tiles(1, [0.0, 0.0, 100.0, 100.0], f32::NAN, 0).is_empty());
 
         let mut cache = TileCache::new(1024);
-        cache.insert(TileKey { level: 0, tx: 0, ty: 0 }, "huge", usize::MAX);
+        cache.insert(
+            TileKey {
+                level: 0,
+                tx: 0,
+                ty: 0,
+            },
+            "huge",
+            usize::MAX,
+        );
         assert_eq!(cache.used_bytes(), usize::MAX);
     }
 }

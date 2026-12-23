@@ -244,7 +244,6 @@ pub(crate) fn preserve_image_atlas(scene: &mut vello::Scene) {
     );
 }
 
-
 /// Plans a Dual-Kawase downsample + upsample pyramid for a backdrop-blur panel.
 pub(crate) fn plan_panel_blur_passes(
     width: u32,
@@ -270,9 +269,15 @@ mod tests {
     fn dual_kawase_pass_planner_builds_symmetric_pyramid() {
         let steps = plan_panel_blur_passes(400, 240, 2, 1.5);
         assert_eq!(steps.len(), 4);
-        assert_eq!(steps[0].direction, crate::compute_fx::BlurPassDirection::Downsample);
+        assert_eq!(
+            steps[0].direction,
+            crate::compute_fx::BlurPassDirection::Downsample
+        );
         assert_eq!(steps[0].dst_size, [200, 120]);
-        assert_eq!(steps[3].direction, crate::compute_fx::BlurPassDirection::Upsample);
+        assert_eq!(
+            steps[3].direction,
+            crate::compute_fx::BlurPassDirection::Upsample
+        );
         assert_eq!(steps[3].dst_size, [400, 240]);
     }
 }

@@ -317,7 +317,10 @@ pub(super) fn probe_ime_round_trip(
 
     // REQ-746: Retina logical <-> physical coordinate parity for IME cursor area.
     let scale = f64::from(report.scale_factor);
-    let retina_coord_ok = match (harness.ime_cursor_area(), harness.ime_cursor_area_physical()) {
+    let retina_coord_ok = match (
+        harness.ime_cursor_area(),
+        harness.ime_cursor_area_physical(),
+    ) {
         (Some(log), Some(phys)) => {
             (phys[0] - log[0] * scale).abs() < 0.01
                 && (phys[1] - log[1] * scale).abs() < 0.01
@@ -362,60 +365,63 @@ pub(super) fn probe_ime_round_trip(
         && (!after_commit_1.ends_with("日本") || (!delete_ok && after_del == value_before));
 
     // If a TextArea exists, verify IME preedit alignment on a scrolled multi-line TextArea.
-    let (textarea_tested, textarea_scroll_ime_ok, textarea_snapshot_available) =
-        if let Some(ta) = report.nodes.iter().find(|n| {
+    let (textarea_tested, textarea_scroll_ime_ok, textarea_snapshot_available) = if let Some(ta) =
+        report.nodes.iter().find(|n| {
             n.kind == "text_area"
                 && n.geometry.is_some()
                 && is_ime_editable_text_node(harness.tree(), n.id)
         }) {
-            let ta_b = ta.geometry.expect("checked above").bounds;
-            let ta_rect = [
-                f64::from(ta_b[0]),
-                f64::from(ta_b[1]),
-                f64::from(ta_b[2]),
-                f64::from(ta_b[3]),
-            ];
-            let ta_cx = ta_rect[0] + ta_rect[2] * 0.5;
-            let ta_cy = ta_rect[1] + ta_rect[3] * 0.5;
-            if harness.focus_at(ta_cx, ta_cy) {
-                let before_len = harness.focused_text_value().unwrap_or_default().len();
-                let _ = harness.ime_commit("\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12");
-                let grew = harness.focused_text_value().unwrap_or_default().len() > before_len;
-                if grew {
-                    let ta_preedit = harness
-                        .ime_preedit("あ".to_owned(), Some((0, 3)))
-                        .unwrap_or(false);
-                    let ta_area = harness.ime_cursor_area();
-                    let snap_during_ta = harness.capture_snapshot().ok();
-                    let ta_within = ta_area.is_some_and(|a| {
-                        a[2] >= 1.0 && a[3] >= 10.0 && harness.ime_cursor_area_within(ta_rect)
-                    });
-                    let _ = harness.ime_commit("");
-                    let snap_after_ta = harness.capture_snapshot().ok();
-                    let ta_snapshot_available =
-                        snap_during_ta.is_some() && snap_after_ta.is_some();
-                    let ta_band = match (snap_during_ta.as_ref(), snap_after_ta.as_ref()) {
-                        (Some(d), Some(a)) => {
-                            preedit_diff_y_band(d, a, ta_rect, f64::from(report.scale_factor))
-                        }
-                        _ => None,
-                    };
-                    let ta_aligned = match (ta_area, ta_band) {
-                        (Some(a), Some((px, min_y, max_y))) => {
-                            px > 0 && min_y >= a[1] - 4.0 && max_y <= a[1] + a[3] + 6.0
-                        }
-                        _ => false,
-                    };
-                    (true, ta_preedit && ta_within && ta_aligned, ta_snapshot_available)
-                } else {
-                    (false, true, false)
-                }
+        let ta_b = ta.geometry.expect("checked above").bounds;
+        let ta_rect = [
+            f64::from(ta_b[0]),
+            f64::from(ta_b[1]),
+            f64::from(ta_b[2]),
+            f64::from(ta_b[3]),
+        ];
+        let ta_cx = ta_rect[0] + ta_rect[2] * 0.5;
+        let ta_cy = ta_rect[1] + ta_rect[3] * 0.5;
+        if harness.focus_at(ta_cx, ta_cy) {
+            let before_len = harness.focused_text_value().unwrap_or_default().len();
+            let _ = harness.ime_commit("\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12");
+            let grew = harness.focused_text_value().unwrap_or_default().len() > before_len;
+            if grew {
+                let ta_preedit = harness
+                    .ime_preedit("あ".to_owned(), Some((0, 3)))
+                    .unwrap_or(false);
+                let ta_area = harness.ime_cursor_area();
+                let snap_during_ta = harness.capture_snapshot().ok();
+                let ta_within = ta_area.is_some_and(|a| {
+                    a[2] >= 1.0 && a[3] >= 10.0 && harness.ime_cursor_area_within(ta_rect)
+                });
+                let _ = harness.ime_commit("");
+                let snap_after_ta = harness.capture_snapshot().ok();
+                let ta_snapshot_available = snap_during_ta.is_some() && snap_after_ta.is_some();
+                let ta_band = match (snap_during_ta.as_ref(), snap_after_ta.as_ref()) {
+                    (Some(d), Some(a)) => {
+                        preedit_diff_y_band(d, a, ta_rect, f64::from(report.scale_factor))
+                    }
+                    _ => None,
+                };
+                let ta_aligned = match (ta_area, ta_band) {
+                    (Some(a), Some((px, min_y, max_y))) => {
+                        px > 0 && min_y >= a[1] - 4.0 && max_y <= a[1] + a[3] + 6.0
+                    }
+                    _ => false,
+                };
+                (
+                    true,
+                    ta_preedit && ta_within && ta_aligned,
+                    ta_snapshot_available,
+                )
             } else {
-                (false, false, false)
+                (false, true, false)
             }
         } else {
-            (false, true, false)
-        };
+            (false, false, false)
+        }
+    } else {
+        (false, true, false)
+    };
 
     let round_trip_verified = !host_action_bound;
     let round_trip_ok = if host_action_bound {

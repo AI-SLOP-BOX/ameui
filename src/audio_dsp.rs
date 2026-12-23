@@ -137,7 +137,8 @@ mod tests {
 
     #[test]
     fn non_finite_dsp_parameters_stay_finite() {
-        let mut f = BiquadFilter::design(BiquadMode::LowPass, f32::INFINITY, f32::NAN, f32::INFINITY);
+        let mut f =
+            BiquadFilter::design(BiquadMode::LowPass, f32::INFINITY, f32::NAN, f32::INFINITY);
         let y = f.process_sample(0.5);
         assert!(y.is_finite());
 

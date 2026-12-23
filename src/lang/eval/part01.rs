@@ -57,7 +57,10 @@ pub fn evaluate_with_budget(
         }),
         Expr::Modifier(key) => Ok(Value::Bool(states.modifier_pressed(*key))),
         Expr::Arithmetic { op, left, right } => {
-            let (left, right) = (evaluate_with_budget(left, states, budget)?, evaluate_with_budget(right, states, budget)?);
+            let (left, right) = (
+                evaluate_with_budget(left, states, budget)?,
+                evaluate_with_budget(right, states, budget)?,
+            );
             match (left, right) {
                 (Value::Int(left), Value::Int(right)) => {
                     let value = match op {

@@ -101,9 +101,12 @@ pub(crate) fn should_start_drag(query: DragStartQuery) -> bool {
     query.csd_active
         && query.left_button
         && !query.widget_hit
-        && !query
-            .spec
-            .outside_visible_shape(query.x as f32, query.y as f32, query.width, query.height)
+        && !query.spec.outside_visible_shape(
+            query.x as f32,
+            query.y as f32,
+            query.width,
+            query.height,
+        )
 }
 
 /// Install native CSD on a live winit window. macOS only; other targets are a

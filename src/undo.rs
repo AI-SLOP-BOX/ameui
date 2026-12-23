@@ -354,7 +354,6 @@ impl<T: Clone + PartialEq> UndoHistory<T> {
     }
 }
 
-
 /// Collaborative text history wrapper pairing [`UndoHistory`] with [`crate::crdt_text::CrdtText`].
 #[derive(Debug, Clone)]
 pub struct CrdtUndoDocument {

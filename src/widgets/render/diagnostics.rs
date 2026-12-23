@@ -204,7 +204,12 @@ impl WidgetRenderer {
                 } else {
                     placeholder.clone()
                 };
-                (raw, self.theme.body_font_size, (bounds[2] - 24.0).max(1.0), false)
+                (
+                    raw,
+                    self.theme.body_font_size,
+                    (bounds[2] - 24.0).max(1.0),
+                    false,
+                )
             }
             _ => return None,
         };

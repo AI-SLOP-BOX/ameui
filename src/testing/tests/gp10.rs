@@ -1,4 +1,3 @@
-
 #[test]
 fn retry_pill_activates_via_keyboard_focus_and_enter() {
     let source = r#"

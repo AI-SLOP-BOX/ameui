@@ -255,7 +255,15 @@ pub(super) fn run_measure_interactions(
                         ctx.gpu_probe,
                     )
                     .map_err(|error| error.to_string())?;
-                push_drag_timing(ctx, viewport, harness.scale_factor(), (*start_x, *start_y), (*end_x, *end_y), trace, None);
+                push_drag_timing(
+                    ctx,
+                    viewport,
+                    harness.scale_factor(),
+                    (*start_x, *start_y),
+                    (*end_x, *end_y),
+                    trace,
+                    None,
+                );
             }
             MeasureInteraction::DragCanvas {
                 canvas_id,
@@ -279,7 +287,15 @@ pub(super) fn run_measure_interactions(
                         ctx.gpu_probe,
                     )
                     .map_err(|error| error.to_string())?;
-                push_drag_timing(ctx, viewport, harness.scale_factor(), (start_x, start_y), (end_x, end_y), trace, Some(("canvas", "canvas_id", canvas_id)));
+                push_drag_timing(
+                    ctx,
+                    viewport,
+                    harness.scale_factor(),
+                    (start_x, start_y),
+                    (end_x, end_y),
+                    trace,
+                    Some(("canvas", "canvas_id", canvas_id)),
+                );
             }
             MeasureInteraction::DragWidget {
                 label,
@@ -303,7 +319,15 @@ pub(super) fn run_measure_interactions(
                         ctx.gpu_probe,
                     )
                     .map_err(|error| error.to_string())?;
-                push_drag_timing(ctx, viewport, harness.scale_factor(), (start_x, start_y), (end_x, end_y), trace, Some(("widget", "label", label)));
+                push_drag_timing(
+                    ctx,
+                    viewport,
+                    harness.scale_factor(),
+                    (start_x, start_y),
+                    (end_x, end_y),
+                    trace,
+                    Some(("widget", "label", label)),
+                );
             }
             MeasureInteraction::Scrub {
                 target,

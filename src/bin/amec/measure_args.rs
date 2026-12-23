@@ -151,8 +151,8 @@ fn validate_ranges(parsed: &ParsedArgs) -> Result<(), String> {
         .scales
         .iter()
         .any(|scale| !scale.is_finite() || !(0.25..=8.0).contains(scale));
-    let bad_ratio = !parsed.max_changed_ratio.is_finite()
-        || !(0.0..=1.0).contains(&parsed.max_changed_ratio);
+    let bad_ratio =
+        !parsed.max_changed_ratio.is_finite() || !(0.0..=1.0).contains(&parsed.max_changed_ratio);
     let bad_budget = parsed
         .max_click_dispatch_ms
         .is_some_and(|budget| !budget.is_finite() || budget < 0.0)
@@ -283,12 +283,12 @@ fn resolve_viewports_and_scales(
         return Err("use --sweep-width with --height, not --width or --viewport".into());
     }
     if let Some(widths) = parsed.width_sweep.take() {
-        parsed.viewports.extend(widths.into_iter().map(|width| {
-            ame_ui::app::Viewport {
+        parsed
+            .viewports
+            .extend(widths.into_iter().map(|width| ame_ui::app::Viewport {
                 width,
                 height: parsed.height,
-            }
-        }));
+            }));
     }
     if parsed.viewports.is_empty() {
         if parsed.list_targets && !parsed.explicit_width_or_height {

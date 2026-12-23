@@ -679,7 +679,8 @@ mod tests {
         assert!(empty.size_mismatch);
 
         let partial_row = [0_u8; 20]; // 5 pixels for width 4
-        let partial_diff = compare_snapshots_cpu(&partial_row, &partial_row, 4, &Tolerance::exact());
+        let partial_diff =
+            compare_snapshots_cpu(&partial_row, &partial_row, 4, &Tolerance::exact());
         assert!(partial_diff.size_mismatch);
     }
 }

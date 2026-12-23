@@ -83,7 +83,10 @@ impl GpuShaderHook {
 
         // Compile/cache pipeline if needed.
         {
-            let mut cache = self.pipelines.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut cache = self
+                .pipelines
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             cache.entry(pipeline_key).or_insert_with(|| {
                 compile_shader_pipeline(&self.device, node.wgsl_source(), &node.entrypoint)
             });
@@ -95,7 +98,10 @@ impl GpuShaderHook {
         // Compute uniform buffers and pixel cache key.
         let mut group_buffers: Vec<GroupUniformBuffer> = Vec::new();
         {
-            let cache = self.pipelines.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let cache = self
+                .pipelines
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let compiled = cache
                 .get(&pipeline_key)
                 .and_then(|res| res.as_ref().ok())
@@ -123,7 +129,10 @@ impl GpuShaderHook {
         }
 
         let pixels = {
-            let cache = self.pipelines.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let cache = self
+                .pipelines
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let compiled = cache
                 .get(&pipeline_key)
                 .and_then(|res| res.as_ref().ok())
@@ -138,7 +147,10 @@ impl GpuShaderHook {
             )?
         };
 
-        let mut px_cache = self.pixel_cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut px_cache = self
+            .pixel_cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if px_cache.len() > 128 {
             px_cache.clear();
         }

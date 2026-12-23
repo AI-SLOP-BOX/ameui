@@ -95,10 +95,7 @@ impl WidgetRenderer {
         Ok(())
     }
 
-    fn paint_horizontal_region(
-        &mut self,
-        args: HorizontalRegionArgs<'_>,
-    ) -> Result<bool, String> {
+    fn paint_horizontal_region(&mut self, args: HorizontalRegionArgs<'_>) -> Result<bool, String> {
         let HorizontalRegionArgs {
             scene,
             layout,
@@ -134,9 +131,25 @@ impl WidgetRenderer {
             });
         }
         self.paint_scroll_children(
-            scene, layout, node, &node.children, states, theme, assets, state_context,
-            motion, x, y, bounds.size.width, bounds.size.height, max_offset, true, scrollbar,
-            x - paint_offset, y, canvas,
+            scene,
+            layout,
+            node,
+            &node.children,
+            states,
+            theme,
+            assets,
+            state_context,
+            motion,
+            x,
+            y,
+            bounds.size.width,
+            bounds.size.height,
+            max_offset,
+            true,
+            scrollbar,
+            x - paint_offset,
+            y,
+            canvas,
         )?;
         if max_offset > 0.0 && bounds.size.width > 32.0 {
             let track_width = bounds.size.width - 10.0;
@@ -301,9 +314,25 @@ impl WidgetRenderer {
                 };
                 let paint_offset = current_offset + overscroll;
                 self.paint_scroll_children(
-                    scene, layout, node, &node.children, states, theme, assets, state_context,
-                    motion, x, y, bounds.size.width, bounds.size.height, max_offset, true, *scrollbar,
-                    x - paint_offset, y, canvas,
+                    scene,
+                    layout,
+                    node,
+                    &node.children,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    motion,
+                    x,
+                    y,
+                    bounds.size.width,
+                    bounds.size.height,
+                    max_offset,
+                    true,
+                    *scrollbar,
+                    x - paint_offset,
+                    y,
+                    canvas,
                 )?;
                 if max_offset > 0.0 && bounds.size.width > 32.0 {
                     let track_width = bounds.size.width - 10.0;
@@ -402,9 +431,25 @@ impl WidgetRenderer {
                 }
                 let paint_offset = current_offset + next_motion.overscroll;
                 self.paint_scroll_children(
-                    scene, layout, node, &node.children, states, theme, assets, state_context,
-                    motion, x, y, bounds.size.width, bounds.size.height, max_offset, false, *scrollbar,
-                    x, y - paint_offset, canvas,
+                    scene,
+                    layout,
+                    node,
+                    &node.children,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    motion,
+                    x,
+                    y,
+                    bounds.size.width,
+                    bounds.size.height,
+                    max_offset,
+                    false,
+                    *scrollbar,
+                    x,
+                    y - paint_offset,
+                    canvas,
                 )?;
                 if max_offset > 0.0 && bounds.size.height > 32.0 {
                     let track_top = y + 5.0;
@@ -490,9 +535,25 @@ impl WidgetRenderer {
                 let start = range.start.min(node.children.len());
                 let end = range.end.clamp(start, node.children.len());
                 self.paint_scroll_children(
-                    scene, layout, node, &node.children[start..end], states, theme, assets, state_context,
-                    motion, x, y, bounds.size.width, bounds.size.height, max_offset, false, *scrollbar,
-                    x, y - paint_offset, canvas,
+                    scene,
+                    layout,
+                    node,
+                    &node.children[start..end],
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    motion,
+                    x,
+                    y,
+                    bounds.size.width,
+                    bounds.size.height,
+                    max_offset,
+                    false,
+                    *scrollbar,
+                    x,
+                    y - paint_offset,
+                    canvas,
                 )?;
                 if max_offset > 0.0 && bounds.size.height > 32.0 {
                     let track_top = y + 5.0;

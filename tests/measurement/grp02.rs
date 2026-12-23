@@ -702,9 +702,10 @@ app VirtualListExitRetention {
         },
     )
     .unwrap();
-    let toggle_id = find_kind(&harness.tree().root, |kind| {
-        matches!(kind, ViewKind::Button { label, .. } if label == "Toggle")
-    })
+    let toggle_id = find_kind(
+        &harness.tree().root,
+        |kind| matches!(kind, ViewKind::Button { label, .. } if label == "Toggle"),
+    )
     .expect("toggle button exists");
     let toggle_bounds = harness.layout_metrics(toggle_id).unwrap().bounds;
     let cx = f64::from(toggle_bounds[0] + toggle_bounds[2] * 0.5);
@@ -712,13 +713,17 @@ app VirtualListExitRetention {
 
     // Hide the VirtualList while exit_retention is active so a presence ghost is created.
     harness.click_at(cx, cy).unwrap();
-    harness.advance_time_by(std::time::Duration::from_millis(40)).unwrap();
+    harness
+        .advance_time_by(std::time::Duration::from_millis(40))
+        .unwrap();
 
     // Re-show the VirtualList before the ghost finishes fading out; previously this
     // left stale shadow-layout NodeIds in virtual_leading_nodes/virtual_trailing_nodes
     // and panicked inside Taffy.
     harness.click_at(cx, cy).unwrap();
-    harness.advance_time_by(std::time::Duration::from_millis(40)).unwrap();
+    harness
+        .advance_time_by(std::time::Duration::from_millis(40))
+        .unwrap();
 
     let list_id = find_kind(&harness.tree().root, |kind| {
         matches!(kind, ViewKind::VirtualList { .. })

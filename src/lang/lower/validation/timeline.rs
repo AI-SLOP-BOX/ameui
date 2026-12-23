@@ -1,10 +1,17 @@
 use super::*;
 
-pub(super) fn validate_timeline(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
+pub(super) fn validate_timeline(
+    widget: &Widget,
+    ctx: &mut WidgetValidationCtx<'_>,
+) -> Result<bool, String> {
     match widget {
-        Widget::ProgressBar(ProgressBarValue::Binding(name)) => {
-            validate_control_value_path(name, AmeType::Int, "ProgressBar", ctx.state_types, ctx.bindings)?
-        }
+        Widget::ProgressBar(ProgressBarValue::Binding(name)) => validate_control_value_path(
+            name,
+            AmeType::Int,
+            "ProgressBar",
+            ctx.state_types,
+            ctx.bindings,
+        )?,
         Widget::ProgressBar(ProgressBarValue::Literal(_)) => {}
         Widget::DatePicker { binding, .. } => match ctx.state_types.get(binding) {
             Some(AmeType::String) => {}

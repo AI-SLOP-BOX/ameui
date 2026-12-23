@@ -47,19 +47,31 @@ pub(crate) fn configure_priority_fallbacks(font_cx: &mut parley::FontContext) ->
         .collect();
     if !fallback_ids.is_empty() {
         font_cx.collection.append_fallbacks(
-            parley::fontique::FallbackKey::new(parley::fontique::Script::from_bytes(*b"Latn"), None),
+            parley::fontique::FallbackKey::new(
+                parley::fontique::Script::from_bytes(*b"Latn"),
+                None,
+            ),
             fallback_ids.iter().copied(),
         );
         font_cx.collection.append_fallbacks(
-            parley::fontique::FallbackKey::new(parley::fontique::Script::from_bytes(*b"Hani"), None),
+            parley::fontique::FallbackKey::new(
+                parley::fontique::Script::from_bytes(*b"Hani"),
+                None,
+            ),
             fallback_ids.iter().copied(),
         );
         font_cx.collection.append_fallbacks(
-            parley::fontique::FallbackKey::new(parley::fontique::Script::from_bytes(*b"Kana"), None),
+            parley::fontique::FallbackKey::new(
+                parley::fontique::Script::from_bytes(*b"Kana"),
+                None,
+            ),
             fallback_ids.iter().copied(),
         );
         font_cx.collection.append_fallbacks(
-            parley::fontique::FallbackKey::new(parley::fontique::Script::from_bytes(*b"Hira"), None),
+            parley::fontique::FallbackKey::new(
+                parley::fontique::Script::from_bytes(*b"Hira"),
+                None,
+            ),
             fallback_ids.into_iter(),
         );
     }
@@ -203,7 +215,11 @@ pub(crate) fn rasterize_glyph_run<F>(
                         }
                         let a = ((u16::from(brush_a) * u16::from(mask_a) + 127) / 255) as u8;
                         if a > 0 {
-                            emit(origin_x + col, origin_y + row, [brush_r, brush_g, brush_b, a]);
+                            emit(
+                                origin_x + col,
+                                origin_y + row,
+                                [brush_r, brush_g, brush_b, a],
+                            );
                         }
                     }
                 }
@@ -238,7 +254,11 @@ pub(crate) fn rasterize_glyph_run<F>(
                         }
                         let a = ((u16::from(brush_a) * u16::from(mask_a) + 127) / 255) as u8;
                         if a > 0 {
-                            emit(origin_x + col, origin_y + row, [brush_r, brush_g, brush_b, a]);
+                            emit(
+                                origin_x + col,
+                                origin_y + row,
+                                [brush_r, brush_g, brush_b, a],
+                            );
                         }
                     }
                 }

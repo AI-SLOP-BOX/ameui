@@ -1,6 +1,6 @@
-use std::sync::Arc;
-use serde::{Deserialize, Serialize};
 use super::{AccessibilityProperties, NodePath, StateId, ViewKind};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 mod serde_opt_arc {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -72,7 +72,11 @@ pub struct ViewNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accessibility: Option<AccessibilityProperties>,
     /// Optional typed modifier bag (replaces string-encoded `ViewKind::Cursor` markers).
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "serde_opt_arc")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "serde_opt_arc"
+    )]
     pub modifiers: Option<Arc<ModifierBag>>,
     pub children: Vec<ViewNode>,
 }

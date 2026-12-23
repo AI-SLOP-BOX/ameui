@@ -481,8 +481,7 @@ app ReadOnlyProbe {
   }
 }
 "#;
-    let runtime =
-        compile("read_only_probe.ame", source).expect("read_only DSL option compiles");
+    let runtime = compile("read_only_probe.ame", source).expect("read_only DSL option compiles");
     let tree = runtime.view_tree().expect("view tree builds");
 
     fn collect_read_only(node: &crate::view::ViewNode, out: &mut Vec<bool>) {

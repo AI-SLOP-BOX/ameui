@@ -146,8 +146,15 @@ mod tests {
             CircleBody::new(50.0, 50.0, 20.0, 1.0),
             CircleBody::new(65.0, 50.0, 20.0, 1.0),
         ];
-        step_physics_world(&mut bodies, [0.0, 0.0, 200.0, 200.0], [0.0, 0.0], 0.8, 0.016);
-        let dist = ((bodies[1].x - bodies[0].x).powi(2) + (bodies[1].y - bodies[0].y).powi(2)).sqrt();
+        step_physics_world(
+            &mut bodies,
+            [0.0, 0.0, 200.0, 200.0],
+            [0.0, 0.0],
+            0.8,
+            0.016,
+        );
+        let dist =
+            ((bodies[1].x - bodies[0].x).powi(2) + (bodies[1].y - bodies[0].y).powi(2)).sqrt();
         assert!(dist >= 39.9);
     }
 

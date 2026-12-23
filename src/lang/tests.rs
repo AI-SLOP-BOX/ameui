@@ -79,16 +79,20 @@ fn find_checkbox_node<'a>(tree: &'a ViewTree, action: &str) -> Option<&'a crate:
     walk(tree, &tree.root, action)
 }
 
+#[path = "tests/async_guard.rs"]
+mod async_guard;
+#[path = "tests/form_validation.rs"]
+mod form_validation;
 #[path = "tests/grp01.rs"]
 mod grp01;
 #[path = "tests/grp02.rs"]
 mod grp02;
 #[path = "tests/grp03.rs"]
 mod grp03;
-#[path = "tests/grp03b.rs"]
-mod grp03b;
 #[path = "tests/grp03_extra.rs"]
 mod grp03_extra;
+#[path = "tests/grp03b.rs"]
+mod grp03b;
 #[path = "tests/grp04.rs"]
 mod grp04;
 #[path = "tests/grp05.rs"]
@@ -125,19 +129,15 @@ mod grp19;
 mod grp19b;
 #[path = "tests/grp20.rs"]
 mod grp20;
-#[path = "tests/tabs_fallback.rs"]
-mod tabs_fallback;
 #[path = "tests/import_sandbox.rs"]
 mod import_sandbox;
-#[path = "tests/async_guard.rs"]
-mod async_guard;
-#[path = "tests/form_validation.rs"]
-mod form_validation;
-#[path = "tests/timeline.rs"]
-mod timeline;
-#[path = "tests/theme_tokens.rs"]
-mod theme_tokens;
-#[path = "tests/zstack_align.rs"]
-mod zstack_align;
 #[path = "tests/slider_style.rs"]
 mod slider_style;
+#[path = "tests/tabs_fallback.rs"]
+mod tabs_fallback;
+#[path = "tests/theme_tokens.rs"]
+mod theme_tokens;
+#[path = "tests/timeline.rs"]
+mod timeline;
+#[path = "tests/zstack_align.rs"]
+mod zstack_align;

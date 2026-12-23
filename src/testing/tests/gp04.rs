@@ -1,4 +1,3 @@
-
 #[test]
 fn harness_open_editor_button_flips_conditional_branch() {
     let source = include_str!("../../../examples/click_latency_repro.ame");

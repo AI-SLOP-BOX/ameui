@@ -14,7 +14,11 @@ pub struct SemVer {
 
 impl SemVer {
     pub const fn new(major: u64, minor: u64, patch: u64) -> Self {
-        Self { major, minor, patch }
+        Self {
+            major,
+            minor,
+            patch,
+        }
     }
 
     pub fn parse(raw: &str) -> Result<Self, String> {
@@ -22,10 +26,20 @@ impl SemVer {
         if parts.len() != 3 {
             return Err(format!("invalid semver '{raw}'"));
         }
-        let major = parts[0].parse::<u64>().map_err(|_| format!("invalid major in '{raw}'"))?;
-        let minor = parts[1].parse::<u64>().map_err(|_| format!("invalid minor in '{raw}'"))?;
-        let patch = parts[2].parse::<u64>().map_err(|_| format!("invalid patch in '{raw}'"))?;
-        Ok(Self { major, minor, patch })
+        let major = parts[0]
+            .parse::<u64>()
+            .map_err(|_| format!("invalid major in '{raw}'"))?;
+        let minor = parts[1]
+            .parse::<u64>()
+            .map_err(|_| format!("invalid minor in '{raw}'"))?;
+        let patch = parts[2]
+            .parse::<u64>()
+            .map_err(|_| format!("invalid patch in '{raw}'"))?;
+        Ok(Self {
+            major,
+            minor,
+            patch,
+        })
     }
 }
 
@@ -140,7 +154,9 @@ impl PackageRegistry {
             }
 
             if let Some(existing) = selected.get(name)
-                && constraints[name].iter().all(|c| c.matches(existing.version))
+                && constraints[name]
+                    .iter()
+                    .all(|c| c.matches(existing.version))
             {
                 return Ok(());
             }
@@ -165,7 +181,14 @@ impl PackageRegistry {
         }
 
         for (name, req) in root_deps {
-            visit(self, name, req, &mut selected, &mut visiting, &mut constraints)?;
+            visit(
+                self,
+                name,
+                req,
+                &mut selected,
+                &mut visiting,
+                &mut constraints,
+            )?;
         }
 
         let packages = selected

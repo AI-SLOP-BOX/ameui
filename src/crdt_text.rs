@@ -86,7 +86,10 @@ impl CrdtText {
                         .unwrap_or(self.nodes.len()),
                 };
                 // Deterministic tie-breaking: higher OpId goes first among siblings with same `after`.
-                while pos < self.nodes.len() && self.nodes[pos].after == after && self.nodes[pos].id > id {
+                while pos < self.nodes.len()
+                    && self.nodes[pos].after == after
+                    && self.nodes[pos].id > id
+                {
                     pos += 1;
                 }
                 self.nodes.insert(
@@ -108,7 +111,11 @@ impl CrdtText {
     }
 
     pub fn text(&self) -> String {
-        self.nodes.iter().filter(|n| !n.deleted).map(|n| n.ch).collect()
+        self.nodes
+            .iter()
+            .filter(|n| !n.deleted)
+            .map(|n| n.ch)
+            .collect()
     }
 
     fn visible_op_id(&self, visible_idx: usize) -> Option<OpId> {

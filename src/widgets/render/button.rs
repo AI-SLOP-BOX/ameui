@@ -16,10 +16,7 @@ pub(super) struct ButtonPaintArgs<'a> {
 }
 
 impl WidgetRenderer {
-    pub(super) fn paint_button(
-        &mut self,
-        args: ButtonPaintArgs<'_>,
-    ) -> Result<bool, String> {
+    pub(super) fn paint_button(&mut self, args: ButtonPaintArgs<'_>) -> Result<bool, String> {
         let ButtonPaintArgs {
             scene,
             layout,

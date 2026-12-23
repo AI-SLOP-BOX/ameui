@@ -325,8 +325,16 @@ impl CurvePoint {
     /// Creates a control point, clamping both axes into 0..=1.
     pub fn new(x: f32, y: f32) -> Self {
         Self {
-            x: if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.0 },
-            y: if y.is_finite() { y.clamp(0.0, 1.0) } else { 0.0 },
+            x: if x.is_finite() {
+                x.clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
+            y: if y.is_finite() {
+                y.clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
         }
     }
 }

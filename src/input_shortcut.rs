@@ -136,12 +136,7 @@ impl InputShortcut {
     }
 
     /// Returns `true` if a scroll delta and modifier state match.
-    pub fn matches_wheel(
-        &self,
-        delta_x: f64,
-        delta_y: f64,
-        event_modifiers: KeyModifiers,
-    ) -> bool {
+    pub fn matches_wheel(&self, delta_x: f64, delta_y: f64, event_modifiers: KeyModifiers) -> bool {
         self.modifiers == event_modifiers
             && WheelDirection::from_delta(delta_x, delta_y)
                 .is_some_and(|dir| matches!(self.trigger, InputTrigger::Wheel(w) if w == dir))
@@ -157,7 +152,9 @@ impl InputShortcut {
                 repeat: false,
                 modifiers,
             } => self.matches_key(key, *modifiers),
-            AmeEvent::PointerDown { button, .. } => self.matches_pointer(*button, current_modifiers),
+            AmeEvent::PointerDown { button, .. } => {
+                self.matches_pointer(*button, current_modifiers)
+            }
             AmeEvent::Scroll { delta_x, delta_y } => {
                 self.matches_wheel(*delta_x, *delta_y, current_modifiers)
             }
@@ -322,14 +319,26 @@ mod tests {
         assert!(alt_middle.matches_pointer(PointerButton::Middle, KeyModifiers::alt()));
 
         let mouse8 = InputShortcut::parse("Mouse8").expect("extra mouse button");
-        assert_eq!(mouse8.trigger, InputTrigger::Pointer(PointerButton::Other(8)));
+        assert_eq!(
+            mouse8.trigger,
+            InputTrigger::Pointer(PointerButton::Other(8))
+        );
 
         let mouse_btn1 = InputShortcut::parse("MouseButton1").expect("mouse button 1");
-        assert_eq!(mouse_btn1.trigger, InputTrigger::Pointer(PointerButton::Primary));
+        assert_eq!(
+            mouse_btn1.trigger,
+            InputTrigger::Pointer(PointerButton::Primary)
+        );
         let mouse_btn2 = InputShortcut::parse("Mouse(2)").expect("mouse button 2");
-        assert_eq!(mouse_btn2.trigger, InputTrigger::Pointer(PointerButton::Secondary));
+        assert_eq!(
+            mouse_btn2.trigger,
+            InputTrigger::Pointer(PointerButton::Secondary)
+        );
         let mouse_btn3 = InputShortcut::parse("MouseButton(3)").expect("mouse button 3");
-        assert_eq!(mouse_btn3.trigger, InputTrigger::Pointer(PointerButton::Middle));
+        assert_eq!(
+            mouse_btn3.trigger,
+            InputTrigger::Pointer(PointerButton::Middle)
+        );
 
         let zoom_in = InputShortcut::parse("Cmd+WheelUp").expect("cmd+wheelup");
         let cmd = KeyModifiers {

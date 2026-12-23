@@ -215,7 +215,11 @@ mod tests {
         // Corrupt one byte and ensure checksum catches it.
         let last = encoded.len() - 1;
         encoded[last] ^= 0xFF;
-        assert!(StateSnapshot::decode(&encoded).unwrap_err().contains("checksum"));
+        assert!(
+            StateSnapshot::decode(&encoded)
+                .unwrap_err()
+                .contains("checksum")
+        );
 
         let compressed = snap.encode_compressed();
         let restored = StateSnapshot::decode_compressed(&compressed, 4096).unwrap();

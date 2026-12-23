@@ -274,7 +274,8 @@ app ModalBaseFillProbe {
   }
 }
 "#;
-    let runtime = crate::lang::compile("modal_base_fill.ame", source).expect("ModalBaseFillProbe compiles");
+    let runtime =
+        crate::lang::compile("modal_base_fill.ame", source).expect("ModalBaseFillProbe compiles");
     let harness = crate::testing::UiTestHarness::new(
         runtime,
         crate::app::Viewport {

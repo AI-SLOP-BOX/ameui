@@ -347,8 +347,8 @@ impl<A: App> UiTestHarness<A> {
 mod tests {
     use super::*;
     use crate::view::View;
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     struct AsyncFlagApp {
         ready: Arc<AtomicBool>,
@@ -375,16 +375,21 @@ mod tests {
         });
         let mut harness = UiTestHarness::new(
             AsyncFlagApp { ready },
-            Viewport { width: 320, height: 240 },
+            Viewport {
+                width: 320,
+                height: 240,
+            },
         )
         .expect("harness");
-        assert!(harness
-            .wait_until_with_poll(
-                Duration::from_millis(250),
-                Duration::from_millis(5),
-                |app| app.ready.load(Ordering::Acquire),
-            )
-            .expect("wait_until"));
+        assert!(
+            harness
+                .wait_until_with_poll(
+                    Duration::from_millis(250),
+                    Duration::from_millis(5),
+                    |app| app.ready.load(Ordering::Acquire),
+                )
+                .expect("wait_until")
+        );
         assert!(harness.texts().iter().any(|t| t == "Ready"));
     }
 
@@ -393,15 +398,18 @@ mod tests {
         let ready = Arc::new(AtomicBool::new(false));
         let mut harness = UiTestHarness::new(
             AsyncFlagApp { ready },
-            Viewport { width: 320, height: 240 },
+            Viewport {
+                width: 320,
+                height: 240,
+            },
         )
         .expect("harness");
-        assert!(!harness
-            .wait_until_with_poll(
-                Duration::from_millis(20),
-                Duration::from_millis(5),
-                |app| app.ready.load(Ordering::Acquire),
-            )
-            .expect("wait_until timeout"));
+        assert!(
+            !harness
+                .wait_until_with_poll(Duration::from_millis(20), Duration::from_millis(5), |app| {
+                    app.ready.load(Ordering::Acquire)
+                },)
+                .expect("wait_until timeout")
+        );
     }
 }

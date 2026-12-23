@@ -344,10 +344,10 @@ mod grp10;
 mod grp11;
 #[path = "tests/grp12.rs"]
 mod grp12;
-#[path = "tests/zoom_lod.rs"]
-mod zoom_lod;
 #[path = "tests/select_stem.rs"]
 mod select_stem;
+#[path = "tests/zoom_lod.rs"]
+mod zoom_lod;
 
 #[path = "tests/magnetic_drag.rs"]
 mod magnetic_drag;
@@ -356,11 +356,11 @@ mod row_reorder;
 
 #[path = "tests/grp_issues.rs"]
 mod grp_issues;
-#[path = "tests/grp_issues_part2.rs"]
-mod grp_issues_part2;
 #[path = "tests/grp_issues_b.rs"]
 mod grp_issues_b;
 #[path = "tests/grp_issues_c.rs"]
 mod grp_issues_c;
 #[path = "tests/grp_issues_c_part2.rs"]
 mod grp_issues_c_part2;
+#[path = "tests/grp_issues_part2.rs"]
+mod grp_issues_part2;

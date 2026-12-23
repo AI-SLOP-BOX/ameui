@@ -196,7 +196,15 @@ impl<A: App> UiTestHarness<A> {
             visual_bounds: &visual_bounds,
             animation_now,
         };
-        visit(&visit_ctx, &self.tree.root, None, None, None, None, &mut nodes);
+        visit(
+            &visit_ctx,
+            &self.tree.root,
+            None,
+            None,
+            None,
+            None,
+            &mut nodes,
+        );
         let overflows = self.layout_overflows();
         let paint_clips = self.paint_clips()?;
         let scale = self.scale_factor;

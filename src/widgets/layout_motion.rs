@@ -170,7 +170,6 @@ impl WidgetRenderer {
         Ok(())
     }
 
-
     fn record_relative_layout_motion(
         &mut self,
         node: &crate::view::ViewNode,

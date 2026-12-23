@@ -1,6 +1,9 @@
 use super::*;
 
-pub(super) fn validate_collections(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
+pub(super) fn validate_collections(
+    widget: &Widget,
+    ctx: &mut WidgetValidationCtx<'_>,
+) -> Result<bool, String> {
     match widget {
         Widget::Tree {
             collection,
@@ -21,10 +24,12 @@ pub(super) fn validate_collections(widget: &Widget, ctx: &mut WidgetValidationCt
                     "Tree source `{collection}` must be a List<Record> binding"
                 ));
             }
-            let record_name = ctx.collection_types
+            let record_name = ctx
+                .collection_types
                 .get(collection)
                 .ok_or_else(|| format!("Tree source `{collection}` has no record type"))?;
-            let fields = ctx.records
+            let fields = ctx
+                .records
                 .get(record_name)
                 .ok_or_else(|| format!("unknown Tree record type `{record_name}`"))?;
             let require_field = |name: &str, expected: AmeType| -> Result<(), String> {
@@ -121,10 +126,12 @@ pub(super) fn validate_collections(widget: &Widget, ctx: &mut WidgetValidationCt
             } else if *frozen_columns != 0 {
                 return Err("Table frozen_columns requires horizontal_scroll".to_owned());
             }
-            let record_name = ctx.collection_types
+            let record_name = ctx
+                .collection_types
                 .get(collection)
                 .ok_or_else(|| format!("Table source `{collection}` has no record type"))?;
-            let fields = ctx.records
+            let fields = ctx
+                .records
                 .get(record_name)
                 .ok_or_else(|| format!("unknown Table record type `{record_name}`"))?;
             let key_type = fields.get(key_field).ok_or_else(|| {

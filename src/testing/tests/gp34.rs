@@ -1,4 +1,3 @@
-
 fn runtime() -> crate::lang::AmeRuntime {
     crate::lang::compile_file(concat!(
         env!("CARGO_MANIFEST_DIR"),

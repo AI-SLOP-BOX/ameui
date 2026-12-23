@@ -525,5 +525,4 @@ app LocalizedProbe {
         assert!(strict_err.contains("non_i18n_literal_in_localized_app"));
         let _ = std::fs::remove_dir_all(&dir);
     }
-
 }

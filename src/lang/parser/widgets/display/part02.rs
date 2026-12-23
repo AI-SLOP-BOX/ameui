@@ -96,9 +96,8 @@ impl Parser {
                             )));
                         }
                         _ => {
-                            return Err(self.error_here(format!(
-                                "unknown CommandPalette option `{option}`"
-                            )));
+                            return Err(self
+                                .error_here(format!("unknown CommandPalette option `{option}`")));
                         }
                     }
                 }

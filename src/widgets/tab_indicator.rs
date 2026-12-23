@@ -241,8 +241,8 @@ impl WidgetRenderer {
                 motion.swell_spring.velocity = 0.0;
             }
             let spring_settled = motion.duration_ms == 0 || motion.swell_spring.is_settled();
-            let settled = (motion_done || rect[0].to_bits() == target_x.to_bits())
-                && spring_settled;
+            let settled =
+                (motion_done || rect[0].to_bits() == target_x.to_bits()) && spring_settled;
             motion.painted_settled = settled;
             if !settled {
                 self.followup_redraw_requested = true;

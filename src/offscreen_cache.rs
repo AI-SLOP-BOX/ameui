@@ -464,7 +464,6 @@ impl CacheStats {
     }
 }
 
-
 /// 2D tiled offscreen cache backed by [`crate::tile_cache::TileCache`] with parent-level fallback.
 #[derive(Debug, Clone)]
 pub struct OffscreenTileCache<T> {
@@ -486,7 +485,10 @@ impl<T> OffscreenTileCache<T> {
         self.inner.insert(key, data, bytes);
     }
 
-    pub fn get_or_parent(&mut self, key: crate::tile_cache::TileKey) -> Option<(crate::tile_cache::TileKey, &T)> {
+    pub fn get_or_parent(
+        &mut self,
+        key: crate::tile_cache::TileKey,
+    ) -> Option<(crate::tile_cache::TileKey, &T)> {
         self.inner.get_with_fallback(key)
     }
 
@@ -686,8 +688,16 @@ mod tests {
     #[test]
     fn offscreen_tile_cache_falls_back_to_parent_tile() {
         let mut cache = OffscreenTileCache::new(4096);
-        let parent = crate::tile_cache::TileKey { level: 0, tx: 1, ty: 2 };
-        let child = crate::tile_cache::TileKey { level: 1, tx: 2, ty: 4 };
+        let parent = crate::tile_cache::TileKey {
+            level: 0,
+            tx: 1,
+            ty: 2,
+        };
+        let child = crate::tile_cache::TileKey {
+            level: 1,
+            tx: 2,
+            ty: 4,
+        };
         cache.insert_tile(parent, TextureId::new(99), 512);
         let (found_key, tex) = cache.get_or_parent(child).unwrap();
         assert_eq!(found_key, parent);

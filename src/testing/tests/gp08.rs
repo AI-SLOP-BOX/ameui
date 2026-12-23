@@ -1,4 +1,3 @@
-
 #[test]
 fn notification_chips_toggle_via_keyboard_arrows_and_enter() {
     let source = r#"

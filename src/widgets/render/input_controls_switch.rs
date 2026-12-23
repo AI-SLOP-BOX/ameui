@@ -99,7 +99,11 @@ impl WidgetRenderer {
                 theme.accent_hover
             };
             let off_fill = super::color::lerp_color(
-                super::color::lerp_color(theme.secondary_button, theme.secondary_button_hover, hover_t),
+                super::color::lerp_color(
+                    theme.secondary_button,
+                    theme.secondary_button_hover,
+                    hover_t,
+                ),
                 theme.secondary_button_pressed,
                 press_t,
             );

@@ -20,31 +20,14 @@ pub(crate) enum InteractionEvent {
     PointerDown(NodePath),
     PointerUp(Option<NodePath>),
     PointerCancel,
-    PointerMove {
-        x: f64,
-        y: f64,
-    },
+    PointerMove { x: f64, y: f64 },
     KeyboardDown(NodePath),
     KeyboardUp,
-    ImePreedit {
-        text: String,
-        cursor: usize,
-    },
-    ImeCommit {
-        text: String,
-    },
-    SelectionBegin {
-        x: f64,
-        y: f64,
-    },
-    SelectionMove {
-        x: f64,
-        y: f64,
-    },
-    SelectionRelease {
-        x: f64,
-        y: f64,
-    },
+    ImePreedit { text: String, cursor: usize },
+    ImeCommit { text: String },
+    SelectionBegin { x: f64, y: f64 },
+    SelectionMove { x: f64, y: f64 },
+    SelectionRelease { x: f64, y: f64 },
 }
 
 /// Work requested by the machines after one event.

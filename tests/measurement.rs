@@ -238,6 +238,34 @@ impl App for PressablePassthroughApp {
     }
 }
 
+#[path = "measurement/anim_paint.rs"]
+mod anim_paint;
+#[path = "measurement/backdrop_native.rs"]
+mod backdrop_native;
+#[path = "measurement/backdrop_visual.rs"]
+mod backdrop_visual;
+#[path = "measurement/baseline_tnum.rs"]
+mod baseline_tnum;
+#[path = "measurement/control_center_mac.rs"]
+mod control_center_mac;
+#[path = "measurement/default_squircle.rs"]
+mod default_squircle;
+#[path = "measurement/filer_actions.rs"]
+mod filer_actions;
+#[path = "measurement/filer_model.rs"]
+mod filer_model;
+#[path = "measurement/filer_row.rs"]
+mod filer_row;
+#[path = "measurement/filer_thumbnails.rs"]
+mod filer_thumbnails;
+#[path = "measurement/frame_animation.rs"]
+mod frame_animation;
+#[path = "measurement/glass_paint.rs"]
+mod glass_paint;
+#[path = "measurement/global_hotkey.rs"]
+mod global_hotkey;
+#[path = "measurement/gpu_paint.rs"]
+mod gpu_paint;
 #[path = "measurement/grp01.rs"]
 mod grp01;
 #[path = "measurement/grp02.rs"]
@@ -272,62 +300,34 @@ mod grp15;
 mod grp16;
 #[path = "measurement/grp17.rs"]
 mod grp17;
-#[path = "measurement/paint_measurement.rs"]
-mod paint_measurement;
-#[path = "measurement/smooth_corners.rs"]
-mod smooth_corners;
-#[path = "measurement/baseline_tnum.rs"]
-mod baseline_tnum;
-#[path = "measurement/inner_shadow.rs"]
-mod inner_shadow;
-#[path = "measurement/ink_e2e.rs"]
-mod ink_e2e;
-#[path = "measurement/table_bar_inset.rs"]
-mod table_bar_inset;
-#[path = "measurement/tabular.rs"]
-mod tabular;
-#[path = "measurement/gpu_paint.rs"]
-mod gpu_paint;
-#[path = "measurement/reflow_paint.rs"]
-mod reflow_paint;
-#[path = "measurement/parity.rs"]
-mod parity;
-#[path = "measurement/frame_animation.rs"]
-mod frame_animation;
-#[path = "measurement/shape_effects.rs"]
-mod shape_effects;
-#[path = "measurement/anim_paint.rs"]
-mod anim_paint;
-#[path = "measurement/backdrop_native.rs"]
-mod backdrop_native;
-#[path = "measurement/backdrop_visual.rs"]
-mod backdrop_visual;
-#[path = "measurement/control_center_mac.rs"]
-mod control_center_mac;
-#[path = "measurement/default_squircle.rs"]
-mod default_squircle;
-#[path = "measurement/filer_actions.rs"]
-mod filer_actions;
-#[path = "measurement/filer_model.rs"]
-mod filer_model;
-#[path = "measurement/filer_row.rs"]
-mod filer_row;
-#[path = "measurement/filer_thumbnails.rs"]
-mod filer_thumbnails;
-#[path = "measurement/glass_paint.rs"]
-mod glass_paint;
-#[path = "measurement/global_hotkey.rs"]
-mod global_hotkey;
 #[path = "measurement/icon_set.rs"]
 mod icon_set;
 #[path = "measurement/icon_text_row.rs"]
 mod icon_text_row;
 #[path = "measurement/ime_visual.rs"]
 mod ime_visual;
+#[path = "measurement/ink_e2e.rs"]
+mod ink_e2e;
+#[path = "measurement/inner_shadow.rs"]
+mod inner_shadow;
 #[path = "measurement/knob.rs"]
 mod knob;
+#[path = "measurement/paint_measurement.rs"]
+mod paint_measurement;
+#[path = "measurement/parity.rs"]
+mod parity;
 #[path = "measurement/quiet_card_default.rs"]
 mod quiet_card_default;
+#[path = "measurement/reflow_paint.rs"]
+mod reflow_paint;
+#[path = "measurement/shape_effects.rs"]
+mod shape_effects;
+#[path = "measurement/smooth_corners.rs"]
+mod smooth_corners;
+#[path = "measurement/table_bar_inset.rs"]
+mod table_bar_inset;
+#[path = "measurement/tabular.rs"]
+mod tabular;
 #[path = "measurement/text_tracking.rs"]
 mod text_tracking;
 #[path = "measurement/theme_palette.rs"]

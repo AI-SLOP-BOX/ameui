@@ -482,7 +482,10 @@ app AotBindings {
     assert!(label_handle.is_static());
     assert_eq!(count_handle.slot, 0);
     assert_eq!(label_handle.slot, 1);
-    assert_eq!(runtime.get_binding_by_handle(count_handle), Some(&Value::Int(7)));
+    assert_eq!(
+        runtime.get_binding_by_handle(count_handle),
+        Some(&Value::Int(7))
+    );
 
     let code = super::emit_static_view_rust(&runtime).expect("emits");
     assert!(code.contains("pub mod bindings"), "{code}");

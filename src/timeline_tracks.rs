@@ -7,7 +7,12 @@ pub enum EasingCurve {
     Step,
     Linear,
     EaseInOut,
-    CubicBezier { x1_milli: u16, y1_milli: i16, x2_milli: u16, y2_milli: i16 },
+    CubicBezier {
+        x1_milli: u16,
+        y1_milli: i16,
+        x2_milli: u16,
+        y2_milli: i16,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

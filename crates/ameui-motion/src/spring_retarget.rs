@@ -266,11 +266,8 @@ impl RetargetSpring {
     /// Converts this retargetable spring into a [`crate::spring_solver::Spring1D`]
     /// preserving current position, velocity, target, stiffness, and damping.
     pub fn to_spring_1d(&self) -> crate::spring_solver::Spring1D {
-        let mut s = crate::spring_solver::Spring1D::new(
-            self.state.position,
-            self.stiffness,
-            self.damping,
-        );
+        let mut s =
+            crate::spring_solver::Spring1D::new(self.state.position, self.stiffness, self.damping);
         if self.target.is_finite() {
             s.target = self.target;
         }

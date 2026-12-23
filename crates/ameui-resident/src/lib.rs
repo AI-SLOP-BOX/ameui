@@ -280,7 +280,6 @@ pub fn default_resident_backend() -> Box<dyn ResidentSystemBackend> {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -300,7 +299,10 @@ mod tests {
             self.cursor.clone()
         }
 
-        fn capture_display(&self, _display_id: Option<u32>) -> Result<CapturedDisplay, BridgeError> {
+        fn capture_display(
+            &self,
+            _display_id: Option<u32>,
+        ) -> Result<CapturedDisplay, BridgeError> {
             Ok(CapturedDisplay {
                 width: 2,
                 height: 2,
@@ -421,7 +423,6 @@ mod tests {
         let _ = backend.find_window("System Settings");
     }
 
-
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_x11_backend_reads_cursor_and_display_when_display_env_is_set() {
@@ -437,7 +438,9 @@ mod tests {
             .capture_display(None)
             .expect("X11 capture_display should succeed under Xvfb");
         assert!(cap.width > 0 && cap.height > 0);
-        assert_eq!(cap.rgba_bytes.len(), (cap.width as usize) * (cap.height as usize) * 4);
+        assert_eq!(
+            cap.rgba_bytes.len(),
+            (cap.width as usize) * (cap.height as usize) * 4
+        );
     }
-
 }

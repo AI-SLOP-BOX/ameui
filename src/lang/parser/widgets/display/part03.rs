@@ -125,9 +125,9 @@ impl Parser {
                             return Err(self.error_here("SvgAsset option `secondary` is repeated"));
                         }
                         _ => {
-                            return Err(self.error_here(format!(
-                                "unknown SvgAsset option `{option}`"
-                            )));
+                            return Err(
+                                self.error_here(format!("unknown SvgAsset option `{option}`"))
+                            );
                         }
                     }
                 }

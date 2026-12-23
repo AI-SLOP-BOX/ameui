@@ -469,7 +469,9 @@ impl View {
         confirm_action: impl Into<String>,
         secondary_action: Option<(String, String)>,
     ) -> Self {
-        use crate::view::{ButtonView, Divider, ImageFit, ShadowEffects, SoftShadowSpec, TextRole, TextWeight};
+        use crate::view::{
+            ButtonView, Divider, ImageFit, ShadowEffects, SoftShadowSpec, TextRole, TextWeight,
+        };
         let (icon_name, icon_color, is_destructive) = match tone {
             DialogTone::Info => ("info", "#60A5FA", false),
             DialogTone::Warning => ("warning", "#FBBF24", false),
@@ -478,12 +480,16 @@ impl View {
         let mut footer_children = Vec::new();
         if let Some((sec_label, sec_action)) = secondary_action {
             footer_children.push(View::Button(
-                ButtonView::new(sec_label).action_id(sec_action).destructive(),
+                ButtonView::new(sec_label)
+                    .action_id(sec_action)
+                    .destructive(),
             ));
         }
         footer_children.push(View::Spacer);
         footer_children.push(View::Button(
-            ButtonView::new(cancel_label.into()).action_id(cancel_action.into()).secondary(),
+            ButtonView::new(cancel_label.into())
+                .action_id(cancel_action.into())
+                .secondary(),
         ));
         let confirm_btn = ButtonView::new(confirm_label.into()).action_id(confirm_action.into());
         footer_children.push(View::Button(if is_destructive {
@@ -622,7 +628,13 @@ mod frosted_mount_tests {
             panic!("dialog body must be VStack");
         };
         assert_eq!(rows.len(), 4);
-        assert!(matches!(rows[2], View::Frame { height: Some(1), .. }));
+        assert!(matches!(
+            rows[2],
+            View::Frame {
+                height: Some(1),
+                ..
+            }
+        ));
         let View::HStack(footer) = &rows[3] else {
             panic!("dialog footer must be HStack");
         };

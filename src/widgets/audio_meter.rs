@@ -103,7 +103,6 @@ impl Default for PeakHold {
     }
 }
 
-
 /// DSP-conditioned channel strip combining biquad filtering, soft clipping,
 /// equal-power stereo panning, and peak-hold metering.
 #[derive(Debug, Clone)]

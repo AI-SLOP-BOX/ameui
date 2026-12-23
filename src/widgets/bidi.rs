@@ -301,21 +301,15 @@ impl WidgetRenderer {
         }
         let scale = self.scale_factor;
         let box_w = (width * scale).max(1.0);
-        self.with_shaped_layout(
-            text,
-            font_size,
-            Some(box_w),
-            Wrap::None,
-            |layout| {
-                let offset_x = if layout.is_rtl() {
-                    box_w - layout.width()
-                } else {
-                    0.0
-                };
-                let cursor = parley::Cursor::from_point(layout, x * scale - offset_x, 0.0);
-                Some((cursor.index(), Affinity::from_parley(cursor.affinity())))
-            },
-        )
+        self.with_shaped_layout(text, font_size, Some(box_w), Wrap::None, |layout| {
+            let offset_x = if layout.is_rtl() {
+                box_w - layout.width()
+            } else {
+                0.0
+            };
+            let cursor = parley::Cursor::from_point(layout, x * scale - offset_x, 0.0);
+            Some((cursor.index(), Affinity::from_parley(cursor.affinity())))
+        })
     }
 
     /// Visual `(x, y0, line_height)` (logical pixels) of a single-line caret via
@@ -331,43 +325,36 @@ impl WidgetRenderer {
         let scale = self.scale_factor;
         let clamped = clamp_boundary(text, index);
         let box_w = (width * scale).max(1.0);
-        self.with_shaped_layout(
-            text,
-            font_size,
-            Some(box_w),
-            Wrap::None,
-            |layout| {
-                let offset_x = if layout.is_rtl() {
-                    box_w - layout.width()
-                } else {
-                    0.0
-                };
-                let cursor =
-                    parley::Cursor::from_byte_index(layout, clamped, affinity.to_parley());
-                let geom = cursor.geometry(layout, 1.0);
-                let cluster = match affinity {
-                    Affinity::After => cursor
-                        .upstream_cluster(layout)
-                        .filter(|c| !c.is_hard_line_break())
-                        .or_else(|| cursor.downstream_cluster(layout)),
-                    Affinity::Before => cursor
-                        .downstream_cluster(layout)
-                        .or_else(|| cursor.upstream_cluster(layout)),
-                };
-                let line_metrics = cluster
-                    .map(|c| *c.line().metrics())
-                    .or_else(|| layout.get(0).map(|l| *l.metrics()));
-                let (y0, height) = line_metrics.map_or(
-                    (geom.y0 as f32, (geom.y1 - geom.y0) as f32),
-                    |m| (m.block_min_coord, m.line_height),
-                );
-                Some((
-                    (geom.x0 as f32 + offset_x) / scale,
-                    y0 / scale,
-                    height / scale,
-                ))
-            },
-        )
+        self.with_shaped_layout(text, font_size, Some(box_w), Wrap::None, |layout| {
+            let offset_x = if layout.is_rtl() {
+                box_w - layout.width()
+            } else {
+                0.0
+            };
+            let cursor = parley::Cursor::from_byte_index(layout, clamped, affinity.to_parley());
+            let geom = cursor.geometry(layout, 1.0);
+            let cluster = match affinity {
+                Affinity::After => cursor
+                    .upstream_cluster(layout)
+                    .filter(|c| !c.is_hard_line_break())
+                    .or_else(|| cursor.downstream_cluster(layout)),
+                Affinity::Before => cursor
+                    .downstream_cluster(layout)
+                    .or_else(|| cursor.upstream_cluster(layout)),
+            };
+            let line_metrics = cluster
+                .map(|c| *c.line().metrics())
+                .or_else(|| layout.get(0).map(|l| *l.metrics()));
+            let (y0, height) = line_metrics
+                .map_or((geom.y0 as f32, (geom.y1 - geom.y0) as f32), |m| {
+                    (m.block_min_coord, m.line_height)
+                });
+            Some((
+                (geom.x0 as f32 + offset_x) / scale,
+                y0 / scale,
+                height / scale,
+            ))
+        })
     }
 
     /// Visual x (logical pixels) of a single-line caret, honouring BiDi.

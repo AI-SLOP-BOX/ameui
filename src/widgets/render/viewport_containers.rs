@@ -293,7 +293,7 @@ impl WidgetRenderer {
                             .or_else(|| self.focused_slider.as_ref().map(|identity| (identity, 2)))
                             .or_else(|| {
                                 self.focused_split_pane
-                                     .as_ref()
+                                    .as_ref()
                                     .map(|identity| (identity, 3))
                             })
                             .or_else(|| {

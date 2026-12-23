@@ -85,14 +85,28 @@ fn command_palette_autofocus_in_rust_and_ame() {
     let mut renderer = WidgetRenderer::new();
     let no_auto = make_tree(false);
     renderer
-        .draw(&mut Scene::new(), &no_auto, viewport, &mut states, &Theme::light(), 1.0)
+        .draw(
+            &mut Scene::new(),
+            &no_auto,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
         .expect("draws");
     assert!(!renderer.palette_focused());
 
     // Opt-in autofocus claims focus on appearance without clearing on redraw.
     let auto_tree = make_tree(true);
     renderer
-        .draw(&mut Scene::new(), &auto_tree, viewport, &mut states, &Theme::light(), 1.0)
+        .draw(
+            &mut Scene::new(),
+            &auto_tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
         .expect("draws");
     assert!(renderer.palette_focused());
     assert!(renderer.palette_append_text(&mut states, "op"));
@@ -106,18 +120,39 @@ fn command_palette_autofocus_in_rust_and_ame() {
     assert!(renderer.blur_palette());
     assert!(!renderer.palette_focused());
     renderer
-        .draw(&mut Scene::new(), &auto_tree, viewport, &mut states, &Theme::light(), 1.0)
+        .draw(
+            &mut Scene::new(),
+            &auto_tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
         .expect("redraws");
     assert!(!renderer.palette_focused());
 
     // Hiding then re-showing the palette re-arms autofocus.
     let empty = View::Text("hidden".to_owned()).build().unwrap().tree;
     renderer
-        .draw(&mut Scene::new(), &empty, viewport, &mut states, &Theme::light(), 1.0)
+        .draw(
+            &mut Scene::new(),
+            &empty,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
         .expect("hidden draws");
     assert!(!renderer.palette_focused());
     renderer
-        .draw(&mut Scene::new(), &auto_tree, viewport, &mut states, &Theme::light(), 1.0)
+        .draw(
+            &mut Scene::new(),
+            &auto_tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
         .expect("re-shown draws");
     assert!(renderer.palette_focused());
 
@@ -136,7 +171,9 @@ app PaletteFocusProbe {
     let runtime = crate::lang::compile("palette_focus.ame", source).expect("compiles");
     let ame_tree = runtime.view_tree().expect("lowers");
     match &ame_tree.root.kind {
-        crate::view::ViewKind::CommandPalette { autofocus: true, .. } => {}
+        crate::view::ViewKind::CommandPalette {
+            autofocus: true, ..
+        } => {}
         other => panic!("expected autofocus CommandPalette, got {other:?}"),
     }
 }

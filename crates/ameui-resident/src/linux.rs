@@ -48,7 +48,11 @@ fn detect_session_kind_from(
 
 fn parse_wm_class(raw: &[u8]) -> String {
     let parts: Vec<&[u8]> = raw.split(|&b| b == 0).filter(|s| !s.is_empty()).collect();
-    let chosen = parts.get(1).or_else(|| parts.first()).copied().unwrap_or(&[]);
+    let chosen = parts
+        .get(1)
+        .or_else(|| parts.first())
+        .copied()
+        .unwrap_or(&[]);
     String::from_utf8_lossy(chosen).into_owned()
 }
 

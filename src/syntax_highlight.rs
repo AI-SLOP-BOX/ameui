@@ -31,20 +31,66 @@ fn is_keyword(lang: SyntaxLanguage, word: &str) -> bool {
     match lang {
         SyntaxLanguage::Ame => matches!(
             word,
-            "app" | "view" | "state" | "action" | "fn" | "if" | "else" | "for" | "in" | "let"
-                | "true" | "false" | "component" | "style" | "import" | "export"
+            "app"
+                | "view"
+                | "state"
+                | "action"
+                | "fn"
+                | "if"
+                | "else"
+                | "for"
+                | "in"
+                | "let"
+                | "true"
+                | "false"
+                | "component"
+                | "style"
+                | "import"
+                | "export"
         ),
         SyntaxLanguage::Rust => matches!(
             word,
-            "fn" | "let" | "mut" | "pub" | "struct" | "enum" | "impl" | "trait" | "for" | "in"
-                | "if" | "else" | "match" | "return" | "use" | "mod" | "self" | "Self" | "true"
-                | "false" | "const" | "static" | "where" | "async" | "await"
+            "fn" | "let"
+                | "mut"
+                | "pub"
+                | "struct"
+                | "enum"
+                | "impl"
+                | "trait"
+                | "for"
+                | "in"
+                | "if"
+                | "else"
+                | "match"
+                | "return"
+                | "use"
+                | "mod"
+                | "self"
+                | "Self"
+                | "true"
+                | "false"
+                | "const"
+                | "static"
+                | "where"
+                | "async"
+                | "await"
         ),
         SyntaxLanguage::Json => matches!(word, "true" | "false" | "null"),
         SyntaxLanguage::Wgsl => matches!(
             word,
-            "fn" | "let" | "var" | "struct" | "if" | "else" | "for" | "return" | "true"
-                | "false" | "uniform" | "storage" | "workgroup" | "override"
+            "fn" | "let"
+                | "var"
+                | "struct"
+                | "if"
+                | "else"
+                | "for"
+                | "return"
+                | "true"
+                | "false"
+                | "uniform"
+                | "storage"
+                | "workgroup"
+                | "override"
         ),
     }
 }
@@ -154,9 +200,21 @@ mod tests {
     fn tokenizer_classifies_keywords_strings_numbers_and_comments() {
         let code = "let count = 42; // items\nlet msg = \"hi\";";
         let spans = tokenize(code, SyntaxLanguage::Ame);
-        assert!(spans.iter().any(|s| s.kind == TokenKind::Keyword && &code[s.start..s.end] == "let"));
-        assert!(spans.iter().any(|s| s.kind == TokenKind::Number && &code[s.start..s.end] == "42"));
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.kind == TokenKind::Keyword && &code[s.start..s.end] == "let")
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.kind == TokenKind::Number && &code[s.start..s.end] == "42")
+        );
         assert!(spans.iter().any(|s| s.kind == TokenKind::Comment));
-        assert!(spans.iter().any(|s| s.kind == TokenKind::String && &code[s.start..s.end] == "\"hi\""));
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.kind == TokenKind::String && &code[s.start..s.end] == "\"hi\"")
+        );
     }
 }

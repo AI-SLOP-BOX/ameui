@@ -196,15 +196,17 @@ impl WidgetRenderer {
                 grid,
                 variable_height,
                 ..
-            } => self.create_virtual_list_layout(crate::widgets::render::layout_nodes::part03::VirtualListLayoutArgs {
-                layout,
-                node,
-                height: *height,
-                row_height: *row_height,
-                grid: grid.as_ref(),
-                variable_height: *variable_height,
-                parent_is_horizontal,
-            }),
+            } => self.create_virtual_list_layout(
+                crate::widgets::render::layout_nodes::part03::VirtualListLayoutArgs {
+                    layout,
+                    node,
+                    height: *height,
+                    row_height: *row_height,
+                    grid: grid.as_ref(),
+                    variable_height: *variable_height,
+                    parent_is_horizontal,
+                },
+            ),
             ViewKind::HorizontalVirtualList {
                 width,
                 height,

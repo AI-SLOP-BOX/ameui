@@ -17,7 +17,10 @@ pub(crate) fn clamp_split_pane_ratio(ratio: f64) -> f32 {
     ratio.clamp(0.05, 0.95)
 }
 
-pub(super) fn validate_containers_effects(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
+pub(super) fn validate_containers_effects(
+    widget: &Widget,
+    ctx: &mut WidgetValidationCtx<'_>,
+) -> Result<bool, String> {
     match widget {
         Widget::ScrollView {
             height,
@@ -218,7 +221,12 @@ pub(super) fn validate_containers_effects(widget: &Widget, ctx: &mut WidgetValid
             second,
             ..
         } => {
-            validate_numeric_control_value_path(binding, "SplitPane", ctx.state_types, ctx.bindings)?;
+            validate_numeric_control_value_path(
+                binding,
+                "SplitPane",
+                ctx.state_types,
+                ctx.bindings,
+            )?;
             if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!(
                     "SplitPane requires a declared host action `{action}`"
@@ -281,7 +289,13 @@ pub(super) fn validate_containers_effects(widget: &Widget, ctx: &mut WidgetValid
         | Widget::TextDecoration { child, .. }
         | Widget::Cursor { child, .. } => validate_widget(child, ctx)?,
         Widget::Opacity { binding, child, .. } => {
-            validate_control_value_path(binding, AmeType::Float, "Opacity", ctx.state_types, ctx.bindings)?;
+            validate_control_value_path(
+                binding,
+                AmeType::Float,
+                "Opacity",
+                ctx.state_types,
+                ctx.bindings,
+            )?;
             validate_widget(child, ctx)?;
         }
         Widget::Scale { factor, child, .. } => {

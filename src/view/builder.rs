@@ -53,8 +53,8 @@ pub(crate) fn build_node(
     let mut wrapper_depth = 0usize;
     let mut unwrapped = &view;
     while let View::Accessible { child, .. }
-        | View::Tracked { view: child, .. }
-        | View::WithModifiers { child, .. } = unwrapped
+    | View::Tracked { view: child, .. }
+    | View::WithModifiers { child, .. } = unwrapped
     {
         wrapper_depth += 1;
         if identity.segments.len().saturating_add(wrapper_depth) > super::MAX_VIEW_TREE_DEPTH {

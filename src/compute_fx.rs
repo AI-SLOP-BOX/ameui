@@ -27,7 +27,11 @@ pub fn plan_dual_kawase_passes(
         return Vec::new();
     }
     let iters = iterations.min(6);
-    let offset = if offset_px.is_finite() { offset_px.max(0.5) } else { 1.0 };
+    let offset = if offset_px.is_finite() {
+        offset_px.max(0.5)
+    } else {
+        1.0
+    };
     let mut dims = vec![[width, height]];
     let mut w = width;
     let mut h = height;
@@ -218,7 +222,16 @@ mod tests {
         assert_eq!(steps[5].dst_size, [1920, 1080]);
 
         let mut pool = ParticlePool::new(4);
-        pool.spawn(10.0, 20.0, 100.0, -50.0, 0.5, 8.0, 2.0, [1.0, 0.5, 0.0, 1.0]);
+        pool.spawn(
+            10.0,
+            20.0,
+            100.0,
+            -50.0,
+            0.5,
+            8.0,
+            2.0,
+            [1.0, 0.5, 0.0, 1.0],
+        );
         assert_eq!(pool.active_count(), 1);
         pool.step(0.25);
         assert_eq!(pool.active_count(), 1);
@@ -233,7 +246,16 @@ mod tests {
     fn non_finite_lifetime_and_drag_do_not_leak_or_poison() {
         let mut pool = ParticlePool::new(2);
         pool.drag = f32::NAN;
-        pool.spawn(0.0, 0.0, 10.0, 20.0, f32::NAN, 4.0, 0.0, [1.0, 1.0, 1.0, 1.0]);
+        pool.spawn(
+            0.0,
+            0.0,
+            10.0,
+            20.0,
+            f32::NAN,
+            4.0,
+            0.0,
+            [1.0, 1.0, 1.0, 1.0],
+        );
         assert_eq!(pool.active_count(), 1);
         pool.step(0.005);
         let (x, y, size, color) = pool.iter_active().next().unwrap();
