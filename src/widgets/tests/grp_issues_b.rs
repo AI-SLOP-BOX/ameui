@@ -223,7 +223,7 @@ fn checked_checkbox_dims_label_and_draws_strikethrough() {
     assert!(!scene.encoding().is_empty());
     assert_eq!(
         Theme::dark().input_border,
-        vello::peniko::Color::from_rgb8(116, 122, 134)
+        vello::peniko::Color::from_rgb8(42, 47, 56)
     );
 }
 
