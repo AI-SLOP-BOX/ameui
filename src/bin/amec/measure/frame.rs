@@ -387,6 +387,7 @@ pub(super) fn measure_frame(
         || baseline_path.is_some()
         || approve_baseline_path.is_some()
         || quality_options.max_low_contrast_texts.is_some()
+        || quality_options.annotate_path.is_some()
         || !region_color_requests.is_empty()
     {
         let mut image = if full_page {
