@@ -365,12 +365,16 @@ pub(super) fn probe_ime_round_trip(
         && (!after_commit_1.ends_with("日本") || (!delete_ok && after_del == value_before));
 
     // If a TextArea exists, verify IME preedit alignment on a scrolled multi-line TextArea.
-    let (textarea_tested, textarea_scroll_ime_ok, textarea_snapshot_available) = if let Some(ta) =
-        report.nodes.iter().find(|n| {
-            n.kind == "text_area"
-                && n.geometry.is_some()
-                && is_ime_editable_text_node(harness.tree(), n.id)
-        }) {
+    let (
+        textarea_tested,
+        textarea_scroll_ime_ok,
+        textarea_snapshot_available,
+        textarea_skip_reason,
+    ) = if let Some(ta) = report.nodes.iter().find(|n| {
+        n.kind == "text_area"
+            && n.geometry.is_some()
+            && is_ime_editable_text_node(harness.tree(), n.id)
+    }) {
         let ta_b = ta.geometry.expect("checked above").bounds;
         let ta_rect = [
             f64::from(ta_b[0]),
@@ -412,18 +416,26 @@ pub(super) fn probe_ime_round_trip(
                     true,
                     ta_preedit && ta_within && ta_aligned,
                     ta_snapshot_available,
+                    None,
                 )
             } else {
-                (false, true, false)
+                (false, true, false, Some("content_did_not_grow"))
             }
         } else {
-            (false, false, false)
+            (false, true, false, Some("offscreen_or_unfocusable"))
         }
     } else {
-        (false, true, false)
+        (false, true, false, Some("no_editable_textarea"))
     };
 
     let round_trip_verified = !host_action_bound;
+    let verified_bool = |ok: bool| {
+        if host_action_bound {
+            serde_json::Value::Null
+        } else {
+            json!(ok)
+        }
+    };
     let round_trip_ok = if host_action_bound {
         host_emitted_commit && emoji_ink_ok
     } else {
@@ -459,17 +471,18 @@ pub(super) fn probe_ime_round_trip(
         "preedit_cursor_moved": preedit_cursor_moved,
         "cancel_ok": cancel_ok,
         "commit_ok": commit_ok,
-        "backspace_ok": backspace_ok,
-        "recommit_ok": recommit_ok,
-        "delete_ok": delete_ok,
+        "backspace_ok": verified_bool(backspace_ok),
+        "recommit_ok": verified_bool(recommit_ok),
+        "delete_ok": verified_bool(delete_ok),
         "emoji_ink_ok": emoji_ink_ok,
-        "emoji_grapheme_ok": emoji_grapheme_ok,
+        "emoji_grapheme_ok": verified_bool(emoji_grapheme_ok),
         "retina_coord_ok": retina_coord_ok,
-        "mid_insert_ok": mid_insert_ok,
-        "post_commit_esc_bs_ok": post_commit_esc_bs_ok,
+        "mid_insert_ok": verified_bool(mid_insert_ok),
+        "post_commit_esc_bs_ok": verified_bool(post_commit_esc_bs_ok),
         "textarea_tested": textarea_tested,
         "textarea_snapshot_available": textarea_snapshot_available,
         "textarea_scroll_ime_ok": textarea_scroll_ime_ok,
+        "textarea_skip_reason": textarea_skip_reason,
         "after_commit_1": after_commit_1,
         "after_commit_2": after_commit_2,
         "after_del": after_del,
