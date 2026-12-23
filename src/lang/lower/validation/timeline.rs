@@ -5,13 +5,19 @@ pub(super) fn validate_timeline(
     ctx: &mut WidgetValidationCtx<'_>,
 ) -> Result<bool, String> {
     match widget {
-        Widget::ProgressBar(ProgressBarValue::Binding(name)) => validate_control_value_path(
-            name,
-            AmeType::Int,
-            "ProgressBar",
-            ctx.state_types,
-            ctx.bindings,
-        )?,
+        Widget::ProgressBar(ProgressBarValue::Binding(name)) => match ctx.state_types.get(name) {
+            Some(AmeType::Int | AmeType::Float) => {}
+            Some(other) => {
+                return Err(format!(
+                    "ProgressBar requires an Int (0..=100) or Float (0.0..=1.0) value, got `{name}` ({other:?})"
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "ProgressBar requires an Int (0..=100) or Float (0.0..=1.0) value, got `{name}`"
+                ));
+            }
+        },
         Widget::ProgressBar(ProgressBarValue::Literal(_)) => {}
         Widget::DatePicker { binding, .. } => match ctx.state_types.get(binding) {
             Some(AmeType::String) => {}
