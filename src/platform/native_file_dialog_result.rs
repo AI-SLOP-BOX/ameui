@@ -420,3 +420,57 @@ impl NativeFileDialog {
         }
     }
 }
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::{ExitStatus, Output};
+
+    fn fake_output(code: i32, stdout: &[u8], stderr: &[u8]) -> Output {
+        Output {
+            status: ExitStatus::from_raw(code << 8),
+            stdout: stdout.to_vec(),
+            stderr: stderr.to_vec(),
+        }
+    }
+
+    #[test]
+    fn parse_linux_single_handles_selection_cancel_and_error() {
+        assert_eq!(
+            parse_linux_single(fake_output(0, b"  /tmp/hello.ame\n", b"")),
+            Ok(Some(PathBuf::from("/tmp/hello.ame")))
+        );
+        assert_eq!(parse_linux_single(fake_output(0, b"  \n", b"")), Ok(None));
+        assert_eq!(
+            parse_linux_single(fake_output(1, b"", b"cancelled")),
+            Ok(None)
+        );
+        assert_eq!(parse_linux_single(fake_output(2, b"", b"   ")), Ok(None));
+        assert_eq!(
+            parse_linux_single(fake_output(2, b"", b"dialog crashed\n")),
+            Err("dialog crashed".to_owned())
+        );
+    }
+
+    #[test]
+    fn parse_linux_multi_handles_lines_cancel_and_error() {
+        assert_eq!(
+            parse_linux_multi(fake_output(0, b" /tmp/a.ame\n\n/tmp/b.ame \n", b"")),
+            Ok(vec![
+                PathBuf::from("/tmp/a.ame"),
+                PathBuf::from("/tmp/b.ame"),
+            ])
+        );
+        assert_eq!(
+            parse_linux_multi(fake_output(0, b"  \n", b"")),
+            Ok(Vec::new())
+        );
+        assert_eq!(parse_linux_multi(fake_output(1, b"", b"")), Ok(Vec::new()));
+        assert_eq!(parse_linux_multi(fake_output(2, b"", b"")), Ok(Vec::new()));
+        assert_eq!(
+            parse_linux_multi(fake_output(2, b"", b"zenity error")),
+            Err("zenity error".to_owned())
+        );
+    }
+}
