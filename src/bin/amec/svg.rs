@@ -199,30 +199,37 @@ fn paint_kind(args: PaintKindArgs<'_>) -> bool {
     use ame_ui::view::ViewKind;
     match kind {
         ViewKind::Card | ViewKind::CardStyled { .. } => {
-            let (fill, stroke, rx) = match kind {
+            let (fill, stroke, stroke_width, rx) = match kind {
                 ViewKind::CardStyled {
                     background_color,
                     border,
                     border_color,
+                    border_width,
                     radius,
                     ..
                 } => {
                     let fill = background_color.as_deref().unwrap_or("none");
+                    let width = border_width.unwrap_or(1.0).clamp(0.0, 32.0);
                     let stroke = match (border, border_color.as_deref()) {
-                        (Some(true), Some(color)) | (None, Some(color)) => Some(color),
+                        (Some(true), Some(color)) | (None, Some(color)) if width > 0.0 => {
+                            Some(color)
+                        }
                         _ => None,
                     };
                     let rx = radius.unwrap_or(0.0);
-                    (fill, stroke, rx)
+                    (fill, stroke, width, rx)
                 }
-                _ => ("none", None, 0.0),
+                _ => ("none", None, 1.0, 0.0),
             };
             let escaped_fill = escape_xml(fill);
             let _ = writeln!(
                 svg,
                 "  <rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{h:.1}\" rx=\"{rx:.1}\" fill=\"{escaped_fill}\"{stroke}/>",
                 stroke = match stroke {
-                    Some(color) => format!(" stroke=\"{}\" stroke-width=\"1\"", escape_xml(color)),
+                    Some(color) => format!(
+                        " stroke=\"{}\" stroke-width=\"{stroke_width}\"",
+                        escape_xml(color)
+                    ),
                     None => String::new(),
                 },
             );
@@ -372,6 +379,7 @@ mod tests {
             border_color: Some("blue<bad>".to_owned()),
             radius: Some(4.0),
             border: Some(true),
+            border_width: None,
             corner_smoothing: None,
             shadows: None,
         };

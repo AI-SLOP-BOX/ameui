@@ -76,6 +76,7 @@ impl WidgetRenderer {
                 border_color,
                 radius,
                 border_enabled,
+                border_width,
                 hover_elevation,
             ) = match &node.kind {
                 ViewKind::CardStyled {
@@ -86,6 +87,7 @@ impl WidgetRenderer {
                     background_color,
                     border_color,
                     border,
+                    border_width,
                     ..
                 } => (
                     card_hover_color(hover_color.as_deref()),
@@ -101,6 +103,7 @@ impl WidgetRenderer {
                     card_hover_color(border_color.as_deref()).unwrap_or(theme.surface_border),
                     effective_radius as f64,
                     border.unwrap_or(true),
+                    border_width.unwrap_or(1.0).clamp(0.0, 32.0),
                     hover_elevation.unwrap_or(3.0).clamp(0.0, 64.0),
                 ),
                 _ => (
@@ -111,6 +114,7 @@ impl WidgetRenderer {
                     theme.surface_border,
                     effective_radius as f64,
                     true,
+                    1.0,
                     3.0,
                 ),
             };
@@ -139,7 +143,8 @@ impl WidgetRenderer {
                 });
             let feedback_alpha = if focused_within { 1.0 } else { hover_alpha };
             // Surface overrides only the base paint; Card and Surface share layout and hover behavior.
-            let inset: f32 = if border_enabled { 1.0 } else { 0.0 };
+            let border_enabled = border_enabled && border_width > 0.0;
+            let inset: f32 = if border_enabled { border_width } else { 0.0 };
             // REQ-441 + default squircle: a smoothing factor of 0
             // reproduces the circular corner exactly (same kappa cubic
             // vello uses for a RoundedRect); larger values interpolate
