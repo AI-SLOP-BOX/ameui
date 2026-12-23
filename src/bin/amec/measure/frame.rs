@@ -382,6 +382,7 @@ pub(super) fn measure_frame(
     *paint_clip_assertion_failed |= !no_clip_matches;
     *text_clip_budget_failed |= !text_clip_matches;
     let mut snapshot_result = None;
+    let mut snapshot_state_metadata = None;
     let mut captured_image = None;
     if snapshot_path.is_some()
         || baseline_path.is_some()
@@ -390,12 +391,21 @@ pub(super) fn measure_frame(
         || quality_options.annotate_path.is_some()
         || !region_color_requests.is_empty()
     {
-        let mut image = if full_page {
+        let saved_state = quality_options
+            .snapshot_state
+            .as_ref()
+            .map(|spec| quality_audits::snapshot_state::apply(harness, &report, spec));
+        let image_result = if full_page {
             harness.capture_full_page_snapshot()
         } else {
             harness.capture_snapshot()
         }
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| error.to_string());
+        if let Some(saved) = saved_state {
+            snapshot_state_metadata = Some(saved.metadata.clone());
+            quality_audits::snapshot_state::restore(harness, saved);
+        }
+        let mut image = image_result?;
         if !canvas_images.is_empty() {
             canvas_images::composite_canvas_images(&mut image, harness, scale, canvas_images);
         }
@@ -519,6 +529,7 @@ pub(super) fn measure_frame(
         "report": report,
         "diagnostics_ms": report_started.elapsed().as_secs_f64() * 1000.0,
         "visual_regression": snapshot_result,
+        "snapshot_state": snapshot_state_metadata,
         "center_assertions": center_assertions,
         "bounds_assertions": bounds_assertions,
         "region_color_assertions": region_color_assertions,
