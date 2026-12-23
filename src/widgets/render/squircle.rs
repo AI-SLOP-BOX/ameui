@@ -295,7 +295,7 @@ mod tests {
     /// path is neutered — e.g. the handle offset is hard-coded to the circular
     /// constant — the midpoint and curvature assertions collapse. This is the
     /// GPU-independent half of the REQ-441 pin; the pixel half lives in
-    /// `tests/measurement/req441_smooth_corners.rs`.
+    /// `tests/measurement/smooth_corners.rs`.
     #[test]
     fn smooth_rounded_rect_path_corner_is_discriminating() {
         let path = smooth_rounded_rect_path(0.0, 0.0, 100.0, 80.0, 30.0, 0.0);
