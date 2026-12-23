@@ -1113,7 +1113,7 @@ app ModalAndEllipsisAuditProbe {
   }
 }
 "#;
-        let runtime = ame_ui::lang::compile("req748_probe.ame", source).unwrap();
+        let runtime = ame_ui::lang::compile("quality_probe.ame", source).unwrap();
         let viewport = ame_ui::app::Viewport {
             width: 480,
             height: 320,
