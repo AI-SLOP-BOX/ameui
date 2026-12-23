@@ -101,9 +101,13 @@ pub(super) fn lower_dynamic(
                 .collect();
             let mut evaluated_arguments = Vec::with_capacity(component.parameters.len());
             for parameter in &component.parameters {
-                let expression = argument_map.get(parameter.name.as_str()).ok_or_else(|| {
-                    format!("component `{name}` missing argument `{}`", parameter.name)
-                })?;
+                let expression = argument_map
+                    .get(parameter.name.as_str())
+                    .copied()
+                    .or(parameter.default.as_ref())
+                    .ok_or_else(|| {
+                        format!("component `{name}` missing argument `{}`", parameter.name)
+                    })?;
                 // REQ-632: an `Action` parameter carries an action NAME, not a
                 // state value. A bare ident is either an enclosing component's
                 // `Action` parameter (already resolved in scope, shadowing a
