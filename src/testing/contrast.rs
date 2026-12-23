@@ -60,6 +60,112 @@ fn is_text_kind(kind: &str) -> bool {
     )
 }
 
+fn overlay_hex_alpha(hex: &str) -> Option<f32> {
+    let raw = hex.trim().trim_start_matches('#');
+    if !raw.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    match raw.len() {
+        8 => u8::from_str_radix(&raw[6..8], 16)
+            .ok()
+            .map(|a| f32::from(a) / 255.0),
+        4 => u8::from_str_radix(&raw[3..4], 16)
+            .ok()
+            .map(|a| f32::from(a * 17) / 255.0),
+        6 | 3 => Some(1.0),
+        _ => None,
+    }
+}
+
+fn is_opaque_occluder(node: &crate::view::ViewNode) -> bool {
+    match &node.kind {
+        crate::view::ViewKind::Card => true,
+        crate::view::ViewKind::CardStyled {
+            background_color: Some(bg),
+            ..
+        } => overlay_hex_alpha(bg).is_some_and(|a| a >= 0.90),
+        crate::view::ViewKind::Material { spec } => spec.tint.is_some_and(|t| t[3] >= 0.90),
+        _ => false,
+    }
+}
+
+fn collect_opaque_rects(
+    node: &crate::view::ViewNode,
+    geom_map: &std::collections::HashMap<super::ViewId, [f32; 4]>,
+    out: &mut Vec<[f32; 4]>,
+) {
+    if is_opaque_occluder(node)
+        && let Some(&bounds) = geom_map.get(&node.id)
+        && bounds[2] > 0.0
+        && bounds[3] > 0.0
+    {
+        out.push(bounds);
+    }
+    for child in &node.children {
+        collect_opaque_rects(child, geom_map, out);
+    }
+}
+
+fn rect_contains(outer: [f32; 4], inner: [f32; 4]) -> bool {
+    const EPS: f32 = 0.5;
+    inner[0] >= outer[0] - EPS
+        && inner[1] >= outer[1] - EPS
+        && inner[0] + inner[2] <= outer[0] + outer[2] + EPS
+        && inner[1] + inner[3] <= outer[1] + outer[3] + EPS
+}
+
+fn mark_occluded_in_subtree(
+    node: &crate::view::ViewNode,
+    geom_map: &std::collections::HashMap<super::ViewId, [f32; 4]>,
+    occluders: &[[f32; 4]],
+    out: &mut std::collections::HashSet<super::ViewId>,
+) {
+    if let Some(&bounds) = geom_map.get(&node.id)
+        && bounds[2] > 0.0
+        && bounds[3] > 0.0
+        && occluders.iter().any(|&rect| rect_contains(rect, bounds))
+    {
+        out.insert(node.id);
+    }
+    for child in &node.children {
+        mark_occluded_in_subtree(child, geom_map, occluders, out);
+    }
+}
+
+fn collect_overlay_occlusions(
+    node: &crate::view::ViewNode,
+    geom_map: &std::collections::HashMap<super::ViewId, [f32; 4]>,
+    out: &mut std::collections::HashSet<super::ViewId>,
+) {
+    if matches!(node.kind, crate::view::ViewKind::Overlay { .. }) && node.children.len() == 2 {
+        let mut occluders = Vec::new();
+        collect_opaque_rects(&node.children[1], geom_map, &mut occluders);
+        if !occluders.is_empty() {
+            mark_occluded_in_subtree(&node.children[0], geom_map, &occluders, out);
+        }
+    }
+    for child in &node.children {
+        collect_overlay_occlusions(child, geom_map, out);
+    }
+}
+
+/// Returns node IDs in `tree` that are fully covered by an opaque surface
+/// (`Card`, opaque `CardStyled`, or opaque `Material`) painted in a later
+/// `ViewKind::Overlay` foreground branch (issue #595).
+pub fn occluded_overlay_node_ids(
+    tree: &crate::view::ViewTree,
+    report: &HeadlessMeasurementReport,
+) -> std::collections::HashSet<super::ViewId> {
+    let geom_map: std::collections::HashMap<super::ViewId, [f32; 4]> = report
+        .nodes
+        .iter()
+        .filter_map(|n| n.geometry.map(|g| (n.id, g.bounds)))
+        .collect();
+    let mut occluded = std::collections::HashSet::new();
+    collect_overlay_occlusions(&tree.root, &geom_map, &mut occluded);
+    occluded
+}
+
 pub fn audit_text_contrast(
     image: &image::RgbaImage,
     report: &HeadlessMeasurementReport,

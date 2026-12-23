@@ -112,7 +112,13 @@ impl<A: App> UiTestHarness<A> {
             .text_rasters
             .iter()
             .fold(0u64, |acc, r| acc.saturating_add(r.missing_glyphs));
-        let contrast = audit_text_contrast(&image, &report, options.min_contrast_ratio);
+        let occluded = occluded_overlay_node_ids(self.tree(), &report);
+        let contrast = audit_text_contrast_with_occluded(
+            &image,
+            &report,
+            options.min_contrast_ratio,
+            &occluded,
+        );
         let a11y = self.audit_accessibility();
 
         let (diff_changed_pixels, diff_changed_ratio, diff_ok) =
