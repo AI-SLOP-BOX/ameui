@@ -7,7 +7,10 @@ pub(super) mod sweep_scroll_audit;
 #[path = "visual_gap_audits.rs"]
 pub(super) mod visual_gap_audits;
 
-use ame_ui::testing::{HeadlessMeasurementReport, UiTestHarness, audit_text_contrast};
+use ame_ui::testing::{
+    HeadlessMeasurementReport, UiTestHarness, audit_text_contrast_with_occluded,
+    occluded_overlay_node_ids,
+};
 
 #[derive(Debug, Clone)]
 pub(crate) struct QualityAuditOptions {
@@ -324,7 +327,9 @@ pub(crate) fn evaluate_frame(
 
     let mut contrast_json = serde_json::Value::Null;
     if let (Some(max_low), Some(image)) = (opts.max_low_contrast_texts, snapshot_image) {
-        let audit = audit_text_contrast(image, report, opts.min_contrast_ratio);
+        let occluded = occluded_overlay_node_ids(harness.tree(), report);
+        let audit =
+            audit_text_contrast_with_occluded(image, report, opts.min_contrast_ratio, &occluded);
         let passed = audit.low_contrast_count <= max_low;
         all_passed &= passed;
         assertions.push(serde_json::json!({

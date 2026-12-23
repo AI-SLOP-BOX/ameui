@@ -562,7 +562,7 @@ mod gpu_probe;
 pub use a11y_audit::{A11yAuditReport, A11yNodeSummary};
 pub use contrast::{
     ContrastAuditReport, TextContrastIssue, audit_text_contrast, audit_text_contrast_with_occluded,
-    contrast_ratio,
+    contrast_ratio, occluded_overlay_node_ids,
 };
 pub use gpu_probe::{GpuProbeReport, probe_headless_wgpu};
 pub use headless_probe::{
