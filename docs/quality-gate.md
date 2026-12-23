@@ -71,7 +71,7 @@ that produced it, and a deterministic rule for comparing two candidate images.
 Two pure modules provide those, both pinned by unit tests (7 pins in
 `src/visual_regression.rs`; 5 pins in `src/snapshot_policy.rs`, shared with the
 `PerfRecord`/`PerfReport` coverage described in
-[performance-baselines.md](../performance-baselines.md#pinned-performance-policy-foundations-not-measurements)):
+[performance-baselines.md](performance-baselines.md#pinned-performance-policy-foundations-not-measurements)):
 
 - **`src/visual_regression.rs` (REQ-575).** `SnapshotCase` (name + pixel
   `ImageSize` + theme) folds into a stable 128-bit `CaseDigest` via
@@ -113,4 +113,4 @@ from anything measured or captured here.
 - The visual-regression foundation adds no capture pipeline: no framebuffer
   readback, PNG baseline storage/manifest I/O, or cross-platform AA/perceptual
   tolerance model. See the residuals in
-  [VisualRegression digest + diff](#visualregression--digest--diff-req-575--req-551).
+  [VisualRegression digest + diff](#visualregression-digest--diff-req-575--req-551).
