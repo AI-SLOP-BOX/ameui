@@ -116,7 +116,7 @@ tray-icon = { version = "0.26.1", default-features = false, features = ["ksni"],
 # `default-features = false` avoids pulling libxcb/dlopen just for this use.
 # NOTE: x11rb 0.13.x has no feature named "x11"; "xkb" is only needed for the
 # XKB extension, which this implementation does not use.
-x11rb = { version = "0.13.2", default-features = false }
+x11rb = { version = "0.14.0", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
