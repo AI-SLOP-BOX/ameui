@@ -184,6 +184,8 @@ pub(crate) struct ComponentParameter {
     /// For `List<Record>` parameters, the record type name backing the list
     /// (used to scope `ForEach` row fields inside the component body).
     pub(crate) record_name: Option<String>,
+    /// Optional default expression used when a call site omits this argument (#622).
+    pub(crate) default: Option<Expr>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

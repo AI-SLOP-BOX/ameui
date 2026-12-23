@@ -490,10 +490,22 @@ impl Parser {
                 }
                 self.expect_symbol(':')?;
                 let (ty, record_name) = self.take_component_parameter_type()?;
+                let default = if self.at_symbol('=') {
+                    if ty == AmeType::Action {
+                        return Err(self.error_here(
+                            "Action component parameters cannot declare default values",
+                        ));
+                    }
+                    self.advance();
+                    Some(self.parse_expression()?)
+                } else {
+                    None
+                };
                 parameters.push(ComponentParameter {
                     name,
                     ty,
                     record_name,
+                    default,
                 });
                 if !self.at_symbol(',') {
                     break;
@@ -572,6 +584,7 @@ impl Parser {
                     name,
                     ty,
                     record_name: None,
+                    default: None,
                 });
                 if !self.at_symbol(',') {
                     break;
