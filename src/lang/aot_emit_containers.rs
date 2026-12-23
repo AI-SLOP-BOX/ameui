@@ -25,6 +25,7 @@ impl StaticViewEmitter {
                 border_color,
                 radius,
                 border,
+                border_width,
                 corner_smoothing,
                 shadows,
             } => {
@@ -41,13 +42,14 @@ impl StaticViewEmitter {
                 let bc = opt_string(border_color.as_deref());
                 let rad = opt_f32(*radius);
                 let brd = opt_bool(*border);
+                let bw = opt_f32(*border_width);
                 let cs = opt_f32(*corner_smoothing);
                 let sh = opt_shadows(shadows.as_ref());
                 self.output
                     .push_str("ame_ui::view::View::CardStyled { children: vec![");
                 self.emit_children(node)?;
                 self.output.push_str(&format!(
-                    "], padding: {pad}, spacing: {sp}, hover_color: {hc}, hover_border_color: {hbc}, hover_duration_ms: {hdm}, hover_easing: {he}, hover_elevation: {hel}, hover_strength: {hst}, hover_scale: {hsc}, background_color: {bg}, border_color: {bc}, radius: {rad}, border: {brd}, corner_smoothing: {cs}, shadows: {sh} }}"
+                    "], padding: {pad}, spacing: {sp}, hover_color: {hc}, hover_border_color: {hbc}, hover_duration_ms: {hdm}, hover_easing: {he}, hover_elevation: {hel}, hover_strength: {hst}, hover_scale: {hsc}, background_color: {bg}, border_color: {bc}, radius: {rad}, border: {brd}, border_width: {bw}, corner_smoothing: {cs}, shadows: {sh} }}"
                 ));
             }
             crate::view::ViewKind::VStack => self.emit_spaced_container("VStack", node)?,
@@ -486,7 +488,7 @@ fn opt_shadows(shadows: Option<&crate::view::ShadowEffects>) -> String {
 
 fn opt_adaptive_grid(grid: Option<&crate::view::AdaptiveGridSpec>) -> String {
     let Some(g) = grid else {
-        return "None".to_owned();
+        return "None".to_owned(),
     };
     format!(
         "Some(ame_ui::view::AdaptiveGridSpec {{ min_item_width: {}, max_item_width: {}, max_columns: {}, spacing: {} }})",
