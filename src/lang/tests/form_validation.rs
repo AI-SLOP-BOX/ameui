@@ -24,7 +24,7 @@ app FormValidationProbe {
 "#;
 
 fn runtime() -> AmeRuntime {
-    let mut runtime = compile("req514_form_validation.ame", SOURCE).expect("source compiles");
+    let mut runtime = compile("form_validation.ame", SOURCE).expect("source compiles");
     runtime.register_field_validation(
         "email",
         "email_error",
@@ -161,7 +161,7 @@ app AgeProbe {
   view { TextField(age, "age", action: submit) }
 }
 "#;
-    let mut runtime = compile("req514_age.ame", source).expect("compiles");
+    let mut runtime = compile("age_validation.ame", source).expect("compiles");
     runtime.register_field_validation(
         "age",
         "age_error",
