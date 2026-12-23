@@ -226,7 +226,7 @@ pub struct LayoutMetrics {
     /// Parent rectangle in logical viewport coordinates, absent for the root.
     pub parent_bounds: Option<[f32; 4]>,
     /// Node-center minus parent-center: `[dx, dy]`; zero means centered.
-    pub parent_center_delta: Option<[f32; 2],>,
+    pub parent_center_delta: Option<[f32; 2]>,
     /// Nearest enclosing layout container rectangle, ignoring presentation
     /// wrappers such as opacity and padding.
     pub alignment_reference_bounds: Option<[f32; 4]>,
