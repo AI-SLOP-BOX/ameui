@@ -466,6 +466,28 @@ pub(super) fn run_measure_interactions(
                 *ctx.ime_cursor_area_failed |= assertion["passed"] != true;
                 ctx.ime_cursor_area_assertions.push(assertion);
             }
+            MeasureInteraction::ImePreedit { field, text } => {
+                let target_id = resolve_target_selector(harness, ctx.source, field)?
+                    .or_else(|| harness.find_text_field(field));
+                let target = target_id.ok_or_else(|| {
+                    format!("--ime-preedit target `{field}` did not match any text field")
+                })?;
+                let [x, y, width, height] = harness.layout_bounds(target).ok_or_else(|| {
+                    format!("--ime-preedit target `{field}` has no layout bounds")
+                })?;
+                harness
+                    .click(f64::from(x + width * 0.5), f64::from(y + height * 0.5))
+                    .map_err(|error| error.to_string())?;
+                let cursor_range = (!text.is_empty()).then_some((0, text.len()));
+                let changed = harness
+                    .ime_preedit(text.clone(), cursor_range)
+                    .map_err(|error| error.to_string())?;
+                if !changed {
+                    return Err(format!(
+                        "--ime-preedit target `{field}` did not accept preedit text"
+                    ));
+                }
+            }
             MeasureInteraction::DropFile(path) => {
                 let Some((x, y)) = pointer_position else {
                     return Err("--drop-file requires a preceding --pointer X,Y".into());
