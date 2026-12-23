@@ -160,17 +160,18 @@ impl Theme {
             body_font_size: crate::design_defaults::BODY_FONT_SIZE,
             title_font_size: crate::design_defaults::TITLE_FONT_SIZE,
             caption_font_size: crate::design_defaults::CAPTION_FONT_SIZE,
-            // Linear inverse tokens: near-white canvas, faintly tinted surfaces.
-            background: Color::from_rgb8(255, 255, 255), // #ffffff inverse-canvas
-            surface: Color::from_rgb8(245, 246, 246),    // #f5f6f6 inverse-surface-1
-            surface_border: Color::from_rgb8(226, 228, 233), // #e2e4e9 light hairline
-            text: Color::from_rgb8(17, 19, 24),          // #111318 ink on light
-            secondary_text: Color::from_rgb8(98, 102, 109), // #62666d ink-tertiary
+            // OpenCode-inspired alabaster light ladder: soft off-white canvas,
+            // crisp elevated white surfaces, and quiet hairlines.
+            background: Color::from_rgb8(248, 249, 250), // #f8f9fa soft canvas
+            surface: Color::from_rgb8(255, 255, 255),    // #ffffff elevated surface
+            surface_border: Color::from_rgb8(229, 231, 235), // #e5e7eb quiet hairline
+            text: Color::from_rgb8(20, 24, 31),          // #14181f obsidian ink
+            secondary_text: Color::from_rgb8(95, 102, 114), // #5f6672 muted secondary
             placeholder_text: Color::from_rgb8(111, 118, 129), // #6f7681 (4.58:1 AA on white)
-            accent: Color::from_rgb8(238, 240, 243),     // #eef0f3 frosted-glass grey accent
-            accent_hover: Color::from_rgb8(228, 231, 236), // #e4e7ec
-            accent_pressed: Color::from_rgb8(214, 218, 225), // #d6dae1
-            accent_text: Color::from_rgb8(17, 19, 24), // #111318 dark ink on frosted grey (15.8:1 AAA)
+            accent: Color::from_rgb8(232, 234, 238),     // #e8eaee frosted neutral accent
+            accent_hover: Color::from_rgb8(222, 225, 231), // #dee1e7
+            accent_pressed: Color::from_rgb8(209, 213, 221), // #d1d5dd
+            accent_text: Color::from_rgb8(20, 24, 31),   // #14181f dark ink on frosted grey
             secondary_button: Color::from_rgb8(233, 236, 239), // #e9ecef distinct from surface #f5f6f6
             secondary_button_hover: Color::from_rgb8(221, 225, 230), // #dde1e6
             secondary_button_pressed: Color::from_rgb8(207, 213, 220), // #cfd5dc
@@ -182,7 +183,7 @@ impl Theme {
             disabled_button: Color::from_rgb8(238, 240, 242), // #eef0f2
             disabled_text: Color::from_rgb8(138, 143, 152),  // #8a8f98 muted
             input_background: Color::from_rgb8(255, 255, 255), // #ffffff on canvas
-            input_border: Color::from_rgb8(201, 205, 214),   // #c9cdd6 focus/input border
+            input_border: Color::from_rgb8(216, 220, 226),   // #d8dce2 quiet input edge
             selection: Color::from_rgba8(110, 115, 125, 45),
             focus_ring: Color::from_rgb8(110, 115, 125), // #6e737d slate focus ring
             ime_underline: Color::from_rgb8(82, 88, 102), // #525866 neutral slate
@@ -479,7 +480,14 @@ mod default_palette_tests {
         assert_eq!(dark.text, Color::from_rgb8(230, 232, 236));
         assert_eq!(dark.secondary_text, Color::from_rgb8(155, 161, 169));
         assert_eq!(dark.accent, Color::from_rgb8(46, 49, 56));
-        assert_eq!(Theme::light().accent, Color::from_rgb8(238, 240, 243));
+        assert_eq!(Theme::light().accent, Color::from_rgb8(232, 234, 238));
+        assert_eq!(Theme::light().background, Color::from_rgb8(248, 249, 250));
+        assert_eq!(Theme::light().surface, Color::from_rgb8(255, 255, 255));
+        assert_eq!(
+            Theme::light().surface_border,
+            Color::from_rgb8(229, 231, 235)
+        );
+        assert_eq!(Theme::light().input_border, Color::from_rgb8(216, 220, 226));
         assert_eq!(dark.input_border, Color::from_rgb8(42, 47, 56));
         assert_eq!(dark.panel_radius, 12.0);
         assert_eq!(dark.control_radius, 6.0);
