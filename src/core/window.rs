@@ -6,7 +6,6 @@ use accesskit_winit::{
 use vello::{
     Scene,
     kurbo::Affine,
-    peniko::Color,
     util::{RenderContext, RenderSurface},
 };
 use winit::{
