@@ -84,6 +84,44 @@ fn lint_widget_tree(
             lint_if_condition(condition, select_option_ids, diagnostics, seen);
         }
 
+        if let Widget::Stack {
+            axis: StackAxis::Horizontal,
+            children,
+            ..
+        } = widget
+        {
+            for child in children {
+                if let Widget::If {
+                    then_widget,
+                    else_widget,
+                    ..
+                } = child
+                {
+                    let multi_vertical = |branch: &Widget| {
+                        matches!(
+                            branch,
+                            Widget::Stack {
+                                axis: StackAxis::Vertical,
+                                children,
+                                ..
+                            } if children.len() > 1
+                        )
+                    };
+                    if multi_vertical(then_widget)
+                        || else_widget.as_deref().is_some_and(multi_vertical)
+                    {
+                        push_unique(
+                            diagnostics,
+                            seen,
+                            "if_multi_child_in_hstack",
+                            "If branch inside HStack contains multiple siblings which stack vertically by default; wrap them in an explicit HStack(...) or VStack(...) to clarify layout direction (#615)".to_owned(),
+                            false,
+                        );
+                    }
+                }
+            }
+        }
+
         if let Some(template) = visible_text_template(widget) {
             for placeholder in extract_placeholders(template) {
                 if select_option_ids.contains_key(placeholder) {
@@ -381,6 +419,59 @@ app LocalizedApp {
         );
         assert_eq!(strict_lints[0].code, "non_i18n_literal_in_localized_app");
         assert!(strict_lints[0].message.contains("Hardcoded English"));
+    }
+
+    #[test]
+    fn if_multi_child_in_hstack_emits_lint_hint() {
+        let src_warn = r#"
+app HStackIfWarn {
+  window { title: "Warn" size: 400, 200 min_size: 200, 100 }
+  state show: Bool = true;
+  action noop;
+  view {
+    HStack(spacing: 8) {
+      If(show) {
+        Button("One", action: noop)
+        Button("Two", action: noop)
+      }
+    }
+  }
+}
+"#;
+        let prog_warn = compile("hstack_if_warn.ame", src_warn).unwrap();
+        let diags_warn = prog_warn.check_gui_lints(false);
+        assert!(
+            diags_warn
+                .iter()
+                .any(|d| d.code == "if_multi_child_in_hstack"),
+            "expected if_multi_child_in_hstack lint: {diags_warn:?}"
+        );
+
+        let src_ok = r#"
+app HStackIfOk {
+  window { title: "Ok" size: 400, 200 min_size: 200, 100 }
+  state show: Bool = true;
+  action noop;
+  view {
+    HStack(spacing: 8) {
+      If(show) {
+        HStack(spacing: 8) {
+          Button("One", action: noop)
+          Button("Two", action: noop)
+        }
+      }
+    }
+  }
+}
+"#;
+        let prog_ok = compile("hstack_if_ok.ame", src_ok).unwrap();
+        let diags_ok = prog_ok.check_gui_lints(false);
+        assert!(
+            !diags_ok
+                .iter()
+                .any(|d| d.code == "if_multi_child_in_hstack"),
+            "explicit HStack inside If must not warn: {diags_ok:?}"
+        );
     }
 
     #[test]
