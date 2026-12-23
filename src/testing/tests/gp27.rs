@@ -109,3 +109,99 @@ CommandPalette(action: run_cmd, placeholder: "Search commands...") {
         "palette query must allow IME after typing (REQ-411)"
     );
 }
+
+#[test]
+fn command_palette_exposes_query_and_rows_in_report_and_a11y() {
+    use crate::view::{CommandEntry, CommandPaletteView, View};
+
+    for (placeholder, label_a, label_b, cat, hint) in [
+        (
+            "コマンド・エフェクト・レイヤーを検索…",
+            "ブラーを追加",
+            "書き出し",
+            "エフェクト",
+            "Ctrl+E",
+        ),
+        (
+            "Search commands, effects, layers…",
+            "Add Blur",
+            "Export",
+            "Effects",
+            "Ctrl+E",
+        ),
+    ] {
+        let mut harness = UiTestHarness::from_view_factory(
+            move || View::Frame {
+                width: Some(360),
+                height: Some(312),
+                animation: None,
+                child: Box::new(View::CommandPalette(
+                    CommandPaletteView::new([
+                        CommandEntry::new("fx.blur", label_a)
+                            .with_category(cat)
+                            .with_hint(hint),
+                        CommandEntry::new("file.export", label_b).with_disabled(true),
+                    ])
+                    .action_id("run_cmd")
+                    .placeholder(placeholder),
+                )),
+            },
+            crate::app::Viewport {
+                width: 640,
+                height: 480,
+            },
+            1.0,
+        )
+        .expect("harness builds");
+
+        let report = harness.measurement_report().expect("report builds");
+        let palette = report
+            .nodes
+            .iter()
+            .find(|n| n.kind == "command_palette")
+            .expect("palette node exists");
+        let pb = palette.geometry.expect("palette geometry").bounds;
+
+        let query = report
+            .nodes
+            .iter()
+            .find(|n| n.kind == "command_palette_query")
+            .expect("palette query node exists");
+        assert_eq!(query.label.as_deref(), Some(placeholder));
+        let qb = query.geometry.expect("query geometry").bounds;
+        assert!(qb[0] >= pb[0] - 0.5 && qb[1] >= pb[1] - 0.5);
+        assert!(qb[0] + qb[2] <= pb[0] + pb[2] + 0.5 && qb[1] + qb[3] <= pb[1] + pb[3] + 0.5);
+
+        let items: Vec<_> = report
+            .nodes
+            .iter()
+            .filter(|n| n.kind == "command_palette_item")
+            .collect();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].label.as_deref(), Some(label_a));
+        let a11y_0 = items[0].accessibility_name.as_deref().unwrap_or("");
+        assert!(a11y_0.contains(label_a) && a11y_0.contains(cat) && a11y_0.contains(hint));
+        assert_eq!(items[1].label.as_deref(), Some(label_b));
+        for item in &items {
+            let rb = item.geometry.expect("row geometry").bounds;
+            assert!(rb[0] >= pb[0] - 0.5 && rb[1] >= pb[1] - 0.5);
+            assert!(rb[0] + rb[2] <= pb[0] + pb[2] + 0.5 && rb[1] + rb[3] <= pb[1] + pb[3] + 0.5);
+        }
+
+        let a11y = harness.audit_accessibility();
+        assert!(
+            a11y.nodes
+                .iter()
+                .any(|n| n.role == "TextInput" && n.label.as_deref() == Some(placeholder)),
+            "a11y audit must include palette query TextInput: {a11y:?}"
+        );
+        assert!(
+            a11y.nodes
+                .iter()
+                .any(|n| n.role == "ListItem"
+                    && n.label.as_deref().is_some_and(|l| l.contains(label_a))),
+            "a11y audit must include palette row ListItem: {a11y:?}"
+        );
+        assert_eq!(a11y.unlabeled_interactive_count, 0);
+    }
+}

@@ -37,6 +37,11 @@ impl<A: App> UiTestHarness<A> {
     /// Inspects the AccessKit accessibility tree for this harness, verifying
     /// that every interactive node exposes a non-empty accessible label.
     pub fn audit_accessibility(&mut self) -> A11yAuditReport {
+        let was_enabled = self.renderer.is_accessibility_enabled();
+        if !was_enabled {
+            self.renderer.set_accessibility_enabled(true);
+            let _ = self.draw_current();
+        }
         let mut canvas_items = std::collections::HashMap::new();
         for (canvas_id, _) in self.renderer.canvas_slots() {
             canvas_items.insert(
@@ -47,6 +52,10 @@ impl<A: App> UiTestHarness<A> {
         let update =
             self.renderer
                 .accessibility_tree_update(&self.tree, "AmeUI Audit", &canvas_items);
+        if !was_enabled {
+            self.renderer.set_accessibility_enabled(false);
+            let _ = self.draw_current();
+        }
         let mut nodes = Vec::with_capacity(update.nodes.len());
         let mut interactive_nodes = 0usize;
         let mut unlabeled_roles = Vec::new();

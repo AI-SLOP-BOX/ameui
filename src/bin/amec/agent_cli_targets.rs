@@ -169,6 +169,7 @@ fn inferred_label(kind: &ViewKind) -> String {
         // A selectable row has no `label` field; its stable key is the name
         // screen readers (and semantic_tree) already expose.
         ViewKind::SelectionItem { key, .. } => key.clone(),
+        ViewKind::CommandPalette { placeholder, .. } => placeholder.clone().unwrap_or_default(),
         _ => String::new(),
     }
 }
@@ -352,7 +353,7 @@ fn walk_targets(
                 | "textfield"
                 | "textarea"
         );
-        let typable = matches!(role, "textfield" | "textarea");
+        let typable = matches!(role, "textfield" | "textarea" | "commandpalette");
         let enabled = node_enabled(&node.kind);
         let visible = !opacity_zero
             && if ctx.has_layout_bounds {
@@ -389,6 +390,70 @@ fn walk_targets(
                 "action": action_id(&node.kind),
             }),
         ));
+        if let ViewKind::CommandPalette {
+            commands,
+            placeholder,
+            ..
+        } = &node.kind
+        {
+            let palette_id = format_node_identity(&node.identity);
+            let act = action_id(&node.kind);
+            let (query_label, query_rect, rows) = ame_ui::widgets::palette_visible_layout(
+                commands,
+                placeholder.as_deref(),
+                [resolved.x, resolved.y, resolved.width, resolved.height],
+                "",
+                0,
+                &[],
+            );
+            ctx.out.push((
+                node.id,
+                json!({
+                    "id": format!("{palette_id}/query"),
+                    "label": query_label,
+                    "role": "textfield",
+                    "bounds": [
+                        physical(query_rect[0]),
+                        physical(query_rect[1]),
+                        physical(query_rect[2]),
+                        physical(query_rect[3]),
+                    ],
+                    "current_value": "",
+                    "binding": Value::Null,
+                    "clickable": visible,
+                    "typable": visible,
+                    "enabled": true,
+                    "visible": visible,
+                    "focusable": visible,
+                    "action": act,
+                }),
+            ));
+            for (entry, row_rect) in rows {
+                let row_enabled = !entry.disabled;
+                ctx.out.push((
+                    node.id,
+                    json!({
+                        "id": format!("{palette_id}/cmd/{}", entry.id),
+                        "label": entry.label,
+                        "role": "listitem",
+                        "bounds": [
+                            physical(row_rect[0]),
+                            physical(row_rect[1]),
+                            physical(row_rect[2]),
+                            physical(row_rect[3]),
+                        ],
+                        "current_value": Value::Null,
+                        "binding": Value::Null,
+                        "clickable": row_enabled && visible,
+                        "typable": false,
+                        "enabled": row_enabled,
+                        "visible": visible,
+                        "focusable": row_enabled && visible,
+                        "action": act,
+                    }),
+                ));
+            }
+        }
     }
     for child in &node.children {
         walk_targets(ctx, child, rect, opacity_zero);
@@ -563,5 +628,59 @@ VStack {
         assert_eq!(targets.len(), 2);
         assert_eq!(targets[0]["binding"], "first_name");
         assert_eq!(targets[1]["binding"], "last_name");
+    }
+
+    #[test]
+    fn collect_targets_exposes_command_palette_query_and_rows() {
+        use ame_ui::view::{CommandEntry, CommandPaletteView};
+
+        for (placeholder, label_a, label_b) in [
+            ("コマンドを検索…", "ブラーを追加", "書き出し"),
+            ("Search commands…", "Add Blur", "Export"),
+        ] {
+            let tree = View::CommandPalette(
+                CommandPaletteView::new([
+                    CommandEntry::new("fx.blur", label_a)
+                        .with_category("FX")
+                        .with_hint("Ctrl+E"),
+                    CommandEntry::new("file.export", label_b).with_disabled(true),
+                ])
+                .action_id("run_cmd")
+                .placeholder(placeholder),
+            )
+            .build()
+            .expect("tree builds")
+            .tree;
+            let targets = collect_targets_with_state(
+                &tree,
+                1.0,
+                "",
+                true,
+                |_| Some([140.0, 98.0, 360.0, 312.0]),
+                |_| None,
+            );
+            let palette = targets
+                .iter()
+                .find(|t| t["role"] == "commandpalette")
+                .expect("palette target");
+            assert_eq!(palette["label"], placeholder);
+            assert_eq!(palette["typable"], true);
+
+            let query = targets
+                .iter()
+                .find(|t| t["role"] == "textfield" && t["label"] == placeholder)
+                .expect("query target");
+            assert_eq!(query["typable"], true);
+            assert_eq!(query["clickable"], true);
+
+            let rows: Vec<_> = targets.iter().filter(|t| t["role"] == "listitem").collect();
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows[0]["label"], label_a);
+            assert_eq!(rows[0]["enabled"], true);
+            assert_eq!(rows[0]["clickable"], true);
+            assert_eq!(rows[1]["label"], label_b);
+            assert_eq!(rows[1]["enabled"], false);
+            assert_eq!(rows[1]["clickable"], false);
+        }
     }
 }

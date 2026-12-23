@@ -174,6 +174,76 @@ impl<A: App> UiTestHarness<A> {
                     )
                 }),
             });
+            if let crate::view::ViewKind::CommandPalette {
+                commands,
+                placeholder,
+                ..
+            } = &node.kind
+                && let Some(parent_geo) = geometry
+            {
+                let (query_label, query_rect, rows) = crate::widgets::palette_visible_layout(
+                    commands,
+                    placeholder.as_deref(),
+                    parent_geo.bounds,
+                    "",
+                    0,
+                    &[],
+                );
+                let make_geo = |bounds: [f32; 4]| {
+                    let center = [bounds[0] + bounds[2] * 0.5, bounds[1] + bounds[3] * 0.5];
+                    let pb = parent_geo.bounds;
+                    LayoutMetrics {
+                        bounds,
+                        center,
+                        parent_bounds: Some(pb),
+                        parent_center_delta: Some([
+                            center[0] - (pb[0] + pb[2] * 0.5),
+                            center[1] - (pb[1] + pb[3] * 0.5),
+                        ]),
+                        alignment_reference_bounds,
+                        alignment_center_delta: alignment_reference_bounds.map(|r| {
+                            [
+                                center[0] - (r[0] + r[2] * 0.5),
+                                center[1] - (r[1] + r[3] * 0.5),
+                            ]
+                        }),
+                    }
+                };
+                output.push(HeadlessNodeMeasurement {
+                    id: node.id,
+                    identity: node.identity.clone(),
+                    kind: "command_palette_query".to_owned(),
+                    label: Some(query_label.clone()),
+                    accessibility_name: Some(query_label),
+                    geometry: Some(make_geo(query_rect)),
+                    visual_bounds: Some(query_rect),
+                    animation: animation.clone().or(inherited_animation.clone()),
+                    animation_progress,
+                    adaptive_grid: None,
+                    paint_centered: false,
+                    input_text: None,
+                    text_baseline: None,
+                });
+                for (entry, row_rect) in rows {
+                    output.push(HeadlessNodeMeasurement {
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        kind: "command_palette_item".to_owned(),
+                        label: Some(entry.label.clone()),
+                        accessibility_name: Some(crate::widgets::palette_command_accessible_name(
+                            entry,
+                        )),
+                        geometry: Some(make_geo(row_rect)),
+                        visual_bounds: Some(row_rect),
+                        animation: animation.clone().or(inherited_animation.clone()),
+                        animation_progress,
+                        adaptive_grid: None,
+                        paint_centered: false,
+                        input_text: None,
+                        text_baseline: None,
+                    });
+                }
+            }
             for child in &node.children {
                 visit(
                     ctx,
@@ -210,6 +280,12 @@ impl<A: App> UiTestHarness<A> {
         let scale = self.scale_factor;
         let mut text_rasters = Vec::new();
         for node in &nodes {
+            if matches!(
+                node.kind.as_str(),
+                "command_palette_query" | "command_palette_item"
+            ) {
+                continue;
+            }
             let Some(geometry) = node.geometry else {
                 continue;
             };
