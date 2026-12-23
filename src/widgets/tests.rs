@@ -344,6 +344,8 @@ mod grp10;
 mod grp11;
 #[path = "tests/grp12.rs"]
 mod grp12;
+#[path = "tests/grp12_part2.rs"]
+mod grp12_part2;
 #[path = "tests/select_stem.rs"]
 mod select_stem;
 #[path = "tests/zoom_lod.rs"]
@@ -358,6 +360,8 @@ mod row_reorder;
 mod grp_issues;
 #[path = "tests/grp_issues_b.rs"]
 mod grp_issues_b;
+#[path = "tests/grp_issues_b_part2.rs"]
+mod grp_issues_b_part2;
 #[path = "tests/grp_issues_c.rs"]
 mod grp_issues_c;
 #[path = "tests/grp_issues_c_part2.rs"]
