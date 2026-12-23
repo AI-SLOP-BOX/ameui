@@ -1,5 +1,7 @@
 #[path = "measure_helpers.rs"]
 pub(super) mod measure_helpers;
+#[path = "measure/source_spans.rs"]
+pub(super) mod source_spans;
 use super::usage;
 use ame_ui::lang::AmeRuntime;
 use frame::{MeasureFrameRequest, measure_frame};
