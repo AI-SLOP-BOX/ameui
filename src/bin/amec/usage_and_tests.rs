@@ -111,6 +111,7 @@ Quality audits (results are also recorded in the JSON report):
   --max-unexpected-multiline N  allow up to N unexpectedly wrapped labels
   --audit-modal-occlusion       audit whether modal backdrops occlude or block expected controls
   --annotate PATH               save a PNG overlaying measured node bounding boxes
+  --snapshot-state STATE[:LBL]  capture snapshot in hover, focus, or disabled state
 
 Budgets:
   --max-click-dispatch-ms MS --max-headless-frame-ms MS
