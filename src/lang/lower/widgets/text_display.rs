@@ -271,7 +271,14 @@ pub(super) fn lower_text_display(
             ProgressBarValue::Literal(value) => *value,
             ProgressBarValue::Binding(name) => match states.get(name) {
                 Some(Value::Int(value)) => (*value).clamp(0, 100) as u8,
-                _ => return Err(format!("progress binding `{name}` must be an Int")),
+                Some(Value::Float(value)) if value.is_finite() => {
+                    (value.clamp(0.0, 1.0) * 100.0).round() as u8
+                }
+                _ => {
+                    return Err(format!(
+                        "progress binding `{name}` must be an Int (0..=100) or Float (0.0..=1.0)"
+                    ));
+                }
             },
         }),
 
