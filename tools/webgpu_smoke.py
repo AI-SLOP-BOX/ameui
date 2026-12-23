@@ -13,7 +13,7 @@ Usage (from the repo root on the verification host):
     cargo build --offline --locked --target wasm32-unknown-unknown --lib
     ~/.cargo/bin/wasm-bindgen --target web --out-dir web/pkg \\
         target/wasm32-unknown-unknown/debug/ame_ui.wasm
-    ~/.venvs/playwright/bin/python tools/req385_webgpu_smoke.py
+    ~/.venvs/playwright/bin/python tools/webgpu_smoke.py
 
 The script exits non-zero if any step fails. It is intentionally NOT part of
 the normal CI suite because CI has no browser; the Rust pin in
