@@ -4,7 +4,7 @@ use super::*;
 fn timeline_named_actions_match_schema_and_round_trip() {
     let runtime = crate::lang::compile(
         "timeline.ame",
-        include_str!("../../../tests/fixtures/req685_timeline.ame"),
+        include_str!("../../../tests/fixtures/timeline_cli.ame"),
     )
     .unwrap();
     let tree = runtime.view_tree().unwrap();
