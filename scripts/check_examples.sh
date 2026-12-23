@@ -164,7 +164,7 @@ echo "cargo test --bins passed"
 # struct field addition (TextSpan.color) broke `measurement` for weeks while
 # CI stayed green. C2 in ACCEPTANCE.md names these targets explicitly; run the
 # same set here so push and acceptance cannot disagree.
-for test_target in measurement codegen_cli cli_e2e req547_cli acceptance_dead_capability; do
+for test_target in measurement codegen_cli cli_e2e cli_ime_escape acceptance_dead_capability; do
     if ! cargo test --locked --offline --test "$test_target" >/dev/null 2>&1; then
         if ! cargo test --locked --test "$test_target"; then
             echo "cargo test --test $test_target failed" >&2
