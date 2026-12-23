@@ -362,5 +362,7 @@ mod grp_issues_b;
 mod grp_issues_c;
 #[path = "tests/grp_issues_c_part2.rs"]
 mod grp_issues_c_part2;
+#[path = "tests/grp_issues_c_part3.rs"]
+mod grp_issues_c_part3;
 #[path = "tests/grp_issues_part2.rs"]
 mod grp_issues_part2;
