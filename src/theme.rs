@@ -50,6 +50,10 @@ impl UiDensity {
     }
 }
 
+#[path = "theme_typography.rs"]
+pub mod typography;
+pub use typography::{OpticalTypography, TABULAR_NUMS_TAG, contains_cjk, is_numeric_readout};
+
 /// Semantic colors for Ame's built-in widgets. Apps may return a customized
 /// palette from [`crate::app::App::theme`].
 #[derive(Debug, Clone, Copy, PartialEq)]
