@@ -1,3 +1,5 @@
+#[path = "annotate.rs"]
+pub(super) mod annotate;
 #[path = "microinteractions_probe.rs"]
 pub(super) mod microinteractions_probe;
 #[path = "motion_probe.rs"]
@@ -45,6 +47,7 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) assert_no_ellipsis: bool,
     pub(crate) max_unexpected_multiline: Option<usize>,
     pub(crate) audit_modal_occlusion: bool,
+    pub(crate) annotate_path: Option<std::path::PathBuf>,
 }
 
 impl Default for QualityAuditOptions {
@@ -81,6 +84,7 @@ impl Default for QualityAuditOptions {
             assert_no_ellipsis: false,
             max_unexpected_multiline: None,
             audit_modal_occlusion: false,
+            annotate_path: None,
         }
     }
 }
@@ -301,6 +305,13 @@ pub(crate) fn parse_flag(
         }
         "--audit-modal-occlusion" => {
             opts.audit_modal_occlusion = true;
+            Ok(true)
+        }
+        "--annotate" => {
+            if value.trim().is_empty() {
+                return Err("--annotate requires a non-empty PNG output path".into());
+            }
+            opts.annotate_path = Some(std::path::PathBuf::from(value));
             Ok(true)
         }
         _ => Ok(false),
@@ -653,6 +664,11 @@ pub(crate) fn evaluate_frame(
         let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
         all_passed &= passed;
         assertions.push(probe);
+    }
+
+    if let (Some(path), Some(image)) = (&opts.annotate_path, snapshot_image) {
+        let entry = annotate::write_annotated_overlay(image, report, scale, path)?;
+        assertions.push(entry);
     }
 
     if let Some(frames) = opts.bench_frames {
