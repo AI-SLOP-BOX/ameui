@@ -184,3 +184,44 @@ fn motion_catalog_demo_lowers_every_declared_modifier() {
         );
     }
 }
+
+#[test]
+fn tooltip_templates_expand_translations_and_bindings() {
+    let source = r#"
+app TipTemplateProbe {
+  window { title: "Tip" size: 640, 480 min_size: 400, 300 }
+  bind ui_locale: String = "ja"
+  bind hint_key: String = "Ctrl+K"
+  translations(locale: ui_locale, fallback: "en") {
+    locale "en" { greeting: "Hello Tooltip"; }
+    locale "ja" { greeting: "こんにちはツールチップ"; }
+  }
+  action noop_x;
+  view {
+    VStack(spacing: 8) {
+      Button("{t.greeting}", action: noop_x).tooltip("{t.greeting}")
+      Text("{t.greeting}").tooltip("{t.greeting}", shortcut: "{hint_key}")
+    }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("tip_template_probe.ame", source)
+        .unwrap_or_else(|error| panic!("source compiles: {error}\n{source}"));
+    let tree = runtime.view_tree().expect("lowers to a view tree");
+
+    assert!(contains(&tree.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::Button {
+            tooltip: Some(value),
+            ..
+        } if value == "こんにちはツールチップ"
+    )));
+    assert!(contains(&tree.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::Tooltip {
+            text,
+            shortcut: Some(sc),
+            ..
+        } if text == "こんにちはツールチップ" && sc == "Ctrl+K"
+    )));
+}
