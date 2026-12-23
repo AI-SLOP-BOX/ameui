@@ -492,3 +492,170 @@ pub(super) fn probe_ime_round_trip(
         "passed": passed,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ame_ui::view::{DragValueScrub, NodePath, ViewId, ViewKind, ViewNode, ViewTree};
+
+    fn make_node(id: u64, kind: ViewKind, children: Vec<ViewNode>) -> ViewNode {
+        ViewNode {
+            id: ViewId(id),
+            identity: NodePath {
+                segments: Vec::new(),
+            },
+            dependencies: Vec::new(),
+            kind,
+            accessibility: None,
+            modifiers: None,
+            children,
+        }
+    }
+
+    fn text_field_kind(
+        read_only: bool,
+        disabled: bool,
+        password: bool,
+        scrub: Option<DragValueScrub>,
+    ) -> ViewKind {
+        ViewKind::TextField {
+            value: String::new(),
+            placeholder: String::new(),
+            invalid: false,
+            disabled,
+            password,
+            allow_reveal: false,
+            change_action_id: None,
+            submit_action_id: None,
+            debounce_ms: None,
+            read_only,
+            select_stem: false,
+            scrub,
+            leading_icon: None,
+            autofocus: false,
+        }
+    }
+
+    #[test]
+    fn find_canvas_matches_exact_wildcard_and_nested_nodes() {
+        let root = make_node(
+            1,
+            ViewKind::Canvas {
+                canvas_id: "bg".to_owned(),
+            },
+            vec![make_node(
+                2,
+                ViewKind::Canvas {
+                    canvas_id: "editor".to_owned(),
+                },
+                Vec::new(),
+            )],
+        );
+        assert_eq!(find_canvas(&root, "bg"), Some(ViewId(1)));
+        assert_eq!(find_canvas(&root, "editor"), Some(ViewId(2)));
+        assert_eq!(find_canvas(&root, "*"), Some(ViewId(1)));
+        assert_eq!(find_canvas(&root, "missing"), None);
+    }
+
+    #[test]
+    fn is_ime_editable_text_node_filters_readonly_disabled_password_and_scrub() {
+        let editable_field = make_node(1, text_field_kind(false, false, false, None), Vec::new());
+        let ro_field = make_node(2, text_field_kind(true, false, false, None), Vec::new());
+        let disabled_field = make_node(3, text_field_kind(false, true, false, None), Vec::new());
+        let password_field = make_node(4, text_field_kind(false, false, true, None), Vec::new());
+        let scrub_field = make_node(
+            5,
+            text_field_kind(
+                false,
+                false,
+                false,
+                Some(DragValueScrub::new(0.0, 100.0, 1.0)),
+            ),
+            Vec::new(),
+        );
+        let editable_area = make_node(
+            6,
+            ViewKind::TextArea {
+                value: String::new(),
+                placeholder: String::new(),
+                height: 80,
+                change_action_id: None,
+                submit_action_id: None,
+                read_only: false,
+            },
+            Vec::new(),
+        );
+        let ro_area = make_node(
+            7,
+            ViewKind::TextArea {
+                value: String::new(),
+                placeholder: String::new(),
+                height: 80,
+                change_action_id: None,
+                submit_action_id: None,
+                read_only: true,
+            },
+            Vec::new(),
+        );
+        let tree = ViewTree {
+            version: 1,
+            root: make_node(
+                0,
+                ViewKind::Canvas {
+                    canvas_id: "root".to_owned(),
+                },
+                vec![
+                    editable_field,
+                    ro_field,
+                    disabled_field,
+                    password_field,
+                    scrub_field,
+                    editable_area,
+                    ro_area,
+                ],
+            ),
+        };
+        assert!(is_ime_editable_text_node(&tree, ViewId(1)));
+        assert!(!is_ime_editable_text_node(&tree, ViewId(2)));
+        assert!(!is_ime_editable_text_node(&tree, ViewId(3)));
+        assert!(!is_ime_editable_text_node(&tree, ViewId(4)));
+        assert!(!is_ime_editable_text_node(&tree, ViewId(5)));
+        assert!(is_ime_editable_text_node(&tree, ViewId(6)));
+        assert!(!is_ime_editable_text_node(&tree, ViewId(7)));
+        assert!(!is_ime_editable_text_node(&tree, ViewId(0)));
+        assert!(!is_ime_editable_text_node(&tree, ViewId(999)));
+    }
+
+    #[test]
+    fn preedit_diff_y_band_detects_accent_band_and_falls_back_on_invalid_scale() {
+        let base = image::RgbaImage::from_pixel(20, 20, image::Rgba([240, 240, 240, 255]));
+        assert_eq!(
+            preedit_diff_y_band(&base, &base, [0.0, 0.0, 20.0, 20.0], 1.0),
+            None
+        );
+
+        // Plain grayscale diff on row 4, plus accent blue underline on rows 10..=11.
+        let mut during = base.clone();
+        during.put_pixel(5, 4, image::Rgba([100, 100, 100, 255]));
+        during.put_pixel(5, 10, image::Rgba([20, 80, 220, 255]));
+        during.put_pixel(6, 11, image::Rgba([20, 80, 220, 255]));
+        assert_eq!(
+            preedit_diff_y_band(&during, &base, [0.0, 0.0, 10.0, 10.0], 2.0),
+            Some((2, 5.0, 5.5))
+        );
+        // Invalid scale falls back to 1.0; out-of-bounds rect clamps cleanly.
+        assert_eq!(
+            preedit_diff_y_band(&during, &base, [-5.0, -5.0, 100.0, 100.0], 0.0),
+            Some((2, 10.0, 11.0))
+        );
+
+        // Without accent pixels, falls back to all changed pixels.
+        let mut gray_only = base.clone();
+        gray_only.put_pixel(2, 6, image::Rgba([50, 50, 50, 255]));
+        gray_only.put_pixel(3, 8, image::Rgba([50, 50, 50, 255]));
+        assert_eq!(
+            preedit_diff_y_band(&gray_only, &base, [0.0, 0.0, 20.0, 20.0], f64::NAN),
+            Some((2, 6.0, 8.0))
+        );
+    }
+}
