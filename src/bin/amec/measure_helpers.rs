@@ -421,6 +421,7 @@ pub(crate) fn build_measurement_output(req: MeasurementOutputRequest<'_>) -> Res
     // are the two numbers designers actually read in the overlay.
     frame_budget["fps"] = serde_json::json!(frame_timing.fps);
     frame_budget["gpu_frame_time_ms"] = serde_json::json!(frame_timing.gpu_frame_time_ms);
+    super::source_spans::annotate_reports(source_path, reports);
     let output = if reports.len() == 1 && sample_times_ms.is_empty() {
         let report = reports.remove(0);
         let inspect_hud = hud_or_null(inspect_hud, || {
