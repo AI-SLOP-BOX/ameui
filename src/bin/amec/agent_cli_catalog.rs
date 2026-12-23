@@ -303,3 +303,48 @@ pub(super) const ACCESSIBILITY_KEYS: &[&str] = &[
     "layout_motion",
     "focus_ring",
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    fn assert_unique_non_empty(name: &str, items: &[&str]) {
+        assert!(!items.is_empty(), "{name} should not be empty");
+        let mut seen = HashSet::new();
+        for item in items {
+            assert!(!item.is_empty(), "{name} contains an empty entry");
+            assert!(
+                seen.insert(*item),
+                "{name} contains duplicate entry `{item}`"
+            );
+        }
+    }
+
+    #[test]
+    fn catalog_tables_have_no_empty_or_duplicate_entries() {
+        assert_unique_non_empty("WIDGET_NAMES", WIDGET_NAMES);
+        assert_unique_non_empty("MODIFIERS", MODIFIERS);
+        assert_unique_non_empty("THEME_KEYS", THEME_KEYS);
+        assert_unique_non_empty("ACCESSIBILITY_KEYS", ACCESSIBILITY_KEYS);
+    }
+
+    #[test]
+    fn widget_signatures_reference_known_widgets() {
+        let widgets: HashSet<&str> = WIDGET_NAMES.iter().copied().collect();
+        let mut seen_sigs = HashSet::new();
+        for (name, args, _) in WIDGET_SIGNATURES {
+            assert!(
+                widgets.contains(name),
+                "WIDGET_SIGNATURES references unknown widget `{name}`"
+            );
+            assert!(
+                seen_sigs.insert(*name),
+                "duplicate signature for widget `{name}`"
+            );
+            for arg in *args {
+                assert!(!arg.is_empty(), "empty arg name in signature for `{name}`");
+            }
+        }
+    }
+}
