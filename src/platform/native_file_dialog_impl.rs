@@ -531,3 +531,36 @@ impl NativeFileDialog {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builder_methods_populate_fields() {
+        let dialog = NativeFileDialog::new()
+            .set_title("Open Project")
+            .set_directory("/tmp/projects")
+            .set_file_name("app.ame")
+            .add_filter("Ame Files", &["ame", "txt"]);
+        assert_eq!(dialog.title(), Some("Open Project"));
+        assert_eq!(
+            dialog.directory(),
+            Some(std::path::Path::new("/tmp/projects"))
+        );
+        assert_eq!(dialog.file_name(), Some("app.ame"));
+        assert_eq!(dialog.filters().len(), 1);
+        assert_eq!(dialog.filters()[0].name, "Ame Files");
+        assert_eq!(dialog.filters()[0].extensions, vec!["ame", "txt"]);
+    }
+
+    #[test]
+    fn in_flight_guard_is_exclusive_and_releases_on_drop() {
+        let first = FileDialogInFlightGuard::try_acquire();
+        assert!(first.is_some());
+        assert!(FileDialogInFlightGuard::try_acquire().is_none());
+        drop(first);
+        let second = FileDialogInFlightGuard::try_acquire();
+        assert!(second.is_some());
+    }
+}

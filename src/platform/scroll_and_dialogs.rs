@@ -205,3 +205,66 @@ pub mod test_hooks {
 pub(crate) mod native_file_dialog_impl;
 #[path = "native_file_dialog_result.rs"]
 mod native_file_dialog_result;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finite_clamp_handles_bounds_swapped_range_and_non_finite() {
+        assert_eq!(finite_clamp(5.0, 0.0, 10.0, 1.0), 5.0);
+        assert_eq!(finite_clamp(-2.0, 0.0, 10.0, 1.0), 0.0);
+        assert_eq!(finite_clamp(12.0, 0.0, 10.0, 1.0), 10.0);
+        assert_eq!(finite_clamp(5.0, 10.0, 0.0, 1.0), 5.0);
+        assert_eq!(finite_clamp(f32::NAN, 0.0, 10.0, 2.5), 2.5);
+        assert_eq!(finite_clamp(f32::INFINITY, 0.0, 10.0, 2.5), 2.5);
+        assert_eq!(finite_clamp(5.0, f32::NAN, 10.0, 2.5), 2.5);
+    }
+
+    #[test]
+    fn scroll_physics_normalized_clamps_out_of_range_and_nan() {
+        let clamped = ScrollPhysics {
+            delta_scale: 10.0,
+            velocity_blend: -1.0,
+            decay_seconds: f32::NAN,
+            stop_velocity: 0.0,
+            max_velocity: 50_000.0,
+        }
+        .normalized();
+        assert_eq!(clamped.delta_scale, 4.0);
+        assert_eq!(clamped.velocity_blend, 0.0);
+        assert_eq!(clamped.decay_seconds, 0.28);
+        assert_eq!(clamped.stop_velocity, 1.0);
+        assert_eq!(clamped.max_velocity, 20_000.0);
+    }
+
+    #[test]
+    fn desktop_platform_modifiers_follow_os_conventions() {
+        let cmd = KeyModifiers {
+            super_key: true,
+            ..KeyModifiers::default()
+        };
+        let ctrl = KeyModifiers {
+            control: true,
+            ..KeyModifiers::default()
+        };
+        let alt = KeyModifiers {
+            alt: true,
+            ..KeyModifiers::default()
+        };
+        assert!(DesktopPlatform::MacOs.is_primary_modifier(cmd));
+        assert!(!DesktopPlatform::MacOs.is_primary_modifier(ctrl));
+        assert!(DesktopPlatform::MacOs.is_word_modifier(alt));
+        assert!(DesktopPlatform::Linux.is_primary_modifier(ctrl));
+        assert!(DesktopPlatform::Linux.is_word_modifier(ctrl));
+        assert!(DesktopPlatform::Windows.is_primary_modifier(ctrl));
+        assert!(DesktopPlatform::Windows.is_word_modifier(ctrl));
+    }
+
+    #[test]
+    fn file_dialog_filter_new_converts_extensions() {
+        let filter = FileDialogFilter::new("Images", &["png", "jpg"]);
+        assert_eq!(filter.name, "Images");
+        assert_eq!(filter.extensions, vec!["png", "jpg"]);
+    }
+}
