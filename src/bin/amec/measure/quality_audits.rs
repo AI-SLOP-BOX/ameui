@@ -27,6 +27,7 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) assert_pixel_snapped: bool,
     pub(crate) assert_touch_targets: bool,
     pub(crate) probe_ime: bool,
+    pub(crate) ime_field: Option<String>,
     pub(crate) probe_render_parity: bool,
     pub(crate) probe_production: bool,
     pub(crate) bench_frames: Option<usize>,
@@ -62,6 +63,7 @@ impl Default for QualityAuditOptions {
             assert_pixel_snapped: false,
             assert_touch_targets: false,
             probe_ime: false,
+            ime_field: None,
             probe_render_parity: false,
             probe_production: false,
             bench_frames: None,
@@ -193,6 +195,13 @@ pub(crate) fn parse_flag(
         }
         "--probe-ime" => {
             opts.probe_ime = true;
+            Ok(true)
+        }
+        "--ime-field" => {
+            if value.trim().is_empty() {
+                return Err("--ime-field requires a non-empty label or placeholder".into());
+            }
+            opts.ime_field = Some(value.to_owned());
             Ok(true)
         }
         "--probe-render-parity" => {
@@ -561,7 +570,11 @@ pub(crate) fn evaluate_frame(
             && crate::measure_ime_assertions::is_ime_editable_text_node(harness.tree(), n.id)
     });
     if opts.probe_ime || (opts.probe_production && has_text_input) {
-        let probe = crate::measure_ime_assertions::probe_ime_round_trip(harness, report);
+        let probe = crate::measure_ime_assertions::probe_ime_round_trip(
+            harness,
+            report,
+            opts.ime_field.as_deref(),
+        );
         let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
         all_passed &= passed;
         assertions.push(probe);
