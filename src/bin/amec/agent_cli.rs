@@ -15,7 +15,9 @@
 //! are returned as an empty `Err` so `main` keeps the non-zero exit status but
 //! does not add a second, unstructured line to stderr.
 
-use ame_ui::lang::{ExternalTranslationSources, compile_file_with_translations};
+use ame_ui::lang::{
+    ExternalTranslationSources, compile_file_with_translations, compile_library_file,
+};
 use ame_ui::view::{AccessibilityRole, ViewKind, ViewNode, ViewTree};
 use serde_json::{Value, json};
 
@@ -53,6 +55,7 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
     let dry_run = rest.iter().any(|item| item == "--dry-run");
     let strict_locales = rest.iter().any(|item| item == "--strict-locales");
     let strict_lint = rest.iter().any(|item| item == "--strict");
+    let lib_mode = rest.iter().any(|item| item == "--lib");
     let scenario = parse_option(rest, "--scenario");
     let translation_files = parse_all_options(rest, "--translations");
     let locales_dirs = parse_all_options(rest, "--locales");
@@ -82,7 +85,7 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
         }
         match item.as_str() {
             "--format" | "--scenario" | "--translations" | "--locales" | "--dry-run"
-            | "--strict-locales" | "--strict" => {}
+            | "--strict-locales" | "--strict" | "--lib" => {}
             other if other.ends_with(".ame") && path_opt.is_none() => {
                 path_opt = Some(item);
             }
@@ -167,7 +170,11 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
             return Err(message);
         }
     };
-    let mut runtime = match compile_file_with_translations(path, &sources) {
+    let mut runtime = match if lib_mode {
+        compile_library_file(path, &sources)
+    } else {
+        compile_file_with_translations(path, &sources)
+    } {
         Ok(runtime) => runtime,
         Err(diagnostic) => {
             if format == "json" {
@@ -364,7 +371,7 @@ fn schema_json() -> Value {
         "theme": THEME_KEYS,
         "accessibility": ACCESSIBILITY_KEYS,
         "commands": [
-            {"name": "check", "flags": ["--format json|text", "--dry-run", "--scenario FILE", "--translations FILE.ame", "--locales DIR", "--strict-locales"]},
+            {"name": "check", "flags": ["--format json|text", "--lib", "--dry-run", "--scenario FILE", "--translations FILE.ame", "--locales DIR", "--strict-locales", "--strict"]},
             {"name": "schema", "flags": []},
             {"name": "measure", "flags": ["--list-targets", "--bindings NAME=VALUE"]},
         ],
@@ -523,6 +530,47 @@ app LocalizedProbe {
         ])
         .expect_err("--strict must flag non-i18n literal");
         assert!(strict_err.contains("non_i18n_literal_in_localized_app"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn check_command_supports_lib_mode_for_component_only_files() {
+        let dir = std::env::temp_dir().join(format!(
+            "amec_check_lib_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let comp_path = dir.join("badge.ame");
+        std::fs::write(
+            &comp_path,
+            r#"
+component StatusPill(label: String) {
+  Text("{label}")
+}
+"#,
+        )
+        .expect("write component");
+
+        check_command(&["--lib".to_owned(), comp_path.to_string_lossy().into_owned()])
+            .expect("component-only file should pass with --lib");
+
+        let bad_path = dir.join("bad_badge.ame");
+        std::fs::write(
+            &bad_path,
+            r#"
+component BrokenPill(label: String) {
+  UnknownWidget("{label}")
+}
+"#,
+        )
+        .expect("write bad component");
+        let err = check_command(&["--lib".to_owned(), bad_path.to_string_lossy().into_owned()])
+            .expect_err("invalid component must fail with --lib");
+        assert!(err.contains("UnknownWidget"));
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
