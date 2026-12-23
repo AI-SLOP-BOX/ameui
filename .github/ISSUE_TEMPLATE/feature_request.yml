@@ -1,0 +1,33 @@
+name: Feature request
+description: Propose a new widget, language construct, CLI audit, or host capability
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / use case
+      description: What real GUI workflow is blocked or awkward right now?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior / API
+      description: Sketch `.ame` syntax, Rust API, C ABI, or `amec` flags if applicable.
+    validations:
+      required: true
+  - type: checkboxes
+    id: surface
+    attributes:
+      label: Affected surfaces
+      options:
+        - label: `.ame` language / compiler
+        - label: Widgets / layout / rendering
+        - label: `amec` CLI / headless measurement / LSP
+        - label: Rust / C ABI / host adapters (schema version impact)
+        - label: Docs / tooling
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How should we verify this works (unit test, `amec measure` assertion, example, etc.)?
