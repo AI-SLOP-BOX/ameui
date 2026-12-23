@@ -1,6 +1,6 @@
 // A dock-style workspace built from the primitives: `SplitPane` for the
 // resizable divider and `Tabs` for the tabbed panels.
-// Declarative docking now exists too — see `req545_repro.ame` for the
+// Declarative docking now exists too — see `declarative_docking.ame` for the
 // `DockWorkspace / DockSplit / DockTabs / DockPane` DSL with tab drag, edge
 // splits and a serializable layout binding. Hosts that need detached windows
 // still use the Rust `docking::DockWorkspaceGroup` API.
