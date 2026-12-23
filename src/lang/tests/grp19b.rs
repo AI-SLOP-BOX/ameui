@@ -373,7 +373,10 @@ app DynamicSelectApp {
     let runtime = compile("dynamic_select_foreach.ame", source).expect("compile");
     let view = runtime.view_tree().expect("view tree");
     let children = &view.root.children;
-    let crate::view::ViewKind::Select { selected, options, .. } = &children[0].kind else {
+    let crate::view::ViewKind::Select {
+        selected, options, ..
+    } = &children[0].kind
+    else {
         panic!("expected select child");
     };
     assert_eq!(selected, "1");
@@ -471,7 +474,11 @@ app DynamicSelectVariants {
     let runtime = compile("dynamic_select_variants.ame", source).expect("compile");
     let view = runtime.view_tree().expect("view tree");
     let children = &view.root.children;
-    let crate::view::ViewKind::Select { options: first_options, .. } = &children[0].kind else {
+    let crate::view::ViewKind::Select {
+        options: first_options,
+        ..
+    } = &children[0].kind
+    else {
         panic!("expected first select");
     };
     assert_eq!(
@@ -481,7 +488,11 @@ app DynamicSelectVariants {
             crate::view::SelectOption::new("b", "Beta"),
         ]
     );
-    let crate::view::ViewKind::Select { options: second_options, .. } = &children[1].kind else {
+    let crate::view::ViewKind::Select {
+        options: second_options,
+        ..
+    } = &children[1].kind
+    else {
         panic!("expected second select");
     };
     assert_eq!(

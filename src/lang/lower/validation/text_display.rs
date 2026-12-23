@@ -1,6 +1,9 @@
 use super::*;
 
-pub(super) fn validate_text_display(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
+pub(super) fn validate_text_display(
+    widget: &Widget,
+    ctx: &mut WidgetValidationCtx<'_>,
+) -> Result<bool, String> {
     match widget {
         Widget::Misc(misc) => match misc.as_ref() {
             WidgetMisc::Chip {

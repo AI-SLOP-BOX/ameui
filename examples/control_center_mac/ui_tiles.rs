@@ -245,7 +245,12 @@ pub(super) fn media_tile(state: &CcState) -> View {
     .grow(1)
 }
 
-pub(super) fn transport_button(id: &'static str, label: &str, source: String, icon_size: u32) -> View {
+pub(super) fn transport_button(
+    id: &'static str,
+    label: &str,
+    source: String,
+    icon_size: u32,
+) -> View {
     actionable(
         id,
         label,

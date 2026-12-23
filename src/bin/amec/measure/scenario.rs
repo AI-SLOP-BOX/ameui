@@ -326,10 +326,7 @@ fn execute_step(
                 .get("settle_tolerance_px")
                 .and_then(Value::as_f64)
                 .unwrap_or(0.5) as f32;
-            let out_dir = step
-                .get("out_dir")
-                .and_then(Value::as_str)
-                .map(Path::new);
+            let out_dir = step.get("out_dir").and_then(Value::as_str).map(Path::new);
             let probe = super::quality_audits::motion_probe::probe_motion(
                 harness,
                 frames,
@@ -343,7 +340,9 @@ fn execute_step(
         }
         "probe_microinteractions" => {
             let report = harness.measurement_report().map_err(|e| e.to_string())?;
-            let probe = super::quality_audits::microinteractions_probe::probe_microinteractions(harness, &report);
+            let probe = super::quality_audits::microinteractions_probe::probe_microinteractions(
+                harness, &report,
+            );
             if probe.get("passed").and_then(Value::as_bool) != Some(true) {
                 return Err(format!("probe_microinteractions failed: {probe}"));
             }

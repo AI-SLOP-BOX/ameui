@@ -21,7 +21,12 @@ impl ProbeClient {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
-            .map_err(|err| format!("failed to launch host app binary `{}`: {err}", app_bin.display()))?;
+            .map_err(|err| {
+                format!(
+                    "failed to launch host app binary `{}`: {err}",
+                    app_bin.display()
+                )
+            })?;
         let stdin = child
             .stdin
             .take()
@@ -122,7 +127,8 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
         match interaction {
             MeasureInteraction::Click(target) => {
                 let data = if let Some((x_raw, y_raw)) = target.split_once(',')
-                    && let (Ok(x), Ok(y)) = (x_raw.trim().parse::<f64>(), y_raw.trim().parse::<f64>())
+                    && let (Ok(x), Ok(y)) =
+                        (x_raw.trim().parse::<f64>(), y_raw.trim().parse::<f64>())
                 {
                     client.call(json!({ "op": "click", "x": x, "y": y }))?
                 } else {

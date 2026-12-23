@@ -36,7 +36,11 @@ pub(crate) fn emit_static_view_tree_for_test(
     Ok(emitter.output)
 }
 
-pub(super) fn sanitize_binding_const_ident(name: &str, slot: u32, used: &mut std::collections::HashSet<String>) -> String {
+pub(super) fn sanitize_binding_const_ident(
+    name: &str,
+    slot: u32,
+    used: &mut std::collections::HashSet<String>,
+) -> String {
     let mut ident = String::with_capacity(name.len());
     let mut prev_underscore = false;
     for ch in name.chars() {
@@ -90,7 +94,10 @@ fn emit_value_rust(value: &Value) -> String {
         Value::String(v) => format!("ame_ui::lang::Value::String({v:?}.to_owned())"),
         Value::Optional(None) => "ame_ui::lang::Value::Optional(None)".to_owned(),
         Value::Optional(Some(inner)) => {
-            format!("ame_ui::lang::Value::Optional(Some(Box::new({})))", emit_value_rust(inner))
+            format!(
+                "ame_ui::lang::Value::Optional(Some(Box::new({})))",
+                emit_value_rust(inner)
+            )
         }
         Value::List(items) => {
             let elems: Vec<String> = items.iter().map(emit_value_rust).collect();

@@ -45,7 +45,12 @@ impl BreadcrumbLog {
         }
     }
 
-    pub fn record(&mut self, timestamp_ms: u64, category: BreadcrumbCategory, message: impl Into<String>) {
+    pub fn record(
+        &mut self,
+        timestamp_ms: u64,
+        category: BreadcrumbCategory,
+        message: impl Into<String>,
+    ) {
         if self.entries.len() == self.capacity {
             self.entries.pop_front();
         }
@@ -107,7 +112,13 @@ impl CrashDiagnosticBundle {
             } else {
                 raw_msg
             },
-            location: raw_loc.map(|l| if redact_paths { redact_home_paths(&l) } else { l }),
+            location: raw_loc.map(|l| {
+                if redact_paths {
+                    redact_home_paths(&l)
+                } else {
+                    l
+                }
+            }),
             gpu_adapter,
             breadcrumbs,
         }
@@ -142,7 +153,11 @@ mod tests {
     fn breadcrumb_ring_caps_and_bundle_redacts_user_paths() {
         let mut log = BreadcrumbLog::new(2);
         log.record(10, BreadcrumbCategory::Lifecycle, "boot");
-        log.record(20, BreadcrumbCategory::Navigation, "open /Users/alice/doc.ame");
+        log.record(
+            20,
+            BreadcrumbCategory::Navigation,
+            "open /Users/alice/doc.ame",
+        );
         log.record(30, BreadcrumbCategory::Gpu, "surface lost");
         assert_eq!(log.len(), 2);
         assert_eq!(log.snapshot()[0].timestamp_ms, 20);

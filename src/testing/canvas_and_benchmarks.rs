@@ -550,8 +550,13 @@ impl<A: App> UiTestHarness<A> {
     ) -> Result<bool, UiTestError> {
         use crate::app::CanvasPointerPhase as Phase;
         let mods = crate::event::KeyModifiers::default();
-        let mut any_consumed =
-            self.canvas_pointer_with_delta(canvas_id, Phase::Down, [from.0, from.1], mods, [0.0, 0.0])?;
+        let mut any_consumed = self.canvas_pointer_with_delta(
+            canvas_id,
+            Phase::Down,
+            [from.0, from.1],
+            mods,
+            [0.0, 0.0],
+        )?;
         let n = steps.max(1);
         let mut prev = from;
         for i in 1..=n {

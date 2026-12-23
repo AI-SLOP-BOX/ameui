@@ -282,11 +282,9 @@ pub(crate) fn parse_flag(
             Ok(true)
         }
         "--max-unexpected-multiline" => {
-            opts.max_unexpected_multiline = Some(
-                value
-                    .parse()
-                    .map_err(|_| "maximum unexpected multiline labels must be a non-negative integer")?,
-            );
+            opts.max_unexpected_multiline = Some(value.parse().map_err(
+                |_| "maximum unexpected multiline labels must be a non-negative integer",
+            )?);
             Ok(true)
         }
         "--audit-modal-occlusion" => {
@@ -412,9 +410,7 @@ pub(crate) fn evaluate_frame(
 
     if opts.sweep_focus {
         let (probe_json, probe_passed) = super::focus_order::probe_focus_order(harness, &[])?;
-        let forward_len = probe_json["forward"]
-            .as_array()
-            .map_or(0, Vec::len);
+        let forward_len = probe_json["forward"].as_array().map_or(0, Vec::len);
         let initial_snapshot = harness.snapshot_focus_state();
         let mut focus_ring_visual_changes = Vec::new();
         let mut dead_stops = 0usize;
@@ -574,7 +570,13 @@ pub(crate) fn evaluate_frame(
     }
 
     if opts.probe_motion {
-        let probe = motion_probe::probe_motion(harness, opts.probe_motion_frames, 400.0, 0.5, opts.probe_motion_out_dir.as_deref());
+        let probe = motion_probe::probe_motion(
+            harness,
+            opts.probe_motion_frames,
+            400.0,
+            0.5,
+            opts.probe_motion_out_dir.as_deref(),
+        );
         let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
         all_passed &= passed;
         assertions.push(probe);
@@ -926,7 +928,14 @@ app DeepNestedScroll {
         let out_dir = std::env::temp_dir().join("amec_motion_probe_test");
         let _ = std::fs::remove_dir_all(&out_dir);
         assert!(parse_flag("--probe-motion-frames", "6", &mut opts).unwrap());
-        assert!(parse_flag("--probe-motion-out-dir", out_dir.to_str().unwrap(), &mut opts).unwrap());
+        assert!(
+            parse_flag(
+                "--probe-motion-out-dir",
+                out_dir.to_str().unwrap(),
+                &mut opts
+            )
+            .unwrap()
+        );
         assert!(parse_flag("--max-gpu-p95-ms", "12.5", &mut opts).unwrap());
         assert!(parse_flag("--probe-microinteractions", "true", &mut opts).unwrap());
         assert_eq!(opts.probe_motion_frames, Some(6));
@@ -1012,25 +1021,51 @@ app AmecAuditGapsProbe {
             probe_ime: true,
             ..Default::default()
         };
-        let (json, passed, failed) =
-            evaluate_frame(&mut harness, &report, Some(&img), &opts, viewport, 2.0, None)
-                .unwrap();
-        assert!(!passed, "expected audit gaps probe to catch scroll_dead_space: {json}");
+        let (json, passed, failed) = evaluate_frame(
+            &mut harness,
+            &report,
+            Some(&img),
+            &opts,
+            viewport,
+            2.0,
+            None,
+        )
+        .unwrap();
+        assert!(
+            !passed,
+            "expected audit gaps probe to catch scroll_dead_space: {json}"
+        );
         assert!(
             failed.contains(&"scroll_dead_space".to_owned()),
             "fixed ScrollView(100) with spare height must fail scroll_dead_space: {json}"
         );
         let list = json["quality_assertions"].as_array().unwrap();
         let ime = list.iter().find(|a| a["kind"] == "ime_probe").unwrap();
-        assert_eq!(ime["retina_coord_ok"], serde_json::json!(true), "Retina 2x coord check must pass: {ime}");
-        assert_eq!(ime["mid_insert_ok"], serde_json::json!(true), "mid-text IME insertion must pass: {ime}");
-        assert_eq!(ime["post_commit_esc_bs_ok"], serde_json::json!(true), "post-commit Esc+Backspace must pass: {ime}");
+        assert_eq!(
+            ime["retina_coord_ok"],
+            serde_json::json!(true),
+            "Retina 2x coord check must pass: {ime}"
+        );
+        assert_eq!(
+            ime["mid_insert_ok"],
+            serde_json::json!(true),
+            "mid-text IME insertion must pass: {ime}"
+        );
+        assert_eq!(
+            ime["post_commit_esc_bs_ok"],
+            serde_json::json!(true),
+            "post-commit Esc+Backspace must pass: {ime}"
+        );
 
         // Opaque #F28B3C selection on dark theme text must fail WCAG contrast.
         let mut bad_theme = ame_ui::theme::Theme::dark();
         bad_theme.selection = vello::peniko::Color::from_rgb8(0xF2, 0x8B, 0x3C);
         let sel_bad = visual_gap_audits::audit_selection_contrast(&bad_theme, 4.5);
-        assert_eq!(sel_bad["passed"], serde_json::json!(false), "opaque #F28B3C selection must fail: {sel_bad}");
+        assert_eq!(
+            sel_bad["passed"],
+            serde_json::json!(false),
+            "opaque #F28B3C selection must fail: {sel_bad}"
+        );
 
         // Blank synthetic SVG box must be flagged by audit_media_ink.
         let blank_img = image::RgbaImage::from_pixel(64, 64, image::Rgba([20, 20, 24, 255]));
@@ -1132,9 +1167,16 @@ app ModalAndEllipsisAuditProbe {
             .find(|a| a["kind"] == "unexpected_multiline_labels")
             .unwrap();
         assert!(multiline["checked_nodes"].as_u64().unwrap() >= 1);
-        let modal = list.iter().find(|a| a["kind"] == "modal_occlusion").unwrap();
+        let modal = list
+            .iter()
+            .find(|a| a["kind"] == "modal_occlusion")
+            .unwrap();
         assert_eq!(modal["overlay_count"], 1);
         assert!(modal["checked_cards"].as_u64().unwrap() >= 1);
-        assert_eq!(modal["passed"], serde_json::json!(false), "expected glass card over bg text to fail modal_occlusion: {modal}");
+        assert_eq!(
+            modal["passed"],
+            serde_json::json!(false),
+            "expected glass card over bg text to fail modal_occlusion: {modal}"
+        );
     }
 }

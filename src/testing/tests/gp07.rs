@@ -1,4 +1,3 @@
-
 #[test]
 fn harness_exit_retention_retains_vanishing_branch_ghost() {
     let source = r#"

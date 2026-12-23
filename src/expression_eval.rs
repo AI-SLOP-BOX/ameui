@@ -79,7 +79,10 @@ impl<'a> Parser<'a> {
         Ok(lhs)
     }
 
-    fn with_depth<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T, String>) -> Result<T, String> {
+    fn with_depth<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
         if self.depth >= MAX_EXPR_DEPTH {
             return Err("expression nesting limit exceeded".into());
         }
@@ -128,7 +131,8 @@ impl<'a> Parser<'a> {
             self.pos += 1;
         }
         let s = std::str::from_utf8(&self.bytes[start..self.pos]).map_err(|_| "invalid utf8")?;
-        s.parse::<f64>().map_err(|_| format!("invalid number '{s}'"))
+        s.parse::<f64>()
+            .map_err(|_| format!("invalid number '{s}'"))
     }
 
     fn parse_ident_or_call(&mut self) -> Result<f64, String> {

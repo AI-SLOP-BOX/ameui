@@ -4,10 +4,25 @@
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MidiMessage {
-    NoteOff { channel: u8, note: u8, velocity: u8 },
-    NoteOn { channel: u8, note: u8, velocity: u8 },
-    ControlChange { channel: u8, controller: u8, value: u8 },
-    PitchBend { channel: u8, value_14bit: u16 },
+    NoteOff {
+        channel: u8,
+        note: u8,
+        velocity: u8,
+    },
+    NoteOn {
+        channel: u8,
+        note: u8,
+        velocity: u8,
+    },
+    ControlChange {
+        channel: u8,
+        controller: u8,
+        value: u8,
+    },
+    PitchBend {
+        channel: u8,
+        value_14bit: u16,
+    },
     ClockTick,
     Start,
     Continue,

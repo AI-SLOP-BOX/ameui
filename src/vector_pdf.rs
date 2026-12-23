@@ -44,7 +44,11 @@ impl PdfColor {
     /// Converts this PDF color into [`vello::peniko::Color`].
     pub fn to_peniko(self) -> vello::peniko::Color {
         let c = |v: f32| {
-            let v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+            let v = if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             (v * 255.0).round() as u8
         };
         vello::peniko::Color::from_rgba8(c(self.r), c(self.g), c(self.b), c(self.a))
@@ -146,7 +150,14 @@ impl PdfPage {
         });
     }
 
-    pub fn draw_text(&mut self, text: impl Into<String>, x: f64, y: f64, font_size: f64, color: PdfColor) {
+    pub fn draw_text(
+        &mut self,
+        text: impl Into<String>,
+        x: f64,
+        y: f64,
+        font_size: f64,
+        color: PdfColor,
+    ) {
         self.commands.push(PdfDrawCmd::DrawText {
             text: text.into(),
             x,
@@ -363,9 +374,8 @@ impl PdfDocument {
 
         // Obj 2: Pages
         offsets.push(buf.len());
-        let pages_obj = format!(
-            "2 0 obj\n<< /Type /Pages /Kids [{kids}] /Count {page_count} >>\nendobj\n"
-        );
+        let pages_obj =
+            format!("2 0 obj\n<< /Type /Pages /Kids [{kids}] /Count {page_count} >>\nendobj\n");
         buf.extend_from_slice(pages_obj.as_bytes());
 
         // Obj 3: Font
@@ -456,6 +466,9 @@ mod tests {
 
         // c1 = (0,0) + 2/3*(30,60) = (20,40) => PDF y = 60
         // c2 = (60,0) + 2/3*(-30,60) = (40,40) => PDF y = 60
-        assert_eq!(out, "0.000 100.000 m\n20.000 60.000 40.000 60.000 60.000 100.000 c\n");
+        assert_eq!(
+            out,
+            "0.000 100.000 m\n20.000 60.000 40.000 60.000 60.000 100.000 c\n"
+        );
     }
 }

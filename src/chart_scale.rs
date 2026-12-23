@@ -355,7 +355,6 @@ pub fn series_bounds<S: AsRef<[f64]>>(series: &[S]) -> Bounds {
     }
 }
 
-
 /// Evaluates a formula `expr` with variable `x` via [`crate::expression_eval::eval_expression`]
 /// and maps the result through `scale` on `[min, max]`.
 pub fn map_expression_value(
@@ -574,7 +573,8 @@ mod tests {
 
     #[test]
     fn map_expression_value_evaluates_and_normalizes() {
-        let norm = map_expression_value(AxisScale::linear(), "x * 2 + 10", 20.0, 0.0, 100.0).unwrap();
+        let norm =
+            map_expression_value(AxisScale::linear(), "x * 2 + 10", 20.0, 0.0, 100.0).unwrap();
         assert!((norm - 0.5).abs() < 1e-9);
     }
 }

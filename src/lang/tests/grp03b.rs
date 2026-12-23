@@ -341,7 +341,6 @@ app WidgetListComments {
     assert_eq!(found, ["最初", "次"]);
 }
 
-
 #[test]
 fn named_svg_assets_are_reusable_across_sizes_and_tints() {
     let source = r##"
@@ -421,13 +420,22 @@ app SvgAssets {
         }
     ));
 
-    let missing = source.replace("SvgAsset(HomeIcon, size: 20)", "SvgAsset(MissingIcon, size: 20)");
+    let missing = source.replace(
+        "SvgAsset(HomeIcon, size: 20)",
+        "SvgAsset(MissingIcon, size: 20)",
+    );
     let err = compile("missing_svg_asset.ame", &missing).unwrap_err();
     assert!(err.message.contains("unknown SVG asset"));
 
-    let conflict_dim = source.replace("SvgAsset(HomeIcon, size: 20)", "SvgAsset(HomeIcon, size: 20, width: 24)");
+    let conflict_dim = source.replace(
+        "SvgAsset(HomeIcon, size: 20)",
+        "SvgAsset(HomeIcon, size: 20, width: 24)",
+    );
     let err = compile("conflict_dim.ame", &conflict_dim).unwrap_err();
-    assert!(err.message.contains("conflicts with an earlier dimension option"));
+    assert!(
+        err.message
+            .contains("conflicts with an earlier dimension option")
+    );
 }
 
 #[test]
@@ -442,10 +450,24 @@ app HandleBinding {
     let mut runtime = compile("handle_binding.ame", source).unwrap();
     let path = crate::retained_tree::StatePath::from_dotted("opacity");
     let handle = runtime.resolve_state_path(&path).expect("binding handle");
-    assert_eq!(runtime.get_binding_by_handle(handle), Some(&Value::Float(0.25)));
-    assert!(!runtime.set_binding_by_handle(handle, Value::Float(0.25)).unwrap());
-    assert!(runtime.set_binding_by_handle(handle, Value::Float(0.75)).unwrap());
-    assert_eq!(runtime.get_binding_by_handle(handle), Some(&Value::Float(0.75)));
+    assert_eq!(
+        runtime.get_binding_by_handle(handle),
+        Some(&Value::Float(0.25))
+    );
+    assert!(
+        !runtime
+            .set_binding_by_handle(handle, Value::Float(0.25))
+            .unwrap()
+    );
+    assert!(
+        runtime
+            .set_binding_by_handle(handle, Value::Float(0.75))
+            .unwrap()
+    );
+    assert_eq!(
+        runtime.get_binding_by_handle(handle),
+        Some(&Value::Float(0.75))
+    );
     let tree = runtime.view_tree().unwrap();
     assert!(matches!(&tree.root.kind, crate::view::ViewKind::Text(t) if t == "Opacity: 0.75"));
 }

@@ -172,9 +172,7 @@ pub(super) fn validate_command_palette_nodes(
                 }
                 if let Some(i) = icon {
                     if i.trim().is_empty() || i.chars().count() > 64 {
-                        return Err(format!(
-                            "Command `{id}` icons must contain 1–64 characters"
-                        ));
+                        return Err(format!("Command `{id}` icons must contain 1–64 characters"));
                     }
                     validate_template(i, state_types)?;
                 }
@@ -240,7 +238,6 @@ pub(super) fn validate_command_palette_nodes(
     }
     Ok(())
 }
-
 
 fn is_untyped_item_field(name: &str, untyped_items: &HashSet<String>) -> bool {
     name.split_once('.')
@@ -322,7 +319,9 @@ pub(super) fn validate_select_option_nodes(
                 }
                 if let Expr::Literal(Value::String(label_str)) = label {
                     if label_str.trim().is_empty() || label_str.chars().count() > 1024 {
-                        return Err("Select option labels must contain 1–1024 characters".to_owned());
+                        return Err(
+                            "Select option labels must contain 1–1024 characters".to_owned()
+                        );
                     }
                     validate_select_template(label_str, state_types, untyped_items)?;
                 } else {

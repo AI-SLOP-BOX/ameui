@@ -325,13 +325,7 @@ impl NativeHotkeyMonitor {
                 let mut msg = core::mem::zeroed::<Msg>();
                 // Force creation of this thread's message queue before publishing `tid`,
                 // so `Drop`'s `PostThreadMessageW(WM_QUIT)` cannot race and drop.
-                let _ = PeekMessageW(
-                    &mut msg,
-                    core::ptr::null_mut(),
-                    0,
-                    0,
-                    PM_NOREMOVE,
-                );
+                let _ = PeekMessageW(&mut msg, core::ptr::null_mut(), 0, 0, PM_NOREMOVE);
                 let _ = tx.send(Ok(tid));
                 while GetMessageW(&mut msg, core::ptr::null_mut(), 0, 0) > 0 {
                     if msg.message == WM_HOTKEY && msg.wparam == HOTKEY_ID as usize {

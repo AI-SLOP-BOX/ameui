@@ -72,7 +72,6 @@ pub struct ImageDecoder {
 /// collector; the tuple stays private to the image module.
 type AnimatedFrames = (Vec<ImageData>, Vec<Duration>, usize);
 
-
 /// Shelf-based texture atlas packer for decoded images & thumbnails backed by [`crate::atlas_packer::AtlasPacker`].
 #[derive(Debug, Clone)]
 pub struct ImageAtlasPacker {
@@ -92,7 +91,12 @@ impl ImageAtlasPacker {
         }
     }
 
-    pub fn allocate_image(&mut self, key: &str, width: u32, height: u32) -> Option<crate::atlas_packer::AtlasRect> {
+    pub fn allocate_image(
+        &mut self,
+        key: &str,
+        width: u32,
+        height: u32,
+    ) -> Option<crate::atlas_packer::AtlasRect> {
         if let Some(&existing) = self.placements.get(key) {
             return Some(existing);
         }

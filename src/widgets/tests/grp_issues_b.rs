@@ -229,11 +229,10 @@ fn checked_checkbox_dims_label_and_draws_strikethrough() {
 
 #[test]
 fn checkbox_strikethrough_opt_out_in_rust_and_ame() {
-    let tree_default =
-        crate::view::View::Checkbox(crate::view::CheckboxView::new("Setting", true))
-            .build()
-            .expect("default checkbox builds")
-            .tree;
+    let tree_default = crate::view::View::Checkbox(crate::view::CheckboxView::new("Setting", true))
+        .build()
+        .expect("default checkbox builds")
+        .tree;
     let tree_plain = crate::view::View::Checkbox(
         crate::view::CheckboxView::new("Setting", true).strikethrough(false),
     )
@@ -274,8 +273,14 @@ fn checkbox_strikethrough_opt_out_in_rust_and_ame() {
         bytes_default, bytes_plain,
         "strikethrough(false) must omit strikethrough and label dimming"
     );
-    assert!(bytes_default > bytes_plain, "default checked draws extra strikethrough path");
-    assert!(bytes_plain > bytes_unchecked, "checked box indicator draws checkmark path");
+    assert!(
+        bytes_default > bytes_plain,
+        "default checked draws extra strikethrough path"
+    );
+    assert!(
+        bytes_plain > bytes_unchecked,
+        "checked box indicator draws checkmark path"
+    );
 
     let source = r#"
 app ToggleProbe {
@@ -322,11 +327,16 @@ app VirtualListProbe {
         .map(|i| {
             crate::lang::Value::Record(std::collections::BTreeMap::from([
                 ("id".to_owned(), crate::lang::Value::String(i.to_string())),
-                ("label".to_owned(), crate::lang::Value::String(format!("Row {i}"))),
+                (
+                    "label".to_owned(),
+                    crate::lang::Value::String(format!("Row {i}")),
+                ),
             ]))
         })
         .collect();
-    runtime.set_binding("rows", crate::lang::Value::List(rows)).expect("set rows");
+    runtime
+        .set_binding("rows", crate::lang::Value::List(rows))
+        .expect("set rows");
     let mut harness = crate::testing::UiTestHarness::new(
         runtime,
         crate::app::Viewport {
@@ -383,7 +393,10 @@ app AdaptiveGridProbe {
                 .map(|i| {
                     crate::lang::Value::Record(std::collections::BTreeMap::from([
                         ("id".to_owned(), crate::lang::Value::String(i.to_string())),
-                        ("label".to_owned(), crate::lang::Value::String(format!("Item {i}"))),
+                        (
+                            "label".to_owned(),
+                            crate::lang::Value::String(format!("Item {i}")),
+                        ),
                     ]))
                 })
                 .collect(),
@@ -391,7 +404,9 @@ app AdaptiveGridProbe {
     };
     // 1024px wide => 3 columns
     let mut runtime = crate::lang::compile("grid256.ame", source).expect("ame compiles");
-    runtime.set_binding("items", make_items()).expect("set items");
+    runtime
+        .set_binding("items", make_items())
+        .expect("set items");
     let mut harness = crate::testing::UiTestHarness::new(
         runtime,
         crate::app::Viewport {
@@ -416,14 +431,29 @@ app AdaptiveGridProbe {
     let b1 = item(1);
     let b2 = item(2);
     let b3 = item(3);
-    assert!((b0[1] - b1[1]).abs() < 0.5 && (b1[1] - b2[1]).abs() < 0.5, "first 3 items share row 0");
-    assert!(b0[0] < b1[0] && b1[0] < b2[0], "first 3 items advance left-to-right: {b0:?} {b1:?} {b2:?}");
-    assert!((b3[0] - b0[0]).abs() < 0.5, "item 3 wraps to column 0: b0={b0:?}, b3={b3:?}");
-    assert!(b3[1] > b0[1] + 20.0, "item 3 sits on row 1: b0={b0:?}, b3={b3:?}");
+    assert!(
+        (b0[1] - b1[1]).abs() < 0.5 && (b1[1] - b2[1]).abs() < 0.5,
+        "first 3 items share row 0"
+    );
+    assert!(
+        b0[0] < b1[0] && b1[0] < b2[0],
+        "first 3 items advance left-to-right: {b0:?} {b1:?} {b2:?}"
+    );
+    assert!(
+        (b3[0] - b0[0]).abs() < 0.5,
+        "item 3 wraps to column 0: b0={b0:?}, b3={b3:?}"
+    );
+    assert!(
+        b3[1] > b0[1] + 20.0,
+        "item 3 sits on row 1: b0={b0:?}, b3={b3:?}"
+    );
 
     // 600px wide => 2 columns
-    let mut runtime_narrow = crate::lang::compile("grid256_narrow.ame", source).expect("ame compiles");
-    runtime_narrow.set_binding("items", make_items()).expect("set items");
+    let mut runtime_narrow =
+        crate::lang::compile("grid256_narrow.ame", source).expect("ame compiles");
+    runtime_narrow
+        .set_binding("items", make_items())
+        .expect("set items");
     let mut harness_narrow = crate::testing::UiTestHarness::new(
         runtime_narrow,
         crate::app::Viewport {
@@ -432,7 +462,9 @@ app AdaptiveGridProbe {
         },
     )
     .expect("harness initializes");
-    let report_narrow = harness_narrow.measurement_report().expect("measurement report");
+    let report_narrow = harness_narrow
+        .measurement_report()
+        .expect("measurement report");
     let item_n = |idx: usize| {
         let label = format!("Item {idx}");
         report_narrow
@@ -448,8 +480,14 @@ app AdaptiveGridProbe {
     let n1 = item_n(1);
     let n2 = item_n(2);
     let n3 = item_n(3);
-    assert!((n0[1] - n1[1]).abs() < 0.5 && n0[0] < n1[0], "2-col row 0: {n0:?} {n1:?}");
-    assert!((n2[0] - n0[0]).abs() < 0.5 && (n3[0] - n1[0]).abs() < 0.5, "2-col row 1 aligns with cols 0 & 1");
+    assert!(
+        (n0[1] - n1[1]).abs() < 0.5 && n0[0] < n1[0],
+        "2-col row 0: {n0:?} {n1:?}"
+    );
+    assert!(
+        (n2[0] - n0[0]).abs() < 0.5 && (n3[0] - n1[0]).abs() < 0.5,
+        "2-col row 1 aligns with cols 0 & 1"
+    );
     assert!(n2[1] > n0[1] + 20.0);
 }
 
@@ -493,9 +531,20 @@ app ButtonClipProbe {
     let small_id = find_node("Small button");
     let cramped_id = find_node("VeryLongUnbreakableWordThatShouldDefinitelyClip");
 
-    assert_eq!(find_raster(reg_id).unwrap().clipped_pixels, 0, "regular button must not clip");
-    assert_eq!(find_raster(small_id).unwrap().clipped_pixels, 0, "small button must not clip");
-    assert!(find_raster(cramped_id).unwrap().clipped_pixels > 0, "genuinely cramped text should still report clipped pixels");
+    assert_eq!(
+        find_raster(reg_id).unwrap().clipped_pixels,
+        0,
+        "regular button must not clip"
+    );
+    assert_eq!(
+        find_raster(small_id).unwrap().clipped_pixels,
+        0,
+        "small button must not clip"
+    );
+    assert!(
+        find_raster(cramped_id).unwrap().clipped_pixels > 0,
+        "genuinely cramped text should still report clipped pixels"
+    );
 }
 
 #[test]
@@ -557,7 +606,9 @@ app NestedScrollChainProbe {
     let wy = nested_bounds[1] + nested_bounds[3] * 0.5;
 
     for _ in 0..8 {
-        harness.scroll_at(f64::from(wx), f64::from(wy), 0.0, -80.0, false).unwrap();
+        harness
+            .scroll_at(f64::from(wx), f64::from(wy), 0.0, -80.0, false)
+            .unwrap();
     }
     let offsets_after_down: Vec<f32> = harness
         .scroll_containers()
@@ -565,20 +616,34 @@ app NestedScrollChainProbe {
         .map(|s| s.offset)
         .collect();
     assert_eq!(offsets_after_down.len(), 2);
-    assert!(offsets_after_down[1] > 0.0, "inner scroll view should have scrolled: {offsets_after_down:?}");
-    assert!(offsets_after_down[0] > 0.0, "outer scroll view should chain once inner reaches bottom: {offsets_after_down:?}");
+    assert!(
+        offsets_after_down[1] > 0.0,
+        "inner scroll view should have scrolled: {offsets_after_down:?}"
+    );
+    assert!(
+        offsets_after_down[0] > 0.0,
+        "outer scroll view should chain once inner reaches bottom: {offsets_after_down:?}"
+    );
 
     let outer_peak = offsets_after_down[0];
     for _ in 0..10 {
-        harness.scroll_at(f64::from(wx), f64::from(wy), 0.0, 80.0, false).unwrap();
+        harness
+            .scroll_at(f64::from(wx), f64::from(wy), 0.0, 80.0, false)
+            .unwrap();
     }
     let offsets_after_up: Vec<f32> = harness
         .scroll_containers()
         .into_iter()
         .map(|s| s.offset)
         .collect();
-    assert!(offsets_after_up[1].abs() < 0.5, "inner should return to top: {offsets_after_up:?}");
-    assert!(offsets_after_up[0] < outer_peak, "outer should scroll back up once inner reaches top: {offsets_after_up:?}");
+    assert!(
+        offsets_after_up[1].abs() < 0.5,
+        "inner should return to top: {offsets_after_up:?}"
+    );
+    assert!(
+        offsets_after_up[0] < outer_peak,
+        "outer should scroll back up once inner reaches top: {offsets_after_up:?}"
+    );
 }
 
 #[test]
@@ -637,7 +702,10 @@ app VirtualListRangeProbe {
         .app_mut()
         .set_virtual_list_window("items", 12, 25, rows[12..25].to_vec())
         .expect("advance window 12..25");
-    let tree2 = harness.app().view_tree().expect("second view_tree must not panic");
+    let tree2 = harness
+        .app()
+        .view_tree()
+        .expect("second view_tree must not panic");
     assert!(!tree2.root.children.is_empty());
 }
 
@@ -674,7 +742,9 @@ app DynamicIconProbe {
     ) {
         match &node.kind {
             ViewKind::Svg { .. } => *svg_count += 1,
-            ViewKind::Button { icon_name: Some(_), .. } => *button_with_icon_count += 1,
+            ViewKind::Button {
+                icon_name: Some(_), ..
+            } => *button_with_icon_count += 1,
             _ => {}
         }
         for child in &node.children {
@@ -694,7 +764,9 @@ app BadDynamicIcon {
 }
 "#;
     let bad_rt = crate::lang::compile("bad_dynamic.ame", bad_src).expect("parses");
-    let err = bad_rt.view_tree().expect_err("unknown dynamic icon must fail");
+    let err = bad_rt
+        .view_tree()
+        .expect_err("unknown dynamic icon must fail");
     assert!(err.message.contains("unknown Ame icon"));
 }
 

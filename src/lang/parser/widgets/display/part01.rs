@@ -20,10 +20,7 @@ fn parse_button_size_ident(ident: &str) -> Option<ButtonSize> {
     }
 }
 
-fn expr_to_enum_expr<T>(
-    expr: Expr,
-    parse_variant: fn(&str) -> Option<T>,
-) -> Option<EnumExpr<T>> {
+fn expr_to_enum_expr<T>(expr: Expr, parse_variant: fn(&str) -> Option<T>) -> Option<EnumExpr<T>> {
     match expr {
         Expr::Variable(ident) => parse_variant(&ident).map(EnumExpr::Literal),
         Expr::Conditional {

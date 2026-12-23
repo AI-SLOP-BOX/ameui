@@ -127,8 +127,8 @@ pub(crate) mod drag_machine;
 // Host event / paint / DSL wiring is still pending; tests consume this slice.
 pub mod drag_release_spring;
 pub mod event;
-pub mod input_shortcut;
 pub(crate) mod exit_retention_machine;
+pub mod input_shortcut;
 // REQ-505 pure modular Cargo feature/preset resolver + dependency-delta estimate.
 // The Cargo.toml features are declared with empty activation today (no module
 // is gated yet); the resolver pins the intended feature/dependency partition.
@@ -498,44 +498,39 @@ pub mod workspace;
 // parent/child reparenting + focus/close cleanup, notification-action -> typed
 // event mapping, a permission-denied in-app fallback that keeps the action, and
 // declarative tray-state sync. No real OS window/notification/tray calls here.
-pub mod mobile_ui;
-pub mod native_embed;
-pub mod styled_text;
-pub mod virtual_grid;
-pub mod window_lifecycle;
-pub mod external_texture;
-pub mod pkg_manager;
-pub mod router;
-pub mod tear_off;
-pub mod telemetry;
-pub mod vector_pdf;
-pub mod audio_viz;
-pub mod compute_fx;
-pub mod fuzzy_palette;
-pub mod spatial_grid;
-pub mod state_snapshot;
-pub mod bezier_path;
-pub mod crdt_text;
-pub mod tile_cache;
-pub mod timeline_tracks;
-pub mod audio_dsp;
-pub mod expression_eval;
-pub mod graph_layout;
-pub mod syntax_highlight;
 pub mod atlas_packer;
+pub mod audio_dsp;
+pub mod audio_viz;
+pub mod bezier_path;
+pub mod camera_2d;
+pub mod compute_fx;
+pub mod crdt_text;
 pub mod delta_patch;
+pub mod expression_eval;
+pub mod external_texture;
+pub mod fuzzy_palette;
+pub mod graph_layout;
 pub mod markdown_lite;
 pub mod midi_clock;
-pub mod camera_2d;
+pub mod mobile_ui;
+pub mod native_embed;
+pub mod pkg_manager;
 pub mod rle_codec;
+pub mod router;
+pub mod spatial_grid;
+pub mod state_snapshot;
+pub mod styled_text;
+pub mod syntax_highlight;
+pub mod tear_off;
+pub mod telemetry;
+pub mod tile_cache;
+pub mod timeline_tracks;
 pub mod timer_wheel;
+pub mod vector_pdf;
+pub mod virtual_grid;
+pub mod window_lifecycle;
 
 pub use ::image::RgbaImage;
-pub use overlay_passthrough::{OverlayHitRect, OverlayPassthroughController};
-pub use resident_bridge::{
-    BridgeError, CapturedDisplay, NoopResidentSystemBackend, OcrTextBlock, ResidentSystemBackend,
-    ScreenRect, resolve_popup_anchor,
-};
 pub use app::{
     AppEventSender, CacheMetrics, CanvasAccessibilityAction, CanvasAccessibilityItem, CanvasBounds,
     CanvasCaret, CanvasContext, CanvasGestureEvent, CanvasGestureKind, CanvasImeEvent,
@@ -548,12 +543,17 @@ pub use app::{
 };
 pub use clipboard::{Clipboard, ClipboardImage};
 pub use event::{KeyModifiers, Shortcut, StylusPointerPhase};
-pub use input_shortcut::{InputShortcut, InputShortcutRegistry, InputTrigger, WheelDirection};
 pub use font::{FontFaceSpec, FontProfile, FontRegistrationError, FontRegistry, FontScript};
+pub use input_shortcut::{InputShortcut, InputShortcutRegistry, InputTrigger, WheelDirection};
+pub use overlay_passthrough::{OverlayHitRect, OverlayPassthroughController};
 pub use platform::{
     DialogOutcome, FileDialogFilter, FileDialogHandle, MessageDialogButtons, MessageDialogLevel,
     NativeFileDialog, NativeMessageDialog, PlatformDialogHandler, clear_platform_dialog_handler,
     set_platform_dialog_handler,
+};
+pub use resident_bridge::{
+    BridgeError, CapturedDisplay, NoopResidentSystemBackend, OcrTextBlock, ResidentSystemBackend,
+    ScreenRect, resolve_popup_anchor,
 };
 pub use theme::Theme;
 pub use view::{

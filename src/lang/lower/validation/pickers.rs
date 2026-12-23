@@ -34,7 +34,10 @@ pub(crate) fn clamp_slider_value(value: f64, min: f64, max: f64) -> f32 {
     value.clamp(lo, hi)
 }
 
-pub(super) fn validate_pickers(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
+pub(super) fn validate_pickers(
+    widget: &Widget,
+    ctx: &mut WidgetValidationCtx<'_>,
+) -> Result<bool, String> {
     match widget {
         Widget::Stepper {
             binding,
@@ -118,7 +121,12 @@ pub(super) fn validate_pickers(widget: &Widget, ctx: &mut WidgetValidationCtx<'_
             precision,
             action,
         } => {
-            validate_numeric_control_value_path(binding, "ValueSlider", ctx.state_types, ctx.bindings)?;
+            validate_numeric_control_value_path(
+                binding,
+                "ValueSlider",
+                ctx.state_types,
+                ctx.bindings,
+            )?;
             if !min.is_finite()
                 || !max.is_finite()
                 || min >= max
@@ -161,7 +169,12 @@ pub(super) fn validate_pickers(widget: &Widget, ctx: &mut WidgetValidationCtx<'_
             precision,
             ..
         } => {
-            validate_numeric_control_value_path(binding, "DragValue", ctx.state_types, ctx.bindings)?;
+            validate_numeric_control_value_path(
+                binding,
+                "DragValue",
+                ctx.state_types,
+                ctx.bindings,
+            )?;
             if !min.is_finite()
                 || !max.is_finite()
                 || min >= max
@@ -246,8 +259,18 @@ pub(super) fn validate_pickers(widget: &Widget, ctx: &mut WidgetValidationCtx<'_
             action,
             ..
         } => {
-            validate_numeric_control_value_path(x_binding, "Vec2Pad", ctx.state_types, ctx.bindings)?;
-            validate_numeric_control_value_path(y_binding, "Vec2Pad", ctx.state_types, ctx.bindings)?;
+            validate_numeric_control_value_path(
+                x_binding,
+                "Vec2Pad",
+                ctx.state_types,
+                ctx.bindings,
+            )?;
+            validate_numeric_control_value_path(
+                y_binding,
+                "Vec2Pad",
+                ctx.state_types,
+                ctx.bindings,
+            )?;
             if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!("2D widget requires a declared action `{action}`"));
             }
@@ -416,7 +439,12 @@ pub(super) fn validate_pickers(widget: &Widget, ctx: &mut WidgetValidationCtx<'_
                             ctx.state_types,
                             ctx.bindings,
                         )?;
-                        if !known_action(&item.record_action, ctx.actions, ctx.host_actions, ctx.state_types) {
+                        if !known_action(
+                            &item.record_action,
+                            ctx.actions,
+                            ctx.host_actions,
+                            ctx.state_types,
+                        ) {
                             return Err(format!(
                                 "ShortcutEditor requires declared recording action `{}`",
                                 item.record_action
@@ -448,7 +476,13 @@ pub(super) fn validate_pickers(widget: &Widget, ctx: &mut WidgetValidationCtx<'_
             keep_alive: _,
             tabs,
         } => {
-            validate_control_value_path(binding, AmeType::String, "Tabs", ctx.state_types, ctx.bindings)?;
+            validate_control_value_path(
+                binding,
+                AmeType::String,
+                "Tabs",
+                ctx.state_types,
+                ctx.bindings,
+            )?;
             if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!("Tabs requires a declared action `{action}`"));
             }
@@ -473,7 +507,13 @@ pub(super) fn validate_pickers(widget: &Widget, ctx: &mut WidgetValidationCtx<'_
             searchable: _,
             disabled,
         } => {
-            validate_control_value_path(binding, AmeType::String, "Select", ctx.state_types, ctx.bindings)?;
+            validate_control_value_path(
+                binding,
+                AmeType::String,
+                "Select",
+                ctx.state_types,
+                ctx.bindings,
+            )?;
             if let Some(source) = options_source {
                 let source_ty = check_expression(source, ctx.state_types)?;
                 if source_ty != AmeType::ListRecord {

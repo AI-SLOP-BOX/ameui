@@ -520,7 +520,10 @@ fn validate_meter_arguments(
 
 /// Validate a built-in media call, including its child subtree. Returns
 /// `Ok(true)` when the widget was handled here.
-pub(super) fn validate_media_call(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
+pub(super) fn validate_media_call(
+    widget: &Widget,
+    ctx: &mut WidgetValidationCtx<'_>,
+) -> Result<bool, String> {
     let Widget::ComponentCall {
         name,
         arguments,

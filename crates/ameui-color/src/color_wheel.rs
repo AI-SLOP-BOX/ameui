@@ -54,7 +54,11 @@ impl RgbColor {
     }
 
     pub fn from_u8(r: u8, g: u8, b: u8) -> Self {
-        Self::new(f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0)
+        Self::new(
+            f32::from(r) / 255.0,
+            f32::from(g) / 255.0,
+            f32::from(b) / 255.0,
+        )
     }
 
     /// Converts this opaque RGB color into [`vello::peniko::Color`].
@@ -91,7 +95,11 @@ impl RgbColor {
             60.0 * ((self.r - self.g) / d + 4.0)
         };
         let s = if max <= 1e-6 { 0.0 } else { d / max };
-        HsvColor { h_deg: h, s, v: max }
+        HsvColor {
+            h_deg: h,
+            s,
+            v: max,
+        }
     }
 
     /// WCAG 2.1 relative luminance in `[0.0, 1.0]`.

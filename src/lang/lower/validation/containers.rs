@@ -1,7 +1,10 @@
 use super::containers_effects::validate_containers_effects;
 use super::*;
 
-pub(super) fn validate_containers(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
+pub(super) fn validate_containers(
+    widget: &Widget,
+    ctx: &mut WidgetValidationCtx<'_>,
+) -> Result<bool, String> {
     if validate_containers_effects(widget, ctx)? {
         return Ok(true);
     }

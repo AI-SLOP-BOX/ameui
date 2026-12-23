@@ -507,7 +507,10 @@ mod collect_template_reads_tests {
     #[test]
     fn collect_template_reads_handles_reversed_brackets_and_escaped_braces() {
         let mut reads = BTreeSet::new();
-        collect_template_reads("{{ignored}} {a]b[c} {t.items[count]} {total:07}", &mut reads);
+        collect_template_reads(
+            "{{ignored}} {a]b[c} {t.items[count]} {total:07}",
+            &mut reads,
+        );
         assert!(reads.contains("count"));
         assert!(reads.contains("total"));
         assert!(!reads.contains("ignored"));

@@ -457,13 +457,11 @@ fn focus_loss_clears_stuck_modifiers_and_ime_commit_guard() {
 #[test]
 fn ime_commit_bypasses_debounce_so_controlled_value_updates_immediately() {
     let context = StateContext::default();
-    let tree = View::TextField(
-        crate::view::TextFieldView::new("", "設定を検索...")
-            .with_debounce_ms(300),
-    )
-    .build()
-    .expect("text field builds")
-    .tree;
+    let tree =
+        View::TextField(crate::view::TextFieldView::new("", "設定を検索...").with_debounce_ms(300))
+            .build()
+            .expect("text field builds")
+            .tree;
     let field = tree.root.clone();
     let mut app = AmeApplication::new(
         RecordingApp { events: Vec::new() },
@@ -502,9 +500,10 @@ fn ime_commit_bypasses_debounce_so_controlled_value_updates_immediately() {
     );
     assert!(app.debounce_due.is_none());
     assert!(
-        app.app
-            .events
-            .contains(&AmeEvent::TextFieldChanged(field.id, "こんにちは".to_owned())),
+        app.app.events.contains(&AmeEvent::TextFieldChanged(
+            field.id,
+            "こんにちは".to_owned()
+        )),
         "IME commit must dispatch TextFieldChanged immediately even when debounce_ms > 0"
     );
 }
@@ -513,8 +512,7 @@ fn ime_commit_bypasses_debounce_so_controlled_value_updates_immediately() {
 fn backspace_bypasses_debounce_so_deleted_characters_do_not_revert() {
     let context = StateContext::default();
     let tree = View::TextField(
-        crate::view::TextFieldView::new("こんにちは", "設定を検索...")
-            .with_debounce_ms(300),
+        crate::view::TextFieldView::new("こんにちは", "設定を検索...").with_debounce_ms(300),
     )
     .build()
     .expect("text field builds")
@@ -543,8 +541,7 @@ fn backspace_bypasses_debounce_so_deleted_characters_do_not_revert() {
         .expect("field paints");
 
     // Seed a pending debounce entry and verify discrete deletion clears it and dispatches immediately.
-    app.widgets
-        .edit_key("Named(End)", KeyModifiers::default());
+    app.widgets.edit_key("Named(End)", KeyModifiers::default());
     app.notify_text_change(field.id, "こんにちは".to_owned());
     assert_eq!(app.text_change_debounces.len(), 1);
     let (id, value) = app

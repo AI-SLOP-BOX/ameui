@@ -409,13 +409,15 @@ pub(crate) fn run_sweep_scroll_audit(
             let _ = harness.set_scroll_offset(id, 0.0);
         }
 
-        let snapshot_ctx = resolved_sweep_dir.as_deref().map(|dir| SweepSnapshotContext {
-            dir,
-            viewport,
-            scale,
-            region_idx,
-            selector,
-        });
+        let snapshot_ctx = resolved_sweep_dir
+            .as_deref()
+            .map(|dir| SweepSnapshotContext {
+                dir,
+                viewport,
+                scale,
+                region_idx,
+                selector,
+            });
         if let Some(ctx) = snapshot_ctx.as_ref() {
             let point = pick_unobscured_point(&containers, target);
             sweep_snapshots.push(save_sweep_snapshot(harness, ctx, point, 0)?);

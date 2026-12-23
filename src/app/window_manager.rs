@@ -152,22 +152,19 @@ pub fn apply_registered_command(command: WindowCommand) -> bool {
             key.clone(),
             format!("SetProgress {key} -> {fraction:?} ({state:?})"),
         ),
-        WindowCommand::SetBadgeLabel { key, label } => (
-            key.clone(),
-            format!("SetBadgeLabel {key} -> {label:?}"),
-        ),
-        WindowCommand::SetRepresentedFile { key, path } => (
-            key.clone(),
-            format!("SetRepresentedFile {key} -> {path:?}"),
-        ),
+        WindowCommand::SetBadgeLabel { key, label } => {
+            (key.clone(), format!("SetBadgeLabel {key} -> {label:?}"))
+        }
+        WindowCommand::SetRepresentedFile { key, path } => {
+            (key.clone(), format!("SetRepresentedFile {key} -> {path:?}"))
+        }
         WindowCommand::SetAlwaysOnTop { key, always_on_top } => (
             key.clone(),
             format!("SetAlwaysOnTop {key} -> {always_on_top}"),
         ),
-        WindowCommand::SetCursorHittest { key, hittest } => (
-            key.clone(),
-            format!("SetCursorHittest {key} -> {hittest}"),
-        ),
+        WindowCommand::SetCursorHittest { key, hittest } => {
+            (key.clone(), format!("SetCursorHittest {key} -> {hittest}"))
+        }
         _ => return false,
     };
     let window = native_windows()

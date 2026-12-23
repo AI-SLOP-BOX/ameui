@@ -114,7 +114,11 @@ impl Parser {
                 }
                 self.expect_symbol(')')?;
                 let content = self.parse_widget_block()?;
-                Ok(DockNodeDecl::Pane(Box::new(DockPaneDecl { id, title, content })))
+                Ok(DockNodeDecl::Pane(Box::new(DockPaneDecl {
+                    id,
+                    title,
+                    content,
+                })))
             }
             "DockTabs" => {
                 let mut id = None;

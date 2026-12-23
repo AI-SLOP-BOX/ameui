@@ -83,9 +83,15 @@ impl Ease {
         }
         let t = t.clamp(0.0, 1.0);
         match self {
-            Ease::Linear => crate::easing_curves::sample_easing(crate::easing_curves::EaseKind::Linear, t),
-            Ease::In => crate::easing_curves::sample_easing(crate::easing_curves::EaseKind::QuadIn, t),
-            Ease::Out => crate::easing_curves::sample_easing(crate::easing_curves::EaseKind::QuadOut, t),
+            Ease::Linear => {
+                crate::easing_curves::sample_easing(crate::easing_curves::EaseKind::Linear, t)
+            }
+            Ease::In => {
+                crate::easing_curves::sample_easing(crate::easing_curves::EaseKind::QuadIn, t)
+            }
+            Ease::Out => {
+                crate::easing_curves::sample_easing(crate::easing_curves::EaseKind::QuadOut, t)
+            }
             Ease::InOut => t * t * (3.0 - 2.0 * t),
         }
     }

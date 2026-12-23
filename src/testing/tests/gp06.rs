@@ -1,4 +1,3 @@
-
 #[test]
 fn harness_per_node_presence_does_not_retain_unmarked_branch_when_app_gate_off() {
     let source = r#"

@@ -1,7 +1,10 @@
 use super::super::widget_misc::WidgetMisc;
 use super::super::*;
 
-pub(super) fn validate_containers_effects_tail(widget: &Widget, ctx: &mut WidgetValidationCtx<'_>) -> Result<bool, String> {
+pub(super) fn validate_containers_effects_tail(
+    widget: &Widget,
+    ctx: &mut WidgetValidationCtx<'_>,
+) -> Result<bool, String> {
     match widget {
         Widget::Glow { child }
         | Widget::Float { child, .. }

@@ -240,7 +240,8 @@ impl RouterStack {
     pub fn sync_to_binding_arena(&self, arena: &mut BindingArena<String>) {
         let cur = self.current();
         let h_path = arena.resolve_or_insert(StatePath::from_dotted("router.path"), String::new());
-        let h_pat = arena.resolve_or_insert(StatePath::from_dotted("router.pattern"), String::new());
+        let h_pat =
+            arena.resolve_or_insert(StatePath::from_dotted("router.pattern"), String::new());
         let _ = arena.set(h_path, cur.path.clone());
         let _ = arena.set(h_pat, cur.pattern.clone());
     }

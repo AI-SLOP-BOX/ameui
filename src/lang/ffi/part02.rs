@@ -400,10 +400,7 @@ app FloatProbe {
             assert!(!runtime.is_null(), "expected runtime to compile");
             assert!(err.is_null());
 
-            assert_eq!(
-                ame_runtime_get_float(runtime, ptr::null(), &mut out),
-                -1
-            );
+            assert_eq!(ame_runtime_get_float(runtime, ptr::null(), &mut out), -1);
             assert_eq!(
                 ame_runtime_get_float(runtime, gain_name.as_ptr(), ptr::null_mut()),
                 -1
@@ -490,15 +487,30 @@ app AbiProbe {
 
             // Int round-trip & mismatch
             let mut iv = 0_i64;
-            assert_eq!(ame_runtime_get_int(runtime, count_name.as_ptr(), &mut iv), 1);
+            assert_eq!(
+                ame_runtime_get_int(runtime, count_name.as_ptr(), &mut iv),
+                1
+            );
             assert_eq!(iv, 1);
-            assert_eq!(ame_runtime_get_int(runtime, label_name.as_ptr(), &mut iv), 0);
-            assert_eq!(ame_runtime_set_int(runtime, count_name.as_ptr(), 42, &mut err), 1);
-            assert_eq!(ame_runtime_get_int(runtime, count_name.as_ptr(), &mut iv), 1);
+            assert_eq!(
+                ame_runtime_get_int(runtime, label_name.as_ptr(), &mut iv),
+                0
+            );
+            assert_eq!(
+                ame_runtime_set_int(runtime, count_name.as_ptr(), 42, &mut err),
+                1
+            );
+            assert_eq!(
+                ame_runtime_get_int(runtime, count_name.as_ptr(), &mut iv),
+                1
+            );
             assert_eq!(iv, 42);
 
             // Float rejects non-finite values
-            assert_eq!(ame_runtime_set_float(runtime, gain_name.as_ptr(), f64::NAN, &mut err), 0);
+            assert_eq!(
+                ame_runtime_set_float(runtime, gain_name.as_ptr(), f64::NAN, &mut err),
+                0
+            );
             assert!(!err.is_null());
             assert_eq!(
                 ame_runtime_set_float(runtime, gain_name.as_ptr(), f64::INFINITY, &mut err),
@@ -510,10 +522,19 @@ app AbiProbe {
 
             // Bool round-trip
             let mut bv = -1_i32;
-            assert_eq!(ame_runtime_get_bool(runtime, enabled_name.as_ptr(), &mut bv), 1);
+            assert_eq!(
+                ame_runtime_get_bool(runtime, enabled_name.as_ptr(), &mut bv),
+                1
+            );
             assert_eq!(bv, 0);
-            assert_eq!(ame_runtime_set_bool(runtime, enabled_name.as_ptr(), 1, &mut err), 1);
-            assert_eq!(ame_runtime_get_bool(runtime, enabled_name.as_ptr(), &mut bv), 1);
+            assert_eq!(
+                ame_runtime_set_bool(runtime, enabled_name.as_ptr(), 1, &mut err),
+                1
+            );
+            assert_eq!(
+                ame_runtime_get_bool(runtime, enabled_name.as_ptr(), &mut bv),
+                1
+            );
             assert_eq!(bv, 1);
 
             // String round-trip & mismatch
@@ -708,7 +729,10 @@ app Edition2026Probe {
             assert_eq!(ame_ui_abi_version(), 2);
 
             // Null-pointer safety matrix across action/event/json/polling entrypoints
-            assert_eq!(ame_runtime_invoke(ptr::null_mut(), tab_selected.as_ptr(), &mut err), 0);
+            assert_eq!(
+                ame_runtime_invoke(ptr::null_mut(), tab_selected.as_ptr(), &mut err),
+                0
+            );
             assert!(!err.is_null());
             assert_eq!(
                 ame_runtime_emit_text_change(
@@ -754,7 +778,10 @@ app Edition2026Probe {
 
             // Edition 2026 compilation
             let runtime = ame_runtime_new_with_edition(source.as_ptr(), 2026, &mut err);
-            assert!(!runtime.is_null(), "expected edition 2026 runtime to compile");
+            assert!(
+                !runtime.is_null(),
+                "expected edition 2026 runtime to compile"
+            );
             assert!(err.is_null());
 
             // emit_string_action alias

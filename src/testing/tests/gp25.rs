@@ -1,4 +1,3 @@
-
 #[test]
 fn harness_ime_round_trip_in_rtl_text_preserves_binding() {
     let source = r#"

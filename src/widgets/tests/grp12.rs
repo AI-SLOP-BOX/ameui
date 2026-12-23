@@ -200,9 +200,15 @@ fn oversized_ime_preedit_is_clamped_to_paste_caps() {
     let huge_ascii = "x".repeat(crate::cap_policy::MAX_PASTE_CHARS + 500);
     assert!(renderer.update_preedit(huge_ascii, Some((10, 999_999))));
     let kept_ascii = renderer.machines.ime.preedit_text().expect("preedit set");
-    assert_eq!(kept_ascii.chars().count(), crate::cap_policy::MAX_PASTE_CHARS);
+    assert_eq!(
+        kept_ascii.chars().count(),
+        crate::cap_policy::MAX_PASTE_CHARS
+    );
     let editor = renderer.focused_field().expect("focused").editor.get();
-    assert_eq!(editor.preedit_cursor, Some((10, crate::cap_policy::MAX_PASTE_CHARS)));
+    assert_eq!(
+        editor.preedit_cursor,
+        Some((10, crate::cap_policy::MAX_PASTE_CHARS))
+    );
 }
 
 #[test]

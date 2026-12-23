@@ -14,7 +14,10 @@ impl Vec2 {
     }
 
     pub fn lerp(self, other: Self, t: f32) -> Self {
-        Self::new(self.x + (other.x - self.x) * t, self.y + (other.y - self.y) * t)
+        Self::new(
+            self.x + (other.x - self.x) * t,
+            self.y + (other.y - self.y) * t,
+        )
     }
 
     pub fn distance(self, other: Self) -> f32 {
@@ -38,7 +41,11 @@ impl CubicBezier {
     }
 
     pub fn eval(self, t: f32) -> Vec2 {
-        let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 };
+        let t = if t.is_finite() {
+            t.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let u = 1.0 - t;
         let u2 = u * u;
         let t2 = t * t;
@@ -54,7 +61,11 @@ impl CubicBezier {
 
     /// De Casteljau subdivision at `t` into `(left, right)`.
     pub fn split(self, t: f32) -> (Self, Self) {
-        let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 };
+        let t = if t.is_finite() {
+            t.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let p01 = self.p0.lerp(self.p1, t);
         let p12 = self.p1.lerp(self.p2, t);
         let p23 = self.p2.lerp(self.p3, t);
@@ -69,7 +80,11 @@ impl CubicBezier {
 
     /// Flattens the curve into a polyline with max chord deviation `tolerance`.
     pub fn flatten(self, tolerance: f32) -> Vec<Vec2> {
-        let tol = if tolerance.is_finite() { tolerance.max(0.05) } else { 0.05 };
+        let tol = if tolerance.is_finite() {
+            tolerance.max(0.05)
+        } else {
+            0.05
+        };
         let mut pts = vec![self.p0];
         flatten_rec(self, tol, 0, &mut pts);
         pts

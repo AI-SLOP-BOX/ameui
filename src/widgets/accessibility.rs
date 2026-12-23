@@ -337,7 +337,6 @@ mod a11y_label_fallback_tests {
     }
 }
 
-
 #[cfg(test)]
 mod a11y_bridge_wiring_tests {
     use super::*;

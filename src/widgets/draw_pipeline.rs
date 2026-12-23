@@ -346,8 +346,7 @@ impl WidgetRenderer {
                             Some(r) => self.canvas_revision_cache.get(canvas_id) != Some(&r),
                             None => {
                                 let d = canvas.scene_dirty(canvas_id);
-                                self.canvas_frame_dirty_cache
-                                    .insert(canvas_id.clone(), d);
+                                self.canvas_frame_dirty_cache.insert(canvas_id.clone(), d);
                                 d
                             }
                         };
@@ -481,7 +480,9 @@ impl WidgetRenderer {
         let mapped_retained = if reuse_layout {
             if self.map_retained_layout_nodes(&tree.root).is_ok()
                 && (!viewport_changed
-                    || self.refresh_text_measurements(&mut layout, &tree.root).is_ok())
+                    || self
+                        .refresh_text_measurements(&mut layout, &tree.root)
+                        .is_ok())
             {
                 true
             } else {

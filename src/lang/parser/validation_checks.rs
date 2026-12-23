@@ -1,6 +1,5 @@
 //! Action, view/component, translation/menu, and state/collection validation checks.
 
-
 use super::*;
 
 pub(crate) struct ActionBlockCheckCtx<'a> {
