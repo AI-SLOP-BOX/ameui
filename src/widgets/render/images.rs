@@ -47,8 +47,21 @@ impl WidgetRenderer {
                 // REQ-458 & REQ-710: bind duotone tokens, draw simple icons
                 // directly as Vello vector paths, and fall back to device-scale
                 // rasterization for filters/masks/gradients/text.
+                // Retint built-in icons (default `#d7dadd`) to the active theme's
+                // secondary text color so they stay legible in light mode.
+                let themed_source;
+                let svg_source = if primary.is_none() && source.contains("stroke='#d7dadd'") {
+                    let ink = theme.secondary_text.to_rgba8();
+                    themed_source = source.replace(
+                        "stroke='#d7dadd'",
+                        &format!("stroke='#{:02x}{:02x}{:02x}'", ink.r, ink.g, ink.b),
+                    );
+                    themed_source.as_str()
+                } else {
+                    source.as_str()
+                };
                 let rendered = self.svg_rasterizer.render_vector_or_raster(
-                    source,
+                    svg_source,
                     draw_w,
                     draw_h,
                     scale,
