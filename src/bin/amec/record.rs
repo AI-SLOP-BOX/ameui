@@ -17,7 +17,18 @@ pub(crate) fn usage() -> &'static str {
      [--fps <n>] [--frames <n>] [--width <n>] [--height <n>]"
 }
 
-pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
+#[derive(Debug, PartialEq, Eq)]
+struct RecordArgs {
+    out_dir: String,
+    scenario_path: Option<String>,
+    fps: u32,
+    frames: Option<usize>,
+    width: u32,
+    height: u32,
+    transparent: bool,
+}
+
+fn parse_record_args(arguments: &[String]) -> Result<Option<RecordArgs>, String> {
     let mut out_dir: Option<String> = None;
     let mut scenario_path: Option<String> = None;
     let mut fps = 60u32;
@@ -35,10 +46,7 @@ pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
                 .ok_or_else(|| format!("{flag} needs a value"))
         };
         match flag {
-            "--help" | "-h" => {
-                println!("{}", usage());
-                return Ok(());
-            }
+            "--help" | "-h" => return Ok(None),
             "--out-dir" => out_dir = Some(value()?.to_owned()),
             "--scenario" => scenario_path = Some(value()?.to_owned()),
             "--fps" => fps = value()?.parse().map_err(|_| "--fps must be a number")?,
@@ -61,6 +69,31 @@ pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
         return Err("--width and --height must be greater than zero".to_owned());
     }
     let out_dir = out_dir.ok_or_else(|| format!("--out-dir is required\n{}", usage()))?;
+    Ok(Some(RecordArgs {
+        out_dir,
+        scenario_path,
+        fps,
+        frames,
+        width,
+        height,
+        transparent,
+    }))
+}
+
+pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
+    let Some(args) = parse_record_args(arguments)? else {
+        println!("{}", usage());
+        return Ok(());
+    };
+    let RecordArgs {
+        out_dir,
+        scenario_path,
+        fps,
+        frames,
+        width,
+        height,
+        transparent,
+    } = args;
     let scenario = match scenario_path {
         Some(path) => {
             let text =
@@ -148,4 +181,69 @@ fn apply_step(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| (*item).to_owned()).collect()
+    }
+
+    #[test]
+    fn parse_record_args_uses_defaults_and_accepts_all_flags() {
+        let defaults = parse_record_args(&s(&["--out-dir", "out"]))
+            .expect("defaults should parse")
+            .expect("should not be help");
+        assert_eq!(
+            defaults,
+            RecordArgs {
+                out_dir: "out".to_owned(),
+                scenario_path: None,
+                fps: 60,
+                frames: None,
+                width: 1280,
+                height: 720,
+                transparent: false,
+            }
+        );
+
+        let full = parse_record_args(&s(&[
+            "--out-dir",
+            "frames",
+            "--scenario",
+            "flow.json",
+            "--fps",
+            "30",
+            "--frames",
+            "120",
+            "--width",
+            "800",
+            "--height",
+            "600",
+            "--transparent",
+        ]))
+        .expect("all flags should parse")
+        .expect("should not be help");
+        assert_eq!(full.scenario_path.as_deref(), Some("flow.json"));
+        assert_eq!(full.fps, 30);
+        assert_eq!(full.frames, Some(120));
+        assert_eq!(full.width, 800);
+        assert_eq!(full.height, 600);
+        assert!(full.transparent);
+    }
+
+    #[test]
+    fn parse_record_args_handles_help_and_rejects_invalid_inputs() {
+        assert_eq!(parse_record_args(&s(&["--help"])), Ok(None));
+        assert_eq!(parse_record_args(&s(&["-h"])), Ok(None));
+        assert!(parse_record_args(&[]).is_err());
+        assert!(parse_record_args(&s(&["--out-dir"])).is_err());
+        assert!(parse_record_args(&s(&["--out-dir", "out", "--fps", "0"])).is_err());
+        assert!(parse_record_args(&s(&["--out-dir", "out", "--fps", "241"])).is_err());
+        assert!(parse_record_args(&s(&["--out-dir", "out", "--width", "0"])).is_err());
+        assert!(parse_record_args(&s(&["--out-dir", "out", "--height", "0"])).is_err());
+        assert!(parse_record_args(&s(&["--out-dir", "out", "--unknown"])).is_err());
+    }
 }
