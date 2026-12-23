@@ -1,4 +1,4 @@
-use super::summary::summarize_measurement_output;
+use super::summary::{compact_measurement_output, summarize_measurement_output};
 use ame_ui::lang::Value;
 
 /// REQ-425 defaults for `amec measure --frames-dir`: eight frames played back
@@ -673,10 +673,10 @@ pub(crate) fn build_measurement_output(req: MeasurementOutputRequest<'_>) -> Res
         )?;
     }
     if output_format != "quiet" {
-        let rendered = if output_format == "summary" {
-            summarize_measurement_output(&output)
-        } else {
-            output
+        let rendered = match output_format {
+            "summary" => summarize_measurement_output(&output),
+            "compact" => compact_measurement_output(&output),
+            _ => output,
         };
         println!(
             "{}",
