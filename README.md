@@ -214,7 +214,7 @@ scene (`paint_scene` through `WidgetRenderer::draw`), and presents through a
 real WebGPU device in headless Chromium. The verification log records
 `browser Compile -> WebGPU present now passes with no errors.`
 (`実ブラウザ WebGPU present 検証 PASS`, backend `BrowserWebGpu`, surface
-`480x240`; reproduction script `tools/req385_webgpu_smoke.py`). That proves the
+`480x240`; reproduction script `tools/webgpu_smoke.py`). That proves the
 compile → scene → WebGPU-present path, not full in-browser rendering: complete
 widget/text painting, hit-testing, and the rAF loop are still unverified.
 
