@@ -67,6 +67,11 @@ pub enum MeasureInteraction {
     AssertImeWithinCanvas(String),
     /// REQ-547: Escape must reach `App::on_event` while editing.
     AssertEscapeDelivery,
+    /// Hold an active IME preedit composition open for visual snapshot inspection.
+    ImePreedit {
+        field: String,
+        text: String,
+    },
     DropFile(String),
     AssertImeAllowed(bool),
     AssertImePurpose(String),
