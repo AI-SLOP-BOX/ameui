@@ -31,6 +31,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.90.0
+      - name: Install fontconfig build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes pkg-config libfontconfig1-dev
       - run: cargo check --locked --all-targets
 
   coverage:
@@ -42,6 +46,11 @@ jobs:
         with:
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
+      - name: Install fontconfig build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes pkg-config libfontconfig1-dev
+
       - name: Preflight environment
         run: ./scripts/preflight.sh
 
@@ -67,6 +76,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - name: Install fontconfig build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes pkg-config libfontconfig1-dev
       - name: Install CycloneDX Cargo plugin
         run: cargo install cargo-cyclonedx --version 0.5.9 --locked
       - name: Generate CycloneDX SBOM
@@ -121,6 +134,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes \
+            pkg-config \
+            libfontconfig1-dev \
             libegl1-mesa-dev \
             libwayland-dev \
             libx11-dev \
@@ -250,6 +265,12 @@ jobs:
 
       - name: Check mobile library target
         run: cargo check --locked --lib --target ${{ matrix.target }}
+
+      - name: Install fontconfig build dependencies for host tests
+        if: runner.os == 'Linux' && matrix.target != 'wasm32-unknown-unknown'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes pkg-config libfontconfig1-dev
 
       - name: Check mobile targets
         if: matrix.target != 'wasm32-unknown-unknown'
