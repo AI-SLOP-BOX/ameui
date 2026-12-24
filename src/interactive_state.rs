@@ -154,7 +154,11 @@ impl InteractiveStateStyle {
     }
 
     /// Return the effective transition duration, collapsing to `0` when reduced motion is active.
-    pub const fn effective_transition_ms(&self, state: InteractiveState, reduced_motion: bool) -> u16 {
+    pub const fn effective_transition_ms(
+        &self,
+        state: InteractiveState,
+        reduced_motion: bool,
+    ) -> u16 {
         if reduced_motion {
             return 0;
         }
