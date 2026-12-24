@@ -43,5 +43,5 @@
   `core/window/event_handler.rs` 807 / `bin/amec/measure_args_parse.rs` 804 / `bin/amec/measure_helpers.rs` 801）。
   新規コードは 800 行以下を守るが、既存分の分割は別作業として残る。
 
-新しい要望が `リクエスト.md` に追記されたら、この表に受け入れ基準を追加し、
-`リクエスト履歴.md` に完了記録を残してから C1〜C7 を再実行する。
+新しい要望が `docs/history/リクエスト.md` に追記されたら、この表に受け入れ基準を追加し、
+`docs/history/リクエスト履歴.md` に完了記録を残してから C1〜C7 を再実行する。
