@@ -17,6 +17,24 @@ pub struct TextRasterDiagnostics {
     pub ink_center_delta_px: Option<[f32; 2]>,
 }
 
+const TEXT_INK_CENTER_CACHE_MAX: usize = 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct TextInkCenterKey {
+    text: String,
+    font_family: Option<String>,
+    font_size_bits: u32,
+    width_px: u32,
+    height_px: u32,
+    layout_width_bits: u32,
+}
+
+thread_local! {
+    static TEXT_INK_CENTER_CACHE: std::cell::RefCell<
+        std::collections::HashMap<TextInkCenterKey, Option<[f32; 2]>>
+    > = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
 impl WidgetRenderer {
     /// Alpha-weighted glyph ink center minus the raster center for a plain
     /// string. The paint path uses this to center visible ink, not the
@@ -39,6 +57,20 @@ impl WidgetRenderer {
             return None;
         }
         let font_family = self.font_family.clone();
+        let layout_width = (width * scale).max(1.0);
+        let cache_key = TextInkCenterKey {
+            text: text.to_owned(),
+            font_family: font_family.clone(),
+            font_size_bits: font_size.to_bits(),
+            width_px: w,
+            height_px: h,
+            layout_width_bits: layout_width.to_bits(),
+        };
+        if let Some(cached) =
+            TEXT_INK_CENTER_CACHE.with(|cache| cache.borrow().get(&cache_key).copied())
+        {
+            return cached;
+        }
         let mut builder =
             self.parley_layout_cx
                 .ranged_builder(&mut self.parley_font_cx, text, 1.0, true);
@@ -54,7 +86,7 @@ impl WidgetRenderer {
         ));
         builder.push_default(parley::style::StyleProperty::Brush([255, 255, 255, 255]));
         let mut layout = builder.build(text);
-        layout.break_all_lines(Some((width * scale).max(1.0)));
+        layout.break_all_lines(Some(layout_width));
         let (mut weight, mut sy) = (0f64, 0f64);
         let (mut min_x, mut max_x) = (f64::INFINITY, f64::NEG_INFINITY);
         crate::parley_raster::for_each_layout_pixel(
@@ -75,12 +107,20 @@ impl WidgetRenderer {
                 sy += weight_i * (f64::from(sample_y) + 0.5);
             },
         );
-        (weight > 0.0 && min_x.is_finite() && max_x.is_finite()).then(|| {
+        let result = (weight > 0.0 && min_x.is_finite() && max_x.is_finite()).then(|| {
             [
                 ((min_x + max_x) * 0.5) as f32 - w as f32 * 0.5,
                 (sy / weight) as f32 - h as f32 * 0.5,
             ]
-        })
+        });
+        TEXT_INK_CENTER_CACHE.with(|cache| {
+            let mut map = cache.borrow_mut();
+            if map.len() >= TEXT_INK_CENTER_CACHE_MAX {
+                map.clear();
+            }
+            map.insert(cache_key, result);
+        });
+        result
     }
 
     /// Measures glyph ink for a plain text node against its painted bounds:
