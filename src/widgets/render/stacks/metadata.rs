@@ -84,7 +84,7 @@ impl WidgetRenderer {
                 self.context_menu_bounds.push(super::ContextMenuBounds {
                     id: node.id,
                     identity: node.identity.clone(),
-                    items: items.clone(),
+                    items: (**items).clone(),
                     x,
                     y,
                     width: bounds.size.width,
