@@ -443,6 +443,7 @@ pub mod snapshot_policy;
 // current velocity across an interruption. No view/layout wiring yet.
 pub mod state;
 pub mod svg;
+pub mod system_appearance;
 pub mod table_reorder;
 // REQ-531 pure tabular-figures + cap-height vertical-centering slice: digit-width
 // normalization / column format (`TabularText`) and metric-derived cap band +
