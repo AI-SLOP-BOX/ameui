@@ -443,4 +443,12 @@ impl AmeRuntime {
     pub fn states(&self) -> &HashMap<String, Value> {
         &self.states
     }
+
+    /// Return the stable viewport range key for a named virtualized `ForEach`
+    /// source and its 0-based occurrence ordinal, matching the keys accepted by
+    /// `App::set_virtual_list_ranges`.
+    pub fn for_each_viewport_id(&self, name: &str, index: usize) -> Option<String> {
+        let source_index = *self.virtual_list_source_indices.get(name)?;
+        Some(virtual_list_source_id(source_index, index))
+    }
 }
