@@ -109,6 +109,59 @@ pub(crate) fn should_start_drag(query: DragStartQuery) -> bool {
         )
 }
 
+/// Maps a logical pointer position on an active CSD window border to the
+/// corresponding [`winit::window::ResizeDirection`].
+#[inline]
+pub(crate) fn resize_direction_at(
+    csd_active: bool,
+    width: f32,
+    height: f32,
+    x: f64,
+    y: f64,
+) -> Option<winit::window::ResizeDirection> {
+    if !csd_active {
+        return None;
+    }
+    let edge = crate::csd_window::resize_edge_at(
+        x as f32,
+        y as f32,
+        width,
+        height,
+        crate::csd_window::DEFAULT_RESIZE_BORDER,
+    )?;
+    Some(match edge {
+        crate::csd_window::ResizeEdge::North => winit::window::ResizeDirection::North,
+        crate::csd_window::ResizeEdge::South => winit::window::ResizeDirection::South,
+        crate::csd_window::ResizeEdge::East => winit::window::ResizeDirection::East,
+        crate::csd_window::ResizeEdge::West => winit::window::ResizeDirection::West,
+        crate::csd_window::ResizeEdge::NorthEast => winit::window::ResizeDirection::NorthEast,
+        crate::csd_window::ResizeEdge::NorthWest => winit::window::ResizeDirection::NorthWest,
+        crate::csd_window::ResizeEdge::SouthEast => winit::window::ResizeDirection::SouthEast,
+        crate::csd_window::ResizeEdge::SouthWest => winit::window::ResizeDirection::SouthWest,
+    })
+}
+
+/// Hover cursor icon matching a CSD window resize edge or corner.
+#[inline]
+pub(crate) fn resize_cursor_icon(
+    direction: winit::window::ResizeDirection,
+) -> winit::window::CursorIcon {
+    match direction {
+        winit::window::ResizeDirection::East | winit::window::ResizeDirection::West => {
+            winit::window::CursorIcon::EwResize
+        }
+        winit::window::ResizeDirection::North | winit::window::ResizeDirection::South => {
+            winit::window::CursorIcon::NsResize
+        }
+        winit::window::ResizeDirection::NorthWest | winit::window::ResizeDirection::SouthEast => {
+            winit::window::CursorIcon::NwseResize
+        }
+        winit::window::ResizeDirection::NorthEast | winit::window::ResizeDirection::SouthWest => {
+            winit::window::CursorIcon::NeswResize
+        }
+    }
+}
+
 /// Install native CSD on a live winit window. macOS only; other targets are a
 /// no-op so callers need no `cfg` of their own.
 #[cfg(target_os = "macos")]
@@ -452,6 +505,32 @@ mod tests {
         assert!(
             !production.contains("msg_send![layer, setOpaque"),
             "a non-opaque backing layer hides wgpu's CAMetalLayer sublayer"
+        );
+    }
+
+    #[test]
+    fn resize_direction_and_cursor_icon_follow_csd_edges() {
+        assert_eq!(resize_direction_at(false, 400.0, 300.0, 0.0, 0.0), None);
+        assert_eq!(
+            resize_direction_at(true, 400.0, 300.0, 0.0, 0.0),
+            Some(winit::window::ResizeDirection::NorthWest)
+        );
+        assert_eq!(resize_direction_at(true, 400.0, 300.0, 200.0, 150.0), None);
+        assert_eq!(
+            resize_cursor_icon(winit::window::ResizeDirection::West),
+            winit::window::CursorIcon::EwResize
+        );
+        assert_eq!(
+            resize_cursor_icon(winit::window::ResizeDirection::North),
+            winit::window::CursorIcon::NsResize
+        );
+        assert_eq!(
+            resize_cursor_icon(winit::window::ResizeDirection::NorthWest),
+            winit::window::CursorIcon::NwseResize
+        );
+        assert_eq!(
+            resize_cursor_icon(winit::window::ResizeDirection::NorthEast),
+            winit::window::CursorIcon::NeswResize
         );
     }
 }
