@@ -408,6 +408,38 @@ impl WidgetRenderer {
             .map(|bounds| bounds.motion.get())
     }
 
+    /// Configure snapping on the primary horizontal scroll view (e.g. a card
+    /// carousel). Returns the snap point nearest the current offset when one is
+    /// within `threshold`.
+    pub(crate) fn configure_primary_horizontal_scroll_snap(
+        &mut self,
+        points: &[f32],
+        threshold: f32,
+    ) -> Option<f32> {
+        let bounds = self
+            .scroll_bounds
+            .iter()
+            .filter(|bounds| bounds.horizontal)
+            .max_by(|left, right| left.max_offset.total_cmp(&right.max_offset))?;
+        let previous = bounds.motion.get();
+        let target = overscroll::nearest_snap_point(previous.offset, points, threshold);
+        bounds.motion.set(ScrollMotion {
+            snap_target: target,
+            ..previous
+        });
+        self.invalidate_paint_cache();
+        target
+    }
+
+    /// Current motion of the primary horizontal scroll view, for headless pins.
+    pub(crate) fn primary_horizontal_scroll_motion(&self) -> Option<ScrollMotion> {
+        self.scroll_bounds
+            .iter()
+            .filter(|bounds| bounds.horizontal)
+            .max_by(|left, right| left.max_offset.total_cmp(&right.max_offset))
+            .map(|bounds| bounds.motion.get())
+    }
+
     /// Releases rubber-band displacement after the active finger lifts.
     pub fn end_touch_scroll(&mut self) -> bool {
         let mut released = false;
