@@ -31,6 +31,7 @@ impl Parser {
                 let mut select_stem = None;
                 let mut leading_icon = None;
                 let mut auto_focus = None;
+                let mut select_all_on_focus = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident("TextField option")?;
@@ -47,6 +48,10 @@ impl Parser {
                         }
                         "auto_focus" | "autofocus" if auto_focus.is_none() => {
                             auto_focus = Some(self.take_bool("TextField auto_focus")?);
+                        }
+                        "select_all_on_focus" if select_all_on_focus.is_none() => {
+                            select_all_on_focus =
+                                Some(self.take_bool("TextField select_all_on_focus")?);
                         }
                         "leading_icon" | "icon" if leading_icon.is_none() => {
                             let icon_name = match self.tokens.get(self.cursor).map(|t| &t.kind) {
@@ -93,7 +98,7 @@ impl Parser {
                         }
                         "action" | "invalid" | "submit_action" | "password" | "allow_reveal"
                         | "secure" | "debounce_ms" | "disabled" | "read_only" | "select_stem"
-                        | "leading_icon" | "icon" | "auto_focus" | "autofocus" => {
+                        | "leading_icon" | "icon" | "auto_focus" | "autofocus" | "select_all_on_focus" => {
                             return Err(
                                 self.error_here(format!("TextField option `{option}` is repeated"))
                             );
@@ -125,6 +130,7 @@ impl Parser {
                     select_stem,
                     leading_icon,
                     auto_focus,
+                    select_all_on_focus,
                 })
             }
             "DragValue" => {
