@@ -574,6 +574,65 @@ impl CsdWindow {
         }
         self.drag_at(x, y)
     }
+
+    pub fn resize_edge_at(&self, x: f32, y: f32, border: f32) -> Option<ResizeEdge> {
+        resize_edge_at(x, y, self.width, self.height, border)
+    }
+}
+
+/// Default hit-test border thickness in logical pixels for CSD edge resizing.
+pub const DEFAULT_RESIZE_BORDER: f32 = 6.0;
+
+/// Edge or corner resize handle for an undecorated CSD window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResizeEdge {
+    North,
+    South,
+    East,
+    West,
+    NorthEast,
+    NorthWest,
+    SouthEast,
+    SouthWest,
+}
+
+/// Classify a window-local logical point against the outer `border` strip.
+///
+/// Returns `None` when coordinates, dimensions, or `border` are non-finite or
+/// non-positive, or when `(x, y)` lies outside the window or inside the client
+/// interior. Corner strips take precedence over straight edges.
+pub fn resize_edge_at(x: f32, y: f32, width: f32, height: f32, border: f32) -> Option<ResizeEdge> {
+    if !(x.is_finite()
+        && y.is_finite()
+        && width.is_finite()
+        && height.is_finite()
+        && border.is_finite())
+        || width <= 0.0
+        || height <= 0.0
+        || border <= 0.0
+        || x < 0.0
+        || y < 0.0
+        || x >= width
+        || y >= height
+    {
+        return None;
+    }
+    let effective = border.min(width * 0.5).min(height * 0.5);
+    let west = x < effective;
+    let east = x >= width - effective;
+    let north = y < effective;
+    let south = y >= height - effective;
+    match (north, south, west, east) {
+        (true, _, true, _) => Some(ResizeEdge::NorthWest),
+        (true, _, _, true) => Some(ResizeEdge::NorthEast),
+        (_, true, true, _) => Some(ResizeEdge::SouthWest),
+        (_, true, _, true) => Some(ResizeEdge::SouthEast),
+        (true, _, _, _) => Some(ResizeEdge::North),
+        (_, true, _, _) => Some(ResizeEdge::South),
+        (_, _, true, _) => Some(ResizeEdge::West),
+        (_, _, _, true) => Some(ResizeEdge::East),
+        _ => None,
+    }
 }
 
 // ---------------------------------------------------------------------------

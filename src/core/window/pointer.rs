@@ -309,6 +309,16 @@ impl<A: App> AmeApplication<A> {
     /// canvas cursor wins inside a canvas slot, otherwise a named custom
     /// cursor under the pointer, otherwise widget icons and the default apply.
     pub(crate) fn cursor_for_pointer(&mut self, x: f64, y: f64) -> winit::window::Cursor {
+        let csd_active = self
+            .window_config
+            .as_ref()
+            .is_some_and(|config| config.csd && config.titlebar_hidden);
+        if csd_active {
+            let (win_w, win_h) = self.current_logical_window_size();
+            if let Some(direction) = csd_native::resize_direction_at(true, win_w, win_h, x, y) {
+                return winit::window::Cursor::Icon(csd_native::resize_cursor_icon(direction));
+            }
+        }
         let canvas = self
             .widgets
             .canvas_at(x, y)
