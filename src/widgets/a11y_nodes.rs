@@ -56,6 +56,7 @@ fn resolve_accessibility_role(view: &ViewNode, declared_role: Option<Accessibili
 
 pub(super) struct A11yWalkCtx<'a> {
     pub(super) scale: f32,
+    pub(super) open_select: Option<&'a crate::view::NodePath>,
     pub(super) bounds: &'a HashMap<ViewId, &'a InspectorNodeBounds>,
     pub(super) canvas_items: &'a HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
     pub(super) canvas_slots: &'a [(String, crate::app::CanvasBounds)],
@@ -306,6 +307,9 @@ pub(super) fn append_accessibility_nodes(
     }
 
     apply_kind_accessibility_state(&view.kind, &mut node);
+    if node.role() == Role::ComboBox {
+        node.set_expanded(ctx.open_select == Some(&view.identity));
+    }
 
     ctx.output.push((accesskit_id(view.id), node));
     if let Some((query_id, query_label, query_rect, rows, row_ids)) = palette_children {
