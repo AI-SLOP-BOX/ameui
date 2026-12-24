@@ -283,4 +283,42 @@ mod tests {
         assert_eq!(hits.drag_at(65.0, 5.0), DragIntent::NoDrag);
         assert_eq!(hits.drag_at(5.0, 5.0).area(), Some(a));
     }
+
+    #[test]
+    fn resize_edge_at_classifies_edges_corners_and_rejects_invalid() {
+        let (w, h, b) = (400.0, 300.0, DEFAULT_RESIZE_BORDER);
+        assert_eq!(
+            resize_edge_at(0.0, 0.0, w, h, b),
+            Some(ResizeEdge::NorthWest)
+        );
+        assert_eq!(
+            resize_edge_at(399.0, 1.0, w, h, b),
+            Some(ResizeEdge::NorthEast)
+        );
+        assert_eq!(
+            resize_edge_at(1.0, 299.0, w, h, b),
+            Some(ResizeEdge::SouthWest)
+        );
+        assert_eq!(
+            resize_edge_at(399.0, 299.0, w, h, b),
+            Some(ResizeEdge::SouthEast)
+        );
+        assert_eq!(resize_edge_at(200.0, 2.0, w, h, b), Some(ResizeEdge::North));
+        assert_eq!(
+            resize_edge_at(200.0, 297.0, w, h, b),
+            Some(ResizeEdge::South)
+        );
+        assert_eq!(resize_edge_at(2.0, 150.0, w, h, b), Some(ResizeEdge::West));
+        assert_eq!(
+            resize_edge_at(397.0, 150.0, w, h, b),
+            Some(ResizeEdge::East)
+        );
+        assert_eq!(resize_edge_at(200.0, 150.0, w, h, b), None);
+        assert_eq!(resize_edge_at(-1.0, 150.0, w, h, b), None);
+        assert_eq!(resize_edge_at(400.0, 150.0, w, h, b), None);
+        assert_eq!(resize_edge_at(f32::NAN, 1.0, w, h, b), None);
+        assert_eq!(resize_edge_at(1.0, 1.0, w, h, 0.0), None);
+        let win = CsdWindow::new(w, h, 12.0, false).expect("valid");
+        assert_eq!(win.resize_edge_at(2.0, 150.0, b), Some(ResizeEdge::West));
+    }
 }
