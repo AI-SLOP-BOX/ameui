@@ -28,13 +28,18 @@ pub(super) fn lower_containers(
                 crate::lang::parser::component_slots::resolve_slot_use("slot", Some(slot))?;
             match resolved.get(crate::lang::parser::component_slots::CHILDREN_SLOT) {
                 Some(exposed) if !exposed.a11y_name.is_empty() => {
-                    if matches!(lowered, View::Accessible { .. }) {
+                    let rendered = render_template(&exposed.a11y_name, slot_states)
+                        .unwrap_or_else(|_| exposed.a11y_name.clone());
+                    if matches!(lowered, View::Accessible { .. })
+                        || rendered.trim().is_empty()
+                        || (rendered.contains('{') && rendered.contains('}'))
+                    {
                         lowered
                     } else {
                         View::Accessible {
                             child: Box::new(lowered),
                             properties: AccessibilityProperties {
-                                name: Some(exposed.a11y_name.clone()),
+                                name: Some(rendered),
                                 ..Default::default()
                             },
                         }
