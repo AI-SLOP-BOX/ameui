@@ -66,10 +66,19 @@ pub(crate) struct TableCellBounds {
 }
 
 #[derive(Clone)]
+pub(crate) struct ContextMenuFrame {
+    pub(crate) items: Vec<crate::view::ContextMenuItem>,
+    pub(crate) height: f32,
+    pub(crate) selected: usize,
+    pub(crate) start_index: usize,
+}
+
+#[derive(Clone)]
 pub(crate) struct OpenContextMenu {
     pub(crate) identity: crate::view::NodePath,
     pub(crate) target_id: ViewId,
     pub(crate) items: Vec<crate::view::ContextMenuItem>,
+    pub(crate) parent_stack: Vec<ContextMenuFrame>,
     pub(crate) anchor_x: f32,
     pub(crate) anchor_y: f32,
     pub(crate) x: f32,

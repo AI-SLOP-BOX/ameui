@@ -27,6 +27,7 @@ impl WidgetRenderer {
             target_id: target.id,
             height: items.len() as f32 * 32.0 + 12.0,
             items,
+            parent_stack: Vec::new(),
             anchor_x: x as f32,
             anchor_y: y as f32,
             x: x as f32,
@@ -62,6 +63,7 @@ impl WidgetRenderer {
             target_id,
             height: items.len() as f32 * 32.0 + 12.0,
             items,
+            parent_stack: Vec::new(),
             anchor_x: x as f32,
             anchor_y: y as f32,
             x: x as f32,
@@ -185,7 +187,13 @@ impl WidgetRenderer {
             && !item.separator
         {
             if !item.submenu.is_empty() {
-                open.items = item.submenu;
+                let parent_items = std::mem::replace(&mut open.items, item.submenu);
+                open.parent_stack.push(ContextMenuFrame {
+                    items: parent_items,
+                    height: open.height,
+                    selected: open.selected,
+                    start_index: open.start_index,
+                });
                 open.height = (open.items.len().min(12) as f32 * 32.0) + 12.0;
                 open.selected = open
                     .items
@@ -202,6 +210,58 @@ impl WidgetRenderer {
         }
         self.invalidate_paint_cache();
         None
+    }
+
+    pub fn enter_context_menu_submenu(&mut self) -> bool {
+        let Some(open) = &mut self.open_context_menu else {
+            return false;
+        };
+        let Some(submenu) = open
+            .items
+            .get(open.selected)
+            .filter(|item| !item.disabled && !item.separator && !item.submenu.is_empty())
+            .map(|item| item.submenu.clone())
+        else {
+            return false;
+        };
+        let parent_items = std::mem::replace(&mut open.items, submenu);
+        open.parent_stack.push(ContextMenuFrame {
+            items: parent_items,
+            height: open.height,
+            selected: open.selected,
+            start_index: open.start_index,
+        });
+        open.height = (open.items.len().min(12) as f32 * 32.0) + 12.0;
+        open.selected = open
+            .items
+            .iter()
+            .position(|i| !i.disabled && !i.separator)
+            .unwrap_or(0);
+        open.start_index = 0;
+        self.invalidate_paint_cache();
+        true
+    }
+
+    pub fn pop_context_menu_submenu(&mut self) -> bool {
+        let Some(open) = &mut self.open_context_menu else {
+            return false;
+        };
+        let Some(parent) = open.parent_stack.pop() else {
+            return false;
+        };
+        open.items = parent.items;
+        open.height = parent.height;
+        open.selected = parent.selected;
+        open.start_index = parent.start_index;
+        self.invalidate_paint_cache();
+        true
+    }
+
+    pub fn close_or_pop_context_menu(&mut self) -> bool {
+        if self.pop_context_menu_submenu() {
+            return true;
+        }
+        self.close_context_menu()
     }
 
     pub fn close_context_menu(&mut self) -> bool {
@@ -236,7 +296,13 @@ impl WidgetRenderer {
         {
             if !item.submenu.is_empty() {
                 if let Some(open_mut) = &mut self.open_context_menu {
-                    open_mut.items = item.submenu;
+                    let parent_items = std::mem::replace(&mut open_mut.items, item.submenu);
+                    open_mut.parent_stack.push(ContextMenuFrame {
+                        items: parent_items,
+                        height: open_mut.height,
+                        selected: index,
+                        start_index: open_mut.start_index,
+                    });
                     open_mut.height = (open_mut.items.len().min(12) as f32 * 32.0) + 12.0;
                     open_mut.selected = open_mut
                         .items
