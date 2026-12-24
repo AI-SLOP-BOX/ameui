@@ -233,7 +233,7 @@ pub(crate) fn lower_compact(mut field: crate::view::DragValueView) -> crate::vie
     if let Some(action_id) = field.action_id.take() {
         view = view.change_action_id(action_id);
     }
-    View::TextField(view).frame(Some(88), None)
+    View::TextField(view)
 }
 
 #[cfg(test)]
@@ -334,12 +334,8 @@ mod tests {
             .unit("px")
             .action_id("changed")
             .into();
-        let View::Frame { child, width, .. } = view else {
-            panic!("compact DragValue must be a single framed field");
-        };
-        assert_eq!(width, Some(88));
-        let View::TextField(field) = *child else {
-            panic!("compact DragValue must lower to a TextField");
+        let View::TextField(field) = view else {
+            panic!("compact DragValue must lower directly to a TextField");
         };
         let spec = field.scrub.expect("compact field carries scrub spec");
         assert_eq!(spec.step, 0.5);
