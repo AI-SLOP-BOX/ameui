@@ -86,6 +86,7 @@ impl super::StaticViewEmitter {
                 debounce_ms,
                 read_only,
                 select_stem,
+                select_all_on_focus,
                 scrub: _,
                 leading_icon,
                 autofocus,
@@ -109,6 +110,9 @@ impl super::StaticViewEmitter {
                 }
                 if *select_stem {
                     expr.push_str(".select_stem(true)");
+                }
+                if *select_all_on_focus {
+                    expr.push_str(".select_all_on_focus(true)");
                 }
                 if *autofocus {
                     expr.push_str(".autofocus(true)");
