@@ -17,9 +17,9 @@
 use std::collections::BTreeSet;
 
 use crate::lang::AmeRuntime;
-use crate::state::binding_invalidation::binding_name;
 #[cfg(test)]
 use crate::state::binding_invalidation::register_binding_name;
+use crate::state::binding_invalidation::with_binding_names;
 use crate::view::{ViewNode, ViewTree};
 
 /// Collects `(view id, declared binding names)` rows from a built tree.
@@ -27,21 +27,27 @@ use crate::view::{ViewNode, ViewTree};
 /// Keys are the transient `ViewId.0` values; `affected_views` needs `Ord`, and
 /// the numeric id is stable for the lifetime of the snapshot being inspected.
 pub fn view_binding_rows(tree: &ViewTree) -> Vec<(u64, Vec<String>)> {
-    fn walk(node: &ViewNode, rows: &mut Vec<(u64, Vec<String>)>) {
-        let declared: Vec<String> = node
-            .dependencies
-            .iter()
-            .filter_map(|id| binding_name(*id))
-            .collect();
-        if !declared.is_empty() {
-            rows.push((node.id.0, declared));
+    fn walk(
+        node: &ViewNode,
+        registry: &std::collections::HashMap<crate::state::StateId, String>,
+        rows: &mut Vec<(u64, Vec<String>)>,
+    ) {
+        if !node.dependencies.is_empty() {
+            let declared: Vec<String> = node
+                .dependencies
+                .iter()
+                .filter_map(|id| registry.get(id).cloned())
+                .collect();
+            if !declared.is_empty() {
+                rows.push((node.id.0, declared));
+            }
         }
         for child in &node.children {
-            walk(child, rows);
+            walk(child, registry, rows);
         }
     }
     let mut rows = Vec::new();
-    walk(&tree.root, &mut rows);
+    with_binding_names(|registry| walk(&tree.root, registry, &mut rows));
     rows
 }
 
