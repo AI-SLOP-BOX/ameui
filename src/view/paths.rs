@@ -83,22 +83,23 @@ impl NodePath {
             && other.segments[..self.segments.len()] == self.segments[..]
     }
 
+    fn with_segment(&self, segment: NodePathSegment) -> Self {
+        let mut segments = Vec::with_capacity(self.segments.len() + 1);
+        segments.extend_from_slice(&self.segments);
+        segments.push(segment);
+        Self { segments }
+    }
+
     pub(crate) fn child_slot(&self, slot: u32) -> Self {
-        let mut path = self.clone();
-        path.segments.push(NodePathSegment::Slot(slot));
-        path
+        self.with_segment(NodePathSegment::Slot(slot))
     }
 
     pub(crate) fn child_key(&self, key: StableKey) -> Self {
-        let mut path = self.clone();
-        path.segments.push(NodePathSegment::Key(key));
-        path
+        self.with_segment(NodePathSegment::Key(key))
     }
 
     pub(crate) fn branch(&self, branch: ConditionalBranch) -> Self {
-        let mut path = self.clone();
-        path.segments.push(NodePathSegment::Branch(branch));
-        path
+        self.with_segment(NodePathSegment::Branch(branch))
     }
 }
 
@@ -147,3 +148,20 @@ impl std::fmt::Display for ViewBuildError {
 }
 
 impl std::error::Error for ViewBuildError {}
+
+#[cfg(test)]
+mod path_alloc_tests {
+    use super::*;
+
+    #[test]
+    fn child_helpers_allocate_exact_capacity() {
+        let root = NodePath::default();
+        let a = root
+            .child_slot(1)
+            .child_key(StableKey::Integer(7))
+            .branch(ConditionalBranch::Then);
+        assert_eq!(a.segments.len(), 3);
+        assert_eq!(a.segments.capacity(), 3);
+        assert!(root.is_ancestor_of(&a));
+    }
+}
