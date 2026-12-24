@@ -175,7 +175,7 @@ impl<A: App> AmeApplication<A> {
                         if menu_scrolled {
                             self.widgets.invalidate_paint_cache();
                         }
-                        if let Some(window) = &self.window {
+                        if let Some(window) = self.window.clone() {
                             self.sync_ime_cursor_area(&window);
                             window.request_redraw();
                         }
