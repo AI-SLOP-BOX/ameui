@@ -57,7 +57,8 @@ pub enum ViewKind {
         spec: LevelMeterSpec,
     },
     ContextMenu {
-        items: Vec<ContextMenuItem>,
+        #[serde(with = "kind_types::arc_context_menu_items")]
+        items: std::sync::Arc<Vec<ContextMenuItem>>,
     },
     VStack,
     HStack,
