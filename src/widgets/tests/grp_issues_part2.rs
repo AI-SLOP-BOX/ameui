@@ -198,6 +198,7 @@ fn theming_runtime_and_menu_fixes_batch_g() {
         identity: ctx_id.clone(),
         target_id: crate::view::ViewId(0),
         items: Vec::new(),
+        parent_stack: Vec::new(),
         anchor_x: 10.0,
         anchor_y: 10.0,
         x: 10.0,
@@ -394,4 +395,39 @@ fn decode_amec_rejects_zero_child_accordion_and_oversized_text_raster_does_not_p
             2.0,
         )
         .expect("oversized text raster at Retina must not panic");
+}
+
+#[test]
+fn context_menu_submenu_stack_push_pop_and_root_close() {
+    let mut renderer = WidgetRenderer::new();
+    let mut more = crate::view::ContextMenuItem::new("root.more", "More");
+    more.submenu = vec![crate::view::ContextMenuItem::new(
+        "sub.action",
+        "Sub Action",
+    )];
+    let root_items = vec![
+        crate::view::ContextMenuItem::new("root.first", "First"),
+        more,
+    ];
+    assert!(renderer.open_dynamic_context_menu_at(crate::view::ViewId(1), 20.0, 20.0, root_items,));
+    // ArrowRight on a leaf item does nothing.
+    assert!(!renderer.enter_context_menu_submenu());
+    // Move to the item with a submenu and enter via ArrowRight.
+    assert!(renderer.move_context_menu_selection(1));
+    assert!(renderer.enter_context_menu_submenu());
+    let inside = renderer.open_context_menu.as_ref().expect("submenu open");
+    assert_eq!(inside.items.len(), 1);
+    assert_eq!(inside.items[0].action_id, "sub.action");
+    assert_eq!(inside.parent_stack.len(), 1);
+
+    // Popping returns to parent and restores highlighted index.
+    assert!(renderer.close_or_pop_context_menu());
+    let restored = renderer.open_context_menu.as_ref().expect("parent open");
+    assert_eq!(restored.items.len(), 2);
+    assert_eq!(restored.selected, 1);
+    assert!(restored.parent_stack.is_empty());
+
+    // At root level, close_or_pop_context_menu closes the menu.
+    assert!(renderer.close_or_pop_context_menu());
+    assert!(!renderer.context_menu_open());
 }
