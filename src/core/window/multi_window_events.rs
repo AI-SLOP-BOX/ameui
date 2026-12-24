@@ -326,17 +326,17 @@ impl MultiWindowHost {
                         && let Some((px, py)) = state.pointer_position
                     {
                         let (lx, ly) = (px / scale, py / scale);
-                        let dx = if delta_x == 0.0 && state.modifiers.shift {
-                            delta_y
+                        let (dx, dy) = if delta_x == 0.0 && state.modifiers.shift {
+                            (delta_y, 0.0)
                         } else {
-                            delta_x
+                            (delta_x, delta_y)
                         };
                         let zoom_mod = state.modifiers.control
                             || state.modifiers.super_key
                             || state.modifiers.alt;
                         let (tl_consumed, tl_nav) = state
                             .widgets
-                            .scroll_timeline_at(view_state, lx, ly, dx, delta_y, zoom_mod);
+                            .scroll_timeline_at(view_state, lx, ly, dx, dy, zoom_mod);
                         if let Some((id, zoom, offset)) = tl_nav {
                             state.actions.invoke_timeline_zoom(id, zoom);
                             state.actions.invoke_timeline_pan(id, offset);
@@ -355,14 +355,12 @@ impl MultiWindowHost {
                             && state
                                 .widgets
                                 .scroll_inspector_at(lx as f32, ly as f32, delta_y);
-                        let scrolled = super::secondary_canvas::dispatch_scroll(
-                            state, app, lx, ly, dx, delta_y,
-                        ) || tl_consumed
-                            || inspector_scrolled
-                            || state.widgets.scroll_select_menu_at(lx, ly, delta_y)
-                            || state
-                                .widgets
-                                .scroll_at_with_axes(lx, ly, dx, delta_y, precise);
+                        let scrolled =
+                            super::secondary_canvas::dispatch_scroll(state, app, lx, ly, dx, dy)
+                                || tl_consumed
+                                || inspector_scrolled
+                                || state.widgets.scroll_select_menu_at(lx, ly, delta_y)
+                                || state.widgets.scroll_at_with_axes(lx, ly, dx, dy, precise);
                         if scrolled {
                             state.widgets.invalidate_paint_cache();
                             state.window.request_redraw();
