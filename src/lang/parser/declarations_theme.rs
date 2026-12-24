@@ -146,10 +146,31 @@ impl Parser {
                     };
                     overrides.push(Override::Density(density));
                 }
-                "background" | "surface" | "surface_border" | "text" | "secondary_text"
-                | "placeholder_text" | "input_background" | "input_border" | "accent"
-                | "selection" | "focus_ring" | "accent_hover" | "accent_pressed"
-                | "accent_text" => {
+                "background"
+                | "surface"
+                | "surface_border"
+                | "text"
+                | "secondary_text"
+                | "placeholder_text"
+                | "input_background"
+                | "input_border"
+                | "accent"
+                | "selection"
+                | "focus_ring"
+                | "accent_hover"
+                | "accent_pressed"
+                | "accent_text"
+                | "secondary_button"
+                | "secondary_button_hover"
+                | "secondary_button_pressed"
+                | "secondary_button_text"
+                | "destructive_button"
+                | "destructive_button_hover"
+                | "destructive_button_pressed"
+                | "destructive_text"
+                | "disabled_button"
+                | "disabled_text"
+                | "ime_underline" => {
                     overrides.push(Override::Color(
                         field,
                         self.take_string("#RRGGBB theme color")?,
@@ -231,6 +252,17 @@ impl Parser {
                         "accent_hover" => theme.accent_hover = color,
                         "accent_pressed" => theme.accent_pressed = color,
                         "accent_text" => theme.accent_text = color,
+                        "secondary_button" => theme.secondary_button = color,
+                        "secondary_button_hover" => theme.secondary_button_hover = color,
+                        "secondary_button_pressed" => theme.secondary_button_pressed = color,
+                        "secondary_button_text" => theme.secondary_button_text = color,
+                        "destructive_button" => theme.destructive_button = color,
+                        "destructive_button_hover" => theme.destructive_button_hover = color,
+                        "destructive_button_pressed" => theme.destructive_button_pressed = color,
+                        "destructive_text" => theme.destructive_text = color,
+                        "disabled_button" => theme.disabled_button = color,
+                        "disabled_text" => theme.disabled_text = color,
+                        "ime_underline" => theme.ime_underline = color,
                         _ => unreachable!("theme color field was validated while parsing"),
                     }
                 }
