@@ -150,6 +150,7 @@ impl WidgetRenderer {
         self.canvas_item_a11y_targets.clear();
         let mut walk_ctx = a11y_nodes::A11yWalkCtx {
             scale: self.scale_factor,
+            open_select: self.open_select.as_ref(),
             bounds: &bounds,
             canvas_items,
             canvas_slots: &self.canvas_bounds,
@@ -387,5 +388,39 @@ mod a11y_bridge_wiring_tests {
         let third = renderer.take_a11y_announcements();
         assert_eq!(third.len(), 1);
         assert!(third[0].1.interrupts());
+    }
+
+    #[test]
+    fn combobox_exposes_expanded_state_from_open_select() {
+        let mut renderer = WidgetRenderer::new();
+        let tree = View::Select(crate::view::SelectView::new(
+            "light",
+            [
+                crate::view::SelectOption::new("light", "Light"),
+                crate::view::SelectOption::new("dark", "Dark"),
+            ],
+        ))
+        .build()
+        .expect("select tree")
+        .tree;
+
+        let closed = renderer.accessibility_tree_update(&tree, "App", &HashMap::new());
+        let closed_node = closed
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == accesskit::Role::ComboBox)
+            .map(|(_, node)| node)
+            .expect("combobox node when closed");
+        assert_eq!(closed_node.is_expanded(), Some(false));
+
+        renderer.open_select = Some(tree.root.identity.clone());
+        let open = renderer.accessibility_tree_update(&tree, "App", &HashMap::new());
+        let open_node = open
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == accesskit::Role::ComboBox)
+            .map(|(_, node)| node)
+            .expect("combobox node when open");
+        assert_eq!(open_node.is_expanded(), Some(true));
     }
 }
