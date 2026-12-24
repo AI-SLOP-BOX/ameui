@@ -584,7 +584,7 @@ struct SoftwarePresentX11Ctx<'a> {
     scene: &'a Scene,
     width: u32,
     height: u32,
-    background: Color,
+    background: vello::peniko::Color,
 }
 
 #[cfg(target_os = "linux")]

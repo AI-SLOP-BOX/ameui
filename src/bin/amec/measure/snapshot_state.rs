@@ -120,7 +120,13 @@ pub(crate) fn select_target_center(
         .iter()
         .filter(|n| is_interactive_kind(&n.kind))
         .filter(|n| match target_label {
-            Some(query) => node_matches_label(tree, n.id, n.label.as_deref(), &n.identity, query),
+            Some(query) => node_matches_label(
+                tree,
+                n.id,
+                n.label.as_deref(),
+                &format!("{:?}", n.identity),
+                query,
+            ),
             None => true,
         })
         .find_map(|n| {
@@ -136,7 +142,7 @@ pub(crate) fn select_target_center(
                         .and_then(|node| node.accessibility.as_ref())
                         .and_then(|a| a.name.clone())
                 })
-                .unwrap_or_else(|| n.identity.clone());
+                .unwrap_or_else(|| format!("{:?}", n.identity));
             Some((name, g.center))
         })
 }
@@ -220,7 +226,7 @@ pub(crate) fn apply<A: ame_ui::app::App>(
                             harness.tree(),
                             n.id,
                             n.label.as_deref(),
-                            &n.identity,
+                            &format!("{:?}", n.identity),
                             query,
                         ),
                         None => true,

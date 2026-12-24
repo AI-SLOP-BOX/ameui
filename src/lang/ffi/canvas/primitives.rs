@@ -1,7 +1,15 @@
 use super::{ClipRect, FfiCanvas};
 
 impl FfiCanvas {
-    fn fill_rect(&mut self, clip: ClipRect, x: f32, y: f32, w: f32, h: f32, src: [u8; 4]) {
+    pub(super) fn fill_rect(
+        &mut self,
+        clip: ClipRect,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        src: [u8; 4],
+    ) {
         if ![x, y, w, h].into_iter().all(f32::is_finite) || w <= 0.0 || h <= 0.0 {
             return;
         }
@@ -16,7 +24,13 @@ impl FfiCanvas {
         }
     }
 
-    fn stroke_rect(&mut self, clip: ClipRect, rect: [f32; 4], thickness: f32, src: [u8; 4]) {
+    pub(super) fn stroke_rect(
+        &mut self,
+        clip: ClipRect,
+        rect: [f32; 4],
+        thickness: f32,
+        src: [u8; 4],
+    ) {
         let [x, y, w, h] = rect;
         if ![x, y, w, h, thickness].into_iter().all(f32::is_finite) || w <= 0.0 || h <= 0.0 {
             return;
@@ -37,7 +51,13 @@ impl FfiCanvas {
         }
     }
 
-    fn fill_rounded_rect(&mut self, clip: ClipRect, rect: [f32; 4], radius: f32, src: [u8; 4]) {
+    pub(super) fn fill_rounded_rect(
+        &mut self,
+        clip: ClipRect,
+        rect: [f32; 4],
+        radius: f32,
+        src: [u8; 4],
+    ) {
         let [x, y, w, h] = rect;
         if ![x, y, w, h, radius].into_iter().all(f32::is_finite) || w <= 0.0 || h <= 0.0 {
             return;
@@ -81,7 +101,7 @@ impl FfiCanvas {
         }
     }
 
-    fn stroke_rounded_rect(
+    pub(super) fn stroke_rounded_rect(
         &mut self,
         clip: ClipRect,
         rect: [f32; 4],
@@ -128,7 +148,14 @@ impl FfiCanvas {
         }
     }
 
-    fn fill_circle(&mut self, clip: ClipRect, cx: f32, cy: f32, radius: f32, src: [u8; 4]) {
+    pub(super) fn fill_circle(
+        &mut self,
+        clip: ClipRect,
+        cx: f32,
+        cy: f32,
+        radius: f32,
+        src: [u8; 4],
+    ) {
         if ![cx, cy, radius].into_iter().all(f32::is_finite) || radius <= 0.0 {
             return;
         }
@@ -148,7 +175,13 @@ impl FfiCanvas {
         }
     }
 
-    fn stroke_circle(&mut self, clip: ClipRect, circle: [f32; 3], thickness: f32, src: [u8; 4]) {
+    pub(super) fn stroke_circle(
+        &mut self,
+        clip: ClipRect,
+        circle: [f32; 3],
+        thickness: f32,
+        src: [u8; 4],
+    ) {
         let [cx, cy, radius] = circle;
         if ![cx, cy, radius, thickness].into_iter().all(f32::is_finite) || radius <= 0.0 {
             return;
@@ -174,7 +207,13 @@ impl FfiCanvas {
         }
     }
 
-    fn draw_line(&mut self, clip: ClipRect, seg: [f32; 4], thickness: f32, src: [u8; 4]) {
+    pub(super) fn draw_line(
+        &mut self,
+        clip: ClipRect,
+        seg: [f32; 4],
+        thickness: f32,
+        src: [u8; 4],
+    ) {
         let [x0, y0, x1, y1] = seg;
         if ![x0, y0, x1, y1, thickness].into_iter().all(f32::is_finite) {
             return;
@@ -210,7 +249,15 @@ impl FfiCanvas {
         }
     }
 
-    fn fill_ellipse(&mut self, clip: ClipRect, cx: f32, cy: f32, rx: f32, ry: f32, src: [u8; 4]) {
+    pub(super) fn fill_ellipse(
+        &mut self,
+        clip: ClipRect,
+        cx: f32,
+        cy: f32,
+        rx: f32,
+        ry: f32,
+        src: [u8; 4],
+    ) {
         if ![cx, cy, rx, ry].into_iter().all(f32::is_finite) || rx <= 0.0 || ry <= 0.0 {
             return;
         }
@@ -232,7 +279,13 @@ impl FfiCanvas {
         }
     }
 
-    fn stroke_ellipse(&mut self, clip: ClipRect, radii: [f32; 4], thickness: f32, src: [u8; 4]) {
+    pub(super) fn stroke_ellipse(
+        &mut self,
+        clip: ClipRect,
+        radii: [f32; 4],
+        thickness: f32,
+        src: [u8; 4],
+    ) {
         let [cx, cy, rx, ry] = radii;
         if ![cx, cy, rx, ry, thickness].into_iter().all(f32::is_finite) || rx <= 0.0 || ry <= 0.0 {
             return;
@@ -272,7 +325,7 @@ impl FfiCanvas {
         }
     }
 
-    fn fill_triangle(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn fill_triangle(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         if !p.into_iter().all(f32::is_finite) {
             return;
         }
@@ -301,7 +354,7 @@ impl FfiCanvas {
         }
     }
 
-    fn stroke_triangle(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn stroke_triangle(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         if !p.into_iter().all(f32::is_finite) {
             return;
         }
@@ -311,7 +364,7 @@ impl FfiCanvas {
         self.draw_line(clip, [x2, y2, x0, y0], 1.0, src);
     }
 
-    fn stroke_arc(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn stroke_arc(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, radius, start_rad, end_rad, thickness] = p;
         if ![cx, cy, radius, start_rad, end_rad, thickness]
             .into_iter()
@@ -362,7 +415,7 @@ impl FfiCanvas {
         }
     }
 
-    fn fill_pie(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn fill_pie(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, radius, start_rad, end_rad, _] = p;
         if ![cx, cy, radius, start_rad, end_rad]
             .into_iter()
@@ -406,7 +459,7 @@ impl FfiCanvas {
         }
     }
 
-    fn stroke_quad_bezier(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn stroke_quad_bezier(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         if !p.into_iter().all(f32::is_finite) {
             return;
         }
@@ -426,7 +479,7 @@ impl FfiCanvas {
         }
     }
 
-    fn stroke_pie(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn stroke_pie(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, radius, start_rad, end_rad, thickness] = p;
         if ![cx, cy, radius, start_rad, end_rad, thickness]
             .into_iter()
@@ -452,7 +505,7 @@ impl FfiCanvas {
         }
     }
 
-    fn fill_ring(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn fill_ring(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, inner_r, outer_r, start_rad, end_rad] = p;
         if ![cx, cy, inner_r, outer_r, start_rad, end_rad]
             .into_iter()
@@ -502,7 +555,7 @@ impl FfiCanvas {
         }
     }
 
-    fn stroke_ring(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn stroke_ring(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, inner_r, outer_r, thickness, _] = p;
         if ![cx, cy, inner_r, outer_r, thickness]
             .into_iter()
