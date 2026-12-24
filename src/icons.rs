@@ -20,6 +20,10 @@ const PATHS: &[(&str, &str)] = &[
     ("arrow_right", "<path d='M5 12h14m-6-6 6 6-6 6'/>"),
     ("arrow_up", "<path d='M12 19V5m-6 6 6-6 6 6'/>"),
     (
+        "artifact",
+        "<path d='M12 3 4 7.5v9L12 21l8-4.5v-9L12 3z'/><path d='M12 12 4 7.5M12 12l8-4.5M12 12v9'/>",
+    ),
+    (
         "audio",
         "<path d='M4 10v4h4l5 4V6l-5 4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11'/>",
     ),
@@ -77,6 +81,10 @@ const PATHS: &[(&str, &str)] = &[
     (
         "collision",
         "<circle cx='12' cy='12' r='8'/><circle cx='12' cy='12' r='3' stroke='#5e6ad2'/><path d='M12 2v3m10 7h-3M12 22v-3M2 12h3'/>",
+    ),
+    (
+        "comment_plus",
+        "<path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/><path d='M12 7v6M9 10h6'/>",
     ),
     (
         "copy",
@@ -209,6 +217,10 @@ const PATHS: &[(&str, &str)] = &[
         "<rect x='3' y='3' width='7' height='7' rx='1'/><rect x='14' y='3' width='7' height='7' rx='1'/><rect x='3' y='14' width='7' height='7' rx='1'/><rect x='14' y='14' width='7' height='7' rx='1'/>",
     ),
     (
+        "grid_plus",
+        "<rect x='3' y='3' width='7' height='7' rx='1'/><rect x='14' y='3' width='7' height='7' rx='1'/><rect x='3' y='14' width='7' height='7' rx='1'/><path d='M17.5 14v7M14 17.5h7'/>",
+    ),
+    (
         "hand",
         "<path d='M7 11V5a1.5 1.5 0 0 1 3 0v5V4a1.5 1.5 0 0 1 3 0v6V5a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-1c-3 0-5-1.5-6-4L5 15a1.7 1.7 0 0 1 2-4z'/>",
     ),
@@ -316,6 +328,14 @@ const PATHS: &[(&str, &str)] = &[
     ("next", "<path d='M5 5v14l10-7zM19 5v14'/>"),
     ("outpoint", "<path d='M18 4v16M18 4 8 12l10 8'/>"),
     (
+        "panel_left",
+        "<rect x='3' y='3' width='18' height='18' rx='2'/><path d='M9 3v18'/>",
+    ),
+    (
+        "panel_right",
+        "<rect x='3' y='3' width='18' height='18' rx='2'/><path d='M15 3v18'/>",
+    ),
+    (
         "particle",
         "<circle cx='12' cy='12' r='2.3' fill='#5e6ad2' stroke='none'/><circle cx='5' cy='7' r='1.1'/><circle cx='18' cy='5' r='1.3'/><circle cx='19' cy='17' r='1.1'/><circle cx='7' cy='19' r='1.3'/><path d='M12 5v4m7 0-3 2m2 6-4-2m-6 2-1 3m0-9L5 8'/>",
     ),
@@ -337,6 +357,14 @@ const PATHS: &[(&str, &str)] = &[
         "<rect x='6' y='2' width='12' height='20' rx='2'/><path d='M11 18h2'/>",
     ),
     (
+        "pip",
+        "<rect x='3' y='4' width='18' height='16' rx='2'/><rect x='12' y='12' width='7' height='5' rx='1'/>",
+    ),
+    (
+        "pip_exit",
+        "<rect x='3' y='4' width='18' height='16' rx='2'/><path d='M14 14h5v4h-5zM9 10 5 6m0 0h3.5M5 6v3.5'/>",
+    ),
+    (
         "play",
         "<path d='m8 5 11 7-11 7z' fill='#5e6ad2' stroke='none'/>",
     ),
@@ -346,6 +374,10 @@ const PATHS: &[(&str, &str)] = &[
     ),
     ("power", "<path d='M12 2v10M6.3 6.3a9 9 0 1 0 11.4 0'/>"),
     ("previous", "<path d='M19 5v14L9 12zM5 5v14'/>"),
+    (
+        "puzzle",
+        "<path d='M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z'/>",
+    ),
     ("redo", "<path d='m15 14 5-5-5-5M20 9h-9a7 7 0 1 0 7 7v1'/>"),
     ("refresh", "<path d='M20 11a8 8 0 1 0-1.5 6M20 4v7h-7'/>"),
     (
@@ -405,6 +437,10 @@ const PATHS: &[(&str, &str)] = &[
     (
         "spark",
         "<path d='M12 2 14.4 9.6 22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z' fill='#5e6ad2' fill-opacity='.26'/>",
+    ),
+    (
+        "sparkle",
+        "<path d='m12 3 1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z'/>",
     ),
     (
         "split",
@@ -506,7 +542,7 @@ pub fn svg(name: &str, size: u32) -> Option<String> {
     let (_, paths) = PATHS.iter().find(|(candidate, _)| *candidate == name)?;
     let size = clamp_size(size);
     Some(format!(
-        "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24'><g fill='none' stroke='#d7dadd' stroke-width='2.05' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>"
+        "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24'><g fill='none' stroke='#d7dadd' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>"
     ))
 }
 
@@ -524,7 +560,7 @@ pub fn svg_with_color(name: &str, size: u32, color: &str) -> Result<String, Stri
     let size = clamp_size(size);
     let paths = replace_hex_literals(paths, color);
     Ok(format!(
-        "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24'><g fill='none' stroke='{color}' stroke-width='2.05' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>"
+        "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24'><g fill='none' stroke='{color}' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>"
     ))
 }
 
