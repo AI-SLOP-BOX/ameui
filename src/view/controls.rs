@@ -162,6 +162,7 @@ pub struct TextFieldView {
     pub(crate) disabled: bool,
     pub(crate) read_only: bool,
     pub(crate) select_stem: bool,
+    pub(crate) select_all_on_focus: bool,
     pub(crate) autofocus: bool,
     /// REQ-542: when present, this field is also a compact numeric scrub box.
     pub(crate) scrub: Option<DragValueScrub>,
@@ -196,6 +197,7 @@ impl TextFieldView {
             disabled: false,
             read_only: false,
             select_stem: false,
+            select_all_on_focus: false,
             autofocus: false,
             scrub: None,
             leading_icon: None,
@@ -219,6 +221,13 @@ impl TextFieldView {
     /// takes focus, so inline rename can replace the base name in one type.
     pub fn select_stem(mut self, enabled: bool) -> Self {
         self.select_stem = enabled;
+        self
+    }
+
+    /// Select the entire field value when this field first takes focus
+    /// (for example, URL bars and quick search inputs).
+    pub fn select_all_on_focus(mut self, enabled: bool) -> Self {
+        self.select_all_on_focus = enabled;
         self
     }
 
