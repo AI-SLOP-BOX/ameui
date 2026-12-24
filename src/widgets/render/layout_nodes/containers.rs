@@ -572,7 +572,7 @@ app WrapForEachRepro {
 }
 "#;
         let runtime = compile("wrap_foreach.ame", source).expect("compile");
-        let harness = UiTestHarness::new(
+        let mut harness = UiTestHarness::new(
             runtime,
             Viewport {
                 width: 640,
@@ -624,7 +624,7 @@ app FalseIfSpacingRepro {
 }
 "#;
         let runtime = compile("false_if_spacing.ame", source).expect("compile");
-        let harness = UiTestHarness::new(
+        let mut harness = UiTestHarness::new(
             runtime,
             Viewport {
                 width: 400,
