@@ -258,6 +258,20 @@ fn ime_purpose_uses_password_when_password_field_is_focused() {
         crate::core::window::controls::ime_purpose_for_focus(false, true),
         winit::window::ImePurpose::Normal
     );
+    assert_eq!(
+        crate::core::window::controls::ime_purpose_for_input_hint(
+            true,
+            crate::platform::InputHint::Email,
+        ),
+        winit::window::ImePurpose::Normal
+    );
+    assert_eq!(
+        crate::core::window::controls::ime_purpose_for_input_hint(
+            true,
+            crate::platform::InputHint::Password,
+        ),
+        winit::window::ImePurpose::Password
+    );
 }
 
 #[test]
