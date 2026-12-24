@@ -188,13 +188,19 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
             } else if state.widgets.context_menu_open() {
                 match key_name.as_str() {
                     "Named(Escape)" => {
-                        state.widgets.close_context_menu();
+                        state.widgets.close_or_pop_context_menu();
                     }
                     "Named(ArrowDown)" => {
                         state.widgets.move_context_menu_selection(1);
                     }
                     "Named(ArrowUp)" => {
                         state.widgets.move_context_menu_selection(-1);
+                    }
+                    "Named(ArrowRight)" => {
+                        state.widgets.enter_context_menu_submenu();
+                    }
+                    "Named(ArrowLeft)" => {
+                        state.widgets.pop_context_menu_submenu();
                     }
                     "Named(Home)" => {
                         state.widgets.move_context_menu_edge(true);
