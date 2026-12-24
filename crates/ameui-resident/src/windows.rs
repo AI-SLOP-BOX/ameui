@@ -497,7 +497,7 @@ impl ResidentSystemBackend for WindowsResidentBackend {
             if blt_ok == 0 || lines == 0 {
                 return Err(BridgeError::Failed("BitBlt/GetDIBits failed".to_owned()));
             }
-            for px in rgba_bytes.chunks_exact_mut(4) {
+            for px in rgba_bytes.as_chunks_mut::<4>().0 {
                 px.swap(0, 2); // BGRA -> RGBA
                 px[3] = 255;
             }

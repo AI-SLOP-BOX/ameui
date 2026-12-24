@@ -19,7 +19,7 @@ impl NativeHotkeyMonitor {
             let event = unsafe { event.as_ref() };
             // SAFETY: keyCode and modifierFlags are metadata valid on every
             // NSEvent, matching the local stylus monitor's usage.
-            let code = unsafe { event.keyCode() } as u16;
+            let code = unsafe { event.keyCode() };
             let flags = unsafe { event.modifierFlags() };
             if matches_chord(code, modifier_mask_from_flags(flags), &chord) {
                 let _ = proxy.send_event(RuntimeEvent::GlobalHotkey { chord_id });
