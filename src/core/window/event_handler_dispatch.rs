@@ -157,17 +157,18 @@ impl<A: App> AmeApplication<A> {
                             .scroll_inspector_at(x as f32, y as f32, *delta_y);
                     let menu_scrolled =
                         !inspector_scrolled && self.widgets.scroll_select_menu_at(x, y, *delta_y);
+                    let (scroll_dx, scroll_dy) = if *delta_x == 0.0 && self.modifiers.shift {
+                        (*delta_y, 0.0)
+                    } else {
+                        (*delta_x, *delta_y)
+                    };
                     let content_scrolled = !inspector_scrolled
                         && !menu_scrolled
                         && self.widgets.scroll_at_with_axes(
                             x,
                             y,
-                            if *delta_x == 0.0 && self.modifiers.shift {
-                                *delta_y
-                            } else {
-                                *delta_x
-                            },
-                            *delta_y,
+                            scroll_dx,
+                            scroll_dy,
                             precise_scroll,
                         );
                     if inspector_scrolled || menu_scrolled || content_scrolled {
