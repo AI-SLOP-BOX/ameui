@@ -144,7 +144,8 @@ impl<'a> CanvasContext<'a> {
         family: Option<&str>,
     ) -> (f32, f32) {
         let scale = f64::from(bounds.scale_factor).max(0.1) as f32;
-        let (width_px, height_px) = measure_canvas_text(text, (font_size * scale).max(1.0), family);
+        let (width_px, height_px) =
+            measure_canvas_text(text, scaled_canvas_font_size(font_size, scale), family);
         (width_px as f32 / scale, height_px as f32 / scale)
     }
 
@@ -195,7 +196,7 @@ impl<'a> CanvasContext<'a> {
         elide_canvas_text_with_overflow(
             text,
             max_width * scale,
-            (font_size * scale).max(1.0),
+            scaled_canvas_font_size(font_size, scale),
             family,
             overflow,
         )
@@ -219,7 +220,7 @@ impl<'a> CanvasContext<'a> {
         family: Option<&str>,
     ) {
         let scale = f64::from(bounds.scale_factor).max(0.1);
-        let physical_size = (font_size * scale as f32).max(1.0);
+        let physical_size = scaled_canvas_font_size(font_size, scale as f32);
         let rgba = color.to_rgba8().to_u8_array();
         let Some((width_px, height_px, pixels)) =
             rasterize_canvas_text(text, physical_size, rgba, family)
@@ -381,6 +382,12 @@ impl<'a> CanvasContext<'a> {
             &rect,
         );
     }
+}
+
+/// Computes the physical pixel font size matching the widget text renderer
+/// (`src/widgets/render/text.rs`): `(font_size * scale).round().max(1.0)`.
+pub(crate) fn scaled_canvas_font_size(font_size: f32, scale: f32) -> f32 {
+    (font_size * scale).round().max(1.0)
 }
 
 #[path = "canvas_gpu.rs"]
