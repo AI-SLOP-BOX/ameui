@@ -71,6 +71,7 @@ pub(super) fn validate_inputs(
             read_only: _,
             select_stem: _,
             leading_icon,
+            auto_focus: _,
         } => {
             validate_template(placeholder, ctx.state_types)?;
             validate_control_value_path(
