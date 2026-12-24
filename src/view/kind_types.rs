@@ -102,3 +102,22 @@ pub(super) fn is_default_scrollbar(v: &ScrollbarVisibility) -> bool {
 pub(super) fn default_true() -> bool {
     true
 }
+
+pub(super) mod arc_context_menu_items {
+    use super::super::ContextMenuItem;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::sync::Arc;
+
+    pub fn serialize<S: Serializer>(
+        items: &Arc<Vec<ContextMenuItem>>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        items.as_slice().serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Arc<Vec<ContextMenuItem>>, D::Error> {
+        Vec::<ContextMenuItem>::deserialize(deserializer).map(Arc::new)
+    }
+}
