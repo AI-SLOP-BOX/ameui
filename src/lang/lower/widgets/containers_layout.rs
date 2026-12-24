@@ -11,12 +11,30 @@ fn resolve_surface_color(
     };
     if raw.contains('{') && raw.contains('}') {
         let resolved = render_template(raw, states)?;
-        let valid_hex = matches!(resolved.len(), 7 | 9)
-            && resolved.starts_with('#')
-            && resolved[1..].bytes().all(|byte| byte.is_ascii_hexdigit());
-        if !valid_hex {
+        let trimmed = resolved.trim();
+        let valid_hex = matches!(trimmed.len(), 7 | 9)
+            && trimmed.starts_with('#')
+            && trimmed[1..].bytes().all(|byte| byte.is_ascii_hexdigit());
+        let valid_rgba = trimmed
+            .strip_prefix("rgba(")
+            .and_then(|s| s.strip_suffix(')'))
+            .is_some_and(|inner| {
+                let mut parts = inner.split(',');
+                let ok_rgb = (0..3).all(|_| {
+                    parts
+                        .next()
+                        .and_then(|p| p.trim().parse::<u8>().ok())
+                        .is_some()
+                });
+                let ok_a = parts
+                    .next()
+                    .and_then(|p| p.trim().parse::<f32>().ok())
+                    .is_some_and(|a| a.is_finite() && (0.0..=1.0).contains(&a));
+                ok_rgb && ok_a && parts.next().is_none()
+            });
+        if !valid_hex && !valid_rgba {
             return Err(format!(
-                "Card {property} `{resolved}` must be a #RRGGBB or #RRGGBBAA string"
+                "Card {property} `{resolved}` must be a #RRGGBB, #RRGGBBAA, or rgba(r, g, b, a) string"
             ));
         }
         Ok(Some(resolved))
@@ -197,7 +215,7 @@ pub(crate) fn lower_containers_layout(
                 Value::Bool(value) => value,
                 _ => {
                     return Err(
-                        "NavigationItem selected condition must evaluate to Bool".to_owned()
+                        "NavigationItem selected condition must evaluate to Bool".to_owned(),
                     );
                 }
             };
