@@ -41,43 +41,25 @@ pub(super) fn lower_dynamic(
             if condition_value {
                 View::If {
                     condition: true,
-                    then_branch: Box::new(lower_widget(
+                    then_view: Box::new(lower_widget(
                         then_widget,
                         states,
                         components,
                         component_stack,
                     )?),
-                    else_branch: None,
+                    else_view: None,
                 }
             } else {
                 View::If {
                     condition: false,
-                    then_branch: Box::new(View::VStack(Vec::new())),
-                    else_branch: else_widget
+                    then_view: Box::new(View::VStack(Vec::new())),
+                    else_view: else_widget
                         .as_deref()
                         .map(|widget| {
                             lower_widget(widget, states, components, component_stack).map(Box::new)
                         })
                         .transpose()?,
                 }
-            }
-        }
-        Widget::Adaptive { compact, wide } => {
-            // REQ-379: `build_node` picks one of `compact` / `wide` using the
-            // live viewport width, so unlike `View::If` both branches are
-            // needed at build time.
-            View::Adaptive {
-                compact: compact
-                    .as_deref()
-                    .map(|widget| {
-                        lower_widget(widget, states, components, component_stack).map(Box::new)
-                    })
-                    .transpose()?
-                    .unwrap_or_else(|| {
-                        Box::new(lower_widget(wide, states, components, component_stack)?)
-                    }),
-                regular: None,
-                wide: Box::new(lower_widget(wide, states, components, component_stack)?),
             }
         }
         Widget::ComponentCall {
