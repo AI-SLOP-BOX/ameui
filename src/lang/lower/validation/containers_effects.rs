@@ -157,8 +157,14 @@ pub(super) fn validate_containers_effects(
             width,
             height,
         } => {
-            if asset_id.is_empty()
-                || asset_id.chars().count() > 1024
+            if check_expression(asset_id, ctx.state_types)? != AmeType::String {
+                return Err("AssetImage ID expression must have type String".to_owned());
+            }
+            let invalid_static_id = match asset_id {
+                Expr::Literal(Value::String(id)) => id.is_empty() || id.chars().count() > 1024,
+                _ => false,
+            };
+            if invalid_static_id
                 || *revision > crate::asset::MAX_SAFE_ASSET_REVISION
                 || *width == 0
                 || *height == 0
