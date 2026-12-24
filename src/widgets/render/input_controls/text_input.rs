@@ -54,6 +54,13 @@ impl WidgetRenderer {
         let focused = !disabled && self.focused_text_field.as_ref() == Some(&node.identity);
         // REQ-525: on first focus, select the filename stem so inline
         // rename replaces the base name but keeps the extension.
+        let select_all_on_focus = matches!(
+            &node.kind,
+            ViewKind::TextField {
+                select_all_on_focus: true,
+                ..
+            }
+        );
         let select_stem = matches!(
             &node.kind,
             ViewKind::TextField {
@@ -61,7 +68,9 @@ impl WidgetRenderer {
                 ..
             }
         );
-        if focused && select_stem {
+        if focused && select_all_on_focus {
+            editor.update(|state| state.apply_initial_select_all(value));
+        } else if focused && select_stem {
             editor.update(|state| state.apply_initial_stem_selection(value));
         }
         if focused {
