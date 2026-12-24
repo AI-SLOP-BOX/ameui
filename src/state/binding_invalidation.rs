@@ -37,3 +37,12 @@ pub fn binding_name(id: StateId) -> Option<String> {
         .get(&id)
         .cloned()
 }
+
+/// Visits the binding-name registry under a single lock so full ViewTree
+/// dependency walks do not re-lock the global mutex per node dependency (#724).
+pub fn with_binding_names<R>(f: impl FnOnce(&HashMap<StateId, String>) -> R) -> R {
+    let registry = names()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    f(&registry)
+}
