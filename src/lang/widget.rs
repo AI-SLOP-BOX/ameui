@@ -494,6 +494,7 @@ pub(crate) enum Widget {
         select_stem: Option<bool>,
         leading_icon: Option<String>,
         auto_focus: Option<bool>,
+        select_all_on_focus: Option<bool>,
     },
     FormField {
         label: String,

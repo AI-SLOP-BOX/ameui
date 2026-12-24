@@ -104,6 +104,7 @@ pub(super) fn lower_inputs(
             select_stem,
             leading_icon,
             auto_focus,
+            select_all_on_focus,
         } => {
             let value = states
                 .get(binding)
@@ -155,7 +156,8 @@ pub(super) fn lower_inputs(
                 .disabled(disabled)
                 .read_only(read_only.unwrap_or(false))
                 .select_stem(select_stem.unwrap_or(false))
-                .autofocus(auto_focus.unwrap_or(false));
+                .autofocus(auto_focus.unwrap_or(false))
+                .select_all_on_focus(select_all_on_focus.unwrap_or(false));
             if let Some(submit_action) = submit_action {
                 field =
                     field.submit_action_id(resolve_action_id(states, submit_action).into_owned());
