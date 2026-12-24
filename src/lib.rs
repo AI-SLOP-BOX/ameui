@@ -24,6 +24,7 @@ pub mod animated_text;
 pub mod app;
 pub mod asset;
 pub(crate) mod async_guard;
+pub mod auto_hide;
 #[doc(hidden)]
 pub mod backup;
 // REQ-444 pure deterministic ordered/blue-noise dither matrix + channel helper.
