@@ -276,6 +276,28 @@ impl MotionTokens {
             )
     }
 
+    /// Spring assigned to `surface`, if enabled on this token set (`#614`).
+    pub fn spring_for(&self, surface: MotionSurface) -> Option<crate::motion::spring::Spring> {
+        if !self.uses_spring(surface) {
+            return None;
+        }
+        let spec = self.for_surface(surface);
+        Some(crate::motion::spring::Spring::critically_damped(
+            spec.duration(),
+        ))
+    }
+
+    /// Resolve a surface transition progress in `0.0..=1.0`, honoring `MotionPolicy`.
+    pub fn resolve_surface(
+        &self,
+        surface: MotionSurface,
+        policy: MotionPolicy,
+        elapsed_ms: u64,
+    ) -> f32 {
+        let spec = self.for_surface(surface);
+        policy.resolve(&spec, elapsed_ms)
+    }
+
     /// The level that owns `event`.
     pub const fn level_for(&self, event: EventKind) -> MotionLevel {
         match event {
@@ -489,6 +511,22 @@ mod surface_motion_tests {
         assert!(tokens.uses_spring(MotionSurface::Tabs));
         assert!(tokens.uses_spring(MotionSurface::Toast));
         assert!(!tokens.uses_spring(MotionSurface::ListItem));
+        assert!(tokens.spring_for(MotionSurface::Disclosure).is_some());
+        assert!(tokens.spring_for(MotionSurface::Tabs).is_some());
+        assert!(tokens.spring_for(MotionSurface::Toast).is_some());
+        assert!(tokens.spring_for(MotionSurface::ListItem).is_none());
+        assert_eq!(
+            tokens.resolve_surface(MotionSurface::Disclosure, MotionPolicy::Reduced, 0),
+            1.0
+        );
+        assert_eq!(
+            tokens.resolve_surface(MotionSurface::Tabs, MotionPolicy::Full, 0),
+            0.0
+        );
+        assert_eq!(
+            tokens.resolve_surface(MotionSurface::Tabs, MotionPolicy::Full, 140),
+            1.0
+        );
     }
 }
 
