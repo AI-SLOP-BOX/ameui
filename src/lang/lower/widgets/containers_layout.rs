@@ -1,6 +1,30 @@
 use super::widget_misc::WidgetMisc;
 use super::*;
 
+fn resolve_surface_color(
+    property: &str,
+    value: &Option<String>,
+    states: &dyn StateLookup,
+) -> Result<Option<String>, String> {
+    let Some(raw) = value.as_deref() else {
+        return Ok(None);
+    };
+    if raw.contains('{') && raw.contains('}') {
+        let resolved = render_template(raw, states)?;
+        let valid_hex = resolved.len() == 7
+            && resolved.starts_with('#')
+            && resolved[1..].bytes().all(|byte| byte.is_ascii_hexdigit());
+        if !valid_hex {
+            return Err(format!(
+                "Card {property} `{resolved}` must be a #RRGGBB string"
+            ));
+        }
+        Ok(Some(resolved))
+    } else {
+        Ok(Some(raw.to_owned()))
+    }
+}
+
 /// REQ-450: bounds a `SettingsRow` label track. Kept in sync with the parser's
 /// `label_width` range so an auto-derived width is always a legal row width.
 const ALIGN_GROUP_MIN_LABEL_WIDTH: u32 = 48;
@@ -252,8 +276,8 @@ pub(crate) fn lower_containers_layout(
             hover_elevation: *hover_elevation,
             hover_strength: *hover_strength,
             hover_scale: *hover_scale,
-            background_color: background_color.clone(),
-            border_color: border_color.clone(),
+            background_color: resolve_surface_color("background", background_color, states)?,
+            border_color: resolve_surface_color("border_color", border_color, states)?,
             radius: *radius,
             border: *border,
             border_width: *border_width,
