@@ -96,6 +96,11 @@ impl WidgetRenderer {
         &self.retained_tree
     }
 
+    /// Mutable access to the persistent retained node tree for leaf-binding fast-path updates.
+    pub fn retained_tree_mut(&mut self) -> &mut crate::retained_tree::RetainedTree {
+        &mut self.retained_tree
+    }
+
     /// Returns the 4-pass frame pipeline guard.
     pub fn pipeline_guard(&self) -> &crate::retained_tree::FramePipelineGuard {
         &self.pipeline_guard
