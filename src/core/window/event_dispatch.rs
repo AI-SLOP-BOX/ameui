@@ -351,20 +351,35 @@ impl<A: App> AmeApplication<A> {
                             || pagination_clicked.is_some()
                             || self.widgets.select_menu_contains(*x, *y);
                         let (win_w, win_h) = self.current_logical_window_size();
-                        let start_drag = self.window_config.as_ref().is_some_and(|config| {
-                            csd_native::should_start_drag(csd_native::DragStartQuery {
-                                csd_active: config.csd && config.titlebar_hidden,
-                                spec: csd_native::spec_from_config(config),
-                                width: win_w,
-                                height: win_h,
-                                x: *x,
-                                y: *y,
-                                widget_hit,
-                                left_button: true,
-                            })
-                        });
-                        if start_drag && let Some(window) = &self.window {
-                            let _ = window.drag_window();
+                        let csd_active = self
+                            .window_config
+                            .as_ref()
+                            .is_some_and(|config| config.csd && config.titlebar_hidden);
+                        let resize_dir = if !widget_hit {
+                            csd_native::resize_direction_at(csd_active, win_w, win_h, *x, *y)
+                        } else {
+                            None
+                        };
+                        if let Some(direction) = resize_dir
+                            && let Some(window) = &self.window
+                        {
+                            let _ = window.drag_resize_window(direction);
+                        } else {
+                            let start_drag = self.window_config.as_ref().is_some_and(|config| {
+                                csd_native::should_start_drag(csd_native::DragStartQuery {
+                                    csd_active: config.csd && config.titlebar_hidden,
+                                    spec: csd_native::spec_from_config(config),
+                                    width: win_w,
+                                    height: win_h,
+                                    x: *x,
+                                    y: *y,
+                                    widget_hit,
+                                    left_button: true,
+                                })
+                            });
+                            if start_drag && let Some(window) = &self.window {
+                                let _ = window.drag_window();
+                            }
                         }
                     }
                 }
