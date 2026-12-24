@@ -307,6 +307,7 @@ pub mod metaball;
 // create/close(cascade)/reparent(cycle-rejecting)/focus with modal owner-block
 // and focus restoration. No winit/OS window, `.ame` DSL or paint wiring here;
 // only the pure graph and its discriminating pins are consumed today.
+pub mod multi_gesture;
 pub mod multi_window;
 pub mod navigation;
 #[doc(hidden)]
