@@ -103,6 +103,7 @@ pub(super) fn lower_inputs(
             read_only,
             select_stem,
             leading_icon,
+            auto_focus,
         } => {
             let value = states
                 .get(binding)
@@ -153,7 +154,8 @@ pub(super) fn lower_inputs(
                 .allow_reveal(allow_reveal)
                 .disabled(disabled)
                 .read_only(read_only.unwrap_or(false))
-                .select_stem(select_stem.unwrap_or(false));
+                .select_stem(select_stem.unwrap_or(false))
+                .autofocus(auto_focus.unwrap_or(false));
             if let Some(submit_action) = submit_action {
                 field =
                     field.submit_action_id(resolve_action_id(states, submit_action).into_owned());
@@ -275,25 +277,13 @@ pub(super) fn lower_inputs(
             revision,
             width,
             height,
-        } => {
-            let resolved_id = match evaluate(asset_id, states)? {
-                Value::String(s) if s.contains('{') && s.contains('}') => {
-                    render_template(&s, states)?
-                }
-                Value::String(s) => s,
-                _ => return Err("AssetImage ID expression must be String".to_owned()),
-            };
-            if resolved_id.is_empty() || resolved_id.chars().count() > 1024 {
-                return Err("AssetImage ID must be between 1 and 1024 characters".to_owned());
-            }
-            View::AssetImage {
-                asset_id: resolved_id,
-                revision: *revision,
-                width: *width,
-                height: *height,
-                fit: ImageFit::Cover,
-            }
-        }
+        } => View::AssetImage {
+            asset_id: asset_id.clone(),
+            revision: *revision,
+            width: *width,
+            height: *height,
+            fit: ImageFit::Cover,
+        },
         Widget::Checkbox {
             label,
             binding,
