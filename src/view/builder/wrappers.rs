@@ -140,7 +140,9 @@ pub(super) fn try_build_wrapper(
             )
         }
         View::ContextMenu { items, child } => (
-            ViewKind::ContextMenu { items },
+            ViewKind::ContextMenu {
+                items: std::sync::Arc::new(items),
+            },
             vec![build_node(
                 *child,
                 next_id,
