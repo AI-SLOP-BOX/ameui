@@ -540,11 +540,10 @@ app SelectNonEmptyLintRepro {
     #[test]
     fn flags_literal_template_string_in_component_argument() {
         let source = r#"
-component BadgeCard(label: String) {
-  Text(label)
-}
-
 app ComponentLiteralTemplateProbe {
+  component BadgeCard(label: String) {
+    Text(label)
+  }
   window { title: "Template Arg Probe" size: 400, 240 min_size: 200, 120 }
   state user_name: String = "Ada";
   view {
