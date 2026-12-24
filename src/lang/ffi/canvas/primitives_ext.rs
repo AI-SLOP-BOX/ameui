@@ -1,7 +1,14 @@
 use super::{ClipRect, FfiCanvas};
 
 impl FfiCanvas {
-    fn point_to_segment_dist(px: f32, py: f32, x0: f32, y0: f32, x1: f32, y1: f32) -> f32 {
+    pub(super) fn point_to_segment_dist(
+        px: f32,
+        py: f32,
+        x0: f32,
+        y0: f32,
+        x1: f32,
+        y1: f32,
+    ) -> f32 {
         let vx = x1 - x0;
         let vy = y1 - y0;
         let len2 = vx * vx + vy * vy;
@@ -15,7 +22,7 @@ impl FfiCanvas {
         (dx * dx + dy * dy).sqrt()
     }
 
-    fn fill_capsule(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn fill_capsule(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [x0, y0, x1, y1, radius, _] = p;
         if ![x0, y0, x1, y1, radius].into_iter().all(f32::is_finite) || radius <= 0.0 {
             return;
@@ -35,7 +42,7 @@ impl FfiCanvas {
         }
     }
 
-    fn stroke_capsule(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn stroke_capsule(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [x0, y0, x1, y1, radius, thickness] = p;
         if ![x0, y0, x1, y1, radius, thickness]
             .into_iter()
@@ -62,7 +69,7 @@ impl FfiCanvas {
         }
     }
 
-    fn draw_cross(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn draw_cross(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, half_size, thickness, _, _] = p;
         if ![cx, cy, half_size, thickness]
             .into_iter()
@@ -76,7 +83,7 @@ impl FfiCanvas {
         self.draw_line(clip, [cx, cy - half_size, cx, cy + half_size], t, src);
     }
 
-    fn fill_diamond(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn fill_diamond(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, hw, hh, _, _] = p;
         if ![cx, cy, hw, hh].into_iter().all(f32::is_finite) || hw <= 0.0 || hh <= 0.0 {
             return;
@@ -96,7 +103,7 @@ impl FfiCanvas {
         }
     }
 
-    fn stroke_diamond(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn stroke_diamond(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, hw, hh, thickness, _] = p;
         if ![cx, cy, hw, hh, thickness].into_iter().all(f32::is_finite) || hw <= 0.0 || hh <= 0.0 {
             return;
@@ -108,7 +115,7 @@ impl FfiCanvas {
         self.draw_line(clip, [cx - hw, cy, cx, cy - hh], t, src);
     }
 
-    fn fill_polygon_points(&mut self, clip: ClipRect, pts: &[(f32, f32)], src: [u8; 4]) {
+    pub(super) fn fill_polygon_points(&mut self, clip: ClipRect, pts: &[(f32, f32)], src: [u8; 4]) {
         if pts.len() < 3 {
             return;
         }
@@ -153,7 +160,7 @@ impl FfiCanvas {
         }
     }
 
-    fn stroke_polyline_closed(
+    pub(super) fn stroke_polyline_closed(
         &mut self,
         clip: ClipRect,
         pts: &[(f32, f32)],
@@ -172,7 +179,7 @@ impl FfiCanvas {
         }
     }
 
-    fn draw_x_cross(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn draw_x_cross(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, half_size, thickness, _, _] = p;
         if ![cx, cy, half_size, thickness]
             .into_iter()
@@ -206,7 +213,7 @@ impl FfiCanvas {
         );
     }
 
-    fn draw_checkmark(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn draw_checkmark(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, size, thickness, _, _] = p;
         if ![cx, cy, size, thickness].into_iter().all(f32::is_finite) || size <= 0.0 {
             return;
@@ -222,7 +229,12 @@ impl FfiCanvas {
         self.draw_line(clip, [xm, ym, x1, y1], t, src);
     }
 
-    fn hexagon_points(cx: f32, cy: f32, radius: f32, rotation_rad: f32) -> [(f32, f32); 6] {
+    pub(super) fn hexagon_points(
+        cx: f32,
+        cy: f32,
+        radius: f32,
+        rotation_rad: f32,
+    ) -> [(f32, f32); 6] {
         let mut pts = [(0.0f32, 0.0f32); 6];
         for (i, pt) in pts.iter_mut().enumerate() {
             let a = rotation_rad + (i as f32) * (std::f32::consts::TAU / 6.0);
@@ -231,7 +243,7 @@ impl FfiCanvas {
         pts
     }
 
-    fn fill_hexagon(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn fill_hexagon(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, radius, rotation_rad, _, _] = p;
         if ![cx, cy, radius, rotation_rad]
             .into_iter()
@@ -244,7 +256,7 @@ impl FfiCanvas {
         self.fill_polygon_points(clip, &pts, src);
     }
 
-    fn stroke_hexagon(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn stroke_hexagon(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, radius, rotation_rad, thickness, _] = p;
         if ![cx, cy, radius, rotation_rad, thickness]
             .into_iter()
@@ -257,7 +269,7 @@ impl FfiCanvas {
         self.stroke_polyline_closed(clip, &pts, thickness, src);
     }
 
-    fn star_points(
+    pub(super) fn star_points(
         cx: f32,
         cy: f32,
         outer_radius: f32,
@@ -277,7 +289,7 @@ impl FfiCanvas {
         pts
     }
 
-    fn fill_star(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn fill_star(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, outer_r, inner_r, rotation_rad, _] = p;
         if ![cx, cy, outer_r, inner_r, rotation_rad]
             .into_iter()
@@ -291,7 +303,7 @@ impl FfiCanvas {
         self.fill_polygon_points(clip, &pts, src);
     }
 
-    fn stroke_star(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn stroke_star(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, outer_r, inner_r, rotation_rad, thickness] = p;
         if ![cx, cy, outer_r, inner_r, rotation_rad, thickness]
             .into_iter()
@@ -305,7 +317,7 @@ impl FfiCanvas {
         self.stroke_polyline_closed(clip, &pts, thickness, src);
     }
 
-    fn regular_polygon_points(
+    pub(super) fn regular_polygon_points(
         cx: f32,
         cy: f32,
         radius: f32,
@@ -320,7 +332,13 @@ impl FfiCanvas {
         pts
     }
 
-    fn fill_regular_polygon(&mut self, clip: ClipRect, p: [f32; 6], sides: usize, src: [u8; 4]) {
+    pub(super) fn fill_regular_polygon(
+        &mut self,
+        clip: ClipRect,
+        p: [f32; 6],
+        sides: usize,
+        src: [u8; 4],
+    ) {
         let [cx, cy, radius, rotation_rad, _, _] = p;
         if ![cx, cy, radius, rotation_rad]
             .into_iter()
@@ -333,7 +351,13 @@ impl FfiCanvas {
         self.fill_polygon_points(clip, &pts, src);
     }
 
-    fn stroke_regular_polygon(&mut self, clip: ClipRect, p: [f32; 6], sides: usize, src: [u8; 4]) {
+    pub(super) fn stroke_regular_polygon(
+        &mut self,
+        clip: ClipRect,
+        p: [f32; 6],
+        sides: usize,
+        src: [u8; 4],
+    ) {
         let [cx, cy, radius, rotation_rad, thickness, _] = p;
         if ![cx, cy, radius, rotation_rad, thickness]
             .into_iter()
@@ -346,7 +370,7 @@ impl FfiCanvas {
         self.stroke_polyline_closed(clip, &pts, thickness, src);
     }
 
-    fn draw_arrow(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn draw_arrow(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [x0, y0, x1, y1, head_size, thickness] = p;
         if ![x0, y0, x1, y1, head_size, thickness]
             .into_iter()
@@ -377,7 +401,7 @@ impl FfiCanvas {
         );
     }
 
-    fn draw_dashed_line(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn draw_dashed_line(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [x0, y0, x1, y1, thickness, dash_len] = p;
         if ![x0, y0, x1, y1, thickness, dash_len]
             .into_iter()
@@ -408,7 +432,7 @@ impl FfiCanvas {
         }
     }
 
-    fn parallelogram_points(p: [f32; 6]) -> Option<[(f32, f32); 4]> {
+    pub(super) fn parallelogram_points(p: [f32; 6]) -> Option<[(f32, f32); 4]> {
         let [x, y, w, h, skew_x, _] = p;
         if ![x, y, w, h, skew_x].into_iter().all(f32::is_finite) || w <= 0.0 || h <= 0.0 {
             return None;
@@ -421,13 +445,13 @@ impl FfiCanvas {
         ])
     }
 
-    fn fill_parallelogram(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn fill_parallelogram(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         if let Some(pts) = Self::parallelogram_points(p) {
             self.fill_polygon_points(clip, &pts, src);
         }
     }
 
-    fn stroke_parallelogram(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn stroke_parallelogram(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         if !p[5].is_finite() {
             return;
         }
@@ -436,7 +460,7 @@ impl FfiCanvas {
         }
     }
 
-    fn trapezoid_points(p: [f32; 6]) -> Option<[(f32, f32); 4]> {
+    pub(super) fn trapezoid_points(p: [f32; 6]) -> Option<[(f32, f32); 4]> {
         let [cx, top_y, top_w, bottom_y, bottom_w, _] = p;
         if ![cx, top_y, top_w, bottom_y, bottom_w]
             .into_iter()
@@ -458,13 +482,13 @@ impl FfiCanvas {
         ])
     }
 
-    fn fill_trapezoid(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn fill_trapezoid(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         if let Some(pts) = Self::trapezoid_points(p) {
             self.fill_polygon_points(clip, &pts, src);
         }
     }
 
-    fn stroke_trapezoid(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn stroke_trapezoid(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         if !p[5].is_finite() {
             return;
         }
@@ -473,7 +497,7 @@ impl FfiCanvas {
         }
     }
 
-    fn draw_double_arrow(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn draw_double_arrow(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [x0, y0, x1, y1, head_size, thickness] = p;
         if ![x0, y0, x1, y1, head_size, thickness]
             .into_iter()
@@ -532,7 +556,7 @@ impl FfiCanvas {
         );
     }
 
-    fn draw_dotted_line(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn draw_dotted_line(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [x0, y0, x1, y1, radius, spacing] = p;
         if ![x0, y0, x1, y1, radius, spacing]
             .into_iter()
@@ -558,7 +582,7 @@ impl FfiCanvas {
         }
     }
 
-    fn draw_chevron(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn draw_chevron(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, size, angle_rad, thickness, _] = p;
         if ![cx, cy, size, angle_rad, thickness]
             .into_iter()
@@ -584,7 +608,7 @@ impl FfiCanvas {
         self.draw_line(clip, [w2x, w2y, tip_x, tip_y], t, src);
     }
 
-    fn fill_right_triangle(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn fill_right_triangle(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [x, y, w, h, _, _] = p;
         if ![x, y, w, h].into_iter().all(f32::is_finite) || w <= 0.0 || h <= 0.0 {
             return;
@@ -592,7 +616,7 @@ impl FfiCanvas {
         self.fill_triangle(clip, [x, y, x, y + h, x + w, y + h], src);
     }
 
-    fn stroke_right_triangle(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn stroke_right_triangle(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [x, y, w, h, thickness, _] = p;
         if ![x, y, w, h, thickness].into_iter().all(f32::is_finite) || w <= 0.0 || h <= 0.0 {
             return;
@@ -603,7 +627,7 @@ impl FfiCanvas {
         self.draw_line(clip, [x + w, y + h, x, y], t, src);
     }
 
-    fn fill_circle_segment(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn fill_circle_segment(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, radius, start_rad, end_rad, _] = p;
         if ![cx, cy, radius, start_rad, end_rad]
             .into_iter()
@@ -675,7 +699,7 @@ impl FfiCanvas {
         }
     }
 
-    fn fill_ngon(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn fill_ngon(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, radius, sides, rotation_rad, _] = p;
         if ![cx, cy, radius, sides, rotation_rad]
             .into_iter()
@@ -688,7 +712,7 @@ impl FfiCanvas {
         self.fill_regular_polygon(clip, [cx, cy, radius, rotation_rad, 0.0, 0.0], n, src);
     }
 
-    fn stroke_ngon(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
+    pub(super) fn stroke_ngon(&mut self, clip: ClipRect, p: [f32; 6], src: [u8; 4]) {
         let [cx, cy, radius, sides, rotation_rad, thickness] = p;
         if ![cx, cy, radius, sides, rotation_rad, thickness]
             .into_iter()
