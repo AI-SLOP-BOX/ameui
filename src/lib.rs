@@ -453,7 +453,7 @@ pub mod testing;
 // still pending; only this pure profile and its pins are consumed today.
 pub(crate) mod parley_raster;
 pub mod text_engine;
-pub mod text_measure_gate;
+pub(crate) mod text_measure_gate;
 pub mod theme;
 // REQ-526 pure visible-range thumbnail cancellation decision helper. Applying
 // it to real decode jobs is pending (AssetDecodePool has no cancel API).
@@ -468,6 +468,7 @@ pub(crate) mod type_ahead;
 // Crate-private atomic file replacement shared by state persistence.
 pub(crate) mod atomic_file;
 pub mod undo;
+pub mod unsaved_changes_guard;
 // REQ-462 drag/scrub undo coalescing policy slice; registered here so only
 // lib.rs needs touching for module wiring (undo-runtime/Slider wiring pending).
 pub(crate) mod undo_coalesce;
