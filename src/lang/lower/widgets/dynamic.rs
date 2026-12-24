@@ -7,6 +7,22 @@ pub(super) fn lower_dynamic(
     component_stack: &mut Vec<String>,
 ) -> Result<Option<View>, String> {
     let view = match widget {
+        Widget::Responsive {
+            breakpoint,
+            narrow,
+            wide,
+        } => View::Responsive {
+            breakpoint: *breakpoint,
+            regular_breakpoint: None,
+            compact: Some(Box::new(lower_widget(
+                narrow,
+                states,
+                components,
+                component_stack,
+            )?)),
+            regular: None,
+            wide: Box::new(lower_widget(wide, states, components, component_stack)?),
+        },
         Widget::If {
             condition,
             then_widget,
