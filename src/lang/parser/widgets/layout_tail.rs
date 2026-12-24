@@ -190,7 +190,9 @@ impl Parser {
                             }
                             "background" | "border_color" => {
                                 let value = self.take_string("#RRGGBB surface color")?;
-                                if parse_theme_color(&value).is_none() {
+                                if !(value.contains('{') && value.contains('}'))
+                                    && parse_theme_color(&value).is_none()
+                                {
                                     return Err(self.error_here(format!(
                                         "Card {property} must be a #RRGGBB string"
                                     )));
