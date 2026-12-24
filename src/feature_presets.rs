@@ -19,11 +19,14 @@
 //! `resvg`, `arboard`, `muda`, and `tray-icon` as `optional` and wires them to
 //! `compiler`, `watch`, `svg`, and `tray` (with `motion-fx` forwarding to
 //! `ameui-motion/morph-fx`), while `aot-runtime` and `ffi` remain empty flags.
-//! Full module-level `#[cfg(feature = ...)]` gating, shrinking `image`
-//! decoders, switching `crate-type`, and actually measuring release binary /
-//! `.wasm` bytes remain follow-up work owned by the centralized Linux CI.
-//! The delta below is still an *estimate of the intended partition*, not a
-//! measured binary-size reduction.
+//! `wasm32-unknown-unknown` release `.wasm` sizes are now measured and recorded
+//! in `docs/performance-baselines.md` (`minimal`: 13,648,897 B raw / 5,379,700 B
+//! gzip; `desktop`: 16,143,902 B raw / 6,212,956 B gzip; `studio`: 16,121,544 B
+//! raw / 6,211,495 B gzip; delta -15.3% raw / -13.4% gzip). Full module-level
+//! `#[cfg(feature = ...)]` gating, shrinking `image` decoders, switching
+//! `crate-type`, and native release binary measurements remain follow-up work
+//! owned by the centralized Linux CI. The delta API below remains a dependency
+//! count estimate.
 
 use std::collections::BTreeSet;
 use std::str::FromStr;
