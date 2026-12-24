@@ -395,6 +395,15 @@ pub trait App {
         self.try_shared_view_tree().map(|tree| tree.map(Arc::new))
     }
 
+    /// Applies dirty leaf-only binding updates directly to `retained` and the
+    /// cached `ViewTree`, bypassing full re-lowering when supported.
+    fn try_drain_leaf_fast_path(
+        &mut self,
+        _retained: &mut crate::retained_tree::RetainedTree,
+    ) -> Option<Arc<ViewTree>> {
+        None
+    }
+
     /// Receives visible ranges requested by virtual lists in the last rendered
     /// tree. Language runtimes can use these ranges to lower only visible rows.
     fn set_virtual_list_ranges(&mut self, _ranges: &HashMap<String, Range<usize>>) {}
@@ -527,184 +536,4 @@ pub trait App {
     ///
     /// The default delegates to [`Self::canvas_cursor`] and wraps its icon, so
     /// apps overriding only the older hook keep their exact behavior. Override
-    /// this hook to return [`CanvasCursorSpec::Named`] with the `name` of a
-    /// cursor registered through [`Self::custom_cursors`] — for example a pen,
-    /// eyedropper, orbit, or roto-brush-size cursor. Unknown names fall back to
-    /// the normal widget cursor; they are not an error.
-    fn canvas_cursor_spec(
-        &self,
-        canvas_id: &str,
-        x: f64,
-        y: f64,
-    ) -> Option<crate::app::CanvasCursorSpec> {
-        self.canvas_cursor(canvas_id, x, y)
-            .map(crate::app::CanvasCursorSpec::Icon)
-    }
-
-    /// Opt a canvas into `CursorGrabMode::Locked` for drags started on it.
-    ///
-    /// When this returns `true` and a pointer button is held on a consumed
-    /// Down event, Ame hides the cursor, grabs it in locked mode, and delivers
-    /// unclamped raw relative motion as [`AmeEvent::PointerLockDelta`] plus
-    /// [`CanvasPointerEvent::delta_x`] / [`CanvasPointerEvent::delta_y`] until
-    /// release. Returning `false` (the default) leaves the existing confined
-    /// drag path for text selection and widget scrubbing untouched.
-    ///
-    /// Ame falls back to `CursorGrabMode::Confined` on platforms that reject
-    /// locked mode; raw deltas are best-effort on that path.
-    fn canvas_pointer_lock_requested(&self, _canvas_id: &str) -> bool {
-        false
-    }
-
-    /// Declares a dynamic native tooltip for the current pointer position
-    /// inside a canvas slot (REQ-724). Coordinates `x`/`y` are slot-local
-    /// logical pixels, matching `on_canvas_pointer_event`. Returning `Some(text)`
-    /// displays AmeUI's standard delayed tooltip near the cursor; returning `None`
-    /// hides it (falling back to any static `CanvasAccessibilityItem::tooltip`).
-    fn canvas_tooltip(&self, _canvas_id: &str, _x: f64, _y: f64) -> Option<String> {
-        None
-    }
-
-    /// Window for coalescing canvas `Moved` events, in milliseconds. `None`
-    /// disables coalescing (every motion sample is delivered immediately).
-    /// The default 8 ms is one frame at 120 Hz and keeps 1000 Hz pointers from
-    /// forcing a repaint per sample.
-    fn canvas_move_coalescing_ms(&self) -> Option<f64> {
-        Some(8.0)
-    }
-
-    /// Declares a canvas slot's content for screen readers: one entry per
-    /// meaningful element (clip, note, marker) with canvas-local logical
-    /// bounds. Items expose their role's actions (click, increment/decrement,
-    /// set value, focus) to AccessKit and keyboard navigation. Return an empty
-    /// `Vec` to keep a canvas opaque (the default).
-    fn canvas_accessibility_items(&self, _canvas_id: &str) -> Vec<CanvasAccessibilityItem> {
-        Vec::new()
-    }
-
-    /// Handles an accessibility or keyboard-focus action on an item declared by
-    /// [`Self::canvas_accessibility_items`]. Return `true` if handled (requests
-    /// a redraw).
-    fn on_canvas_item_action(
-        &mut self,
-        _canvas_id: &str,
-        _item_index: usize,
-        _item: &CanvasAccessibilityItem,
-        _action: CanvasAccessibilityAction,
-    ) -> bool {
-        false
-    }
-
-    /// Starts a typed drag-and-drop payload from a canvas at canvas-local `(x, y)`.
-    fn begin_canvas_drag(
-        &mut self,
-        _canvas_id: &str,
-        _x: f64,
-        _y: f64,
-    ) -> Option<crate::cross_window_dnd::TypedPayload> {
-        None
-    }
-
-    /// Queries whether a canvas accepts `payload` at canvas-local `(x, y)`.
-    fn accepts_canvas_payload(
-        &self,
-        _canvas_id: &str,
-        _x: f64,
-        _y: f64,
-        _payload: &crate::cross_window_dnd::TypedPayload,
-    ) -> bool {
-        false
-    }
-
-    /// Delivers a dropped `TypedPayload` to a canvas at canvas-local `(x, y)`.
-    fn on_canvas_drop(
-        &mut self,
-        _canvas_id: &str,
-        _x: f64,
-        _y: f64,
-        _payload: crate::cross_window_dnd::TypedPayload,
-    ) -> bool {
-        false
-    }
-
-    /// Opt in to host-owned text undo/redo instead of widget-local history (REQ-692).
-    fn integrates_text_edit_undo(&self) -> bool {
-        false
-    }
-
-    /// Receives a text edit commit with grouping hint when `integrates_text_edit_undo` is true.
-    fn on_text_edit_commit(&mut self, _record: TextEditUndoRecord) {}
-
-    /// Handles Cmd/Ctrl+Z or Cmd/Ctrl+Shift+Z/Y when `integrates_text_edit_undo` is true.
-    fn on_text_edit_undo_request(
-        &mut self,
-        _view_id: crate::view::ViewId,
-        _action: TextEditUndoAction,
-    ) -> bool {
-        false
-    }
-
-    /// Whether a canvas slot's recorded scene must be re-recorded this frame.
-    /// Returning `false` replays the cached scene and skips the `draw_canvas`
-    /// callback entirely, so idle canvases cost neither host CPU time nor
-    /// recording work. Ame still re-records whenever the slot's geometry or
-    /// scale factor changes. Default: `true` (redraw every frame).
-    fn canvas_scene_dirty(&self, _canvas_id: &str) -> bool {
-        true
-    }
-
-    /// Non-destructive per-canvas scene revision (#111). When this returns a
-    /// non-zero revision (or changes from the last drawn revision), the renderer
-    /// compares revisions without mutating host state inside a `&self` query.
-    fn canvas_scene_revision(&self, _canvas_id: &str) -> Option<u64> {
-        None
-    }
-
-    /// Build context-menu items at right-click time for a Canvas slot (#115).
-    fn on_canvas_context_menu(
-        &mut self,
-        _canvas_id: &str,
-        _x: f64,
-        _y: f64,
-    ) -> Vec<crate::view::ContextMenuItem> {
-        Vec::new()
-    }
-
-    /// Receives the live [`crate::app::WindowManager`] once the native event loop is ready.
-    fn on_window_manager_ready(&mut self, _manager: crate::app::WindowManager) {}
-
-    /// Chooses window configuration for a named window key (`"main"` for primary).
-    fn window_config_for(&self, key: &str) -> WindowConfig {
-        if key == crate::app::PRIMARY_WINDOW_KEY {
-            self.window_config()
-        } else {
-            WindowConfig {
-                title: key.to_owned(),
-                ..WindowConfig::default()
-            }
-        }
-    }
-
-    /// Builds the UI tree for a named secondary window key.
-    fn window_view_with_state(&mut self, _key: &str, state: &mut ViewStateStore) -> View {
-        self.view_with_state(state)
-    }
-
-    /// Handles a message sent to a managed window via [`crate::app::WindowManager::send_to_window`].
-    fn on_window_message(&mut self, _key: &str, message: &str) {
-        self.on_event(&AmeEvent::AppMessage(message.to_owned()));
-    }
-
-    /// Decides whether closing a named managed window should proceed.
-    fn on_window_close_requested(&mut self, key: &str) -> bool {
-        if key == crate::app::PRIMARY_WINDOW_KEY {
-            self.on_close_requested()
-        } else {
-            true
-        }
-    }
-}
-
-#[cfg(test)]
-#[path = "traits_tests.rs"]
-mod tests;
+500 more chars omitted...
