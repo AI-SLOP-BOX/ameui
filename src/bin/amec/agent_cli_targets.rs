@@ -190,6 +190,16 @@ fn current_value(kind: &ViewKind) -> Value {
     }
 }
 
+fn placeholder_text(kind: &ViewKind) -> Option<&str> {
+    match kind {
+        ViewKind::TextField { placeholder, .. } | ViewKind::TextArea { placeholder, .. } => {
+            Some(placeholder.as_str())
+        }
+        ViewKind::CommandPalette { placeholder, .. } => placeholder.as_deref(),
+        _ => None,
+    }
+}
+
 fn action_id(kind: &ViewKind) -> Option<String> {
     match kind {
         ViewKind::Button { action_id, .. }
@@ -384,6 +394,7 @@ fn walk_targets(
                 "binding": binding,
                 "clickable": clickable,
                 "typable": typable,
+                "placeholder": placeholder_text(&node.kind),
                 "enabled": enabled,
                 "visible": visible,
                 "focusable": focusable,
@@ -422,6 +433,7 @@ fn walk_targets(
                     "binding": Value::Null,
                     "clickable": visible,
                     "typable": visible,
+                    "placeholder": placeholder.as_deref(),
                     "enabled": true,
                     "visible": visible,
                     "focusable": visible,
@@ -543,8 +555,21 @@ fn lang_value_to_json(value: &ame_ui::lang::Value) -> Value {
 pub(crate) fn build_list_targets_payload(
     path: &str,
     source: &str,
-    harness: &ame_ui::testing::UiTestHarness<ame_ui::lang::AmeRuntime>,
+    harness: &mut ame_ui::testing::UiTestHarness<ame_ui::lang::AmeRuntime>,
 ) -> Value {
+    // Use viewport-absolute logical coordinates from measurement_report so
+    // returned bounds match coordinate clicks rather than parent-local layout.
+    let viewport_bounds: std::collections::HashMap<ame_ui::view::ViewId, [f32; 4]> = harness
+        .measurement_report()
+        .ok()
+        .map(|report| {
+            report
+                .nodes
+                .into_iter()
+                .filter_map(|node| node.geometry.map(|g| (node.id, g.bounds)))
+                .collect()
+        })
+        .unwrap_or_default();
     let scale = harness.scale_factor();
     let window_title = harness.app().rendered_window_title();
     let bindings: serde_json::Map<String, Value> = harness
@@ -558,13 +583,19 @@ pub(crate) fn build_list_targets_payload(
         scale,
         source,
         true,
-        |id| harness.layout_bounds(id),
+        |id| {
+            viewport_bounds
+                .get(&id)
+                .copied()
+                .or_else(|| harness.layout_bounds(id))
+        },
         |id| Some(harness.is_focusable(id)),
     );
     json!({
         "status": "ok",
         "source": path,
         "window_title": window_title,
+        "bounds_space": "viewport",
         "targets": targets,
         "bindings": bindings,
     })

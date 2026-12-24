@@ -81,8 +81,11 @@ app TargetsAfterAction {
         },
     )
     .unwrap();
-    let payload =
-        crate::agent_cli::build_list_targets_payload("targets_after_action.ame", source, &harness);
+    let payload = crate::agent_cli::build_list_targets_payload(
+        "targets_after_action.ame",
+        source,
+        &mut harness,
+    );
     assert_eq!(payload["bindings"]["page"], "settings");
     let targets = payload["targets"].as_array().unwrap();
     assert_eq!(targets.len(), 1);
@@ -130,7 +133,7 @@ app VirtualListVariableProbe {
     {
         runtime.set_virtual_list_size("rows", len);
     }
-    let harness = ame_ui::testing::UiTestHarness::new(
+    let mut harness = ame_ui::testing::UiTestHarness::new(
         runtime,
         ame_ui::app::Viewport {
             width: 640,
@@ -138,8 +141,11 @@ app VirtualListVariableProbe {
         },
     )
     .unwrap();
-    let payload =
-        crate::agent_cli::build_list_targets_payload("vlist_measure_repro.ame", source, &harness);
+    let payload = crate::agent_cli::build_list_targets_payload(
+        "vlist_measure_repro.ame",
+        source,
+        &mut harness,
+    );
     let targets = payload["targets"].as_array().unwrap();
     let labels: Vec<&str> = targets
         .iter()
@@ -181,7 +187,7 @@ app TargetStateProbe {
     )
     .unwrap();
     let payload =
-        crate::agent_cli::build_list_targets_payload("target_state.ame", source, &harness);
+        crate::agent_cli::build_list_targets_payload("target_state.ame", source, &mut harness);
     let targets = payload["targets"].as_array().unwrap();
     let save = targets
         .iter()
@@ -210,7 +216,7 @@ app TargetStateProbe {
         .expect("Ready interactive");
     assert!(harness.click_interactive(ready_target).unwrap());
     let payload_after =
-        crate::agent_cli::build_list_targets_payload("target_state.ame", source, &harness);
+        crate::agent_cli::build_list_targets_payload("target_state.ame", source, &mut harness);
     let targets_after = payload_after["targets"].as_array().unwrap();
     let save_after = targets_after
         .iter()
@@ -394,7 +400,7 @@ app TargetSelectorProbe {
     .expect("binding=email should type into the primary email field only");
 
     // 4. Click by stable id from --list-targets
-    let harness = ame_ui::testing::UiTestHarness::new(
+    let mut harness = ame_ui::testing::UiTestHarness::new(
         compile(),
         ame_ui::app::Viewport {
             width: 640,
@@ -403,7 +409,7 @@ app TargetSelectorProbe {
     )
     .unwrap();
     let payload =
-        crate::agent_cli::build_list_targets_payload("selector_probe.ame", source, &harness);
+        crate::agent_cli::build_list_targets_payload("selector_probe.ame", source, &mut harness);
     let right_id = payload["targets"]
         .as_array()
         .unwrap()
