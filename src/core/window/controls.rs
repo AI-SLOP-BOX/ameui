@@ -571,13 +571,25 @@ impl<A: App> AmeApplication<A> {
     }
 }
 
+pub(crate) fn ime_purpose_for_input_hint(
+    text_focused: bool,
+    hint: crate::platform::InputHint,
+) -> winit::window::ImePurpose {
+    if text_focused {
+        hint.ime_purpose()
+    } else {
+        winit::window::ImePurpose::Normal
+    }
+}
+
 pub(crate) fn ime_purpose_for_focus(
     text_focused: bool,
     is_password: bool,
 ) -> winit::window::ImePurpose {
-    if text_focused && is_password {
-        winit::window::ImePurpose::Password
+    let hint = if is_password {
+        crate::platform::InputHint::Password
     } else {
-        winit::window::ImePurpose::Normal
-    }
+        crate::platform::InputHint::Normal
+    };
+    ime_purpose_for_input_hint(text_focused, hint)
 }
