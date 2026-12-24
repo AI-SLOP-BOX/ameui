@@ -72,7 +72,7 @@ resvg = { version = "0.51.0", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 swash = "0.2"
-taffy = "0.15"
+taffy = "0.17"
 unicode-segmentation = "1"
 unicode-script = "0.5"
 unicode-width = "0.2.2"
