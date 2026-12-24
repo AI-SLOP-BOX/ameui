@@ -8,6 +8,12 @@ impl<A: App> AmeApplication<A> {
         &mut self,
         viewport: Viewport,
     ) -> Result<(Arc<crate::view::ViewTree>, ActionRegistry), String> {
+        if let Some(tree) = self
+            .app
+            .try_drain_leaf_fast_path(self.widgets.retained_tree_mut())
+        {
+            return Ok((tree, ActionRegistry::default()));
+        }
         let shared = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.app.set_layout_viewport(viewport);
             self.app.try_shared_view_tree_arc()
@@ -187,7 +193,7 @@ impl<A: App> AmeApplication<A> {
                 &mut self.view_state,
                 &theme,
                 scale_factor as f32,
-                true,
+                false,
                 &assets,
                 &self.state_context,
                 &mut dispatch,
