@@ -14,6 +14,10 @@
 //! - [`restore_offset`] samples an eased return-to-zero curve at a timestamp,
 //!   landing on exactly `0.0` at the deadline.
 //! - [`nearest_snap_point`] picks the nearest snap coordinate within a threshold.
+//! - [`carousel_card_snap_points`] computes center-aligned horizontal snap
+//!   offsets for overlapping card carousels.
+//! - [`carousel_depth_transform`] maps a card's distance from the viewport
+//!   center to smooth `scale`, `opacity`, and `z_index` depth values.
 //!
 //! The renderer's scroll physics consults these helpers directly: touch drags
 //! call [`rubber_band_offset`] at the edge, release captures the displacement
@@ -147,6 +151,103 @@ pub(crate) fn nearest_snap_point(offset: f32, points: &[f32], threshold: f32) ->
     best.map(|(point, _)| point)
 }
 
+/// Visual depth transform for a card in a horizontal carousel based on its
+/// distance from the viewport center.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CarouselDepthTransform {
+    pub(crate) scale: f32,
+    pub(crate) opacity: f32,
+    pub(crate) z_index: i32,
+}
+
+/// Maximum `z_index` assigned to a card aligned exactly with the viewport center.
+pub(crate) const CAROUSEL_MAX_Z_INDEX: i32 = 1000;
+
+/// Compute center-aligned horizontal scroll snap offsets for a card carousel.
+///
+/// Positive `overlap` pulls adjacent cards closer together (reducing the stride
+/// to `card_width - overlap`); negative `overlap` acts as a positive gap.
+/// Returned offsets are clamped to the reachable scroll range `[0.0, max_offset]`.
+///
+/// Fails closed to an empty `Vec` when `item_count == 0`, any dimension is
+/// non-finite, `card_width <= 0.0`, `viewport_width < 0.0`, or `overlap >= card_width`.
+pub(crate) fn carousel_card_snap_points(
+    item_count: usize,
+    card_width: f32,
+    overlap: f32,
+    viewport_width: f32,
+) -> Vec<f32> {
+    if item_count == 0
+        || !card_width.is_finite()
+        || card_width <= 0.0
+        || !overlap.is_finite()
+        || !viewport_width.is_finite()
+        || viewport_width < 0.0
+    {
+        return Vec::new();
+    }
+    let card_w = f64::from(card_width);
+    let stride = card_w - f64::from(overlap);
+    if !stride.is_finite() || stride <= 0.0 {
+        return Vec::new();
+    }
+    let viewport_w = f64::from(viewport_width);
+    let total_width = card_w + stride * (item_count - 1) as f64;
+    let max_offset = (total_width - viewport_w).max(0.0);
+
+    let mut points = Vec::with_capacity(item_count);
+    for index in 0..item_count {
+        let center_x = index as f64 * stride + card_w * 0.5;
+        let offset = (center_x - viewport_w * 0.5).clamp(0.0, max_offset) as f32;
+        if offset.is_finite() {
+            points.push(offset);
+        }
+    }
+    points
+}
+
+/// Compute `scale`, `opacity`, and `z_index` for a carousel card from its
+/// horizontal center distance to the viewport center.
+///
+/// Distance is normalized by `falloff_distance` and clamped to `[0.0, 1.0]`.
+/// `min_scale` and `min_opacity` are clamped to `[0.0, 1.0]`.
+/// Any non-finite input or non-positive `falloff_distance` fails closed to a
+/// neutral transform (`scale: 1.0, opacity: 1.0, z_index: 0`).
+pub(crate) fn carousel_depth_transform(
+    card_center_x: f32,
+    viewport_center_x: f32,
+    falloff_distance: f32,
+    min_scale: f32,
+    min_opacity: f32,
+) -> CarouselDepthTransform {
+    if !card_center_x.is_finite()
+        || !viewport_center_x.is_finite()
+        || !falloff_distance.is_finite()
+        || falloff_distance <= 0.0
+        || !min_scale.is_finite()
+        || !min_opacity.is_finite()
+    {
+        return CarouselDepthTransform {
+            scale: 1.0,
+            opacity: 1.0,
+            z_index: 0,
+        };
+    }
+    let min_scale = f64::from(min_scale.clamp(0.0, 1.0));
+    let min_opacity = f64::from(min_opacity.clamp(0.0, 1.0));
+    let distance = (f64::from(card_center_x) - f64::from(viewport_center_x)).abs();
+    let t = (distance / f64::from(falloff_distance)).clamp(0.0, 1.0);
+    let closeness = 1.0 - t;
+    let scale = (min_scale + (1.0 - min_scale) * closeness) as f32;
+    let opacity = (min_opacity + (1.0 - min_opacity) * closeness) as f32;
+    let z_index = (closeness * f64::from(CAROUSEL_MAX_Z_INDEX)).round() as i32;
+    CarouselDepthTransform {
+        scale: if scale.is_finite() { scale } else { 1.0 },
+        opacity: if opacity.is_finite() { opacity } else { 1.0 },
+        z_index,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -243,5 +344,73 @@ mod tests {
         assert_eq!(nearest_snap_point(96.0, &points, f32::NAN), None);
         assert_eq!(nearest_snap_point(96.0, &points, -1.0), None);
         assert_eq!(nearest_snap_point(96.0, &[], 10.0), None);
+    }
+
+    #[test]
+    fn carousel_snap_points_support_overlap_and_clamp_to_range() {
+        // 4 cards, width 200, overlap 40 (stride 160), viewport 300:
+        // total width = 200 + 3 * 160 = 680, max_offset = 380.
+        // centers = [100, 260, 420, 580], centered offsets = [-50, 110, 270, 430].
+        // clamped = [0, 110, 270, 380].
+        assert_eq!(
+            carousel_card_snap_points(4, 200.0, 40.0, 300.0),
+            vec![0.0, 110.0, 270.0, 380.0]
+        );
+        // Negative overlap acts as a gap (stride 220).
+        assert_eq!(
+            carousel_card_snap_points(3, 200.0, -20.0, 200.0),
+            vec![0.0, 220.0, 440.0]
+        );
+        // Single card always snaps to 0.0.
+        assert_eq!(carousel_card_snap_points(1, 180.0, 20.0, 300.0), vec![0.0]);
+        // Degenerate or non-finite inputs fail closed.
+        assert!(carousel_card_snap_points(0, 200.0, 40.0, 300.0).is_empty());
+        assert!(carousel_card_snap_points(3, 200.0, 200.0, 300.0).is_empty());
+        assert!(carousel_card_snap_points(3, 200.0, 250.0, 300.0).is_empty());
+        assert!(carousel_card_snap_points(3, 0.0, 0.0, 300.0).is_empty());
+        assert!(carousel_card_snap_points(3, f32::NAN, 0.0, 300.0).is_empty());
+        assert!(carousel_card_snap_points(3, 200.0, f32::INFINITY, 300.0).is_empty());
+        assert!(carousel_card_snap_points(3, 200.0, 0.0, -10.0).is_empty());
+    }
+
+    #[test]
+    fn carousel_depth_transform_scales_fades_and_orders_by_center_distance() {
+        let center = carousel_depth_transform(150.0, 150.0, 200.0, 0.8, 0.5);
+        assert_eq!(center.scale, 1.0);
+        assert_eq!(center.opacity, 1.0);
+        assert_eq!(center.z_index, CAROUSEL_MAX_Z_INDEX);
+
+        let left_mid = carousel_depth_transform(50.0, 150.0, 200.0, 0.8, 0.5);
+        let right_mid = carousel_depth_transform(250.0, 150.0, 200.0, 0.8, 0.5);
+        assert_eq!(left_mid, right_mid);
+        assert!((left_mid.scale - 0.9).abs() < 1e-6);
+        assert!((left_mid.opacity - 0.75).abs() < 1e-6);
+        assert_eq!(left_mid.z_index, CAROUSEL_MAX_Z_INDEX / 2);
+
+        let far = carousel_depth_transform(500.0, 150.0, 200.0, 0.8, 0.5);
+        assert!((far.scale - 0.8).abs() < 1e-6);
+        assert!((far.opacity - 0.5).abs() < 1e-6);
+        assert_eq!(far.z_index, 0);
+
+        assert!(center.z_index > left_mid.z_index && left_mid.z_index > far.z_index);
+
+        // Non-finite or non-positive falloff fails closed to neutral values.
+        let neutral = CarouselDepthTransform {
+            scale: 1.0,
+            opacity: 1.0,
+            z_index: 0,
+        };
+        assert_eq!(
+            carousel_depth_transform(100.0, 150.0, 0.0, 0.8, 0.5),
+            neutral
+        );
+        assert_eq!(
+            carousel_depth_transform(f32::NAN, 150.0, 200.0, 0.8, 0.5),
+            neutral
+        );
+        assert_eq!(
+            carousel_depth_transform(100.0, 150.0, 200.0, f32::NAN, 0.5),
+            neutral
+        );
     }
 }
