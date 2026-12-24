@@ -488,7 +488,7 @@ fn opt_shadows(shadows: Option<&crate::view::ShadowEffects>) -> String {
 
 fn opt_adaptive_grid(grid: Option<&crate::view::AdaptiveGridSpec>) -> String {
     let Some(g) = grid else {
-        return "None".to_owned(),
+        return "None".to_owned();
     };
     format!(
         "Some(ame_ui::view::AdaptiveGridSpec {{ min_item_width: {}, max_item_width: {}, max_columns: {}, spacing: {} }})",
