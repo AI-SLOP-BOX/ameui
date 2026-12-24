@@ -572,7 +572,7 @@ app WrapForEachRepro {
 }
 "#;
         let runtime = compile("wrap_foreach.ame", source).expect("compile");
-        let mut harness = UiTestHarness::new(
+        let harness = UiTestHarness::new(
             runtime,
             Viewport {
                 width: 640,
