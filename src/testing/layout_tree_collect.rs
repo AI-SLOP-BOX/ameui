@@ -277,6 +277,16 @@ impl<A: App> UiTestHarness<A> {
         Ok(changed)
     }
 
+    /// Returns whether the synthetic window currently holds focus.
+    pub fn window_focused(&self) -> bool {
+        self.window_focused
+    }
+
+    /// Resolves the title bar style for the current theme and window focus state (#737).
+    pub fn title_bar_style(&self) -> crate::theme::TitleBarStyle {
+        self.app.theme().title_bar_style(self.window_focused)
+    }
+
     /// Dispatch a two-finger pinch at a logical position. Events fire through
     /// the same Begin/Step/End phases the native runtime emits.
     pub fn pinch_gesture_at(&mut self, x: f64, y: f64, delta: f64) -> Result<usize, UiTestError> {
@@ -524,5 +534,20 @@ impl<A: App> UiTestHarness<A> {
             self.draw_current()?;
         }
         Ok(changed)
+    }
+}
+
+#[cfg(test)]
+mod window_focus_title_bar_tests {
+    use super::*;
+
+    #[test]
+    fn title_bar_style_reflects_window_focus_state() {
+        let focused = crate::theme::Theme::dark().title_bar_style(true);
+        let unfocused = crate::theme::Theme::dark().title_bar_style(false);
+        assert!(focused.is_focused);
+        assert!(!unfocused.is_focused);
+        assert_ne!(focused.background, unfocused.background);
+        assert_ne!(focused.foreground, unfocused.foreground);
     }
 }
