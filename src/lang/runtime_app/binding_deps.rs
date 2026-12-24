@@ -52,8 +52,39 @@ pub fn view_binding_rows(tree: &ViewTree) -> Vec<(u64, Vec<String>)> {
 }
 
 /// Ids of views whose declared bindings are touched by `changed`.
+///
+/// Walks the tree under a single registry lock and matches borrowed `&str`
+/// dependency names directly, avoiding per-node `Vec<String>` allocations and
+/// `String` clones on every binding update (#724).
 pub fn affected_views_in_tree(tree: &ViewTree, changed: &[String]) -> BTreeSet<u64> {
-    crate::diff_update::affected_views(&view_binding_rows(tree), changed)
+    fn walk(
+        node: &ViewNode,
+        registry: &std::collections::HashMap<crate::state::StateId, String>,
+        changed: &[String],
+        affected: &mut BTreeSet<u64>,
+    ) {
+        if !node.dependencies.is_empty() {
+            let hit = node.dependencies.iter().any(|id| {
+                registry.get(id).is_some_and(|dep| {
+                    changed
+                        .iter()
+                        .any(|c| crate::diff_update::binding_dep_matches(dep, c))
+                })
+            });
+            if hit {
+                affected.insert(node.id.0);
+            }
+        }
+        for child in &node.children {
+            walk(child, registry, affected);
+        }
+    }
+    if changed.is_empty() {
+        return BTreeSet::new();
+    }
+    let mut affected = BTreeSet::new();
+    with_binding_names(|registry| walk(&tree.root, registry, changed, &mut affected));
+    affected
 }
 
 impl AmeRuntime {
@@ -62,10 +93,11 @@ impl AmeRuntime {
     /// Returns an empty set when no tree has been built yet. Unrelated changes
     /// leave the set empty, so hosts can use it as a precise invalidation hint.
     pub fn affected_views_for_bindings(&self, changed: &[String]) -> BTreeSet<u64> {
-        let Some(tree) = self.cached_view_tree.borrow().clone() else {
+        let guard = self.cached_view_tree.borrow();
+        let Some(tree) = guard.as_ref() else {
             return BTreeSet::new();
         };
-        affected_views_in_tree(&tree, changed)
+        affected_views_in_tree(tree, changed)
     }
 }
 
