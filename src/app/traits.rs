@@ -395,6 +395,15 @@ pub trait App {
         self.try_shared_view_tree().map(|tree| tree.map(Arc::new))
     }
 
+    /// Applies dirty leaf-only binding updates directly to `retained` and the
+    /// cached `ViewTree`, bypassing full re-lowering when supported.
+    fn try_drain_leaf_fast_path(
+        &mut self,
+        _retained: &mut crate::retained_tree::RetainedTree,
+    ) -> Option<Arc<ViewTree>> {
+        None
+    }
+
     /// Receives visible ranges requested by virtual lists in the last rendered
     /// tree. Language runtimes can use these ranges to lower only visible rows.
     fn set_virtual_list_ranges(&mut self, _ranges: &HashMap<String, Range<usize>>) {}
