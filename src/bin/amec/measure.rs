@@ -474,7 +474,7 @@ fn run_inner(
             }
             if list_targets {
                 let payload =
-                    super::agent_cli::build_list_targets_payload(&path, &_source, &harness);
+                    super::agent_cli::build_list_targets_payload(&path, &_source, &mut harness);
                 super::agent_cli::print_json(&payload);
                 if !target_state_requests.is_empty() {
                     let targets = payload["targets"].as_array().map_or(&[][..], Vec::as_slice);
