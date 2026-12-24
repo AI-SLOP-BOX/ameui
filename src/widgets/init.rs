@@ -476,6 +476,9 @@ impl WidgetRenderer {
         self.scene_cache_valid = false;
         self.asset_only_invalidation = false;
         self.retained_tree.invalidate_all_repaint_boundaries();
+        // Clearing node_scene_cache prevents `static { ... }` subtrees from
+        // replaying stale hover/press/focus visuals after interaction state changes (#727).
+        self.node_scene_cache.clear();
     }
 
     /// Clears cached canvas scenes recorded with a no-op headless dispatcher so
@@ -501,5 +504,38 @@ mod gpu_text_toggle_tests {
         assert!(!renderer.gpu_glyph_text_enabled());
         renderer.set_gpu_glyph_text(true);
         assert!(renderer.gpu_glyph_text_enabled());
+    }
+
+    #[test]
+    fn invalidate_paint_cache_clears_node_scene_cache() {
+        let mut renderer = WidgetRenderer::new();
+        let node = crate::view::View::Text("btn".to_owned())
+            .build()
+            .expect("tree builds")
+            .tree
+            .root;
+        let path = node.identity.clone();
+        renderer.node_scene_cache.insert(
+            path.clone(),
+            NodeSceneCacheEntry {
+                last_used: 1,
+                tree_generation: 0,
+                node,
+                parent_origin: (0, 0),
+                layout_location: (0, 0),
+                size: (0, 0),
+                theme: Theme::light(),
+                scale_bits: 1.0f32.to_bits(),
+                estimated_bytes: 0,
+                pinned_epoch: 0,
+                scene: Scene::new(),
+            },
+        );
+        assert!(renderer.node_scene_cache.contains_key(&path));
+        renderer.invalidate_paint_cache();
+        assert!(
+            renderer.node_scene_cache.is_empty(),
+            "invalidate_paint_cache must clear node_scene_cache so interactive state updates repaint"
+        );
     }
 }
