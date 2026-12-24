@@ -76,13 +76,16 @@ pub(super) fn check_multiple_files(
     Ok(())
 }
 
+type BatchCheckOk = (String, String, String, Vec<Value>, Vec<Value>);
+type BatchCheckErr = (Vec<Value>, String);
+
 fn check_single_file_result(
     path: &str,
     sources: &ExternalTranslationSources,
     strict_locales: bool,
     strict_lint: bool,
     lib_mode: bool,
-) -> Result<(String, String, String, Vec<Value>, Vec<Value>), (Vec<Value>, String)> {
+) -> Result<BatchCheckOk, BatchCheckErr> {
     let source = std::fs::read_to_string(path).map_err(|error| {
         let message = format!("{path}: {error}");
         (
