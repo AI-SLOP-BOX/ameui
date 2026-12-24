@@ -124,7 +124,7 @@ impl MotionSurfaceDefaults {
     pub fn for_surface(surface: crate::anim_foundation::MotionSurface) -> Self {
         let tokens = crate::anim_foundation::MotionTokens::shared();
         Self {
-            duration_ms: tokens.for_surface(surface).duration_ms,
+            duration_ms: tokens.for_surface(surface).duration_ms(),
             uses_spring: tokens.uses_spring(surface),
         }
     }
@@ -198,7 +198,7 @@ mod tests {
             let defaults = MotionSurfaceDefaults::for_surface(surface);
             assert_eq!(
                 defaults.duration_ms,
-                tokens.for_surface(surface).duration_ms
+                tokens.for_surface(surface).duration_ms()
             );
             assert_eq!(defaults.uses_spring, tokens.uses_spring(surface));
         }
