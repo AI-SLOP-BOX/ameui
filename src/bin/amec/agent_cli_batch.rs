@@ -184,7 +184,7 @@ fn check_single_file_result(
 /// WCAG 2.1 non-text UI contrast floor (3.0:1) for icon/glyph tokens vs surface.
 const MIN_ICON_CONTRAST_RATIO: f64 = 3.0;
 
-fn color_to_rgb8(color: ame_ui::theme::Color, bg: [f32; 4]) -> [u8; 3] {
+fn color_to_rgb8(color: vello::peniko::Color, bg: [f32; 4]) -> [u8; 3] {
     let fg = color.components;
     let a = fg[3].clamp(0.0, 1.0);
     let to_u8 = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -234,7 +234,7 @@ mod tests {
     #[test]
     fn icon_contrast_warnings_flags_low_contrast_token_on_surface() {
         let mut theme = ame_ui::theme::Theme::dark();
-        theme.secondary_text = ame_ui::theme::Color {
+        theme.secondary_text = vello::peniko::Color {
             components: [
                 theme.surface.components[0],
                 theme.surface.components[1],
