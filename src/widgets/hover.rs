@@ -162,109 +162,99 @@ impl WidgetRenderer {
         // Hover-action targets: enter fires immediately, exit honors its
         // optional delay and stays open while any group member is hovered.
         let blocked = self.pointer_blocked_by_overlay(x, y);
-        let hovered_actions = self
-            .hover_action_bounds
-            .iter()
-            .filter(|bounds| {
-                !blocked
-                    && self.overlay_allows_identity(&bounds.identity)
-                    && contains_hover_action(bounds, x, y)
-            })
-            .map(|bounds| {
-                (
-                    bounds.identity.clone(),
-                    (
-                        bounds.id,
-                        bounds.exit_action_id.clone(),
-                        bounds.exit_delay_ms,
-                        bounds.hover_group_id.clone(),
-                    ),
-                )
-            })
-            .collect::<HashMap<_, _>>();
-        let hovered_groups = hovered_actions
-            .values()
-            .filter_map(|(_, _, _, group)| group.clone())
-            .collect::<std::collections::HashSet<_>>();
-        let exited = self
-            .active_hover_actions
-            .keys()
-            .filter(|identity| !hovered_actions.contains_key(*identity))
-            .cloned()
-            .collect::<Vec<_>>();
-        let mut exited = exited;
-        exited.sort_by_key(|identity| {
-            std::cmp::Reverse(
-                self.active_hover_actions
-                    .get(identity)
-                    .map_or(0, |active| active.id.0),
-            )
-        });
         let now = self.animation_now();
-        let mut exited_groups = std::collections::HashSet::new();
-        for identity in exited {
-            let Some(active) = self.active_hover_actions.get_mut(&identity) else {
-                continue;
-            };
-            let group_is_hovered = active
-                .hover_group_id
-                .as_ref()
-                .is_some_and(|group| hovered_groups.contains(group));
-            if group_is_hovered {
-                active.exit_deadline = None;
-            } else if active.exit_delay.is_zero() {
-                if let Some(active) = self.active_hover_actions.remove(&identity) {
-                    let first_group_exit = active
-                        .hover_group_id
-                        .as_ref()
-                        .is_none_or(|group| exited_groups.insert(group.clone()));
-                    if first_group_exit && let Some(action_id) = active.exit_action_id {
-                        self.pending_hover_actions.push((active.id, action_id));
+        if !self.hover_action_bounds.is_empty() || !self.active_hover_actions.is_empty() {
+            let mut hovered_actions = HashSet::new();
+            let mut hovered_groups = HashSet::new();
+            if !blocked {
+                for bounds in &self.hover_action_bounds {
+                    if self.overlay_allows_identity(&bounds.identity)
+                        && contains_hover_action(bounds, x, y)
+                    {
+                        hovered_actions.insert(bounds.identity.clone());
+                        if let Some(group) = &bounds.hover_group_id {
+                            hovered_groups.insert(group.as_str());
+                        }
                     }
                 }
-            } else if active.exit_deadline.is_none() {
-                active.exit_deadline = Some(now + active.exit_delay);
             }
-            changed = true;
-        }
-        for identity in hovered_actions.keys() {
-            // Re-entering the same hover target before its delayed exit is due
-            // cancels that queued exit instead of firing a stale action.
-            if let Some(active) = self.active_hover_actions.get_mut(identity)
-                && active.exit_deadline.take().is_some()
-            {
-                changed = true;
-            }
-        }
-        for bounds in &self.hover_action_bounds {
-            if !blocked
-                && self.overlay_allows_identity(&bounds.identity)
-                && contains_hover_action(bounds, x, y)
-                && !self.active_hover_actions.contains_key(&bounds.identity)
-            {
-                let group_already_active = bounds.hover_group_id.as_ref().is_some_and(|group| {
-                    self.active_hover_actions.values().any(|active| {
-                        active.hover_group_id.as_ref() == Some(group)
-                            && active.exit_deadline.is_none()
-                    })
-                });
-                if !group_already_active && let Some(action_id) = &bounds.enter_action_id {
-                    self.pending_hover_actions
-                        .push((bounds.id, action_id.clone()));
+            let mut exited = self
+                .active_hover_actions
+                .keys()
+                .filter(|identity| !hovered_actions.contains(*identity))
+                .cloned()
+                .collect::<Vec<_>>();
+            exited.sort_by_key(|identity| {
+                std::cmp::Reverse(
+                    self.active_hover_actions
+                        .get(identity)
+                        .map_or(0, |active| active.id.0),
+                )
+            });
+            let mut exited_groups = HashSet::new();
+            for identity in exited {
+                let Some(active) = self.active_hover_actions.get_mut(&identity) else {
+                    continue;
+                };
+                let group_is_hovered = active
+                    .hover_group_id
+                    .as_deref()
+                    .is_some_and(|group| hovered_groups.contains(group));
+                if group_is_hovered {
+                    active.exit_deadline = None;
+                } else if active.exit_delay.is_zero() {
+                    if let Some(active) = self.active_hover_actions.remove(&identity) {
+                        let first_group_exit = active
+                            .hover_group_id
+                            .as_ref()
+                            .is_none_or(|group| exited_groups.insert(group.clone()));
+                        if first_group_exit && let Some(action_id) = active.exit_action_id {
+                            self.pending_hover_actions.push((active.id, action_id));
+                        }
+                    }
+                } else if active.exit_deadline.is_none() {
+                    active.exit_deadline = Some(now + active.exit_delay);
                 }
-                self.active_hover_actions.insert(
-                    bounds.identity.clone(),
-                    ActiveHoverAction {
-                        id: bounds.id,
-                        exit_action_id: bounds.exit_action_id.clone(),
-                        exit_delay: std::time::Duration::from_millis(u64::from(
-                            bounds.exit_delay_ms,
-                        )),
-                        hover_group_id: bounds.hover_group_id.clone(),
-                        exit_deadline: None,
-                    },
-                );
                 changed = true;
+            }
+            for identity in &hovered_actions {
+                // Re-entering the same hover target before its delayed exit is due
+                // cancels that queued exit instead of firing a stale action.
+                if let Some(active) = self.active_hover_actions.get_mut(identity)
+                    && active.exit_deadline.take().is_some()
+                {
+                    changed = true;
+                }
+            }
+            for bounds in &self.hover_action_bounds {
+                if hovered_actions.contains(&bounds.identity)
+                    && !self.active_hover_actions.contains_key(&bounds.identity)
+                {
+                    let group_already_active =
+                        bounds.hover_group_id.as_ref().is_some_and(|group| {
+                            self.active_hover_actions.values().any(|active| {
+                                active.hover_group_id.as_ref() == Some(group)
+                                    && active.exit_deadline.is_none()
+                            })
+                        });
+                    if !group_already_active && let Some(action_id) = &bounds.enter_action_id {
+                        self.pending_hover_actions
+                            .push((bounds.id, action_id.clone()));
+                    }
+                    self.active_hover_actions.insert(
+                        bounds.identity.clone(),
+                        ActiveHoverAction {
+                            id: bounds.id,
+                            exit_action_id: bounds.exit_action_id.clone(),
+                            exit_delay: std::time::Duration::from_millis(u64::from(
+                                bounds.exit_delay_ms,
+                            )),
+                            hover_group_id: bounds.hover_group_id.clone(),
+                            exit_deadline: None,
+                        },
+                    );
+                    changed = true;
+                }
             }
         }
         let next_card = self
