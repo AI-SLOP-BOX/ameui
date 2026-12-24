@@ -11,12 +11,12 @@ fn resolve_surface_color(
     };
     if raw.contains('{') && raw.contains('}') {
         let resolved = render_template(raw, states)?;
-        let valid_hex = resolved.len() == 7
+        let valid_hex = matches!(resolved.len(), 7 | 9)
             && resolved.starts_with('#')
             && resolved[1..].bytes().all(|byte| byte.is_ascii_hexdigit());
         if !valid_hex {
             return Err(format!(
-                "Card {property} `{resolved}` must be a #RRGGBB string"
+                "Card {property} `{resolved}` must be a #RRGGBB or #RRGGBBAA string"
             ));
         }
         Ok(Some(resolved))
