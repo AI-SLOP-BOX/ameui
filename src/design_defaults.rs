@@ -109,6 +109,27 @@ impl InteractiveStatePolish {
     }
 }
 
+/// Unified motion rhythm defaults for disclosure, tabs, lists, and toasts (`#614`).
+///
+/// Mirrors `crate::anim_foundation::MotionTokens::shared()` so widgets and
+/// design-system docs share one canonical timing table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MotionSurfaceDefaults {
+    pub duration_ms: u64,
+    pub uses_spring: bool,
+}
+
+impl MotionSurfaceDefaults {
+    /// Canonical motion defaults for `surface`, derived from `MotionTokens::shared()`.
+    pub fn for_surface(surface: crate::anim_foundation::MotionSurface) -> Self {
+        let tokens = crate::anim_foundation::MotionTokens::shared();
+        Self {
+            duration_ms: tokens.for_surface(surface).duration_ms,
+            uses_spring: tokens.uses_spring(surface),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -161,5 +182,39 @@ mod tests {
         assert_eq!(hover.transition_ms, 140);
         assert_eq!(focus.focus_ring_px, 2.0);
         assert!(disabled.opacity < 0.7 && disabled.opacity > 0.3);
+    }
+
+    #[test]
+    fn motion_surface_defaults_align_with_shared_motion_tokens() {
+        use crate::anim_foundation::{MotionSurface, MotionTokens};
+
+        let tokens = MotionTokens::shared();
+        for surface in [
+            MotionSurface::Disclosure,
+            MotionSurface::Tabs,
+            MotionSurface::ListItem,
+            MotionSurface::Toast,
+        ] {
+            let defaults = MotionSurfaceDefaults::for_surface(surface);
+            assert_eq!(
+                defaults.duration_ms,
+                tokens.for_surface(surface).duration_ms
+            );
+            assert_eq!(defaults.uses_spring, tokens.uses_spring(surface));
+        }
+        assert_eq!(
+            MotionSurfaceDefaults::for_surface(MotionSurface::Disclosure),
+            MotionSurfaceDefaults {
+                duration_ms: 240,
+                uses_spring: true,
+            }
+        );
+        assert_eq!(
+            MotionSurfaceDefaults::for_surface(MotionSurface::ListItem),
+            MotionSurfaceDefaults {
+                duration_ms: 140,
+                uses_spring: false,
+            }
+        );
     }
 }
