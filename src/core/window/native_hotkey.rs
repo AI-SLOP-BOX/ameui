@@ -164,6 +164,60 @@ pub fn matches_chord(event_code: u16, event_flags: u16, chord: &HotkeyChord) -> 
     event_code == chord.key_code && event_flags == chord.modifier_mask()
 }
 
+/// Normalizes a logical key string for layout-independent global hotkey matching.
+///
+/// Maps Space variants to `"space"`, ASCII letters to lowercase, ASCII digits
+/// to themselves, and unshifted AZERTY top-row symbols (`&`, `é`, `"`, `'`,
+/// `(`, `-`, `è`, `_`, `ç`, `à`) to their corresponding digit keys so numeric
+/// shortcuts (`Ctrl+1`..`Ctrl+0`) match reliably across non-US layouts.
+pub fn normalize_hotkey_logical_key(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if raw == " " || trimmed.eq_ignore_ascii_case("space") {
+        return Some("space".to_owned());
+    }
+    let mut chars = trimmed.chars();
+    let ch = chars.next()?;
+    if chars.next().is_some() {
+        return None;
+    }
+    let normalized = match ch {
+        '0'..='9' => ch,
+        'a'..='z' | 'A'..='Z' => ch.to_ascii_lowercase(),
+        '&' => '1',
+        'é' => '2',
+        '"' => '3',
+        '\'' => '4',
+        '(' => '5',
+        '-' => '6',
+        'è' => '7',
+        '_' => '8',
+        'ç' => '9',
+        'à' => '0',
+        _ => return None,
+    };
+    Some(normalized.to_string())
+}
+
+/// Layout-independent chord matcher comparing normalized logical keys and exact
+/// modifier bits instead of raw hardware key codes.
+pub fn matches_logical_chord(
+    event_key: &str,
+    event_flags: u16,
+    expected_key: &str,
+    expected_flags: u16,
+) -> bool {
+    if event_flags != expected_flags {
+        return false;
+    }
+    match (
+        normalize_hotkey_logical_key(event_key),
+        normalize_hotkey_logical_key(expected_key),
+    ) {
+        (Some(actual), Some(target)) => actual == target,
+        _ => false,
+    }
+}
+
 /// Translate a raw X11 `KeyPress.state` into the platform-independent `MOD_*`
 /// mask. Pure: no X connection is needed, so near-misses can be pinned.
 pub fn modifier_mask_from_x11_state(state: u16) -> u16 {
@@ -364,5 +418,48 @@ mod tests {
         );
         let opt = HotkeyChord::option_space();
         assert_eq!(super::win32_modifiers_and_vk(&opt), (0x4000 | 0x0001, 0x20));
+    }
+
+    #[test]
+    fn logical_chord_matches_azerty_digits_and_case_insensitive_letters() {
+        assert!(super::matches_logical_chord(
+            "&",
+            MOD_CONTROL,
+            "1",
+            MOD_CONTROL
+        ));
+        assert!(super::matches_logical_chord(
+            "é",
+            MOD_CONTROL,
+            "2",
+            MOD_CONTROL
+        ));
+        assert!(super::matches_logical_chord(
+            "à",
+            MOD_CONTROL,
+            "0",
+            MOD_CONTROL
+        ));
+        assert!(super::matches_logical_chord(
+            "K",
+            MOD_COMMAND,
+            "k",
+            MOD_COMMAND
+        ));
+        assert!(super::matches_logical_chord(
+            " ", MOD_OPTION, "Space", MOD_OPTION
+        ));
+        assert!(!super::matches_logical_chord(
+            "&",
+            MOD_CONTROL | MOD_SHIFT,
+            "1",
+            MOD_CONTROL
+        ));
+        assert!(!super::matches_logical_chord(
+            "é",
+            MOD_CONTROL,
+            "1",
+            MOD_CONTROL
+        ));
     }
 }
