@@ -553,6 +553,7 @@ pub(crate) enum Widget {
         else_widget: Option<Box<Widget>>,
     },
     Responsive {
+        #[allow(dead_code)]
         breakpoint: u32,
         narrow: Box<Widget>,
         wide: Box<Widget>,

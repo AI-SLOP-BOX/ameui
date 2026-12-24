@@ -299,10 +299,10 @@ impl<A: App> AmeApplication<A> {
             window.recognize_rotation_gesture(true);
             window.recognize_pan_gesture(true, 2, 2);
         }
+        #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows")))]
+        self.install_native_menu(&window)?;
+        #[cfg(not(all(feature = "tray", any(target_os = "macos", target_os = "windows"))))]
         if let Err(error) = self.install_native_menu(&window) {
-            #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows")))]
-            return Err(error);
-            #[cfg(not(all(feature = "tray", any(target_os = "macos", target_os = "windows"))))]
             eprintln!("Ame UI native menu bar is not available on this platform: {error}");
         }
         self.accesskit_adapter = self.event_loop_proxy.as_ref().map(|proxy| {
