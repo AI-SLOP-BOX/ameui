@@ -147,6 +147,19 @@ impl LayoutTree {
         Ok(())
     }
 
+    /// Expands a direct `ScrollView` child to fill its enclosing definite-height
+    /// frame, relative frame, or `Grow` slot (`#673`).
+    pub fn fill_scroll_view_height(&mut self, node: NodeId) -> Result<(), LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        style.size.height = taffy::style::Dimension::percent(1.0);
+        style.max_size.height = taffy::style::LengthPercentageAuto::percent(1.0);
+        style.flex_grow = 1.0;
+        self.tree
+            .set_style(node, style)
+            .map_err(LayoutError::from)?;
+        Ok(())
+    }
+
     /// Pins a retained node to an absolute pixel rectangle inside its parent.
     ///
     /// This is the bridge used by [`named_grid`]: a named area resolves to a
