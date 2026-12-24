@@ -24,7 +24,8 @@ pub(super) fn lower_tabs(
             let button = ButtonView::new(render_template(&tab.label, states)?)
                 .small()
                 .action_id(resolve_action_id(states, action))
-                .action_value(&tab.id);
+                .action_value(&tab.id)
+                .selectable(format!("tabs:{binding}"), &tab.id, &tab.id == effective);
             Ok(View::Button(if &tab.id == effective {
                 button.primary()
             } else {
