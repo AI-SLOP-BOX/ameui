@@ -135,6 +135,26 @@ pub(crate) fn reserved_widget_name(name: &str) -> bool {
 use super::*;
 
 fn parse_theme_color(value: &str) -> Option<vello::peniko::Color> {
+    let value = value.trim();
+    if let Some(inner) = value
+        .strip_prefix("rgba(")
+        .and_then(|s| s.strip_suffix(')'))
+    {
+        let mut parts = inner.split(',');
+        let r = parts.next()?.trim().parse::<u8>().ok()?;
+        let g = parts.next()?.trim().parse::<u8>().ok()?;
+        let b = parts.next()?.trim().parse::<u8>().ok()?;
+        let a = parts.next()?.trim().parse::<f32>().ok()?;
+        if parts.next().is_some() || !a.is_finite() || !(0.0..=1.0).contains(&a) {
+            return None;
+        }
+        return Some(vello::peniko::Color::from_rgba8(
+            r,
+            g,
+            b,
+            (a * 255.0).round() as u8,
+        ));
+    }
     let hex = value.strip_prefix('#')?;
     if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
