@@ -155,10 +155,10 @@ pub fn active_ssid() -> Option<String> {
     #[cfg(target_os = "macos")]
     {
         let args = ["-getairportnetwork".to_owned(), "en0".to_owned()];
-        if let Some(output) = run_capture_timeout("networksetup", &args, TIMEOUT) {
-            if let Some((_, ssid)) = output.split_once(':') {
-                return clean_ssid(ssid);
-            }
+        if let Some(output) = run_capture_timeout("networksetup", &args, TIMEOUT)
+            && let Some((_, ssid)) = output.split_once(':')
+        {
+            return clean_ssid(ssid);
         }
         None
     }
