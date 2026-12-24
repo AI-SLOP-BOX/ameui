@@ -149,12 +149,13 @@ impl WidgetRenderer {
             crate::view::ViewKind::Button {
                 label,
                 icon_name,
+                swatch_color,
                 size,
                 ..
             } => {
                 let is_icon_only = icon_name.is_some()
                     && (label.is_empty() || icon_name.as_deref() == Some(label.as_str()));
-                if is_icon_only || !node.children.is_empty() {
+                if is_icon_only || swatch_color.is_some() || !node.children.is_empty() {
                     return None;
                 }
                 let button_font_size = match size {
@@ -379,5 +380,29 @@ impl WidgetRenderer {
             ink_centroid_px,
             ink_center_delta_px,
         })
+    }
+}
+
+#[cfg(test)]
+mod swatch_diagnostic_tests {
+    use super::*;
+    use crate::view::{ButtonView, View};
+
+    #[test]
+    fn color_swatch_button_skips_text_raster_diagnostics() {
+        let tree = View::Button(
+            ButtonView::new("Color #f39c29")
+                .small()
+                .color_swatch("#f39c29", false),
+        )
+        .build()
+        .expect("swatch tree builds")
+        .tree;
+        let mut renderer = WidgetRenderer::new();
+        assert!(
+            renderer
+                .diagnose_text_raster(&tree.root, [0.0, 0.0, 32.0, 32.0])
+                .is_none()
+        );
     }
 }
