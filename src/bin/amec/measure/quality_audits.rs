@@ -420,6 +420,15 @@ pub(crate) fn evaluate_frame(
         }));
     }
 
+    // Run render parity before mutating audits (sweep_scroll, sweep_focus, probe_ime)
+    // so CPU/GPU snapshots compare the clean baseline matching `report` (#680).
+    if opts.probe_render_parity {
+        let probe = crate::measure_render_parity::probe_render_parity(harness, report);
+        let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
+        all_passed &= passed;
+        assertions.push(probe);
+    }
+
     let has_scroll = report
         .nodes
         .iter()
@@ -594,13 +603,6 @@ pub(crate) fn evaluate_frame(
             report,
             opts.ime_field.as_deref(),
         );
-        let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
-        all_passed &= passed;
-        assertions.push(probe);
-    }
-
-    if opts.probe_render_parity {
-        let probe = crate::measure_render_parity::probe_render_parity(harness, report);
         let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
         all_passed &= passed;
         assertions.push(probe);
