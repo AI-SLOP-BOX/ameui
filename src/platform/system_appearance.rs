@@ -120,6 +120,34 @@ impl SystemAppearance {
         self.accent_color.or_else(|| self.os_accent_preset())
     }
 
+    /// Resolve whether dark mode should be active, falling back to `default_dark`
+    /// when the OS/portal reports `NoPreference` (`#605`).
+    pub const fn effective_is_dark(&self, default_dark: bool) -> bool {
+        match self.color_scheme {
+            PreferredColorScheme::Dark => true,
+            PreferredColorScheme::Light => false,
+            PreferredColorScheme::NoPreference => default_dark,
+        }
+    }
+
+    /// Apply `org.freedesktop.portal.Settings` snapshot values onto this instance
+    /// without mutating unrelated desktop or `/etc/os-release` fields (`#605`).
+    pub fn with_portal_settings(
+        mut self,
+        color_scheme: u32,
+        accent_rgb: Option<[f64; 3]>,
+        contrast: u32,
+        reduced_motion: u32,
+    ) -> Self {
+        self.color_scheme = parse_portal_color_scheme(color_scheme);
+        if let Some(rgb) = accent_rgb.and_then(parse_portal_accent_color) {
+            self.accent_color = Some(rgb);
+        }
+        self.high_contrast = self.high_contrast || parse_portal_contrast(contrast);
+        self.reduced_motion = self.reduced_motion || parse_portal_reduced_motion(reduced_motion);
+        self
+    }
+
     /// Detect appearance from process environment, cached OS high-contrast check,
     /// and `/etc/os-release`.
     ///
@@ -164,6 +192,16 @@ pub fn parse_os_release_id(content: &str) -> Option<String> {
         let value = trimmed.strip_prefix("ID=")?;
         let unquoted = value.trim().trim_matches('"').trim_matches('\'');
         (!unquoted.is_empty()).then(|| unquoted.to_ascii_lowercase())
+    })
+}
+
+/// Parse `PRETTY_NAME=...` from `/etc/os-release` contents, stripping optional quotes (`#605`).
+pub fn parse_os_release_pretty_name(content: &str) -> Option<String> {
+    content.lines().find_map(|line| {
+        let trimmed = line.trim();
+        let value = trimmed.strip_prefix("PRETTY_NAME=")?;
+        let unquoted = value.trim().trim_matches('"').trim_matches('\'');
+        (!unquoted.is_empty()).then(|| unquoted.to_owned())
     })
 }
 
@@ -305,5 +343,30 @@ mod tests {
         };
         assert_eq!(with_portal.effective_accent_color(), Some([0.1, 0.2, 0.3]));
         assert_eq!(os_release_accent_preset("unknown-distro"), None);
+    }
+
+    #[test]
+    fn portal_settings_merge_and_effective_polarity() {
+        let base = SystemAppearance {
+            desktop: DesktopEnvironment::Kde,
+            os_id: Some("arch".to_owned()),
+            ..Default::default()
+        };
+        assert!(base.effective_is_dark(true));
+        assert!(!base.effective_is_dark(false));
+
+        let merged = base.with_portal_settings(2, Some([0.2, 0.4, 0.8]), 1, 1);
+        assert_eq!(merged.desktop, DesktopEnvironment::Kde);
+        assert_eq!(merged.os_id.as_deref(), Some("arch"));
+        assert!(!merged.effective_is_dark(true));
+        assert_eq!(merged.accent_color, Some([0.2, 0.4, 0.8]));
+        assert!(merged.high_contrast);
+        assert!(merged.reduced_motion);
+
+        let sample = "PRETTY_NAME=\"Arch Linux\"\nID=arch\n";
+        assert_eq!(
+            parse_os_release_pretty_name(sample).as_deref(),
+            Some("Arch Linux")
+        );
     }
 }
