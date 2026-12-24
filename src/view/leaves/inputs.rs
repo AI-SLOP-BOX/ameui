@@ -206,6 +206,7 @@ pub(super) fn try_build_input_leaf(
                     debounce_ms: field.debounce_ms,
                     read_only: field.read_only,
                     select_stem: field.select_stem,
+                    select_all_on_focus: field.select_all_on_focus,
                     scrub: field.scrub,
                     leading_icon: field.leading_icon,
                     autofocus: field.autofocus,

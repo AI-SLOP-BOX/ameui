@@ -80,6 +80,19 @@ impl TextEditorState {
         self.initial_selection_applied = true;
     }
 
+    /// One-shot initial selection of the entire value on first focus.
+    pub(crate) fn apply_initial_select_all(&mut self, value: &str) {
+        if self.initial_selection_applied {
+            return;
+        }
+        self.anchor = 0;
+        self.cursor = value.len();
+        self.preferred_x = None;
+        self.last_insert = None;
+        self.last_insert_cursor = None;
+        self.initial_selection_applied = true;
+    }
+
     pub(crate) fn synchronize_controlled_value(&mut self, value: &str) {
         if self.observed_value == value {
             return;
