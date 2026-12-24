@@ -528,6 +528,19 @@ mod adaptive_theme_tests {
     }
 }
 
+/// Semantic control role for unified interactive state resolution (`#612`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum InteractiveRole {
+    /// Accent-filled primary buttons and active toggles/sliders.
+    Primary,
+    /// Neutral secondary buttons, rows, and list items.
+    Secondary,
+    /// Destructive action buttons.
+    Destructive,
+    /// Text inputs and editable fields.
+    Input,
+}
+
 /// Unified interactive control states shared across buttons, rows, inputs, toggles, and sliders (`#612`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InteractiveState {
@@ -551,44 +564,88 @@ pub struct InteractiveStateStyle {
 }
 
 impl Theme {
-    /// Resolve unified hover/press/focus/disabled surface, border, elevation, and timing tokens (`#612`).
+    /// Resolve unified hover/press/focus/disabled surface, border, elevation, and timing tokens
+    /// for primary accent controls (`#612`).
     pub const fn interactive_state_style(&self, state: InteractiveState) -> InteractiveStateStyle {
-        match state {
-            InteractiveState::Rest => InteractiveStateStyle {
-                background: self.accent,
-                foreground: self.accent_text,
-                border: self.surface_border,
-                elevation_delta: 0.0,
-                transition_ms: 140,
-            },
-            InteractiveState::Hover => InteractiveStateStyle {
-                background: self.accent_hover,
-                foreground: self.accent_text,
-                border: self.surface_border,
-                elevation_delta: 1.0,
-                transition_ms: 140,
-            },
-            InteractiveState::Pressed => InteractiveStateStyle {
-                background: self.accent_pressed,
-                foreground: self.accent_text,
-                border: self.surface_border,
-                elevation_delta: -1.0,
-                transition_ms: 70,
-            },
-            InteractiveState::Focused => InteractiveStateStyle {
-                background: self.accent,
-                foreground: self.accent_text,
-                border: self.focus_ring,
-                elevation_delta: 1.0,
-                transition_ms: 140,
-            },
-            InteractiveState::Disabled => InteractiveStateStyle {
+        self.interactive_state_style_for(InteractiveRole::Primary, state)
+    }
+
+    /// Resolve unified hover/press/focus/disabled tokens for any built-in control role (`#612`).
+    pub const fn interactive_state_style_for(
+        &self,
+        role: InteractiveRole,
+        state: InteractiveState,
+    ) -> InteractiveStateStyle {
+        let (elevation_delta, transition_ms) = match state {
+            InteractiveState::Rest => (0.0, 140),
+            InteractiveState::Hover => (1.0, 140),
+            InteractiveState::Pressed => (-1.0, 70),
+            InteractiveState::Focused => (1.0, 140),
+            InteractiveState::Disabled => (0.0, 0),
+        };
+        if matches!(state, InteractiveState::Disabled) {
+            return InteractiveStateStyle {
                 background: self.disabled_button,
                 foreground: self.disabled_text,
                 border: self.surface_border,
-                elevation_delta: 0.0,
-                transition_ms: 0,
-            },
+                elevation_delta,
+                transition_ms,
+            };
+        }
+        let border = if matches!(state, InteractiveState::Focused) {
+            self.focus_ring
+        } else if matches!(role, InteractiveRole::Input) {
+            self.input_border
+        } else {
+            self.surface_border
+        };
+        let (background, foreground) = match role {
+            InteractiveRole::Primary => {
+                let bg = match state {
+                    InteractiveState::Hover => self.accent_hover,
+                    InteractiveState::Pressed => self.accent_pressed,
+                    InteractiveState::Rest
+                    | InteractiveState::Focused
+                    | InteractiveState::Disabled => self.accent,
+                };
+                (bg, self.accent_text)
+            }
+            InteractiveRole::Secondary => {
+                let bg = match state {
+                    InteractiveState::Hover => self.secondary_button_hover,
+                    InteractiveState::Pressed => self.secondary_button_pressed,
+                    InteractiveState::Rest
+                    | InteractiveState::Focused
+                    | InteractiveState::Disabled => self.secondary_button,
+                };
+                (bg, self.secondary_button_text)
+            }
+            InteractiveRole::Destructive => {
+                let bg = match state {
+                    InteractiveState::Hover => self.destructive_button_hover,
+                    InteractiveState::Pressed => self.destructive_button_pressed,
+                    InteractiveState::Rest
+                    | InteractiveState::Focused
+                    | InteractiveState::Disabled => self.destructive_button,
+                };
+                (bg, self.destructive_text)
+            }
+            InteractiveRole::Input => {
+                let bg = match state {
+                    InteractiveState::Hover | InteractiveState::Pressed => self.surface,
+                    InteractiveState::Rest
+                    | InteractiveState::Focused
+                    | InteractiveState::Disabled => self.input_background,
+                };
+                (bg, self.text)
+            }
+        };
+        InteractiveStateStyle {
+            background,
+            foreground,
+            border,
+            elevation_delta,
+            transition_ms,
         }
     }
 }
@@ -622,5 +679,63 @@ mod interactive_state_tests {
             assert_eq!(focused.transition_ms, 140);
             assert_eq!(disabled.transition_ms, 0);
         }
+    }
+
+    #[test]
+    fn all_roles_share_elevation_timing_and_focus_ring() {
+        for theme in [Theme::dark(), Theme::light()] {
+            for role in [
+                InteractiveRole::Primary,
+                InteractiveRole::Secondary,
+                InteractiveRole::Destructive,
+                InteractiveRole::Input,
+            ] {
+                let rest = theme.interactive_state_style_for(role, InteractiveState::Rest);
+                let hover = theme.interactive_state_style_for(role, InteractiveState::Hover);
+                let pressed = theme.interactive_state_style_for(role, InteractiveState::Pressed);
+                let focused = theme.interactive_state_style_for(role, InteractiveState::Focused);
+                let disabled = theme.interactive_state_style_for(role, InteractiveState::Disabled);
+
+                assert_eq!(focused.border, theme.focus_ring);
+                assert_eq!(disabled.background, theme.disabled_button);
+                assert_eq!(disabled.foreground, theme.disabled_text);
+                assert_eq!(disabled.transition_ms, 0);
+                assert_eq!(rest.elevation_delta, 0.0);
+                assert_eq!(hover.elevation_delta, 1.0);
+                assert_eq!(pressed.elevation_delta, -1.0);
+                assert_eq!(pressed.transition_ms, 70);
+                assert_eq!(hover.transition_ms, 140);
+            }
+            assert_eq!(
+                theme
+                    .interactive_state_style_for(InteractiveRole::Input, InteractiveState::Rest)
+                    .border,
+                theme.input_border
+            );
+        }
+    }
+
+    #[test]
+    fn interactive_state_timing_matches_shared_motion_tokens() {
+        let motion = crate::anim_foundation::MotionTokens::shared();
+        let theme = Theme::dark();
+        assert_eq!(
+            theme
+                .interactive_state_style(InteractiveState::Pressed)
+                .transition_ms,
+            motion.fast.duration_ms()
+        );
+        assert_eq!(
+            theme
+                .interactive_state_style(InteractiveState::Hover)
+                .transition_ms,
+            motion.normal.duration_ms()
+        );
+        assert_eq!(
+            theme
+                .interactive_state_style(InteractiveState::Focused)
+                .transition_ms,
+            motion.normal.duration_ms()
+        );
     }
 }
