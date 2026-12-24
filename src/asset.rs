@@ -96,6 +96,10 @@ impl AssetStore {
     pub fn retain(&mut self, active: &std::collections::HashSet<AssetKey>) {
         Arc::make_mut(&mut self.entries).retain(|key, _| active.contains(key));
     }
+
+    pub fn remove(&mut self, key: &AssetKey) -> Option<Result<AssetData, String>> {
+        Arc::make_mut(&mut self.entries).remove(key)
+    }
 }
 
 /// Resource sizes accepted by one host response. Raster decoders apply stricter
