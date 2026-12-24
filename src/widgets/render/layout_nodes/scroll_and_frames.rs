@@ -243,6 +243,14 @@ impl WidgetRenderer {
                     && (width.is_some() || height.is_some())
                 {
                     layout.fill_frame_child(*child, width.is_some(), height.is_some())?;
+                    if height.is_some()
+                        && node
+                            .children
+                            .first()
+                            .is_some_and(|c| matches!(c.kind, ViewKind::ScrollView { .. }))
+                    {
+                        layout.fill_scroll_view_height(*child)?;
+                    }
                 }
                 // Animated frames tween their declared size toward the target
                 // while siblings keep the slot the target would occupy.
@@ -324,6 +332,13 @@ impl WidgetRenderer {
                     .collect::<Result<Vec<_>, _>>()?;
                 if let Some(child) = children.first() {
                     layout.fill_frame_child(*child, false, true)?;
+                    if node
+                        .children
+                        .first()
+                        .is_some_and(|c| matches!(c.kind, ViewKind::ScrollView { .. }))
+                    {
+                        layout.fill_scroll_view_height(*child)?;
+                    }
                 }
                 // Taffy resolves the fraction from a definite parent height;
                 // min/max then clamp the computed logical-pixel size.
@@ -416,6 +431,14 @@ impl WidgetRenderer {
                 if let Some(child) = children.first() {
                     layout.set_grow_item(*child, 1.0, parent_is_horizontal)?;
                     layout.fill_frame_child(*child, parent_is_horizontal, !parent_is_horizontal)?;
+                    if !parent_is_horizontal
+                        && node
+                            .children
+                            .first()
+                            .is_some_and(|c| matches!(c.kind, ViewKind::ScrollView { .. }))
+                    {
+                        layout.fill_scroll_view_height(*child)?;
+                    }
                 }
                 let style = FlexStyle {
                     flex_direction: if parent_is_horizontal {
