@@ -417,9 +417,7 @@ impl WidgetRenderer {
             .filter_map(|index| self.button_bounds.get(*index))
             .map(|bounds| bounds.identity.clone())
             .collect::<HashSet<_>>();
-        let previous_hovered =
-            std::mem::replace(&mut self.hovered_button_identities, next_hovered.clone());
-        for identity in previous_hovered.difference(&next_hovered) {
+        for identity in self.hovered_button_identities.difference(&next_hovered) {
             if let Some(index) = self.button_hit_index.by_identity.get(identity)
                 && let Some(bounds) = self.button_bounds.get(*index)
                 && bounds.hovered.get()
@@ -428,7 +426,7 @@ impl WidgetRenderer {
                 changed = true;
             }
         }
-        for identity in next_hovered.difference(&previous_hovered) {
+        for identity in next_hovered.difference(&self.hovered_button_identities) {
             if let Some(index) = self.button_hit_index.by_identity.get(identity)
                 && let Some(bounds) = self.button_bounds.get(*index)
                 && !bounds.hovered.get()
@@ -437,6 +435,7 @@ impl WidgetRenderer {
                 changed = true;
             }
         }
+        self.hovered_button_identities = next_hovered;
         if let Some(path) = self.machines.press.pointer_target()
             && let Some(index) = self.button_hit_index.by_identity.get(path)
             && let Some(bounds) = self.button_bounds.get(*index)
