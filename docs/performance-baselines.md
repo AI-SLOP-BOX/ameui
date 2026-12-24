@@ -57,7 +57,7 @@ native window to inspect that end-to-end path.
 
 All 10 runs reported 8 layout overflows. This sample is useful for exercising
 the framework's analyzer, but it is not a native-window latency reproduction;
-the running app's input-to-present metric is still needed to attribute a
+the running app's input-to-frame metric is still needed to attribute a
 one-second delay to event scheduling, app callbacks, rendering, or presentation.
 `--output summary` now includes `overflow_details` with the affected element,
 parent, measured bounds, and overflow amount, so these layout findings can be
@@ -328,3 +328,18 @@ to describe reality.
   [VisualRegression digest + diff](quality-gate.md#visualregression--digest--diff-req-575--req-551)).
   **Honest scope:** the module starts no timer and measures no real frame; it
   validates budgets and *carries* caller-supplied timing for tools/consumers.
+
+## Measured `wasm32-unknown-unknown` release sizes (#590)
+
+Measured on Rust 1.100.1 with `--release --locked --target wasm32-unknown-unknown` (after PR #596):
+
+| Preset | Flags | Raw `.wasm` (bytes) | Raw (MiB) | gzip (bytes) | gzip (MiB) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `minimal` | `--no-default-features --features minimal` | `13,648,897` | 13.02 | `5,379,700` | 5.13 |
+| `desktop` | `--no-default-features --features desktop` | `16,143,902` | 15.40 | `6,212,956` | 5.93 |
+| `studio` | `--no-default-features --features studio` | `16,121,544` | 15.37 | `6,211,495` | 5.92 |
+
+- **Delta (`minimal` vs `studio`)**: `-2,472,647` bytes (**-15.3%** raw) / `-831,795` bytes (**-13.4%** gzip).
+- Both `minimal` (`aot-runtime`) and `studio` compile cleanly on `wasm32-unknown-unknown` with zero errors.
+- `desktop` and `studio` are nearly identical on `wasm32` because `notify` (`watch`) and `ameui-motion/morph-fx` (`motion-fx`) add negligible wasm code; `compiler` (`toml_edit`) and `svg` (`resvg`) account for the ~2.4 MiB delta.
+- Native release binary size measurements and remaining module-level `#[cfg(feature = ...)]` gating remain tracked in #590.
