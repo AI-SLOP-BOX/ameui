@@ -102,6 +102,7 @@ pub(super) fn lower_inputs(
             disabled,
             read_only,
             select_stem,
+            leading_icon,
         } => {
             let value = states
                 .get(binding)
@@ -159,6 +160,9 @@ pub(super) fn lower_inputs(
             }
             if let Some(ms) = debounce_ms {
                 field = field.with_debounce_ms(*ms);
+            }
+            if let Some(icon_name) = leading_icon {
+                field = field.leading_icon(icon_name.clone());
             }
             View::TextField(field)
         }

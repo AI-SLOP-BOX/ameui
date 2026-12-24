@@ -70,6 +70,7 @@ pub(super) fn validate_inputs(
             disabled,
             read_only: _,
             select_stem: _,
+            leading_icon,
         } => {
             validate_template(placeholder, ctx.state_types)?;
             validate_control_value_path(
@@ -117,6 +118,11 @@ pub(super) fn validate_inputs(
                 && check_expression(disabled, ctx.state_types)? != AmeType::Bool
             {
                 return Err("TextField disabled expression must have type Bool".to_owned());
+            }
+            if let Some(icon_name) = leading_icon
+                && !crate::icons::names().any(|known| known == icon_name)
+            {
+                return Err(format!("unknown Ame icon `{icon_name}`"));
             }
         }
         Widget::TextArea {
