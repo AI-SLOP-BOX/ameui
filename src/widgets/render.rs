@@ -21,7 +21,22 @@ pub(crate) struct ContainerPaintArgs<'a> {
 /// Control-Center-style panel possible. Malformed tokens fail closed to `None`
 /// and the callers fall back to the opaque theme colour.
 fn card_hover_color(value: Option<&str>) -> Option<Color> {
-    let hex = value?.strip_prefix('#')?;
+    let value = value?.trim();
+    if let Some(inner) = value
+        .strip_prefix("rgba(")
+        .and_then(|s| s.strip_suffix(')'))
+    {
+        let mut parts = inner.split(',');
+        let r = parts.next()?.trim().parse::<u8>().ok()?;
+        let g = parts.next()?.trim().parse::<u8>().ok()?;
+        let b = parts.next()?.trim().parse::<u8>().ok()?;
+        let a = parts.next()?.trim().parse::<f32>().ok()?;
+        if parts.next().is_some() || !a.is_finite() || !(0.0..=1.0).contains(&a) {
+            return None;
+        }
+        return Some(Color::from_rgba8(r, g, b, (a * 255.0).round() as u8));
+    }
+    let hex = value.strip_prefix('#')?;
     if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
