@@ -117,6 +117,133 @@ impl Spring2D {
     }
 }
 
+/// Closed-form (analytic) damped harmonic oscillator solver (`#720`).
+///
+/// Produces frame-rate-independent `(position, velocity)` at any elapsed time
+/// across underdamped, critically damped, and overdamped regimes, and preserves
+/// instantaneous position and velocity across mid-flight [`Self::retarget`] calls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AnalyticSpring1D {
+    pub initial_position: f64,
+    pub initial_velocity: f64,
+    pub target: f64,
+    /// Undamped natural angular frequency (rad/s, `sqrt(k / m)`).
+    pub stiffness: f64,
+    /// Damping ratio (`< 1` underdamped, `= 1` critical, `> 1` overdamped).
+    pub damping_ratio: f64,
+}
+
+impl AnalyticSpring1D {
+    pub fn new(initial: f64, target: f64, stiffness: f64, damping_ratio: f64) -> Self {
+        let initial = if initial.is_finite() { initial } else { 0.0 };
+        let target = if target.is_finite() { target } else { initial };
+        Self {
+            initial_position: initial,
+            initial_velocity: 0.0,
+            target,
+            stiffness: if stiffness.is_finite() {
+                stiffness.max(1.0)
+            } else {
+                200.0
+            },
+            damping_ratio: if damping_ratio.is_finite() {
+                damping_ratio.max(0.0)
+            } else {
+                1.0
+            },
+        }
+    }
+
+    /// Evaluate `(position, velocity)` at `elapsed_sec` from the current anchor.
+    pub fn sample(&self, elapsed_sec: f64) -> (f64, f64) {
+        let t = if elapsed_sec.is_finite() {
+            elapsed_sec.max(0.0)
+        } else {
+            0.0
+        };
+        let x0 = self.initial_position - self.target;
+        let v0 = self.initial_velocity;
+        let omega = self.stiffness.max(1.0).sqrt();
+        let zeta = self.damping_ratio.max(0.0);
+
+        let (x, v) = if (zeta - 1.0).abs() < 1e-4 {
+            // Critically damped: (A + B*t) * e^(-w*t)
+            let exp = (-omega * t).exp();
+            let b = v0 + omega * x0;
+            let pos = (x0 + b * t) * exp;
+            let vel = (b - omega * (x0 + b * t)) * exp;
+            (pos, vel)
+        } else if zeta < 1.0 {
+            // Underdamped
+            let omega_d = omega * (1.0 - zeta * zeta).sqrt();
+            let exp = (-zeta * omega * t).exp();
+            let c1 = x0;
+            let c2 = (v0 + zeta * omega * x0) / omega_d;
+            let cos = (omega_d * t).cos();
+            let sin = (omega_d * t).sin();
+            let pos = exp * (c1 * cos + c2 * sin);
+            let vel = exp
+                * ((-zeta * omega * c1 + omega_d * c2) * cos
+                    + (-zeta * omega * c2 - omega_d * c1) * sin);
+            (pos, vel)
+        } else {
+            // Overdamped
+            let root = (zeta * zeta - 1.0).sqrt();
+            let r1 = -omega * (zeta - root);
+            let r2 = -omega * (zeta + root);
+            let c2 = (v0 - r1 * x0) / (r2 - r1);
+            let c1 = x0 - c2;
+            let e1 = (r1 * t).exp();
+            let e2 = (r2 * t).exp();
+            let pos = c1 * e1 + c2 * e2;
+            let vel = c1 * r1 * e1 + c2 * r2 * e2;
+            (pos, vel)
+        };
+
+        let pos = self.target + x;
+        if pos.is_finite() && v.is_finite() {
+            (pos, v)
+        } else {
+            (self.target, 0.0)
+        }
+    }
+
+    /// Sample respecting `reduced_motion`: snaps instantly to `(target, 0.0)`.
+    pub fn sample_with_policy(&self, elapsed_sec: f64, reduced_motion: bool) -> (f64, f64) {
+        if reduced_motion {
+            (self.target, 0.0)
+        } else {
+            self.sample(elapsed_sec)
+        }
+    }
+
+    /// Retarget at `elapsed_sec`, preserving instantaneous position and velocity.
+    pub fn retarget(&mut self, elapsed_sec: f64, new_target: f64) {
+        let (pos, vel) = self.sample(elapsed_sec);
+        self.initial_position = pos;
+        self.initial_velocity = vel;
+        if new_target.is_finite() {
+            self.target = new_target;
+        }
+    }
+
+    /// True once position and velocity are both within their settle thresholds.
+    pub fn is_settled(&self, elapsed_sec: f64, epsilon_pos: f64, epsilon_vel: f64) -> bool {
+        let (pos, vel) = self.sample(elapsed_sec);
+        let ep = if epsilon_pos.is_finite() {
+            epsilon_pos.max(0.0)
+        } else {
+            0.0
+        };
+        let ev = if epsilon_vel.is_finite() {
+            epsilon_vel.max(0.0)
+        } else {
+            0.0
+        };
+        (pos - self.target).abs() <= ep && vel.abs() <= ev
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,5 +293,29 @@ mod tests {
         s2.set_target(f32::NAN, f32::INFINITY);
         assert_eq!(s2.x.target, 1.0);
         assert_eq!(s2.y.target, 2.0);
+    }
+
+    #[test]
+    fn analytic_spring_is_refresh_rate_independent_and_preserves_velocity_on_retarget() {
+        for zeta in [0.6, 1.0, 1.4] {
+            let s = AnalyticSpring1D::new(0.0, 100.0, 220.0, zeta);
+            // Sampling at 60Hz vs 120Hz for the same elapsed time must match exactly.
+            let t_60 = 12.0 / 60.0;
+            let t_120 = 24.0 / 120.0;
+            let (p60, v60) = s.sample(t_60);
+            let (p120, v120) = s.sample(t_120);
+            assert!((p60 - p120).abs() < 1e-12);
+            assert!((v60 - v120).abs() < 1e-12);
+            assert!(s.is_settled(3.0, 0.05, 0.05));
+        }
+
+        let mut s = AnalyticSpring1D::new(0.0, 100.0, 220.0, 0.8);
+        let (p_before, v_before) = s.sample(0.1);
+        s.retarget(0.1, -50.0);
+        let (p_after, v_after) = s.sample(0.0);
+        assert!((p_before - p_after).abs() < 1e-10);
+        assert!((v_before - v_after).abs() < 1e-10);
+
+        assert_eq!(s.sample_with_policy(0.01, true), (-50.0, 0.0));
     }
 }
