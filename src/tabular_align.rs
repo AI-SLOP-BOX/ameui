@@ -181,6 +181,19 @@ impl TabularText {
         };
         format!("{clamped:.decimals$}%")
     }
+
+    /// Format a counter with at least `min_digits` zero-padded columns so live
+    /// increments do not jitter horizontally (`#616`).
+    pub fn format_counter(self, value: u64, min_digits: usize) -> String {
+        format!("{value:0min_digits$}")
+    }
+
+    /// Format a finite KPI readout with fixed decimals and optional unit suffix.
+    /// Non-finite values fail closed to `0` (`#616`).
+    pub fn format_kpi(self, value: f64, decimals: usize, suffix: &str) -> String {
+        let safe = if value.is_finite() { value } else { 0.0 };
+        format!("{safe:.decimals$}{suffix}")
+    }
 }
 
 /// Left-pad `text` with spaces to `width` character columns. The string-space
@@ -349,6 +362,15 @@ impl VerticalAlign {
         let japanese = Self::new(font_size, FontVerticalMetrics::japanese());
         latin.baseline_delta(line_height, japanese, line_height)
     }
+
+    /// Optical cap-centre delta between a Latin run and a Japanese CJK run
+    /// sharing the same `font_size` and `line_height` (`#616`).
+    pub fn cjk_latin_optical_center_shift(font_size: f32, line_height: f32) -> f32 {
+        let latin = Self::new(font_size, FontVerticalMetrics::latin());
+        let japanese = Self::new(font_size, FontVerticalMetrics::japanese());
+        let delta = latin.cap_center(line_height) - japanese.cap_center(line_height);
+        if delta.is_finite() { delta } else { 0.0 }
+    }
 }
 
 #[cfg(test)]
@@ -515,5 +537,21 @@ mod tests {
         let latin = VerticalAlign::new(16.0, FontVerticalMetrics::latin());
         let japanese = VerticalAlign::new(16.0, FontVerticalMetrics::japanese());
         assert_close(shift, latin.baseline_delta(24.0, japanese, 24.0));
+
+        let optical = VerticalAlign::cjk_latin_optical_center_shift(16.0, 24.0);
+        assert_close(optical, latin.cap_center(24.0) - japanese.cap_center(24.0));
+
+        assert_eq!(
+            TabularText::for_readout(NumericReadoutKind::Counter).format_counter(7, 4),
+            "0007"
+        );
+        assert_eq!(
+            TabularText::for_readout(NumericReadoutKind::KpiTile).format_kpi(98.4, 1, "%"),
+            "98.4%"
+        );
+        assert_eq!(
+            TabularText::for_readout(NumericReadoutKind::KpiTile).format_kpi(f64::NAN, 1, "%"),
+            "0.0%"
+        );
     }
 }
