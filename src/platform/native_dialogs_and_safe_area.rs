@@ -228,6 +228,30 @@ pub fn clear_safe_area_insets_override() {
     }
 }
 
+static KEYBOARD_INSET_HEIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Sets the active soft-keyboard (IME) bottom inset in logical pixels
+/// (for example from Android `WindowInsets.Type.ime()` or iOS keyboard frame notifications).
+pub fn set_keyboard_inset_height(height_logical: u32) {
+    KEYBOARD_INSET_HEIGHT.store(height_logical, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Clears the active soft-keyboard (IME) bottom inset back to `0`.
+pub fn clear_keyboard_inset_height() {
+    KEYBOARD_INSET_HEIGHT.store(0, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Returns the active soft-keyboard (IME) bottom inset in logical pixels.
+pub fn keyboard_inset_height() -> u32 {
+    KEYBOARD_INSET_HEIGHT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Resolves the bottom inset so bottom-anchored sheets and inputs clear whichever
+/// is taller (system home indicator vs. soft keyboard) without double-counting.
+pub fn effective_bottom_inset(safe_bottom: u32, keyboard_bottom: u32) -> u32 {
+    safe_bottom.max(keyboard_bottom)
+}
+
 /// Combines host-supplied viewport insets with OS safe area insets.
 pub fn combine_viewport_insets(
     host: crate::view::EdgeInsets,
@@ -751,5 +775,17 @@ mod safe_area_tests {
         let ios_fallback = ios_safe_area_from_points(44.0, 0.0, 34.0, 0.0, 0.0);
         assert_eq!(ios_fallback.top, 44);
         assert_eq!(ios_fallback.bottom, 34);
+    }
+
+    #[test]
+    fn keyboard_inset_height_and_effective_bottom_inset() {
+        clear_keyboard_inset_height();
+        assert_eq!(keyboard_inset_height(), 0);
+        set_keyboard_inset_height(312);
+        assert_eq!(keyboard_inset_height(), 312);
+        assert_eq!(effective_bottom_inset(34, 312), 312);
+        assert_eq!(effective_bottom_inset(34, 0), 34);
+        clear_keyboard_inset_height();
+        assert_eq!(keyboard_inset_height(), 0);
     }
 }
