@@ -98,7 +98,7 @@ objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSGeom
 objc2-ui-kit = { version = "0.2.2", features = ["UIApplication", "UIPasteboard", "UIScreen", "UIView", "UIWindow"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-block2 = "0.5.1"
+block2 = "0.6.2"
 objc2 = "0.5.2"
 objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSGeometry", "NSString", "NSThread"] }
 objc2-app-kit = { version = "0.2.2", features = ["NSEvent", "NSResponder", "NSView", "NSWindow", "NSWorkspace", "NSImage", "NSBitmapImageRep", "NSImageRep", "block2"] }
