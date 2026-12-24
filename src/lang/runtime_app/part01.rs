@@ -222,6 +222,22 @@ impl crate::app::App for AmeRuntime {
             .map_err(|error| error.to_string())
     }
 
+    fn try_drain_leaf_fast_path(
+        &mut self,
+        retained: &mut crate::retained_tree::RetainedTree,
+    ) -> Option<Arc<ViewTree>> {
+        if !self.can_fast_path_leaf_update() {
+            return None;
+        }
+        let cached = self.cached_view_tree.borrow().clone()?;
+        let mut tree = (*cached).clone();
+        if AmeRuntime::try_drain_leaf_fast_path(self, retained, &mut tree) {
+            self.cached_view_tree.borrow().clone()
+        } else {
+            None
+        }
+    }
+
     fn set_virtual_list_ranges(&mut self, ranges: &HashMap<String, Range<usize>>) {
         if self.virtual_list_ranges != *ranges {
             self.virtual_list_ranges.clone_from(ranges);
