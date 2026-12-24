@@ -213,7 +213,12 @@ impl AmeRuntime {
             }
             self.states.insert(name.to_owned(), value);
         }
-        self.invalidate_view_tree_for_bindings(&[name.to_owned()]);
+        let leaf_only_fast_path = !name.contains('.')
+            && self.binding_handles.contains_key(name)
+            && self.can_fast_path_leaf_update();
+        if !leaf_only_fast_path {
+            self.invalidate_view_tree_for_bindings(&[name.to_owned()]);
+        }
         Ok(())
     }
 
