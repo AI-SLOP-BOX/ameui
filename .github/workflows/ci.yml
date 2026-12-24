@@ -61,7 +61,7 @@ jobs:
           RUST_TEST_THREADS: "1"
         run: cargo llvm-cov --locked --all-targets --lcov --output-path lcov.info
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ame-ui-coverage-lcov
           path: lcov.info
@@ -89,7 +89,7 @@ jobs:
       - name: Build CLI artifact
         run: cargo build --locked --release --bin amec
       - name: Upload SBOM and CLI
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ame-ui-sbom-and-cli
           path: |
