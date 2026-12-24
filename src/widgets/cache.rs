@@ -2,10 +2,11 @@ use super::*;
 
 impl WidgetRenderer {
     pub(crate) fn retain_text_caches_for_tree(&mut self, tree: &ViewTree) {
-        fn collect(
-            node: &ViewNode,
+        fn collect<'a>(
+            node: &'a ViewNode,
             ranges: &HashMap<crate::view::NodePath, std::ops::Range<usize>>,
-            active: &mut HashSet<String>,
+            active_borrowed: &mut HashSet<&'a str>,
+            active_owned: &mut HashSet<String>,
         ) {
             match &node.kind {
                 ViewKind::Text(text)
@@ -14,19 +15,19 @@ impl WidgetRenderer {
                 | ViewKind::Caption(text)
                 | ViewKind::TextSized { text, .. }
                 | ViewKind::TextWeighted { text, .. } => {
-                    active.insert(text.clone());
+                    active_borrowed.insert(text.as_str());
                 }
                 ViewKind::Markdown { spans } => {
-                    active.insert(markdown_plain_text(spans));
-                    active.insert(markdown_cache_signature(spans));
+                    active_owned.insert(markdown_plain_text(spans));
+                    active_owned.insert(markdown_cache_signature(spans));
                 }
                 ViewKind::Button { label, .. }
                 | ViewKind::Checkbox { label, .. }
                 | ViewKind::Switch { label, .. } => {
-                    active.insert(label.clone());
+                    active_borrowed.insert(label.as_str());
                 }
                 ViewKind::Select { options, .. } => {
-                    active.extend(options.iter().map(|option| option.label.clone()));
+                    active_borrowed.extend(options.iter().map(|option| option.label.as_str()));
                 }
                 ViewKind::TextField {
                     value, placeholder, ..
@@ -34,8 +35,8 @@ impl WidgetRenderer {
                 | ViewKind::TextArea {
                     value, placeholder, ..
                 } => {
-                    active.insert(value.clone());
-                    active.insert(placeholder.clone());
+                    active_borrowed.insert(value.as_str());
+                    active_borrowed.insert(placeholder.as_str());
                 }
                 _ => {}
             }
@@ -48,23 +49,34 @@ impl WidgetRenderer {
                     .cloned()
                     .unwrap_or(0..node.children.len().min(1));
                 for child in &node.children[range] {
-                    collect(child, ranges, active);
+                    collect(child, ranges, active_borrowed, active_owned);
                 }
             } else {
                 for child in &node.children {
-                    collect(child, ranges, active);
+                    collect(child, ranges, active_borrowed, active_owned);
                 }
             }
         }
 
-        let mut active = HashSet::new();
-        collect(&tree.root, &self.virtual_ranges, &mut active);
-        self.text_buffers
-            .retain(|(text, _), _| active.contains(text) || text.starts_with("markdown:"));
+        let mut active_borrowed = HashSet::new();
+        let mut active_owned = HashSet::new();
+        collect(
+            &tree.root,
+            &self.virtual_ranges,
+            &mut active_borrowed,
+            &mut active_owned,
+        );
+        self.text_buffers.retain(|(text, _), _| {
+            active_borrowed.contains(text.as_str())
+                || active_owned.contains(text.as_str())
+                || text.starts_with("markdown:")
+        });
         self.text_buffer_recency
             .retain(|key, _| self.text_buffers.contains_key(key));
         self.text_measurements
-            .retain(|TextMeasureKey(text, _, _), _| active.contains(text));
+            .retain(|TextMeasureKey(text, _, _), _| {
+                active_borrowed.contains(text.as_str()) || active_owned.contains(text.as_str())
+            });
         self.text_measurement_order
             .retain(|key| self.text_measurements.contains_key(key));
         self.text_measurement_cache_bytes = self
