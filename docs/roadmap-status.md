@@ -85,7 +85,7 @@ A single-day sweep added pure, pinned **decision / algorithm modules** for the
 previously open rows above. Each module answers *what the UI should decide*;
 none performs the real host, GPU, LSP, or OS operation — those remain residual,
 as stated in every row of the table. The full ledger is
-[`リクエスト履歴.md`](../リクエスト履歴.md) (REQ-019/049–057/172–184/205–218/
+[`リクエスト履歴.md`](history/リクエスト履歴.md) (REQ-019/049–057/172–184/205–218/
 219–230/231–232/236–250/361–364/385–386/501–518/538–551/552–562/563–576); with
 REQ-563..576 every backlog row is retired (backlog 0).
 

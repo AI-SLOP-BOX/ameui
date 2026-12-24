@@ -197,7 +197,7 @@ cargo check --all-targets
 
 ### Current implementation status
 
-The tracked backlog is empty: every row in `リクエスト履歴.md` has been
+The tracked backlog is empty: every row in `docs/history/リクエスト履歴.md` has been
 retired. The library carries 1600+ unit tests and 100+ measurement pins; the
 last recorded Linux signal was
 `lib 1617 / measurement 109 / codegen_cli 18 + codegen_cli_extra 1 green、all-targets + wasm32 warning 0、800 行違反 0。`
