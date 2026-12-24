@@ -512,6 +512,7 @@ pub mod wgsl_noise;
 // and hidden-tab state preservation. No DockSpace/View/event/persistence wiring
 // yet; only this pure API and its pins are consumed today.
 pub mod widget_markers;
+pub mod widget_motion;
 pub mod widgets;
 pub mod workspace;
 // REQ-548 pure OS window/notification lifecycle: stable window ids with
