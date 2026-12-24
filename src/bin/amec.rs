@@ -133,7 +133,7 @@ fn runs_native_window(command: Option<&str>) -> bool {
 }
 
 fn run() -> Result<(), String> {
-    let mut args = env::args().skip(1);
+    let mut args = expand_eq_flags(env::args().skip(1)).into_iter();
     let command = args.next().ok_or_else(usage)?;
     if matches!(command.as_str(), "--help" | "-h") && args.next().is_none() {
         println!("{}", usage());
@@ -358,5 +358,74 @@ fn run() -> Result<(), String> {
             .run()
             .map_err(|error| format!("failed to run native Ame app: {error}")),
         _ => Err(usage()),
+    }
+}
+
+/// Expands `--flag=value` arguments into `["--flag", "value"]` across all
+/// `amec` subcommands while leaving positional args, values containing `=`,
+/// and anything after `--` untouched.
+fn expand_eq_flags(raw: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut expanded = Vec::new();
+    let mut passthrough = false;
+    for arg in raw {
+        if passthrough {
+            expanded.push(arg);
+            continue;
+        }
+        if arg == "--" {
+            passthrough = true;
+            expanded.push(arg);
+            continue;
+        }
+        if let Some((flag, value)) = arg.split_once('=')
+            && flag.starts_with("--")
+            && flag.len() > 2
+        {
+            expanded.push(flag.to_owned());
+            expanded.push(value.to_owned());
+            continue;
+        }
+        expanded.push(arg);
+    }
+    expanded
+}
+
+#[cfg(test)]
+mod eq_flag_tests {
+    use super::expand_eq_flags;
+
+    #[test]
+    fn expands_long_flag_equals_value_and_preserves_rest() {
+        let input = [
+            "measure",
+            "examples/cjk_tracking.ame",
+            "--theme=light",
+            "--width=800",
+            "--expr=a=b",
+            "--flag-with-dash=ok",
+            "key=val",
+            "--",
+            "--raw=kept",
+        ]
+        .into_iter()
+        .map(str::to_owned);
+        assert_eq!(
+            expand_eq_flags(input),
+            vec![
+                "measure",
+                "examples/cjk_tracking.ame",
+                "--theme",
+                "light",
+                "--width",
+                "800",
+                "--expr",
+                "a=b",
+                "--flag-with-dash",
+                "ok",
+                "key=val",
+                "--",
+                "--raw=kept",
+            ]
+        );
     }
 }
