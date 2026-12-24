@@ -650,6 +650,53 @@ impl Theme {
     }
 }
 
+/// Resolved title-bar / header colors distinguishing focused vs unfocused windows (`#737`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TitleBarStyle {
+    pub background: Color,
+    pub foreground: Color,
+    pub border: Color,
+    pub is_focused: bool,
+}
+
+impl Theme {
+    /// Resolve title-bar colors for the active window focus state (`#737`).
+    pub const fn title_bar_style(&self, window_focused: bool) -> TitleBarStyle {
+        if window_focused {
+            TitleBarStyle {
+                background: self.surface,
+                foreground: self.text,
+                border: self.surface_border,
+                is_focused: true,
+            }
+        } else {
+            TitleBarStyle {
+                background: self.background,
+                foreground: self.secondary_text,
+                border: self.input_border,
+                is_focused: false,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod title_bar_focus_tests {
+    use super::*;
+
+    #[test]
+    fn dark_and_light_themes_distinguish_unfocused_title_bar() {
+        for theme in [Theme::dark(), Theme::light()] {
+            let focused = theme.title_bar_style(true);
+            let unfocused = theme.title_bar_style(false);
+            assert!(focused.is_focused);
+            assert!(!unfocused.is_focused);
+            assert_ne!(focused.background, unfocused.background);
+            assert_ne!(focused.foreground, unfocused.foreground);
+        }
+    }
+}
+
 #[cfg(test)]
 mod interactive_state_tests {
     use super::*;
