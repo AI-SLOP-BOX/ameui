@@ -234,14 +234,12 @@ mod tests {
     #[test]
     fn icon_contrast_warnings_flags_low_contrast_token_on_surface() {
         let mut theme = ame_ui::theme::Theme::dark();
-        theme.secondary_text = vello::peniko::Color {
-            components: [
-                theme.surface.components[0],
-                theme.surface.components[1],
-                theme.surface.components[2],
-                1.0,
-            ],
-        };
+        theme.secondary_text = vello::peniko::Color::new([
+            theme.surface.components[0],
+            theme.surface.components[1],
+            theme.surface.components[2],
+            1.0,
+        ]);
         let warnings = icon_contrast_warnings(&theme);
         assert!(
             warnings

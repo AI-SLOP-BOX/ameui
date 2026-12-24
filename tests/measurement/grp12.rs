@@ -23,6 +23,7 @@ impl App for ConcentricCardApp {
                 border_color: None,
                 radius: None,
                 border: None,
+                border_width: None,
                 corner_smoothing: None,
                 shadows: None,
             }],
@@ -39,6 +40,7 @@ impl App for ConcentricCardApp {
             border_color: None,
             radius: Some(16.0),
             border: None,
+            border_width: None,
             corner_smoothing: None,
             shadows: None,
         }
