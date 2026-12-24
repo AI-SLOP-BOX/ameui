@@ -248,3 +248,14 @@ fn canvas_text_measure_and_draw_text_clipped_handles_mixed_cjk_ascii() {
     assert!(super::canvas_text::measure_canvas_text(&clipped, 14.0, None).0 as f32 <= half_w + 1.0);
     let _ = bounds;
 }
+
+#[test]
+fn scaled_canvas_font_size_rounds_to_match_text_renderer() {
+    let widget_scaled = |font_size: f32, scale: f32| (font_size * scale).round().max(1.0);
+    assert_eq!(
+        super::scaled_canvas_font_size(14.0, 1.25),
+        widget_scaled(14.0, 1.25)
+    );
+    assert_eq!(super::scaled_canvas_font_size(14.0, 1.25), 18.0);
+    assert_eq!(super::scaled_canvas_font_size(0.4, 1.0), 1.0);
+}
