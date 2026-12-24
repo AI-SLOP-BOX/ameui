@@ -49,7 +49,7 @@ jobs:
       - name: Install fontconfig build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes pkg-config libfontconfig1-dev
+          sudo apt-get install --yes pkg-config libfontconfig1-dev mesa-vulkan-drivers
 
       - name: Preflight environment
         run: ./scripts/preflight.sh
