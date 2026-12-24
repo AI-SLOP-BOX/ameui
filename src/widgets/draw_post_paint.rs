@@ -29,7 +29,7 @@ impl WidgetRenderer {
                 }
             }
         }
-        if !self.card_hover_tweens.is_empty() || self.hovered_card.is_some() {
+        if !self.card_hover_tweens.is_empty() {
             let painted_cards = self
                 .card_bounds
                 .iter()
@@ -44,6 +44,13 @@ impl WidgetRenderer {
             {
                 self.hovered_card = None;
             }
+        } else if self.hovered_card.as_ref().is_some_and(|identity| {
+            !self
+                .card_bounds
+                .iter()
+                .any(|bounds| &bounds.identity == identity)
+        }) {
+            self.hovered_card = None;
         }
         // Hover-action targets that disappeared from the painted tree keep
         // their exit deadline so a delayed exit action still fires once.
