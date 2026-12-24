@@ -177,6 +177,7 @@ pub mod frosted_panel;
 // + threshold/velocity release decision (`ScrubState`). Widget/event/spring
 // wiring is pending; the pure mapping and decision are consumed by the pins.
 pub mod gesture_scrub;
+pub mod press_and_hold;
 // REQ-518 pure global-hotkey matcher + minimal-build budget guard. No real OS
 // hotkey registration or measurement is performed here; hosts feed OS callbacks
 // and CI measurements into the pure APIs (only tests exercise them today).
@@ -452,7 +453,7 @@ pub mod testing;
 // still pending; only this pure profile and its pins are consumed today.
 pub(crate) mod parley_raster;
 pub mod text_engine;
-pub(crate) mod text_measure_gate;
+pub mod text_measure_gate;
 pub mod theme;
 // REQ-526 pure visible-range thumbnail cancellation decision helper. Applying
 // it to real decode jobs is pending (AssetDecodePool has no cancel API).
