@@ -85,6 +85,7 @@ impl Parser {
                 let (icon_line, icon_column) = self.location();
                 let expr = self.parse_expression()?;
                 if let Expr::Literal(Value::String(ref name)) = expr
+                    && !(name.contains('{') && name.contains('}'))
                     && !crate::icons::names().any(|known| known == name)
                 {
                     return Err(self.error_at(

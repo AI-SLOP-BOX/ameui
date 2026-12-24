@@ -171,6 +171,7 @@ impl Parser {
                     return Err(self.error_here("icon size must be between 8 and 256"));
                 }
                 if let Expr::Literal(Value::String(ref static_name)) = name
+                    && !(static_name.contains('{') && static_name.contains('}'))
                     && crate::icons::svg(static_name, size).is_none()
                 {
                     return Err(self.error_at(
