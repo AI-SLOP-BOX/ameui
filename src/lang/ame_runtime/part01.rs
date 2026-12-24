@@ -32,6 +32,19 @@ impl AmeRuntime {
         Ok(())
     }
 
+    /// Remove a previously registered `(id, revision)` asset entry, freeing
+    /// host-supplied image bytes when thumbnails leave the active window.
+    /// Returns `true` if an entry was removed.
+    pub fn remove_asset(
+        &mut self,
+        id: impl Into<String>,
+        revision: u64,
+    ) -> Result<bool, Diagnostic> {
+        let key = crate::asset::AssetKey::new(id, revision)
+            .map_err(|error| self.diagnostic(1, 1, error.to_string()))?;
+        Ok(self.assets.remove(&key).is_some())
+    }
+
     /// Return the current key assignments as a versioned JSON document.
     /// The object is keyed by `.ame` binding name so hosts can persist it as-is.
     pub fn export_shortcut_bindings(&self) -> Result<String, Diagnostic> {
