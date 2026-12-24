@@ -384,6 +384,7 @@ pub mod render_memory;
 // REQ-517 pure tray-resident lifecycle: Active/Standby state machine + mock
 // surface/texture/ViewTree-cache registry that really drops handles on standby
 // and rebuilds an equivalent scene on show. No real winit/wgpu wiring yet.
+pub mod reorderable_list;
 pub mod resident_lifecycle;
 pub mod retained_tree;
 pub mod rich_text_html;
