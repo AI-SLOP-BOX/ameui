@@ -287,8 +287,18 @@ fn try_parse_assertion_flag(
             }
             parsed.assert_visual_changed = true;
         }
-        "--assert-no-overflow" => parsed.no_overflow_labels.push(value.to_owned()),
-        "--assert-no-clip" => parsed.no_clip_labels.push(value.to_owned()),
+        "--assert-no-overflow" => {
+            if value.is_empty() || value.starts_with("--") {
+                return Err("--assert-no-overflow requires a LABEL argument".into());
+            }
+            parsed.no_overflow_labels.push(value.to_owned());
+        }
+        "--assert-no-clip" => {
+            if value.is_empty() || value.starts_with("--") {
+                return Err("--assert-no-clip requires a LABEL argument".into());
+            }
+            parsed.no_clip_labels.push(value.to_owned());
+        }
         "--assert-text" => {
             if value.is_empty() {
                 return Err("text assertion value cannot be empty".into());
