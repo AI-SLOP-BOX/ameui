@@ -271,13 +271,25 @@ pub(super) fn lower_inputs(
             revision,
             width,
             height,
-        } => View::AssetImage {
-            asset_id: asset_id.clone(),
-            revision: *revision,
-            width: *width,
-            height: *height,
-            fit: ImageFit::Cover,
-        },
+        } => {
+            let resolved_id = match evaluate(asset_id, states)? {
+                Value::String(s) if s.contains('{') && s.contains('}') => {
+                    render_template(&s, states)?
+                }
+                Value::String(s) => s,
+                _ => return Err("AssetImage ID expression must be String".to_owned()),
+            };
+            if resolved_id.is_empty() || resolved_id.chars().count() > 1024 {
+                return Err("AssetImage ID must be between 1 and 1024 characters".to_owned());
+            }
+            View::AssetImage {
+                asset_id: resolved_id,
+                revision: *revision,
+                width: *width,
+                height: *height,
+                fit: ImageFit::Cover,
+            }
+        }
         Widget::Checkbox {
             label,
             binding,
