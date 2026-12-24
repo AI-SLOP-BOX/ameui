@@ -527,3 +527,100 @@ mod adaptive_theme_tests {
         assert_eq!(color_from_json(&serde_json::json!([0, 0, 0, 256])), None);
     }
 }
+
+/// Unified interactive control states shared across buttons, rows, inputs, toggles, and sliders (`#612`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum InteractiveState {
+    Rest,
+    Hover,
+    Pressed,
+    Focused,
+    Disabled,
+}
+
+/// Resolved visual tokens, elevation shift, and transition timing for an [`InteractiveState`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct InteractiveStateStyle {
+    pub background: Color,
+    pub foreground: Color,
+    pub border: Color,
+    /// Subtle vertical elevation offset in logical pixels (positive raises, negative depresses).
+    pub elevation_delta: f32,
+    /// Shared transition duration in milliseconds (aligned with `MotionTokens::shared()`).
+    pub transition_ms: u64,
+}
+
+impl Theme {
+    /// Resolve unified hover/press/focus/disabled surface, border, elevation, and timing tokens (`#612`).
+    pub const fn interactive_state_style(&self, state: InteractiveState) -> InteractiveStateStyle {
+        match state {
+            InteractiveState::Rest => InteractiveStateStyle {
+                background: self.accent,
+                foreground: self.accent_text,
+                border: self.surface_border,
+                elevation_delta: 0.0,
+                transition_ms: 140,
+            },
+            InteractiveState::Hover => InteractiveStateStyle {
+                background: self.accent_hover,
+                foreground: self.accent_text,
+                border: self.surface_border,
+                elevation_delta: 1.0,
+                transition_ms: 140,
+            },
+            InteractiveState::Pressed => InteractiveStateStyle {
+                background: self.accent_pressed,
+                foreground: self.accent_text,
+                border: self.surface_border,
+                elevation_delta: -1.0,
+                transition_ms: 70,
+            },
+            InteractiveState::Focused => InteractiveStateStyle {
+                background: self.accent,
+                foreground: self.accent_text,
+                border: self.focus_ring,
+                elevation_delta: 1.0,
+                transition_ms: 140,
+            },
+            InteractiveState::Disabled => InteractiveStateStyle {
+                background: self.disabled_button,
+                foreground: self.disabled_text,
+                border: self.surface_border,
+                elevation_delta: 0.0,
+                transition_ms: 0,
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod interactive_state_tests {
+    use super::*;
+
+    #[test]
+    fn dark_and_light_themes_resolve_distinct_interactive_states() {
+        for theme in [Theme::dark(), Theme::light()] {
+            let rest = theme.interactive_state_style(InteractiveState::Rest);
+            let hover = theme.interactive_state_style(InteractiveState::Hover);
+            let pressed = theme.interactive_state_style(InteractiveState::Pressed);
+            let focused = theme.interactive_state_style(InteractiveState::Focused);
+            let disabled = theme.interactive_state_style(InteractiveState::Disabled);
+
+            assert_ne!(rest.background, hover.background);
+            assert_ne!(hover.background, pressed.background);
+            assert_ne!(rest.border, focused.border);
+            assert_ne!(rest.foreground, disabled.foreground);
+
+            assert_eq!(rest.elevation_delta, 0.0);
+            assert_eq!(hover.elevation_delta, 1.0);
+            assert_eq!(pressed.elevation_delta, -1.0);
+            assert_eq!(focused.elevation_delta, 1.0);
+            assert_eq!(disabled.elevation_delta, 0.0);
+
+            assert_eq!(pressed.transition_ms, 70);
+            assert_eq!(hover.transition_ms, 140);
+            assert_eq!(focused.transition_ms, 140);
+            assert_eq!(disabled.transition_ms, 0);
+        }
+    }
+}
