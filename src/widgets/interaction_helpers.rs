@@ -270,6 +270,7 @@ pub fn palette_command_accessible_name(entry: &crate::view::CommandEntry) -> Str
 /// Computes the query-row label/rect and visible command rows/rects inside a
 /// `CommandPalette` using the same geometry rules as painting and hit-testing.
 #[doc(hidden)]
+#[allow(clippy::type_complexity)]
 pub fn palette_visible_layout<'a>(
     commands: &'a [crate::view::CommandEntry],
     placeholder: Option<&str>,
