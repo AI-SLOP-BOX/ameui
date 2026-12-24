@@ -307,6 +307,7 @@ impl Parser {
                     action
                 };
                 if let Expr::Literal(Value::String(ref icon_name)) = icon_expr
+                    && !(icon_name.contains('{') && icon_name.contains('}'))
                     && !crate::icons::names().any(|known| known == icon_name)
                 {
                     return Err(self.error_at(
