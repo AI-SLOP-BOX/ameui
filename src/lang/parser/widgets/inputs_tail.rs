@@ -29,6 +29,7 @@ impl Parser {
                 let mut disabled = None;
                 let mut read_only = None;
                 let mut select_stem = None;
+                let mut leading_icon = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident("TextField option")?;
@@ -42,6 +43,20 @@ impl Parser {
                         }
                         "select_stem" if select_stem.is_none() => {
                             select_stem = Some(self.take_bool("TextField select_stem")?);
+                        }
+                        "leading_icon" | "icon" if leading_icon.is_none() => {
+                            let icon_name = match self.tokens.get(self.cursor).map(|t| &t.kind) {
+                                Some(TokenKind::String(_)) => {
+                                    self.take_string("TextField leading icon")?
+                                }
+                                _ => self.take_ident("TextField leading icon")?,
+                            };
+                            if !crate::icons::names().any(|known| known == icon_name) {
+                                return Err(self.error_here(format!(
+                                    "unknown Ame icon `{icon_name}` for TextField {option}"
+                                )));
+                            }
+                            leading_icon = Some(icon_name);
                         }
                         "action" if action.is_none() => {
                             let name = self.take_ident("text change action")?;
@@ -73,7 +88,8 @@ impl Parser {
                             debounce_ms = Some(ms);
                         }
                         "action" | "invalid" | "submit_action" | "password" | "allow_reveal"
-                        | "secure" | "debounce_ms" | "disabled" | "read_only" | "select_stem" => {
+                        | "secure" | "debounce_ms" | "disabled" | "read_only" | "select_stem"
+                        | "leading_icon" | "icon" => {
                             return Err(
                                 self.error_here(format!("TextField option `{option}` is repeated"))
                             );
@@ -103,6 +119,7 @@ impl Parser {
                     disabled,
                     read_only,
                     select_stem,
+                    leading_icon,
                 })
             }
             "DragValue" => {
