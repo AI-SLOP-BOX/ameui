@@ -443,27 +443,42 @@ impl WidgetRenderer {
         let estimated_bytes = estimate_scene_bytes(&node_scene);
         let current_epoch = self.scene_cache_epoch;
         self.node_scene_cache.remove(&node.identity);
-        let usage: Vec<crate::memory_budget::PinnedUsage<crate::view::NodePath>> = self
+        let resident_bytes: usize = self
             .node_scene_cache
-            .iter()
-            .map(|(path, entry)| {
-                (
-                    path.clone(),
-                    entry.estimated_bytes,
-                    entry.last_used,
-                    entry.pinned_epoch == current_epoch,
+            .values()
+            .map(|entry| entry.estimated_bytes)
+            .sum();
+        let over_entries =
+            self.node_scene_cache.len().saturating_add(1) > NODE_SCENE_CACHE_BUDGET.max_entries;
+        let over_bytes =
+            resident_bytes.saturating_add(estimated_bytes) > NODE_SCENE_CACHE_BUDGET.max_bytes;
+        if over_entries || over_bytes {
+            let usage: Vec<crate::memory_budget::PinnedUsage<&crate::view::NodePath>> = self
+                .node_scene_cache
+                .iter()
+                .map(|(path, entry)| {
+                    (
+                        path,
+                        entry.estimated_bytes,
+                        entry.last_used,
+                        entry.pinned_epoch == current_epoch,
+                    )
+                })
+                .collect();
+            let evicted: Vec<crate::view::NodePath> =
+                crate::memory_budget::evict_until_budget_with_pin(
+                    &usage,
+                    NODE_SCENE_CACHE_BUDGET,
+                    estimated_bytes,
                 )
-            })
-            .collect();
-        let evicted = crate::memory_budget::evict_until_budget_with_pin(
-            &usage,
-            NODE_SCENE_CACHE_BUDGET,
-            estimated_bytes,
-        );
-        if !evicted.is_empty() {
-            self.repaint_boundary_stats.scene_cache_evictions += evicted.len();
-            for path in evicted {
-                self.node_scene_cache.remove(&path);
+                .into_iter()
+                .cloned()
+                .collect();
+            if !evicted.is_empty() {
+                self.repaint_boundary_stats.scene_cache_evictions += evicted.len();
+                for path in evicted {
+                    self.node_scene_cache.remove(&path);
+                }
             }
         }
         let last_used = self.next_node_scene_clock();
