@@ -505,6 +505,7 @@ impl Parser {
                 let mut read_only = None;
                 let mut select_stem = None;
                 let mut leading_icon = None;
+                let mut auto_focus = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident("TextField option")?;
@@ -518,6 +519,9 @@ impl Parser {
                         }
                         "select_stem" if select_stem.is_none() => {
                             select_stem = Some(self.take_bool("TextField select_stem")?);
+                        }
+                        "auto_focus" | "autofocus" if auto_focus.is_none() => {
+                            auto_focus = Some(self.take_bool("TextField auto_focus")?);
                         }
                         "leading_icon" | "icon" if leading_icon.is_none() => {
                             let icon_name = match self.tokens.get(self.cursor).map(|t| &t.kind) {
@@ -561,7 +565,7 @@ impl Parser {
                         }
                         "action" | "invalid" | "submit_action" | "password" | "allow_reveal"
                         | "debounce_ms" | "disabled" | "read_only" | "select_stem"
-                        | "leading_icon" | "icon" => {
+                        | "leading_icon" | "icon" | "auto_focus" | "autofocus" => {
                             return Err(
                                 self.error_here(format!("TextField option `{option}` is repeated"))
                             );
@@ -592,6 +596,7 @@ impl Parser {
                     read_only,
                     select_stem,
                     leading_icon,
+                    auto_focus,
                 })
             }
             "TextArea" => {

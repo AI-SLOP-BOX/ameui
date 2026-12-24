@@ -493,6 +493,7 @@ pub(crate) enum Widget {
         read_only: Option<bool>,
         select_stem: Option<bool>,
         leading_icon: Option<String>,
+        auto_focus: Option<bool>,
     },
     FormField {
         label: String,
@@ -525,7 +526,7 @@ pub(crate) enum Widget {
         height: u32,
     },
     AssetImage {
-        asset_id: Expr,
+        asset_id: String,
         revision: u64,
         width: u32,
         height: u32,
