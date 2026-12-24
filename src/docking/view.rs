@@ -257,7 +257,7 @@ fn build_action_node(
                 } else {
                     button.ghost()
                 };
-                let tab_button = if show_close_buttons {
+                let tab_button = if show_close_buttons && panel_id == active {
                     let close_button = ButtonView::new("×")
                         .small()
                         .ghost()
@@ -403,7 +403,7 @@ fn build_node<F: FnMut(DockAction) + 'static>(
                 } else {
                     button.ghost()
                 };
-                let tab_button = if show_close_buttons {
+                let tab_button = if show_close_buttons && panel_id == active {
                     let close_callback = std::rc::Rc::clone(callback);
                     let close_panel = panel_id.clone();
                     let close_button = ButtonView::new("×").small().ghost().on_press(move |_| {
