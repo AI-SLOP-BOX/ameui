@@ -492,6 +492,7 @@ pub(crate) enum Widget {
         disabled: Option<Expr>,
         read_only: Option<bool>,
         select_stem: Option<bool>,
+        leading_icon: Option<String>,
     },
     FormField {
         label: String,
