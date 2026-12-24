@@ -142,6 +142,47 @@ impl TabularText {
     }
 }
 
+/// Semantic numeric readout categories for default `tabular-nums` selection (`#616`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NumericReadoutKind {
+    Timer,
+    Counter,
+    ProgressPercent,
+    KpiTile,
+    BodyText,
+}
+
+impl NumericReadoutKind {
+    /// Whether this readout should default to tabular figures to avoid horizontal jitter.
+    pub const fn default_tabular(self) -> bool {
+        !matches!(self, Self::BodyText)
+    }
+}
+
+impl TabularText {
+    /// Build a tabular/proportional policy matching a readout's default (`#616`).
+    pub const fn for_readout(kind: NumericReadoutKind) -> Self {
+        Self::new(kind.default_tabular())
+    }
+
+    /// Format a non-negative duration in seconds as `MM:SS` (hours fold into minutes).
+    pub fn format_timer_mm_ss(self, total_seconds: u64) -> String {
+        let minutes = total_seconds / 60;
+        let seconds = total_seconds % 60;
+        format!("{minutes:02}:{seconds:02}")
+    }
+
+    /// Format a finite ratio in `0.0..=1.0` as a clamped percentage string.
+    pub fn format_percent(self, ratio: f64, decimals: usize) -> String {
+        let clamped = if ratio.is_finite() {
+            ratio.clamp(0.0, 1.0) * 100.0
+        } else {
+            0.0
+        };
+        format!("{clamped:.decimals$}%")
+    }
+}
+
 /// Left-pad `text` with spaces to `width` character columns. The string-space
 /// complement to tabular advances: right-aligning the formatted cell gives the
 /// digits a shared right edge even when the runs differ in length.
@@ -300,6 +341,14 @@ impl VerticalAlign {
         let delta = cap_top - box_top;
         if delta.is_finite() { delta } else { 0.0 }
     }
+
+    /// Convenience baseline delta aligning a Japanese CJK run to a Latin run
+    /// sharing the same `font_size` and `line_height` (`#616`).
+    pub fn cjk_latin_baseline_shift(font_size: f32, line_height: f32) -> f32 {
+        let latin = Self::new(font_size, FontVerticalMetrics::latin());
+        let japanese = Self::new(font_size, FontVerticalMetrics::japanese());
+        latin.baseline_delta(line_height, japanese, line_height)
+    }
 }
 
 #[cfg(test)]
@@ -446,5 +495,25 @@ mod tests {
         assert_eq!(t.width("111", proportional_advance, f32::NAN), 0.0);
         assert_eq!(t.advance('8', f32::NAN, 0.6), 0.0);
         assert_eq!(t.advance('8', 0.6, -1.0), 0.0);
+    }
+
+    #[test]
+    fn readout_defaults_and_formatters_prevent_jitter() {
+        assert!(TabularText::for_readout(NumericReadoutKind::Timer).tabular_numbers);
+        assert!(TabularText::for_readout(NumericReadoutKind::Counter).tabular_numbers);
+        assert!(TabularText::for_readout(NumericReadoutKind::ProgressPercent).tabular_numbers);
+        assert!(TabularText::for_readout(NumericReadoutKind::KpiTile).tabular_numbers);
+        assert!(!TabularText::for_readout(NumericReadoutKind::BodyText).tabular_numbers);
+
+        let tabular = TabularText::for_readout(NumericReadoutKind::Timer);
+        assert_eq!(tabular.format_timer_mm_ss(185), "03:05");
+        assert_eq!(tabular.format_percent(0.425, 1), "42.5%");
+        assert_eq!(tabular.format_percent(f64::NAN, 0), "0%");
+        assert_eq!(tabular.format_percent(1.5, 0), "100%");
+
+        let shift = VerticalAlign::cjk_latin_baseline_shift(16.0, 24.0);
+        let latin = VerticalAlign::new(16.0, FontVerticalMetrics::latin());
+        let japanese = VerticalAlign::new(16.0, FontVerticalMetrics::japanese());
+        assert_close(shift, latin.baseline_delta(24.0, japanese, 24.0));
     }
 }
