@@ -197,7 +197,7 @@ impl Parser {
             }
             "AssetImage" => {
                 self.expect_symbol('(')?;
-                let asset_id = self.take_string("asset ID")?;
+                let asset_id = self.parse_expression()?;
                 self.expect_symbol(',')?;
                 let revision = u64::from(self.take_u32("asset revision")?);
                 let width = self.take_u32_after_comma("image width")?;

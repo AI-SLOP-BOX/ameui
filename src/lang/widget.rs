@@ -524,7 +524,7 @@ pub(crate) enum Widget {
         height: u32,
     },
     AssetImage {
-        asset_id: String,
+        asset_id: Expr,
         revision: u64,
         width: u32,
         height: u32,
