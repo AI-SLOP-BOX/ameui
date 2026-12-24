@@ -36,6 +36,11 @@ pub(super) fn lower_inputs(
             let resolved_icon = match icon_name {
                 Some(expr) => match evaluate(expr, states)? {
                     Value::String(name) => {
+                        let name = if name.contains('{') && name.contains('}') {
+                            render_template(&name, states)?
+                        } else {
+                            name
+                        };
                         if !crate::icons::names().any(|known| known == name) {
                             return Err(format!("unknown Ame icon `{name}`"));
                         }
@@ -231,6 +236,9 @@ pub(super) fn lower_inputs(
         },
         Widget::Icon { name, size, color } => {
             let resolved_name = match evaluate(name, states)? {
+                Value::String(s) if s.contains('{') && s.contains('}') => {
+                    render_template(&s, states)?
+                }
                 Value::String(s) => s,
                 _ => return Err("Icon name expression must be String".to_owned()),
             };
