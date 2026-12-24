@@ -120,6 +120,60 @@ pub enum DrawerAnchor {
     End,
 }
 
+/// Default swipe fling velocity threshold in dp/s.
+pub const SWIPE_FLING_VELOCITY_DP_PER_SEC: f32 = 360.0;
+
+/// Soft rubber-band resistance outside `0.0..=limit`.
+pub fn rubber_band_clamp(value: f32, min: f32, max: f32, resistance: f32) -> f32 {
+    if !value.is_finite() || !min.is_finite() || !max.is_finite() || max < min {
+        return 0.0;
+    }
+    let k = if resistance.is_finite() && resistance > 0.0 {
+        resistance
+    } else {
+        0.35
+    };
+    if value < min {
+        let over = min - value;
+        min - over * k / (1.0 + over * k / (max - min).max(1.0))
+    } else if value > max {
+        let over = value - max;
+        max + over * k / (1.0 + over * k / (max - min).max(1.0))
+    } else {
+        value
+    }
+}
+
+/// Semi-implicit Euler step for critically-damped-style spring settle animations.
+pub fn swipe_spring_step(
+    pos: f32,
+    vel: f32,
+    target: f32,
+    stiffness: f32,
+    damping: f32,
+    dt_secs: f32,
+) -> (f32, f32) {
+    if !pos.is_finite()
+        || !vel.is_finite()
+        || !target.is_finite()
+        || !stiffness.is_finite()
+        || !damping.is_finite()
+        || !dt_secs.is_finite()
+        || dt_secs <= 0.0
+    {
+        return (target, 0.0);
+    }
+    let dt = dt_secs.min(0.05);
+    let accel = -stiffness * (pos - target) - damping * vel;
+    let next_vel = vel + accel * dt;
+    let next_pos = pos + next_vel * dt;
+    if (next_pos - target).abs() < 0.1 && next_vel.abs() < 1.0 {
+        (target, 0.0)
+    } else {
+        (next_pos, next_vel)
+    }
+}
+
 /// Interactive state for a mobile navigation drawer with swipe open/close.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrawerState {
@@ -191,6 +245,48 @@ impl DrawerState {
     pub fn end_swipe(&mut self) -> bool {
         if let Some(offset) = self.drag_offset_dp.take() {
             self.open = offset >= self.width_dp * 0.4;
+        }
+        self.open
+    }
+
+    /// Update swipe progress with rubber-band overscroll outside `0.0..=width_dp`.
+    pub fn update_swipe_rubber_band(&mut self, delta_x_dp: f32, resistance: f32) {
+        let max_w = if self.width_dp.is_finite() {
+            self.width_dp.max(0.0)
+        } else {
+            280.0
+        };
+        let base = if self.open { max_w } else { 0.0 };
+        let delta = if delta_x_dp.is_finite() {
+            delta_x_dp
+        } else {
+            0.0
+        };
+        let signed = match self.anchor {
+            DrawerAnchor::Start => delta,
+            DrawerAnchor::End => -delta,
+        };
+        self.drag_offset_dp = Some(rubber_band_clamp(base + signed, 0.0, max_w, resistance));
+    }
+
+    /// Commit swipe using velocity fling (`dp/s`, positive = rightward) or 40% threshold.
+    pub fn end_swipe_with_velocity(&mut self, velocity_x_dp_per_sec: f32) -> bool {
+        if let Some(offset) = self.drag_offset_dp.take() {
+            let signed_vel = if velocity_x_dp_per_sec.is_finite() {
+                match self.anchor {
+                    DrawerAnchor::Start => velocity_x_dp_per_sec,
+                    DrawerAnchor::End => -velocity_x_dp_per_sec,
+                }
+            } else {
+                0.0
+            };
+            if signed_vel >= SWIPE_FLING_VELOCITY_DP_PER_SEC {
+                self.open = true;
+            } else if signed_vel <= -SWIPE_FLING_VELOCITY_DP_PER_SEC {
+                self.open = false;
+            } else {
+                self.open = offset >= self.width_dp * 0.4;
+            }
         }
         self.open
     }
@@ -362,6 +458,17 @@ impl BottomSheetState {
         self.open
     }
 
+    /// Dismisses the sheet on a fast downward flick (`dp/s`) or past 80dp.
+    pub fn end_swipe_with_velocity(&mut self, velocity_y_dp_per_sec: f32) -> bool {
+        let fling_dismiss = velocity_y_dp_per_sec.is_finite()
+            && velocity_y_dp_per_sec >= SWIPE_FLING_VELOCITY_DP_PER_SEC;
+        if fling_dismiss || self.drag_down_dp >= 80.0 {
+            self.open = false;
+        }
+        self.drag_down_dp = 0.0;
+        self.open
+    }
+
     pub fn resolved_height_dp(&self, viewport_height: f32) -> f32 {
         let target = match self.detent {
             SheetDetent::Half => viewport_height * 0.5,
@@ -434,6 +541,28 @@ impl SwipeActionsState {
 
     pub fn end_swipe(&mut self) -> bool {
         self.revealed = self.offset_dp.abs() >= self.max_reveal_dp * 0.45;
+        self.offset_dp = if self.revealed {
+            -self.max_reveal_dp
+        } else {
+            0.0
+        };
+        self.revealed
+    }
+
+    /// Commits reveal/hide using horizontal velocity (`dp/s`, negative = leftward) or 45% threshold.
+    pub fn end_swipe_with_velocity(&mut self, velocity_x_dp_per_sec: f32) -> bool {
+        let vel = if velocity_x_dp_per_sec.is_finite() {
+            velocity_x_dp_per_sec
+        } else {
+            0.0
+        };
+        self.revealed = if vel <= -SWIPE_FLING_VELOCITY_DP_PER_SEC {
+            true
+        } else if vel >= SWIPE_FLING_VELOCITY_DP_PER_SEC {
+            false
+        } else {
+            self.offset_dp.abs() >= self.max_reveal_dp * 0.45
+        };
         self.offset_dp = if self.revealed {
             -self.max_reveal_dp
         } else {
@@ -631,5 +760,30 @@ mod tests {
         };
         swipe.update_swipe(f32::NAN);
         assert!(swipe.offset_dp.is_finite());
+    }
+
+    #[test]
+    fn swipe_velocity_fling_rubber_band_and_spring_settle() {
+        let mut drawer = DrawerState::new(DrawerAnchor::Start, 280.0);
+        drawer.update_swipe(20.0);
+        assert!(drawer.end_swipe_with_velocity(500.0));
+        drawer.update_swipe_rubber_band(40.0, 0.35);
+        assert!(drawer.drag_offset_dp.unwrap() > 280.0);
+
+        let mut sheet = BottomSheetState::default();
+        sheet.open_with(SheetDetent::Half);
+        sheet.update_swipe_down(15.0);
+        assert!(!sheet.end_swipe_with_velocity(450.0));
+
+        let mut swipe = SwipeActionsState::default();
+        swipe.update_swipe(-10.0);
+        assert!(swipe.end_swipe_with_velocity(-420.0));
+        assert!(!swipe.end_swipe_with_velocity(420.0));
+
+        let (mut pos, mut vel) = (100.0, -300.0);
+        for _ in 0..120 {
+            (pos, vel) = swipe_spring_step(pos, vel, 0.0, 220.0, 28.0, 1.0 / 60.0);
+        }
+        assert_eq!((pos, vel), (0.0, 0.0));
     }
 }
