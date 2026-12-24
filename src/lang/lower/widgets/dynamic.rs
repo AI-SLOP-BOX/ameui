@@ -1,5 +1,19 @@
 use super::*;
 
+/// Unwraps a synthetic single-child `Widget::Stack { axis: Vertical, spacing: 0, align_items: None }`
+/// wrapper produced by `parse_widget_block` for an `If` branch (#728).
+fn unwrap_synthetic_if_branch(widget: &Widget) -> &Widget {
+    match widget {
+        Widget::Stack {
+            axis: StackAxis::Vertical,
+            spacing: 0,
+            align_items: None,
+            children,
+        } if children.len() == 1 => &children[0],
+        other => other,
+    }
+}
+
 pub(super) fn lower_dynamic(
     widget: &Widget,
     states: &dyn StateLookup,
@@ -38,14 +52,26 @@ pub(super) fn lower_dynamic(
             // like `If(true)` / `If(1 + 1 == 2)` never produce a `View::If`
             // at all. Runtime-dependent conditions fall through to the
             // ordinary placeholder path below.
+            // Collapse synthetic single-child `Stack(axis: Vertical, spacing: 0, align_items: None)`
+            // wrappers inserted by `parse_widget_block` on `If` branches (#728). The surrounding
+            // `Conditional` container already applies column/stretch flex via
+            // `branch_switch_container_style`, so unwrapping avoids redundant NodePath depth.
             if crate::lang::expression_is_constant(condition) {
                 return match (condition_value, else_widget) {
-                    (true, _) => {
-                        lower_widget(then_widget, states, components, component_stack).map(Some)
-                    }
-                    (false, Some(widget)) => {
-                        lower_widget(widget, states, components, component_stack).map(Some)
-                    }
+                    (true, _) => lower_widget(
+                        unwrap_synthetic_if_branch(then_widget),
+                        states,
+                        components,
+                        component_stack,
+                    )
+                    .map(Some),
+                    (false, Some(widget)) => lower_widget(
+                        unwrap_synthetic_if_branch(widget),
+                        states,
+                        components,
+                        component_stack,
+                    )
+                    .map(Some),
                     (false, None) => Ok(Some(View::VStack(Vec::new()))),
                 };
             }
@@ -58,7 +84,7 @@ pub(super) fn lower_dynamic(
                 View::If {
                     condition: true,
                     then_view: Box::new(lower_widget(
-                        then_widget,
+                        unwrap_synthetic_if_branch(then_widget),
                         states,
                         components,
                         component_stack,
@@ -72,7 +98,13 @@ pub(super) fn lower_dynamic(
                     else_view: else_widget
                         .as_deref()
                         .map(|widget| {
-                            lower_widget(widget, states, components, component_stack).map(Box::new)
+                            lower_widget(
+                                unwrap_synthetic_if_branch(widget),
+                                states,
+                                components,
+                                component_stack,
+                            )
+                            .map(Box::new)
                         })
                         .transpose()?,
                 }
