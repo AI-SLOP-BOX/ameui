@@ -8,6 +8,8 @@ impl<A: App> AmeApplication<A> {
         match key {
             "Named(ArrowDown)" => self.widgets.move_context_menu_selection(1),
             "Named(ArrowUp)" => self.widgets.move_context_menu_selection(-1),
+            "Named(ArrowRight)" => self.widgets.enter_context_menu_submenu(),
+            "Named(ArrowLeft)" => self.widgets.pop_context_menu_submenu(),
             "Named(PageDown)" => {
                 let mut moved = false;
                 for _ in 0..8 {
