@@ -37,12 +37,15 @@ pub(crate) fn evict_until_budget<K: Clone>(
     budget: Budget,
     incoming_bytes: usize,
 ) -> Vec<K> {
-    let mut oldest_first: Vec<&Usage<K>> = usage.iter().collect();
-    oldest_first.sort_by_key(|(_, _, stamp)| *stamp);
-
     let mut resident_bytes: usize = usage.iter().map(|(_, bytes, _)| *bytes).sum();
     resident_bytes = resident_bytes.saturating_add(incoming_bytes);
     let mut resident_entries = usage.len().saturating_add(1);
+    if resident_entries <= budget.max_entries && resident_bytes <= budget.max_bytes {
+        return Vec::new();
+    }
+
+    let mut oldest_first: Vec<&Usage<K>> = usage.iter().collect();
+    oldest_first.sort_by_key(|(_, _, stamp)| *stamp);
 
     let mut evicted = Vec::new();
     for (key, bytes, _) in oldest_first {
@@ -65,13 +68,16 @@ pub(crate) fn evict_until_budget_with_pin<K: Clone>(
     budget: Budget,
     incoming_bytes: usize,
 ) -> Vec<K> {
-    let mut unpinned_oldest_first: Vec<&PinnedUsage<K>> =
-        usage.iter().filter(|(_, _, _, pinned)| !*pinned).collect();
-    unpinned_oldest_first.sort_by_key(|(_, _, stamp, _)| *stamp);
-
     let mut resident_bytes: usize = usage.iter().map(|(_, bytes, _, _)| *bytes).sum();
     resident_bytes = resident_bytes.saturating_add(incoming_bytes);
     let mut resident_entries = usage.len().saturating_add(1);
+    if resident_entries <= budget.max_entries && resident_bytes <= budget.max_bytes {
+        return Vec::new();
+    }
+
+    let mut unpinned_oldest_first: Vec<&PinnedUsage<K>> =
+        usage.iter().filter(|(_, _, _, pinned)| !*pinned).collect();
+    unpinned_oldest_first.sort_by_key(|(_, _, stamp, _)| *stamp);
 
     let mut evicted = Vec::new();
     for (key, bytes, _, _) in unpinned_oldest_first {
@@ -157,6 +163,16 @@ mod tests {
             ("c", 30, 3, true),
         ];
         assert_eq!(evict_until_budget_with_pin(&usage, budget, 30), vec!["b"]);
+    }
+
+    #[test]
+    fn lru_within_budget_returns_empty_early() {
+        let budget = Budget {
+            max_bytes: 200,
+            max_entries: 4,
+        };
+        let usage = [("a", 40usize, 1u64, false), ("b", 40, 2, true)];
+        assert!(evict_until_budget_with_pin(&usage, budget, 20).is_empty());
     }
 
     #[test]
