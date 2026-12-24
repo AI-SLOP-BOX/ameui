@@ -26,6 +26,15 @@ pub enum DialogButtonOrder {
     PrimaryThenCancel,
 }
 
+/// UI spacing/control density preset aligned with desktop conventions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DensityPreset {
+    Compact,
+    #[default]
+    Comfortable,
+    Spacious,
+}
+
 /// Preferred color scheme reported by the OS / portal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PreferredColorScheme {
@@ -87,7 +96,32 @@ impl SystemAppearance {
         }
     }
 
-    /// Detect appearance from process environment and `/etc/os-release`.
+    /// Suggested density preset aligned with the detected desktop environment.
+    pub const fn suggested_density(&self) -> DensityPreset {
+        match self.desktop {
+            DesktopEnvironment::Kde => DensityPreset::Compact,
+            DesktopEnvironment::Gnome
+            | DesktopEnvironment::Cosmic
+            | DesktopEnvironment::Hyprland
+            | DesktopEnvironment::MacOs
+            | DesktopEnvironment::Windows
+            | DesktopEnvironment::Unknown => DensityPreset::Comfortable,
+        }
+    }
+
+    /// Optional distribution accent preset derived from `/etc/os-release` `ID`.
+    pub fn os_accent_preset(&self) -> Option<[f32; 3]> {
+        let id = self.os_id.as_deref()?;
+        os_release_accent_preset(id)
+    }
+
+    /// Explicit portal/system accent color, falling back to the distro preset if available.
+    pub fn effective_accent_color(&self) -> Option<[f32; 3]> {
+        self.accent_color.or_else(|| self.os_accent_preset())
+    }
+
+    /// Detect appearance from process environment, cached OS high-contrast check,
+    /// and `/etc/os-release`.
     ///
     /// Pure/offline safe: never blocks on D-Bus if unavailable.
     pub fn detect() -> Self {
@@ -99,6 +133,7 @@ impl SystemAppearance {
         } else if cfg!(target_os = "windows") {
             appearance.desktop = DesktopEnvironment::Windows;
         }
+        appearance.high_contrast = super::detect_os_high_contrast();
         if let Ok(os_release) = std::fs::read_to_string("/etc/os-release") {
             appearance.os_id = parse_os_release_id(&os_release);
         }
@@ -132,6 +167,19 @@ pub fn parse_os_release_id(content: &str) -> Option<String> {
     })
 }
 
+/// Map a normalized `/etc/os-release` `ID` value to an optional sRGB accent preset.
+pub fn os_release_accent_preset(os_id: &str) -> Option<[f32; 3]> {
+    match os_id.trim().to_ascii_lowercase().as_str() {
+        "ubuntu" => Some([0.91, 0.33, 0.13]),
+        "fedora" => Some([0.24, 0.43, 0.72]),
+        "arch" => Some([0.09, 0.58, 0.82]),
+        "debian" => Some([0.84, 0.03, 0.32]),
+        "opensuse" | "opensuse-tumbleweed" | "opensuse-leap" => Some([0.45, 0.73, 0.15]),
+        "nixos" => Some([0.32, 0.47, 0.77]),
+        _ => None,
+    }
+}
+
 /// Parse `org.freedesktop.portal.Settings` `color-scheme` integer value.
 /// (`0` = no preference, `1` = prefer dark, `2` = prefer light).
 pub const fn parse_portal_color_scheme(value: u32) -> PreferredColorScheme {
@@ -140,6 +188,18 @@ pub const fn parse_portal_color_scheme(value: u32) -> PreferredColorScheme {
         2 => PreferredColorScheme::Light,
         _ => PreferredColorScheme::NoPreference,
     }
+}
+
+/// Parse `org.freedesktop.portal.Settings` `contrast` integer value.
+/// (`0` = no preference / normal, `1` = higher contrast).
+pub const fn parse_portal_contrast(value: u32) -> bool {
+    value == 1
+}
+
+/// Parse `org.freedesktop.portal.Settings` `reduced-motion` integer value.
+/// (`0` = no preference, `1` = reduced motion).
+pub const fn parse_portal_reduced_motion(value: u32) -> bool {
+    value == 1
 }
 
 /// Clamp and validate `org.freedesktop.portal.Settings` `accent-color` RGB triple.
@@ -187,13 +247,17 @@ mod tests {
     }
 
     #[test]
-    fn maps_portal_color_scheme_and_accent_color() {
+    fn maps_portal_settings_values() {
         assert_eq!(parse_portal_color_scheme(1), PreferredColorScheme::Dark);
         assert_eq!(parse_portal_color_scheme(2), PreferredColorScheme::Light);
         assert_eq!(
             parse_portal_color_scheme(0),
             PreferredColorScheme::NoPreference
         );
+        assert!(parse_portal_contrast(1));
+        assert!(!parse_portal_contrast(0));
+        assert!(parse_portal_reduced_motion(1));
+        assert!(!parse_portal_reduced_motion(0));
         assert_eq!(
             parse_portal_accent_color([0.2, 1.4, -0.1]),
             Some([0.2, 1.0, 0.0])
@@ -202,7 +266,7 @@ mod tests {
     }
 
     #[test]
-    fn dialog_button_order_matches_desktop_convention() {
+    fn dialog_button_order_and_density_match_desktop_convention() {
         let gnome = SystemAppearance {
             desktop: DesktopEnvironment::Gnome,
             ..Default::default()
@@ -215,9 +279,31 @@ mod tests {
             gnome.dialog_button_order(),
             DialogButtonOrder::CancelThenPrimary
         );
+        assert_eq!(gnome.suggested_density(), DensityPreset::Comfortable);
         assert_eq!(
             kde.dialog_button_order(),
             DialogButtonOrder::PrimaryThenCancel
         );
+        assert_eq!(kde.suggested_density(), DensityPreset::Compact);
+    }
+
+    #[test]
+    fn effective_accent_prefers_portal_over_os_release_preset() {
+        let distro_only = SystemAppearance {
+            os_id: Some("fedora".to_owned()),
+            ..Default::default()
+        };
+        assert_eq!(
+            distro_only.effective_accent_color(),
+            os_release_accent_preset("fedora")
+        );
+
+        let with_portal = SystemAppearance {
+            accent_color: Some([0.1, 0.2, 0.3]),
+            os_id: Some("fedora".to_owned()),
+            ..Default::default()
+        };
+        assert_eq!(with_portal.effective_accent_color(), Some([0.1, 0.2, 0.3]));
+        assert_eq!(os_release_accent_preset("unknown-distro"), None);
     }
 }
