@@ -462,7 +462,10 @@ pub(crate) fn run_sweep_scroll_audit(
         }));
     }
 
-    // Restore original scroll offsets so downstream assertions see the pre-sweep state.
+    // Restore original scroll offsets and clear hover/pointer state left by
+    // wheel dispatch so downstream probes (e.g. render_parity) see the clean
+    // pre-sweep frame.
+    let _ = harness.pointer_leave();
     for (id, offset) in &initial_offsets {
         let _ = harness.set_scroll_offset(id, *offset);
     }
