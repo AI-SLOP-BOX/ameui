@@ -24,6 +24,7 @@ pub mod animated_text;
 pub mod app;
 pub mod asset;
 pub(crate) mod async_guard;
+#[doc(hidden)]
 pub mod backup;
 // REQ-444 pure deterministic ordered/blue-noise dither matrix + channel helper.
 // The renderer-side gradient-buffer adapter lives in widgets/render/dither.rs;
@@ -64,14 +65,17 @@ pub mod dsl_runtime_parity;
 // sync. No .ame parser or real OS tray wiring here; hosts apply the diff.
 pub mod dynamic_tray;
 // REQ-545: generic typed-port graph model with connect validation.
+#[doc(hidden)]
 pub mod graph_editor;
 // REQ-500 centralized default safety caps for untrusted input (paste length,
 // ForEach expansion, SVG raster dimensions). Pure helpers + pinned defaults.
+#[doc(hidden)]
 pub mod cap_policy;
 pub mod clipboard;
 // REQ-515 pure crash recovery screen model: actions + diagnostic log + backup
 // restore reference. `select_restore_target` is currently exercised by this
 // module's own pins; it is not yet called from `backup.rs` / app startup.
+#[doc(hidden)]
 pub mod crash_recovery;
 // REQ-569 pure cross-window Ame-to-Ame drag-and-drop core: typed payload,
 // drag ghost, target switching and one cancel/commit path that restores the
@@ -114,6 +118,7 @@ pub mod dirty_region;
 // REQ-231/232 pure dependency-aware invalidation, search debounce and stable-key
 // list diff primitives. Hosts feed in dependency maps / key sequences; no
 // ViewTree, lowering or timer wiring here (see module docs).
+#[doc(hidden)]
 pub mod diff_update;
 pub mod docking;
 // REQ-385: DOM event mapping is consumed by the wasm browser runner; on native
@@ -137,8 +142,11 @@ pub mod feature_presets;
 // coords with edge flip/clamp, a semi-transparent drag ghost with a count badge,
 // and a scroll-driven sticky backdrop-blur header policy. No View/event/paint or
 // `.ame` wiring here; only the pure API and its discriminating pins are present.
+#[doc(hidden)]
 pub mod filer_interactions;
+#[doc(hidden)]
 pub mod filer_model;
+#[doc(hidden)]
 pub mod filer_thumbnails;
 // REQ-541 pure fill-available/flex sizing: parent-leftover distribution with
 // min/max bounds and priority, plus a fixed-header + scroll boundary model.
@@ -224,6 +232,7 @@ pub(crate) mod ime_composition_machine;
 // (only dependent view subtrees; unrelated changes yield an empty plan) plus
 // an LCS-minimal, ordered edit script for applying view-tree diffs. No view /
 // renderer / I/O wiring here; hosts feed recorded deps and binding deltas in.
+#[doc(hidden)]
 pub mod incremental_lower;
 // REQ-519 pure GoodNotes-style ink canvas: stable-id vector strokes, continuous
 // input with duplicate-sample coalescing, anchor-preserving infinite zoom/pan,
@@ -284,6 +293,7 @@ pub mod lsp_server;
 // Modifier DSL / event / paint wiring is pending; the pins consume this today.
 pub mod micro_interaction;
 // REQ-507 pure byte-budget LRU shared by the raster/SVG caches.
+#[doc(hidden)]
 pub mod memory_budget;
 // REQ-455 opt-in rubber/morphing metaball container: inverse-square scalar
 // field + iso-contour grid classification + 4-connected region counting. Pure
@@ -297,10 +307,12 @@ pub mod metaball;
 // only the pure graph and its discriminating pins are consumed today.
 pub mod multi_window;
 pub mod navigation;
+#[doc(hidden)]
 pub mod net_image;
 // REQ-558 View-facing projection of net_image loader states: placeholder /
 // loading / ready / failed+retry with a pure bridge and transition pins. No
 // real View variant, Vello paint or DSL wiring here yet.
+#[doc(hidden)]
 pub mod net_image_view;
 // REQ-544 pure shared numeric value model (linear/log/curve scales, units,
 // precision, format/parse, fine-tune/reset). Widget/DSL wiring is pending;
@@ -338,6 +350,7 @@ pub mod page_transition;
 pub mod path_morph;
 // REQ-509 declarative state persistence: pure key/value store trait, in-memory
 // mock store, safe corrupt->default restore policy and `persist(...)` DSL parse.
+#[doc(hidden)]
 pub mod persist;
 // REQ-434 pure two-slot ping-pong buffer state machine + finite-safe feedback
 // accumulation. No GPU texture / `prev_frame` uniform / DSL wiring here; the
@@ -413,6 +426,7 @@ pub(crate) mod key_sequence;
 // slots: declaration, caller supply/validation, and resolve() that exposes the
 // supplied content + a11y names to the caller. No `.ame` parser/DSL wiring; only
 // the pure API and its pins are consumed today.
+#[doc(hidden)]
 pub mod slotted_component;
 // REQ-551 pure stable-snapshot identity + performance report: deterministic
 // digests over scene parameters, digest diff helpers and a serializable
@@ -499,32 +513,48 @@ pub mod workspace;
 // event mapping, a permission-denied in-app fallback that keeps the action, and
 // declarative tray-state sync. No real OS window/notification/tray calls here.
 pub mod atlas_packer;
+#[doc(hidden)]
 pub mod audio_dsp;
+#[doc(hidden)]
 pub mod audio_viz;
 pub mod bezier_path;
 pub mod camera_2d;
 pub mod compute_fx;
+#[doc(hidden)]
 pub mod crdt_text;
+#[doc(hidden)]
 pub mod delta_patch;
+#[doc(hidden)]
 pub mod expression_eval;
 pub mod external_texture;
+#[doc(hidden)]
 pub mod fuzzy_palette;
+#[doc(hidden)]
 pub mod graph_layout;
+#[doc(hidden)]
 pub mod markdown_lite;
+#[doc(hidden)]
 pub mod midi_clock;
 pub mod mobile_ui;
 pub mod native_embed;
+#[doc(hidden)]
 pub mod pkg_manager;
+#[doc(hidden)]
 pub mod rle_codec;
+#[doc(hidden)]
 pub mod router;
 pub mod spatial_grid;
+#[doc(hidden)]
 pub mod state_snapshot;
 pub mod styled_text;
+#[doc(hidden)]
 pub mod syntax_highlight;
 pub mod tear_off;
 pub mod telemetry;
 pub mod tile_cache;
+#[doc(hidden)]
 pub mod timeline_tracks;
+#[doc(hidden)]
 pub mod timer_wheel;
 pub mod vector_pdf;
 pub mod virtual_grid;
