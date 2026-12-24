@@ -117,7 +117,7 @@ impl<A: App> AmeApplication<A> {
                 }
                 cancelled |= self.widgets.cancel_pointer_drag();
                 if !cancelled {
-                    cancelled = self.widgets.close_context_menu()
+                    cancelled = self.widgets.close_or_pop_context_menu()
                         || self.widgets.close_select_menu()
                         || self.widgets.clear_palette_query(&mut self.view_state)
                         || self.widgets.close_notification_center()
