@@ -1,5 +1,20 @@
 use super::*;
 
+/// Returns true when a child is an inactive conditional branch (including the
+/// empty `VStack` sentinel emitted by constant-folded `If(false)` with no else)
+/// so it consumes no spacing slot in its parent Stack, Grid, or Wrap.
+fn is_invisible_layout_child(child: &ViewNode) -> bool {
+    match &child.kind {
+        ViewKind::Conditional { branch } => {
+            (child.children.is_empty() && *branch == crate::view::ConditionalBranch::Else)
+                || (!child.children.is_empty()
+                    && child.children.iter().all(is_invisible_layout_child))
+        }
+        ViewKind::VStack => child.children.is_empty(),
+        _ => false,
+    }
+}
+
 impl WidgetRenderer {
     pub(super) fn create_zstack_layout_node(
         &mut self,
@@ -271,11 +286,7 @@ impl WidgetRenderer {
         // Materialize layout nodes for every child (paint/hit walk),
         // then keep only the visible ones as Taffy siblings so the
         // invisible branch consumes no gap in the parent Stack.
-        let is_invisible_conditional = |child: &ViewNode| {
-            matches!(&child.kind, ViewKind::Conditional { branch }
-                if child.children.is_empty()
-                    && *branch == crate::view::ConditionalBranch::Else)
-        };
+        let is_invisible_conditional = is_invisible_layout_child;
         let mut all_children = Vec::with_capacity(node.children.len());
         let mut wrap_taffy_children = Vec::new();
         for child in &node.children {
@@ -511,11 +522,7 @@ impl WidgetRenderer {
         foreach_node: &ViewNode,
         out_taffy_children: &mut Vec<taffy::NodeId>,
     ) -> Result<taffy::NodeId, String> {
-        let is_invisible_conditional = |child: &ViewNode| {
-            matches!(&child.kind, ViewKind::Conditional { branch }
-                if child.children.is_empty()
-                    && *branch == crate::view::ConditionalBranch::Else)
-        };
+        let is_invisible_conditional = is_invisible_layout_child;
         for child in &foreach_node.children {
             if matches!(child.kind, ViewKind::ForEach) {
                 self.collect_wrap_foreach_children(layout, child, out_taffy_children)?;
@@ -594,6 +601,53 @@ app WrapForEachRepro {
         assert!(
             a[0] + a[2] <= b[0] + 0.5 && b[0] + b[2] <= c[0] + 0.5 && c[0] + c[2] <= d[0] + 0.5,
             "ForEach children inside Wrap did not advance left-to-right: a={a:?}, b={b:?}, c={c:?}, d={d:?}"
+        );
+    }
+
+    #[test]
+    fn false_if_branches_consume_no_vstack_spacing() {
+        let source = r#"
+app FalseIfSpacingRepro {
+  window { title: "Probe" size: 400, 400 min_size: 320, 200 }
+  view {
+    VStack(spacing: 8) {
+      Caption("BEFORE")
+      If(false) { Caption("a") }
+      If(false) { Caption("b") }
+      If(false) { Caption("c") }
+      If(false) { Caption("d") }
+      If(false) { Caption("e") }
+      If(false) { Caption("f") }
+      Caption("AFTER")
+    }
+  }
+}
+"#;
+        let runtime = compile("false_if_spacing.ame", source).expect("compile");
+        let harness = UiTestHarness::new(
+            runtime,
+            Viewport {
+                width: 400,
+                height: 400,
+            },
+        )
+        .expect("harness");
+        let report = harness.measurement_report().expect("report");
+        let bounds_for = |label: &str| {
+            report
+                .nodes
+                .iter()
+                .find(|node| node.label.as_deref() == Some(label))
+                .and_then(|node| node.geometry.as_ref())
+                .unwrap_or_else(|| panic!("missing caption `{label}`"))
+                .bounds
+        };
+        let before = bounds_for("BEFORE");
+        let after = bounds_for("AFTER");
+        let gap = after[1] - (before[1] + before[3]);
+        assert!(
+            (gap - 8.0).abs() < 0.5,
+            "expected a single 8px spacing gap between BEFORE and AFTER, got {gap} (before={before:?}, after={after:?})"
         );
     }
 }
