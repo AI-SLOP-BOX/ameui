@@ -6,7 +6,7 @@
 /// arbitrary MIME payloads are intentionally left to host-specific APIs.
 pub struct Clipboard {
     #[cfg(all(
-        feature = "tray",
+        feature = "clipboard",
         any(target_os = "macos", target_os = "windows", target_os = "linux")
     ))]
     inner: arboard::Clipboard,
@@ -19,7 +19,7 @@ impl Clipboard {
     /// clipboard service available to this process.
     pub fn new() -> Result<Self, String> {
         #[cfg(all(
-            feature = "tray",
+            feature = "clipboard",
             any(target_os = "macos", target_os = "windows", target_os = "linux")
         ))]
         {
@@ -40,7 +40,7 @@ impl Clipboard {
         }
         #[cfg(not(any(
             all(
-                feature = "tray",
+                feature = "clipboard",
                 any(target_os = "macos", target_os = "windows", target_os = "linux")
             ),
             target_os = "ios",
@@ -54,7 +54,7 @@ impl Clipboard {
     /// Reads clipboard text. Non-text clipboard contents return `Ok(None)`.
     pub fn read_text(&mut self) -> Result<Option<String>, String> {
         #[cfg(all(
-            feature = "tray",
+            feature = "clipboard",
             any(target_os = "macos", target_os = "windows", target_os = "linux")
         ))]
         {
@@ -81,7 +81,7 @@ impl Clipboard {
         }
         #[cfg(not(any(
             all(
-                feature = "tray",
+                feature = "clipboard",
                 any(target_os = "macos", target_os = "windows", target_os = "linux")
             ),
             target_os = "ios",
@@ -95,7 +95,7 @@ impl Clipboard {
     /// Replaces the system clipboard text.
     pub fn write_text(&mut self, text: impl Into<String>) -> Result<(), String> {
         #[cfg(all(
-            feature = "tray",
+            feature = "clipboard",
             any(target_os = "macos", target_os = "windows", target_os = "linux")
         ))]
         {
@@ -118,7 +118,7 @@ impl Clipboard {
         }
         #[cfg(not(any(
             all(
-                feature = "tray",
+                feature = "clipboard",
                 any(target_os = "macos", target_os = "windows", target_os = "linux")
             ),
             target_os = "ios",
@@ -137,7 +137,7 @@ impl Clipboard {
     /// rich-MIME entry point for hosts that want HTML content directly.
     pub fn read_html(&mut self) -> Result<Option<String>, String> {
         #[cfg(all(
-            feature = "tray",
+            feature = "clipboard",
             any(target_os = "macos", target_os = "windows", target_os = "linux")
         ))]
         {
@@ -166,7 +166,7 @@ impl Clipboard {
         }
         #[cfg(not(any(
             all(
-                feature = "tray",
+                feature = "clipboard",
                 any(target_os = "macos", target_os = "windows", target_os = "linux")
             ),
             target_os = "ios",
@@ -181,7 +181,7 @@ impl Clipboard {
     pub fn write_html(&mut self, html: impl Into<String>) -> Result<(), String> {
         let html = html.into();
         #[cfg(all(
-            feature = "tray",
+            feature = "clipboard",
             any(target_os = "macos", target_os = "windows", target_os = "linux")
         ))]
         {
@@ -207,7 +207,7 @@ impl Clipboard {
         }
         #[cfg(not(any(
             all(
-                feature = "tray",
+                feature = "clipboard",
                 any(target_os = "macos", target_os = "windows", target_os = "linux")
             ),
             target_os = "ios",
@@ -222,7 +222,7 @@ impl Clipboard {
     /// Reads clipboard image data if available. Non-image clipboard contents return `Ok(None)`.
     pub fn read_image(&mut self) -> Result<Option<ClipboardImage>, String> {
         #[cfg(all(
-            feature = "tray",
+            feature = "clipboard",
             any(target_os = "macos", target_os = "windows", target_os = "linux")
         ))]
         {
@@ -263,7 +263,7 @@ impl Clipboard {
         }
         #[cfg(not(any(
             all(
-                feature = "tray",
+                feature = "clipboard",
                 any(target_os = "macos", target_os = "windows", target_os = "linux")
             ),
             target_os = "ios"
@@ -276,7 +276,7 @@ impl Clipboard {
     /// Replaces the system clipboard image with RGBA pixel data.
     pub fn write_image(&mut self, image: ClipboardImage) -> Result<(), String> {
         #[cfg(all(
-            feature = "tray",
+            feature = "clipboard",
             any(target_os = "macos", target_os = "windows", target_os = "linux")
         ))]
         {
@@ -313,7 +313,7 @@ impl Clipboard {
         }
         #[cfg(not(any(
             all(
-                feature = "tray",
+                feature = "clipboard",
                 any(target_os = "macos", target_os = "windows", target_os = "linux")
             ),
             target_os = "ios"
