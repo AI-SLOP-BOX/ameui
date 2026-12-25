@@ -1,13 +1,13 @@
 use super::*;
 
 #[cfg(all(
-    feature = "tray",
+    feature = "clipboard",
     any(target_os = "macos", target_os = "windows", target_os = "linux")
 ))]
 pub(crate) struct SystemClipboard(arboard::Clipboard);
 
 #[cfg(all(
-    feature = "tray",
+    feature = "clipboard",
     any(target_os = "macos", target_os = "windows", target_os = "linux")
 ))]
 impl SystemClipboard {
@@ -19,7 +19,7 @@ impl SystemClipboard {
 }
 
 #[cfg(all(
-    feature = "tray",
+    feature = "clipboard",
     any(target_os = "macos", target_os = "windows", target_os = "linux")
 ))]
 impl ClipboardAccess for SystemClipboard {
@@ -82,7 +82,7 @@ impl ClipboardAccess for SystemClipboard {
 
 #[cfg(not(any(
     all(
-        feature = "tray",
+        feature = "clipboard",
         any(target_os = "macos", target_os = "windows", target_os = "linux")
     ),
     target_os = "ios",
@@ -92,7 +92,7 @@ pub(crate) struct SystemClipboard;
 
 #[cfg(not(any(
     all(
-        feature = "tray",
+        feature = "clipboard",
         any(target_os = "macos", target_os = "windows", target_os = "linux")
     ),
     target_os = "ios",
@@ -106,7 +106,7 @@ impl SystemClipboard {
 
 #[cfg(not(any(
     all(
-        feature = "tray",
+        feature = "clipboard",
         any(target_os = "macos", target_os = "windows", target_os = "linux")
     ),
     target_os = "ios",
