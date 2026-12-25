@@ -13,10 +13,15 @@
 //! - `titlebar_action` (#936) -> `set_maximized` / `is_maximized` / `set_minimized`
 //! - [`WindowShadowBackend`] (#926) -> `WindowExtMacOS::set_has_shadow` / `WindowExtWindows::set_undecorated_shadow`
 //! - `skip_taskbar` (#942) -> `WindowExtWindows::set_skip_taskbar`
+//! - `window_opacity` (#917) -> `Window::set_transparent` / `WindowAttributes::with_transparent`
+//! - `document_proxy` (#944) -> `Window::set_title` with dirty indicator
+//! - `window_tabbing` (#951) -> `WindowAttributesExtMacOS::with_tabbing_identifier`
 
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::monitor::MonitorHandle;
-use winit::window::{UserAttentionType, Window, WindowButtons as WinitWindowButtons};
+use winit::window::{
+    UserAttentionType, Window, WindowAttributes, WindowButtons as WinitWindowButtons,
+};
 
 use super::aspect_ratio::AspectRatioLock;
 use super::cursor_hittest::{CursorHittestBackend, CursorHittestError};
@@ -24,14 +29,17 @@ use super::cursor_visibility::{
     notify_cursor_pointer_activity, notify_cursor_typing_activity, set_cursor_visible,
 };
 use super::display_events::{DisplayChangeEvent, DisplaySnapshot, diff_displays};
+use super::document_proxy::set_document_edited;
 use super::refresh_rate::set_refresh_rate_millihertz;
 use super::resize_increments::{ResizeIncrements, set_resize_increments};
 use super::skip_taskbar::set_skip_taskbar;
 use super::titlebar_action::{TitlebarDoubleClickAction, titlebar_double_click_action};
 use super::user_attention::{UserAttentionBackend, UserAttentionError, UserAttentionLevel};
 use super::window_buttons::{WindowButtons, set_window_buttons};
+use super::window_opacity::WindowOpacityConfig;
 use super::window_placement::{MonitorWorkArea, WindowPlacement};
 use super::window_shadow::{WindowShadowBackend, WindowShadowError};
+use super::window_tabbing::WindowTabbingConfig;
 
 /// Adapter wrapping a borrowed `winit::window::Window`.
 pub struct WinitWindowAdapter<'a> {
@@ -187,6 +195,53 @@ impl<'a> WinitWindowAdapter<'a> {
             let _ = next;
         }
     }
+
+    /// Applies runtime transparency (`transparent`) to `window`.
+    pub fn set_transparent(&self, transparent: bool) {
+        self.window.set_transparent(transparent);
+    }
+
+    /// Updates document dirty state and mirrors it into the window title.
+    pub fn set_document_edited_with_title(&self, edited: bool, base_title: &str) {
+        set_document_edited(edited);
+        self.window
+            .set_title(&format_dirty_window_title(base_title, edited));
+    }
+}
+
+/// Applies [`WindowOpacityConfig`] transparency flag onto `WindowAttributes`.
+#[must_use]
+pub fn apply_opacity_attributes(
+    attrs: WindowAttributes,
+    config: WindowOpacityConfig,
+) -> WindowAttributes {
+    attrs.with_transparent(config.transparent)
+}
+
+/// Applies [`WindowTabbingConfig`] tabbing identifier onto `WindowAttributes` (macOS).
+#[must_use]
+pub fn apply_tabbing_attributes(
+    attrs: WindowAttributes,
+    config: &WindowTabbingConfig,
+) -> WindowAttributes {
+    #[cfg(target_os = "macos")]
+    if let Some(id) = config.tabbing_identifier.as_deref() {
+        use winit::platform::macos::WindowAttributesExtMacOS;
+        return attrs.with_tabbing_identifier(id);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = config;
+    attrs
+}
+
+/// Formats a window title with a leading dirty-dot marker when `edited` is true.
+#[must_use]
+pub fn format_dirty_window_title(base_title: &str, edited: bool) -> String {
+    if edited {
+        format!("• {base_title}")
+    } else {
+        base_title.to_owned()
+    }
 }
 
 /// Converts a `winit` monitor handle into a platform [`DisplaySnapshot`].
@@ -322,5 +377,11 @@ mod tests {
             Some(LogicalSize::new(9.0, 18.0))
         );
         assert_eq!(to_winit_resize_increments(None), None);
+    }
+
+    #[test]
+    fn formats_dirty_document_window_title() {
+        assert_eq!(format_dirty_window_title("notes.ame", false), "notes.ame");
+        assert_eq!(format_dirty_window_title("notes.ame", true), "• notes.ame");
     }
 }
