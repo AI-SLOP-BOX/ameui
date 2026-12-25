@@ -381,6 +381,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             self.pointer_position = None;
             self.handle_pointer_left();
             if let Some(window) = &self.window {
+                crate::platform::winit_adapter::WinitWindowAdapter::new(window)
+                    .on_pointer_activity();
                 window.set_cursor(winit::window::Cursor::Icon(
                     winit::window::CursorIcon::Default,
                 ));
