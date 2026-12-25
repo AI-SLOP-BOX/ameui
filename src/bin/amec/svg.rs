@@ -24,7 +24,7 @@ use std::fs;
 use std::path::PathBuf;
 
 pub(super) fn usage() -> &'static str {
-    "usage: amec svg FILE.ame [--output PATH] [--width PX --height PX] [--viewport WIDTHxHEIGHT]\n\nRenders the app's painted nodes as an SVG vector snapshot.\n\n  --output PATH          write the SVG to PATH instead of stdout\n  --width PX --height PX logical viewport size (default 1280x800)\n  --viewport WIDTHxHEIGHT    same as --width x --height"
+    "usage: amec svg FILE.ame [--output PATH] [--width PX --height PX] [--viewport WIDTHxHEIGHT]\n\nRenders the app's painted nodes as an SVG vector snapshot.\n\n  --output PATH          write the SVG to PATH instead of stdout\n  --width PX --height PX logical viewport size (default 1280x800)\n  --viewport WIDTHxHEIGHT    same as --width x --height\n  --wireframe                draw dashed container outlines and debug labels\n  --debug-labels             alias for --wireframe"
 }
 
 pub(super) fn run(
@@ -35,6 +35,7 @@ pub(super) fn run(
     let mut width: u32 = 1280;
     let mut height: u32 = 800;
     let mut output: Option<PathBuf> = None;
+    let mut wireframe = false;
     let mut args = arguments.into_iter();
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -73,6 +74,7 @@ pub(super) fn run(
                     .parse::<u32>()
                     .map_err(|_| "invalid --viewport height".to_owned())?;
             }
+            "--wireframe" | "--debug-labels" => wireframe = true,
             other => return Err(format!("unknown svg option `{other}`; use --help")),
         }
     }
@@ -92,6 +94,7 @@ pub(super) fn run(
             tree: harness.tree(),
             assets: &harness.app().asset_store(),
         }),
+        wireframe,
     );
 
     match &output {
@@ -121,6 +124,7 @@ fn render_painted_svg_with_context(
     width: u32,
     height: u32,
     ctx: Option<PaintContext<'_>>,
+    wireframe: bool,
 ) -> String {
     let mut svg = String::with_capacity(nodes.len() * 256 + 512);
     let _ = writeln!(
@@ -152,8 +156,12 @@ fn render_painted_svg_with_context(
                 h,
                 ctx: ctx.as_ref(),
                 node,
+                wireframe,
             })
         {
+            continue;
+        }
+        if !wireframe && is_container_debug_label(&node.label) {
             continue;
         }
         let _ = writeln!(
@@ -183,6 +191,7 @@ struct PaintKindArgs<'a> {
     h: f32,
     ctx: Option<&'a PaintContext<'a>>,
     node: &'a PaintedNode,
+    wireframe: bool,
 }
 
 fn paint_kind(args: PaintKindArgs<'_>) -> bool {
@@ -195,6 +204,7 @@ fn paint_kind(args: PaintKindArgs<'_>) -> bool {
         h,
         ctx,
         node,
+        wireframe,
     } = args;
     use ame_ui::view::ViewKind;
     match kind {
@@ -233,13 +243,15 @@ fn paint_kind(args: PaintKindArgs<'_>) -> bool {
                     None => String::new(),
                 },
             );
-            let label = escape_xml(&node.label);
-            if !label.is_empty() {
-                let baseline = y + h / 2.0 + 4.0;
-                let _ = writeln!(
-                    svg,
-                    "  <text x=\"{x:.1}\" y=\"{baseline:.1}\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#111827\">{label}</text>"
-                );
+            if wireframe || !is_container_debug_label(&node.label) {
+                let label = escape_xml(&node.label);
+                if !label.is_empty() {
+                    let baseline = y + h / 2.0 + 4.0;
+                    let _ = writeln!(
+                        svg,
+                        "  <text x=\"{x:.1}\" y=\"{baseline:.1}\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#111827\">{label}</text>"
+                    );
+                }
             }
             true
         }
@@ -311,6 +323,25 @@ fn write_image(svg: &mut String, href: &str, x: f32, y: f32, w: f32, h: f32) -> 
     true
 }
 
+fn is_container_debug_label(label: &str) -> bool {
+    matches!(
+        label,
+        "Stack"
+            | "HStack"
+            | "VStack"
+            | "ZStack"
+            | "Grow"
+            | "Padding"
+            | "Card"
+            | "Conditional"
+            | "Spacer"
+            | "ScrollView"
+            | "Frame"
+            | "RelativeFrame"
+            | "Overlay"
+    )
+}
+
 fn escape_xml(input: &str) -> String {
     let mut escaped = String::with_capacity(input.len());
     for character in input.chars() {
@@ -341,7 +372,8 @@ mod tests {
 
     #[test]
     fn escapes_xml_entities() {
-        let svg = render_painted_svg_with_context(&[node("a & <b> \"c\" 'd'")], 640, 480, None);
+        let svg =
+            render_painted_svg_with_context(&[node("a & <b> \"c\" 'd'")], 640, 480, None, false);
         assert!(svg.contains("a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;"));
         assert!(!svg.contains("<b>"));
         assert!(svg.contains("&amp;"));
@@ -349,7 +381,7 @@ mod tests {
 
     #[test]
     fn renders_rects_and_text() {
-        let svg = render_painted_svg_with_context(&[node("Save")], 640, 480, None);
+        let svg = render_painted_svg_with_context(&[node("Save")], 640, 480, None, false);
         assert!(svg.contains("viewBox=\"0 0 640 480\""));
         assert!(svg.contains("width=\"120.5\""));
         assert!(svg.contains(">Save</text>"));
@@ -358,7 +390,7 @@ mod tests {
 
     #[test]
     fn empty_label_skips_text_element() {
-        let svg = render_painted_svg_with_context(&[node("")], 640, 480, None);
+        let svg = render_painted_svg_with_context(&[node("")], 640, 480, None, false);
         assert!(!svg.contains("<text"));
     }
 
@@ -392,8 +424,31 @@ mod tests {
             h: 50.0,
             ctx: None,
             node: &node("Card"),
+            wireframe: false,
         }));
         assert!(svg.contains("fill=\"red&quot; onclick=&quot;alert(1)\""));
         assert!(svg.contains("stroke=\"blue&lt;bad&gt;\""));
+    }
+
+    #[test]
+    fn hides_container_debug_labels_by_default_and_shows_with_wireframe() {
+        let nodes = [
+            node("Stack"),
+            node("Padding"),
+            node("Grow"),
+            node("Card"),
+            node("GitHub"),
+        ];
+        let default_svg = render_painted_svg_with_context(&nodes, 390, 844, None, false);
+        assert!(!default_svg.contains(">Stack</text>"));
+        assert!(!default_svg.contains(">Padding</text>"));
+        assert!(!default_svg.contains(">Grow</text>"));
+        assert!(!default_svg.contains(">Card</text>"));
+        assert!(default_svg.contains(">GitHub</text>"));
+
+        let wireframe_svg = render_painted_svg_with_context(&nodes, 390, 844, None, true);
+        assert!(wireframe_svg.contains(">Stack</text>"));
+        assert!(wireframe_svg.contains(">Card</text>"));
+        assert!(wireframe_svg.contains(">GitHub</text>"));
     }
 }
