@@ -1,5 +1,5 @@
 app WideTableExample {
-  window { title: "Wide Table" size: 900, 560 min_size: 560, 360 }
+  window { title: "Wide Table" size: 900, 560 min_size: 360, 360 }
   theme dark;
 
   record Asset {
@@ -19,11 +19,11 @@ app WideTableExample {
   action sort_assets;
 
   view {
-    Padding(20) {
+    Padding(12) {
       VStack(spacing: 12) {
         Title("Project assets")
         Caption("Header and rows share one horizontal scroll position")
-        Table(assets, key: id, height: 420, row_height: 38, horizontal_scroll: 720,
+        Table(assets, key: id, height: 420, row_height: 38, horizontal_scroll: 360,
         frozen_columns: 1,
         sort_action: sort_assets, sort_field: sort_field,
         sort_descending: sort_descending) {
