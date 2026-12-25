@@ -124,7 +124,9 @@ impl MultiWindowHost {
             &physical_scene,
             theme.background,
         ) {
-            Ok(true) => {}
+            Ok(true) => {
+                self.gpu_recovery.record_present_ok();
+            }
             Ok(false) => {
                 if !state.occluded {
                     let live = state.window.inner_size();
@@ -139,8 +141,22 @@ impl MultiWindowHost {
                 }
             }
             Err(RenderError::SurfaceLost) => {
-                engine.recover_surface(context, &mut state.surface);
-                state.window.request_redraw();
+                match self
+                    .gpu_recovery
+                    .record_loss(crate::platform::GpuLossKind::SurfaceLost)
+                {
+                    crate::platform::GpuRecoveryAction::ReconfigureSurface
+                    | crate::platform::GpuRecoveryAction::RecreateDevice => {
+                        engine.recover_surface(context, &mut state.surface);
+                        state.window.request_redraw();
+                    }
+                    crate::platform::GpuRecoveryAction::NotifyFallback => {
+                        eprintln!(
+                            "Ame UI: secondary GPU surface lost {} consecutive times; pausing automatic recovery",
+                            self.gpu_recovery.consecutive_surface_losses()
+                        );
+                    }
+                }
             }
             Err(_) => {}
         }
