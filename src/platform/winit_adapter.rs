@@ -322,7 +322,9 @@ impl UserAttentionBackend for WinitWindowAdapter<'_> {
 
 impl WindowBackdropBackend for WinitWindowAdapter<'_> {
     fn apply_backdrop(&self, backdrop: WindowBackdrop) -> Result<(), String> {
-        self.window.set_blur(backdrop.is_translucent());
+        let allow_blur =
+            backdrop.is_translucent() && !crate::platform::prefers_reduced_transparency();
+        self.window.set_blur(allow_blur);
         Ok(())
     }
 }
