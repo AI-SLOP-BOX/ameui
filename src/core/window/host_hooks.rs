@@ -64,6 +64,7 @@ impl<A: App> AmeApplication<A> {
         self.app.on_event(&AmeEvent::WindowMapped);
         self.app.on_window_mapped();
         if let Some(window) = &self.window {
+            crate::platform::winit_adapter::WinitWindowAdapter::new(window).sync_refresh_rate();
             window.request_redraw();
         }
     }
