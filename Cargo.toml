@@ -48,13 +48,14 @@ aot-runtime = []
 compiler = ["dep:toml_edit"]
 watch = ["dep:notify"]
 svg = ["dep:resvg"]
-tray = ["dep:arboard", "dep:muda", "dep:tray-icon"]
+clipboard = ["dep:arboard"]
+tray = ["dep:muda", "dep:tray-icon"]
 ffi = []
 motion-fx = ["ameui-motion/morph-fx"]
 # Whole-configuration presets, kept flat so pins compare one explicit list.
 minimal = ["aot-runtime"]
-desktop = ["aot-runtime", "compiler", "svg", "tray", "ffi"]
-studio = ["aot-runtime", "compiler", "watch", "svg", "tray", "ffi", "motion-fx"]
+desktop = ["aot-runtime", "compiler", "svg", "clipboard", "tray", "ffi"]
+studio = ["aot-runtime", "compiler", "watch", "svg", "clipboard", "tray", "ffi", "motion-fx"]
 
 [dependencies]
 ameui-color = { path = "crates/ameui-color", version = "0.1.0" }
