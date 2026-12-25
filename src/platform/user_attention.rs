@@ -85,7 +85,10 @@ mod tests {
             request_user_attention(&noop, UserAttentionLevel::Informational),
             Err(UserAttentionError::Unsupported)
         );
-        assert_eq!(request_user_attention(&noop, UserAttentionLevel::None), Ok(()));
+        assert_eq!(
+            request_user_attention(&noop, UserAttentionLevel::None),
+            Ok(())
+        );
 
         let rec = RecordingBackend(Cell::new(UserAttentionLevel::None));
         request_user_attention(&rec, UserAttentionLevel::Critical).unwrap();
