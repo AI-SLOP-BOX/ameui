@@ -144,11 +144,13 @@ pub(super) fn push_span_styles<'a>(
         builder.push(StyleProperty::LetterSpacing(spacing_px), range.clone());
     }
 
-    if span.font_feature.as_deref() == Some("tnum") {
-        const TNUM_FEATURES: &[FontFeature] = &[FontFeature::new(
-            parley::setting::Tag::from_bytes(*b"tnum"),
-            1,
-        )];
+    let use_tabular_nums = span.font_feature.as_deref() == Some("tnum")
+        || crate::widgets::optical_typography::looks_like_numeric_readout(&span.text);
+    if use_tabular_nums {
+        const TNUM_FEATURES: &[FontFeature] = &[
+            FontFeature::new(parley::setting::Tag::from_bytes(*b"tnum"), 1),
+            FontFeature::new(parley::setting::Tag::from_bytes(*b"lnum"), 1),
+        ];
         builder.push(
             StyleProperty::FontFeatures(FontFeatures::List(Cow::Borrowed(TNUM_FEATURES))),
             range.clone(),
@@ -157,7 +159,9 @@ pub(super) fn push_span_styles<'a>(
 
     if span.role.is_some() || span.font_scale_per_mille.is_some() {
         builder.push(StyleProperty::FontSize(run_font_size), range.clone());
-        let lh = role_font_size.map_or(line_height, |rs| rs * 1.35);
+        let script = crate::widgets::optical_typography::script_profile(&span.text);
+        let lh_mult = crate::widgets::optical_typography::optical_line_height_multiplier(script);
+        let lh = role_font_size.map_or(line_height, |rs| rs * lh_mult);
         builder.push(
             StyleProperty::LineHeight(LineHeight::Absolute(lh)),
             range.clone(),
