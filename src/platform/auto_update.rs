@@ -1,0 +1,118 @@
+//! Opt-in, network-agnostic auto-update and version-check contract.
+//!
+//! Defines manifest metadata, check outcomes, and signed-artifact verification
+//! hooks for desktop apps without pulling in a networking stack.
+
+/// Metadata describing an available application release.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UpdateManifest {
+    pub version: String,
+    pub notes: String,
+    pub url: String,
+    pub signature: Option<String>,
+}
+
+/// Outcome of checking for application updates.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UpdateCheckResult {
+    /// Current version is already up to date.
+    UpToDate,
+    /// A newer version is available.
+    Available {
+        version: String,
+        notes: String,
+        url: String,
+    },
+    /// Checking for updates failed.
+    Failed(String),
+}
+
+/// Evaluates an `UpdateManifest` against `current_version`.
+#[must_use]
+pub fn evaluate_update_manifest(
+    current_version: &str,
+    manifest: &UpdateManifest,
+) -> UpdateCheckResult {
+    if is_newer_version(current_version, &manifest.version) {
+        UpdateCheckResult::Available {
+            version: manifest.version.clone(),
+            notes: manifest.notes.clone(),
+            url: manifest.url.clone(),
+        }
+    } else {
+        UpdateCheckResult::UpToDate
+    }
+}
+
+/// Compares dotted numeric versions (e.g. `1.2.3` vs `1.10.0`).
+#[must_use]
+pub fn is_newer_version(current: &str, candidate: &str) -> bool {
+    let parse = |v: &str| -> Vec<u64> {
+        v.trim()
+            .trim_start_matches('v')
+            .split('.')
+            .take(4)
+            .map(|part| part.parse::<u64>().unwrap_or(0))
+            .collect()
+    };
+    let mut cur = parse(current);
+    let mut cand = parse(candidate);
+    let len = cur.len().max(cand.len());
+    cur.resize(len, 0);
+    cand.resize(len, 0);
+    cand > cur
+}
+
+/// Host contract for fetching manifests and verifying signed update artifacts.
+pub trait AutoUpdateBackend {
+    /// Checks for updates relative to `current_version`.
+    fn check_for_updates(&self, current_version: &str) -> UpdateCheckResult;
+
+    /// Verifies a downloaded artifact's cryptographic signature.
+    fn verify_signature(&self, manifest: &UpdateManifest, artifact_bytes: &[u8]) -> bool;
+}
+
+/// Default no-op updater that always reports `UpToDate` and rejects unsigned artifacts.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoopAutoUpdateBackend;
+
+impl AutoUpdateBackend for NoopAutoUpdateBackend {
+    fn check_for_updates(&self, _current_version: &str) -> UpdateCheckResult {
+        UpdateCheckResult::UpToDate
+    }
+
+    fn verify_signature(&self, _manifest: &UpdateManifest, _artifact_bytes: &[u8]) -> bool {
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compares_versions_and_evaluates_manifest() {
+        assert!(is_newer_version("1.2.3", "1.10.0"));
+        assert!(!is_newer_version("1.10.0", "1.2.3"));
+        assert!(!is_newer_version("v1.2.0", "1.2.0"));
+
+        let manifest = UpdateManifest {
+            version: "2.0.0".to_owned(),
+            notes: "Major release".to_owned(),
+            url: "https://example.com/app-2.0.0".to_owned(),
+            signature: None,
+        };
+        assert_eq!(
+            evaluate_update_manifest("1.9.9", &manifest),
+            UpdateCheckResult::Available {
+                version: "2.0.0".to_owned(),
+                notes: "Major release".to_owned(),
+                url: "https://example.com/app-2.0.0".to_owned(),
+            }
+        );
+        assert_eq!(
+            evaluate_update_manifest("2.0.0", &manifest),
+            UpdateCheckResult::UpToDate
+        );
+    }
+}
