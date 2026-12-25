@@ -90,6 +90,7 @@ pub(crate) fn notify_secondary_text_change<A: App + ?Sized>(
     {
         app.on_event(&action);
     }
+    crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window).on_typing_activity();
     state.widgets.reset_caret_blink();
     state.widgets.invalidate_paint_cache();
     sync_secondary_ime_cursor_area(state, app);
