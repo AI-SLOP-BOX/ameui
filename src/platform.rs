@@ -390,6 +390,8 @@ mod auto_update;
 pub use auto_update::*;
 mod system_proxy;
 pub use system_proxy::*;
+mod winit_adapter;
+pub use winit_adapter::*;
 mod system_appearance;
 pub use system_appearance::*;
 mod native_dialogs_and_safe_area;
