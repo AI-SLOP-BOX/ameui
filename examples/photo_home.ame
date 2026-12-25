@@ -2,7 +2,7 @@ app PhotoStudioHome {
   window {
     title: "Ame Photo Studio — Home"
     size: 1180, 780
-    min_size: 800, 560
+    min_size: 560, 440
   }
   theme dark;
 
@@ -89,8 +89,8 @@ app PhotoStudioHome {
       // ==========================================
       // 2. Main Work Area (Right Pane)
       // ==========================================
-      Padding(24) {
-        VStack(spacing: 22) {
+      Padding(12) {
+        VStack(spacing: 14) {
           // Top Search & Account Row
           HStack(spacing: 14) {
             Title("Home")
@@ -110,7 +110,7 @@ app PhotoStudioHome {
             HStack(spacing: 14) {
               ForEach(presets, preset, key: id) {
                 Card {
-                  Padding(14) {
+                  Padding(10) {
                     VStack(spacing: 8) {
                       Title("{preset.name}")
                       Caption("{preset.dimensions}")
@@ -133,10 +133,10 @@ app PhotoStudioHome {
 
             // Table of Recent Files
             Table(recents, key: id, height: 280, row_height: 38, overscan: 4, selected: selected, select_action: select_doc) {
-              Column(title, "Document Title", width: 320)
-              Column(kind, "File Kind", width: 150)
-              Column(modified, "Last Modified", width: 120)
-              Column(size_str, "File Size", width: 100)
+              Column(title, "Document Title", width: 180)
+              Column(kind, "File Kind", width: 96)
+              Column(modified, "Last Modified", width: 76)
+              Column(size_str, "File Size", width: 64)
             }
           }
         }
