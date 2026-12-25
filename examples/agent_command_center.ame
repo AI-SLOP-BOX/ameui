@@ -2,7 +2,7 @@ app AgentCommandCenter {
   window {
     title: "Agent Command Center"
     size: 1320, 860
-    min_size: 960, 640
+    min_size: 640, 480
   }
   theme dark;
   // Material wrappers were removed because the native renderer did not apply them.
@@ -72,8 +72,8 @@ app AgentCommandCenter {
         // User avatar
         Svg("<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'><circle cx='14' cy='14' r='13' fill='#c2410c'/><text x='14' y='18' text-anchor='middle' fill='#ffffff' font-size='11' font-family='Noto Sans' font-weight='bold'>HI</text></svg>", 28, 28)
       }
-      .frame(width: 48)
-      .padding(10)
+      .frame(width: 44)
+      .padding(6)
 
       // 2. Sidebar: Agent Workspace Navigation Hierarchy
       Card {
@@ -126,7 +126,7 @@ app AgentCommandCenter {
         }
         .padding(8)
       }
-      .frame(width: 250)
+      .frame(width: 180)
 
       // 3. Main Stage Canvas (True clean centered workspace matching screenshot exactly)
       VStack(spacing: 0) {
@@ -215,10 +215,10 @@ app AgentCommandCenter {
               }
             }
           }
-          .frame(width: 680)
+          .frame(width: 360)
           Spacer
         }
-        .padding(24)
+        .padding(16)
       }
     }
   }
