@@ -54,6 +54,8 @@ pub(crate) mod control_motion;
 pub(crate) mod magnetic;
 #[path = "widgets/magnify_spring.rs"]
 mod magnify_spring;
+#[path = "widgets/optical_typography.rs"]
+pub(crate) mod optical_typography;
 #[path = "widgets/overlay_transitions.rs"]
 pub(crate) mod overlay_transitions;
 #[path = "widgets/table_reorder.rs"]
