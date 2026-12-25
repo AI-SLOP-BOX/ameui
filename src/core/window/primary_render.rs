@@ -277,6 +277,7 @@ impl<A: App> AmeApplication<A> {
             } else {
                 match engine.render(&self.context, surface, &physical_scene, theme.background) {
                     Ok(true) => {
+                        self.gpu_recovery.record_present_ok();
                         presented_ok = true;
                     }
                     Ok(false) => {
@@ -293,8 +294,22 @@ impl<A: App> AmeApplication<A> {
                         }
                     }
                     Err(RenderError::SurfaceLost) => {
-                        engine.recover_surface(&self.context, surface);
-                        window.request_redraw();
+                        match self
+                            .gpu_recovery
+                            .record_loss(crate::platform::GpuLossKind::SurfaceLost)
+                        {
+                            crate::platform::GpuRecoveryAction::ReconfigureSurface
+                            | crate::platform::GpuRecoveryAction::RecreateDevice => {
+                                engine.recover_surface(&self.context, surface);
+                                window.request_redraw();
+                            }
+                            crate::platform::GpuRecoveryAction::NotifyFallback => {
+                                eprintln!(
+                                    "Ame UI: GPU surface lost {} consecutive times; pausing automatic recovery",
+                                    self.gpu_recovery.consecutive_surface_losses()
+                                );
+                            }
+                        }
                     }
                     Err(_) => {}
                 }
