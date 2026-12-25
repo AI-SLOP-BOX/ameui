@@ -379,6 +379,11 @@ impl<A: App> AmeApplication<A> {
             let _ = crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
                 .set_ignore_cursor_events(true);
         }
+        if !config.csd_shadow {
+            use crate::platform::window_shadow::WindowShadowBackend;
+            let _ = crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
+                .set_has_shadow(false);
+        }
         window.set_visible(true);
         // A freshly mapped winit window is not guaranteed to be the OS key
         // window (notably on macOS). Without this, keyboard events never
