@@ -141,7 +141,7 @@ mod high_contrast_tests {
     }
 
     #[test]
-    fn windows_file_filter_sanitizes_delimiters_and_skips_empty_extensions() {
+    fn windows_file_filter_sanitizes_delimiters_and_skip_empty_extensions() {
         use super::{FileDialogFilter, format_windows_file_filter};
         let filters = vec![
             FileDialogFilter {
@@ -390,6 +390,12 @@ mod auto_update;
 pub use auto_update::*;
 mod system_proxy;
 pub use system_proxy::*;
+mod crash_report;
+pub use crash_report::*;
+mod idle_time;
+pub use idle_time::*;
+mod power_lifecycle;
+pub use power_lifecycle::*;
 mod winit_adapter;
 pub use winit_adapter::*;
 mod system_appearance;
