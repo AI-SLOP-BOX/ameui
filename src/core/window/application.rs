@@ -52,8 +52,10 @@ impl<A: App> AmeApplication<A> {
         let Some(window) = &self.window else {
             return;
         };
+        let modified = self.app.window_modified();
+        crate::platform::set_document_edited(modified);
         let mut title = self.app.window_config().title;
-        if self.app.window_modified() {
+        if modified {
             title.push_str(" *");
         }
         if self.applied_window_title.as_deref() != Some(title.as_str()) {
