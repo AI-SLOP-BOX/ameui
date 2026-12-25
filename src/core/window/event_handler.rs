@@ -369,6 +369,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             let (x, y) = (position.x / scale, position.y / scale);
             let cursor = self.cursor_for_pointer(x, y);
             if let Some(window) = &self.window {
+                crate::platform::winit_adapter::WinitWindowAdapter::new(window)
+                    .on_pointer_activity();
                 window.set_cursor(cursor);
             }
         } else if matches!(event, WindowEvent::CursorLeft { .. }) {
@@ -582,6 +584,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 // coordinates did not; force IME candidate anchor re-sync.
                 self.last_ime_cursor_area = None;
                 if let Some(window) = self.window.clone() {
+                    crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
+                        .sync_refresh_rate();
                     self.sync_ime_cursor_area(&window);
                 }
             }
@@ -609,6 +613,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         {
             let new_scale = *new_scale;
             if let Some(window) = self.window.clone() {
+                crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
+                    .sync_refresh_rate();
                 let size = window.inner_size();
                 if size.width > 0 && size.height > 0 {
                     self.pending_surface_size = Some(size);
