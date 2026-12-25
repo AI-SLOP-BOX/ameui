@@ -168,7 +168,7 @@ impl AmeRuntime {
                     .any(|ch| crate::diff_update::binding_dep_matches(name, ch))
             })
         };
-        if flat_hit || !self.affected_views_for_bindings(changed).is_empty() {
+        if flat_hit || self.has_affected_views_for_bindings(changed) {
             self.invalidate_view_tree();
         }
     }
