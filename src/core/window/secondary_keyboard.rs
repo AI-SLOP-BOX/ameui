@@ -25,9 +25,9 @@ pub(crate) fn sync_secondary_ime_cursor_area<A: App + ?Sized>(
         state.last_ime_purpose = None;
         return;
     }
-    let purpose = crate::core::window::controls::ime_purpose_for_focus(
+    let purpose = crate::core::window::controls::ime_purpose_for_input_hint(
         text_focused,
-        state.widgets.focused_field_is_password(),
+        state.widgets.focused_field_input_hint(),
     );
     if state.last_ime_purpose != Some(purpose) {
         state.window.set_ime_purpose(purpose);
