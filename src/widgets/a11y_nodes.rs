@@ -268,10 +268,10 @@ pub(super) fn append_accessibility_nodes(
         .filter(|s| !s.trim().is_empty());
     let child_inherited = explicit_name.or(inherited_name);
     let child_fallback = child_inherited.or(fallback_name);
-    if let Some(label) =
-        resolve_accessibility_label(view, explicit_name, fallback_name, child_inherited)
-    {
-        node.set_label(label);
+    let resolved_label =
+        resolve_accessibility_label(view, explicit_name, fallback_name, child_inherited);
+    if let Some(label) = resolved_label.as_ref() {
+        node.set_label(label.clone());
     }
     if let Some(description) = view
         .accessibility
@@ -279,6 +279,15 @@ pub(super) fn append_accessibility_nodes(
         .and_then(|properties| properties.description.clone())
     {
         node.set_description(description);
+    } else if let ViewKind::Button {
+        tooltip: Some(tooltip),
+        ..
+    } = &view.kind
+    {
+        let trimmed = tooltip.trim();
+        if !trimmed.is_empty() && resolved_label.as_deref() != Some(trimmed) {
+            node.set_description(trimmed.to_owned());
+        }
     }
 
     // Live-region announcements for assistive tech. An explicit
