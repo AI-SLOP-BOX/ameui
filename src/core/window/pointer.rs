@@ -484,6 +484,10 @@ impl<A: App> AmeApplication<A> {
         let consumed = self.app.on_canvas_key_event(&canvas_id, key_event);
         if consumed {
             if let Some(window) = &self.window {
+                if *pressed {
+                    crate::platform::winit_adapter::WinitWindowAdapter::new(window)
+                        .on_typing_activity();
+                }
                 window.request_redraw();
             }
             return true;
@@ -524,6 +528,10 @@ impl<A: App> AmeApplication<A> {
                 self.ime_composing = false;
             }
             if let Some(window) = self.window.clone() {
+                if matches!(event, AmeEvent::ImeCommit(text) if !text.is_empty()) {
+                    crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
+                        .on_typing_activity();
+                }
                 self.sync_ime_cursor_area(&window);
                 window.request_redraw();
             }
