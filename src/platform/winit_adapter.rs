@@ -16,6 +16,7 @@
 //! - `window_opacity` (#917) -> `Window::set_transparent` / `WindowAttributes::with_transparent`
 //! - `document_proxy` (#944) -> `Window::set_title` with dirty indicator
 //! - `window_tabbing` (#951) -> `WindowAttributesExtMacOS::with_tabbing_identifier`
+//! - [`ContentProtectionBackend`] (#871) -> `Window::set_content_protected`
 
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::monitor::MonitorHandle;
@@ -24,6 +25,7 @@ use winit::window::{
 };
 
 use super::aspect_ratio::AspectRatioLock;
+use super::content_protection::ContentProtectionBackend;
 use super::cursor_hittest::{CursorHittestBackend, CursorHittestError};
 use super::cursor_visibility::{
     notify_cursor_pointer_activity, notify_cursor_typing_activity, set_cursor_visible,
@@ -312,6 +314,13 @@ impl UserAttentionBackend for WinitWindowAdapter<'_> {
     fn request_user_attention(&self, level: UserAttentionLevel) -> Result<(), UserAttentionError> {
         self.window
             .request_user_attention(to_winit_attention_type(level));
+        Ok(())
+    }
+}
+
+impl ContentProtectionBackend for WinitWindowAdapter<'_> {
+    fn set_content_protected(&self, protected: bool) -> Result<(), String> {
+        self.window.set_content_protected(protected);
         Ok(())
     }
 }
