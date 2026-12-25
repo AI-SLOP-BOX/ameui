@@ -85,6 +85,41 @@ impl AmeRuntime {
         }
     }
 
+    /// Applies dirty leaf-only binding updates directly to an `Arc<ViewTree>`
+    /// using copy-on-write (`Arc::make_mut`) and stores an `Arc::clone` in
+    /// `cached_view_tree`, avoiding a full deep clone when the caller holds the
+    /// sole reference (#724).
+    pub fn try_drain_leaf_fast_path_arc(
+        &mut self,
+        retained: &mut crate::retained_tree::RetainedTree,
+        view_tree: &mut std::sync::Arc<crate::view::ViewTree>,
+    ) -> bool {
+        let Some(updates) = self.binding_arena.drain_dirty_leaf_updates() else {
+            return false;
+        };
+        if !updates.is_empty() {
+            let tree = std::sync::Arc::make_mut(view_tree);
+            for (node_id, handle, target) in updates {
+                let Some(value) = self.binding_arena.get(handle) else {
+                    continue;
+                };
+                let Some(view_id) = retained.get(node_id).map(|n| n.view_id) else {
+                    continue;
+                };
+                if super::part02::apply_leaf_value_to_view_node(
+                    &mut tree.root,
+                    view_id,
+                    target,
+                    value,
+                ) {
+                    retained.apply_leaf_prop_dirty(node_id, target);
+                }
+            }
+        }
+        *self.cached_view_tree.borrow_mut() = Some(std::sync::Arc::clone(view_tree));
+        true
+    }
+
     /// Launch a minimal desktop preview for this `.ame` program. Applications
     /// should embed the runtime in their host so host actions can be handled.
     pub fn run(self) -> Result<(), winit::error::EventLoopError> {
