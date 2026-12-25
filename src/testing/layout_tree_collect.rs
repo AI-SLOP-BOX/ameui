@@ -402,10 +402,13 @@ impl<A: App> UiTestHarness<A> {
         if !self.ime_allowed() {
             return None;
         }
-        Some(if self.renderer.focused_field_is_password() {
-            "password".to_owned()
-        } else {
-            "normal".to_owned()
+        let purpose = crate::core::window::controls::ime_purpose_for_input_hint(
+            self.renderer.focused_text_editable(),
+            self.renderer.focused_field_input_hint(),
+        );
+        Some(match purpose {
+            winit::window::ImePurpose::Password => "password".to_owned(),
+            _ => "normal".to_owned(),
         })
     }
 
