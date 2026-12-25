@@ -114,6 +114,8 @@ pub(super) fn handle_secondary_ime<A: App>(
             state.last_ime_commit_at = Some(std::time::Instant::now());
         }
         winit::event::Ime::Commit(text) if !text.is_empty() || state.ime_composing => {
+            crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window)
+                .on_typing_activity();
             state.last_ime_commit_at = Some(std::time::Instant::now());
         }
         _ => {}
@@ -149,6 +151,8 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
     app.on_event(&logical);
     match &logical {
         AmeEvent::TextInput(text) => {
+            crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window)
+                .on_typing_activity();
             if state.widgets.context_menu_open() {
                 state.widgets.jump_context_menu_by_prefix(text);
             } else if !state.ime_composing
