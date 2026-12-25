@@ -659,6 +659,11 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 // or changed between the resize event and the redrawn frame.
                 self.last_ime_cursor_area = None;
                 if let Some(window) = self.window.clone() {
+                    if let Some(ratio) = self.app.window_config().aspect_ratio {
+                        let lock = crate::platform::AspectRatioLock::new(Some(ratio as f32));
+                        let _ = crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
+                            .apply_aspect_ratio_lock(lock);
+                    }
                     self.sync_ime_cursor_area(&window);
                 }
             }
