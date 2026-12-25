@@ -212,10 +212,10 @@ impl WidgetRenderer {
                     height
                 } else if icon_name.is_some() {
                     let (text_width, _) = self.measure_text(label, font_size);
-                    icon_size + icon_gap + text_width + horizontal_padding
+                    (icon_size + icon_gap + text_width + horizontal_padding).ceil()
                 } else {
                     let (text_width, _) = self.measure_text(label, font_size);
-                    text_width + horizontal_padding
+                    (text_width + horizontal_padding).ceil()
                 };
                 self.upsert_layout_node(
                     layout,
@@ -223,6 +223,16 @@ impl WidgetRenderer {
                     FlexStyle {
                         size: LayoutSize {
                             width: length(width),
+                            height: length(height),
+                        },
+                        // Preserve intrinsic width for plain action buttons so
+                        // sibling Spacers in an HStack cannot compress labels.
+                        min_size: LayoutSize {
+                            width: if action_value.is_some() {
+                                length(0.0)
+                            } else {
+                                length(width)
+                            },
                             height: length(height),
                         },
                         // REQ-489: RadioGroup lowers to tone-switched Buttons
