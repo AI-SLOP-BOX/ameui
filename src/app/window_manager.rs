@@ -119,7 +119,10 @@ pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
             true
         }
         WindowCommand::SetCursorHittest { hittest, .. } => {
-            window.set_cursor_hittest(*hittest).is_ok()
+            use crate::platform::cursor_hittest::CursorHittestBackend;
+            crate::platform::winit_adapter::WinitWindowAdapter::new(window)
+                .set_ignore_cursor_events(!*hittest)
+                .is_ok()
         }
         _ => false,
     }
