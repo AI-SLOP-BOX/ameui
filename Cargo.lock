@@ -172,7 +172,7 @@ dependencies = [
  "ameui-resident",
  "arboard",
  "base64 0.22.1",
- "block2 0.5.1",
+ "block2 0.6.2",
  "getrandom",
  "image",
  "jni",
