@@ -314,7 +314,8 @@ impl<A: App> AmeApplication<A> {
             self.last_ime_purpose = None;
             return;
         }
-        let purpose = ime_purpose_for_focus(text_focused, self.widgets.focused_field_is_password());
+        let purpose =
+            ime_purpose_for_input_hint(text_focused, self.widgets.focused_field_input_hint());
         if self.last_ime_purpose != Some(purpose) {
             window.set_ime_purpose(purpose);
             self.last_ime_purpose = Some(purpose);
