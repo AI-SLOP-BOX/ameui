@@ -311,6 +311,10 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         if let WindowEvent::Focused(focused) = &event {
             if !*focused {
                 self.last_ime_commit_at = None;
+                if let Some(window) = self.window.as_ref() {
+                    crate::platform::winit_adapter::WinitWindowAdapter::new(window)
+                        .on_pointer_activity();
+                }
             }
             self.multi_window
                 .handle_focus_changed(window_id, *focused, self.window.as_ref());
