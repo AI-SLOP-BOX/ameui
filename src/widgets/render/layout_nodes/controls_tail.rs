@@ -201,8 +201,17 @@ impl WidgetRenderer {
                     ButtonSize::Regular => (0.875, 28.0 * density, 36.0 * density, 12.0 * density),
                     ButtonSize::Large => (1.0, 36.0 * density, 44.0 * density, 16.0 * density),
                 };
+                let touch_floor = if self.theme.density == crate::theme::UiDensity::Comfortable
+                    && !matches!(size, ButtonSize::Small)
+                {
+                    44.0
+                } else {
+                    0.0
+                };
                 let font_size = self.theme.body_font_size * font_scale;
-                let height = min_height.max(font_size * 1.35 + vertical_padding);
+                let height = min_height
+                    .max(font_size * 1.35 + vertical_padding)
+                    .max(touch_floor);
                 let has_visible_label =
                     !label.is_empty() && icon_name.as_deref() != Some(label.as_str());
                 let icon_size = (height * 0.58).clamp(15.0, 24.0);
@@ -307,8 +316,14 @@ impl WidgetRenderer {
             ViewKind::TextField { .. } => {
                 // Share Select and Checkbox's compact line-box height so a
                 // settings row does not grow just because it contains an input.
+                let touch_floor = if self.theme.density == crate::theme::UiDensity::Comfortable {
+                    44.0
+                } else {
+                    0.0
+                };
                 let min_height = compact_control_height(self.theme.body_font_size)
-                    .max(36.0 * self.theme.density.scale() as f32);
+                    .max(36.0 * self.theme.density.scale() as f32)
+                    .max(touch_floor);
                 self.upsert_layout_node(
                     layout,
                     node,
