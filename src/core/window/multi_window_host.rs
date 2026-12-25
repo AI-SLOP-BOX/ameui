@@ -357,6 +357,21 @@ impl MultiWindowHost {
         {
             eprintln!("Ame UI could not apply nonactivating style on secondary window: {error}");
         }
+        if !config.cursor_hittest {
+            use crate::platform::cursor_hittest::CursorHittestBackend;
+            let _ = crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
+                .set_ignore_cursor_events(true);
+        }
+        if !config.csd_shadow {
+            use crate::platform::window_shadow::WindowShadowBackend;
+            let _ = crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
+                .set_has_shadow(false);
+        }
+        if let Some(ratio) = config.aspect_ratio {
+            let lock = crate::platform::AspectRatioLock::new(Some(ratio as f32));
+            let _ = crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
+                .apply_aspect_ratio_lock(lock);
+        }
         if physical_pos.is_none()
             && config.placement == crate::WindowPlacement::Center
             && let Some(monitor) = window
