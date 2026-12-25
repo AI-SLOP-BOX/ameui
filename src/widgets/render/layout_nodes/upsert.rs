@@ -59,15 +59,18 @@ impl WidgetRenderer {
                 style.min_size.width = length(0.0);
             }
         }
-        let identity = node.identity.clone();
         let existing = self
             .retained_layout_nodes
-            .get(&identity)
+            .get(&node.identity)
             .map(|(node, _)| *node);
         let layout_node = layout.upsert(existing, style, children)?;
         let generation = self.layout_walk_generation;
-        self.retained_layout_nodes
-            .insert(identity.clone(), (layout_node, generation));
+        if let Some(entry) = self.retained_layout_nodes.get_mut(&node.identity) {
+            *entry = (layout_node, generation);
+        } else {
+            self.retained_layout_nodes
+                .insert(node.identity.clone(), (layout_node, generation));
+        }
         Ok(layout_node)
     }
 }
