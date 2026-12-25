@@ -17,6 +17,7 @@
 //! - `document_proxy` (#944) -> `Window::set_title` with dirty indicator
 //! - `window_tabbing` (#951) -> `WindowAttributesExtMacOS::with_tabbing_identifier`
 //! - [`ContentProtectionBackend`] (#871) -> `Window::set_content_protected`
+//! - [`WindowBackdropBackend`] (#884) -> `Window::set_blur`
 
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::monitor::MonitorHandle;
@@ -37,6 +38,7 @@ use super::resize_increments::{ResizeIncrements, set_resize_increments};
 use super::skip_taskbar::set_skip_taskbar;
 use super::titlebar_action::{TitlebarDoubleClickAction, titlebar_double_click_action};
 use super::user_attention::{UserAttentionBackend, UserAttentionError, UserAttentionLevel};
+use super::window_backdrop::{WindowBackdrop, WindowBackdropBackend};
 use super::window_buttons::{WindowButtons, set_window_buttons};
 use super::window_opacity::WindowOpacityConfig;
 use super::window_placement::{MonitorWorkArea, WindowPlacement};
@@ -314,6 +316,13 @@ impl UserAttentionBackend for WinitWindowAdapter<'_> {
     fn request_user_attention(&self, level: UserAttentionLevel) -> Result<(), UserAttentionError> {
         self.window
             .request_user_attention(to_winit_attention_type(level));
+        Ok(())
+    }
+}
+
+impl WindowBackdropBackend for WinitWindowAdapter<'_> {
+    fn apply_backdrop(&self, backdrop: WindowBackdrop) -> Result<(), String> {
+        self.window.set_blur(backdrop.is_translucent());
         Ok(())
     }
 }
