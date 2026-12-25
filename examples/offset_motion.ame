@@ -1,5 +1,5 @@
 app OffsetMotionExample {
-  window { title: "Offset Motion" size: 760, 420 min_size: 480, 320 }
+  window { title: "Offset Motion" size: 760, 420 min_size: 360, 320 }
   bind offset_x: Int = 0;
   bind hover_scale: Float = 1.0;
   action move_right { offset_x = 80; }
@@ -13,11 +13,11 @@ app OffsetMotionExample {
         Button("Reset", action: reset)
       }
       HStack(spacing: 0) {
-        Card { Text("Layout slot A") }.frame(width: 220, height: 140)
+        Card { Text("Layout slot A") }.frame(width: 180, height: 120)
         Card { Text("Offset panel") }
-        .frame(width: 220, height: 140)
+        .frame(width: 180, height: 120)
         .offset(offset_x, 0)
-        Card { Text("Layout slot C") }.frame(width: 220, height: 140)
+        Card { Text("Layout slot C") }.frame(width: 180, height: 120)
       }
       Caption("The middle panel tracks the offset binding; scale and opacity tweens use .animate.")
       Card { Text("Hover to scale") }
@@ -25,6 +25,6 @@ app OffsetMotionExample {
       .scale(hover_scale)
       .animate(duration_ms: 160, easing: ease_out)
       .on_hover(enter: enlarge_card, exit: restore_card)
-    }.padding(24)
+    }.padding(16)
   }
 }
