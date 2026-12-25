@@ -675,7 +675,7 @@ impl AmeRuntime {
     }
 }
 
-fn apply_leaf_value_to_view_node(
+pub(super) fn apply_leaf_value_to_view_node(
     node: &mut crate::view::ViewNode,
     target_id: crate::view::ViewId,
     target: crate::retained_tree::LeafPropTarget,
