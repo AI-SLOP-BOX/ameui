@@ -43,29 +43,6 @@ impl WidgetRenderer {
                 };
                 concentric_context = Some((effective_radius, this_card_padding));
             }
-            self.card_bounds.push(CardBounds {
-                id: node.id,
-                identity: node.identity.clone(),
-                radius: effective_radius,
-                hover_duration_ms: match &node.kind {
-                    ViewKind::CardStyled {
-                        hover_duration_ms, ..
-                    } => hover_duration_ms.unwrap_or(140),
-                    _ => 140,
-                },
-                hover_easing: match &node.kind {
-                    ViewKind::CardStyled { hover_easing, .. } => {
-                        hover_easing.unwrap_or(crate::view::Easing::EaseOut)
-                    }
-                    _ => crate::view::Easing::EaseOut,
-                },
-                x,
-                y,
-                width: bounds.size.width,
-                height: bounds.size.height,
-                clips: self.active_clips.clone(),
-                paint_transform: self.paint_transform,
-            });
             // Paint the hover cue between the surface and children so
             // it cannot tint text, icons, or other card content.
             let (
@@ -118,14 +95,45 @@ impl WidgetRenderer {
                     3.0,
                 ),
             };
-            // Apply one multiplier to all three hover cues so a softer
-            // setting does not leave a disproportionately strong rim.
-            let hover_alpha = self.sample_card_hover(&node.identity) * hover_strength;
             // Cards are layout containers, not tab stops. Reflect focus
             // from an interactive descendant on the containing surface —
             // but a static surface (strength and elevation both zero,
-            // matching the `.ame` `Surface` default) stays quiet.
+            // matching the `.ame` `Surface` default) stays quiet and
+            // avoids recording CardBounds metadata so repaint boundaries
+            // can replay its cached scene (#719).
             let static_surface = hover_strength <= 0.0 && hover_elevation <= 0.0;
+            if !static_surface {
+                self.card_bounds.push(CardBounds {
+                    id: node.id,
+                    identity: node.identity.clone(),
+                    radius: effective_radius,
+                    hover_duration_ms: match &node.kind {
+                        ViewKind::CardStyled {
+                            hover_duration_ms, ..
+                        } => hover_duration_ms.unwrap_or(140),
+                        _ => 140,
+                    },
+                    hover_easing: match &node.kind {
+                        ViewKind::CardStyled { hover_easing, .. } => {
+                            hover_easing.unwrap_or(crate::view::Easing::EaseOut)
+                        }
+                        _ => crate::view::Easing::EaseOut,
+                    },
+                    x,
+                    y,
+                    width: bounds.size.width,
+                    height: bounds.size.height,
+                    clips: self.active_clips.clone(),
+                    paint_transform: self.paint_transform,
+                });
+            }
+            // Apply one multiplier to all three hover cues so a softer
+            // setting does not leave a disproportionately strong rim.
+            let hover_alpha = if static_surface {
+                0.0
+            } else {
+                self.sample_card_hover(&node.identity) * hover_strength
+            };
             let focused_within = !static_surface
                 && [
                     self.focused_text_field.as_ref(),
