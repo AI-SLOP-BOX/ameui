@@ -705,6 +705,10 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                         | AmeEvent::ImePreedit { .. }
                 ) && let Some(window) = &self.window
                 {
+                    if matches!(ame_event, AmeEvent::TextInput(_) | AmeEvent::ImeCommit(_)) {
+                        crate::platform::winit_adapter::WinitWindowAdapter::new(window)
+                            .on_typing_activity();
+                    }
                     window.request_redraw();
                 }
                 if self.app.exit_requested() {
