@@ -10,6 +10,9 @@
 //! - `refresh_rate` (#932) -> `MonitorHandle::refresh_rate_millihertz`
 //! - `window_placement` (#945) -> `outer_position` / `inner_size` / `is_maximized` / `set_*`
 //! - `display_events` (#948) -> `Window::available_monitors` + `diff_displays`
+//! - `titlebar_action` (#936) -> `set_maximized` / `is_maximized` / `set_minimized`
+//! - [`WindowShadowBackend`] (#926) -> `WindowExtMacOS::set_has_shadow` / `WindowExtWindows::set_undecorated_shadow`
+//! - `skip_taskbar` (#942) -> `WindowExtWindows::set_skip_taskbar`
 
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::monitor::MonitorHandle;
@@ -23,9 +26,12 @@ use super::cursor_visibility::{
 use super::display_events::{DisplayChangeEvent, DisplaySnapshot, diff_displays};
 use super::refresh_rate::set_refresh_rate_millihertz;
 use super::resize_increments::{ResizeIncrements, set_resize_increments};
+use super::skip_taskbar::set_skip_taskbar;
+use super::titlebar_action::{TitlebarDoubleClickAction, titlebar_double_click_action};
 use super::user_attention::{UserAttentionBackend, UserAttentionError, UserAttentionLevel};
 use super::window_buttons::{WindowButtons, set_window_buttons};
 use super::window_placement::{MonitorWorkArea, WindowPlacement};
+use super::window_shadow::{WindowShadowBackend, WindowShadowError};
 
 /// Adapter wrapping a borrowed `winit::window::Window`.
 pub struct WinitWindowAdapter<'a> {
@@ -150,6 +156,37 @@ impl<'a> WinitWindowAdapter<'a> {
         let events = diff_displays(previous, &current);
         (current, events)
     }
+
+    /// Executes the active OS titlebar double-click action on `window`.
+    pub fn apply_titlebar_double_click(&self) {
+        self.apply_titlebar_action(titlebar_double_click_action());
+    }
+
+    /// Executes an explicit [`TitlebarDoubleClickAction`] on `window`.
+    pub fn apply_titlebar_action(&self, action: TitlebarDoubleClickAction) {
+        match action {
+            TitlebarDoubleClickAction::MaximizeOrZoom => {
+                self.window.set_maximized(!self.window.is_maximized());
+            }
+            TitlebarDoubleClickAction::Minimize => {
+                self.window.set_minimized(true);
+            }
+            TitlebarDoubleClickAction::None => {}
+        }
+    }
+
+    /// Updates global `skip_taskbar` state and applies it to `window` on Windows.
+    pub fn set_skip_taskbar(&self, skip: bool) {
+        if let Some(next) = set_skip_taskbar(skip) {
+            #[cfg(target_os = "windows")]
+            {
+                use winit::platform::windows::WindowExtWindows;
+                self.window.set_skip_taskbar(next);
+            }
+            #[cfg(not(target_os = "windows"))]
+            let _ = next;
+        }
+    }
 }
 
 /// Converts a `winit` monitor handle into a platform [`DisplaySnapshot`].
@@ -229,6 +266,28 @@ impl CursorHittestBackend for WinitWindowAdapter<'_> {
         self.window
             .set_cursor_hittest(!ignore)
             .map_err(|err| CursorHittestError::Backend(err.to_string()))
+    }
+}
+
+impl WindowShadowBackend for WinitWindowAdapter<'_> {
+    fn set_has_shadow(&self, has_shadow: bool) -> Result<(), WindowShadowError> {
+        #[cfg(target_os = "macos")]
+        {
+            use winit::platform::macos::WindowExtMacOS;
+            self.window.set_has_shadow(has_shadow);
+            return Ok(());
+        }
+        #[cfg(target_os = "windows")]
+        {
+            use winit::platform::windows::WindowExtWindows;
+            self.window.set_undecorated_shadow(has_shadow);
+            return Ok(());
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            let _ = has_shadow;
+            Err(WindowShadowError::Unsupported)
+        }
     }
 }
 
