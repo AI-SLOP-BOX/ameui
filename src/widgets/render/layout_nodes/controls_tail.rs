@@ -9,11 +9,17 @@ impl WidgetRenderer {
     ) -> Result<Option<taffy::NodeId>, String> {
         let node_id = match &node.kind {
             ViewKind::Select { options, .. } => {
+                let touch_floor = if self.theme.density == crate::theme::UiDensity::Comfortable {
+                    44.0
+                } else {
+                    0.0
+                };
                 let control_height = if parent_is_horizontal {
                     compact_control_height(self.theme.body_font_size)
                         .max(36.0 * self.theme.density.scale() as f32)
+                        .max(touch_floor)
                 } else {
-                    compact_control_height(self.theme.body_font_size)
+                    compact_control_height(self.theme.body_font_size).max(touch_floor)
                 };
                 let font_size = self.theme.body_font_size;
                 let max_opt_w = options
@@ -233,7 +239,7 @@ impl WidgetRenderer {
                     (icon_size + icon_gap + text_width + horizontal_padding).ceil()
                 } else {
                     let (text_width, _) = self.measure_text(label, font_size);
-                    (text_width + horizontal_padding).ceil()
+                    (text_width + horizontal_padding).ceil().max(touch_floor)
                 };
                 self.upsert_layout_node(
                     layout,
