@@ -95,6 +95,11 @@ impl WidgetRenderer {
 
     pub(crate) fn touch_text_buffer(&mut self, key: &(String, u32)) {
         const TEXT_BUFFER_CACHE_CAPACITY: usize = 1024;
+        self.text_buffer_clock = self.text_buffer_clock.wrapping_add(1);
+        if let Some(used_at) = self.text_buffer_recency.get_mut(key) {
+            *used_at = self.text_buffer_clock;
+            return;
+        }
         if !self.text_buffers.contains_key(key)
             && self.text_buffers.len() >= TEXT_BUFFER_CACHE_CAPACITY
             && let Some(oldest) = self
@@ -106,13 +111,8 @@ impl WidgetRenderer {
             self.text_buffers.remove(&oldest);
             self.text_buffer_recency.remove(&oldest);
         }
-        self.text_buffer_clock = self.text_buffer_clock.wrapping_add(1);
-        if let Some(used_at) = self.text_buffer_recency.get_mut(key) {
-            *used_at = self.text_buffer_clock;
-        } else {
-            self.text_buffer_recency
-                .insert(key.clone(), self.text_buffer_clock);
-        }
+        self.text_buffer_recency
+            .insert(key.clone(), self.text_buffer_clock);
     }
 
     pub(crate) fn cache_text_measurement(&mut self, key: TextMeasureKey, measured: (f32, f32)) {
