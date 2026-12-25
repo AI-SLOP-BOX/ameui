@@ -361,7 +361,9 @@ impl WidgetRenderer {
                             width: length(0.0),
                             height: length(min_height),
                         },
-                        flex_grow: 1.0,
+                        // Grow horizontally in an HStack, but keep compact single-line
+                        // height in a VStack so sibling Spacers receive the extra height.
+                        flex_grow: if parent_is_horizontal { 1.0 } else { 0.0 },
                         flex_shrink: 1.0,
                         ..Default::default()
                     },
