@@ -31,6 +31,10 @@ pub(crate) fn dispatch_key(
         },
     );
     if consumed {
+        if pressed {
+            crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window)
+                .on_typing_activity();
+        }
         state.window.request_redraw();
         return true;
     }
@@ -124,6 +128,9 @@ pub(crate) fn dispatch_ime(
     if consumed {
         if cancel_preedit {
             state.ime_composing = false;
+        } else if matches!(ime, winit::event::Ime::Commit(text) if !text.is_empty()) {
+            crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window)
+                .on_typing_activity();
         }
         state.window.request_redraw();
     }
