@@ -146,7 +146,11 @@ impl MultiWindowHost {
                 self.handle_focus_changed(winit_id, *focused, primary_window);
                 if let Some(state) = self.secondary.get_mut(&key) {
                     if !focused {
+                        let had_modifiers = state.modifiers != KeyModifiers::default();
                         state.modifiers = KeyModifiers::default();
+                        if had_modifiers {
+                            let _ = app.on_modifiers_changed(state.modifiers);
+                        }
                         state.selecting_text = false;
                         state.ime_enabled = false;
                         state.ime_composing = false;
