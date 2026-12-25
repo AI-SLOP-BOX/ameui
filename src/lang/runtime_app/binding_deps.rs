@@ -87,6 +87,37 @@ pub fn affected_views_in_tree(tree: &ViewTree, changed: &[String]) -> BTreeSet<u
     affected
 }
 
+/// Returns `true` as soon as any view in `tree` depends on one of `changed`.
+///
+/// Mirrors [`affected_views_in_tree`] under a single registry lock, but
+/// short-circuits on the first matching node without allocating a `BTreeSet` (#724).
+pub fn any_view_affected_in_tree(tree: &ViewTree, changed: &[String]) -> bool {
+    fn walk(
+        node: &ViewNode,
+        registry: &std::collections::HashMap<crate::state::StateId, String>,
+        changed: &[String],
+    ) -> bool {
+        if !node.dependencies.is_empty()
+            && node.dependencies.iter().any(|id| {
+                registry.get(id).is_some_and(|dep| {
+                    changed
+                        .iter()
+                        .any(|c| crate::diff_update::binding_dep_matches(dep, c))
+                })
+            })
+        {
+            return true;
+        }
+        node.children
+            .iter()
+            .any(|child| walk(child, registry, changed))
+    }
+    if changed.is_empty() {
+        return false;
+    }
+    with_binding_names(|registry| walk(&tree.root, registry, changed))
+}
+
 impl AmeRuntime {
     /// Views in the cached tree affected by a set of binding changes.
     ///
@@ -98,6 +129,15 @@ impl AmeRuntime {
             return BTreeSet::new();
         };
         affected_views_in_tree(tree, changed)
+    }
+
+    /// Zero-allocation short-circuit check matching [`Self::affected_views_for_bindings`].
+    pub(crate) fn has_affected_views_for_bindings(&self, changed: &[String]) -> bool {
+        let guard = self.cached_view_tree.borrow();
+        let Some(tree) = guard.as_ref() else {
+            return false;
+        };
+        any_view_affected_in_tree(tree, changed)
     }
 }
 
@@ -181,6 +221,10 @@ app BindingDepProbe {
             runtime.affected_views_for_bindings(&["nothing".to_owned()]),
             BTreeSet::new()
         );
+
+        assert!(!runtime.has_affected_views_for_bindings(&["nothing".to_owned()]));
+        assert!(runtime.has_affected_views_for_bindings(&["user.name".to_owned()]));
+        assert!(runtime.has_affected_views_for_bindings(&["user".to_owned()]));
 
         // The same computation drives real invalidation on a binding update.
         runtime.invalidate_view_tree_for_bindings(&["nothing".to_owned()]);
