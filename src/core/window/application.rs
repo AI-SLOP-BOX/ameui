@@ -374,7 +374,9 @@ impl<A: App> AmeApplication<A> {
             }
         }
         if !config.cursor_hittest {
-            let _ = window.set_cursor_hittest(false);
+            use crate::platform::cursor_hittest::CursorHittestBackend;
+            let _ = crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
+                .set_ignore_cursor_events(true);
         }
         window.set_visible(true);
         // A freshly mapped winit window is not guaranteed to be the OS key
@@ -399,6 +401,7 @@ impl<A: App> AmeApplication<A> {
                     });
             let _ = window.request_inner_size(LogicalSize::new(target_w, target_h));
         }
+        crate::platform::winit_adapter::WinitWindowAdapter::new(&window).sync_refresh_rate();
         let size = window.inner_size();
         let scale_factor = valid_scale_factor(window.scale_factor());
         self.app.on_event(&AmeEvent::Resized {
