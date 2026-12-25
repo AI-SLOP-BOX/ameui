@@ -70,7 +70,20 @@ pub fn save_snapshot_png(
     }
     snapshot
         .save_with_format(path, image::ImageFormat::Png)
-        .map_err(|error| format!("{}: {error}", path.display()))
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    let meta = std::fs::metadata(path).map_err(|error| {
+        format!(
+            "{}: snapshot file missing after save: {error}",
+            path.display()
+        )
+    })?;
+    if meta.len() == 0 {
+        return Err(format!(
+            "{}: snapshot file is empty after save",
+            path.display()
+        ));
+    }
+    Ok(())
 }
 
 impl SnapshotDiff {
