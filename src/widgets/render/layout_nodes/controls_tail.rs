@@ -43,7 +43,9 @@ impl WidgetRenderer {
                             width: length(if parent_is_horizontal { 80.0 } else { 144.0 }),
                             height: length(control_height),
                         },
-                        flex_grow: if parent_is_horizontal { 0.0 } else { 1.0 },
+                        // Keep compact single-line height in a VStack so sibling
+                        // Spacers receive the extra vertical space (mirrors TextField).
+                        flex_grow: 0.0,
                         flex_shrink: 1.0,
                         ..Default::default()
                     },
