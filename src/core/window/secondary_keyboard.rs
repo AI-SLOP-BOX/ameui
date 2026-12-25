@@ -25,11 +25,10 @@ pub(crate) fn sync_secondary_ime_cursor_area<A: App + ?Sized>(
         state.last_ime_purpose = None;
         return;
     }
-    let purpose = if state.widgets.focused_field_is_password() {
-        winit::window::ImePurpose::Password
-    } else {
-        winit::window::ImePurpose::Normal
-    };
+    let purpose = crate::core::window::controls::ime_purpose_for_focus(
+        text_focused,
+        state.widgets.focused_field_is_password(),
+    );
     if state.last_ime_purpose != Some(purpose) {
         state.window.set_ime_purpose(purpose);
         state.last_ime_purpose = Some(purpose);
