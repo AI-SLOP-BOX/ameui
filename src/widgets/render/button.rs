@@ -81,15 +81,25 @@ impl WidgetRenderer {
                     if !locked && hovered.get() { 1.0 } else { 0.0 },
                     110,
                 );
+                let pressed_tokens = crate::widgets::interaction_polish::interactive_state_tokens(
+                    crate::widgets::interaction_polish::InteractiveSurfaceKind::Button,
+                    crate::widgets::interaction_polish::InteractiveStateKind::Pressed,
+                    crate::widgets::interaction_polish::InteractiveThemeMode::Dark,
+                );
+                let focused_tokens = crate::widgets::interaction_polish::interactive_state_tokens(
+                    crate::widgets::interaction_polish::InteractiveSurfaceKind::Button,
+                    crate::widgets::interaction_polish::InteractiveStateKind::Focused,
+                    crate::widgets::interaction_polish::InteractiveThemeMode::Dark,
+                );
                 let press_t = self.sample_control_transition(
                     crate::widgets::animation_sampling::TweenMap::ControlPress,
                     &node.identity,
                     if !locked && pressed.get() { 1.0 } else { 0.0 },
-                    75,
+                    pressed_tokens.transition_ms,
                 );
                 // REQ-430: the pure press-scale math drives a presentation-only
                 // transform of the button body; hit bounds stay at full size.
-                let effective_press_scale = press_scale.unwrap_or(0.97);
+                let effective_press_scale = press_scale.unwrap_or(pressed_tokens.scale);
                 let body_transform =
                     press_transform_progress(Some(effective_press_scale), press_t, x, y, bounds);
                 let focused = !locked && self.focused_button.as_ref() == Some(&node.identity);
@@ -103,7 +113,11 @@ impl WidgetRenderer {
                             f64::from(bounds.size.width * 0.5 + 3.0),
                         );
                         scene.stroke(
-                            &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 }),
+                            &vello::kurbo::Stroke::new(if self.high_contrast {
+                                3.5
+                            } else {
+                                f64::from(focused_tokens.focus_ring_width_px)
+                            }),
                             Affine::IDENTITY,
                             theme.focus_ring,
                             None,
