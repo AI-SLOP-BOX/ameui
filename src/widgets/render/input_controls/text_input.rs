@@ -73,22 +73,6 @@ impl WidgetRenderer {
         } else if focused && select_stem {
             editor.update(|state| state.apply_initial_stem_selection(value));
         }
-        if focused {
-            let ring = RoundedRect::new(
-                f64::from(x - 2.0),
-                f64::from(y - 2.0),
-                f64::from(x + bounds.size.width + 2.0),
-                f64::from(y + bounds.size.height + 2.0),
-                10.0,
-            );
-            scene.fill(
-                Fill::NonZero,
-                Affine::IDENTITY,
-                theme.focus_ring,
-                None,
-                &ring,
-            );
-        }
         let field_rect = RoundedRect::new(
             f64::from(x),
             f64::from(y),
@@ -96,34 +80,54 @@ impl WidgetRenderer {
             f64::from(y + bounds.size.height),
             theme.input_radius,
         );
-        let field_border = RoundedRect::new(
-            f64::from(x - 1.0),
-            f64::from(y - 1.0),
-            f64::from(x + bounds.size.width + 1.0),
-            f64::from(y + bounds.size.height + 1.0),
-            theme.input_radius + 1.0,
-        );
-        scene.fill(
-            Fill::NonZero,
-            Affine::IDENTITY,
-            if invalid {
-                theme.destructive_text
-            } else if focused {
-                theme.focus_ring
-            } else if disabled {
-                theme.disabled_button
-            } else {
-                theme.input_border
-            },
-            None,
-            &field_border,
-        );
+        if focused {
+            let ring = RoundedRect::new(
+                f64::from(x - 2.0),
+                f64::from(y - 2.0),
+                f64::from(x + bounds.size.width + 2.0),
+                f64::from(y + bounds.size.height + 2.0),
+                theme.input_radius + 2.0,
+            );
+            scene.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                {
+                    let rgba = theme.focus_ring.to_rgba8();
+                    vello::peniko::Color::from_rgba8(rgba.r, rgba.g, rgba.b, 82)
+                },
+                None,
+                &ring,
+            );
+        }
         scene.fill(
             Fill::NonZero,
             Affine::IDENTITY,
             theme.input_background,
             None,
             &field_rect,
+        );
+        let border_color = if invalid {
+            theme.destructive_text
+        } else if focused {
+            theme.focus_ring
+        } else if disabled {
+            theme.disabled_button
+        } else {
+            theme.input_border
+        };
+        let border_rect = RoundedRect::new(
+            f64::from(x) + 0.5,
+            f64::from(y) + 0.5,
+            f64::from(x + bounds.size.width) - 0.5,
+            f64::from(y + bounds.size.height) - 0.5,
+            (theme.input_radius - 0.5).max(0.0),
+        );
+        scene.stroke(
+            &vello::kurbo::Stroke::new(1.0),
+            Affine::IDENTITY,
+            border_color,
+            None,
+            &border_rect,
         );
         let mut editor_value = editor.get();
         let (raw_display_value, raw_caret) = compose_preedit(value, &editor_value);
