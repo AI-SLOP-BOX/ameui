@@ -30,6 +30,7 @@ pub struct ButtonView {
     pub(crate) tone: ButtonTone,
     pub(crate) size: ButtonSize,
     pub(crate) tooltip: Option<String>,
+    pub(crate) shortcut_hint: Option<String>,
     pub(crate) disabled: bool,
     pub(crate) loading: bool,
     pub(crate) action_id: Option<String>,
@@ -399,6 +400,7 @@ impl ButtonView {
             tone: ButtonTone::Primary,
             size: ButtonSize::Regular,
             tooltip: None,
+            shortcut_hint: None,
             disabled: false,
             loading: false,
             action_id: None,
@@ -481,9 +483,57 @@ impl ButtonView {
         self
     }
 
+    /// Formats a tooltip string with an optional keyboard shortcut hint.
+    /// Returns `None` when neither is provided.
+    pub fn format_tooltip_with_shortcut(
+        tooltip: Option<&str>,
+        shortcut_hint: Option<&str>,
+    ) -> Option<String> {
+        let hint = shortcut_hint.map(str::trim).filter(|s| !s.is_empty());
+        let tip = tooltip.map(str::trim).filter(|s| !s.is_empty());
+        match (tip, hint) {
+            (Some(t), Some(h)) => Some(format!("{t}  ({h})")),
+            (Some(t), None) => Some(t.to_owned()),
+            (None, Some(h)) => Some(h.to_owned()),
+            (None, None) => None,
+        }
+    }
+
     /// Shows a delayed hover tooltip for this button.
     pub fn tooltip(mut self, text: impl Into<String>) -> Self {
-        self.tooltip = Some(text.into());
+        let tip = text.into();
+        self.tooltip = match self.shortcut_hint.as_deref() {
+            Some(hint) => Self::format_tooltip_with_shortcut(Some(tip.as_str()), Some(hint)),
+            None => Some(tip),
+        };
+        self
+    }
+
+    /// Attaches a keyboard shortcut hint to this button's tooltip
+    /// (for example `"Ctrl+Alt+Shift+1"`).
+    ///
+    /// Safe to call before or after [`Self::tooltip`]; an empty or
+    /// whitespace-only hint is ignored. Existing buttons that do not call
+    /// `shortcut_hint` remain unchanged (#1037).
+    pub fn shortcut_hint(mut self, hint: impl Into<String>) -> Self {
+        let hint = hint.into();
+        let trimmed = hint.trim();
+        if !trimmed.is_empty() {
+            let prev_suffix = self
+                .shortcut_hint
+                .as_deref()
+                .map(|prev| format!("  ({prev})"));
+            let base_tip = match (self.tooltip.as_deref(), self.shortcut_hint.as_deref()) {
+                (Some(tip), Some(prev)) if tip == prev => None,
+                (Some(tip), Some(_)) => prev_suffix
+                    .as_deref()
+                    .and_then(|suf| tip.strip_suffix(suf))
+                    .or(Some(tip)),
+                (tip, _) => tip,
+            };
+            self.tooltip = Self::format_tooltip_with_shortcut(base_tip, Some(trimmed));
+            self.shortcut_hint = Some(trimmed.to_owned());
+        }
         self
     }
 
@@ -554,5 +604,39 @@ impl ButtonView {
 impl From<ButtonView> for View {
     fn from(button: ButtonView) -> Self {
         Self::Button(button)
+    }
+}
+
+#[cfg(test)]
+mod shortcut_hint_tests {
+    use super::ButtonView;
+
+    #[test]
+    fn shortcut_hint_works_in_either_call_order() {
+        let a = ButtonView::new("SENDS")
+            .tooltip("Toggle sends")
+            .shortcut_hint("Ctrl+Alt+Shift+1");
+        assert_eq!(
+            a.tooltip.as_deref(),
+            Some("Toggle sends  (Ctrl+Alt+Shift+1)")
+        );
+        assert_eq!(a.shortcut_hint.as_deref(), Some("Ctrl+Alt+Shift+1"));
+
+        let b = ButtonView::new("SENDS")
+            .shortcut_hint("Ctrl+Alt+Shift+1")
+            .tooltip("Toggle sends");
+        assert_eq!(
+            b.tooltip.as_deref(),
+            Some("Toggle sends  (Ctrl+Alt+Shift+1)")
+        );
+
+        let c = ButtonView::new("SENDS").shortcut_hint("  Ctrl+1  ");
+        assert_eq!(c.tooltip.as_deref(), Some("Ctrl+1"));
+
+        let d = ButtonView::new("SENDS")
+            .tooltip("Only tip")
+            .shortcut_hint("   ");
+        assert_eq!(d.tooltip.as_deref(), Some("Only tip"));
+        assert_eq!(d.shortcut_hint, None);
     }
 }
