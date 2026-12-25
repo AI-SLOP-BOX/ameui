@@ -261,6 +261,14 @@ impl WidgetRenderer {
         self.focused_field().is_some_and(|field| field.password)
     }
 
+    pub fn focused_field_input_hint(&mut self) -> crate::platform::InputHint {
+        if self.focused_field_is_password() {
+            crate::platform::InputHint::Password
+        } else {
+            crate::platform::InputHint::Normal
+        }
+    }
+
     pub fn toggle_focused_password_reveal(&mut self) -> bool {
         let Some(field) = self
             .focused_field()
