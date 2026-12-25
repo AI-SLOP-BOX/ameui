@@ -58,7 +58,7 @@ pub(crate) fn set_wait_until(event_loop: &ActiveEventLoop, deadline: Instant) {
 }
 
 /// Native counterpart of [`set_wait_until`].
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(target_os = "wasm32"))]
 pub(crate) fn set_wait_until(event_loop: &ActiveEventLoop, deadline: Instant) {
     event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));
 }
@@ -210,7 +210,8 @@ use touch::TwoFingerTouchGestures;
 mod actions;
 mod application;
 mod clipboard;
-mod controls;
+pub(crate) mod controls;
+mod csd_native;
 mod event_dispatch;
 mod event_handler;
 mod event_keys;
