@@ -266,6 +266,8 @@ mod scroll_and_dialogs;
 pub use scroll_and_dialogs::*;
 mod input_hints;
 pub use input_hints::*;
+mod keyboard_inset;
+pub use keyboard_inset::*;
 mod system_appearance;
 pub use system_appearance::*;
 mod native_dialogs_and_safe_area;
