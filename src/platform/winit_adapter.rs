@@ -7,8 +7,12 @@
 //! - `window_buttons` (#939) -> `Window::set_enabled_buttons`
 //! - `resize_increments` (#938) -> `Window::set_resize_increments`
 //! - `aspect_ratio` (#947) -> `Window::request_inner_size`
+//! - `refresh_rate` (#932) -> `MonitorHandle::refresh_rate_millihertz`
+//! - `window_placement` (#945) -> `outer_position` / `inner_size` / `is_maximized` / `set_*`
+//! - `display_events` (#948) -> `Window::available_monitors` + `diff_displays`
 
-use winit::dpi::{LogicalSize, PhysicalSize};
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+use winit::monitor::MonitorHandle;
 use winit::window::{UserAttentionType, Window, WindowButtons as WinitWindowButtons};
 
 use super::aspect_ratio::AspectRatioLock;
@@ -16,9 +20,12 @@ use super::cursor_hittest::{CursorHittestBackend, CursorHittestError};
 use super::cursor_visibility::{
     notify_cursor_pointer_activity, notify_cursor_typing_activity, set_cursor_visible,
 };
+use super::display_events::{DisplayChangeEvent, DisplaySnapshot, diff_displays};
+use super::refresh_rate::set_refresh_rate_millihertz;
 use super::resize_increments::{ResizeIncrements, set_resize_increments};
 use super::user_attention::{UserAttentionBackend, UserAttentionError, UserAttentionLevel};
 use super::window_buttons::{WindowButtons, set_window_buttons};
+use super::window_placement::{MonitorWorkArea, WindowPlacement};
 
 /// Adapter wrapping a borrowed `winit::window::Window`.
 pub struct WinitWindowAdapter<'a> {
@@ -84,6 +91,95 @@ impl<'a> WinitWindowAdapter<'a> {
             .request_inner_size(PhysicalSize::new(target_w, target_h));
         Some((target_w, target_h))
     }
+
+    /// Reads the active monitor's refresh rate (mHz) and updates global pacing state.
+    pub fn sync_refresh_rate(&self) -> Option<Option<u32>> {
+        let mhz = self
+            .window
+            .current_monitor()
+            .and_then(|monitor| monitor.refresh_rate_millihertz());
+        set_refresh_rate_millihertz(mhz)
+    }
+
+    /// Captures the current window geometry and monitor identifier.
+    pub fn capture_window_placement(&self) -> Option<WindowPlacement> {
+        let pos = self.window.outer_position().ok()?;
+        let size = self.window.inner_size();
+        let monitor_id = self.window.current_monitor().and_then(|m| m.name());
+        Some(WindowPlacement {
+            x: pos.x,
+            y: pos.y,
+            width: size.width,
+            height: size.height,
+            maximized: self.window.is_maximized(),
+            monitor_id,
+        })
+    }
+
+    /// Clamps `placement` to `work_area` and applies position, size, and maximize state.
+    pub fn apply_window_placement(
+        &self,
+        placement: &WindowPlacement,
+        work_area: MonitorWorkArea,
+    ) -> WindowPlacement {
+        let clamped = placement.clamp_to_work_area(work_area);
+        self.window
+            .set_outer_position(PhysicalPosition::new(clamped.x, clamped.y));
+        let _ = self
+            .window
+            .request_inner_size(PhysicalSize::new(clamped.width, clamped.height));
+        self.window.set_maximized(clamped.maximized);
+        clamped
+    }
+
+    /// Captures snapshots for all monitors currently visible to `window`.
+    pub fn display_snapshots(&self) -> Vec<DisplaySnapshot> {
+        self.window
+            .available_monitors()
+            .enumerate()
+            .map(|(index, monitor)| display_snapshot_from_monitor(index, &monitor))
+            .collect()
+    }
+
+    /// Captures the current display topology and returns change events against `previous`.
+    pub fn diff_display_topology(
+        &self,
+        previous: &[DisplaySnapshot],
+    ) -> (Vec<DisplaySnapshot>, Vec<DisplayChangeEvent>) {
+        let current = self.display_snapshots();
+        let events = diff_displays(previous, &current);
+        (current, events)
+    }
+}
+
+/// Converts a `winit` monitor handle into a platform [`DisplaySnapshot`].
+#[must_use]
+pub fn display_snapshot_from_monitor(index: usize, monitor: &MonitorHandle) -> DisplaySnapshot {
+    let origin = monitor.position();
+    let size = monitor.size();
+    let scale = monitor.scale_factor();
+    let id = monitor
+        .name()
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| format!("monitor-{index}"));
+    let logical_w = if scale > 0.0 && scale.is_finite() {
+        (size.width as f64 / scale).round() as u32
+    } else {
+        size.width
+    };
+    let logical_h = if scale > 0.0 && scale.is_finite() {
+        (size.height as f64 / scale).round() as u32
+    } else {
+        size.height
+    };
+    DisplaySnapshot {
+        id,
+        origin_x: origin.x,
+        origin_y: origin.y,
+        width: logical_w,
+        height: logical_h,
+        scale_factor: scale as f32,
+    }
 }
 
 /// Converts a platform [`UserAttentionLevel`] into a `winit` attention request.
@@ -114,7 +210,9 @@ pub fn to_winit_buttons(buttons: WindowButtons) -> WinitWindowButtons {
 
 /// Converts optional platform [`ResizeIncrements`] into a `winit` logical size.
 #[must_use]
-pub fn to_winit_resize_increments(increments: Option<ResizeIncrements>) -> Option<LogicalSize<f32>> {
+pub fn to_winit_resize_increments(
+    increments: Option<ResizeIncrements>,
+) -> Option<LogicalSize<f32>> {
     increments.map(|inc| LogicalSize::new(inc.width, inc.height))
 }
 
