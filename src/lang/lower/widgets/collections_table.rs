@@ -445,7 +445,7 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                                 let disclosure = if *has_children {
                                     View::accessible(
                                         View::Button(
-                                            ButtonView::new(if *expanded { "⌄" } else { "›" })
+                                            ButtonView::new(if *expanded { "v" } else { "›" })
                                                 .small()
                                                 .secondary()
                                                 .action_id(

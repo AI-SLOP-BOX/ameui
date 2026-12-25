@@ -396,7 +396,7 @@ pub fn TreeView(
         }
 
         if item.has_children {
-            let disclosure_symbol = if item.expanded { "⌄" } else { "›" };
+            let disclosure_symbol = if item.expanded { "v" } else { "›" };
             row_items.push(View::Button(
                 ButtonView::new(disclosure_symbol)
                     .small()
