@@ -275,43 +275,68 @@ impl<A: App> AmeApplication<A> {
                     }
                 }
             } else {
-                match engine.render(&self.context, surface, &physical_scene, theme.background) {
-                    Ok(true) => {
-                        self.gpu_recovery.record_present_ok();
-                        presented_ok = true;
-                    }
-                    Ok(false) => {
-                        if !self.window_occluded {
-                            let live = window.inner_size();
-                            if live.width > 0
-                                && live.height > 0
-                                && (live.width != surface.config.width
-                                    || live.height != surface.config.height)
-                            {
-                                self.pending_surface_size = Some(live);
-                            }
-                            window.request_redraw();
-                        }
-                    }
-                    Err(RenderError::SurfaceLost) => {
-                        match self
-                            .gpu_recovery
-                            .record_loss(crate::platform::GpuLossKind::SurfaceLost)
-                        {
-                            crate::platform::GpuRecoveryAction::ReconfigureSurface
-                            | crate::platform::GpuRecoveryAction::RecreateDevice => {
-                                engine.recover_surface(&self.context, surface);
-                                window.request_redraw();
-                            }
-                            crate::platform::GpuRecoveryAction::NotifyFallback => {
+                if engine.take_device_lost() {
+                    match self
+                        .gpu_recovery
+                        .record_loss(crate::platform::GpuLossKind::DeviceLost)
+                    {
+                        crate::platform::GpuRecoveryAction::RecreateDevice
+                        | crate::platform::GpuRecoveryAction::ReconfigureSurface => {
+                            let device = &self.context.devices[surface.dev_id].device;
+                            if let Err(err) = engine.recreate_renderer(device) {
                                 eprintln!(
-                                    "Ame UI: GPU surface lost {} consecutive times; pausing automatic recovery",
-                                    self.gpu_recovery.consecutive_surface_losses()
+                                    "Ame UI: failed to recreate renderer after device loss: {err}"
                                 );
                             }
+                            engine.recover_surface(&self.context, surface);
+                            window.request_redraw();
+                        }
+                        crate::platform::GpuRecoveryAction::NotifyFallback => {
+                            eprintln!(
+                                "Ame UI: GPU device lost {} consecutive times; pausing automatic recovery",
+                                self.gpu_recovery.consecutive_device_losses()
+                            );
                         }
                     }
-                    Err(_) => {}
+                } else {
+                    match engine.render(&self.context, surface, &physical_scene, theme.background) {
+                        Ok(true) => {
+                            self.gpu_recovery.record_present_ok();
+                            presented_ok = true;
+                        }
+                        Ok(false) => {
+                            if !self.window_occluded {
+                                let live = window.inner_size();
+                                if live.width > 0
+                                    && live.height > 0
+                                    && (live.width != surface.config.width
+                                        || live.height != surface.config.height)
+                                {
+                                    self.pending_surface_size = Some(live);
+                                }
+                                window.request_redraw();
+                            }
+                        }
+                        Err(RenderError::SurfaceLost) => {
+                            match self
+                                .gpu_recovery
+                                .record_loss(crate::platform::GpuLossKind::SurfaceLost)
+                            {
+                                crate::platform::GpuRecoveryAction::ReconfigureSurface
+                                | crate::platform::GpuRecoveryAction::RecreateDevice => {
+                                    engine.recover_surface(&self.context, surface);
+                                    window.request_redraw();
+                                }
+                                crate::platform::GpuRecoveryAction::NotifyFallback => {
+                                    eprintln!(
+                                        "Ame UI: GPU surface lost {} consecutive times; pausing automatic recovery",
+                                        self.gpu_recovery.consecutive_surface_losses()
+                                    );
+                                }
+                            }
+                        }
+                        Err(_) => {}
+                    }
                 }
             }
         }
