@@ -76,7 +76,7 @@ pub fn affected_views_in_tree(tree: &ViewTree, changed: &[String]) -> BTreeSet<u
             }
         }
         for child in &node.children {
-            walk(child, registry, affected);
+            walk(child, registry, changed, affected);
         }
     }
     if changed.is_empty() {
