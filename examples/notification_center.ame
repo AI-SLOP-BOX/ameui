@@ -2,7 +2,7 @@ app NotificationCenterExample {
   window {
     title: "Ame — Notification center"
     size: 1080, 640
-    min_size: 720, 400
+    min_size: 560, 400
   }
   theme dark;
 
@@ -29,45 +29,49 @@ app NotificationCenterExample {
   action open;
 
   view {
-    Padding(20) {
-      HStack(spacing: 16) {
+    Padding(12) {
+      HStack(spacing: 12) {
         VStack(spacing: 12) {
           Title("Notification center")
           Caption("Grouped by priority · info / warning / error")
-          ForEach(notifications, note, key: id) {
-            Card {
-              HStack(spacing: 12) {
-                If(note.severity == "error") {
-                  Text("!")
-                } else {
-                  If(note.severity == "warning") {
-                    Text("!")
-                  } else {
-                    Text("i")
-                  }
-                }
-                VStack(spacing: 4) {
-                  HStack(spacing: 8) {
-                    Text("{note.title}")
-                    If(note.retryable) {
-                      Caption("retryable")
+          ScrollView(340) {
+            VStack(spacing: 8) {
+              ForEach(notifications, note, key: id) {
+                Card {
+                  HStack(spacing: 12) {
+                    If(note.severity == "error") {
+                      Text("!")
+                    } else {
+                      If(note.severity == "warning") {
+                        Text("!")
+                      } else {
+                        Text("i")
+                      }
+                    }
+                    VStack(spacing: 4) {
+                      HStack(spacing: 8) {
+                        Text("{note.title}")
+                        If(note.retryable) {
+                          Caption("retryable")
+                        }
+                      }
+                      Caption("{note.body}")
+                    }
+                    Spacer
+                    VStack(spacing: 6) {
+                      If(note.retryable) {
+                        Button("Retry", action: retry, tone: primary, size: small)
+                      } else {
+                        Button("Open", action: open, tone: secondary, size: small)
+                      }
+                      Button("Dismiss", action: dismiss, tone: ghost, size: small)
                     }
                   }
-                  Caption("{note.body}")
-                }
-                Spacer
-                VStack(spacing: 6) {
-                  If(note.retryable) {
-                    Button("Retry", action: retry, tone: primary, size: small)
-                  } else {
-                    Button("Open", action: open, tone: secondary, size: small)
-                  }
-                  Button("Dismiss", action: dismiss, tone: ghost, size: small)
                 }
               }
             }
           }
-        }
+        }.grow(1)
         VStack(spacing: 10) {
           Title("Actions")
           Button("Dismiss all", action: dismiss_all, tone: secondary, size: small)

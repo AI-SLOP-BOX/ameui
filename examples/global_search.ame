@@ -2,7 +2,7 @@ app GlobalSearchExample {
   window {
     title: "Ame — Global search"
     size: 1080, 620
-    min_size: 720, 400
+    min_size: 560, 400
   }
   theme dark;
 
@@ -51,7 +51,7 @@ app GlobalSearchExample {
   action set_filter_preset;
 
   view {
-    Padding(20) {
+    Padding(12) {
       HStack(spacing: 16) {
         VStack(spacing: 12) {
           HStack(spacing: 8) {
@@ -66,7 +66,7 @@ app GlobalSearchExample {
           }
           VStack(spacing: 2) {
             Caption("Results")
-            VirtualList(hits, hit, key: id, height: 480, row_height: 64, overscan: 4) {
+            VirtualList(hits, hit, key: id, height: 300, row_height: 64, overscan: 4) {
               HStack(spacing: 12) {
                 VStack(spacing: 2) {
                   Text("{hit.name}")
@@ -89,7 +89,7 @@ app GlobalSearchExample {
               }
             }
           }
-        }.frame(width: 240)
+        }.frame(width: 190)
       }
     }
   }
