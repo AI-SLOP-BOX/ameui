@@ -16,16 +16,24 @@ impl<A: App> AmeApplication<A> {
                     }
                 } else if self.widgets.select_search_append(text) {
                     if let Some(window) = &self.window {
+                        crate::platform::winit_adapter::WinitWindowAdapter::new(window)
+                            .on_typing_activity();
                         window.request_redraw();
                     }
                 } else if self.widgets.palette_focused() {
                     if self.widgets.palette_append_text(&mut self.view_state, text) {
                         self.deliver_palette_query();
                         if let Some(window) = &self.window {
+                            crate::platform::winit_adapter::WinitWindowAdapter::new(window)
+                                .on_typing_activity();
                             window.request_redraw();
                         }
                     }
                 } else if let Some((id, value)) = self.widgets.insert_text(text) {
+                    if let Some(window) = &self.window {
+                        crate::platform::winit_adapter::WinitWindowAdapter::new(window)
+                            .on_typing_activity();
+                    }
                     self.notify_text_change(id, value);
                 }
             }
@@ -59,6 +67,8 @@ impl<A: App> AmeApplication<A> {
                 } else if let Some((id, value)) = self.widgets.insert_text(text) {
                     self.dispatch_text_change_immediate(id, value);
                     if let Some(window) = self.window.clone() {
+                        crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
+                            .on_typing_activity();
                         self.sync_ime_cursor_area(&window);
                         window.request_redraw();
                     }
