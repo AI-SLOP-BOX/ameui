@@ -50,6 +50,8 @@ pub(crate) mod backdrop_blur;
 pub(crate) mod bounds;
 #[path = "widgets/control_motion.rs"]
 pub(crate) mod control_motion;
+#[path = "widgets/interaction_polish.rs"]
+pub(crate) mod interaction_polish;
 #[path = "widgets/magnetic.rs"]
 pub(crate) mod magnetic;
 #[path = "widgets/magnify_spring.rs"]
