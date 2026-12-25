@@ -361,7 +361,12 @@ impl WidgetRenderer {
             // both the preferred size and the floor so a compact DAW strip can
             // ask for 20px without the old 32px minimum fighting it.
             ViewKind::Slider { height, .. } => {
-                let box_height = height.unwrap_or(32.0);
+                let default_height = if self.theme.density == crate::theme::UiDensity::Comfortable {
+                    44.0
+                } else {
+                    32.0
+                };
+                let box_height = height.unwrap_or(default_height);
                 self.upsert_layout_node(
                     layout,
                     node,
