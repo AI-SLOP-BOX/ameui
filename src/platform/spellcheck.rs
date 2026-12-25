@@ -1,0 +1,116 @@
+//! OS native spellcheck contract (`NSSpellChecker` / Windows Spell Checking API / Hunspell) (#891).
+
+/// Byte-offset span in UTF-8 text flagged as misspelled.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpellcheckIssue {
+    /// Start byte index (inclusive).
+    pub start: usize,
+    /// End byte index (exclusive).
+    pub end: usize,
+    /// Replacement suggestions ordered best-first.
+    pub suggestions: Vec<String>,
+}
+
+/// Host backend contract for checking spelling and fetching word suggestions.
+pub trait SpellcheckBackend {
+    /// Checks `text` in optional BCP-47 `language` tag (e.g. `"en-US"`).
+    fn check_text(&self, text: &str, language: Option<&str>) -> Vec<SpellcheckIssue>;
+
+    /// Returns replacement suggestions for a single misspelled `word`.
+    fn suggestions(&self, word: &str, language: Option<&str>) -> Vec<String>;
+}
+
+/// Default no-op backend returning no issues or suggestions.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoopSpellcheckBackend;
+
+impl SpellcheckBackend for NoopSpellcheckBackend {
+    fn check_text(&self, _text: &str, _language: Option<&str>) -> Vec<SpellcheckIssue> {
+        Vec::new()
+    }
+
+    fn suggestions(&self, _word: &str, _language: Option<&str>) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// Checks `text` for spelling issues via `backend`.
+pub fn check_spelling_with(
+    text: &str,
+    language: Option<&str>,
+    backend: &dyn SpellcheckBackend,
+) -> Vec<SpellcheckIssue> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    backend.check_text(text, language)
+}
+
+/// Fetches spelling replacement suggestions for `word` via `backend`.
+pub fn spellcheck_suggestions_with(
+    word: &str,
+    language: Option<&str>,
+    backend: &dyn SpellcheckBackend,
+) -> Vec<String> {
+    if word.trim().is_empty() {
+        return Vec::new();
+    }
+    backend.suggestions(word, language)
+}
+
+/// Checks `text` using the default platform spellcheck backend.
+///
+/// Currently returns an empty list until native macOS (`NSSpellChecker`), Windows
+/// (Spell Checking API), and Linux (Hunspell/enchant) backends are linked.
+pub fn check_spelling(text: &str, language: Option<&str>) -> Vec<SpellcheckIssue> {
+    check_spelling_with(text, language, &NoopSpellcheckBackend)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct StubSpellcheck;
+
+    impl SpellcheckBackend for StubSpellcheck {
+        fn check_text(&self, text: &str, _language: Option<&str>) -> Vec<SpellcheckIssue> {
+            match text.find("teh") {
+                Some(start) => vec![SpellcheckIssue {
+                    start,
+                    end: start + 3,
+                    suggestions: vec!["the".to_string()],
+                }],
+                None => Vec::new(),
+            }
+        }
+
+        fn suggestions(&self, word: &str, _language: Option<&str>) -> Vec<String> {
+            if word == "teh" {
+                vec!["the".to_string()]
+            } else {
+                Vec::new()
+            }
+        }
+    }
+
+    #[test]
+    fn checks_text_and_returns_suggestions() {
+        assert!(check_spelling("teh quick", Some("en-US")).is_empty());
+        assert!(check_spelling_with("", None, &StubSpellcheck).is_empty());
+
+        let issues = check_spelling_with("fix teh typo", Some("en-US"), &StubSpellcheck);
+        assert_eq!(
+            issues,
+            vec![SpellcheckIssue {
+                start: 4,
+                end: 7,
+                suggestions: vec!["the".to_string()],
+            }]
+        );
+        assert_eq!(
+            spellcheck_suggestions_with("teh", Some("en-US"), &StubSpellcheck),
+            vec!["the".to_string()]
+        );
+        assert!(spellcheck_suggestions_with("  ", None, &StubSpellcheck).is_empty());
+    }
+}
