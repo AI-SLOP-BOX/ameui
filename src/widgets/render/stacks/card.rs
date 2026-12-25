@@ -102,7 +102,7 @@ impl WidgetRenderer {
             // avoids recording CardBounds metadata so repaint boundaries
             // can replay its cached scene (#719).
             let static_surface = hover_strength <= 0.0 && hover_elevation <= 0.0;
-            if !static_surface {
+            if !static_surface && !self.preserve_interaction_metadata {
                 self.card_bounds.push(CardBounds {
                     id: node.id,
                     identity: node.identity.clone(),
