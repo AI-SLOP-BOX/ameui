@@ -104,7 +104,7 @@ impl SourceIndex {
             .filter(|(_, line)| kind_matches_line(kind, line))
             .map(|(line_no, _)| *line_no)
             .collect();
-        (kind_matched.len() == 1).then_some(kind_matched[0])
+        (kind_matched.len() == 1).then(|| kind_matched[0])
     }
 }
 
