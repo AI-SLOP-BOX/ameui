@@ -86,6 +86,7 @@ impl WidgetRenderer {
                         width: length(0.0),
                         height: length(0.0),
                     },
+                    flex_basis: length(0.0),
                     flex_grow: 1.0,
                     flex_shrink: 1.0,
                     ..Default::default()
@@ -142,11 +143,19 @@ impl WidgetRenderer {
                 // Zero padding and start-justification keep icon+text rows and
                 // navigation lists exactly where the child placed them.
                 let density = self.theme.density.scale() as f32;
-                let (_, min_height, _) = match size {
+                let (_, base_min_height, _) = match size {
                     ButtonSize::Small => (0.75, 28.0 * density, 8.0 * density),
                     ButtonSize::Regular => (0.875, 36.0 * density, 12.0 * density),
                     ButtonSize::Large => (1.0, 44.0 * density, 16.0 * density),
                 };
+                let touch_floor = if self.theme.density == crate::theme::UiDensity::Comfortable
+                    && !matches!(size, ButtonSize::Small)
+                {
+                    44.0
+                } else {
+                    0.0
+                };
+                let min_height = base_min_height.max(touch_floor);
                 let children = node
                     .children
                     .iter()
@@ -268,13 +277,18 @@ impl WidgetRenderer {
             ViewKind::Checkbox { label, .. } => {
                 let font_size = self.theme.body_font_size;
                 let (text_width, _) = self.measure_text(label, font_size);
+                let height = if self.theme.density == crate::theme::UiDensity::Comfortable {
+                    compact_control_height(font_size).max(44.0)
+                } else {
+                    compact_control_height(font_size)
+                };
                 self.upsert_layout_node(
                     layout,
                     node,
                     FlexStyle {
                         size: LayoutSize {
                             width: length(text_width + 42.0),
-                            height: length(compact_control_height(font_size)),
+                            height: length(height),
                         },
                         // REQ-415: a long label must not push the checkbox past
                         // a parent MaxWidth constraint (e.g. MaxWidth(220)).
@@ -292,13 +306,18 @@ impl WidgetRenderer {
             ViewKind::Switch { label, .. } => {
                 let font_size = self.theme.body_font_size;
                 let (text_width, _) = self.measure_text(label, font_size);
+                let height = if self.theme.density == crate::theme::UiDensity::Comfortable {
+                    compact_control_height(font_size).max(44.0)
+                } else {
+                    compact_control_height(font_size)
+                };
                 self.upsert_layout_node(
                     layout,
                     node,
                     FlexStyle {
                         size: LayoutSize {
                             width: length(text_width + 58.0),
-                            height: length(compact_control_height(font_size)),
+                            height: length(height),
                         },
                         // REQ-485: match Checkbox (REQ-415) — a long label must
                         // not push the switch past a narrow parent's bounds.
