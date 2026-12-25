@@ -189,17 +189,18 @@ impl WidgetRenderer {
                     let hovered_mix = super::color::lerp_color(idle_fill, hover_fill, hover_t);
                     super::color::lerp_color(hovered_mix, pressed_fill, press_t)
                 };
-                let rating_preview = tooltip
-                    .as_deref()
-                    .and_then(parse_rating_tooltip)
-                    .and_then(|(rating, _)| {
-                        let mut group = node.identity.clone();
-                        group.segments.pop();
-                        self.hovered_rating_values
-                            .get(&group)
-                            .map(|hovered| rating <= *hovered)
-                    })
-                    .unwrap_or(false);
+                let rating_preview = !self.hovered_rating_values.is_empty()
+                    && tooltip
+                        .as_deref()
+                        .and_then(parse_rating_tooltip)
+                        .and_then(|(rating, _)| {
+                            let mut group = node.identity.clone();
+                            group.segments.pop();
+                            self.hovered_rating_values
+                                .get(&group)
+                                .map(|hovered| rating <= *hovered)
+                        })
+                        .unwrap_or(false);
                 if rating_preview && !disabled {
                     fill = theme.accent_hover;
                 }
