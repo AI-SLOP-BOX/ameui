@@ -203,7 +203,19 @@ pub(crate) fn collect_cacheable_scene_paths(
             return None;
         }
 
+        // Interactive Card/CardStyled chrome depends on pointer/focus state;
+        // only explicitly static surfaces (hover strength and elevation <= 0)
+        // may replay a retained scene (#719).
+        let is_static_card = matches!(
+            &node.kind,
+            ViewKind::CardStyled {
+                hover_strength: Some(strength),
+                hover_elevation: Some(elevation),
+                ..
+            } if *strength <= 0.0 && *elevation <= 0.0
+        );
         let is_static_container = forced_static
+            || is_static_card
             || matches!(
                 node.kind,
                 ViewKind::VStack
