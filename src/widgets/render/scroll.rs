@@ -31,7 +31,7 @@ impl WidgetRenderer {
         children: &[ViewNode],
         states: &mut ViewStateStore,
         theme: &Theme,
-        assets: &'a AssetStore,
+        assets: &AssetStore,
         state_context: &StateContext,
         motion: State<ScrollMotion>,
         x: f32,
