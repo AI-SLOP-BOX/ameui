@@ -28,7 +28,7 @@ app ResponsiveShell {
             Text("Settings")
             Button("Toggle sidebar", action: toggle_sidebar, tone: secondary, size: small)
           }
-        }.frame(width: 240)
+        }.frame(width: 200)
       }
 
       Card {
@@ -40,9 +40,9 @@ app ResponsiveShell {
               Text("Toggle the sidebar to watch sibling reflow.")
             }
           }
-          .frame(height: 360)
+          .frame(height: 240)
         }
-        .padding(24)
+        .padding(16)
       }
       .grow(1)
     }
