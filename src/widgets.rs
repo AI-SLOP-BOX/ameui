@@ -48,6 +48,8 @@ pub use state_types::*;
 pub(crate) mod backdrop_blur;
 #[path = "widgets/bounds.rs"]
 pub(crate) mod bounds;
+#[path = "widgets/control_motion.rs"]
+pub(crate) mod control_motion;
 #[path = "widgets/magnetic.rs"]
 pub(crate) mod magnetic;
 #[path = "widgets/magnify_spring.rs"]
