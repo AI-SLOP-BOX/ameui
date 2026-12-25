@@ -57,7 +57,7 @@ impl WidgetRenderer {
                     None,
                     &header_rect,
                 );
-                let chevron = if expanded { "⌄" } else { "›" };
+                let chevron = if expanded { "v" } else { "›" };
                 let (chevron_width, chevron_height) =
                     self.measure_text(chevron, theme.body_font_size);
                 self.draw_text(
