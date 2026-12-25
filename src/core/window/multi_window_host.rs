@@ -52,6 +52,7 @@ pub(crate) struct MultiWindowHost {
     secondary: HashMap<String, SecondaryWindowState>,
     manager: Option<WindowManager>,
     event_loop_proxy: Option<EventLoopProxy<RuntimeEvent>>,
+    pub(crate) gpu_recovery: crate::platform::GpuRecoveryTracker,
 }
 
 struct SecondaryWindowOpenSpec<'a> {
