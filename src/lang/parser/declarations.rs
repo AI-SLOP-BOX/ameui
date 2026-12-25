@@ -207,6 +207,7 @@ impl Parser {
             text_direction: crate::rtl_layout::TextDirection::Ltr,
             present_mode: crate::app::PresentModePreference::AutoVsync,
             restore_geometry: None,
+            aspect_ratio: None,
         })
     }
 
