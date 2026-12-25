@@ -2,7 +2,7 @@ app TableExample {
   window {
     title: "Ame — Table"
     size: 900, 600
-    min_size: 520, 360
+    min_size: 360, 360
   }
   theme dark;
 
@@ -28,7 +28,7 @@ app TableExample {
   action select_layer;
 
   view {
-    Padding(20) {
+    Padding(12) {
       VStack(spacing: 12) {
         Title("Layer inventory")
         Caption("Fixed header, virtualized rows, and host-controlled multi-selection")
