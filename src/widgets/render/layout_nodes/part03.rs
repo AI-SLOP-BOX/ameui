@@ -59,32 +59,41 @@ impl WidgetRenderer {
                 ..
             }
         );
-        let (leading_width, trailing_width) = if variable_width {
-            let mut leading = 0.0_f32;
-            let mut trailing = 0.0_f32;
-            for index in 0..global_start {
-                let measured = self
-                    .virtual_item_widths
-                    .get(&(node.identity.clone(), index))
-                    .copied()
-                    .unwrap_or(default_item_width);
-                leading += measured;
-            }
-            for index in global_end..total_count {
-                let measured = self
-                    .virtual_item_widths
-                    .get(&(node.identity.clone(), index))
-                    .copied()
-                    .unwrap_or(default_item_width);
-                trailing += measured;
-            }
-            (leading, trailing)
-        } else {
-            (
-                global_start as f32 * item_width,
-                total_count.saturating_sub(global_end) as f32 * item_width,
-            )
-        };
+        let (leading_width, trailing_width) =
+            if variable_width && !self.virtual_item_widths.is_empty() {
+                let mut leading = 0.0_f32;
+                let mut trailing = 0.0_f32;
+                let mut lookup_key = (node.identity.clone(), 0);
+                for index in 0..global_start {
+                    lookup_key.1 = index;
+                    let measured = self
+                        .virtual_item_widths
+                        .get(&lookup_key)
+                        .copied()
+                        .unwrap_or(default_item_width);
+                    leading += measured;
+                }
+                for index in global_end..total_count {
+                    lookup_key.1 = index;
+                    let measured = self
+                        .virtual_item_widths
+                        .get(&lookup_key)
+                        .copied()
+                        .unwrap_or(default_item_width);
+                    trailing += measured;
+                }
+                (leading, trailing)
+            } else if variable_width {
+                (
+                    global_start as f32 * default_item_width,
+                    total_count.saturating_sub(global_end) as f32 * default_item_width,
+                )
+            } else {
+                (
+                    global_start as f32 * item_width,
+                    total_count.saturating_sub(global_end) as f32 * item_width,
+                )
+            };
 
         let leading_style = FlexStyle {
             size: LayoutSize {
@@ -213,24 +222,34 @@ impl WidgetRenderer {
         });
         let (content_height, leading_height, trailing_height) = if variable_height && grid.is_none()
         {
-            let mut content = 0.0_f32;
-            let mut leading = 0.0_f32;
-            let mut trailing = 0.0_f32;
-            for index in 0..total_count {
-                let row_height = self
-                    .virtual_row_heights
-                    .get(&(node.identity.clone(), index))
-                    .copied()
-                    .unwrap_or(row_height_f);
-                content += row_height;
-                if index < global_start {
-                    leading += row_height;
+            if self.virtual_row_heights.is_empty() {
+                (
+                    total_count as f32 * row_height_f,
+                    global_start as f32 * row_height_f,
+                    total_count.saturating_sub(global_end) as f32 * row_height_f,
+                )
+            } else {
+                let mut content = 0.0_f32;
+                let mut leading = 0.0_f32;
+                let mut trailing = 0.0_f32;
+                let mut lookup_key = (node.identity.clone(), 0);
+                for index in 0..total_count {
+                    lookup_key.1 = index;
+                    let row_height = self
+                        .virtual_row_heights
+                        .get(&lookup_key)
+                        .copied()
+                        .unwrap_or(row_height_f);
+                    content += row_height;
+                    if index < global_start {
+                        leading += row_height;
+                    }
+                    if index >= global_end {
+                        trailing += row_height;
+                    }
                 }
-                if index >= global_end {
-                    trailing += row_height;
-                }
+                (content, leading, trailing)
             }
-            (content, leading, trailing)
         } else if let Some(spec) = grid {
             let cols = columns.max(1);
             let rows = total_count.div_ceil(cols);
