@@ -2,7 +2,7 @@ app TablePaginationExample {
   window {
     title: "Table pagination"
     size: 1080, 640
-    min_size: 720, 400
+    min_size: 360, 400
   }
   theme dark;
 
@@ -38,7 +38,7 @@ app TablePaginationExample {
   action last_page;
 
   view {
-    Padding(20) {
+    Padding(12) {
       VStack(spacing: 12) {
         Title("Results")
         Caption("Showing page {page}")
@@ -48,7 +48,7 @@ app TablePaginationExample {
           Column(owner, "Owner")
           Column(size_mb, "Size (MB)")
         }
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
           Button("« First", action: first_page, tone: secondary, size: small)
           Button("‹ Prev", action: prev_page, tone: secondary, size: small)
           Text("Page {page}")
