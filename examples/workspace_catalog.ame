@@ -51,7 +51,7 @@ app WorkspaceCatalog {
       Padding(12) {
         VStack(spacing: 8) {
           Text("CATALOG", size: 12)
-          VirtualList(items, item, key: id, height: 470, row_height: 92, overscan: 3) {
+          VirtualList(items, item, key: id, height: 360, row_height: 92, overscan: 3) {
             ItemRow(name: item.name, group: item.group, summary: item.summary, selected: item.selected)
           }
         }
@@ -61,7 +61,7 @@ app WorkspaceCatalog {
 
   component DetailPane() {
     Card {
-      Padding(18) {
+      Padding(12) {
         VStack(spacing: 12) {
           Caption("{selected_group}")
           Title("{selected_name}")
@@ -75,8 +75,8 @@ app WorkspaceCatalog {
   }
 
   view {
-    ScrollView(900) {
-      Padding(20) {
+    ScrollView(460) {
+      Padding(12) {
         VStack(spacing: 14) {
           HStack(spacing: 12) {
             VStack(spacing: 3) {

@@ -8,16 +8,16 @@ app DockSpaceDemo {
   window {
     title: "Ame Dock Space"
     size: 1280, 800
-    min_size: 720, 480
+    min_size: 560, 400
   }
 
-  bind workspace_layout: String = "{\"root\":{\"type\":\"split\",\"id\":\"root\",\"axis\":\"horizontal\",\"ratio\":0.72,\"first\":{\"type\":\"tabs\",\"id\":\"main\",\"panels\":[\"scene\"],\"active\":\"scene\"},\"second\":{\"type\":\"tabs\",\"id\":\"side\",\"panels\":[\"inspector\",\"library\"],\"active\":\"inspector\"}}}";
+  bind workspace_layout: String = "{\"root\":{\"type\":\"split\",\"id\":\"root\",\"axis\":\"horizontal\",\"ratio\":0.62,\"first\":{\"type\":\"tabs\",\"id\":\"main\",\"panels\":[\"scene\"],\"active\":\"scene\"},\"second\":{\"type\":\"tabs\",\"id\":\"side\",\"panels\":[\"inspector\",\"library\"],\"active\":\"inspector\"}}}";
   action docking_changed;
 
   view {
     DockSpace(layout: workspace_layout, action: docking_changed) {
       DockPanel(scene, "Scene") {
-        Padding(20) {
+        Padding(12) {
           VStack(spacing: 8) {
             Title("Scene")
             Caption("Drag the tab to split or float this panel; close emptied panes.")
@@ -25,7 +25,7 @@ app DockSpaceDemo {
         }
       }
       DockPanel(inspector, "Inspector") {
-        Padding(20) {
+        Padding(12) {
           VStack(spacing: 8) {
             Title("Inspector")
             Caption("DockSpace round-trips its layout through the `String` binding.")
@@ -33,7 +33,7 @@ app DockSpaceDemo {
         }
       }
       DockPanel(library, "Library") {
-        Padding(20) {
+        Padding(12) {
           VStack(spacing: 8) {
             Caption("Switch this tab from the dock bar.")
           }
