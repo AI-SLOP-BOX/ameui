@@ -372,6 +372,7 @@ impl MultiWindowHost {
             let _ = crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
                 .apply_aspect_ratio_lock(lock);
         }
+        crate::platform::winit_adapter::WinitWindowAdapter::new(&window).sync_refresh_rate();
         if physical_pos.is_none()
             && config.placement == crate::WindowPlacement::Center
             && let Some(monitor) = window
