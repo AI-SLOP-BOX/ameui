@@ -318,6 +318,8 @@ pub struct WindowConfig {
     pub present_mode: PresentModePreference,
     /// Optional path to persist and restore native window geometry (`REQ-655`).
     pub restore_geometry: Option<std::path::PathBuf>,
+    /// Optional content width / height ratio preserved during interactive resizes.
+    pub aspect_ratio: Option<f64>,
 }
 
 /// Persisted native window geometry (`REQ-655`).
@@ -612,6 +614,7 @@ impl Default for WindowConfig {
             text_direction: crate::rtl_layout::TextDirection::Ltr,
             present_mode: PresentModePreference::AutoVsync,
             restore_geometry: None,
+            aspect_ratio: None,
         }
     }
 }
