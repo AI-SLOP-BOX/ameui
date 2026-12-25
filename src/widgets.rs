@@ -52,6 +52,8 @@ pub(crate) mod bounds;
 pub(crate) mod magnetic;
 #[path = "widgets/magnify_spring.rs"]
 mod magnify_spring;
+#[path = "widgets/overlay_transitions.rs"]
+pub(crate) mod overlay_transitions;
 #[path = "widgets/table_reorder.rs"]
 pub(crate) mod table_reorder;
 #[path = "widgets/thumbnail_cancel.rs"]
