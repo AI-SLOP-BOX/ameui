@@ -313,7 +313,13 @@ impl MultiWindowHost {
             return;
         }
         let config = app.window_config_for(&key);
-        let mut attrs = window_attributes(&config).with_visible(false);
+        let mut attrs = crate::platform::winit_adapter::apply_opacity_attributes(
+            window_attributes(&config).with_visible(false),
+            crate::platform::WindowOpacityConfig {
+                transparent: config.transparent,
+                ..Default::default()
+            },
+        );
         if let Some((x, y)) = physical_pos {
             attrs = attrs.with_position(PhysicalPosition::new(x, y));
         }
