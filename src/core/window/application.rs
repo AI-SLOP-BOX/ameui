@@ -410,6 +410,11 @@ impl<A: App> AmeApplication<A> {
             let _ = window.request_inner_size(LogicalSize::new(target_w, target_h));
         }
         crate::platform::winit_adapter::WinitWindowAdapter::new(&window).sync_refresh_rate();
+        if let Some(ratio) = config.aspect_ratio {
+            let lock = crate::platform::AspectRatioLock::new(Some(ratio as f32));
+            let _ = crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
+                .apply_aspect_ratio_lock(lock);
+        }
         let size = window.inner_size();
         let scale_factor = valid_scale_factor(window.scale_factor());
         self.app.on_event(&AmeEvent::Resized {
