@@ -10,26 +10,35 @@ impl WidgetRenderer {
         parent_is_horizontal: bool,
     ) -> Result<taffy::NodeId, String> {
         let mut style = style;
-        let fixed_horizontal_leaf = matches!(
-            node.kind,
-            ViewKind::Frame { width: Some(_), .. }
-                | ViewKind::Svg { .. }
-                | ViewKind::Image { .. }
-                | ViewKind::Skeleton { .. }
-                | ViewKind::Timeline { .. }
-                | ViewKind::CurveEditor { .. }
-                | ViewKind::GradientPicker { .. }
-                | ViewKind::FontPicker { .. }
-                | ViewKind::Diff { .. }
-                | ViewKind::Badge { .. }
-                | ViewKind::Slider { .. }
-                | ViewKind::Select { .. }
-                | ViewKind::Knob { .. }
-                | ViewKind::Button {
-                    swatch_color: Some(_),
-                    ..
-                }
+        let plain_action_button = matches!(
+            &node.kind,
+            ViewKind::Button {
+                action_value: None,
+                swatch_color: None,
+                ..
+            } if node.children.is_empty()
         );
+        let fixed_horizontal_leaf = plain_action_button
+            || matches!(
+                node.kind,
+                ViewKind::Frame { width: Some(_), .. }
+                    | ViewKind::Svg { .. }
+                    | ViewKind::Image { .. }
+                    | ViewKind::Skeleton { .. }
+                    | ViewKind::Timeline { .. }
+                    | ViewKind::CurveEditor { .. }
+                    | ViewKind::GradientPicker { .. }
+                    | ViewKind::FontPicker { .. }
+                    | ViewKind::Diff { .. }
+                    | ViewKind::Badge { .. }
+                    | ViewKind::Slider { .. }
+                    | ViewKind::Select { .. }
+                    | ViewKind::Knob { .. }
+                    | ViewKind::Button {
+                        swatch_color: Some(_),
+                        ..
+                    }
+            );
         let icon_only_button = matches!(
             &node.kind,
             ViewKind::Button {
