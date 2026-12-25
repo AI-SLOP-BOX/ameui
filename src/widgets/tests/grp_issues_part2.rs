@@ -431,3 +431,55 @@ fn context_menu_submenu_stack_push_pop_and_root_close() {
     assert!(renderer.close_or_pop_context_menu());
     assert!(!renderer.context_menu_open());
 }
+
+#[test]
+fn modal_focus_trap_overrides_background_scope_and_allows_nested_scope() {
+    let mut renderer = WidgetRenderer::default();
+    let bg_scope = crate::view::NodePath {
+        segments: vec![crate::view::NodePathSegment::Slot(1)],
+    };
+    let bg_button = crate::view::NodePath {
+        segments: vec![
+            crate::view::NodePathSegment::Slot(1),
+            crate::view::NodePathSegment::Slot(0),
+        ],
+    };
+    let modal_scope = crate::view::NodePath {
+        segments: vec![crate::view::NodePathSegment::Slot(2)],
+    };
+    let nested_modal_scope = crate::view::NodePath {
+        segments: vec![
+            crate::view::NodePathSegment::Slot(2),
+            crate::view::NodePathSegment::Slot(1),
+        ],
+    };
+    let nested_modal_button = crate::view::NodePath {
+        segments: vec![
+            crate::view::NodePathSegment::Slot(2),
+            crate::view::NodePathSegment::Slot(1),
+            crate::view::NodePathSegment::Slot(0),
+        ],
+    };
+
+    // Background focus_scope is focused before the modal opens.
+    renderer.focused_button = Some(bg_button);
+    let scopes = vec![bg_scope.clone(), nested_modal_scope.clone()];
+    assert_eq!(
+        renderer.focus_scope_for_navigation(&scopes),
+        Some(bg_scope.clone())
+    );
+
+    // Once a modal is active, the modal trap overrides the background scope.
+    renderer.active_palette = Some(modal_scope.clone());
+    assert_eq!(
+        renderer.focus_scope_for_navigation(&scopes),
+        Some(modal_scope)
+    );
+
+    // A declared focus_scope nested inside the active modal still applies.
+    renderer.focused_button = Some(nested_modal_button);
+    assert_eq!(
+        renderer.focus_scope_for_navigation(&scopes),
+        Some(nested_modal_scope)
+    );
+}

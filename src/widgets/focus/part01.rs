@@ -34,18 +34,27 @@ impl WidgetRenderer {
         crate::dsl_runtime_parity::filter_focus_indices(&paths, scope)
     }
 
-    /// Effective trap for keyboard navigation. An enclosing declared
-    /// `.focus_scope` wins when focus is already inside it; otherwise the
-    /// modal trap (if any) applies. Empty `scopes` preserves the old behaviour
-    /// exactly for trees without the marker.
+    /// Effective trap for keyboard navigation. An active modal trap wins over
+    /// background `.focus_scope` boundaries; a declared `.focus_scope` nested
+    /// inside the active modal (or when no modal is open) still applies.
     pub(crate) fn focus_scope_for_navigation(
         &self,
         scopes: &[crate::view::NodePath],
     ) -> Option<crate::view::NodePath> {
+        let modal = self.focus_trap_scope();
         let declared = self
             .focused_identity_path()
             .and_then(|id| crate::dsl_runtime_parity::innermost_scope(id, scopes));
-        declared.cloned().or_else(|| self.focus_trap_scope())
+        match (modal, declared) {
+            (Some(modal_scope), Some(declared_scope))
+                if crate::dsl_runtime_parity::scope_contains(declared_scope, &modal_scope) =>
+            {
+                Some(declared_scope.clone())
+            }
+            (Some(modal_scope), _) => Some(modal_scope),
+            (None, Some(declared_scope)) => Some(declared_scope.clone()),
+            (None, None) => None,
+        }
     }
 
     /// Focus the first editable text field in the current tree, if any.
@@ -58,7 +67,7 @@ impl WidgetRenderer {
         let identity = self
             .text_field_bounds
             .iter()
-            .find(|field| field.editable)
+            .find(|field| field.editable && self.overlay_allows_identity(&field.identity))
             .map(|field| field.identity.clone());
         match identity {
             Some(id) => {
