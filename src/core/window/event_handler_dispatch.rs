@@ -9,6 +9,10 @@ impl<A: App> AmeApplication<A> {
     ) {
         match &ame_event {
             AmeEvent::PointerMoved { x, y } => {
+                if let Some(window) = &self.window {
+                    crate::platform::winit_adapter::WinitWindowAdapter::new(window)
+                        .on_pointer_activity();
+                }
                 self.maybe_confine_text_selection(*x, *y);
                 let _ = self.dispatch_canvas_pointer(ame_event);
                 self.widgets
