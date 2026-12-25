@@ -236,7 +236,11 @@ impl<A: App> AmeApplication<A> {
     }
 
     pub(crate) fn handle_focus_lost(&mut self) {
+        let had_modifiers = self.modifiers != crate::event::KeyModifiers::default();
         self.modifiers = crate::event::KeyModifiers::default();
+        if had_modifiers {
+            self.app.on_modifiers_changed(self.modifiers);
+        }
         self.release_pointer_after_drag();
         self.cancel_canvas_pointer_capture();
         // One call cancels the whole gesture: no stale drag origin, slider
