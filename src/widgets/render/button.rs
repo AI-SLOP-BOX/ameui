@@ -95,7 +95,7 @@ impl WidgetRenderer {
                     crate::widgets::animation_sampling::TweenMap::ControlPress,
                     &node.identity,
                     if !locked && pressed.get() { 1.0 } else { 0.0 },
-                    pressed_tokens.transition_ms,
+                    pressed_tokens.transition_ms as u32,
                 );
                 // REQ-430: the pure press-scale math drives a presentation-only
                 // transform of the button body; hit bounds stay at full size.
