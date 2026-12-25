@@ -27,12 +27,12 @@ app BackupHistoryExample {
   action prune_older;
 
   view {
-    Padding(20) {
+    Padding(16) {
       HStack(spacing: 20) {
         VStack(spacing: 12) {
           Title("Version history")
           Caption("Snapshot points across your session history")
-          VirtualList(entries, entry, key: id, height: 560, row_height: 124, overscan: 2) {
+          VirtualList(entries, entry, key: id, height: 340, row_height: 124, overscan: 2) {
             HStack(spacing: 12) {
               VStack(spacing: 4) {
                 If(entry.selected) {
