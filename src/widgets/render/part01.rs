@@ -443,7 +443,7 @@ impl WidgetRenderer {
         let estimated_bytes = estimate_scene_bytes(&node_scene);
         let current_epoch = self.scene_cache_epoch;
         self.node_scene_cache.remove(&node.identity);
-        let resident_bytes: usize = self
+        let mut resident_bytes: usize = self
             .node_scene_cache
             .values()
             .map(|entry| entry.estimated_bytes)
@@ -453,31 +453,52 @@ impl WidgetRenderer {
         let over_bytes =
             resident_bytes.saturating_add(estimated_bytes) > NODE_SCENE_CACHE_BUDGET.max_bytes;
         if over_entries || over_bytes {
-            let usage: Vec<crate::memory_budget::PinnedUsage<&crate::view::NodePath>> = self
+            // Fast path for the common steady-state case where evicting the
+            // single oldest unpinned entry restores budget without allocating
+            // or sorting a usage Vec. If every entry is pinned, skip eviction.
+            let oldest_unpinned = self
                 .node_scene_cache
                 .iter()
-                .map(|(path, entry)| {
-                    (
-                        path,
-                        entry.estimated_bytes,
-                        entry.last_used,
-                        entry.pinned_epoch == current_epoch,
-                    )
-                })
-                .collect();
-            let evicted: Vec<crate::view::NodePath> =
-                crate::memory_budget::evict_until_budget_with_pin(
-                    &usage,
-                    NODE_SCENE_CACHE_BUDGET,
-                    estimated_bytes,
-                )
-                .into_iter()
-                .cloned()
-                .collect();
-            if !evicted.is_empty() {
-                self.repaint_boundary_stats.scene_cache_evictions += evicted.len();
-                for path in evicted {
-                    self.node_scene_cache.remove(&path);
+                .filter(|(_, entry)| entry.pinned_epoch != current_epoch)
+                .min_by_key(|(_, entry)| entry.last_used)
+                .map(|(path, _)| path.clone());
+            if let Some(victim) = oldest_unpinned
+                && let Some(removed) = self.node_scene_cache.remove(&victim)
+            {
+                resident_bytes = resident_bytes.saturating_sub(removed.estimated_bytes);
+                self.repaint_boundary_stats.scene_cache_evictions += 1;
+                let still_over_entries = self.node_scene_cache.len().saturating_add(1)
+                    > NODE_SCENE_CACHE_BUDGET.max_entries;
+                let still_over_bytes = resident_bytes.saturating_add(estimated_bytes)
+                    > NODE_SCENE_CACHE_BUDGET.max_bytes;
+                if still_over_entries || still_over_bytes {
+                    let usage: Vec<crate::memory_budget::PinnedUsage<&crate::view::NodePath>> =
+                        self.node_scene_cache
+                            .iter()
+                            .map(|(path, entry)| {
+                                (
+                                    path,
+                                    entry.estimated_bytes,
+                                    entry.last_used,
+                                    entry.pinned_epoch == current_epoch,
+                                )
+                            })
+                            .collect();
+                    let evicted: Vec<crate::view::NodePath> =
+                        crate::memory_budget::evict_until_budget_with_pin(
+                            &usage,
+                            NODE_SCENE_CACHE_BUDGET,
+                            estimated_bytes,
+                        )
+                        .into_iter()
+                        .cloned()
+                        .collect();
+                    if !evicted.is_empty() {
+                        self.repaint_boundary_stats.scene_cache_evictions += evicted.len();
+                        for path in evicted {
+                            self.node_scene_cache.remove(&path);
+                        }
+                    }
                 }
             }
         }
