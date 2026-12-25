@@ -2,7 +2,7 @@ app AnimatedMesh {
   window {
     title: "Animated Mesh Gradient"
     size: 720, 400
-    min_size: 480, 240
+    min_size: 360, 240
   }
   theme dark;
 
@@ -21,11 +21,11 @@ app AnimatedMesh {
           Title("Material with drift")
           Text("The four gradient spots drift around the surface organically.")
         }
-        .padding(24)
+        .padding(20)
       }
       .material(HighlightMesh)
-      .frame(width: 320, height: 240)
+      .frame(width: 300, height: 260)
     }
-    .padding(24)
+    .padding(16)
   }
 }
