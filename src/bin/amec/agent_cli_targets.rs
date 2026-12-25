@@ -208,8 +208,10 @@ fn action_id(kind: &ViewKind) -> Option<String> {
         | ViewKind::Slider { action_id, .. }
         | ViewKind::Stepper { action_id, .. }
         | ViewKind::Select { action_id, .. } => action_id.clone(),
-        ViewKind::DragSource { action_id, .. } | ViewKind::DropTarget { action_id, .. } => {
-            Some(action_id.clone())
+        ViewKind::DragSource { action_id, .. }
+        | ViewKind::DropTarget { action_id, .. }
+        | ViewKind::SelectionItem { action_id, .. } => {
+            (!action_id.is_empty()).then(|| action_id.clone())
         }
         ViewKind::TextField {
             change_action_id,
@@ -341,28 +343,34 @@ fn walk_targets(
         })
         .unwrap_or(rect);
     if let Some((role, label)) = role_label(node) {
-        let clickable = matches!(
-            role,
-            "button"
-                | "checkbox"
-                | "switch"
-                | "slider"
-                | "select"
-                | "stepper"
-                | "colorpicker"
-                | "datepicker"
-                | "pagination"
-                | "accordion"
-                | "listitem"
-                | "commandpalette"
-                | "fontpicker"
-                | "gradientpicker"
-                | "curveeditor"
-                | "timeline"
-                | "gesture"
-                | "textfield"
-                | "textarea"
-        );
+        let clickable = if role == "listitem" {
+            matches!(
+                &node.kind,
+                ViewKind::SelectionItem { action_id, .. } if !action_id.is_empty()
+            )
+        } else {
+            matches!(
+                role,
+                "button"
+                    | "checkbox"
+                    | "switch"
+                    | "slider"
+                    | "select"
+                    | "stepper"
+                    | "colorpicker"
+                    | "datepicker"
+                    | "pagination"
+                    | "accordion"
+                    | "commandpalette"
+                    | "fontpicker"
+                    | "gradientpicker"
+                    | "curveeditor"
+                    | "timeline"
+                    | "gesture"
+                    | "textfield"
+                    | "textarea"
+            )
+        };
         let typable = matches!(role, "textfield" | "textarea" | "commandpalette");
         let enabled = node_enabled(&node.kind);
         let visible = !opacity_zero
