@@ -484,11 +484,34 @@ impl<A: App> UiTestHarness<A> {
         Ok(target)
     }
 
+    /// Configure snapping for the primary horizontal scroll view (e.g. a card
+    /// carousel). Returns the point nearest the current offset, or `None` when
+    /// none is in range.
+    pub fn configure_primary_horizontal_scroll_snap(
+        &mut self,
+        points: &[f32],
+        threshold: f32,
+    ) -> Result<Option<f32>, UiTestError> {
+        let target = self
+            .renderer
+            .configure_primary_horizontal_scroll_snap(points, threshold);
+        self.rebuild()?;
+        Ok(target)
+    }
+
     /// Current `(logical offset, visual overscroll)` of the primary vertical
     /// scroll view.
     pub fn primary_scroll_y_state(&self) -> Option<(f32, f32)> {
         self.renderer
             .primary_vertical_scroll_motion()
+            .map(|motion| (motion.offset, motion.overscroll))
+    }
+
+    /// Current `(logical offset, visual overscroll)` of the primary horizontal
+    /// scroll view.
+    pub fn primary_scroll_x_state(&self) -> Option<(f32, f32)> {
+        self.renderer
+            .primary_horizontal_scroll_motion()
             .map(|motion| (motion.offset, motion.overscroll))
     }
 
