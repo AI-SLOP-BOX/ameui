@@ -13,7 +13,7 @@ impl<A: App> AmeApplication<A> {
     }
 
     /// Left/Right fold toggles for Table rows with a disclosure button.
-    /// A Table row rendered with `fold_action` carries a small "⌄"/"›" button
+    /// A Table row rendered with `fold_action` carries a small "v"/"›" button
     /// in its first cell; the row itself is focusable (SelectionItem focus push).
     /// Pressing Left/Right on a focused fold row fires the sibling disclosure.
     pub(crate) fn focused_table_fold_action(
@@ -28,7 +28,7 @@ impl<A: App> AmeApplication<A> {
         };
         let expected_label = match key {
             "Named(ArrowRight)" => "›",
-            "Named(ArrowLeft)" => "⌄",
+            "Named(ArrowLeft)" => "v",
             _ => return None,
         };
         // Table rows carry the disclosure inside the focused subtree
@@ -70,7 +70,7 @@ impl<A: App> AmeApplication<A> {
         };
         let expected_label = match key {
             "Named(ArrowRight)" => "›",
-            "Named(ArrowLeft)" => "⌄",
+            "Named(ArrowLeft)" => "v",
             _ => return None,
         };
         let (contains_focus, disclosure) =
