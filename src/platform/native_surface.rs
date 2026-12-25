@@ -130,23 +130,37 @@ impl NativeSurfaceSlot {
         }
     }
 
-    /// Routes a pointer coordinate with AmeUI overlays taking precedence over
-    /// an underlay native surface.
+    /// Routes a pointer coordinate according to `self.layer`:
+    /// - `Underlay`: AmeUI `overlay_hit_regions` take precedence over the surface.
+    /// - `Overlay`: the visible clipped native surface takes precedence over
+    ///   AmeUI `overlay_hit_regions` beneath it.
     pub fn route_pointer(&self, x: f32, y: f32) -> NativeSurfacePointerTarget {
-        if self
+        let in_surface = self
+            .effective_bounds()
+            .is_some_and(|bounds| bounds.contains(x, y));
+        let in_overlay = self
             .overlay_hit_regions
             .iter()
-            .any(|region| region.contains(x, y))
-        {
-            return NativeSurfacePointerTarget::Overlay;
-        }
-        if self
-            .effective_bounds()
-            .is_some_and(|bounds| bounds.contains(x, y))
-        {
-            NativeSurfacePointerTarget::NativeSurface(self.id)
-        } else {
-            NativeSurfacePointerTarget::Host
+            .any(|region| region.contains(x, y));
+        match self.layer {
+            NativeSurfaceLayer::Underlay => {
+                if in_overlay {
+                    NativeSurfacePointerTarget::Overlay
+                } else if in_surface {
+                    NativeSurfacePointerTarget::NativeSurface(self.id)
+                } else {
+                    NativeSurfacePointerTarget::Host
+                }
+            }
+            NativeSurfaceLayer::Overlay => {
+                if in_surface {
+                    NativeSurfacePointerTarget::NativeSurface(self.id)
+                } else if in_overlay {
+                    NativeSurfacePointerTarget::Overlay
+                } else {
+                    NativeSurfacePointerTarget::Host
+                }
+            }
         }
     }
 
@@ -220,6 +234,32 @@ mod tests {
         assert_eq!(
             slot.route_pointer(200.0, 300.0),
             NativeSurfacePointerTarget::Host
+        );
+    }
+
+    #[test]
+    fn overlay_layer_surface_claims_pointer_before_overlay_regions() {
+        let mut slot = NativeSurfaceSlot::new(
+            NativeSurfaceId(9),
+            NativeSurfaceBackend::IosUiView,
+            NativeSurfaceRect::new(0.0, 0.0, 320.0, 240.0),
+        );
+        slot.layer = NativeSurfaceLayer::Overlay;
+        slot.overlay_hit_regions
+            .push(NativeSurfaceRect::new(0.0, 0.0, 400.0, 400.0));
+
+        assert_eq!(
+            slot.route_pointer(100.0, 100.0),
+            NativeSurfacePointerTarget::NativeSurface(NativeSurfaceId(9))
+        );
+        assert_eq!(
+            slot.route_pointer(350.0, 100.0),
+            NativeSurfacePointerTarget::Overlay
+        );
+        slot.set_visibility(NativeSurfaceVisibility::Hidden);
+        assert_eq!(
+            slot.route_pointer(100.0, 100.0),
+            NativeSurfacePointerTarget::Overlay
         );
     }
 
