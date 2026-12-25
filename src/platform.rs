@@ -141,7 +141,7 @@ mod high_contrast_tests {
     }
 
     #[test]
-    fn windows_file_filter_sanitizes_delimiters_and_skip_empty_extensions() {
+    fn windows_file_filter_sanitizes_delimiters_and_skips_empty_extensions() {
         use super::{FileDialogFilter, format_windows_file_filter};
         let filters = vec![
             FileDialogFilter {
@@ -402,6 +402,12 @@ mod color_picker_dialog;
 pub use color_picker_dialog::*;
 mod trash;
 pub use trash::*;
+mod xdg_portal;
+pub use xdg_portal::*;
+mod spellcheck;
+pub use spellcheck::*;
+mod system_fonts;
+pub use system_fonts::*;
 mod winit_adapter;
 pub use winit_adapter::*;
 mod system_appearance;
