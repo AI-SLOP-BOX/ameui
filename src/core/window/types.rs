@@ -154,6 +154,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) app_tick_due: Option<Instant>,
     pub(crate) window_mapped: bool,
     pub(crate) surface_stall_count: u32,
+    pub(crate) gpu_recovery: crate::platform::GpuRecoveryTracker,
     pub(crate) canvas_only_redraw: bool,
     pub(crate) window_occluded: bool,
     pub(crate) tray_standby: bool,

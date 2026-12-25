@@ -165,6 +165,7 @@ impl<A: App> AmeApplication<A> {
             app_tick_due: None,
             window_mapped: false,
             surface_stall_count: 0,
+            gpu_recovery: crate::platform::GpuRecoveryTracker::default(),
             canvas_only_redraw: false,
             window_occluded: false,
             tray_standby: false,
