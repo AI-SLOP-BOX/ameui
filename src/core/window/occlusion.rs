@@ -21,6 +21,7 @@ impl<A: App> AmeApplication<A> {
         } else if !occluded {
             self.canvas_only_redraw = false;
             if let Some(window) = &self.window {
+                crate::platform::winit_adapter::WinitWindowAdapter::new(window).sync_refresh_rate();
                 window.request_redraw();
             }
         }
