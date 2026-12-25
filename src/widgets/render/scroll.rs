@@ -31,7 +31,7 @@ impl WidgetRenderer {
         children: &[ViewNode],
         states: &mut ViewStateStore,
         theme: &Theme,
-        assets: &AssetStore,
+        assets: &'a AssetStore,
         state_context: &StateContext,
         motion: State<ScrollMotion>,
         x: f32,
@@ -199,14 +199,20 @@ impl WidgetRenderer {
                 // estimate for unmeasured rows). Fixed width: a constant.
                 let content_width = if *variable_width || item_width.is_none() {
                     let estimate = item_width.unwrap_or(128) as f32;
-                    (0..*total_count)
-                        .map(|index| {
-                            self.virtual_item_widths
-                                .get(&(node.identity.clone(), index))
-                                .copied()
-                                .unwrap_or(estimate)
-                        })
-                        .sum()
+                    if self.virtual_item_widths.is_empty() {
+                        (*total_count as f32) * estimate
+                    } else {
+                        let mut lookup_key = (node.identity.clone(), 0);
+                        (0..*total_count)
+                            .map(|index| {
+                                lookup_key.1 = index;
+                                self.virtual_item_widths
+                                    .get(&lookup_key)
+                                    .copied()
+                                    .unwrap_or(estimate)
+                            })
+                            .sum()
+                    }
                 } else {
                     (*total_count as f32) * (item_width.unwrap_or(128) as f32)
                 };
@@ -500,14 +506,20 @@ impl WidgetRenderer {
                         rows as f32 * row_h + (rows - 1) as f32 * spec.spacing as f32
                     }
                 } else if *variable_height {
-                    (0..*total_count)
-                        .map(|idx| {
-                            self.virtual_row_heights
-                                .get(&(node.identity.clone(), idx))
-                                .copied()
-                                .unwrap_or(row_h)
-                        })
-                        .sum()
+                    if self.virtual_row_heights.is_empty() {
+                        *total_count as f32 * row_h
+                    } else {
+                        let mut lookup_key = (node.identity.clone(), 0);
+                        (0..*total_count)
+                            .map(|idx| {
+                                lookup_key.1 = idx;
+                                self.virtual_row_heights
+                                    .get(&lookup_key)
+                                    .copied()
+                                    .unwrap_or(row_h)
+                            })
+                            .sum()
+                    }
                 } else {
                     *total_count as f32 * row_h
                 };
