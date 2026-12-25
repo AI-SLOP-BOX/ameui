@@ -9,6 +9,7 @@ pub(crate) fn handle_secondary_move<A: App>(
     lx: f64,
     ly: f64,
 ) -> bool {
+    crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window).on_pointer_activity();
     state
         .widgets
         .sync_canvas_tooltip_for_point(lx, ly, |canvas_id, cx, cy| {
@@ -265,6 +266,7 @@ pub(crate) fn handle_secondary_palette_text(
     if !state.widgets.palette_focused() {
         return false;
     }
+    crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window).on_typing_activity();
     if state.widgets.palette_append_text(view_state, text)
         && let Some((id, query)) = state.widgets.focused_palette_query(view_state)
     {
