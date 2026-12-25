@@ -158,6 +158,8 @@ impl MultiWindowHost {
                         state.last_ime_allowed = Some(false);
                         state.last_ime_purpose = None;
                         state.last_ime_cursor_area = None;
+                        crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window)
+                            .on_pointer_activity();
                         state.window.set_ime_allowed(false);
                         let _ = state.widgets.select_search_clear_preedit();
                         let _ = state.widgets.palette_clear_preedit();
@@ -199,12 +201,20 @@ impl MultiWindowHost {
                 {
                     state.pending_surface_size = Some(*size);
                     state.last_ime_cursor_area = None;
+                    if let Some(ratio) = app.window_config_for(&key).aspect_ratio {
+                        let lock = crate::platform::AspectRatioLock::new(Some(ratio as f32));
+                        let _ =
+                            crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window)
+                                .apply_aspect_ratio_lock(lock);
+                    }
                     state.window.request_redraw();
                 }
                 return true;
             }
             WindowEvent::Moved(_) => {
                 if let Some(state) = self.secondary.get_mut(&key) {
+                    crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window)
+                        .sync_refresh_rate();
                     state.last_ime_cursor_area = None;
                     sync_secondary_ime_cursor_area(state, app);
                 }
@@ -221,6 +231,8 @@ impl MultiWindowHost {
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 if let Some(state) = self.secondary.get_mut(&key) {
+                    crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window)
+                        .sync_refresh_rate();
                     let size = state.window.inner_size();
                     if size.width > 0 && size.height > 0 {
                         state.pending_surface_size = Some(size);
@@ -279,6 +291,8 @@ impl MultiWindowHost {
                         state, app, view_state, lx, ly,
                     );
                     let cursor = super::secondary_canvas::cursor_for_pointer(state, app, lx, ly);
+                    crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window)
+                        .on_pointer_activity();
                     state.window.set_cursor(cursor);
                     if dirty {
                         state.widgets.invalidate_paint_cache();
@@ -303,6 +317,8 @@ impl MultiWindowHost {
                     state.widgets.end_gradient_drag();
                     state.widgets.end_rating_drag();
                     state.widgets.cancel_pointer_drag();
+                    crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window)
+                        .on_pointer_activity();
                     state.window.set_cursor(winit::window::Cursor::Icon(
                         winit::window::CursorIcon::Default,
                     ));
