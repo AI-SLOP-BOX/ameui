@@ -24,12 +24,12 @@ app SavedSearchesRuntime {
   action no_op;
 
   view {
-    Padding(20) {
+    Padding(16) {
       HStack(spacing: 16) {
         VStack(spacing: 8) {
           Title("Search results")
           Caption("The host drives `ame_ui::search::SavedSearchRegistry` and writes `saved` between actions.")
-          VirtualList(hits, hit, key: id, height: 420, row_height: 48, overscan: 2) {
+          VirtualList(hits, hit, key: id, height: 320, row_height: 48, overscan: 2) {
             HStack(spacing: 8) {
               VStack(spacing: 2) {
                 Text("{hit.label}")
