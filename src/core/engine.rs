@@ -1,4 +1,10 @@
-use std::{num::NonZeroUsize, sync::Arc};
+use std::{
+    num::NonZeroUsize,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use vello::{AaConfig, Renderer, RendererOptions, Scene, peniko::Color, util::RenderSurface};
 
@@ -30,6 +36,7 @@ pub struct Engine {
     pipeline_cache: Option<vello::wgpu::PipelineCache>,
     pipeline_cache_path: Option<std::path::PathBuf>,
     surface_retry_count: u32,
+    device_lost: Arc<AtomicBool>,
 }
 impl Drop for Engine {
     fn drop(&mut self) {
@@ -61,8 +68,20 @@ fn create_pipeline_cache(
     (Some(cache), None)
 }
 
+fn install_device_lost_callback(device: &vello::wgpu::Device, flag: Arc<AtomicBool>) {
+    device.set_device_lost_callback(move |reason, message| {
+        if matches!(reason, vello::wgpu::DeviceLostReason::Destroyed) {
+            return;
+        }
+        eprintln!("ameui: wgpu device lost ({reason:?}): {message}");
+        flag.store(true, Ordering::Release);
+    });
+}
+
 impl Engine {
     pub fn new(device: &vello::wgpu::Device) -> Result<Self, vello::Error> {
+        let device_lost = Arc::new(AtomicBool::new(false));
+        install_device_lost_callback(device, Arc::clone(&device_lost));
         let (pipeline_cache, pipeline_cache_path) = create_pipeline_cache(device);
         let renderer = Renderer::new(
             device,
@@ -87,6 +106,7 @@ impl Engine {
             pipeline_cache,
             pipeline_cache_path,
             surface_retry_count: 0,
+            device_lost,
         })
     }
 
@@ -249,10 +269,25 @@ impl Engine {
         context.configure_surface(surface);
     }
 
+    /// Returns `true` if the `wgpu::Device` reported a non-normal device loss
+    /// since initialization or the last `take_device_lost` call.
+    pub fn is_device_lost(&self) -> bool {
+        self.device_lost.load(Ordering::Acquire)
+    }
+
+    /// Returns and clears the `wgpu::Device` lost flag so hosts can escalate
+    /// through `GpuRecoveryTracker::record_loss(GpuLossKind::DeviceLost)`.
+    pub fn take_device_lost(&self) -> bool {
+        self.device_lost.swap(false, Ordering::AcqRel)
+    }
+
     /// Recreates the internal Vello renderer and clears cached GPU pass
     /// resources (HDR tone-map / overlay / alpha-mask) after a device reset
     /// or surface loss while keeping the pipeline cache path intact.
     pub fn recreate_renderer(&mut self, device: &vello::wgpu::Device) -> Result<(), RenderError> {
+        self.device_lost.store(false, Ordering::Release);
+        install_device_lost_callback(device, Arc::clone(&self.device_lost));
+        self.device = device.clone();
         self.surface_retry_count = self.surface_retry_count.saturating_add(1);
         self.hdr_tone_map = None;
         self.pending_hdr_layers.clear();
