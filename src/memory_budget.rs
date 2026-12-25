@@ -44,6 +44,13 @@ pub(crate) fn evict_until_budget<K: Clone>(
         return Vec::new();
     }
 
+    if let Some((oldest_key, oldest_bytes, _)) = usage.iter().min_by_key(|(_, _, stamp)| *stamp)
+        && resident_entries.saturating_sub(1) <= budget.max_entries
+        && resident_bytes.saturating_sub(*oldest_bytes) <= budget.max_bytes
+    {
+        return vec![oldest_key.clone()];
+    }
+
     let mut oldest_first: Vec<&Usage<K>> = usage.iter().collect();
     oldest_first.sort_by_key(|(_, _, stamp)| *stamp);
 
@@ -73,6 +80,19 @@ pub(crate) fn evict_until_budget_with_pin<K: Clone>(
     let mut resident_entries = usage.len().saturating_add(1);
     if resident_entries <= budget.max_entries && resident_bytes <= budget.max_bytes {
         return Vec::new();
+    }
+
+    let Some((oldest_key, oldest_bytes, _, _)) = usage
+        .iter()
+        .filter(|(_, _, _, pinned)| !*pinned)
+        .min_by_key(|(_, _, stamp, _)| *stamp)
+    else {
+        return Vec::new();
+    };
+    if resident_entries.saturating_sub(1) <= budget.max_entries
+        && resident_bytes.saturating_sub(*oldest_bytes) <= budget.max_bytes
+    {
+        return vec![oldest_key.clone()];
     }
 
     let mut unpinned_oldest_first: Vec<&PinnedUsage<K>> =
@@ -173,6 +193,16 @@ mod tests {
         };
         let usage = [("a", 40usize, 1u64, false), ("b", 40, 2, true)];
         assert!(evict_until_budget_with_pin(&usage, budget, 20).is_empty());
+    }
+
+    #[test]
+    fn lru_with_pin_all_pinned_returns_empty() {
+        let budget = Budget {
+            max_bytes: 50,
+            max_entries: 1,
+        };
+        let usage = [("a", 40usize, 1u64, true), ("b", 40, 2, true)];
+        assert!(evict_until_budget_with_pin(&usage, budget, 40).is_empty());
     }
 
     #[test]
