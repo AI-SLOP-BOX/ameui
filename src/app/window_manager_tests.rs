@@ -354,3 +354,34 @@ fn resize_increments_commands_sanitize_and_target_windows() {
         WindowCommand::SetResizeIncrements { key, increments: None } if key == PRIMARY_WINDOW_KEY
     ));
 }
+
+#[test]
+fn enabled_buttons_commands_target_primary_and_named_windows() {
+    use winit::window::WindowButtons;
+
+    let commands = Arc::new(Mutex::new(Vec::new()));
+    let target = Arc::clone(&commands);
+    let manager = WindowManager::new(move |command| {
+        target.lock().unwrap().push(command);
+        true
+    });
+
+    let dialog_buttons = WindowButtons::CLOSE;
+    let inspector_buttons = WindowButtons::CLOSE | WindowButtons::MINIMIZE;
+    assert!(!manager.set_window_enabled_buttons(" ", dialog_buttons));
+    assert!(manager.set_enabled_buttons(dialog_buttons));
+    assert!(manager.set_window_enabled_buttons("inspector", inspector_buttons));
+
+    let commands = commands.lock().unwrap();
+    assert_eq!(commands.len(), 2);
+    assert!(matches!(
+        &commands[0],
+        WindowCommand::SetEnabledButtons { key, buttons }
+            if key == PRIMARY_WINDOW_KEY && *buttons == dialog_buttons
+    ));
+    assert!(matches!(
+        &commands[1],
+        WindowCommand::SetEnabledButtons { key, buttons }
+            if key == "inspector" && *buttons == inspector_buttons
+    ));
+}

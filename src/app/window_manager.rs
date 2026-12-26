@@ -133,6 +133,10 @@ pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
                 .set_resize_increments(increments.map(|(w, h)| winit::dpi::LogicalSize::new(w, h)));
             true
         }
+        WindowCommand::SetEnabledButtons { buttons, .. } => {
+            window.set_enabled_buttons(*buttons);
+            true
+        }
         _ => false,
     }
 }
@@ -183,6 +187,10 @@ pub fn apply_registered_command(command: WindowCommand) -> bool {
         WindowCommand::SetResizeIncrements { key, increments } => (
             key.clone(),
             format!("SetResizeIncrements {key} -> {increments:?}"),
+        ),
+        WindowCommand::SetEnabledButtons { key, buttons } => (
+            key.clone(),
+            format!("SetEnabledButtons {key} -> {buttons:?}"),
         ),
         _ => return false,
     };
@@ -303,6 +311,11 @@ pub enum WindowCommand {
     SetResizeIncrements {
         key: String,
         increments: Option<(f32, f32)>,
+    },
+    /// Toggle enabled window caption buttons (`CLOSE`, `MINIMIZE`, `MAXIMIZE`) (#939).
+    SetEnabledButtons {
+        key: String,
+        buttons: winit::window::WindowButtons,
     },
     Close(String),
     SendMessage {
@@ -600,6 +613,26 @@ impl WindowManager {
             key,
             increments: normalized,
         })
+    }
+
+    /// Set enabled caption buttons (`CLOSE`, `MINIMIZE`, `MAXIMIZE`) on the
+    /// primary window (#939).
+    pub fn set_enabled_buttons(&self, buttons: winit::window::WindowButtons) -> bool {
+        self.set_window_enabled_buttons(PRIMARY_WINDOW_KEY, buttons)
+    }
+
+    /// Set enabled caption buttons (`CLOSE`, `MINIMIZE`, `MAXIMIZE`) on a
+    /// named window (#939).
+    pub fn set_window_enabled_buttons(
+        &self,
+        key: impl Into<String>,
+        buttons: winit::window::WindowButtons,
+    ) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        (self.send)(WindowCommand::SetEnabledButtons { key, buttons })
     }
 
     /// Request a window close. The target app's `on_close_requested` policy is

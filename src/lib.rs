@@ -611,7 +611,7 @@ pub use widgets::{
 };
 /// Cursor types for `App::canvas_cursor`, re-exported so hosts do not need a
 /// direct winit dependency just to name a cursor.
-pub use winit::window::CursorIcon;
+pub use winit::window::{CursorIcon, WindowButtons};
 
 pub mod interactive_state;
 
