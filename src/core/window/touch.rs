@@ -22,6 +22,7 @@ pub(crate) type AndroidTouchGestures = TwoFingerTouchGestures;
 )]
 #[derive(Clone, Copy)]
 pub(crate) struct TouchGestureSample {
+    pub(crate) ids: (u64, u64),
     pub(crate) center_x: f64,
     pub(crate) center_y: f64,
     pub(crate) distance: f64,
@@ -50,33 +51,43 @@ impl TwoFingerTouchGestures {
             }
         }
 
-        let mut points = self.points.values().copied();
-        let Some((x1, y1)) = points.next() else {
-            self.previous = None;
-            return if gesture_was_active {
-                Self::phase_events(match phase {
-                    winit::event::TouchPhase::Cancelled => crate::event::TouchPhase::Cancelled,
-                    _ => crate::event::TouchPhase::Ended,
-                })
-            } else {
-                Vec::new()
+        let (id1, x1, y1, id2, x2, y2) = if let Some((prev_a, prev_b)) =
+            self.previous.map(|p| p.ids)
+            && let (Some(&(ax, ay)), Some(&(bx, by))) =
+                (self.points.get(&prev_a), self.points.get(&prev_b))
+        {
+            (prev_a, ax, ay, prev_b, bx, by)
+        } else {
+            let mut points = self.points.iter().map(|(&pid, &(px, py))| (pid, px, py));
+            let Some((id1, x1, y1)) = points.next() else {
+                self.previous = None;
+                return if gesture_was_active {
+                    Self::phase_events(match phase {
+                        winit::event::TouchPhase::Cancelled => crate::event::TouchPhase::Cancelled,
+                        _ => crate::event::TouchPhase::Ended,
+                    })
+                } else {
+                    Vec::new()
+                };
             };
-        };
-        let Some((x2, y2)) = points.next() else {
-            self.previous = None;
-            return if gesture_was_active {
-                Self::phase_events(match phase {
-                    winit::event::TouchPhase::Cancelled => crate::event::TouchPhase::Cancelled,
-                    _ => crate::event::TouchPhase::Ended,
-                })
-            } else {
-                Vec::new()
+            let Some((id2, x2, y2)) = points.next() else {
+                self.previous = None;
+                return if gesture_was_active {
+                    Self::phase_events(match phase {
+                        winit::event::TouchPhase::Cancelled => crate::event::TouchPhase::Cancelled,
+                        _ => crate::event::TouchPhase::Ended,
+                    })
+                } else {
+                    Vec::new()
+                };
             };
+            (id1, x1, y1, id2, x2, y2)
         };
 
         let dx = x2 - x1;
         let dy = y2 - y1;
         let current = TouchGestureSample {
+            ids: (id1, id2),
             center_x: (x1 + x2) * 0.5,
             center_y: (y1 + y2) * 0.5,
             distance: dx.hypot(dy),
@@ -86,6 +97,11 @@ impl TwoFingerTouchGestures {
         let Some(previous) = previous else {
             return Self::phase_events(crate::event::TouchPhase::Started);
         };
+        if previous.ids != current.ids {
+            // Pair changed (e.g. participating finger lifted while a third
+            // remained). Reseed the baseline without emitting phantom deltas.
+            return Vec::new();
+        }
         if previous.distance <= f64::EPSILON {
             return Vec::new();
         };
@@ -247,5 +263,55 @@ mod tests {
         assert!(tracker.clear());
         assert!(!tracker.clear());
         assert!(tracker.points.is_empty());
+    }
+
+    #[test]
+    fn third_finger_and_pair_replacement_do_not_emit_phantom_deltas() {
+        let mut tracker = TwoFingerTouchGestures::default();
+        tracker.update(1, WinitTouchPhase::Started, 0.0, 0.0);
+        tracker.update(2, WinitTouchPhase::Started, 100.0, 0.0);
+
+        // Third finger with higher ID does not disturb active pair (1, 2).
+        assert!(
+            tracker
+                .update(3, WinitTouchPhase::Started, 1000.0, 0.0)
+                .is_empty()
+        );
+        // Third finger with lower ID also leaves active pair (1, 2) stable.
+        assert!(
+            tracker
+                .update(0, WinitTouchPhase::Started, -500.0, 0.0)
+                .is_empty()
+        );
+        // Lifting nonparticipating finger emits no movement.
+        assert!(
+            tracker
+                .update(0, WinitTouchPhase::Ended, -500.0, 0.0)
+                .is_empty()
+        );
+        // Lifting participating finger reseeds to (2, 3) with zero phantom delta.
+        assert!(
+            tracker
+                .update(1, WinitTouchPhase::Ended, 0.0, 0.0)
+                .is_empty()
+        );
+        // Same holds for Cancelled.
+        tracker.update(4, WinitTouchPhase::Started, 2000.0, 0.0);
+        assert!(
+            tracker
+                .update(2, WinitTouchPhase::Cancelled, 100.0, 0.0)
+                .is_empty()
+        );
+        // Subsequent legitimate move uses the reseeded (3, 4) baseline (1000..2000).
+        let moved = tracker.update(4, WinitTouchPhase::Moved, 3000.0, 0.0);
+        assert!(moved.iter().any(|e| matches!(
+            e,
+            AmeEvent::Pinch { delta, phase: AmeTouchPhase::Moved } if (*delta - 1.0).abs() < 1e-6
+        )));
+        assert!(moved.iter().any(|e| matches!(
+            e,
+            AmeEvent::Pan { delta_x, delta_y, phase: AmeTouchPhase::Moved }
+                if (*delta_x - 500.0).abs() < 1e-6 && delta_y.abs() < 1e-6
+        )));
     }
 }
