@@ -398,6 +398,8 @@ impl Parser {
                         "heading" => crate::view::AccessibilityRole::Heading,
                         "button" => crate::view::AccessibilityRole::Button,
                         "checkbox" => crate::view::AccessibilityRole::Checkbox,
+                        "radio_group" => crate::view::AccessibilityRole::RadioGroup,
+                        "radio_button" => crate::view::AccessibilityRole::RadioButton,
                         "textfield" => crate::view::AccessibilityRole::TextField,
                         "textarea" => crate::view::AccessibilityRole::TextArea,
                         "slider" => crate::view::AccessibilityRole::Slider,

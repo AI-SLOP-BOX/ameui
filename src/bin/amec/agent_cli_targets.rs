@@ -103,6 +103,8 @@ fn role_label(node: &ViewNode) -> Option<(&'static str, String)> {
     let role = match explicit_role {
         Some(AccessibilityRole::Button) => "button",
         Some(AccessibilityRole::Checkbox) => "checkbox",
+        Some(AccessibilityRole::RadioGroup) => "radio_group",
+        Some(AccessibilityRole::RadioButton) => "radio_button",
         Some(AccessibilityRole::TextField) => "textfield",
         Some(AccessibilityRole::TextArea) => "textarea",
         Some(AccessibilityRole::Slider) => "slider",
