@@ -19,6 +19,23 @@ pub enum PurchaseResult {
     Cancelled,
 }
 
+impl PurchaseResult {
+    /// Returns `true` when the purchase completed successfully.
+    #[must_use]
+    pub const fn is_purchased(&self) -> bool {
+        matches!(self, Self::Purchased { .. })
+    }
+
+    /// Returns the transaction identifier when the purchase completed.
+    #[must_use]
+    pub fn transaction_id(&self) -> Option<&str> {
+        match self {
+            Self::Purchased { transaction_id } => Some(transaction_id.as_str()),
+            _ => None,
+        }
+    }
+}
+
 /// Errors reported by an in-app purchase backend.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PurchaseError {
@@ -28,6 +45,20 @@ pub enum PurchaseError {
     ProductNotFound,
     /// Host billing backend returned an error description.
     Backend(String),
+}
+
+impl PurchaseError {
+    /// Returns `true` when store billing is unsupported on this platform.
+    #[must_use]
+    pub const fn is_unsupported(&self) -> bool {
+        matches!(self, Self::Unsupported)
+    }
+
+    /// Returns `true` when the requested product identifier was not found.
+    #[must_use]
+    pub const fn is_not_found(&self) -> bool {
+        matches!(self, Self::ProductNotFound)
+    }
 }
 
 /// Host plugin contract for in-app purchases and subscriptions.
@@ -67,14 +98,28 @@ mod tests {
     #[test]
     fn noop_plugin_returns_unsupported() {
         let plugin = NoopInAppPurchasePlugin;
-        assert_eq!(
-            plugin.fetch_products(&["pro_monthly".to_owned()]),
-            Err(PurchaseError::Unsupported)
+        assert!(
+            plugin
+                .fetch_products(&["pro_monthly".to_owned()])
+                .unwrap_err()
+                .is_unsupported()
         );
+        assert!(PurchaseError::ProductNotFound.is_not_found());
         assert_eq!(
             plugin.purchase("pro_monthly"),
             Err(PurchaseError::Unsupported)
         );
         assert_eq!(plugin.restore_purchases(), Err(PurchaseError::Unsupported));
+    }
+
+    #[test]
+    fn inspects_purchase_result() {
+        let done = PurchaseResult::Purchased {
+            transaction_id: "tx_42".to_owned(),
+        };
+        assert!(done.is_purchased());
+        assert_eq!(done.transaction_id(), Some("tx_42"));
+        assert!(!PurchaseResult::Pending.is_purchased());
+        assert_eq!(PurchaseResult::Cancelled.transaction_id(), None);
     }
 }
