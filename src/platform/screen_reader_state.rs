@@ -21,6 +21,22 @@ impl ScreenReaderState {
     pub const fn is_active(self) -> bool {
         matches!(self, Self::Active)
     }
+
+    /// Converts a boolean OS screen-reader flag into a [`ScreenReaderState`].
+    #[must_use]
+    pub const fn from_bool(active: bool) -> Self {
+        if active { Self::Active } else { Self::Inactive }
+    }
+
+    /// Combines two screen-reader states (`Active` wins over `Inactive`/`Unknown`).
+    #[must_use]
+    pub const fn combine(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Active, _) | (_, Self::Active) => Self::Active,
+            (Self::Inactive, _) | (_, Self::Inactive) => Self::Inactive,
+            (Self::Unknown, Self::Unknown) => Self::Unknown,
+        }
+    }
 }
 
 /// Event emitted when the OS screen-reader active state changes.
@@ -83,6 +99,12 @@ impl ScreenReaderTracker {
         self.current
     }
 
+    /// Returns `true` when the last observed state indicates an active screen reader.
+    #[must_use]
+    pub const fn is_active(&self) -> bool {
+        self.current.is_active()
+    }
+
     /// Updates the tracked state and returns an event only when it changed.
     pub fn update(&mut self, next: ScreenReaderState) -> Option<ScreenReaderEvent> {
         if self.current == next {
@@ -91,11 +113,24 @@ impl ScreenReaderTracker {
         self.current = next;
         Some(ScreenReaderEvent { state: next })
     }
+
+    /// Polls `backend` and emits an event if the screen-reader state changed.
+    pub fn poll(&mut self, backend: &dyn ScreenReaderBackend) -> Option<ScreenReaderEvent> {
+        self.update(backend.state())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct FixedBackend(ScreenReaderState);
+
+    impl ScreenReaderBackend for FixedBackend {
+        fn state(&self) -> ScreenReaderState {
+            self.0
+        }
+    }
 
     #[test]
     fn tracks_screen_reader_state_transitions() {
@@ -104,12 +139,14 @@ mod tests {
         assert!(!is_screen_reader_active(&noop));
 
         let mut tracker = ScreenReaderTracker::new(ScreenReaderState::Inactive);
+        assert!(!tracker.is_active());
         assert_eq!(tracker.update(ScreenReaderState::Inactive), None);
 
         let on = tracker
             .update(ScreenReaderState::Active)
             .expect("expected active event");
         assert!(on.is_active());
+        assert!(tracker.is_active());
         assert_eq!(tracker.current(), ScreenReaderState::Active);
 
         assert_eq!(tracker.update(ScreenReaderState::Active), None);
@@ -117,5 +154,28 @@ mod tests {
             .update(ScreenReaderState::Inactive)
             .expect("expected inactive event");
         assert!(!off.is_active());
+    }
+
+    #[test]
+    fn combines_states_and_polls_backend() {
+        assert_eq!(
+            ScreenReaderState::from_bool(true),
+            ScreenReaderState::Active
+        );
+        assert_eq!(
+            ScreenReaderState::from_bool(false),
+            ScreenReaderState::Inactive
+        );
+        assert_eq!(
+            ScreenReaderState::Inactive.combine(ScreenReaderState::Active),
+            ScreenReaderState::Active
+        );
+
+        let mut tracker = ScreenReaderTracker::new(ScreenReaderState::Unknown);
+        let ev = tracker
+            .poll(&FixedBackend(ScreenReaderState::Active))
+            .expect("expected active event");
+        assert!(ev.is_active());
+        assert_eq!(tracker.poll(&FixedBackend(ScreenReaderState::Active)), None);
     }
 }
