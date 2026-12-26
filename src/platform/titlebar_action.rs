@@ -1,7 +1,8 @@
 //! OS titlebar double-click action policy for CSD windows (#936).
 //!
-//! Maps platform preferences (such as macOS `AppleActionOnDoubleClick`) into a
-//! typed enum so custom-titlebar windows honor Zoom / Minimize / None instead
+//! Maps platform preferences (such as macOS `AppleActionOnDoubleClick` and
+//! GNOME `org.gnome.desktop.wm.preferences action-double-click-titlebar`) into
+//! a typed enum so custom-titlebar windows honor Zoom / Minimize / None instead
 //! of hardcoding maximize toggling.
 
 use std::sync::RwLock;
@@ -19,11 +20,41 @@ pub enum TitlebarDoubleClickAction {
 }
 
 impl TitlebarDoubleClickAction {
-    /// Parse macOS `AppleActionOnDoubleClick` defaults string (`"Maximize"`, `"Minimize"`, `"None"`).
+    /// Parse macOS `AppleActionOnDoubleClick` defaults string
+    /// (`"Maximize"`, `"Zoom"`, `"Minimize"`, `"None"`).
+    #[must_use]
     pub fn from_macos_default(value: &str) -> Self {
         match value.trim().to_ascii_lowercase().as_str() {
             "minimize" => Self::Minimize,
             "none" => Self::None,
+            "maximize" | "zoom" => Self::MaximizeOrZoom,
+            _ => Self::MaximizeOrZoom,
+        }
+    }
+
+    /// Parse GNOME `org.gnome.desktop.wm.preferences action-double-click-titlebar`
+    /// string (e.g. `"toggle-maximize"`, `"minimize"`, `"none"`). Surrounding
+    /// single quotes emitted by `gsettings get` are stripped automatically.
+    #[must_use]
+    pub fn from_gnome_setting(value: &str) -> Self {
+        let normalized = value.trim().trim_matches('\'').trim().to_ascii_lowercase();
+        match normalized.as_str() {
+            "minimize" => Self::Minimize,
+            "none" => Self::None,
+            "toggle-maximize" | "toggle-maximize-horizontally" | "toggle-maximize-vertically" => {
+                Self::MaximizeOrZoom
+            }
+            _ => Self::MaximizeOrZoom,
+        }
+    }
+
+    /// Parse an OS-specific titlebar double-click preference string for `os`
+    /// (matching `std::env::consts::OS`).
+    #[must_use]
+    pub fn from_os_setting(os: &str, value: &str) -> Self {
+        match os {
+            "macos" => Self::from_macos_default(value),
+            "linux" => Self::from_gnome_setting(value),
             _ => Self::MaximizeOrZoom,
         }
     }
@@ -69,6 +100,10 @@ mod tests {
             TitlebarDoubleClickAction::from_macos_default("Maximize"),
             TitlebarDoubleClickAction::MaximizeOrZoom
         );
+        assert_eq!(
+            TitlebarDoubleClickAction::from_macos_default("Zoom"),
+            TitlebarDoubleClickAction::MaximizeOrZoom
+        );
 
         set_titlebar_double_click_action(TitlebarDoubleClickAction::Minimize);
         assert_eq!(
@@ -76,5 +111,33 @@ mod tests {
             TitlebarDoubleClickAction::Minimize
         );
         set_titlebar_double_click_action(TitlebarDoubleClickAction::MaximizeOrZoom);
+    }
+
+    #[test]
+    fn parses_gnome_and_os_specific_settings() {
+        assert_eq!(
+            TitlebarDoubleClickAction::from_gnome_setting("'minimize'"),
+            TitlebarDoubleClickAction::Minimize
+        );
+        assert_eq!(
+            TitlebarDoubleClickAction::from_gnome_setting(" 'none' "),
+            TitlebarDoubleClickAction::None
+        );
+        assert_eq!(
+            TitlebarDoubleClickAction::from_gnome_setting("'toggle-maximize'"),
+            TitlebarDoubleClickAction::MaximizeOrZoom
+        );
+        assert_eq!(
+            TitlebarDoubleClickAction::from_os_setting("linux", "'minimize'"),
+            TitlebarDoubleClickAction::Minimize
+        );
+        assert_eq!(
+            TitlebarDoubleClickAction::from_os_setting("macos", "None"),
+            TitlebarDoubleClickAction::None
+        );
+        assert_eq!(
+            TitlebarDoubleClickAction::from_os_setting("windows", "minimize"),
+            TitlebarDoubleClickAction::MaximizeOrZoom
+        );
     }
 }
