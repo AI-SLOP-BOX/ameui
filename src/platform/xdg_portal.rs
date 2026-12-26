@@ -10,6 +10,14 @@ pub enum PortalInterface {
 }
 
 impl PortalInterface {
+    /// All known XDG Desktop Portal interfaces modeled by this contract.
+    pub const ALL: [Self; 4] = [
+        Self::FileChooser,
+        Self::OpenUri,
+        Self::Screenshot,
+        Self::Settings,
+    ];
+
     /// Returns the D-Bus interface name for this portal service.
     pub fn dbus_name(self) -> &'static str {
         match self {
@@ -17,6 +25,17 @@ impl PortalInterface {
             Self::OpenUri => "org.freedesktop.portal.OpenURI",
             Self::Screenshot => "org.freedesktop.portal.Screenshot",
             Self::Settings => "org.freedesktop.portal.Settings",
+        }
+    }
+
+    /// Returns a stable lowercase identifier for logs and diagnostics.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::FileChooser => "file_chooser",
+            Self::OpenUri => "open_uri",
+            Self::Screenshot => "screenshot",
+            Self::Settings => "settings",
         }
     }
 }
@@ -58,12 +77,18 @@ pub fn is_sandboxed_linux() -> bool {
     is_sandboxed_env(flatpak.as_deref(), snap.as_deref())
 }
 
-/// Opens `uri` via the supplied XDG Desktop Portal backend.
-pub fn portal_open_uri_with(uri: &str, backend: &dyn XdgPortalBackend) -> Result<(), String> {
-    if uri.trim().is_empty() {
+/// Trims and validates that a URI passed to XDG Desktop Portal is non-empty.
+pub fn validate_portal_uri(uri: &str) -> Result<&str, String> {
+    let trimmed = uri.trim();
+    if trimmed.is_empty() {
         return Err("uri must not be empty".to_string());
     }
-    backend.open_uri(uri)
+    Ok(trimmed)
+}
+
+/// Opens `uri` via the supplied XDG Desktop Portal backend.
+pub fn portal_open_uri_with(uri: &str, backend: &dyn XdgPortalBackend) -> Result<(), String> {
+    backend.open_uri(validate_portal_uri(uri)?)
 }
 
 /// Opens `uri` via the default XDG Desktop Portal backend.
@@ -109,10 +134,24 @@ mod tests {
         let backend = RecordingPortal(RefCell::new(Vec::new()));
         assert!(backend.supports(PortalInterface::OpenUri));
         assert!(!backend.supports(PortalInterface::Settings));
-        portal_open_uri_with("https://example.com", &backend).unwrap();
+        portal_open_uri_with("  https://example.com  ", &backend).unwrap();
         assert_eq!(
             backend.0.borrow().as_slice(),
             &["https://example.com".to_string()]
         );
+    }
+
+    #[test]
+    fn exposes_all_portal_interfaces_and_labels() {
+        assert_eq!(PortalInterface::ALL.len(), 4);
+        assert_eq!(PortalInterface::FileChooser.as_str(), "file_chooser");
+        assert_eq!(PortalInterface::OpenUri.as_str(), "open_uri");
+        assert_eq!(PortalInterface::Screenshot.as_str(), "screenshot");
+        assert_eq!(PortalInterface::Settings.as_str(), "settings");
+        assert_eq!(
+            validate_portal_uri(" https://ameui.dev ").unwrap(),
+            "https://ameui.dev"
+        );
+        assert!(validate_portal_uri("   ").is_err());
     }
 }
