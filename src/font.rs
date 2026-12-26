@@ -2,6 +2,73 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+/// Font rasterizer hinting strength configuration (#960).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum FontHintingMode {
+    None,
+    Slight,
+    Full,
+    #[default]
+    SystemDefault,
+}
+
+impl FontHintingMode {
+    /// Returns whether glyph hinting is enabled for this mode.
+    #[must_use]
+    pub const fn is_hinted(self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    /// Resolves `SystemDefault` to a concrete platform default
+    /// (`None` on macOS for smooth text, `Slight` elsewhere).
+    #[must_use]
+    pub const fn resolve_for_platform(self, platform: crate::platform::DesktopPlatform) -> Self {
+        match self {
+            Self::SystemDefault => match platform {
+                crate::platform::DesktopPlatform::MacOs => Self::None,
+                _ => Self::Slight,
+            },
+            explicit => explicit,
+        }
+    }
+
+    /// Packs the hinting mode into a compact integer code.
+    #[must_use]
+    pub const fn to_u8(self) -> u8 {
+        match self {
+            Self::None => 0,
+            Self::Slight => 1,
+            Self::Full => 2,
+            Self::SystemDefault => 3,
+        }
+    }
+
+    /// Restores a hinting mode from [`Self::to_u8`].
+    #[must_use]
+    pub const fn from_u8(value: u8) -> Self {
+        match value {
+            0 => Self::None,
+            1 => Self::Slight,
+            2 => Self::Full,
+            _ => Self::SystemDefault,
+        }
+    }
+}
+
+static FONT_HINTING_MODE: std::sync::atomic::AtomicU8 =
+    std::sync::atomic::AtomicU8::new(FontHintingMode::SystemDefault.to_u8());
+
+/// Returns the current app-wide font hinting mode (#960).
+#[must_use]
+pub fn font_hinting_mode() -> FontHintingMode {
+    FontHintingMode::from_u8(FONT_HINTING_MODE.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// Sets the app-wide font hinting mode (#960).
+pub fn set_font_hinting_mode(mode: FontHintingMode) {
+    FONT_HINTING_MODE.store(mode.to_u8(), std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Unicode script bucket used by a declarative [`FontProfile`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FontScript {
@@ -151,6 +218,40 @@ mod tests {
         assert_eq!(
             fonts.font_data()[0].len(),
             include_bytes!("../tests/fixtures/fonts/FiraMono-Medium.ttf").len()
+        );
+    }
+
+    #[test]
+    fn font_hinting_mode_round_trips_and_resolves_platform_defaults() {
+        use super::FontHintingMode;
+        use crate::platform::DesktopPlatform;
+
+        assert_eq!(FontHintingMode::default(), FontHintingMode::SystemDefault);
+        assert!(!FontHintingMode::None.is_hinted());
+        assert!(FontHintingMode::Slight.is_hinted());
+        assert!(FontHintingMode::Full.is_hinted());
+
+        for mode in [
+            FontHintingMode::None,
+            FontHintingMode::Slight,
+            FontHintingMode::Full,
+            FontHintingMode::SystemDefault,
+        ] {
+            assert_eq!(FontHintingMode::from_u8(mode.to_u8()), mode);
+        }
+        assert_eq!(FontHintingMode::from_u8(99), FontHintingMode::SystemDefault);
+
+        assert_eq!(
+            FontHintingMode::SystemDefault.resolve_for_platform(DesktopPlatform::MacOs),
+            FontHintingMode::None
+        );
+        assert_eq!(
+            FontHintingMode::SystemDefault.resolve_for_platform(DesktopPlatform::Linux),
+            FontHintingMode::Slight
+        );
+        assert_eq!(
+            FontHintingMode::Full.resolve_for_platform(DesktopPlatform::MacOs),
+            FontHintingMode::Full
         );
     }
 
