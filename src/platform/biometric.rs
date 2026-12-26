@@ -7,12 +7,34 @@ pub enum BiometricCapability {
     Unavailable,
 }
 
+impl BiometricCapability {
+    /// Returns `true` when biometric authentication can be invoked immediately.
+    #[must_use]
+    pub const fn is_available(self) -> bool {
+        matches!(self, Self::Available)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BiometricOutcome {
     Success,
     Cancelled,
     Unavailable,
     Failed,
+}
+
+impl BiometricOutcome {
+    /// Returns `true` when authentication succeeded.
+    #[must_use]
+    pub const fn is_success(self) -> bool {
+        matches!(self, Self::Success)
+    }
+
+    /// Returns `true` when the user dismissed or cancelled the prompt.
+    #[must_use]
+    pub const fn is_cancelled(self) -> bool {
+        matches!(self, Self::Cancelled)
+    }
 }
 
 pub trait BiometricBackend {
@@ -32,36 +54,73 @@ impl BiometricBackend for NoopBiometricBackend {
     }
 }
 
-pub fn authenticate_biometric_with(reason: &str, backend: &dyn BiometricBackend) -> BiometricOutcome {
+pub fn authenticate_biometric_with(
+    reason: &str,
+    backend: &dyn BiometricBackend,
+) -> BiometricOutcome {
     if reason.trim().is_empty() {
         return BiometricOutcome::Failed;
     }
     backend.authenticate(reason)
 }
 
+/// Checks `backend.capability()` before prompting and returns `Unavailable` if not ready.
+pub fn authenticate_if_available(reason: &str, backend: &dyn BiometricBackend) -> BiometricOutcome {
+    if !backend.capability().is_available() {
+        return BiometricOutcome::Unavailable;
+    }
+    authenticate_biometric_with(reason, backend)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    struct StubBio(BiometricOutcome);
+
+    struct StubBio {
+        capability: BiometricCapability,
+        outcome: BiometricOutcome,
+    }
+
     impl BiometricBackend for StubBio {
         fn capability(&self) -> BiometricCapability {
-            BiometricCapability::Available
+            self.capability
         }
         fn authenticate(&self, _reason: &str) -> BiometricOutcome {
-            self.0
+            self.outcome
         }
     }
+
     #[test]
     fn validates_reason_and_returns_outcome() {
-        let b = StubBio(BiometricOutcome::Success);
-        assert_eq!(authenticate_biometric_with(" ", &b), BiometricOutcome::Failed);
+        let b = StubBio {
+            capability: BiometricCapability::Available,
+            outcome: BiometricOutcome::Success,
+        };
+        assert!(b.capability().is_available());
         assert_eq!(
-            authenticate_biometric_with("Unlock vault", &b),
-            BiometricOutcome::Success
+            authenticate_biometric_with(" ", &b),
+            BiometricOutcome::Failed
         );
+        let outcome = authenticate_biometric_with("Unlock vault", &b);
+        assert!(outcome.is_success());
+        assert!(!outcome.is_cancelled());
         assert_eq!(
             authenticate_biometric_with("Unlock", &NoopBiometricBackend),
             BiometricOutcome::Unavailable
         );
+    }
+
+    #[test]
+    fn skips_prompt_when_biometric_unavailable_or_not_enrolled() {
+        let not_enrolled = StubBio {
+            capability: BiometricCapability::NotEnrolled,
+            outcome: BiometricOutcome::Success,
+        };
+        assert!(!not_enrolled.capability().is_available());
+        assert_eq!(
+            authenticate_if_available("Unlock", &not_enrolled),
+            BiometricOutcome::Unavailable
+        );
+        assert!(BiometricOutcome::Cancelled.is_cancelled());
     }
 }
