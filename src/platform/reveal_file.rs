@@ -22,7 +22,12 @@ impl RevealFileBackend for NoopRevealFileBackend {
 }
 
 /// Builds the platform-native CLI command `(program, args)` for revealing `path`.
+///
+/// Returns `None` when `path` is empty or `os` is not recognized.
 pub fn reveal_command_for_target(path: &Path, os: &str) -> Option<(&'static str, Vec<String>)> {
+    if path.as_os_str().is_empty() {
+        return None;
+    }
     let target = path.to_string_lossy().into_owned();
     match os {
         "macos" => Some(("open", vec!["-R".to_string(), target])),
@@ -37,6 +42,11 @@ pub fn reveal_command_for_target(path: &Path, os: &str) -> Option<(&'static str,
         }
         _ => None,
     }
+}
+
+/// Builds the reveal CLI command for the current compilation target OS.
+pub fn reveal_command(path: &Path) -> Option<(&'static str, Vec<String>)> {
+    reveal_command_for_target(path, std::env::consts::OS)
 }
 
 /// Highlights `path` inside the OS file manager via `backend`.
@@ -76,6 +86,9 @@ mod tests {
 
     #[test]
     fn builds_commands_and_forwards_to_backend() {
+        assert_eq!(reveal_command_for_target(Path::new(""), "macos"), None);
+        assert_eq!(reveal_command(Path::new("")), None);
+
         let mac = reveal_command_for_target(Path::new("/tmp/a.txt"), "macos").unwrap();
         assert_eq!(
             mac,
