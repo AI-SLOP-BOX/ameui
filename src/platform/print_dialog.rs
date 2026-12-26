@@ -21,6 +21,32 @@ pub struct PrintRequest {
 }
 
 impl PrintRequest {
+    /// Creates a print request from raw PDF bytes.
+    #[must_use]
+    pub fn pdf_bytes(job_name: Option<String>, bytes: Vec<u8>) -> Self {
+        Self {
+            job_name,
+            source: PrintSource::PdfBytes(bytes),
+        }
+    }
+
+    /// Creates a print request from a file path.
+    #[must_use]
+    pub fn file_path(job_name: Option<String>, path: impl Into<PathBuf>) -> Self {
+        Self {
+            job_name,
+            source: PrintSource::FilePath(path.into()),
+        }
+    }
+
+    /// Returns `true` when a non-blank job name is provided.
+    #[must_use]
+    pub fn has_job_name(&self) -> bool {
+        self.job_name
+            .as_deref()
+            .is_some_and(|name| !name.trim().is_empty())
+    }
+
     /// Validates that the print source is non-empty.
     pub fn validate(&self) -> Result<(), String> {
         match &self.source {
@@ -83,22 +109,15 @@ mod tests {
 
     #[test]
     fn validates_and_forwards_print_request() {
-        let empty_pdf = PrintRequest {
-            job_name: Some("Empty".to_string()),
-            source: PrintSource::PdfBytes(Vec::new()),
-        };
+        let empty_pdf = PrintRequest::pdf_bytes(Some("Empty".to_string()), Vec::new());
         assert!(print_document(&empty_pdf).is_err());
 
-        let empty_path = PrintRequest {
-            job_name: None,
-            source: PrintSource::FilePath(PathBuf::new()),
-        };
+        let empty_path = PrintRequest::file_path(None, PathBuf::new());
+        assert!(!empty_path.has_job_name());
         assert!(print_document(&empty_path).is_err());
 
-        let valid = PrintRequest {
-            job_name: Some("Invoice #42".to_string()),
-            source: PrintSource::PdfBytes(b"%PDF-1.7".to_vec()),
-        };
+        let valid = PrintRequest::pdf_bytes(Some("Invoice #42".to_string()), b"%PDF-1.7".to_vec());
+        assert!(valid.has_job_name());
         assert!(print_document(&valid).is_err());
 
         let backend = RecordingPrint(RefCell::new(Vec::new()));
