@@ -12,11 +12,55 @@ pub enum SensorKind {
     AmbientLight,
 }
 
+impl SensorKind {
+    /// Returns `true` when samples from this sensor are 3-axis vectors.
+    #[must_use]
+    pub const fn is_vector3(self) -> bool {
+        matches!(
+            self,
+            Self::Accelerometer | Self::Gyroscope | Self::Magnetometer
+        )
+    }
+
+    /// Canonical lowercase identifier for diagnostics and serialization.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Accelerometer => "accelerometer",
+            Self::Gyroscope => "gyroscope",
+            Self::Magnetometer => "magnetometer",
+            Self::AmbientLight => "ambient_light",
+        }
+    }
+}
+
 /// Latest sample reading from a device sensor.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SensorReading {
     Vec3 { x: f32, y: f32, z: f32 },
     Lux(f32),
+}
+
+impl SensorReading {
+    /// Returns `true` when all numeric components in this reading are finite.
+    #[must_use]
+    pub const fn is_finite(&self) -> bool {
+        match *self {
+            Self::Vec3 { x, y, z } => x.is_finite() && y.is_finite() && z.is_finite(),
+            Self::Lux(lux) => lux.is_finite(),
+        }
+    }
+
+    /// Returns the Euclidean magnitude for finite `Vec3` samples.
+    #[must_use]
+    pub fn magnitude(&self) -> Option<f32> {
+        match *self {
+            Self::Vec3 { x, y, z } if x.is_finite() && y.is_finite() && z.is_finite() => {
+                Some((x * x + y * y + z * z).sqrt())
+            }
+            _ => None,
+        }
+    }
 }
 
 /// Errors reported by a device sensor backend.
@@ -26,6 +70,14 @@ pub enum SensorError {
     Unsupported,
     /// Host backend returned an error description.
     Backend(String),
+}
+
+impl SensorError {
+    /// Returns `true` when the requested sensor is unsupported.
+    #[must_use]
+    pub const fn is_unsupported(&self) -> bool {
+        matches!(self, Self::Unsupported)
+    }
 }
 
 /// Host backend contract for subscribing to motion and ambient sensors.
@@ -72,9 +124,11 @@ mod tests {
     #[test]
     fn noop_sensor_backend_returns_unsupported() {
         let backend = NoopDeviceSensorBackend;
-        assert_eq!(
-            backend.subscribe(SensorKind::Accelerometer),
-            Err(SensorError::Unsupported)
+        assert!(
+            backend
+                .subscribe(SensorKind::Accelerometer)
+                .unwrap_err()
+                .is_unsupported()
         );
         assert_eq!(
             backend.pause(SensorKind::Gyroscope),
@@ -85,5 +139,31 @@ mod tests {
             Err(SensorError::Unsupported)
         );
         assert_eq!(backend.latest(SensorKind::Magnetometer), None);
+    }
+
+    #[test]
+    fn inspects_sensor_kinds_and_readings() {
+        assert!(SensorKind::Accelerometer.is_vector3());
+        assert!(!SensorKind::AmbientLight.is_vector3());
+        assert_eq!(SensorKind::Gyroscope.as_str(), "gyroscope");
+
+        let sample = SensorReading::Vec3 {
+            x: 3.0,
+            y: 4.0,
+            z: 0.0,
+        };
+        assert!(sample.is_finite());
+        assert_eq!(sample.magnitude(), Some(5.0));
+
+        let nan_sample = SensorReading::Vec3 {
+            x: f32::NAN,
+            y: 0.0,
+            z: 0.0,
+        };
+        assert!(!nan_sample.is_finite());
+        assert_eq!(nan_sample.magnitude(), None);
+
+        assert!(SensorReading::Lux(250.0).is_finite());
+        assert_eq!(SensorReading::Lux(250.0).magnitude(), None);
     }
 }
