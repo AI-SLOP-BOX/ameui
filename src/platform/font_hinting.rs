@@ -21,6 +21,9 @@ pub enum FontHintingMode {
 }
 
 impl FontHintingMode {
+    /// All supported hinting modes in canonical cycle order.
+    pub const ALL: [Self; 4] = [Self::SystemDefault, Self::None, Self::Slight, Self::Full];
+
     /// Resolve `SystemDefault` into a concrete hinting mode for a target OS name
     /// (as returned by `std::env::consts::OS`).
     pub const fn resolve_for_os(self, os: &str) -> Self {
@@ -39,6 +42,31 @@ impl FontHintingMode {
     /// Resolve `SystemDefault` for the current compilation target.
     pub const fn resolve(self) -> Self {
         self.resolve_for_os(std::env::consts::OS)
+    }
+
+    /// Returns `true` when this mode explicitly enables glyph grid-fitting.
+    pub const fn is_grid_fitted(self) -> bool {
+        matches!(self, Self::Slight | Self::Full)
+    }
+
+    /// Returns `true` when this mode defers to the host OS convention.
+    pub const fn is_system_default(self) -> bool {
+        matches!(self, Self::SystemDefault)
+    }
+
+    /// Returns `true` when hinting is applied primarily along the vertical axis.
+    pub const fn vertical_only(self) -> bool {
+        matches!(self, Self::Slight)
+    }
+
+    /// Advances to the next hinting mode in [`Self::ALL`] order.
+    pub const fn next(self) -> Self {
+        match self {
+            Self::SystemDefault => Self::None,
+            Self::None => Self::Slight,
+            Self::Slight => Self::Full,
+            Self::Full => Self::SystemDefault,
+        }
     }
 
     /// Canonical lowercase identifier for serialization / config files.
@@ -135,6 +163,23 @@ mod tests {
             FontHintingMode::Full.resolve_for_os("macos"),
             FontHintingMode::Full
         );
+    }
+
+    #[test]
+    fn inspects_and_cycles_hinting_modes() {
+        assert!(FontHintingMode::SystemDefault.is_system_default());
+        assert!(!FontHintingMode::None.is_grid_fitted());
+        assert!(FontHintingMode::Slight.is_grid_fitted());
+        assert!(FontHintingMode::Full.is_grid_fitted());
+        assert!(FontHintingMode::Slight.vertical_only());
+        assert!(!FontHintingMode::Full.vertical_only());
+
+        let mut mode = FontHintingMode::ALL[0];
+        for expected in FontHintingMode::ALL.iter().skip(1) {
+            mode = mode.next();
+            assert_eq!(mode, *expected);
+        }
+        assert_eq!(mode.next(), FontHintingMode::SystemDefault);
     }
 
     #[test]
