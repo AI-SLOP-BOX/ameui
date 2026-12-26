@@ -97,17 +97,31 @@ impl CaretBlink {
         (self.phase_at(now_ms) as f64) < self.duty as f64
     }
 
-    /// Milliseconds remaining from `now_ms` until the next visibility flip.
-    /// Returns `None` for solid/always-hidden profiles (`period_ms == 0`,
-    /// `duty <= 0`, or `duty >= 1`).
+    /// Milliseconds remaining from `now_ms` until the next discrete visibility
+    /// flip, matching [`Self::visible_at`]. Returns `None` for profiles that
+    /// never flip (`period_ms <= 1`, `duty <= 0`, `duty >= 1`, or duties whose
+    /// threshold falls outside any discrete millisecond boundary).
     pub fn next_transition_ms(&self, now_ms: u64) -> Option<u64> {
-        if self.period_ms == 0 || self.duty <= 0.0 || self.duty >= 1.0 {
+        if self.period_ms <= 1 || self.duty <= 0.0 || self.duty >= 1.0 {
             return None;
         }
-        let on_ms = ((self.period_ms as f64) * (self.duty as f64))
-            .round()
-            .clamp(1.0, (self.period_ms.saturating_sub(1)).max(1) as f64)
-            as u64;
+        // Find the smallest offset in 0..=period_ms where visible_at becomes false,
+        // matching the exact f32/f64 comparison in phase_at/visible_at.
+        let mut lo = 0u64;
+        let mut hi = self.period_ms;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let phase = (mid as f32 / self.period_ms as f32) as f64;
+            if phase < self.duty as f64 {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let on_ms = lo;
+        if on_ms == 0 || on_ms >= self.period_ms {
+            return None;
+        }
         let offset = now_ms % self.period_ms;
         if offset < on_ms {
             Some(on_ms - offset)
@@ -416,6 +430,15 @@ mod tests {
         assert_eq!(blink.next_transition_ms(530), Some(530));
         assert_eq!(blink.next_transition_ms(700), Some(360));
         assert_eq!(CaretBlink::new(0, 0.5).next_transition_ms(100), None);
+        assert_eq!(CaretBlink::new(1, 0.5).next_transition_ms(0), None);
+        assert_eq!(CaretBlink::new(100, 1e-6).next_transition_ms(0), Some(1));
+        assert_eq!(CaretBlink::new(100, 1.0 - 1e-6).next_transition_ms(0), None);
+        let frac = CaretBlink::new(1001, 0.25);
+        assert!(frac.visible_at(250));
+        assert!(!frac.visible_at(251));
+        assert_eq!(frac.next_transition_ms(0), Some(251));
+        assert_eq!(frac.next_transition_ms(250), Some(1));
+        assert_eq!(frac.next_transition_ms(251), Some(750));
         assert_eq!(CaretBlink::new(1000, 1.0).next_transition_ms(100), None);
         assert_eq!(CaretBlink::new(1000, 0.0).next_transition_ms(100), None);
     }
