@@ -152,6 +152,40 @@ pub fn parse_os_release_id(contents: &str) -> Option<String> {
     None
 }
 
+static PREFERS_REDUCED_TRANSPARENCY: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Returns whether the user or OS requests reduced surface transparency (#959).
+///
+/// Hosts and platform backends update this via
+/// [`set_prefers_reduced_transparency`] when macOS
+/// `accessibilityDisplayShouldReduceTransparency`, iOS
+/// `UIAccessibility.isReduceTransparencyEnabled`, or Windows transparency
+/// effects change.
+#[must_use]
+pub fn prefers_reduced_transparency() -> bool {
+    PREFERS_REDUCED_TRANSPARENCY.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Records the OS/user reduced-transparency accessibility preference (#959).
+pub fn set_prefers_reduced_transparency(enabled: bool) {
+    PREFERS_REDUCED_TRANSPARENCY.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Resolves effective surface alpha honoring `reduced_transparency` (#959).
+///
+/// When `reduced_transparency` is enabled, translucent glass/blur/acrylic
+/// surfaces fall back to solid opaque (`1.0`). Non-finite inputs also fall
+/// back to `1.0`.
+#[must_use]
+pub fn resolve_surface_opacity(requested_alpha: f32, reduced_transparency: bool) -> f32 {
+    if reduced_transparency || !requested_alpha.is_finite() {
+        1.0
+    } else {
+        requested_alpha.clamp(0.0, 1.0)
+    }
+}
+
 impl SystemAppearance {
     /// Builds a resolved profile from raw portal/environment inputs.
     #[must_use]
@@ -163,9 +197,8 @@ impl SystemAppearance {
         xdg_current_desktop: Option<&str>,
         os_release_contents: Option<&str>,
     ) -> Self {
-        let (dialog_button_order, corner_radius_px, density) = xdg_current_desktop
-            .map(desktop_preset)
-            .unwrap_or((
+        let (dialog_button_order, corner_radius_px, density) =
+            xdg_current_desktop.map(desktop_preset).unwrap_or((
                 DialogButtonOrder::CancelPrimary,
                 8.0,
                 AppearanceDensity::Default,
@@ -219,6 +252,15 @@ mod tests {
         assert_eq!(app.corner_radius_px, 12.0);
         assert_eq!(app.density, AppearanceDensity::Spacious);
         assert_eq!(app.os_id.as_deref(), Some("ubuntu"));
+    }
+
+    #[test]
+    fn resolves_surface_opacity_for_reduced_transparency() {
+        assert_eq!(resolve_surface_opacity(0.65, false), 0.65);
+        assert_eq!(resolve_surface_opacity(0.65, true), 1.0);
+        assert_eq!(resolve_surface_opacity(1.5, false), 1.0);
+        assert_eq!(resolve_surface_opacity(-0.2, false), 0.0);
+        assert_eq!(resolve_surface_opacity(f32::NAN, false), 1.0);
     }
 
     #[test]
