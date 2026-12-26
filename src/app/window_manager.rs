@@ -128,6 +128,11 @@ pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
             window.set_cursor_visible(*visible);
             true
         }
+        WindowCommand::SetResizeIncrements { increments, .. } => {
+            window
+                .set_resize_increments(increments.map(|(w, h)| winit::dpi::LogicalSize::new(w, h)));
+            true
+        }
         _ => false,
     }
 }
@@ -175,6 +180,10 @@ pub fn apply_registered_command(command: WindowCommand) -> bool {
         WindowCommand::SetCursorVisible { key, visible } => {
             (key.clone(), format!("SetCursorVisible {key} -> {visible}"))
         }
+        WindowCommand::SetResizeIncrements { key, increments } => (
+            key.clone(),
+            format!("SetResizeIncrements {key} -> {increments:?}"),
+        ),
         _ => return false,
     };
     let window = native_windows()
@@ -289,6 +298,11 @@ pub enum WindowCommand {
     SetCursorVisible {
         key: String,
         visible: bool,
+    },
+    /// Snap window resizing to logical cell increments, or clear with `None` (#938).
+    SetResizeIncrements {
+        key: String,
+        increments: Option<(f32, f32)>,
     },
     Close(String),
     SendMessage {
@@ -561,6 +575,31 @@ impl WindowManager {
             return false;
         }
         (self.send)(WindowCommand::SetCursorVisible { key, visible })
+    }
+
+    /// Set or clear logical resize increments for the primary window (#938).
+    /// Non-finite or non-positive increments are normalized to `None`.
+    pub fn set_resize_increments(&self, increments: Option<(f32, f32)>) -> bool {
+        self.set_window_resize_increments(PRIMARY_WINDOW_KEY, increments)
+    }
+
+    /// Set or clear logical resize increments for a named window (#938).
+    /// Non-finite or non-positive increments are normalized to `None`.
+    pub fn set_window_resize_increments(
+        &self,
+        key: impl Into<String>,
+        increments: Option<(f32, f32)>,
+    ) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        let normalized =
+            increments.filter(|&(w, h)| w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0);
+        (self.send)(WindowCommand::SetResizeIncrements {
+            key,
+            increments: normalized,
+        })
     }
 
     /// Request a window close. The target app's `on_close_requested` policy is
