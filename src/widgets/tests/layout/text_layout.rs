@@ -50,7 +50,7 @@ fn constrained_row_reflows_text_height_and_reuses_the_correct_measurement() {
     let mut renderer = WidgetRenderer::new();
     let mut scene = Scene::new();
     let narrow = crate::app::Viewport {
-        width: 1200,
+        width: 720,
         height: 300,
     };
     renderer
