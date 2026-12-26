@@ -681,6 +681,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 ) {
                     self.app.on_event(&ame_event);
                 }
+                let back_exit_requested = matches!(ame_event, AmeEvent::BackRequested)
+                    && !self.ime_composing
+                    && self.app.on_back_requested();
                 if matches!(
                     ame_event,
                     AmeEvent::PointerUp {
@@ -722,7 +725,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     }
                     window.request_redraw();
                 }
-                if self.app.exit_requested() {
+                if back_exit_requested || self.app.exit_requested() {
                     if let Some(window) = &self.window {
                         persist_window_geometry(window, &self.app.window_config());
                     }
@@ -753,6 +756,9 @@ impl<A: App> AmeApplication<A> {
         trace_key_event(ame_event);
         self.handle_ame_window_event(ame_event, scale_factor, false);
         self.app.on_event(ame_event);
+        let back_exit_requested = matches!(ame_event, AmeEvent::BackRequested)
+            && !self.ime_composing
+            && self.app.on_back_requested();
         if !self.pre_dispatch_primary_input(ame_event) {
             self.dispatch_ame_event_pointer(event_loop, ame_event);
         }
@@ -766,7 +772,7 @@ impl<A: App> AmeApplication<A> {
         {
             window.request_redraw();
         }
-        if self.app.exit_requested() {
+        if back_exit_requested || self.app.exit_requested() {
             if let Some(window) = &self.window {
                 persist_window_geometry(window, &self.app.window_config());
             }
