@@ -12,6 +12,23 @@ pub enum MediaPlaybackState {
     Paused,
 }
 
+impl MediaPlaybackState {
+    /// Returns `true` when media is actively playing.
+    #[must_use]
+    pub const fn is_playing(self) -> bool {
+        matches!(self, Self::Playing)
+    }
+
+    /// Toggles between `Playing` and `Paused` (starting playback when `Stopped`).
+    #[must_use]
+    pub const fn toggle(self) -> Self {
+        match self {
+            Self::Playing => Self::Paused,
+            Self::Stopped | Self::Paused => Self::Playing,
+        }
+    }
+}
+
 /// Now Playing metadata published to the host OS.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct MediaMetadata {
@@ -19,6 +36,14 @@ pub struct MediaMetadata {
     pub artist: Option<String>,
     pub album: Option<String>,
     pub duration_ms: Option<u64>,
+}
+
+impl MediaMetadata {
+    /// Returns `true` when no title text is present.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.title.trim().is_empty()
+    }
 }
 
 /// Transport control command delivered by the host OS.
@@ -71,8 +96,21 @@ mod tests {
             album: None,
             duration_ms: Some(180_000),
         };
+        assert!(!meta.is_empty());
+        assert!(MediaMetadata::default().is_empty());
+
         backend.set_metadata(&meta);
         backend.set_playback_state(MediaPlaybackState::Playing, Some(1_000));
         assert_eq!(backend.poll_command(), None);
+
+        assert!(MediaPlaybackState::Playing.is_playing());
+        assert_eq!(
+            MediaPlaybackState::Playing.toggle(),
+            MediaPlaybackState::Paused
+        );
+        assert_eq!(
+            MediaPlaybackState::Stopped.toggle(),
+            MediaPlaybackState::Playing
+        );
     }
 }
