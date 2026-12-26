@@ -178,11 +178,7 @@ impl WidgetRenderer {
                 .clone()
                 .expect("tab buttons carry an action value");
             let now = self.animation_now();
-            let duration_ms = if self.reduced_motion {
-                0
-            } else {
-                TAB_INDICATOR_DURATION_MS
-            };
+            let duration_ms = tab_indicator_duration_ms(self.reduced_motion);
 
             if !self.tab_indicator_motions.contains_key(key) {
                 self.tab_indicator_motions.insert(
