@@ -214,7 +214,7 @@ impl WidgetRenderer {
                 velocity,
                 overscroll: next_overscroll,
                 spring_velocity: 0.0,
-                overscroll_held: touch_drag && next_overscroll != 0.0,
+                overscroll_held: touch_drag,
                 restore_from: 0.0,
                 restore_elapsed_ms: 0,
                 ..previous
@@ -466,3 +466,68 @@ impl WidgetRenderer {
 
 #[path = "part03_animations_ime.rs"]
 mod part03_animations_ime;
+
+#[cfg(test)]
+mod touch_drag_inertia_tests {
+    use super::*;
+    use crate::view::{NodePath, ScrollbarVisibility};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn touch_drag_holds_inertia_until_end_touch_scroll() {
+        let mut renderer = WidgetRenderer::default();
+        let state_ctx = crate::state::StateContext::default();
+        let motion = state_ctx.state(ScrollMotion::default());
+        renderer.scroll_bounds.push(ScrollBounds {
+            identity: NodePath::default(),
+            motion: motion.clone(),
+            x: 0.0,
+            y: 0.0,
+            width: 320.0,
+            height: 200.0,
+            max_offset: 800.0,
+            horizontal: false,
+            scrollbar: ScrollbarVisibility::Auto,
+            clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        });
+        let base = Instant::now();
+        renderer.set_animation_time_override(Some(base));
+
+        // First move establishes scroll timing and moves 20px upward (offset += 20px).
+        assert!(renderer.touch_scroll_at_with_axes(100.0, 100.0, 0.0, -20.0));
+        // Second move 16ms later computes a nonzero fling velocity while still dragging.
+        let t1 = base + Duration::from_millis(16);
+        renderer.set_animation_time_override(Some(t1));
+        assert!(renderer.touch_scroll_at_with_axes(100.0, 100.0, 0.0, -20.0));
+        let held = motion.get();
+        assert!(held.overscroll_held, "active touch drag must hold inertia");
+        assert!(held.offset > 0.0, "expected positive scroll offset");
+        assert!(
+            held.velocity.abs() > 0.0,
+            "expected retained velocity for release"
+        );
+
+        // While finger is still held down, advancing several frames must NOT glide.
+        for step in 2..=6 {
+            let t = base + Duration::from_millis(step * 16);
+            renderer.set_animation_time_override(Some(t));
+            let changed = renderer.advance_scroll_animations(t);
+            assert!(!changed, "fling must not advance while finger is dragging");
+            assert_eq!(motion.get().offset, held.offset);
+        }
+
+        // Releasing the finger launches fling inertia from the retained velocity.
+        assert!(renderer.end_touch_scroll());
+        let t_release = base + Duration::from_millis(112);
+        renderer.set_animation_time_override(Some(t_release));
+        assert!(
+            renderer.advance_scroll_animations(t_release),
+            "expected fling to advance after release"
+        );
+        assert!(
+            motion.get().offset > held.offset,
+            "expected scroll offset to increase during fling after release"
+        );
+    }
+}
