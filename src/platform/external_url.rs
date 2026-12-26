@@ -3,6 +3,17 @@
 /// Allowed outgoing URL schemes for `open_external_url`.
 pub const ALLOWED_URL_SCHEMES: &[&str] = &["https", "http", "mailto"];
 
+/// Extracts the lowercased URL scheme from `url`, when present.
+#[must_use]
+pub fn url_scheme(url: &str) -> Option<String> {
+    let trimmed = url.trim();
+    let (scheme, rest) = trimmed.split_once(':')?;
+    if scheme.is_empty() || rest.is_empty() {
+        return None;
+    }
+    Some(scheme.to_ascii_lowercase())
+}
+
 /// Validates that `url` uses an allowlisted scheme and contains no control characters.
 pub fn validate_external_url(url: &str) -> Result<(), String> {
     let trimmed = url.trim();
@@ -23,6 +34,12 @@ pub fn validate_external_url(url: &str) -> Result<(), String> {
         return Err(format!("disallowed external URL scheme: {scheme}"));
     }
     Ok(())
+}
+
+/// Returns `true` when `url` passes [`validate_external_url`].
+#[must_use]
+pub fn is_allowed_external_url(url: &str) -> bool {
+    validate_external_url(url).is_ok()
 }
 
 /// Host backend contract for opening validated external URLs in the OS default handler.
@@ -68,6 +85,11 @@ mod tests {
 
     #[test]
     fn allowlists_schemes_and_forwards_valid_urls() {
+        assert_eq!(url_scheme("HTTPS://example.com"), Some("https".to_string()));
+        assert_eq!(url_scheme("no-scheme"), None);
+        assert!(is_allowed_external_url("https://example.com"));
+        assert!(!is_allowed_external_url("javascript:alert(1)"));
+
         assert!(open_external_url("javascript:alert(1)").is_err());
         assert!(open_external_url("file:///etc/passwd").is_err());
         assert!(open_external_url("https://example.com\n").is_err());
