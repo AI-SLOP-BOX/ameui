@@ -42,6 +42,35 @@ impl AspectRatioLock {
         let h = (f64::from(w) / f64::from(ratio)).round().max(1.0);
         (w, h.min(f64::from(u32::MAX)) as u32)
     }
+
+    /// Clamp a requested `(width, height)` pair to match the locked aspect ratio,
+    /// preserving `height` and adjusting `width` (both at least `1`).
+    pub fn constrain_height_primary(self, width: u32, height: u32) -> (u32, u32) {
+        let Some(ratio) = self.0 else {
+            return (width, height);
+        };
+        let h = height.max(1);
+        let w = (f64::from(h) * f64::from(ratio)).round().max(1.0);
+        (w.min(f64::from(u32::MAX)) as u32, h)
+    }
+
+    /// Return the largest `(width, height)` pair matching the locked aspect ratio
+    /// that fits inside `(max_width, max_height)` without exceeding either axis
+    /// (both at least `1`).
+    pub fn constrain_fit(self, max_width: u32, max_height: u32) -> (u32, u32) {
+        let Some(ratio) = self.0 else {
+            return (max_width, max_height);
+        };
+        let max_w = max_width.max(1);
+        let max_h = max_height.max(1);
+        let height_for_w = (f64::from(max_w) / f64::from(ratio)).round().max(1.0);
+        if height_for_w <= f64::from(max_h) {
+            (max_w, height_for_w as u32)
+        } else {
+            let width_for_h = (f64::from(max_h) * f64::from(ratio)).round().max(1.0);
+            (width_for_h.min(f64::from(max_w)) as u32, max_h)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -54,12 +83,38 @@ mod tests {
         assert_eq!(AspectRatioLock::new(Some(-1.5)).ratio(), None);
         assert_eq!(AspectRatioLock::new(Some(f32::NAN)).ratio(), None);
         assert_eq!(
+            AspectRatioLock::from_dimensions(f32::MAX, 1e-30).ratio(),
+            None
+        );
+        assert_eq!(
             AspectRatioLock::unlocked().constrain_width_primary(800, 500),
+            (800, 500)
+        );
+        assert_eq!(
+            AspectRatioLock::unlocked().constrain_height_primary(800, 500),
+            (800, 500)
+        );
+        assert_eq!(
+            AspectRatioLock::unlocked().constrain_fit(800, 500),
             (800, 500)
         );
 
         let sixteen_nine = AspectRatioLock::from_dimensions(16.0, 9.0);
         assert_eq!(sixteen_nine.constrain_width_primary(1280, 500), (1280, 720));
         assert_eq!(sixteen_nine.constrain_width_primary(0, 0), (1, 1));
+        assert_eq!(sixteen_nine.constrain_height_primary(500, 720), (1280, 720));
+        assert_eq!(sixteen_nine.constrain_height_primary(0, 0), (1, 1));
+    }
+
+    #[test]
+    fn constrain_fit_keeps_locked_size_within_bounds() {
+        let sixteen_nine = AspectRatioLock::from_dimensions(16.0, 9.0);
+        assert_eq!(sixteen_nine.constrain_fit(1000, 800), (1000, 563));
+        assert_eq!(sixteen_nine.constrain_fit(1600, 500), (889, 500));
+        assert_eq!(sixteen_nine.constrain_fit(0, 0), (1, 1));
+
+        let portrait = AspectRatioLock::from_dimensions(9.0, 16.0);
+        assert_eq!(portrait.constrain_fit(800, 1000), (563, 1000));
+        assert_eq!(portrait.constrain_fit(400, 1000), (400, 711));
     }
 }
