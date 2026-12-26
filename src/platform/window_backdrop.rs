@@ -21,6 +21,18 @@ impl WindowBackdrop {
     pub fn is_translucent(self) -> bool {
         !matches!(self, Self::None)
     }
+
+    /// Returns a stable lowercase identifier for logs and diagnostics.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Mica => "mica",
+            Self::Acrylic => "acrylic",
+            Self::Vibrancy => "vibrancy",
+            Self::Blur => "blur",
+        }
+    }
 }
 
 /// Host backend contract for applying an OS-native backdrop material to a window.
@@ -52,6 +64,42 @@ pub fn set_window_backdrop(backdrop: WindowBackdrop) -> Result<(), String> {
     set_window_backdrop_with(backdrop, &NoopWindowBackdropBackend)
 }
 
+/// Deduplicates repeated backdrop updates before forwarding to a host backend.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WindowBackdropTracker {
+    current: WindowBackdrop,
+}
+
+impl WindowBackdropTracker {
+    /// Creates a new tracker initialized to `WindowBackdrop::None`.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Returns the last backdrop successfully applied.
+    #[must_use]
+    pub fn current(&self) -> WindowBackdrop {
+        self.current
+    }
+
+    /// Applies `backdrop` via `backend` only when it differs from `current()`.
+    ///
+    /// Returns `Ok(true)` if the backend was invoked and `Ok(false)` if skipped.
+    pub fn apply(
+        &mut self,
+        backdrop: WindowBackdrop,
+        backend: &dyn WindowBackdropBackend,
+    ) -> Result<bool, String> {
+        if self.current == backdrop {
+            return Ok(false);
+        }
+        backend.apply_backdrop(backdrop)?;
+        self.current = backdrop;
+        Ok(true)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,5 +126,22 @@ mod tests {
         let backend = RecordingBackdrop(Cell::new(WindowBackdrop::None));
         set_window_backdrop_with(WindowBackdrop::Acrylic, &backend).unwrap();
         assert_eq!(backend.0.get(), WindowBackdrop::Acrylic);
+    }
+
+    #[test]
+    fn exposes_labels_and_deduplicates_backdrop_updates() {
+        assert_eq!(WindowBackdrop::None.as_str(), "none");
+        assert_eq!(WindowBackdrop::Mica.as_str(), "mica");
+        assert_eq!(WindowBackdrop::Acrylic.as_str(), "acrylic");
+        assert_eq!(WindowBackdrop::Vibrancy.as_str(), "vibrancy");
+        assert_eq!(WindowBackdrop::Blur.as_str(), "blur");
+
+        let backend = RecordingBackdrop(Cell::new(WindowBackdrop::None));
+        let mut tracker = WindowBackdropTracker::new();
+        assert!(!tracker.apply(WindowBackdrop::None, &backend).unwrap());
+        assert!(tracker.apply(WindowBackdrop::Mica, &backend).unwrap());
+        assert!(!tracker.apply(WindowBackdrop::Mica, &backend).unwrap());
+        assert_eq!(tracker.current(), WindowBackdrop::Mica);
+        assert_eq!(backend.0.get(), WindowBackdrop::Mica);
     }
 }
