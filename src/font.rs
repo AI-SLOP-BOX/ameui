@@ -69,6 +69,87 @@ pub fn set_font_hinting_mode(mode: FontHintingMode) {
     FONT_HINTING_MODE.store(mode.to_u8(), std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Text anti-aliasing / subpixel LCD rendering mode configuration (#957).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum TextAaMode {
+    Grayscale,
+    SubpixelRgb,
+    SubpixelBgr,
+    #[default]
+    SystemDefault,
+}
+
+impl TextAaMode {
+    /// Returns whether this mode enables subpixel LCD filtering.
+    #[must_use]
+    pub const fn is_subpixel(self) -> bool {
+        matches!(self, Self::SubpixelRgb | Self::SubpixelBgr)
+    }
+
+    /// Resolves `SystemDefault` for the given platform and display scale factor.
+    ///
+    /// On HiDPI displays (`scale_factor >= 1.5` or non-finite), `SystemDefault`
+    /// resolves to `Grayscale`. On standard-DPI displays, it resolves to
+    /// `SubpixelRgb` on Windows and Linux, and `Grayscale` elsewhere.
+    #[must_use]
+    pub fn resolve_for_platform(
+        self,
+        platform: crate::platform::DesktopPlatform,
+        scale_factor: f32,
+    ) -> Self {
+        match self {
+            Self::SystemDefault => {
+                if !scale_factor.is_finite() || scale_factor >= 1.5 {
+                    Self::Grayscale
+                } else {
+                    match platform {
+                        crate::platform::DesktopPlatform::Windows
+                        | crate::platform::DesktopPlatform::Linux => Self::SubpixelRgb,
+                        _ => Self::Grayscale,
+                    }
+                }
+            }
+            explicit => explicit,
+        }
+    }
+
+    /// Packs the anti-aliasing mode into a compact integer code.
+    #[must_use]
+    pub const fn to_u8(self) -> u8 {
+        match self {
+            Self::Grayscale => 0,
+            Self::SubpixelRgb => 1,
+            Self::SubpixelBgr => 2,
+            Self::SystemDefault => 3,
+        }
+    }
+
+    /// Restores an anti-aliasing mode from [`Self::to_u8`].
+    #[must_use]
+    pub const fn from_u8(value: u8) -> Self {
+        match value {
+            0 => Self::Grayscale,
+            1 => Self::SubpixelRgb,
+            2 => Self::SubpixelBgr,
+            _ => Self::SystemDefault,
+        }
+    }
+}
+
+static TEXT_AA_MODE: std::sync::atomic::AtomicU8 =
+    std::sync::atomic::AtomicU8::new(TextAaMode::SystemDefault.to_u8());
+
+/// Returns the current app-wide text anti-aliasing mode (#957).
+#[must_use]
+pub fn text_aa_mode() -> TextAaMode {
+    TextAaMode::from_u8(TEXT_AA_MODE.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// Sets the app-wide text anti-aliasing mode (#957).
+pub fn set_text_aa_mode(mode: TextAaMode) {
+    TEXT_AA_MODE.store(mode.to_u8(), std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Unicode script bucket used by a declarative [`FontProfile`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FontScript {
@@ -252,6 +333,52 @@ mod tests {
         assert_eq!(
             FontHintingMode::Full.resolve_for_platform(DesktopPlatform::MacOs),
             FontHintingMode::Full
+        );
+    }
+
+    #[test]
+    fn text_aa_mode_round_trips_and_resolves_platform_and_scale() {
+        use super::TextAaMode;
+        use crate::platform::DesktopPlatform;
+
+        assert_eq!(TextAaMode::default(), TextAaMode::SystemDefault);
+        assert!(!TextAaMode::Grayscale.is_subpixel());
+        assert!(TextAaMode::SubpixelRgb.is_subpixel());
+        assert!(TextAaMode::SubpixelBgr.is_subpixel());
+
+        for mode in [
+            TextAaMode::Grayscale,
+            TextAaMode::SubpixelRgb,
+            TextAaMode::SubpixelBgr,
+            TextAaMode::SystemDefault,
+        ] {
+            assert_eq!(TextAaMode::from_u8(mode.to_u8()), mode);
+        }
+        assert_eq!(TextAaMode::from_u8(99), TextAaMode::SystemDefault);
+
+        assert_eq!(
+            TextAaMode::SystemDefault.resolve_for_platform(DesktopPlatform::Windows, 1.0),
+            TextAaMode::SubpixelRgb
+        );
+        assert_eq!(
+            TextAaMode::SystemDefault.resolve_for_platform(DesktopPlatform::Linux, 1.25),
+            TextAaMode::SubpixelRgb
+        );
+        assert_eq!(
+            TextAaMode::SystemDefault.resolve_for_platform(DesktopPlatform::Windows, 2.0),
+            TextAaMode::Grayscale
+        );
+        assert_eq!(
+            TextAaMode::SystemDefault.resolve_for_platform(DesktopPlatform::Windows, f32::NAN),
+            TextAaMode::Grayscale
+        );
+        assert_eq!(
+            TextAaMode::SystemDefault.resolve_for_platform(DesktopPlatform::MacOs, 1.0),
+            TextAaMode::Grayscale
+        );
+        assert_eq!(
+            TextAaMode::SubpixelBgr.resolve_for_platform(DesktopPlatform::MacOs, 2.0),
+            TextAaMode::SubpixelBgr
         );
     }
 

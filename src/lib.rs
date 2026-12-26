@@ -587,7 +587,7 @@ pub use event::{
 };
 pub use font::{
     FontFaceSpec, FontHintingMode, FontProfile, FontRegistrationError, FontRegistry, FontScript,
-    font_hinting_mode, set_font_hinting_mode,
+    TextAaMode, font_hinting_mode, set_font_hinting_mode, set_text_aa_mode, text_aa_mode,
 };
 pub use input_shortcut::{InputShortcut, InputShortcutRegistry, InputTrigger, WheelDirection};
 pub use overlay_passthrough::{OverlayHitRect, OverlayPassthroughController};
