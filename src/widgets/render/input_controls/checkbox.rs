@@ -77,6 +77,16 @@ impl WidgetRenderer {
             if *checked || *indeterminate { 1.0 } else { 0.0 },
             120,
         );
+        let hover_tokens = crate::widgets::interaction_polish::interactive_state_tokens(
+            crate::widgets::interaction_polish::InteractiveSurfaceKind::Toggle,
+            crate::widgets::interaction_polish::InteractiveStateKind::Hovered,
+            crate::widgets::interaction_polish::InteractiveThemeMode::Dark,
+        );
+        let press_tokens = crate::widgets::interaction_polish::interactive_state_tokens(
+            crate::widgets::interaction_polish::InteractiveSurfaceKind::Toggle,
+            crate::widgets::interaction_polish::InteractiveStateKind::Pressed,
+            crate::widgets::interaction_polish::InteractiveThemeMode::Dark,
+        );
         let hover_t = self.sample_control_transition(
             crate::widgets::animation_sampling::TweenMap::ControlHover,
             &node.identity,
@@ -85,7 +95,7 @@ impl WidgetRenderer {
             } else {
                 0.0
             },
-            110,
+            u32::try_from(hover_tokens.transition_ms).unwrap_or(u32::MAX),
         );
         let press_t = self.sample_control_transition(
             crate::widgets::animation_sampling::TweenMap::ControlPress,
@@ -95,7 +105,7 @@ impl WidgetRenderer {
             } else {
                 0.0
             },
-            75,
+            u32::try_from(press_tokens.transition_ms).unwrap_or(u32::MAX),
         );
         let box_scale = f64::from(1.0 - 0.08 * press_t);
         let box_transform = if (box_scale - 1.0).abs() < 1e-5 {
