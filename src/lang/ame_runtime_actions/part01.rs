@@ -515,7 +515,11 @@ impl AmeRuntime {
             (Some(sender), Some(content)) => {
                 let status = spec.status.clone();
                 std::thread::spawn(move || {
-                    let success = std::fs::write(&path, content).is_ok();
+                    let success = crate::atomic_file::write_file_atomic(
+                        std::path::Path::new(&path),
+                        content.as_bytes(),
+                    )
+                    .is_ok();
                     if let Some(status) = status {
                         let completion = FileWriteCompletion { status, success };
                         if let Ok(payload) = serde_json::to_string(&completion) {
@@ -537,7 +541,13 @@ impl AmeRuntime {
             }
             (None, content) => {
                 let success = content
-                    .map(|content| std::fs::write(&path, content).is_ok())
+                    .map(|content| {
+                        crate::atomic_file::write_file_atomic(
+                            std::path::Path::new(&path),
+                            content.as_bytes(),
+                        )
+                        .is_ok()
+                    })
                     .unwrap_or(false);
                 apply(self, success);
             }
