@@ -15,9 +15,25 @@ pub enum PowerLifecycleEvent {
 }
 
 impl PowerLifecycleEvent {
+    /// Returns `true` when the event represents entering sleep / suspend.
+    #[must_use]
+    pub const fn is_suspending(self) -> bool {
+        matches!(self, Self::SystemWillSleep)
+    }
+
     /// Returns `true` when the event represents resuming from sleep.
+    #[must_use]
     pub const fn is_resuming(self) -> bool {
         matches!(self, Self::SystemDidWake)
+    }
+
+    /// Canonical lowercase label for diagnostics and logging.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::SystemWillSleep => "system_will_sleep",
+            Self::SystemDidWake => "system_did_wake",
+        }
     }
 }
 
@@ -81,8 +97,17 @@ mod tests {
         assert!(dispatch_power_lifecycle_event(
             PowerLifecycleEvent::SystemDidWake
         ));
+        assert!(PowerLifecycleEvent::SystemWillSleep.is_suspending());
         assert!(!PowerLifecycleEvent::SystemWillSleep.is_resuming());
         assert!(PowerLifecycleEvent::SystemDidWake.is_resuming());
+        assert_eq!(
+            PowerLifecycleEvent::SystemWillSleep.as_str(),
+            "system_will_sleep"
+        );
+        assert_eq!(
+            PowerLifecycleEvent::SystemDidWake.as_str(),
+            "system_did_wake"
+        );
         assert_eq!(
             *seen.lock().unwrap(),
             vec![
