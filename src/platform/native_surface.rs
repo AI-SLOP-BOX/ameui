@@ -73,6 +73,16 @@ impl NativeSurfaceRect {
         }
         px >= self.x && py >= self.y && px < self.x + self.width && py < self.y + self.height
     }
+
+    /// Returns the rectangle area in square logical pixels, or `0.0` when invalid.
+    #[must_use]
+    pub fn area(&self) -> f32 {
+        if self.is_valid() {
+            self.width * self.height
+        } else {
+            0.0
+        }
+    }
 }
 
 /// Result of hit-testing a pointer coordinate against a native surface slot.
@@ -177,6 +187,17 @@ impl NativeSurfaceSlot {
     /// Transitions visibility/lifecycle state (e.g. background pause/resume).
     pub fn set_visibility(&mut self, visibility: NativeSurfaceVisibility) {
         self.visibility = visibility;
+    }
+
+    /// Returns `true` when the surface is currently in the `Visible` lifecycle state.
+    #[must_use]
+    pub const fn is_visible(&self) -> bool {
+        matches!(self.visibility, NativeSurfaceVisibility::Visible)
+    }
+
+    /// Clears all registered AmeUI overlay hit-test regions.
+    pub fn clear_overlay_hit_regions(&mut self) {
+        self.overlay_hit_regions.clear();
     }
 }
 
@@ -283,5 +304,14 @@ mod tests {
             intersect_surface_rects(a, NativeSurfaceRect::new(20.0, 30.0, 100.0, 50.0)),
             Some(NativeSurfaceRect::new(20.0, 30.0, 80.0, 50.0))
         );
+        assert_eq!(a.area(), 10_000.0);
+        assert_eq!(NativeSurfaceRect::new(0.0, 0.0, -5.0, 10.0).area(), 0.0);
+
+        assert!(slot.is_visible());
+        slot.set_visibility(NativeSurfaceVisibility::Hidden);
+        assert!(!slot.is_visible());
+        slot.overlay_hit_regions.push(a);
+        slot.clear_overlay_hit_regions();
+        assert!(slot.overlay_hit_regions.is_empty());
     }
 }
