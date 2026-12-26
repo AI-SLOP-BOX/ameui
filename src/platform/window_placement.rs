@@ -23,16 +23,56 @@ pub struct MonitorWorkArea {
     pub height: u32,
 }
 
+const STORAGE_VERSION: &str = "v1";
+
+fn escape_field(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str(r"\\"),
+            '\n' => out.push_str(r"\n"),
+            '\r' => out.push_str(r"\r"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+fn unescape_field(value: &str) -> Option<String> {
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            match chars.next()? {
+                '\\' => out.push('\\'),
+                'n' => out.push('\n'),
+                'r' => out.push('\r'),
+                _ => return None,
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    Some(out)
+}
+
 impl WindowPlacement {
     /// Clamp this placement's size and origin so the entire window stays within
     /// `work_area` (shrinking if the saved size exceeds the monitor).
+    ///
+    /// Uses saturating `u32 -> i32` conversion so extreme work-area dimensions
+    /// never wrap negative and panic inside `Ord::clamp`.
     pub fn clamp_to_work_area(&self, work_area: MonitorWorkArea) -> Self {
         let max_w = work_area.width.max(1);
         let max_h = work_area.height.max(1);
         let width = self.width.clamp(1, max_w);
         let height = self.height.clamp(1, max_h);
-        let max_x = work_area.x.saturating_add((max_w - width) as i32);
-        let max_y = work_area.y.saturating_add((max_h - height) as i32);
+        let max_x = work_area
+            .x
+            .saturating_add(i32::try_from(max_w - width).unwrap_or(i32::MAX));
+        let max_y = work_area
+            .y
+            .saturating_add(i32::try_from(max_h - height).unwrap_or(i32::MAX));
         Self {
             x: self.x.clamp(work_area.x, max_x),
             y: self.y.clamp(work_area.y, max_y),
@@ -41,6 +81,86 @@ impl WindowPlacement {
             maximized: self.maximized,
             monitor_id: self.monitor_id.clone(),
         }
+    }
+
+    /// Selects the work area matching `self.monitor_id`, or falls back to the
+    /// first available monitor (typically primary) when the saved monitor is
+    /// no longer connected.
+    #[must_use]
+    pub fn select_work_area(
+        &self,
+        monitors: &[(Option<&str>, MonitorWorkArea)],
+    ) -> Option<MonitorWorkArea> {
+        if let Some(target_id) = self.monitor_id.as_deref()
+            && let Some((_, area)) = monitors.iter().find(|(id, _)| *id == Some(target_id))
+        {
+            return Some(*area);
+        }
+        monitors.first().map(|(_, area)| *area)
+    }
+
+    /// Restores this placement within the matching monitor work area (or the
+    /// first available monitor when the saved monitor is disconnected).
+    #[must_use]
+    pub fn restore_within(&self, monitors: &[(Option<&str>, MonitorWorkArea)]) -> Option<Self> {
+        let area = self.select_work_area(monitors)?;
+        Some(self.clamp_to_work_area(area))
+    }
+
+    /// Serializes this placement into a deterministic, dependency-free UTF-8
+    /// text record suitable for config files or key-value stores.
+    #[must_use]
+    pub fn encode(&self) -> String {
+        let maximized = u8::from(self.maximized);
+        let monitor_line = self
+            .monitor_id
+            .as_deref()
+            .map(|id| format!("1:{}", escape_field(id)))
+            .unwrap_or_else(|| "0".to_owned());
+        format!(
+            "{STORAGE_VERSION}\n{}\n{}\n{}\n{}\n{maximized}\n{monitor_line}\n",
+            self.x, self.y, self.width, self.height
+        )
+    }
+
+    /// Parses a placement previously produced by [`Self::encode`]. Returns
+    /// `None` on malformed input, unsupported versions, or non-positive sizes.
+    #[must_use]
+    pub fn decode(raw: &str) -> Option<Self> {
+        let mut lines = raw.lines();
+        if lines.next()? != STORAGE_VERSION {
+            return None;
+        }
+        let x = lines.next()?.parse::<i32>().ok()?;
+        let y = lines.next()?.parse::<i32>().ok()?;
+        let width = lines.next()?.parse::<u32>().ok()?;
+        let height = lines.next()?.parse::<u32>().ok()?;
+        if width == 0 || height == 0 {
+            return None;
+        }
+        let maximized = match lines.next()? {
+            "0" => false,
+            "1" => true,
+            _ => return None,
+        };
+        let monitor_line = lines.next()?;
+        let monitor_id = if monitor_line == "0" {
+            None
+        } else {
+            let escaped = monitor_line.strip_prefix("1:")?;
+            Some(unescape_field(escaped)?)
+        };
+        if lines.next().is_some() {
+            return None;
+        }
+        Some(Self {
+            x,
+            y,
+            width,
+            height,
+            maximized,
+            monitor_id,
+        })
     }
 }
 
@@ -71,5 +191,103 @@ mod tests {
         assert_eq!(restored.height, 876);
         assert!(restored.maximized);
         assert_eq!(restored.monitor_id.as_deref(), Some("secondary"));
+    }
+
+    #[test]
+    fn clamp_to_work_area_handles_extreme_dimensions_without_panicking() {
+        let saved = WindowPlacement {
+            x: i32::MAX,
+            y: i32::MIN,
+            width: 100,
+            height: 100,
+            maximized: false,
+            monitor_id: None,
+        };
+        let huge = MonitorWorkArea {
+            x: 0,
+            y: 0,
+            width: u32::MAX,
+            height: u32::MAX,
+        };
+        let restored = saved.clamp_to_work_area(huge);
+        assert_eq!(restored.x, i32::MAX);
+        assert_eq!(restored.y, 0);
+        assert_eq!(restored.width, 100);
+        assert_eq!(restored.height, 100);
+    }
+
+    #[test]
+    fn encode_decode_round_trips_and_rejects_malformed_inputs() {
+        let cases = [
+            WindowPlacement {
+                x: -1920,
+                y: 48,
+                width: 1280,
+                height: 720,
+                maximized: false,
+                monitor_id: None,
+            },
+            WindowPlacement {
+                x: 120,
+                y: 80,
+                width: 1440,
+                height: 900,
+                maximized: true,
+                monitor_id: Some("DP-1 \\ main\nline\r".to_owned()),
+            },
+        ];
+        for placement in cases {
+            let encoded = placement.encode();
+            assert_eq!(WindowPlacement::decode(&encoded), Some(placement));
+        }
+
+        assert_eq!(WindowPlacement::decode(""), None);
+        assert_eq!(WindowPlacement::decode("v2\n0\n0\n800\n600\n0\n0\n"), None);
+        assert_eq!(WindowPlacement::decode("v1\n0\n0\n0\n600\n0\n0\n"), None);
+        assert_eq!(WindowPlacement::decode("v1\n0\n0\n800\n600\n2\n0\n"), None);
+        assert_eq!(
+            WindowPlacement::decode("v1\n0\n0\n800\n600\n0\n1:bad\\q\n"),
+            None
+        );
+        assert_eq!(
+            WindowPlacement::decode("v1\n0\n0\n800\n600\n0\n0\nextra\n"),
+            None
+        );
+    }
+
+    #[test]
+    fn restores_on_matching_or_fallback_monitor() {
+        let primary = MonitorWorkArea {
+            x: 0,
+            y: 0,
+            width: 1440,
+            height: 900,
+        };
+        let secondary = MonitorWorkArea {
+            x: 1440,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        let saved = WindowPlacement {
+            x: 1600,
+            y: 100,
+            width: 800,
+            height: 600,
+            maximized: false,
+            monitor_id: Some("secondary".to_owned()),
+        };
+
+        let both = [(Some("primary"), primary), (Some("secondary"), secondary)];
+        let on_secondary = saved.restore_within(&both).unwrap();
+        assert_eq!(on_secondary.x, 1600);
+        assert_eq!(on_secondary.y, 100);
+
+        let unplugged = [(Some("primary"), primary)];
+        let on_primary = saved.restore_within(&unplugged).unwrap();
+        assert_eq!(on_primary.x, 640);
+        assert_eq!(on_primary.y, 100);
+
+        assert_eq!(saved.restore_within(&[]), None);
     }
 }
