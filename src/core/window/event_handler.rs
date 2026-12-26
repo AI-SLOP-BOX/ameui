@@ -392,6 +392,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         }
 
         let mut finish_touch_after_dispatch = false;
+        let mut cancel_touch_after_dispatch = false;
         #[cfg(any(target_os = "android", target_os = "ios"))]
         let mut mobile_gesture_events = Vec::new();
         #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -407,6 +408,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 // A second finger turns the interaction into a gesture; don't
                 // leave a widget captured by the first finger.
                 self.cancel_active_primary_touch();
+                self.widgets.cancel_touch_scroll();
                 self.pointer_gestures.active_touch = None;
             }
             is_multi
@@ -510,6 +512,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                             active.last_x = logical_x;
                             active.last_y = logical_y;
                             finish_touch_after_dispatch = true;
+                            cancel_touch_after_dispatch =
+                                matches!(touch.phase, winit::event::TouchPhase::Cancelled);
                             true
                         } else {
                             false
@@ -744,7 +748,11 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             }
         }
         if finish_touch_after_dispatch {
-            self.widgets.end_touch_scroll();
+            if cancel_touch_after_dispatch {
+                self.widgets.cancel_touch_scroll();
+            } else {
+                self.widgets.end_touch_scroll();
+            }
             self.pointer_gestures.active_touch = None;
             self.pointer_position = None;
         }
