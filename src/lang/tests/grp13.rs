@@ -460,6 +460,74 @@ app RadioProbe {
             .all(|b| b.group.as_deref() == Some("radio:choice")),
         "all radios share one selection group for exclusive/arrow-key navigation"
     );
+
+    fn find_radio_group(node: &crate::view::ViewNode) -> Option<&crate::view::ViewNode> {
+        if node.accessibility.as_ref().and_then(|a| a.role)
+            == Some(crate::view::AccessibilityRole::RadioGroup)
+        {
+            return Some(node);
+        }
+        node.children.iter().find_map(find_radio_group)
+    }
+    let group_node = find_radio_group(&tree.root).expect("RadioGroup accessibility role");
+    assert_eq!(
+        group_node
+            .accessibility
+            .as_ref()
+            .and_then(|a| a.name.as_deref()),
+        Some("choice")
+    );
+    assert_eq!(group_node.children.len(), 3);
+    for (child, expected_label) in group_node.children.iter().zip(["Alpha", "Beta", "Gamma"]) {
+        let a11y = child
+            .accessibility
+            .as_ref()
+            .expect("RadioButton accessibility properties");
+        assert_eq!(a11y.role, Some(crate::view::AccessibilityRole::RadioButton));
+        assert_eq!(a11y.name.as_deref(), Some(expected_label));
+    }
+
+    let mut renderer = crate::widgets::WidgetRenderer::new();
+    let update =
+        renderer.accessibility_tree_update(&tree, "RadioProbe", &std::collections::HashMap::new());
+    let has_radio_group = update
+        .nodes
+        .iter()
+        .any(|(_, node)| node.role() == accesskit::Role::RadioGroup);
+    assert!(
+        has_radio_group,
+        "AccessKit tree must contain Role::RadioGroup"
+    );
+    let radio_nodes: Vec<_> = update
+        .nodes
+        .iter()
+        .map(|(_, node)| node)
+        .filter(|node| node.role() == accesskit::Role::RadioButton)
+        .collect();
+    assert_eq!(
+        radio_nodes.len(),
+        3,
+        "AccessKit tree must contain 3 RadioButtons"
+    );
+    assert_eq!(radio_nodes[0].label(), Some("Alpha"));
+    assert_eq!(radio_nodes[0].toggled(), Some(accesskit::Toggled::False));
+    assert_eq!(radio_nodes[1].label(), Some("Beta"));
+    assert_eq!(radio_nodes[1].toggled(), Some(accesskit::Toggled::True));
+    assert_eq!(radio_nodes[2].label(), Some("Gamma"));
+    assert_eq!(radio_nodes[2].toggled(), Some(accesskit::Toggled::False));
+    assert!(radio_nodes[0].supports_action(accesskit::Action::Click));
+    assert!(radio_nodes[0].supports_action(accesskit::Action::Focus));
+
+    let semantics = crate::semantic_export::semantic_tree(&tree, 1.0);
+    let json = serde_json::to_string(&semantics).expect("serialize semantic export");
+    assert!(
+        json.contains("\"radio_group\""),
+        "semantic export must include radio_group"
+    );
+    assert!(
+        json.contains("\"radio_button\""),
+        "semantic export must include radio_button"
+    );
 }
 
 /// REQ-488 pin: `read_only: true` on TextField/TextArea must compile, reach the
