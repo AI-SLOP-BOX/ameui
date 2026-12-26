@@ -100,7 +100,8 @@ mod tests {
                 last_y: 0.0,
                 move_delta_x: 0.0,
                 move_delta_y: 0.0,
-                scroll_candidate: false,
+                scroll_can_x: false,
+                scroll_can_y: false,
                 scrolling: false,
             }),
         };
