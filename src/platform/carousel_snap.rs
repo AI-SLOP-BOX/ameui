@@ -8,19 +8,32 @@ pub struct CarouselCardTransform {
     pub z_index: i32,
 }
 
+impl CarouselCardTransform {
+    /// Returns `true` when the card is at full center scale and opacity.
+    #[must_use]
+    pub fn is_centered(self) -> bool {
+        self.scale >= 0.999 && self.opacity >= 0.999
+    }
+}
+
+/// Returns the zero-based index of the nearest carousel item of width `item_step`.
+#[must_use]
+pub fn nearest_snap_index(scroll_offset: f32, item_step: f32, item_count: usize) -> usize {
+    if item_count <= 1 || !item_step.is_finite() || item_step <= 0.0 || !scroll_offset.is_finite() {
+        return 0;
+    }
+    let max_index = (item_count - 1) as f32;
+    let clamped = scroll_offset.clamp(0.0, max_index * item_step);
+    (clamped / item_step).round() as usize
+}
+
 /// Returns the scroll offset that centers the nearest item of width `item_step`.
 #[must_use]
 pub fn nearest_snap_offset(scroll_offset: f32, item_step: f32, item_count: usize) -> f32 {
     if item_count <= 1 || !item_step.is_finite() || item_step <= 0.0 {
         return 0.0;
     }
-    let max_index = (item_count - 1) as f32;
-    let clamped = if scroll_offset.is_finite() {
-        scroll_offset.clamp(0.0, max_index * item_step)
-    } else {
-        0.0
-    };
-    (clamped / item_step).round() * item_step
+    nearest_snap_index(scroll_offset, item_step, item_count) as f32 * item_step
 }
 
 /// Computes `scale`, `opacity`, and `z_index` from a card's normalized distance from center.
@@ -56,5 +69,16 @@ mod tests {
         assert!(side.scale < center.scale);
         assert!(side.opacity < center.opacity);
         assert!(side.z_index < center.z_index);
+        assert!(center.is_centered());
+        assert!(!side.is_centered());
+    }
+
+    #[test]
+    fn nearest_snap_index_handles_bounds_and_non_finite_values() {
+        assert_eq!(nearest_snap_index(140.0, 200.0, 4), 1);
+        assert_eq!(nearest_snap_index(999.0, 200.0, 4), 3);
+        assert_eq!(nearest_snap_index(-50.0, 200.0, 4), 0);
+        assert_eq!(nearest_snap_index(f32::NAN, 200.0, 4), 0);
+        assert_eq!(nearest_snap_index(100.0, 200.0, 0), 0);
     }
 }
