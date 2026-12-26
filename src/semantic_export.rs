@@ -148,6 +148,8 @@ fn declared_role(role: AccessibilityRole) -> &'static str {
         AccessibilityRole::Heading => "heading",
         AccessibilityRole::Button => "button",
         AccessibilityRole::Checkbox => "checkbox",
+        AccessibilityRole::RadioGroup => "radio_group",
+        AccessibilityRole::RadioButton => "radio_button",
         AccessibilityRole::TextField => "textfield",
         AccessibilityRole::TextArea => "textarea",
         AccessibilityRole::Slider => "slider",

@@ -44,6 +44,8 @@ fn resolve_accessibility_role(view: &ViewNode, declared_role: Option<Accessibili
             AccessibilityRole::Heading => Role::Heading,
             AccessibilityRole::Button => Role::Button,
             AccessibilityRole::Checkbox => Role::CheckBox,
+            AccessibilityRole::RadioGroup => Role::RadioGroup,
+            AccessibilityRole::RadioButton => Role::RadioButton,
             AccessibilityRole::TextField => Role::TextInput,
             AccessibilityRole::TextArea => Role::MultilineTextInput,
             AccessibilityRole::Slider => Role::Slider,
@@ -316,6 +318,11 @@ pub(super) fn append_accessibility_nodes(
     }
 
     apply_kind_accessibility_state(&view.kind, &mut node);
+    if node.role() == Role::RadioButton
+        && let ViewKind::Button { selected, .. } = &view.kind
+    {
+        node.set_toggled(accesskit::Toggled::from(*selected));
+    }
     if node.role() == Role::ComboBox {
         node.set_expanded(ctx.open_select == Some(&view.identity));
     }

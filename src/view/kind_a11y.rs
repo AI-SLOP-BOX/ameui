@@ -42,6 +42,8 @@ pub enum AccessibilityRole {
     Heading,
     Button,
     Checkbox,
+    RadioGroup,
+    RadioButton,
     TextField,
     TextArea,
     Slider,
