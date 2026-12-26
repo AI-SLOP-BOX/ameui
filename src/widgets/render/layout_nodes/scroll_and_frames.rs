@@ -497,8 +497,23 @@ impl WidgetRenderer {
                 // controls (Checkbox/Button/Badge/Tabs) otherwise overflow the
                 // MaxWidth box. Absolute cap is safe in indefinite-width
                 // ancestors such as ScrollView content.
+                let mut hscroll_nodes = Vec::new();
+                let mut stack: Vec<&ViewNode> = node.children.iter().collect();
+                while let Some(current) = stack.pop() {
+                    if matches!(
+                        current.kind,
+                        ViewKind::HorizontalScrollView { .. }
+                            | ViewKind::HorizontalVirtualList { .. }
+                    ) {
+                        if let Some(&layout_node) = self.layout_nodes.get(&current.id) {
+                            hscroll_nodes.push(layout_node);
+                        }
+                        continue;
+                    }
+                    stack.extend(current.children.iter());
+                }
                 for child in &children {
-                    layout.constrain_subtree_max_width(*child, *width as f32)?;
+                    layout.constrain_subtree_max_width(*child, *width as f32, &hscroll_nodes)?;
                 }
                 let style = FlexStyle {
                     size: LayoutSize {
