@@ -322,29 +322,6 @@ impl AmeRuntime {
         true
     }
 
-    /// Arc variant of [`Self::try_drain_leaf_fast_path`] avoiding full-tree clone (#724).
-    pub fn try_drain_leaf_fast_path_arc(
-        &mut self,
-        retained: &mut crate::retained_tree::RetainedTree,
-        view_tree: &mut std::sync::Arc<crate::view::ViewTree>,
-    ) -> bool {
-        let Some(updates) = self.binding_arena.drain_dirty_leaf_updates() else {
-            return false;
-        };
-        let tree_mut = std::sync::Arc::make_mut(view_tree);
-        for (node_id, handle, target) in updates {
-            if let (Some(value), Some(view_id)) = (
-                self.binding_arena.get(handle),
-                retained.get(node_id).map(|n| n.view_id),
-            ) && apply_leaf_value_to_view_node(&mut tree_mut.root, view_id, target, value)
-            {
-                retained.apply_leaf_prop_dirty(node_id, target);
-            }
-        }
-        *self.cached_view_tree.borrow_mut() = Some(std::sync::Arc::clone(view_tree));
-        true
-    }
-
     /// Applies a typed sequence of edits to a host-owned `List<Record>` binding
     /// atomically, returning the resulting row count. Every edit is validated
     /// before any state changes; a failing edit (out-of-bounds index, or a value
