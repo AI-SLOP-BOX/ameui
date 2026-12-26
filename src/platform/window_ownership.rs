@@ -102,6 +102,57 @@ impl WindowOwnershipRegistry {
         self.owners.get(&window_id).copied()
     }
 
+    /// Returns sorted IDs of direct child windows owned by `parent` (#953).
+    #[must_use]
+    pub fn children_of(&self, parent: u64) -> Vec<u64> {
+        let mut children = self
+            .owners
+            .iter()
+            .filter_map(|(&id, ownership)| (ownership.parent == Some(parent)).then_some(id))
+            .collect::<Vec<_>>();
+        children.sort_unstable();
+        children
+    }
+
+    /// Returns sorted IDs of direct modal child windows blocking `parent` (#953).
+    #[must_use]
+    pub fn modal_children(&self, parent: u64) -> Vec<u64> {
+        let mut children = self
+            .owners
+            .iter()
+            .filter_map(|(&id, ownership)| {
+                (ownership.parent == Some(parent) && ownership.kind == WindowOwnershipKind::Modal)
+                    .then_some(id)
+            })
+            .collect::<Vec<_>>();
+        children.sort_unstable();
+        children
+    }
+
+    /// Returns `true` if `window_id` has at least one direct modal child (#953).
+    #[must_use]
+    pub fn is_blocked_by_modal(&self, window_id: u64) -> bool {
+        self.owners.values().any(|ownership| {
+            ownership.parent == Some(window_id) && ownership.kind == WindowOwnershipKind::Modal
+        })
+    }
+
+    /// Walks up `parent` links to return the top-level owner window ID for
+    /// `window_id` (returning `window_id` itself when independent or if a
+    /// defensive step cap is reached) (#953).
+    #[must_use]
+    pub fn root_owner(&self, window_id: u64) -> u64 {
+        let mut current = window_id;
+        let max_steps = self.owners.len() + 1;
+        for _ in 0..max_steps {
+            match self.owners.get(&current).and_then(|o| o.parent) {
+                Some(parent) => current = parent,
+                None => break,
+            }
+        }
+        current
+    }
+
     /// Removes `window_id` and detaches any children pointing to it.
     pub fn remove(&mut self, window_id: u64) {
         self.owners.remove(&window_id);
@@ -130,5 +181,26 @@ mod tests {
         registry.remove(2);
         assert_eq!(registry.get(2), None);
         assert_eq!(registry.get(3), Some(WindowOwnership::independent()));
+    }
+
+    #[test]
+    fn ownership_registry_queries_children_modal_blocks_and_root() {
+        let mut registry = WindowOwnershipRegistry::new();
+        assert!(registry.set_ownership(20, WindowOwnership::transient_for(1)));
+        assert!(registry.set_ownership(10, WindowOwnership::modal_for(1)));
+        assert!(registry.set_ownership(30, WindowOwnership::modal_for(10)));
+
+        assert_eq!(registry.children_of(1), vec![10, 20]);
+        assert_eq!(registry.modal_children(1), vec![10]);
+        assert!(registry.is_blocked_by_modal(1));
+        assert!(registry.is_blocked_by_modal(10));
+        assert!(!registry.is_blocked_by_modal(20));
+        assert_eq!(registry.root_owner(30), 1);
+        assert_eq!(registry.root_owner(1), 1);
+
+        registry.remove(10);
+        assert!(!registry.is_blocked_by_modal(1));
+        assert_eq!(registry.modal_children(1), Vec::<u64>::new());
+        assert_eq!(registry.root_owner(30), 30);
     }
 }
