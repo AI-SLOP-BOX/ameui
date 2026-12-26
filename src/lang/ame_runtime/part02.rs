@@ -590,6 +590,10 @@ impl AmeRuntime {
 
     /// Classify-emits exactly one haptic for a user-confirmed action, keyed
     /// to the host-declared action id.
+    /// Maximum buffered haptic events retained when a host does not drain
+    /// `take_pending_haptics` (prevents unbounded growth in standalone apps).
+    pub(crate) const MAX_PENDING_HAPTICS: usize = 64;
+
     pub(crate) fn fire_haptic(
         &mut self,
         kind: crate::haptics::HapticKind,
@@ -598,6 +602,10 @@ impl AmeRuntime {
         let event = crate::haptics::HapticEvent::new(kind, action_id);
         if let Some(sink) = self.haptic_sink.as_mut() {
             (sink.0)(&event);
+        }
+        if self.pending_haptics.len() >= Self::MAX_PENDING_HAPTICS {
+            let overflow = self.pending_haptics.len() + 1 - Self::MAX_PENDING_HAPTICS;
+            self.pending_haptics.drain(0..overflow);
         }
         self.pending_haptics.push(event);
     }
