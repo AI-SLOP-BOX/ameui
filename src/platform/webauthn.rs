@@ -10,6 +10,14 @@ pub struct PasskeyChallenge {
     pub challenge: Vec<u8>,
 }
 
+impl PasskeyChallenge {
+    /// Returns `true` when `rp_id` is non-blank and `challenge` bytes are non-empty.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        !self.rp_id.trim().is_empty() && !self.challenge.is_empty()
+    }
+}
+
 /// Response returned after a successful passkey operation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PasskeyResponse {
@@ -26,6 +34,20 @@ pub enum PasskeyError {
     Cancelled,
     /// Host backend returned an error description.
     Backend(String),
+}
+
+impl PasskeyError {
+    /// Returns `true` when passkeys are unavailable on this platform.
+    #[must_use]
+    pub fn is_unsupported(&self) -> bool {
+        matches!(self, Self::Unsupported)
+    }
+
+    /// Returns `true` when the user cancelled the prompt.
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        matches!(self, Self::Cancelled)
+    }
 }
 
 /// Host backend contract for passkey registration and assertion.
@@ -67,5 +89,35 @@ mod tests {
             backend.authenticate(&challenge),
             Err(PasskeyError::Unsupported)
         );
+    }
+
+    #[test]
+    fn validates_challenge_and_classifies_errors() {
+        assert!(
+            PasskeyChallenge {
+                rp_id: "example.com".to_owned(),
+                challenge: vec![1, 2, 3],
+            }
+            .is_valid()
+        );
+        assert!(
+            !PasskeyChallenge {
+                rp_id: "  ".to_owned(),
+                challenge: vec![1],
+            }
+            .is_valid()
+        );
+        assert!(
+            !PasskeyChallenge {
+                rp_id: "example.com".to_owned(),
+                challenge: Vec::new(),
+            }
+            .is_valid()
+        );
+
+        assert!(PasskeyError::Unsupported.is_unsupported());
+        assert!(!PasskeyError::Unsupported.is_cancelled());
+        assert!(PasskeyError::Cancelled.is_cancelled());
+        assert!(!PasskeyError::Backend("err".to_owned()).is_unsupported());
     }
 }
