@@ -234,6 +234,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 self.multi_window.set_manager(manager.clone());
                 self.app.on_window_manager_ready(manager);
             }
+            let current_theme = self.window.as_ref().and_then(|window| window.theme());
+            self.sync_system_theme(current_theme);
             self.app.on_event(&AmeEvent::AppResumed);
         }
     }
@@ -704,7 +706,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                             .record(started.elapsed().as_secs_f64() * 1000.0);
                     }
                 }
-                if matches!(ame_event, AmeEvent::SystemThemeChanged { .. }) {
+                if let AmeEvent::SystemThemeChanged { dark } = ame_event {
+                    self.last_system_theme_dark = Some(dark);
                     self.widgets.invalidate_paint_cache();
                     if let Some(window) = &self.window {
                         window.request_redraw();
