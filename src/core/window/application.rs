@@ -48,6 +48,27 @@ impl PointerDispatchProfile {
 }
 
 impl<A: App> AmeApplication<A> {
+    /// Applies the OS/window theme preference to the app when known and changed.
+    /// Deduplicates identical notifications and leaves explicit app theme policies
+    /// untouched when the platform reports `None`.
+    pub(crate) fn sync_system_theme(&mut self, theme: Option<winit::window::Theme>) -> bool {
+        let Some(theme) = theme else {
+            return false;
+        };
+        let dark = crate::event::theme_changed_to_dark(theme);
+        if self.last_system_theme_dark == Some(dark) {
+            return false;
+        }
+        self.last_system_theme_dark = Some(dark);
+        self.app.on_event(&AmeEvent::SystemThemeChanged { dark });
+        self.widgets.invalidate_paint_cache();
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+        self.multi_window.request_redraw_all();
+        true
+    }
+
     pub(crate) fn sync_window_title(&mut self) {
         let Some(window) = &self.window else {
             return;
@@ -158,6 +179,7 @@ impl<A: App> AmeApplication<A> {
             last_resize_redraw: None,
             resize_redraw_due: None,
             last_ime_allowed: None,
+            last_system_theme_dark: None,
             last_ime_purpose: None,
             last_ime_cursor_area: None,
             caret_blink_due: None,
@@ -386,6 +408,8 @@ impl<A: App> AmeApplication<A> {
             let _ = crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
                 .set_has_shadow(false);
         }
+        // Sync OS theme preference before the window becomes visible so the first frame matches.
+        self.sync_system_theme(window.theme());
         window.set_visible(true);
         // A freshly mapped winit window is not guaranteed to be the OS key
         // window (notably on macOS). Without this, keyboard events never
@@ -572,5 +596,71 @@ mod deep_link_dispatch_tests {
         assert_eq!(app.app.messages, vec!["hello host".to_owned()]);
         assert!(app.app.event_links.is_empty());
         assert!(app.app.callback_links.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod system_theme_sync_tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct ThemeRecordingApp {
+        events: Vec<bool>,
+    }
+
+    impl App for ThemeRecordingApp {
+        fn on_event(&mut self, event: &AmeEvent) {
+            if let AmeEvent::SystemThemeChanged { dark } = event {
+                self.events.push(*dark);
+            }
+        }
+    }
+
+    fn harness() -> AmeApplication<ThemeRecordingApp> {
+        let context = StateContext::default();
+        let view_state = context.view_state_store();
+        AmeApplication::new(ThemeRecordingApp::default(), context, view_state)
+    }
+
+    #[test]
+    fn sync_system_theme_emits_on_change_and_deduplicates() {
+        let mut app = harness();
+        assert!(app.sync_system_theme(Some(winit::window::Theme::Dark)));
+        assert_eq!(app.app.events, vec![true]);
+        // Identical notification is deduplicated.
+        assert!(!app.sync_system_theme(Some(winit::window::Theme::Dark)));
+        assert_eq!(app.app.events, vec![true]);
+        // Transition on resume emits again.
+        assert!(app.sync_system_theme(Some(winit::window::Theme::Light)));
+        assert_eq!(app.app.events, vec![true, false]);
+    }
+
+    #[test]
+    fn sync_system_theme_ignores_unknown_preference() {
+        let mut app = harness();
+        assert!(!app.sync_system_theme(None));
+        assert!(app.app.events.is_empty());
+        assert_eq!(app.last_system_theme_dark, None);
+        assert!(app.sync_system_theme(Some(winit::window::Theme::Dark)));
+        assert!(!app.sync_system_theme(None));
+        assert_eq!(app.last_system_theme_dark, Some(true));
+        assert_eq!(app.app.events, vec![true]);
+    }
+
+    #[test]
+    fn sync_system_theme_adapts_default_light_ame_app_before_first_frame() {
+        let source = r#"
+app ThemeStartupProbe {
+  window { title: "Theme" size: 320, 200 min_size: 200, 160 }
+  view { Text("hi") }
+}
+"#;
+        let runtime = crate::lang::compile("theme_startup.ame", source).expect("compiles");
+        let context = StateContext::default();
+        let view_state = context.view_state_store();
+        let mut app = AmeApplication::new(runtime, context, view_state);
+        let initial_bg = app.app.theme().background;
+        assert!(app.sync_system_theme(Some(winit::window::Theme::Dark)));
+        assert_ne!(app.app.theme().background, initial_bg);
     }
 }
