@@ -151,9 +151,28 @@ impl OverlayTransitionState {
     /// Interruptibly updates the target open/closed state. When
     /// `reduced_motion` is enabled, snaps immediately with no intermediate frames.
     pub(crate) fn set_open(&mut self, open: bool, reduced_motion: bool) {
+        let was_open = self.open;
         self.open = open;
         if reduced_motion {
             self.progress = if open { 1.0 } else { 0.0 };
+            return;
+        }
+        if was_open != open && self.progress.is_finite() {
+            let raw = self.progress.clamp(0.0, 1.0);
+            let eased = if was_open {
+                let inv = 1.0 - raw;
+                1.0 - inv * inv * inv
+            } else {
+                raw * raw * raw
+            };
+            // Remap linear progress so the opposite curve yields the exact same
+            // eased opacity, scale, and translation at the reversal instant.
+            self.progress = if open {
+                1.0 - (1.0 - eased).cbrt()
+            } else {
+                eased.cbrt()
+            }
+            .clamp(0.0, 1.0);
         }
     }
 
@@ -270,11 +289,15 @@ mod tests {
         let p_before = drawer.progress;
         assert!(p_before > 0.0 && p_before < 1.0);
 
-        // Closing mid-entry reverses from current progress without snapping.
+        // Closing mid-entry reverses smoothly without snapping visual transforms.
+        let before_rev = drawer.sample(false);
         drawer.set_open(false, false);
-        assert_eq!(drawer.progress, p_before);
+        let after_rev = drawer.sample(false);
+        assert!((before_rev.opacity - after_rev.opacity).abs() < 1e-5);
+        assert!((before_rev.translate_x - after_rev.translate_x).abs() < 1e-4);
         assert!(drawer.advance(55, false));
-        assert!(drawer.progress < p_before && drawer.progress > 0.0);
+        let after_step = drawer.sample(false);
+        assert!(after_step.opacity < after_rev.opacity && after_step.opacity > 0.0);
         assert!(drawer.should_render());
 
         // Reduced motion jumps straight to target and marks settled.
@@ -292,5 +315,25 @@ mod tests {
         drawer.reset(false);
         assert!(drawer.is_settled());
         assert!(!drawer.should_render());
+    }
+
+    #[test]
+    fn reversing_mid_transition_preserves_sampled_transforms() {
+        for elapsed in [40u64, 110, 180] {
+            let mut drawer = OverlayTransitionState::closed(OverlayTransitionKind::DrawerRight);
+            drawer.set_open(true, false);
+            drawer.advance(elapsed, false);
+            let before = drawer.sample(false);
+            drawer.set_open(false, false);
+            let after = drawer.sample(false);
+            assert!((before.opacity - after.opacity).abs() < 1e-5);
+            assert!((before.scale - after.scale).abs() < 1e-5);
+            assert!((before.translate_x - after.translate_x).abs() < 1e-4);
+            assert!((before.translate_y - after.translate_y).abs() < 1e-4);
+            drawer.set_open(true, false);
+            let back = drawer.sample(false);
+            assert!((after.opacity - back.opacity).abs() < 1e-5);
+            assert!((after.translate_x - back.translate_x).abs() < 1e-4);
+        }
     }
 }
