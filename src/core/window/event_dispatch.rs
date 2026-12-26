@@ -24,7 +24,7 @@ impl<A: App> AmeApplication<A> {
         self.dispatch_ame_event_pointer_inner(None, event)
     }
 
-    fn dispatch_ame_event_pointer_inner(
+    pub(super) fn dispatch_ame_event_pointer_inner(
         &mut self,
         event_loop: Option<&ActiveEventLoop>,
         event: &AmeEvent,
@@ -530,6 +530,15 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             AmeEvent::RedrawRequested => self.render_primary_window(event_loop),
+            AmeEvent::Touch {
+                pointer_id,
+                phase,
+                x,
+                y,
+                ..
+            } => {
+                self.dispatch_primary_touch_event(event_loop, *pointer_id, *phase, *x, *y);
+            }
             AmeEvent::CloseRequested => self.handle_primary_close_requested(event_loop),
             event => {
                 self.dispatch_text_and_overlay_key_event(event_loop, event);
@@ -549,5 +558,161 @@ pub(crate) mod detach_scale_override {
     thread_local! {
         pub(crate) static SCALE: Cell<Option<f64>> = const { Cell::new(None) };
         pub(crate) static ORIGIN: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
+    }
+}
+
+#[cfg(test)]
+mod touch_routing_tests {
+    use super::*;
+    use crate::event::TouchPhase;
+
+    fn make_button_app() -> (AmeApplication<crate::lang::AmeRuntime>, (f64, f64)) {
+        let source = r#"
+app TouchButtonProbe {
+  window { title: "Touch" size: 320, 200 min_size: 200, 160 }
+  action go_action {}
+  view {
+    Padding(16) {
+      Button("Go", action: go_action)
+    }
+  }
+}
+"#;
+        let runtime = crate::lang::compile("touch_button.ame", source).expect("compiles");
+        let tree = runtime.view_tree().expect("tree lowers");
+        let context = StateContext::default();
+        let view_state = context.view_state_store();
+        let mut app = AmeApplication::new(runtime, context, view_state);
+        app.widgets
+            .draw(
+                &mut vello::Scene::new(),
+                &tree,
+                Viewport {
+                    width: 320,
+                    height: 200,
+                },
+                &mut app.view_state,
+                &crate::theme::Theme::dark(),
+                1.0,
+            )
+            .expect("draws button");
+        fn find_button_id(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+            if matches!(node.kind, crate::view::ViewKind::Button { .. }) {
+                return Some(node.id);
+            }
+            node.children.iter().find_map(find_button_id)
+        }
+        let button_id = find_button_id(&tree.root).expect("button node exists");
+        let [bx, by, bw, bh] = app
+            .widgets
+            .button_bounds(button_id)
+            .expect("button bounds rendered");
+        let (x, y) = (f64::from(bx + bw * 0.5), f64::from(by + bh * 0.5));
+        app.last_view_tree = Some(std::sync::Arc::new(tree));
+        (app, (x, y))
+    }
+
+    fn seed_active_touch(
+        app: &mut AmeApplication<crate::lang::AmeRuntime>,
+        id: u64,
+        x: f64,
+        y: f64,
+        pressure: Option<f32>,
+        scrolling: bool,
+    ) {
+        app.pointer_gestures.active_touch = Some(ActiveTouch {
+            pointer_id: id,
+            pressure,
+            start_x: x,
+            start_y: y,
+            last_x: x,
+            last_y: y,
+            move_delta_x: 0.0,
+            move_delta_y: 12.0,
+            scroll_candidate: scrolling,
+            scrolling,
+        });
+    }
+
+    #[test]
+    fn primary_touch_tap_activates_button_once() {
+        let (mut app, (x, y)) = make_button_app();
+        seed_active_touch(&mut app, 7, x, y, Some(0.5), false);
+        app.dispatch_pointer_event_for_test(&AmeEvent::Touch {
+            pointer_id: 7,
+            phase: TouchPhase::Started,
+            x,
+            y,
+            pressure: Some(0.5),
+        });
+        app.dispatch_pointer_event_for_test(&AmeEvent::Touch {
+            pointer_id: 7,
+            phase: TouchPhase::Ended,
+            x,
+            y,
+            pressure: Some(0.5),
+        });
+        assert_eq!(app.app.take_pending_action().as_deref(), Some("go_action"));
+        assert!(app.app.take_pending_action().is_none());
+    }
+
+    #[test]
+    fn primary_touch_cancel_and_scroll_do_not_activate_button() {
+        let (mut app, (x, y)) = make_button_app();
+        seed_active_touch(&mut app, 9, x, y, None, false);
+        app.dispatch_pointer_event_for_test(&AmeEvent::Touch {
+            pointer_id: 9,
+            phase: TouchPhase::Started,
+            x,
+            y,
+            pressure: None,
+        });
+        app.dispatch_pointer_event_for_test(&AmeEvent::Touch {
+            pointer_id: 9,
+            phase: TouchPhase::Cancelled,
+            x,
+            y,
+            pressure: None,
+        });
+        app.dispatch_pointer_event_for_test(&AmeEvent::Touch {
+            pointer_id: 9,
+            phase: TouchPhase::Ended,
+            x,
+            y,
+            pressure: None,
+        });
+        assert!(app.app.take_pending_action().is_none());
+
+        // Scroll transition also suppresses button activation on lift.
+        seed_active_touch(&mut app, 11, x, y, None, true);
+        app.dispatch_pointer_event_for_test(&AmeEvent::Touch {
+            pointer_id: 11,
+            phase: TouchPhase::Ended,
+            x,
+            y,
+            pressure: None,
+        });
+        assert!(app.app.take_pending_action().is_none());
+    }
+
+    #[test]
+    fn secondary_unaccepted_touch_is_ignored() {
+        let (mut app, (x, y)) = make_button_app();
+        seed_active_touch(&mut app, 1, x, y, None, false);
+        app.dispatch_pointer_event_for_test(&AmeEvent::Touch {
+            pointer_id: 2,
+            phase: TouchPhase::Started,
+            x,
+            y,
+            pressure: None,
+        });
+        app.dispatch_pointer_event_for_test(&AmeEvent::Touch {
+            pointer_id: 2,
+            phase: TouchPhase::Ended,
+            x,
+            y,
+            pressure: None,
+        });
+        assert!(app.app.take_pending_action().is_none());
     }
 }
