@@ -356,6 +356,15 @@ impl WidgetRenderer {
 
     /// Returns whether a touch starting here can be claimed by a scroll viewport.
     pub fn touch_scrollable_at(&mut self, x: f64, y: f64) -> bool {
+        let (can_x, can_y) = self.touch_scroll_axes_at(x, y);
+        can_x || can_y
+    }
+
+    /// Returns `(can_scroll_x, can_scroll_y)` for scrollable viewports (or
+    /// multiline text areas) covering `(x, y)`.
+    pub fn touch_scroll_axes_at(&mut self, x: f64, y: f64) -> (bool, bool) {
+        let mut can_x = false;
+        let mut can_y = false;
         let scroll_candidates = self.scroll_hit_index.candidates_transformed(
             self.scroll_bounds.len(),
             |index| {
@@ -368,11 +377,11 @@ impl WidgetRenderer {
             x,
             y,
         );
-        if scroll_candidates.into_iter().rev().any(|index| {
-            self.scroll_bounds.get(index).is_some_and(|bounds| {
+        for index in scroll_candidates.into_iter().rev() {
+            if let Some(bounds) = self.scroll_bounds.get(index) {
                 let (lx, ly) =
                     crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
-                bounds.max_offset > 0.0
+                if bounds.max_offset > 0.0
                     && lx >= f64::from(bounds.x)
                     && ly >= f64::from(bounds.y)
                     && lx < f64::from(bounds.x + bounds.width)
@@ -381,9 +390,20 @@ impl WidgetRenderer {
                         .clips
                         .iter()
                         .all(|clip| super::contains_clip(clip, x, y))
-            })
-        }) {
-            return true;
+                {
+                    if bounds.horizontal {
+                        can_x = true;
+                    } else {
+                        can_y = true;
+                    }
+                    if can_x && can_y {
+                        return (true, true);
+                    }
+                }
+            }
+        }
+        if can_y {
+            return (can_x, true);
         }
 
         // Copy only the topmost matching multiline field so the text measurement
@@ -419,13 +439,16 @@ impl WidgetRenderer {
                         .all(|clip| super::contains_clip(clip, x, y))
             })
             .cloned();
-        field.is_some_and(|field| {
+        if field.is_some_and(|field| {
             self.text_area_content_height(
                 &field.value,
                 (field.width - 24.0).max(1.0),
                 field.font_size,
             ) > (field.height - 24.0).max(1.0)
-        })
+        }) {
+            can_y = true;
+        }
+        (can_x, can_y)
     }
 
     /// Scrolls the topmost scroll view beneath the pointer by the supplied pixel delta.
@@ -683,4 +706,46 @@ fn active_text_overlay_respects_scroll_clip_and_modal_occlusion() {
     });
     renderer.record_covering_overlay_for_text(vello::kurbo::Rect::new(0.0, 0.0, 400.0, 400.0));
     assert_eq!(renderer.active_text_covering_rects.len(), 1);
+}
+
+#[cfg(test)]
+mod touch_scroll_axes_tests {
+    use super::*;
+    use crate::view::{NodePath, ScrollbarVisibility};
+
+    #[test]
+    fn touch_scroll_axes_at_distinguishes_horizontal_and_vertical() {
+        let mut renderer = WidgetRenderer::default();
+        let state_ctx = crate::state::StateContext::default();
+        renderer.scroll_bounds.push(ScrollBounds {
+            identity: NodePath::default(),
+            motion: state_ctx.state(ScrollMotion::default()),
+            x: 0.0,
+            y: 0.0,
+            width: 300.0,
+            height: 400.0,
+            max_offset: 500.0,
+            horizontal: false,
+            scrollbar: ScrollbarVisibility::Auto,
+            clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        });
+        assert_eq!(renderer.touch_scroll_axes_at(50.0, 50.0), (false, true));
+        assert_eq!(renderer.touch_scroll_axes_at(450.0, 50.0), (false, false));
+
+        renderer.scroll_bounds.push(ScrollBounds {
+            identity: NodePath::default(),
+            motion: state_ctx.state(ScrollMotion::default()),
+            x: 0.0,
+            y: 100.0,
+            width: 300.0,
+            height: 120.0,
+            max_offset: 200.0,
+            horizontal: true,
+            scrollbar: ScrollbarVisibility::Auto,
+            clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        });
+        assert_eq!(renderer.touch_scroll_axes_at(50.0, 150.0), (true, true));
+    }
 }

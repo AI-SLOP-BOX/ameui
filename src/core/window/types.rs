@@ -211,7 +211,8 @@ pub(crate) struct ActiveTouch {
     pub(crate) last_y: f64,
     pub(crate) move_delta_x: f64,
     pub(crate) move_delta_y: f64,
-    pub(crate) scroll_candidate: bool,
+    pub(crate) scroll_can_x: bool,
+    pub(crate) scroll_can_y: bool,
     pub(crate) scrolling: bool,
 }
 
