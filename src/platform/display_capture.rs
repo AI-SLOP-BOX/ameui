@@ -11,6 +11,22 @@ pub struct CapturedImage {
     pub rgba: Vec<u8>,
 }
 
+impl CapturedImage {
+    /// Returns the expected RGBA8 buffer length (`width * height * 4`), checking for overflow.
+    #[must_use]
+    pub fn expected_byte_len(&self) -> Option<usize> {
+        (self.width as usize)
+            .checked_mul(self.height as usize)?
+            .checked_mul(4)
+    }
+
+    /// Returns `true` when `rgba.len()` matches `width * height * 4` without overflow.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.expected_byte_len() == Some(self.rgba.len())
+    }
+}
+
 /// Errors reported when capturing a display or pixel region.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CaptureError {
@@ -22,6 +38,20 @@ pub enum CaptureError {
     Unsupported,
     /// Host backend returned an error description.
     Backend(String),
+}
+
+impl CaptureError {
+    /// Returns `true` when screen capture permission was denied.
+    #[must_use]
+    pub const fn is_permission_denied(&self) -> bool {
+        matches!(self, Self::PermissionDenied)
+    }
+
+    /// Returns `true` when display capture is unsupported on this platform.
+    #[must_use]
+    pub const fn is_unsupported(&self) -> bool {
+        matches!(self, Self::Unsupported)
+    }
 }
 
 /// Host backend contract for capturing a display surface.
@@ -54,9 +84,27 @@ mod tests {
 
     #[test]
     fn noop_capture_returns_unsupported() {
-        assert_eq!(
-            capture_display(&NoopDisplayCaptureBackend, 0),
-            Err(CaptureError::Unsupported)
-        );
+        let err = capture_display(&NoopDisplayCaptureBackend, 0).unwrap_err();
+        assert!(err.is_unsupported());
+        assert!(!err.is_permission_denied());
+        assert!(CaptureError::PermissionDenied.is_permission_denied());
+    }
+
+    #[test]
+    fn validates_captured_image_buffer_size() {
+        let valid = CapturedImage {
+            width: 2,
+            height: 3,
+            rgba: vec![0; 24],
+        };
+        assert_eq!(valid.expected_byte_len(), Some(24));
+        assert!(valid.is_valid());
+
+        let truncated = CapturedImage {
+            width: 2,
+            height: 3,
+            rgba: vec![0; 10],
+        };
+        assert!(!truncated.is_valid());
     }
 }
