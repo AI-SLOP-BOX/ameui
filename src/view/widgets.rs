@@ -745,7 +745,10 @@ mod shortcut_hint_tests {
                 assert_eq!(properties.name.as_deref(), Some("Shortcut: Ctrl+K"));
                 assert!(matches!(*child, View::HStack(ref items) if items.len() == 2));
             }
-            other => panic!("expected Accessible wrapper, got {other:?}"),
+            other => panic!(
+                "expected Accessible wrapper, got variant {:?}",
+                std::mem::discriminant(&other)
+            ),
         }
 
         let single = KeycapView::new("Esc")
@@ -763,7 +766,10 @@ mod shortcut_hint_tests {
                     }
                 ));
             }
-            other => panic!("expected Accessible single keycap, got {other:?}"),
+            other => panic!(
+                "expected Accessible single keycap, got variant {:?}",
+                std::mem::discriminant(&other)
+            ),
         }
     }
 }
