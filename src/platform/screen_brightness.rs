@@ -24,11 +24,52 @@ impl ScreenBrightnessBackend for NoopScreenBrightnessBackend {
 }
 
 /// Clamps brightness to `0.0..=1.0`, mapping `NaN` to `0.0`.
+#[must_use]
 pub fn clamp_brightness(value: f32) -> f32 {
     if value.is_nan() {
         0.0
     } else {
         value.clamp(0.0, 1.0)
+    }
+}
+
+/// Returns `true` when `value` is finite and within `0.0..=1.0`.
+#[must_use]
+pub fn is_brightness_valid(value: f32) -> bool {
+    value.is_finite() && (0.0..=1.0).contains(&value)
+}
+
+/// Tracks the last applied clamped brightness to avoid redundant backend calls.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ScreenBrightnessTracker {
+    last_brightness: Option<f32>,
+}
+
+impl ScreenBrightnessTracker {
+    /// Returns the last successfully applied brightness, if any.
+    #[must_use]
+    pub const fn last_brightness(&self) -> Option<f32> {
+        self.last_brightness
+    }
+
+    /// Dispatches clamped `value` only when it differs from the last applied value.
+    pub fn apply(
+        &mut self,
+        value: f32,
+        backend: &dyn ScreenBrightnessBackend,
+    ) -> Result<bool, String> {
+        let clamped = clamp_brightness(value);
+        if self.last_brightness == Some(clamped) {
+            return Ok(false);
+        }
+        backend.set_brightness(clamped)?;
+        self.last_brightness = Some(clamped);
+        Ok(true)
+    }
+
+    /// Clears the cached brightness so the next [`Self::apply`] dispatches unconditionally.
+    pub fn reset(&mut self) {
+        self.last_brightness = None;
     }
 }
 
@@ -60,15 +101,19 @@ mod tests {
     use super::*;
     use std::cell::Cell;
 
-    struct MemoryBrightness(Cell<Option<f32>>);
+    struct MemoryBrightness {
+        value: Cell<Option<f32>>,
+        calls: Cell<usize>,
+    }
 
     impl ScreenBrightnessBackend for MemoryBrightness {
         fn get_brightness(&self) -> Option<f32> {
-            self.0.get()
+            self.value.get()
         }
 
         fn set_brightness(&self, value: f32) -> Result<(), String> {
-            self.0.set(Some(value));
+            self.value.set(Some(value));
+            self.calls.set(self.calls.get() + 1);
             Ok(())
         }
     }
@@ -80,11 +125,33 @@ mod tests {
         assert_eq!(clamp_brightness(f32::NAN), 0.0);
         assert_eq!(clamp_brightness(-0.3), 0.0);
         assert_eq!(clamp_brightness(1.8), 1.0);
+        assert!(is_brightness_valid(0.5));
+        assert!(!is_brightness_valid(1.2));
+        assert!(!is_brightness_valid(f32::NAN));
 
-        let backend = MemoryBrightness(Cell::new(None));
+        let backend = MemoryBrightness {
+            value: Cell::new(None),
+            calls: Cell::new(0),
+        };
         set_screen_brightness_with(1.4, &backend).unwrap();
         assert_eq!(get_screen_brightness_with(&backend), Some(1.0));
         set_screen_brightness_with(0.35, &backend).unwrap();
         assert_eq!(get_screen_brightness_with(&backend), Some(0.35));
+    }
+
+    #[test]
+    fn tracker_deduplicates_clamped_brightness() {
+        let backend = MemoryBrightness {
+            value: Cell::new(None),
+            calls: Cell::new(0),
+        };
+        let mut tracker = ScreenBrightnessTracker::default();
+        assert_eq!(tracker.apply(1.5, &backend), Ok(true));
+        assert_eq!(tracker.apply(1.0, &backend), Ok(false));
+        assert_eq!(tracker.last_brightness(), Some(1.0));
+        assert_eq!(backend.calls.get(), 1);
+        tracker.reset();
+        assert_eq!(tracker.apply(1.0, &backend), Ok(true));
+        assert_eq!(backend.calls.get(), 2);
     }
 }
