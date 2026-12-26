@@ -49,6 +49,52 @@ pub fn end_background_task_with(
     backend.end_task(handle)
 }
 
+/// Tracks active background task leases to prevent duplicate release calls.
+#[derive(Clone, Debug, Default)]
+pub struct BackgroundTaskRegistry {
+    active: Vec<BackgroundTaskHandle>,
+}
+
+impl BackgroundTaskRegistry {
+    /// Returns the number of currently active task leases.
+    #[must_use]
+    pub fn active_count(&self) -> usize {
+        self.active.len()
+    }
+
+    /// Returns `true` when a lease with `id` is currently tracked as active.
+    #[must_use]
+    pub fn is_active(&self, id: u64) -> bool {
+        self.active.iter().any(|h| h.id == id)
+    }
+
+    /// Starts a named background task lease and records it as active.
+    pub fn begin(
+        &mut self,
+        name: &str,
+        backend: &dyn BackgroundTaskBackend,
+    ) -> Result<BackgroundTaskHandle, String> {
+        let handle = begin_background_task_with(name, backend)?;
+        self.active.push(handle.clone());
+        Ok(handle)
+    }
+
+    /// Ends a tracked task lease. Returns `Ok(false)` if it was already ended or unknown.
+    pub fn end(&mut self, id: u64, backend: &dyn BackgroundTaskBackend) -> Result<bool, String> {
+        let Some(pos) = self.active.iter().position(|h| h.id == id) else {
+            return Ok(false);
+        };
+        let handle = self.active.remove(pos);
+        match end_background_task_with(&handle, backend) {
+            Ok(()) => Ok(true),
+            Err(err) => {
+                self.active.insert(pos, handle);
+                Err(err)
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,5 +124,19 @@ mod tests {
         assert_eq!(backend.0.borrow().len(), 1);
         end_background_task_with(&handle, &backend).unwrap();
         assert!(backend.0.borrow().is_empty());
+    }
+
+    #[test]
+    fn registry_tracks_active_leases_and_prevents_double_end() {
+        let backend = RecordingTasks(RefCell::new(Vec::new()));
+        let mut reg = BackgroundTaskRegistry::default();
+        let h1 = reg.begin("sync", &backend).unwrap();
+        assert_eq!(reg.active_count(), 1);
+        assert!(reg.is_active(h1.id));
+
+        assert_eq!(reg.end(h1.id, &backend), Ok(true));
+        assert_eq!(reg.active_count(), 0);
+        assert!(!reg.is_active(h1.id));
+        assert_eq!(reg.end(h1.id, &backend), Ok(false));
     }
 }
