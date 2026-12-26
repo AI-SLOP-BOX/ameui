@@ -109,6 +109,7 @@ impl MultiWindowHost {
     }
 
     pub(crate) fn clear_all(&mut self) {
+        WindowManager::unregister_native_window(PRIMARY_WINDOW_KEY);
         for (key, _) in self.secondary.drain() {
             WindowManager::unregister_native_window(&key);
         }
@@ -713,5 +714,24 @@ mod tests {
             manager.focused_window_key().as_deref(),
             Some(PRIMARY_WINDOW_KEY)
         );
+    }
+
+    #[test]
+    fn clear_all_clears_primary_tracking_and_snapshot() {
+        let manager = WindowManager::new(|_| true);
+        let mut host = MultiWindowHost::new();
+        host.set_manager(manager.clone());
+        let primary_winit = WindowId::from(10u64);
+        host.register_primary(primary_winit);
+        assert!(manager.is_open(PRIMARY_WINDOW_KEY));
+
+        host.clear_all();
+        assert!(!manager.is_open(PRIMARY_WINDOW_KEY));
+        assert_eq!(manager.focused_window_key(), None);
+        assert!(host.primary_graph_id.is_none());
+        assert!(host.key_to_graph.is_empty());
+        assert!(host.graph_to_key.is_empty());
+        assert!(host.winit_to_key.is_empty());
+        assert!(WindowManager::native_window(PRIMARY_WINDOW_KEY).is_none());
     }
 }
