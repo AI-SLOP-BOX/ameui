@@ -13,6 +13,40 @@ pub struct BatteryStatus {
     pub charging: bool,
 }
 
+impl BatteryStatus {
+    /// Returns a copy with `level` clamped to `0.0..=1.0` and non-finite values mapped to `None`.
+    #[must_use]
+    pub fn sanitized(self) -> Self {
+        let level = self
+            .level
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(0.0, 1.0));
+        Self {
+            level,
+            charging: self.charging,
+        }
+    }
+
+    /// Returns the charge level rounded to an integer percentage in `0..=100`, when known.
+    #[must_use]
+    pub fn percentage(&self) -> Option<u8> {
+        let level = self.sanitized().level?;
+        Some((level * 100.0).round() as u8)
+    }
+
+    /// Returns `true` when discharging and the known charge level is at or below `threshold`.
+    #[must_use]
+    pub fn is_low(&self, threshold: f32) -> bool {
+        if self.charging || !threshold.is_finite() {
+            return false;
+        }
+        let Some(level) = self.sanitized().level else {
+            return false;
+        };
+        level <= threshold.clamp(0.0, 1.0)
+    }
+}
+
 /// Host backend contract for querying battery level and charging status.
 pub trait BatteryStatusBackend {
     /// Returns the current battery status, or `None` when unavailable (e.g. desktop).
@@ -60,5 +94,38 @@ mod tests {
                 charging: true,
             })
         );
+    }
+
+    #[test]
+    fn sanitizes_level_percentage_and_low_battery_check() {
+        let nan = BatteryStatus {
+            level: Some(f32::NAN),
+            charging: false,
+        };
+        assert_eq!(nan.sanitized().level, None);
+        assert_eq!(nan.percentage(), None);
+        assert!(!nan.is_low(0.2));
+
+        let over = BatteryStatus {
+            level: Some(1.4),
+            charging: false,
+        };
+        assert_eq!(over.sanitized().level, Some(1.0));
+        assert_eq!(over.percentage(), Some(100));
+
+        let low = BatteryStatus {
+            level: Some(0.15),
+            charging: false,
+        };
+        assert_eq!(low.percentage(), Some(15));
+        assert!(low.is_low(0.2));
+        assert!(!low.is_low(0.1));
+        assert!(!low.is_low(f32::NAN));
+
+        let charging_low = BatteryStatus {
+            level: Some(0.1),
+            charging: true,
+        };
+        assert!(!charging_low.is_low(0.2));
     }
 }
