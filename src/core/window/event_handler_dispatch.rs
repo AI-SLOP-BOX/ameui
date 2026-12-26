@@ -187,7 +187,13 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
-    pub(crate) fn cancel_active_primary_touch(&mut self) {
+    /// Cancels all active widget drag captures and text/canvas drag state
+    /// without terminating an ongoing touch scroll.
+    pub(crate) fn cancel_active_widget_drags(&mut self) {
+        self.release_pointer_after_drag();
+        self.cancel_canvas_pointer_capture();
+        self.text_selection.selecting_text = false;
+        self.text_selection.text_drag_origin = None;
         self.widgets.cancel_button_press();
         if let Some((id, value)) = self.widgets.end_slider_drag() {
             self.notify_slider_release(id, value);
@@ -195,10 +201,15 @@ impl<A: App> AmeApplication<A> {
         self.widgets.cancel_timeline_drag();
         self.widgets.end_split_pane_drag();
         self.widgets.end_table_column_drag();
-        self.widgets.cancel_pointer_drag();
-        self.text_selection.selecting_text = false;
-        self.cancel_canvas_pointer_capture();
         self.widgets.end_scrollbar_drag();
+        self.widgets.end_curve_drag();
+        self.widgets.end_gradient_drag();
+        self.widgets.end_rating_drag();
+        self.widgets.cancel_pointer_drag();
+    }
+
+    pub(crate) fn cancel_active_primary_touch(&mut self) {
+        self.cancel_active_widget_drags();
         self.widgets.end_touch_scroll();
         if let Some(window) = &self.window {
             window.request_redraw();
@@ -232,17 +243,7 @@ impl<A: App> AmeApplication<A> {
             crate::event::TouchPhase::Moved => {
                 if active.scrolling {
                     // Scrolling takes ownership of the touch so a tap never fires on lift.
-                    self.widgets.cancel_button_press();
-                    if let Some((id, value)) = self.widgets.end_slider_drag() {
-                        self.notify_slider_release(id, value);
-                    }
-                    self.widgets.cancel_timeline_drag();
-                    self.widgets.end_split_pane_drag();
-                    self.widgets.end_table_column_drag();
-                    self.widgets.cancel_pointer_drag();
-                    self.text_selection.selecting_text = false;
-                    self.cancel_canvas_pointer_capture();
-                    self.widgets.end_scrollbar_drag();
+                    self.cancel_active_widget_drags();
                     let scrolled = self.widgets.touch_scroll_at_with_axes(
                         x,
                         y,
