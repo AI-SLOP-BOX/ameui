@@ -12,6 +12,16 @@ pub struct UpdateManifest {
     pub signature: Option<String>,
 }
 
+impl UpdateManifest {
+    /// Returns `true` when the manifest carries a non-empty signature string.
+    #[must_use]
+    pub fn is_signed(&self) -> bool {
+        self.signature
+            .as_deref()
+            .is_some_and(|sig| !sig.trim().is_empty())
+    }
+}
+
 /// Outcome of checking for application updates.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdateCheckResult {
@@ -25,6 +35,23 @@ pub enum UpdateCheckResult {
     },
     /// Checking for updates failed.
     Failed(String),
+}
+
+impl UpdateCheckResult {
+    /// Returns `true` when a newer version is available.
+    #[must_use]
+    pub const fn is_available(&self) -> bool {
+        matches!(self, Self::Available { .. })
+    }
+
+    /// Returns the available version string when an update is ready.
+    #[must_use]
+    pub fn available_version(&self) -> Option<&str> {
+        match self {
+            Self::Available { version, .. } => Some(version.as_str()),
+            _ => None,
+        }
+    }
 }
 
 /// Evaluates an `UpdateManifest` against `current_version`.
@@ -49,7 +76,7 @@ pub fn evaluate_update_manifest(
 pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     let parse = |v: &str| -> Vec<u64> {
         v.trim()
-            .trim_start_matches('v')
+            .trim_start_matches(['v', 'V'])
             .split('.')
             .take(4)
             .map(|part| part.parse::<u64>().unwrap_or(0))
@@ -95,6 +122,7 @@ mod tests {
         assert!(is_newer_version("1.2.3", "1.10.0"));
         assert!(!is_newer_version("1.10.0", "1.2.3"));
         assert!(!is_newer_version("v1.2.0", "1.2.0"));
+        assert!(!is_newer_version("V1.2.0", "1.2.0"));
 
         let manifest = UpdateManifest {
             version: "2.0.0".to_owned(),
@@ -102,17 +130,28 @@ mod tests {
             url: "https://example.com/app-2.0.0".to_owned(),
             signature: None,
         };
+        assert!(!manifest.is_signed());
+        let signed = UpdateManifest {
+            signature: Some("ed25519:deadbeef".to_owned()),
+            ..manifest.clone()
+        };
+        assert!(signed.is_signed());
+
+        let available = evaluate_update_manifest("1.9.9", &manifest);
+        assert!(available.is_available());
+        assert_eq!(available.available_version(), Some("2.0.0"));
         assert_eq!(
-            evaluate_update_manifest("1.9.9", &manifest),
+            available,
             UpdateCheckResult::Available {
                 version: "2.0.0".to_owned(),
                 notes: "Major release".to_owned(),
                 url: "https://example.com/app-2.0.0".to_owned(),
             }
         );
-        assert_eq!(
-            evaluate_update_manifest("2.0.0", &manifest),
-            UpdateCheckResult::UpToDate
-        );
+
+        let current = evaluate_update_manifest("2.0.0", &manifest);
+        assert!(!current.is_available());
+        assert_eq!(current.available_version(), None);
+        assert_eq!(current, UpdateCheckResult::UpToDate);
     }
 }
