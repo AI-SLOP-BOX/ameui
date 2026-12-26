@@ -143,7 +143,10 @@ impl WidgetRenderer {
             let snapped_x = snap_to_physical_pixel(x, scale_factor);
             let snapped_y = snap_to_physical_pixel(y, scale_factor);
             let scaled_font_size = (font_size * scale_factor).round().max(1.0);
-            let physical_line_height = scaled_font_size * 1.35;
+            let physical_line_height = scaled_font_size
+                * crate::widgets::optical_typography::optical_line_height_multiplier(
+                    crate::widgets::optical_typography::TextScriptProfile::Latin,
+                );
             let rgba = color.to_rgba8();
             let raster_width = (width * scale_factor).ceil().max(1.0) as u32;
             let raster_height = (height * scale_factor).ceil().max(physical_line_height) as u32;
@@ -424,7 +427,11 @@ impl WidgetRenderer {
         let x = snap_to_physical_pixel(x, scale_factor);
         let y = snap_to_physical_pixel(y, scale_factor);
         let scaled_font_size = (font_size * scale_factor).round().max(1.0);
-        let physical_line_height = line_height.map_or(scaled_font_size * 1.35, |logical| {
+        let default_line_height = scaled_font_size
+            * crate::widgets::optical_typography::optical_line_height_multiplier(
+                crate::widgets::optical_typography::TextScriptProfile::Latin,
+            );
+        let physical_line_height = line_height.map_or(default_line_height, |logical| {
             (logical * scale_factor).max(1.0)
         });
         let rgba = color.to_rgba8();
