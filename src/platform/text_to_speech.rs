@@ -46,6 +46,32 @@ impl SpeechOptions {
             },
         }
     }
+
+    /// Sets the BCP-47 voice language tag, clearing it when blank.
+    #[must_use]
+    pub fn with_language(mut self, language: impl Into<String>) -> Self {
+        let lang = language.into();
+        self.language = if lang.trim().is_empty() {
+            None
+        } else {
+            Some(lang)
+        };
+        self
+    }
+
+    /// Returns `true` when an explicit non-blank language tag is configured.
+    #[must_use]
+    pub fn has_language(&self) -> bool {
+        self.language
+            .as_deref()
+            .is_some_and(|l| !l.trim().is_empty())
+    }
+
+    /// Returns `true` when the normalized volume is muted (`0.0`).
+    #[must_use]
+    pub fn is_muted(&self) -> bool {
+        self.clamped().volume <= 0.0
+    }
 }
 
 /// Host backend contract for speaking text and stopping active speech output.
@@ -143,5 +169,33 @@ mod tests {
 
         stop_speaking_with(&backend).unwrap();
         assert!(backend.0.borrow().is_empty());
+    }
+
+    #[test]
+    fn helpers_handle_language_mute_and_nan_options() {
+        let opts = SpeechOptions::default().with_language("en-US");
+        assert!(opts.has_language());
+        assert!(!opts.is_muted());
+
+        let blank = opts.with_language("  ");
+        assert!(!blank.has_language());
+        assert_eq!(blank.language, None);
+
+        let muted = SpeechOptions {
+            volume: -0.5,
+            ..SpeechOptions::default()
+        };
+        assert!(muted.is_muted());
+
+        let nan_opts = SpeechOptions {
+            language: None,
+            rate: f32::NAN,
+            pitch: f32::NAN,
+            volume: f32::NAN,
+        }
+        .clamped();
+        assert_eq!(nan_opts.rate, 1.0);
+        assert_eq!(nan_opts.pitch, 1.0);
+        assert_eq!(nan_opts.volume, 1.0);
     }
 }
