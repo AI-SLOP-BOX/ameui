@@ -12,6 +12,14 @@ pub enum HomeWidgetError {
     Backend(String),
 }
 
+impl HomeWidgetError {
+    /// Returns `true` when home-screen widgets are unsupported on this platform.
+    #[must_use]
+    pub const fn is_unsupported(&self) -> bool {
+        matches!(self, Self::Unsupported)
+    }
+}
+
 /// Host bridge contract for sharing snapshot data with home-screen widgets.
 pub trait HomeWidgetBridge {
     /// Stores a UTF-8 snapshot value under `key` in the shared widget container.
@@ -25,6 +33,17 @@ pub trait HomeWidgetBridge {
 
     /// Requests the OS to reload widget timelines (all widgets when `None`).
     fn reload(&self, widget_kind: Option<&str>) -> Result<(), HomeWidgetError>;
+}
+
+/// Stores a snapshot value and immediately requests a widget timeline reload.
+pub fn set_and_reload(
+    bridge: &dyn HomeWidgetBridge,
+    key: &str,
+    value: &str,
+    widget_kind: Option<&str>,
+) -> Result<(), HomeWidgetError> {
+    bridge.set_value(key, value)?;
+    bridge.reload(widget_kind)
 }
 
 /// Default no-op bridge for platforms without home-screen widget support.
@@ -89,12 +108,11 @@ mod tests {
     #[test]
     fn stores_reads_removes_and_reloads_widget_snapshot() {
         let noop = NoopHomeWidgetBridge;
-        assert_eq!(noop.set_value("k", "v"), Err(HomeWidgetError::Unsupported));
+        assert!(noop.set_value("k", "v").unwrap_err().is_unsupported());
 
         let mem = MemoryWidgetBridge::default();
-        mem.set_value("headline", "Sunny").unwrap();
+        set_and_reload(&mem, "headline", "Sunny", Some("WeatherWidget")).unwrap();
         assert_eq!(mem.get_value("headline").unwrap(), Some("Sunny".to_owned()));
-        mem.reload(Some("WeatherWidget")).unwrap();
         assert_eq!(
             mem.reloads.borrow().as_slice(),
             &[Some("WeatherWidget".to_owned())]
