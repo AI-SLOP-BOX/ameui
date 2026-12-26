@@ -18,10 +18,41 @@ impl ScenePhase {
         matches!(self, Self::DidBecomeActive)
     }
 
+    /// Returns whether the scene is in the foreground (active or transitioning).
+    #[must_use]
+    pub const fn is_foreground(self) -> bool {
+        matches!(
+            self,
+            Self::WillConnect
+                | Self::DidBecomeActive
+                | Self::WillResignActive
+                | Self::WillEnterForeground
+        )
+    }
+
+    /// Returns whether the scene has been disconnected from the app session.
+    #[must_use]
+    pub const fn is_disconnected(self) -> bool {
+        matches!(self, Self::DidDisconnect)
+    }
+
     /// Returns whether rendering should pause or throttle.
     #[must_use]
     pub const fn should_suspend_rendering(self) -> bool {
         matches!(self, Self::DidEnterBackground | Self::DidDisconnect)
+    }
+
+    /// Canonical lowercase identifier for diagnostics and logging.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::WillConnect => "will_connect",
+            Self::DidBecomeActive => "did_become_active",
+            Self::WillResignActive => "will_resign_active",
+            Self::DidEnterBackground => "did_enter_background",
+            Self::WillEnterForeground => "will_enter_foreground",
+            Self::DidDisconnect => "did_disconnect",
+        }
     }
 }
 
@@ -66,9 +97,16 @@ mod tests {
     #[test]
     fn maps_scene_phases_to_activity_and_suspend_flags() {
         assert!(current_scene_phase().is_active());
+        assert!(current_scene_phase().is_foreground());
         assert!(!current_scene_phase().should_suspend_rendering());
+        assert_eq!(current_scene_phase().as_str(), "did_become_active");
+
         let bg = FixedScene(ScenePhase::DidEnterBackground);
-        assert!(!current_scene_phase_with(&bg).is_active());
-        assert!(current_scene_phase_with(&bg).should_suspend_rendering());
+        let bg_phase = current_scene_phase_with(&bg);
+        assert!(!bg_phase.is_active());
+        assert!(!bg_phase.is_foreground());
+        assert!(bg_phase.should_suspend_rendering());
+        assert!(ScenePhase::DidDisconnect.is_disconnected());
+        assert!(ScenePhase::WillResignActive.is_foreground());
     }
 }
