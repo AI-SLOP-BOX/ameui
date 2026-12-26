@@ -15,6 +15,17 @@ pub enum GamepadNavCommand {
     Menu,
 }
 
+impl GamepadNavCommand {
+    /// Returns `true` for cardinal focus-movement commands.
+    #[must_use]
+    pub const fn is_directional(self) -> bool {
+        matches!(
+            self,
+            Self::FocusUp | Self::FocusDown | Self::FocusLeft | Self::FocusRight
+        )
+    }
+}
+
 /// Raw gamepad button identifiers relevant to UI navigation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GamepadButton {
@@ -40,6 +51,18 @@ impl Default for StickNavConfig {
     }
 }
 
+impl StickNavConfig {
+    /// Returns `deadzone` clamped to `0.0..=1.0`, falling back to `0.5` if non-finite.
+    #[must_use]
+    pub fn sanitized_deadzone(self) -> f32 {
+        if self.deadzone.is_finite() {
+            self.deadzone.clamp(0.0, 1.0)
+        } else {
+            Self::default().deadzone
+        }
+    }
+}
+
 /// Maps a pressed gamepad button to a UI navigation command.
 #[must_use]
 pub const fn map_button_to_nav(button: GamepadButton) -> GamepadNavCommand {
@@ -56,11 +79,16 @@ pub const fn map_button_to_nav(button: GamepadButton) -> GamepadNavCommand {
 
 /// Maps analog stick `(x, y)` axes (`-1.0..=1.0`, `+y` down) into a cardinal
 /// focus move when deflection exceeds `config.deadzone`.
+///
+/// Non-finite axes safely return `None`.
 #[must_use]
 pub fn map_stick_to_nav(x: f32, y: f32, config: StickNavConfig) -> Option<GamepadNavCommand> {
+    if !x.is_finite() || !y.is_finite() {
+        return None;
+    }
     let abs_x = x.abs();
     let abs_y = y.abs();
-    if abs_x.max(abs_y) < config.deadzone {
+    if abs_x.max(abs_y) < config.sanitized_deadzone() {
         return None;
     }
     if abs_x >= abs_y {
@@ -104,6 +132,8 @@ mod tests {
             map_button_to_nav(GamepadButton::South),
             GamepadNavCommand::Activate
         );
+        assert!(!GamepadNavCommand::Activate.is_directional());
+        assert!(GamepadNavCommand::FocusLeft.is_directional());
         assert_eq!(
             map_button_to_nav(GamepadButton::East),
             GamepadNavCommand::Cancel
@@ -111,6 +141,12 @@ mod tests {
 
         let cfg = StickNavConfig::default();
         assert_eq!(map_stick_to_nav(0.2, -0.3, cfg), None);
+        assert_eq!(map_stick_to_nav(f32::NAN, 0.9, cfg), None);
+        assert_eq!(map_stick_to_nav(0.9, f32::INFINITY, cfg), None);
+        assert_eq!(
+            StickNavConfig { deadzone: f32::NAN }.sanitized_deadzone(),
+            0.5
+        );
         assert_eq!(
             map_stick_to_nav(-0.8, 0.1, cfg),
             Some(GamepadNavCommand::FocusLeft)
