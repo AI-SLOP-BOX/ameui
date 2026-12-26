@@ -21,15 +21,31 @@ impl SecureStore for NoopSecureStore {
     }
 }
 
+/// Validates that a secure store key is non-empty after trimming whitespace.
+pub fn validate_secure_store_key(key: &str) -> Result<(), String> {
+    if key.trim().is_empty() {
+        return Err("secure store key must not be empty".to_string());
+    }
+    Ok(())
+}
+
+pub fn secure_store_get_with(key: &str, store: &dyn SecureStore) -> Result<Option<String>, String> {
+    validate_secure_store_key(key)?;
+    store.get(key)
+}
+
 pub fn secure_store_set_with(
     key: &str,
     value: &str,
     store: &dyn SecureStore,
 ) -> Result<(), String> {
-    if key.trim().is_empty() {
-        return Err("secure store key must not be empty".to_string());
-    }
+    validate_secure_store_key(key)?;
     store.set(key, value)
+}
+
+pub fn secure_store_delete_with(key: &str, store: &dyn SecureStore) -> Result<(), String> {
+    validate_secure_store_key(key)?;
+    store.delete(key)
 }
 
 #[cfg(test)]
@@ -54,10 +70,15 @@ mod tests {
     #[test]
     fn validates_key_and_roundtrips_secret() {
         let s = MemStore(RefCell::new(HashMap::new()));
+        assert!(secure_store_get_with(" ", &s).is_err());
         assert!(secure_store_set_with(" ", "v", &s).is_err());
+        assert!(secure_store_delete_with("", &s).is_err());
         secure_store_set_with("token", "abc", &s).unwrap();
-        assert_eq!(s.get("token").unwrap().as_deref(), Some("abc"));
-        s.delete("token").unwrap();
-        assert_eq!(s.get("token").unwrap(), None);
+        assert_eq!(
+            secure_store_get_with("token", &s).unwrap().as_deref(),
+            Some("abc")
+        );
+        secure_store_delete_with("token", &s).unwrap();
+        assert_eq!(secure_store_get_with("token", &s).unwrap(), None);
     }
 }
