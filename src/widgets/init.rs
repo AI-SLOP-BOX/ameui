@@ -209,6 +209,7 @@ impl Default for WidgetRenderer {
             text_measurement_cache_bytes: 0,
             text_buffers: HashMap::new(),
             text_buffer_recency: HashMap::new(),
+            text_buffer_evict_heap: std::collections::BinaryHeap::new(),
             text_buffer_clock: 0,
             text_images: HashMap::new(),
             text_image_cache_bytes: 0,
