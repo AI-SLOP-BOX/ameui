@@ -46,13 +46,16 @@ impl WidgetRenderer {
         precise: bool,
         touch_drag: bool,
     ) -> bool {
-        if self.pointer_blocked_by_overlay(x, y) {
+        let using_captured_chain = touch_drag && self.active_touch_scroll_chain.is_some();
+        if !using_captured_chain && self.pointer_blocked_by_overlay(x, y) {
             return false;
         }
         let (delta_x, delta_y) = self.lock_scroll_axis(delta_x, delta_y);
         let delta_y = delta_y * f64::from(self.scroll_physics.delta_scale);
         let delta_x = delta_x * f64::from(self.scroll_physics.delta_scale);
-        let text_field_indices: Vec<usize> = if self
+        let text_field_indices: Vec<usize> = if using_captured_chain {
+            Vec::new()
+        } else if self
             .text_field_bounds
             .iter()
             .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
@@ -112,41 +115,62 @@ impl WidgetRenderer {
         let mut scrolled_sources: Vec<(crate::view::NodePath, f32, f32)> = Vec::new();
         // Try nested scroll regions from the inside out. When an inner region
         // reaches an edge, pass only the unconsumed delta to its parent.
-        let any_transformed = self
-            .scroll_bounds
-            .iter()
-            .any(|b| b.paint_transform != vello::kurbo::Affine::IDENTITY);
-        let scroll_candidates: Vec<usize> = if any_transformed {
-            (0..self.scroll_bounds.len()).collect()
-        } else {
-            self.scroll_hit_index
-                .candidates(
-                    self.scroll_bounds.len(),
-                    |index| {
-                        let bounds = &self.scroll_bounds[index];
-                        [bounds.x, bounds.y, bounds.width, bounds.height]
-                    },
-                    x,
-                    y,
-                )
-                .into_iter()
+        let matching_bounds: Vec<_> = if let Some(captured) = self
+            .active_touch_scroll_chain
+            .as_ref()
+            .filter(|_| touch_drag)
+        {
+            captured
+                .iter()
+                .filter_map(|identity| {
+                    self.scroll_bounds
+                        .iter()
+                        .find(|bounds| &bounds.identity == identity)
+                })
+                .filter(|bounds| self.overlay_allows_identity(&bounds.identity))
                 .collect()
+        } else {
+            let any_transformed = self
+                .scroll_bounds
+                .iter()
+                .any(|b| b.paint_transform != vello::kurbo::Affine::IDENTITY);
+            let scroll_candidates: Vec<usize> = if any_transformed {
+                (0..self.scroll_bounds.len()).collect()
+            } else {
+                self.scroll_hit_index
+                    .candidates(
+                        self.scroll_bounds.len(),
+                        |index| {
+                            let bounds = &self.scroll_bounds[index];
+                            [bounds.x, bounds.y, bounds.width, bounds.height]
+                        },
+                        x,
+                        y,
+                    )
+                    .into_iter()
+                    .collect()
+            };
+            let hit: Vec<_> = scroll_candidates
+                .into_iter()
+                .rev()
+                .filter_map(|index| self.scroll_bounds.get(index))
+                .filter(|bounds| {
+                    let (lx, ly) =
+                        crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
+                    self.overlay_allows_identity(&bounds.identity)
+                        && lx >= f64::from(bounds.x)
+                        && ly >= f64::from(bounds.y)
+                        && lx < f64::from(bounds.x + bounds.width)
+                        && ly < f64::from(bounds.y + bounds.height)
+                        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+                })
+                .collect();
+            if touch_drag && !hit.is_empty() {
+                self.active_touch_scroll_chain =
+                    Some(hit.iter().map(|b| b.identity.clone()).collect());
+            }
+            hit
         };
-        let matching_bounds: Vec<_> = scroll_candidates
-            .into_iter()
-            .rev()
-            .filter_map(|index| self.scroll_bounds.get(index))
-            .filter(|bounds| {
-                let (lx, ly) =
-                    crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
-                self.overlay_allows_identity(&bounds.identity)
-                    && lx >= f64::from(bounds.x)
-                    && ly >= f64::from(bounds.y)
-                    && lx < f64::from(bounds.x + bounds.width)
-                    && ly < f64::from(bounds.y + bounds.height)
-                    && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
-            })
-            .collect();
         for (pos, bounds) in matching_bounds.iter().enumerate() {
             let scroll_delta = if bounds.horizontal {
                 &mut remaining_x
@@ -442,6 +466,7 @@ impl WidgetRenderer {
 
     /// Releases rubber-band displacement after the active finger lifts.
     pub fn end_touch_scroll(&mut self) -> bool {
+        self.active_touch_scroll_chain = None;
         let mut released = false;
         for bounds in &self.scroll_bounds {
             let motion = bounds.motion.get();
@@ -529,5 +554,131 @@ mod touch_drag_inertia_tests {
             motion.get().offset > held.offset,
             "expected scroll offset to increase during fling after release"
         );
+    }
+}
+
+#[cfg(test)]
+mod touch_scroll_capture_tests {
+    use super::*;
+    use crate::view::{NodePath, ScrollbarVisibility};
+
+    fn test_path(slot: u32) -> NodePath {
+        NodePath::default().child_slot(slot)
+    }
+
+    fn test_scroll_bounds(
+        identity: NodePath,
+        motion: State<ScrollMotion>,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        max_offset: f32,
+    ) -> ScrollBounds {
+        ScrollBounds {
+            identity,
+            motion,
+            x,
+            y,
+            width,
+            height,
+            max_offset,
+            horizontal: false,
+            scrollbar: ScrollbarVisibility::Auto,
+            clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        }
+    }
+
+    #[test]
+    fn touch_drag_stays_captured_when_crossing_into_adjacent_scroll_view() {
+        let mut renderer = WidgetRenderer::default();
+        let state_ctx = crate::state::StateContext::default();
+        let left_motion = state_ctx.state(ScrollMotion::default());
+        let right_motion = state_ctx.state(ScrollMotion::default());
+        renderer.scroll_bounds.push(test_scroll_bounds(
+            test_path(1),
+            left_motion.clone(),
+            0.0,
+            0.0,
+            150.0,
+            200.0,
+            600.0,
+        ));
+        renderer.scroll_bounds.push(test_scroll_bounds(
+            test_path(2),
+            right_motion.clone(),
+            160.0,
+            0.0,
+            150.0,
+            200.0,
+            600.0,
+        ));
+
+        assert!(renderer.touch_scroll_at_with_axes(50.0, 50.0, 0.0, -20.0));
+        assert!(left_motion.get().offset > 0.0);
+        assert_eq!(right_motion.get().offset, 0.0);
+
+        let after_first = left_motion.get().offset;
+        // Drag crosses into the right scroll view without lifting.
+        assert!(renderer.touch_scroll_at_with_axes(220.0, 50.0, 0.0, -25.0));
+        assert!(left_motion.get().offset > after_first);
+        assert_eq!(right_motion.get().offset, 0.0);
+
+        // Lifting releases capture so a new touch hits the right view.
+        renderer.end_touch_scroll();
+        assert!(renderer.touch_scroll_at_with_axes(220.0, 50.0, 0.0, -15.0));
+        assert!(right_motion.get().offset > 0.0);
+    }
+
+    #[test]
+    fn captured_nested_chain_hands_off_unconsumed_delta_and_cancels_when_removed() {
+        let mut renderer = WidgetRenderer::default();
+        let state_ctx = crate::state::StateContext::default();
+        let outer_motion = state_ctx.state(ScrollMotion::default());
+        let inner_motion = state_ctx.state(ScrollMotion::default());
+        renderer.scroll_bounds.push(test_scroll_bounds(
+            test_path(3),
+            outer_motion.clone(),
+            0.0,
+            0.0,
+            300.0,
+            300.0,
+            500.0,
+        ));
+        renderer.scroll_bounds.push(test_scroll_bounds(
+            test_path(4),
+            inner_motion.clone(),
+            20.0,
+            20.0,
+            200.0,
+            150.0,
+            10.0,
+        ));
+
+        // 25px drag consumes 10px in inner and hands 15px to outer.
+        assert!(renderer.touch_scroll_at_with_axes(60.0, 60.0, 0.0, -25.0));
+        assert_eq!(inner_motion.get().offset, 10.0);
+        assert!(outer_motion.get().offset > 0.0);
+
+        // Even outside bounds, unconsumed delta still routes to outer.
+        let prev_outer = outer_motion.get().offset;
+        assert!(renderer.touch_scroll_at_with_axes(500.0, 500.0, 0.0, -20.0));
+        assert!(outer_motion.get().offset > prev_outer);
+
+        // Removing the captured views must cancel safely instead of hitting a neighbor.
+        let neighbor_motion = state_ctx.state(ScrollMotion::default());
+        renderer.scroll_bounds = vec![test_scroll_bounds(
+            test_path(5),
+            neighbor_motion.clone(),
+            400.0,
+            400.0,
+            200.0,
+            200.0,
+            400.0,
+        )];
+        assert!(!renderer.touch_scroll_at_with_axes(500.0, 500.0, 0.0, -20.0));
+        assert_eq!(neighbor_motion.get().offset, 0.0);
+        renderer.end_touch_scroll();
     }
 }
