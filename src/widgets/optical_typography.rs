@@ -29,6 +29,22 @@ pub(crate) struct OpticalTypographySpec {
     pub(crate) tabular_nums: bool,
 }
 
+impl OpticalTypographySpec {
+    /// Computes the resolved line height in logical pixels, returning `0.0` for
+    /// non-finite or non-positive font sizes.
+    pub(crate) fn line_height_px(self, font_size_px: f32) -> f32 {
+        if !font_size_px.is_finite() || font_size_px <= 0.0 {
+            return 0.0;
+        }
+        font_size_px * self.line_height_multiplier
+    }
+
+    /// Forwards to [`open_type_features`] for this spec's `tabular_nums` flag.
+    pub(crate) fn open_type_features(self) -> &'static [(&'static str, u16)] {
+        open_type_features(self.tabular_nums)
+    }
+}
+
 /// Returns `true` for common CJK Unified Ideographs, Hiragana, Katakana,
 /// Hangul syllables, and fullwidth punctuation/forms.
 pub(crate) fn is_cjk_char(ch: char) -> bool {
@@ -75,6 +91,9 @@ pub(crate) const fn optical_line_height_multiplier(script: TextScriptProfile) ->
 /// Computes a subtle baseline compensation offset (in logical pixels) for
 /// mixed CJK/Latin runs at `font_size_px`.
 pub(crate) fn optical_baseline_offset_px(script: TextScriptProfile, font_size_px: f32) -> f32 {
+    if !font_size_px.is_finite() {
+        return 0.0;
+    }
     let size = font_size_px.max(0.0);
     match script {
         TextScriptProfile::Latin => 0.0,
@@ -164,6 +183,17 @@ mod tests {
         assert!(cjk.line_height_multiplier > mixed.line_height_multiplier);
         assert!(mixed.baseline_offset_px > 0.0 && mixed.baseline_offset_px <= 1.5);
         assert!(cjk.baseline_offset_px >= mixed.baseline_offset_px);
+        assert_eq!(
+            optical_baseline_offset_px(TextScriptProfile::Cjk, f32::NAN),
+            0.0
+        );
+        assert!((cjk.line_height_px(14.0) - 21.0).abs() < 1e-5);
+        assert_eq!(cjk.line_height_px(f32::NAN), 0.0);
+        assert!(latin.open_type_features().is_empty());
+        assert_eq!(
+            optical_typography_for("99.5%", 14.0).open_type_features(),
+            &[("tnum", 1), ("lnum", 1)]
+        );
     }
 
     #[test]
