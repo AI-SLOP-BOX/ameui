@@ -11,6 +11,20 @@ pub enum SpeechEvent {
     Error(String),
 }
 
+impl SpeechEvent {
+    /// Returns `true` when the event holds a finalized transcript.
+    #[must_use]
+    pub const fn is_final(&self) -> bool {
+        matches!(self, Self::FinalTranscript(_))
+    }
+
+    /// Returns `true` when the event represents a recognition error.
+    #[must_use]
+    pub const fn is_error(&self) -> bool {
+        matches!(self, Self::Error(_))
+    }
+}
+
 /// Errors reported by a speech recognition backend.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SpeechError {
@@ -20,6 +34,20 @@ pub enum SpeechError {
     PermissionDenied,
     /// Host backend returned an error description.
     Backend(String),
+}
+
+impl SpeechError {
+    /// Returns `true` when speech recognition is unsupported on this platform.
+    #[must_use]
+    pub const fn is_unsupported(&self) -> bool {
+        matches!(self, Self::Unsupported)
+    }
+
+    /// Returns `true` when microphone or speech permission was denied.
+    #[must_use]
+    pub const fn is_permission_denied(&self) -> bool {
+        matches!(self, Self::PermissionDenied)
+    }
 }
 
 /// Host backend contract for streaming speech-to-text recognition.
@@ -59,7 +87,10 @@ mod tests {
     #[test]
     fn noop_speech_backend_returns_unsupported() {
         let backend = NoopSpeechRecognitionBackend;
-        assert_eq!(backend.start(Some("ja-JP")), Err(SpeechError::Unsupported));
+        assert!(backend.start(Some("ja-JP")).unwrap_err().is_unsupported());
+        assert!(SpeechError::PermissionDenied.is_permission_denied());
+        assert!(SpeechEvent::FinalTranscript("ok".into()).is_final());
+        assert!(SpeechEvent::Error("boom".into()).is_error());
         assert_eq!(backend.stop(), Err(SpeechError::Unsupported));
         assert_eq!(backend.poll_event(), None);
     }
