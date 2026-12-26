@@ -56,10 +56,10 @@ impl ScalarSpring {
             return false;
         }
 
-        let dt = dt_secs.clamp(0.0, MAX_DT_SECS);
-        if dt == 0.0 {
+        if !dt_secs.is_finite() || dt_secs <= 0.0 {
             return true;
         }
+        let dt = dt_secs.min(MAX_DT_SECS);
 
         // Exact analytical step for a critically damped spring so fast springs
         // (e.g. 70ms button press) remain unconditionally stable at any dt.
@@ -104,6 +104,11 @@ impl SwitchThumbMotion {
     /// Advances the spring by `dt_secs` and returns `true` while still animating.
     pub(crate) fn advance(&mut self, dt_secs: f32) -> bool {
         self.spring.advance(dt_secs)
+    }
+
+    /// Returns `true` when the target state is on (`>= 0.5`).
+    pub(crate) fn is_on(&self) -> bool {
+        self.spring.target >= 0.5
     }
 
     /// Returns whether the thumb has settled at its target.
@@ -206,6 +211,11 @@ impl ButtonStateMotion {
         hover_active || press_active
     }
 
+    /// Returns `true` when either hover or press is currently engaged.
+    pub(crate) fn is_active(&self) -> bool {
+        self.hover.target > 0.0 || self.press.target > 0.0
+    }
+
     /// Returns whether both hover and press states have settled.
     pub(crate) fn is_settled(&self) -> bool {
         self.hover.is_settled() && self.press.is_settled()
@@ -277,9 +287,15 @@ mod tests {
     fn switch_respects_reduced_motion() {
         let mut sw = SwitchThumbMotion::new(false);
         sw.set_on(true, true);
+        assert!(sw.is_on());
         assert!(sw.is_settled());
         assert_eq!(sw.progress(), 1.0);
         assert!(!sw.advance(0.016));
+
+        sw.set_on(false, false);
+        assert!(!sw.is_on());
+        assert!(sw.advance(f32::NAN));
+        assert!(sw.progress().is_finite());
     }
 
     #[test]
@@ -314,7 +330,9 @@ mod tests {
         assert!(btn.hover_factor() > 0.0 && btn.hover_factor() < 1.0);
         assert!(btn.scale() < 1.0 && btn.scale() > BUTTON_PRESSED_SCALE);
 
+        assert!(btn.is_active());
         btn.set_interaction(false, false, true);
+        assert!(!btn.is_active());
         assert!(btn.is_settled());
         assert_eq!(btn.hover_factor(), 0.0);
         assert_eq!(btn.press_factor(), 0.0);
