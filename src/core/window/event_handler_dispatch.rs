@@ -189,4 +189,96 @@ impl<A: App> AmeApplication<A> {
             _ => {}
         }
     }
+
+    pub(crate) fn cancel_active_primary_touch(&mut self) {
+        self.widgets.cancel_button_press();
+        if let Some((id, value)) = self.widgets.end_slider_drag() {
+            self.notify_slider_release(id, value);
+        }
+        self.widgets.cancel_timeline_drag();
+        self.widgets.end_split_pane_drag();
+        self.widgets.end_table_column_drag();
+        self.widgets.cancel_pointer_drag();
+        self.text_selection.selecting_text = false;
+        self.cancel_canvas_pointer_capture();
+        self.widgets.end_scrollbar_drag();
+        self.widgets.end_touch_scroll();
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+
+    pub(crate) fn dispatch_primary_touch_event(
+        &mut self,
+        event_loop: Option<&ActiveEventLoop>,
+        pointer_id: u64,
+        phase: crate::event::TouchPhase,
+        x: f64,
+        y: f64,
+    ) {
+        let Some(active) = self
+            .pointer_gestures
+            .active_touch
+            .filter(|active| active.pointer_id == pointer_id)
+        else {
+            return;
+        };
+        match phase {
+            crate::event::TouchPhase::Started => {
+                let down = AmeEvent::PointerDown {
+                    button: crate::event::PointerButton::Primary,
+                    x,
+                    y,
+                };
+                self.dispatch_ame_event_pointer_inner(event_loop, &down);
+            }
+            crate::event::TouchPhase::Moved => {
+                if active.scrolling {
+                    // Scrolling takes ownership of the touch so a tap never fires on lift.
+                    self.widgets.cancel_button_press();
+                    if let Some((id, value)) = self.widgets.end_slider_drag() {
+                        self.notify_slider_release(id, value);
+                    }
+                    self.widgets.cancel_timeline_drag();
+                    self.widgets.end_split_pane_drag();
+                    self.widgets.end_table_column_drag();
+                    self.widgets.cancel_pointer_drag();
+                    self.text_selection.selecting_text = false;
+                    self.cancel_canvas_pointer_capture();
+                    self.widgets.end_scrollbar_drag();
+                    let scrolled = self.widgets.touch_scroll_at_with_axes(
+                        x,
+                        y,
+                        active.move_delta_x,
+                        active.move_delta_y,
+                    );
+                    if scrolled && let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                } else {
+                    let moved = AmeEvent::PointerMoved { x, y };
+                    self.handle_ame_window_event(&moved, 1.0, false);
+                }
+            }
+            crate::event::TouchPhase::Ended => {
+                if active.scrolling {
+                    self.widgets.cancel_button_press();
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else {
+                    let up = AmeEvent::PointerUp {
+                        button: crate::event::PointerButton::Primary,
+                        x,
+                        y,
+                    };
+                    self.dispatch_ame_event_pointer_inner(event_loop, &up);
+                }
+            }
+            crate::event::TouchPhase::Cancelled => {
+                self.cancel_active_primary_touch();
+            }
+        }
+    }
 }
