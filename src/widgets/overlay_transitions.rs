@@ -89,6 +89,19 @@ impl OverlayTransitionKind {
             },
         }
     }
+
+    /// Returns `true` for any anchored Drawer variant.
+    pub(crate) const fn is_drawer(self) -> bool {
+        matches!(
+            self,
+            Self::DrawerLeft | Self::DrawerRight | Self::DrawerTop | Self::DrawerBottom
+        )
+    }
+
+    /// Returns `true` for any Toast variant.
+    pub(crate) const fn is_toast(self) -> bool {
+        matches!(self, Self::ToastBottom | Self::ToastTop)
+    }
 }
 
 /// Sampled visual transform and readiness flags for a single frame.
@@ -142,6 +155,18 @@ impl OverlayTransitionState {
         if reduced_motion {
             self.progress = if open { 1.0 } else { 0.0 };
         }
+    }
+
+    /// Immediately snaps the overlay to `open` or closed with no animation frames.
+    pub(crate) fn reset(&mut self, open: bool) {
+        self.open = open;
+        self.progress = if open { 1.0 } else { 0.0 };
+    }
+
+    /// Returns `true` when the transition has reached its target progress.
+    pub(crate) fn is_settled(&self) -> bool {
+        let target = if self.open { 1.0 } else { 0.0 };
+        self.progress.is_finite() && (self.progress - target).abs() <= f32::EPSILON
     }
 
     /// Returns `true` when the overlay should still be painted (either open or
@@ -260,5 +285,12 @@ mod tests {
         assert!(instant.settled);
         assert!(instant.input_ready);
         assert!(!drawer.advance(16, true));
+        assert!(drawer.is_settled());
+        assert!(drawer.kind.is_drawer());
+        assert!(!drawer.kind.is_toast());
+        assert!(OverlayTransitionKind::ToastBottom.is_toast());
+        drawer.reset(false);
+        assert!(drawer.is_settled());
+        assert!(!drawer.should_render());
     }
 }
