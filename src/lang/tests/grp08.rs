@@ -501,6 +501,17 @@ app HapticSinkApp {
         1,
         "one pending haptic recorded alongside the sink"
     );
+
+    // Firing well beyond MAX_PENDING_HAPTICS keeps the queue bounded (drops oldest).
+    for i in 0..100 {
+        harness
+            .app_mut()
+            .fire_haptic(crate::haptics::HapticKind::Tap, format!("a{i}"));
+    }
+    let bounded = harness.app_mut().take_pending_haptics();
+    assert_eq!(bounded.len(), crate::lang::AmeRuntime::MAX_PENDING_HAPTICS);
+    assert_eq!(bounded.first().map(|e| e.action_id.as_str()), Some("a36"));
+    assert_eq!(bounded.last().map(|e| e.action_id.as_str()), Some("a99"));
 }
 
 #[test]
