@@ -247,6 +247,13 @@ impl<A: App> AmeApplication<A> {
         // click suppression or touch state survives into the next focus.
         self.text_selection.cancel();
         self.pointer_gestures.cancel();
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if self.touch_gestures.clear() {
+            for gesture in TwoFingerTouchGestures::phase_events(crate::event::TouchPhase::Cancelled)
+            {
+                self.app.on_event(&gesture);
+            }
+        }
         self.ime_enabled = false;
         self.ime_composing = false;
         self.last_ime_commit_at = None;
