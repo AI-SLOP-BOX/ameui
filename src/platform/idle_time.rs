@@ -5,6 +5,13 @@
 
 use std::time::Duration;
 
+/// Presence classification derived from user idle duration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IdleState {
+    Active,
+    Idle,
+}
+
 /// Host backend contract returning elapsed time since the last user input event.
 pub trait IdleTimeBackend {
     /// Returns the system-wide user idle duration, or `None` when unavailable.
@@ -39,6 +46,26 @@ pub fn is_user_idle(idle: Duration, threshold: Duration) -> bool {
     idle >= threshold
 }
 
+/// Polls `backend` and classifies user presence against `threshold`.
+#[must_use]
+pub fn poll_idle_state_with(
+    threshold: Duration,
+    backend: &dyn IdleTimeBackend,
+) -> Option<IdleState> {
+    let idle = backend.idle_duration()?;
+    if is_user_idle(idle, threshold) {
+        Some(IdleState::Idle)
+    } else {
+        Some(IdleState::Active)
+    }
+}
+
+/// Returns `true` when `backend` reports an idle duration at or above `threshold`.
+#[must_use]
+pub fn is_user_idle_with(threshold: Duration, backend: &dyn IdleTimeBackend) -> bool {
+    poll_idle_state_with(threshold, backend) == Some(IdleState::Idle)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,5 +84,19 @@ mod tests {
         let idle = system_idle_duration_with(&backend).expect("idle duration");
         assert!(is_user_idle(idle, Duration::from_secs(120)));
         assert!(!is_user_idle(idle, Duration::from_secs(300)));
+
+        assert_eq!(
+            poll_idle_state_with(Duration::from_secs(120), &backend),
+            Some(IdleState::Idle)
+        );
+        assert_eq!(
+            poll_idle_state_with(Duration::from_secs(300), &backend),
+            Some(IdleState::Active)
+        );
+        assert!(is_user_idle_with(Duration::from_secs(180), &backend));
+        assert!(!is_user_idle_with(
+            Duration::from_secs(1),
+            &FixedIdleBackend(None)
+        ));
     }
 }
