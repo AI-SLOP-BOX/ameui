@@ -39,6 +39,18 @@ impl SoftKeyboardInset {
         }
     }
 
+    /// Returns `true` when the soft keyboard is visible with non-zero height.
+    #[must_use]
+    pub const fn is_visible(self) -> bool {
+        self.visible && self.height > 0
+    }
+
+    /// Signed height change relative to `previous` (positive when growing).
+    #[must_use]
+    pub const fn height_delta(self, previous: Self) -> i64 {
+        self.height as i64 - previous.height as i64
+    }
+
     /// Combined bottom inset that avoids double-counting the OS home indicator
     /// / navigation bar band when the soft keyboard covers it.
     pub fn effective_bottom_inset(&self, safe_area_bottom: u32) -> u32 {
@@ -185,5 +197,12 @@ mod tests {
         assert_eq!(ios_keyboard_inset_from_frame(f64::NAN, 500.0, 300.0), 0);
         assert_eq!(ios_keyboard_inset_from_frame(844.0, 500.0, 0.0), 0);
         assert_eq!(ios_keyboard_inset_from_frame(0.0, 0.0, 300.0), 0);
+
+        let hidden = SoftKeyboardInset::new(0, 120);
+        let shown = SoftKeyboardInset::new(320, 250);
+        assert!(!hidden.is_visible());
+        assert!(shown.is_visible());
+        assert_eq!(shown.height_delta(hidden), 320);
+        assert_eq!(hidden.height_delta(shown), -320);
     }
 }
