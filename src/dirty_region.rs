@@ -100,6 +100,29 @@ impl DirtyRect {
         vello::kurbo::Rect::from_origin_size((clean.x, clean.y), (clean.width, clean.height))
     }
 
+    /// Clamps and rounds this rectangle to integer GPU scissor coordinates
+    /// `(x, y, width, height)` within a `(viewport_width, viewport_height)`
+    /// surface. Returns `None` when empty or completely outside the viewport.
+    pub fn to_scissor_u32(
+        self,
+        viewport_width: u32,
+        viewport_height: u32,
+    ) -> Option<(u32, u32, u32, u32)> {
+        let clean = self.sanitized();
+        if clean.is_empty() || viewport_width == 0 || viewport_height == 0 {
+            return None;
+        }
+        let max_w = f64::from(viewport_width);
+        let max_h = f64::from(viewport_height);
+        let left = clean.x.floor().clamp(0.0, max_w) as u32;
+        let top = clean.y.floor().clamp(0.0, max_h) as u32;
+        let right = clean.right().ceil().clamp(0.0, max_w) as u32;
+        let bottom = clean.bottom().ceil().clamp(0.0, max_h) as u32;
+        let width = right.saturating_sub(left);
+        let height = bottom.saturating_sub(top);
+        (width > 0 && height > 0).then_some((left, top, width, height))
+    }
+
     /// Builds a sanitized [`DirtyRect`] from a [`vello::kurbo::Rect`].
     pub fn from_kurbo(rect: vello::kurbo::Rect) -> Self {
         Self::new(rect.x0, rect.y0, rect.width(), rect.height())
@@ -471,6 +494,15 @@ mod tests {
             assert!(r.area().is_finite());
             assert!(r.right().is_finite() && r.bottom().is_finite());
         }
+        assert_eq!(
+            DirtyRect::new(1.2, 2.3, 10.4, 20.5).to_scissor_u32(100, 100),
+            Some((1, 2, 11, 21))
+        );
+        assert_eq!(
+            DirtyRect::new(120.0, 0.0, 10.0, 10.0).to_scissor_u32(100, 100),
+            None
+        );
+        assert_eq!(bad.to_scissor_u32(100, 100), None);
     }
 
     fn area_is_finite(region: &DirtyRegion) -> f64 {

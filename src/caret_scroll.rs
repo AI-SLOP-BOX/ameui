@@ -96,6 +96,25 @@ impl CaretBlink {
         }
         (self.phase_at(now_ms) as f64) < self.duty as f64
     }
+
+    /// Milliseconds remaining from `now_ms` until the next visibility flip.
+    /// Returns `None` for solid/always-hidden profiles (`period_ms == 0`,
+    /// `duty <= 0`, or `duty >= 1`).
+    pub fn next_transition_ms(&self, now_ms: u64) -> Option<u64> {
+        if self.period_ms == 0 || self.duty <= 0.0 || self.duty >= 1.0 {
+            return None;
+        }
+        let on_ms = ((self.period_ms as f64) * (self.duty as f64))
+            .round()
+            .clamp(1.0, (self.period_ms.saturating_sub(1)).max(1) as f64)
+            as u64;
+        let offset = now_ms % self.period_ms;
+        if offset < on_ms {
+            Some(on_ms - offset)
+        } else {
+            Some(self.period_ms - offset)
+        }
+    }
 }
 
 impl Default for CaretBlink {
@@ -390,5 +409,14 @@ mod tests {
 
         // Non-finite captured offsets normalize to 0.
         assert_eq!(ScrollAnchor::new("a", f64::INFINITY).offset(), 0.0);
+
+        let blink = CaretBlink::DEFAULT;
+        assert_eq!(blink.next_transition_ms(0), Some(530));
+        assert_eq!(blink.next_transition_ms(100), Some(430));
+        assert_eq!(blink.next_transition_ms(530), Some(530));
+        assert_eq!(blink.next_transition_ms(700), Some(360));
+        assert_eq!(CaretBlink::new(0, 0.5).next_transition_ms(100), None);
+        assert_eq!(CaretBlink::new(1000, 1.0).next_transition_ms(100), None);
+        assert_eq!(CaretBlink::new(1000, 0.0).next_transition_ms(100), None);
     }
 }
