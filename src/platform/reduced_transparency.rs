@@ -28,10 +28,21 @@ impl ReducedTransparencyState {
         }
     }
 
+    /// Returns `true` when reduced transparency is active.
+    pub const fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// Returns `true` if this snapshot is newer than `seen_revision`.
+    pub const fn has_changed_since(&self, seen_revision: u64) -> bool {
+        self.revision > seen_revision
+    }
+
     /// Returns the effective surface alpha, forcing `1.0` when reduced
-    /// transparency is enabled and clamping otherwise to `[0.0, 1.0]`.
+    /// transparency is enabled or `translucent_alpha` is non-finite, and
+    /// clamping finite values otherwise to `[0.0, 1.0]`.
     pub fn effective_surface_alpha(&self, translucent_alpha: f32) -> f32 {
-        if self.enabled {
+        if self.enabled || !translucent_alpha.is_finite() {
             1.0
         } else {
             translucent_alpha.clamp(0.0, 1.0)
@@ -89,6 +100,8 @@ mod tests {
         clear_prefers_reduced_transparency();
         assert!(!prefers_reduced_transparency());
         assert_eq!(reduced_transparency_state().revision, 0);
+        assert!(!reduced_transparency_state().is_enabled());
+        assert!(!reduced_transparency_state().has_changed_since(0));
         assert_eq!(
             reduced_transparency_state().effective_surface_alpha(0.65),
             0.65
@@ -100,7 +113,10 @@ mod tests {
         // Enabling bumps revision and forces opaque fallback.
         let updated = set_prefers_reduced_transparency(true).expect("state should change");
         assert!(updated.enabled);
+        assert!(updated.is_enabled());
         assert_eq!(updated.revision, 1);
+        assert!(updated.has_changed_since(0));
+        assert!(!updated.has_changed_since(1));
         assert!(prefers_reduced_transparency());
         assert_eq!(updated.effective_surface_alpha(0.65), 1.0);
 
@@ -114,6 +130,11 @@ mod tests {
         assert_eq!(reverted.revision, 2);
         assert_eq!(reverted.effective_surface_alpha(1.4), 1.0);
         assert_eq!(reverted.effective_surface_alpha(-0.2), 0.0);
+
+        // Non-finite alphas safely fall back to opaque 1.0.
+        assert_eq!(reverted.effective_surface_alpha(f32::NAN), 1.0);
+        assert_eq!(reverted.effective_surface_alpha(f32::INFINITY), 1.0);
+        assert_eq!(reverted.effective_surface_alpha(f32::NEG_INFINITY), 1.0);
 
         clear_prefers_reduced_transparency();
     }
