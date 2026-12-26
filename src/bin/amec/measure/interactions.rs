@@ -540,6 +540,11 @@ pub(super) fn run_measure_interactions(
                 // Ame's gesture uses relative magnification: 1.25x becomes +0.25.
                 let delta = scale - 1.0;
                 let started = std::time::Instant::now();
+                let emitted_phases = if x.is_finite() && y.is_finite() && delta.is_finite() {
+                    3usize
+                } else {
+                    0usize
+                };
                 let consumed_phases = harness
                     .pinch_gesture_at(x, y, delta)
                     .map_err(|error| error.to_string())?;
@@ -550,6 +555,7 @@ pub(super) fn run_measure_interactions(
                     "scale": scale,
                     "delta": delta,
                     "position": [x, y],
+                    "emitted_phases": emitted_phases,
                     "consumed_phases": consumed_phases,
                     "viewport": [viewport.width, viewport.height],
                     "dispatch_and_rebuild_ms": dispatch_and_rebuild_ms,
