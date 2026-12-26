@@ -137,6 +137,20 @@ pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
             window.set_enabled_buttons(*buttons);
             true
         }
+        WindowCommand::SetSkipTaskbar { skip, .. } => {
+            let _ = crate::platform::set_skip_taskbar(*skip);
+            #[cfg(target_os = "windows")]
+            {
+                use winit::platform::windows::WindowExtWindows;
+                window.set_skip_taskbar(*skip);
+                true
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                let _ = skip;
+                false
+            }
+        }
         _ => false,
     }
 }
@@ -192,6 +206,9 @@ pub fn apply_registered_command(command: WindowCommand) -> bool {
             key.clone(),
             format!("SetEnabledButtons {key} -> {buttons:?}"),
         ),
+        WindowCommand::SetSkipTaskbar { key, skip } => {
+            (key.clone(), format!("SetSkipTaskbar {key} -> {skip}"))
+        }
         _ => return false,
     };
     let window = native_windows()
@@ -316,6 +333,11 @@ pub enum WindowCommand {
     SetEnabledButtons {
         key: String,
         buttons: winit::window::WindowButtons,
+    },
+    /// Hide or show a window's taskbar / window-switcher entry (#942).
+    SetSkipTaskbar {
+        key: String,
+        skip: bool,
     },
     Close(String),
     SendMessage {
@@ -633,6 +655,20 @@ impl WindowManager {
             return false;
         }
         (self.send)(WindowCommand::SetEnabledButtons { key, buttons })
+    }
+
+    /// Hide or show the primary window's taskbar / window-switcher entry (#942).
+    pub fn set_skip_taskbar(&self, skip: bool) -> bool {
+        self.set_window_skip_taskbar(PRIMARY_WINDOW_KEY, skip)
+    }
+
+    /// Hide or show a named window's taskbar / window-switcher entry (#942).
+    pub fn set_window_skip_taskbar(&self, key: impl Into<String>, skip: bool) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        (self.send)(WindowCommand::SetSkipTaskbar { key, skip })
     }
 
     /// Request a window close. The target app's `on_close_requested` policy is
