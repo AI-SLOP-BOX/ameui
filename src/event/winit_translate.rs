@@ -93,6 +93,26 @@ pub fn translate_with_modifiers(
             if is_synthetic_key_press(*is_synthetic, event.state) {
                 return None;
             }
+            if event.state == ElementState::Pressed && !event.repeat {
+                match &event.logical_key {
+                    Key::Named(NamedKey::CapsLock) => {
+                        let mut locks = crate::event::current_lock_key_state();
+                        locks.toggle_caps_lock();
+                        crate::event::set_lock_key_state(locks);
+                    }
+                    Key::Named(NamedKey::NumLock) => {
+                        let mut locks = crate::event::current_lock_key_state();
+                        locks.toggle_num_lock();
+                        crate::event::set_lock_key_state(locks);
+                    }
+                    Key::Named(NamedKey::ScrollLock) => {
+                        let mut locks = crate::event::current_lock_key_state();
+                        locks.toggle_scroll_lock();
+                        crate::event::set_lock_key_state(locks);
+                    }
+                    _ => {}
+                }
+            }
             if event.state == ElementState::Pressed
                 && matches!(
                     &event.logical_key,
