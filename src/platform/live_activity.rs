@@ -15,6 +15,14 @@ pub struct LiveActivityPayload {
     pub state_json: String,
 }
 
+impl LiveActivityPayload {
+    /// Returns `true` when both `activity_type` and `state_json` are non-empty.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        !self.activity_type.trim().is_empty() && !self.state_json.trim().is_empty()
+    }
+}
+
 /// Errors reported by a Live Activity bridge backend.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LiveActivityError {
@@ -24,6 +32,20 @@ pub enum LiveActivityError {
     NotFound,
     /// Host backend returned an error message.
     Backend(String),
+}
+
+impl LiveActivityError {
+    /// Returns `true` when Live Activities are unsupported on this host.
+    #[must_use]
+    pub const fn is_unsupported(&self) -> bool {
+        matches!(self, Self::Unsupported)
+    }
+
+    /// Returns `true` when the referenced activity ID was not found.
+    #[must_use]
+    pub const fn is_not_found(&self) -> bool {
+        matches!(self, Self::NotFound)
+    }
 }
 
 /// Host bridge contract for starting, updating, and ending Live Activities.
@@ -75,9 +97,17 @@ mod tests {
             activity_type: "Timer".to_owned(),
             state_json: "{\"remaining\":60}".to_owned(),
         };
+        assert!(payload.is_valid());
+        let empty = LiveActivityPayload {
+            activity_type: " ".to_owned(),
+            state_json: "{}".to_owned(),
+        };
+        assert!(!empty.is_valid());
+
         let id = LiveActivityId("act-1".to_owned());
 
-        assert_eq!(bridge.start(&payload), Err(LiveActivityError::Unsupported));
+        assert!(bridge.start(&payload).unwrap_err().is_unsupported());
+        assert!(LiveActivityError::NotFound.is_not_found());
         assert_eq!(
             bridge.update(&id, "{}"),
             Err(LiveActivityError::Unsupported)
