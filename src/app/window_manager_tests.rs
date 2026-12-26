@@ -316,3 +316,41 @@ fn cursor_visible_commands_target_primary_and_named_windows() {
         WindowCommand::SetCursorVisible { key, visible: true } if key == "player"
     ));
 }
+
+#[test]
+fn resize_increments_commands_sanitize_and_target_windows() {
+    let commands = Arc::new(Mutex::new(Vec::new()));
+    let target = Arc::clone(&commands);
+    let manager = WindowManager::new(move |command| {
+        target.lock().unwrap().push(command);
+        true
+    });
+
+    assert!(!manager.set_window_resize_increments(" ", Some((8.0, 16.0))));
+    assert!(manager.set_resize_increments(Some((8.0, 16.0))));
+    assert!(manager.set_window_resize_increments("term", Some((0.0, 16.0))));
+    assert!(manager.set_window_resize_increments("term", Some((f32::NAN, 16.0))));
+    assert!(manager.set_resize_increments(None));
+
+    let commands = commands.lock().unwrap();
+    assert_eq!(commands.len(), 4);
+    assert!(matches!(
+        &commands[0],
+        WindowCommand::SetResizeIncrements {
+            key,
+            increments: Some((w, h)),
+        } if key == PRIMARY_WINDOW_KEY && (*w - 8.0).abs() < 1e-6 && (*h - 16.0).abs() < 1e-6
+    ));
+    assert!(matches!(
+        &commands[1],
+        WindowCommand::SetResizeIncrements { key, increments: None } if key == "term"
+    ));
+    assert!(matches!(
+        &commands[2],
+        WindowCommand::SetResizeIncrements { key, increments: None } if key == "term"
+    ));
+    assert!(matches!(
+        &commands[3],
+        WindowCommand::SetResizeIncrements { key, increments: None } if key == PRIMARY_WINDOW_KEY
+    ));
+}
