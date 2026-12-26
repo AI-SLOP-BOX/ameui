@@ -585,7 +585,10 @@ pub use event::{
     KeyModifiers, LockKeyState, Shortcut, StylusPointerPhase, current_lock_key_state,
     set_lock_key_state,
 };
-pub use font::{FontFaceSpec, FontProfile, FontRegistrationError, FontRegistry, FontScript};
+pub use font::{
+    FontFaceSpec, FontHintingMode, FontProfile, FontRegistrationError, FontRegistry, FontScript,
+    font_hinting_mode, set_font_hinting_mode,
+};
 pub use input_shortcut::{InputShortcut, InputShortcutRegistry, InputTrigger, WheelDirection};
 pub use overlay_passthrough::{OverlayHitRect, OverlayPassthroughController};
 pub use platform::{
