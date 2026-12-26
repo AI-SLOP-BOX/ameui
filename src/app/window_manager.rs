@@ -124,6 +124,10 @@ pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
                 .set_ignore_cursor_events(!*hittest)
                 .is_ok()
         }
+        WindowCommand::SetCursorVisible { visible, .. } => {
+            window.set_cursor_visible(*visible);
+            true
+        }
         _ => false,
     }
 }
@@ -167,6 +171,9 @@ pub fn apply_registered_command(command: WindowCommand) -> bool {
         ),
         WindowCommand::SetCursorHittest { key, hittest } => {
             (key.clone(), format!("SetCursorHittest {key} -> {hittest}"))
+        }
+        WindowCommand::SetCursorVisible { key, visible } => {
+            (key.clone(), format!("SetCursorVisible {key} -> {visible}"))
         }
         _ => return false,
     };
@@ -277,6 +284,11 @@ pub enum WindowCommand {
     SetCursorHittest {
         key: String,
         hittest: bool,
+    },
+    /// Toggle mouse cursor visibility over the window (#941).
+    SetCursorVisible {
+        key: String,
+        visible: bool,
     },
     Close(String),
     SendMessage {
@@ -535,6 +547,20 @@ impl WindowManager {
             return false;
         }
         (self.send)(WindowCommand::SetCursorHittest { key, hittest })
+    }
+
+    /// Show or hide the mouse cursor over the primary window (#941).
+    pub fn set_cursor_visible(&self, visible: bool) -> bool {
+        self.set_window_cursor_visible(PRIMARY_WINDOW_KEY, visible)
+    }
+
+    /// Show or hide the mouse cursor over a named window (#941).
+    pub fn set_window_cursor_visible(&self, key: impl Into<String>, visible: bool) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        (self.send)(WindowCommand::SetCursorVisible { key, visible })
     }
 
     /// Request a window close. The target app's `on_close_requested` policy is
