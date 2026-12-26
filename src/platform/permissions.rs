@@ -17,6 +17,20 @@ pub enum PermissionStatus {
     NotDetermined,
 }
 
+impl PermissionStatus {
+    /// Returns `true` when the permission is granted.
+    #[must_use]
+    pub const fn is_granted(self) -> bool {
+        matches!(self, Self::Granted)
+    }
+
+    /// Returns `true` when calling `request` is meaningful (not yet granted or permanently denied).
+    #[must_use]
+    pub const fn can_request(self) -> bool {
+        !matches!(self, Self::Granted | Self::PermanentlyDenied)
+    }
+}
+
 pub trait PermissionBackend {
     fn check(&self, permission: Permission) -> PermissionStatus;
     fn request(&self, permission: Permission) -> PermissionStatus;
@@ -48,19 +62,38 @@ pub fn request_permission_with(
     backend.request(permission)
 }
 
+/// Checks `permission` first and only calls `request` when the current status allows prompting.
+pub fn ensure_permission_with(
+    permission: Permission,
+    backend: &dyn PermissionBackend,
+) -> PermissionStatus {
+    let status = backend.check(permission);
+    if status.can_request() {
+        backend.request(permission)
+    } else {
+        status
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    struct GrantCamera;
+    use std::cell::Cell;
+
+    struct GrantCamera {
+        requests: Cell<usize>,
+    }
     impl PermissionBackend for GrantCamera {
         fn check(&self, p: Permission) -> PermissionStatus {
-            if p == Permission::Camera {
-                PermissionStatus::NotDetermined
-            } else {
-                PermissionStatus::Denied
+            match p {
+                Permission::Camera => PermissionStatus::NotDetermined,
+                Permission::Photos => PermissionStatus::Granted,
+                Permission::Location => PermissionStatus::PermanentlyDenied,
+                _ => PermissionStatus::Denied,
             }
         }
         fn request(&self, p: Permission) -> PermissionStatus {
+            self.requests.set(self.requests.get() + 1);
             if p == Permission::Camera {
                 PermissionStatus::Granted
             } else {
@@ -68,15 +101,36 @@ mod tests {
             }
         }
     }
+
     #[test]
     fn checks_and_requests_permissions() {
+        let backend = GrantCamera {
+            requests: Cell::new(0),
+        };
         assert_eq!(
-            check_permission_with(Permission::Camera, &GrantCamera),
+            check_permission_with(Permission::Camera, &backend),
             PermissionStatus::NotDetermined
         );
         assert_eq!(
-            request_permission_with(Permission::Camera, &GrantCamera),
+            request_permission_with(Permission::Camera, &backend),
             PermissionStatus::Granted
         );
+        assert_eq!(backend.requests.get(), 1);
+    }
+
+    #[test]
+    fn ensure_permission_skips_prompt_when_terminal() {
+        let backend = GrantCamera {
+            requests: Cell::new(0),
+        };
+        assert!(ensure_permission_with(Permission::Photos, &backend).is_granted());
+        assert_eq!(
+            ensure_permission_with(Permission::Location, &backend),
+            PermissionStatus::PermanentlyDenied
+        );
+        assert_eq!(backend.requests.get(), 0);
+
+        assert!(ensure_permission_with(Permission::Camera, &backend).is_granted());
+        assert_eq!(backend.requests.get(), 1);
     }
 }
