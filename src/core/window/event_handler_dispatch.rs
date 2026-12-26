@@ -144,9 +144,6 @@ impl<A: App> AmeApplication<A> {
                 self.widgets.cancel_pointer_drag();
                 self.widgets.clear_external_file_drag();
             }
-            AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. } => {
-                let _ = self.dispatch_canvas_gesture(ame_event);
-            }
             AmeEvent::Scroll { delta_x, delta_y } => {
                 if self.dispatch_canvas_scroll(ame_event) {
                     // The canvas under the pointer consumed the wheel;

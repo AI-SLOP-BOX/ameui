@@ -537,7 +537,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         #[cfg(any(target_os = "android", target_os = "ios"))]
         if !mobile_gesture_events.is_empty() {
             for gesture in &mobile_gesture_events {
-                self.app.on_event(gesture);
+                self.handle_focus_and_gesture_event(gesture);
             }
             if let Some(window) = &self.window {
                 window.request_redraw();
