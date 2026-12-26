@@ -18,6 +18,14 @@ pub enum EmojiFontPolicy {
     PreferMonochrome,
 }
 
+impl EmojiFontPolicy {
+    /// Returns `true` when this policy explicitly prefers color emoji glyphs.
+    #[must_use]
+    pub const fn prefers_color(self) -> bool {
+        matches!(self, Self::PreferColor)
+    }
+}
+
 /// App-level font fallback chain and emoji rendering configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FontFallbackConfig {
@@ -52,6 +60,45 @@ impl FontFallbackConfig {
             families: normalized,
             emoji_policy,
         }
+    }
+
+    /// Returns `true` when no fallback families have been configured.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.families.is_empty()
+    }
+
+    /// Returns `true` if `family` is already in the fallback chain (ASCII case-insensitive).
+    #[must_use]
+    pub fn contains_family(&self, family: &str) -> bool {
+        let trimmed = family.trim();
+        !trimmed.is_empty()
+            && self
+                .families
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(trimmed))
+    }
+
+    /// Appends `family` if non-empty and not already present; returns `true` when added.
+    pub fn push_family(&mut self, family: &str) -> bool {
+        let trimmed = family.trim();
+        if trimmed.is_empty() || self.contains_family(trimmed) {
+            return false;
+        }
+        self.families.push(trimmed.to_owned());
+        true
+    }
+
+    /// Removes `family` (ASCII case-insensitive), returning `true` if removed.
+    pub fn remove_family(&mut self, family: &str) -> bool {
+        let trimmed = family.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let before = self.families.len();
+        self.families
+            .retain(|existing| !existing.eq_ignore_ascii_case(trimmed));
+        self.families.len() < before
     }
 }
 
@@ -91,13 +138,13 @@ mod tests {
     fn normalizes_fallback_chain_and_stores_emoji_policy() {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_font_fallback_config();
-        assert!(font_fallback_config().families.is_empty());
+        assert!(font_fallback_config().is_empty());
         assert_eq!(
             font_fallback_config().emoji_policy,
             EmojiFontPolicy::SystemDefault
         );
 
-        let cfg = FontFallbackConfig::new(
+        let mut cfg = FontFallbackConfig::new(
             [
                 "  Noto Sans CJK JP ",
                 "",
@@ -107,12 +154,14 @@ mod tests {
             ],
             EmojiFontPolicy::PreferColor,
         );
+        assert!(cfg.emoji_policy.prefers_color());
+        assert!(cfg.contains_family("noto sans arabic"));
+        assert!(!cfg.push_family("Noto Sans Arabic"));
+        assert!(cfg.push_family("  Noto Color Emoji "));
+        assert!(cfg.remove_family("noto sans cjk jp"));
         assert_eq!(
             cfg.families,
-            vec![
-                "Noto Sans CJK JP".to_owned(),
-                "Noto Sans Arabic".to_owned()
-            ]
+            vec!["Noto Sans Arabic".to_owned(), "Noto Color Emoji".to_owned()]
         );
         set_font_fallback_config(cfg);
 
