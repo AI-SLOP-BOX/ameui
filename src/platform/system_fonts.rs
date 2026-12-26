@@ -32,6 +32,18 @@ pub fn normalize_font_families(families: Vec<String>) -> Vec<String> {
     cleaned
 }
 
+/// Returns `true` if `target` (trimmed, ASCII case-insensitive) is present in `families`.
+#[must_use]
+pub fn contains_font_family(families: &[String], target: &str) -> bool {
+    let needle = target.trim();
+    if needle.is_empty() {
+        return false;
+    }
+    families
+        .iter()
+        .any(|family| family.trim().eq_ignore_ascii_case(needle))
+}
+
 /// Lists sorted, deduplicated system font family names via `backend`.
 pub fn enumerate_system_fonts_with(backend: &dyn SystemFontBackend) -> Vec<String> {
     normalize_font_families(backend.font_families())
@@ -62,13 +74,17 @@ mod tests {
         assert!(enumerate_system_fonts().is_empty());
 
         let backend = FixedFonts(vec!["  ", "Roboto", "arial", "Arial", " Inter "]);
+        let fonts = enumerate_system_fonts_with(&backend);
         assert_eq!(
-            enumerate_system_fonts_with(&backend),
+            fonts,
             vec![
                 "Arial".to_string(),
                 "Inter".to_string(),
                 "Roboto".to_string()
             ]
         );
+        assert!(contains_font_family(&fonts, " inter "));
+        assert!(!contains_font_family(&fonts, " "));
+        assert!(!contains_font_family(&fonts, "Comic Sans MS"));
     }
 }
