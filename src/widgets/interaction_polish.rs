@@ -26,6 +26,19 @@ pub(crate) enum InteractiveStateKind {
     Disabled,
 }
 
+impl InteractiveStateKind {
+    /// Stable lowercase name for diagnostics and telemetry.
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Hovered => "hovered",
+            Self::Pressed => "pressed",
+            Self::Focused => "focused",
+            Self::Disabled => "disabled",
+        }
+    }
+}
+
 /// Theme polarity used to balance tint strength across dark and light modes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InteractiveThemeMode {
@@ -48,6 +61,13 @@ pub(crate) struct InteractiveStateTokens {
     pub(crate) transition_ms: u64,
     /// Subtle uniform scale factor (used for press feedback).
     pub(crate) scale: f32,
+}
+
+impl InteractiveStateTokens {
+    /// Returns `true` when the control is enabled (`opacity > 0.5`).
+    pub(crate) const fn is_enabled(self) -> bool {
+        self.opacity > 0.5
+    }
 }
 
 /// Resolves overlapping interaction flags into a single canonical state.
@@ -233,6 +253,10 @@ mod tests {
                 InteractiveStateKind::Disabled,
                 InteractiveThemeMode::Light,
             );
+            assert!(focused.is_enabled());
+            assert!(!disabled.is_enabled());
+            assert_eq!(InteractiveStateKind::Focused.as_str(), "focused");
+            assert_eq!(InteractiveStateKind::Disabled.as_str(), "disabled");
             assert_eq!(disabled.opacity, 0.45);
             assert_eq!(disabled.focus_ring_width_px, 0.0);
             assert_eq!(disabled.scale, 1.0);
