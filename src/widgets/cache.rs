@@ -73,6 +73,8 @@ impl WidgetRenderer {
         });
         self.text_buffer_recency
             .retain(|key, _| self.text_buffers.contains_key(key));
+        self.text_buffer_evict_heap
+            .retain(|std::cmp::Reverse((_, key))| self.text_buffers.contains_key(key));
         self.text_measurements
             .retain(|TextMeasureKey(text, _, _), _| {
                 active_borrowed.contains(text.as_str()) || active_owned.contains(text.as_str())
@@ -102,17 +104,28 @@ impl WidgetRenderer {
         }
         if !self.text_buffers.contains_key(key)
             && self.text_buffers.len() >= TEXT_BUFFER_CACHE_CAPACITY
-            && let Some(oldest) = self
-                .text_buffer_recency
-                .iter()
-                .min_by_key(|(_, used_at)| *used_at)
-                .map(|(key, _)| key.clone())
         {
-            self.text_buffers.remove(&oldest);
-            self.text_buffer_recency.remove(&oldest);
+            while let Some(std::cmp::Reverse((stamp, candidate))) =
+                self.text_buffer_evict_heap.pop()
+            {
+                match self.text_buffer_recency.get(&candidate).copied() {
+                    Some(current_stamp) if current_stamp == stamp => {
+                        self.text_buffers.remove(&candidate);
+                        self.text_buffer_recency.remove(&candidate);
+                        break;
+                    }
+                    Some(current_stamp) => {
+                        self.text_buffer_evict_heap
+                            .push(std::cmp::Reverse((current_stamp, candidate)));
+                    }
+                    None => {}
+                }
+            }
         }
         self.text_buffer_recency
             .insert(key.clone(), self.text_buffer_clock);
+        self.text_buffer_evict_heap
+            .push(std::cmp::Reverse((self.text_buffer_clock, key.clone())));
     }
 
     pub(crate) fn cache_text_measurement(&mut self, key: TextMeasureKey, measured: (f32, f32)) {

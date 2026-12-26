@@ -488,6 +488,7 @@ pub struct WidgetRenderer {
     text_measurement_cache_bytes: usize,
     text_buffers: HashMap<(String, u32), ParleyTextCacheEntry>,
     text_buffer_recency: HashMap<(String, u32), u64>,
+    text_buffer_evict_heap: std::collections::BinaryHeap<std::cmp::Reverse<(u64, (String, u32))>>,
     text_buffer_clock: u64,
     text_images: HashMap<TextImageKey, ImageData>,
     text_image_cache_bytes: usize,
