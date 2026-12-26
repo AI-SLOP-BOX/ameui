@@ -298,15 +298,31 @@ impl FrostedSpec {
         }
     }
 
-    /// Single entry point for hosts: pick the frosted spec when the effect is
-    /// supported and the opaque fallback otherwise. Either branch returns a
-    /// tree-mountable [`SurfaceSpec`].
-    pub fn resolve_for(self, theme: FrostedTheme, effects_available: bool) -> SurfaceSpec {
-        if effects_available {
+    /// Resolve with explicit `effects_available` and `reduced_transparency`
+    /// flags. Either branch returns a tree-mountable [`SurfaceSpec`].
+    pub fn resolve_for_with_accessibility(
+        self,
+        theme: FrostedTheme,
+        effects_available: bool,
+        reduced_transparency: bool,
+    ) -> SurfaceSpec {
+        if effects_available && !reduced_transparency {
             self.resolve(theme)
         } else {
             self.fallback(theme)
         }
+    }
+
+    /// Single entry point for hosts: pick the frosted spec when the effect is
+    /// supported and reduced transparency is not requested, and the opaque
+    /// fallback otherwise. Either branch returns a tree-mountable
+    /// [`SurfaceSpec`].
+    pub fn resolve_for(self, theme: FrostedTheme, effects_available: bool) -> SurfaceSpec {
+        self.resolve_for_with_accessibility(
+            theme,
+            effects_available,
+            crate::system_appearance::prefers_reduced_transparency(),
+        )
     }
 }
 
@@ -479,6 +495,24 @@ mod tests {
             assert_eq!(plain, CONFIG.fallback(theme));
             assert!(frosted.is_tree_valid());
             assert!(plain.is_tree_valid());
+        }
+    }
+
+    #[test]
+    fn resolve_for_with_accessibility_forces_opaque_fallback() {
+        for theme in THEMES {
+            let frosted = CONFIG.resolve_for_with_accessibility(theme, true, false);
+            let reduced = CONFIG.resolve_for_with_accessibility(theme, true, true);
+            let unavailable = CONFIG.resolve_for_with_accessibility(theme, false, true);
+
+            assert!(!frosted.is_fallback);
+            assert_eq!(frosted, CONFIG.resolve(theme));
+            assert!(reduced.is_fallback);
+            assert_eq!(reduced, CONFIG.fallback(theme));
+            assert_eq!(reduced.fill.a, 1.0);
+            assert_eq!(reduced.blur, 0.0);
+            assert_eq!(unavailable, CONFIG.fallback(theme));
+            assert!(reduced.is_tree_valid());
         }
     }
 

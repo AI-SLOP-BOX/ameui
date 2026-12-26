@@ -162,7 +162,12 @@ pub(crate) fn blur_panel_regions(
     panels: &[crate::widgets::BackdropBlurBounds],
     scale: f32,
 ) -> Vec<(crate::view::ViewId, ImageData)> {
-    if !scale.is_finite() || scale <= 0.0 || width == 0 || height == 0 {
+    if !scale.is_finite()
+        || scale <= 0.0
+        || width == 0
+        || height == 0
+        || crate::system_appearance::prefers_reduced_transparency()
+    {
         return Vec::new();
     }
     let mut images = Vec::with_capacity(panels.len());
