@@ -607,6 +607,94 @@ impl From<ButtonView> for View {
     }
 }
 
+/// Reusable keyboard shortcut keycap primitive for toolbar buttons, menus,
+/// and shortcut help sheets (#1037).
+///
+/// Renders each key in a chord (e.g. `"Ctrl+Alt+Shift+1"`) inside a compact
+/// static surface (`hover_strength = 0`, `hover_elevation = 0`) so repaint
+/// boundaries can cache it, and exposes the full chord as accessible text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeycapView {
+    pub shortcut: String,
+    pub accessibility_name: Option<String>,
+}
+
+impl KeycapView {
+    /// Creates a keycap display for a shortcut chord such as `"Ctrl+K"`.
+    pub fn new(shortcut: impl Into<String>) -> Self {
+        Self {
+            shortcut: shortcut.into(),
+            accessibility_name: None,
+        }
+    }
+
+    /// Overrides the accessible name exposed for the shortcut chord.
+    pub fn accessibility_name(mut self, name: impl Into<String>) -> Self {
+        self.accessibility_name = Some(name.into());
+        self
+    }
+
+    /// Splits a shortcut chord on `+` into trimmed non-empty key labels.
+    ///
+    /// Returns an empty vector when the input is blank.
+    pub fn split_chord(shortcut: &str) -> Vec<String> {
+        shortcut
+            .split('+')
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Lowers this keycap primitive into a styled static [`View`] tree.
+    pub fn into_view(self) -> View {
+        let keys = Self::split_chord(&self.shortcut);
+        let fallback_label = self.shortcut.trim();
+        let a11y_label = self
+            .accessibility_name
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| format!("Shortcut: {fallback_label}"));
+        let caps: Vec<View> = keys
+            .into_iter()
+            .map(|key| View::CardStyled {
+                children: vec![View::Caption(key)],
+                padding: Some(4),
+                spacing: None,
+                hover_color: None,
+                hover_border_color: None,
+                hover_duration_ms: None,
+                hover_easing: None,
+                hover_elevation: Some(0.0),
+                hover_strength: Some(0.0),
+                hover_scale: None,
+                background_color: None,
+                border_color: None,
+                radius: Some(4.0),
+                border: Some(true),
+                border_width: Some(1.0),
+                corner_smoothing: None,
+                shadows: None,
+            })
+            .collect();
+        let container = match caps.len() {
+            0 => View::Caption(String::new()),
+            1 => caps.into_iter().next().unwrap(),
+            _ => View::HStack(caps),
+        };
+        if fallback_label.is_empty() {
+            container
+        } else {
+            container.with_accessibility_name(a11y_label)
+        }
+    }
+}
+
+impl From<KeycapView> for View {
+    fn from(keycap: KeycapView) -> Self {
+        keycap.into_view()
+    }
+}
+
 #[cfg(test)]
 mod shortcut_hint_tests {
     use super::ButtonView;
@@ -638,5 +726,44 @@ mod shortcut_hint_tests {
             .shortcut_hint("   ");
         assert_eq!(d.tooltip.as_deref(), Some("Only tip"));
         assert_eq!(d.shortcut_hint, None);
+    }
+
+    #[test]
+    fn keycap_view_splits_chords_and_builds_static_accessible_view() {
+        use super::{KeycapView, View};
+
+        assert_eq!(
+            KeycapView::split_chord("Ctrl+Alt+Shift+1"),
+            vec!["Ctrl", "Alt", "Shift", "1"]
+        );
+        assert_eq!(KeycapView::split_chord("  Cmd + K  "), vec!["Cmd", "K"]);
+        assert!(KeycapView::split_chord("   ").is_empty());
+
+        let view: View = KeycapView::new("Ctrl+K").into();
+        match view {
+            View::Accessible { properties, child } => {
+                assert_eq!(properties.name.as_deref(), Some("Shortcut: Ctrl+K"));
+                assert!(matches!(*child, View::HStack(ref items) if items.len() == 2));
+            }
+            other => panic!("expected Accessible wrapper, got {other:?}"),
+        }
+
+        let single = KeycapView::new("Esc")
+            .accessibility_name("Close dialog")
+            .into_view();
+        match single {
+            View::Accessible { properties, child } => {
+                assert_eq!(properties.name.as_deref(), Some("Close dialog"));
+                assert!(matches!(
+                    *child,
+                    View::CardStyled {
+                        hover_strength: Some(0.0),
+                        hover_elevation: Some(0.0),
+                        ..
+                    }
+                ));
+            }
+            other => panic!("expected Accessible single keycap, got {other:?}"),
+        }
     }
 }
