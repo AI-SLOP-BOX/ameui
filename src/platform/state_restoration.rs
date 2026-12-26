@@ -21,6 +21,19 @@ pub trait StateRestorationBackend {
     fn load_state(&self) -> Option<Vec<u8>>;
 }
 
+/// Default no-op backend used on platforms without process-death state restoration.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoopStateRestorationBackend;
+
+impl StateRestorationBackend for NoopStateRestorationBackend {
+    fn save_state(&self, _bytes: &[u8]) -> Result<(), String> {
+        Err("state_restoration is not connected on this platform".to_string())
+    }
+    fn load_state(&self) -> Option<Vec<u8>> {
+        None
+    }
+}
+
 /// Validates and saves `bytes` via `backend`.
 pub fn save_restoration_state_with(
     bytes: &[u8],
@@ -28,6 +41,17 @@ pub fn save_restoration_state_with(
 ) -> Result<(), String> {
     validate_restoration_payload(bytes)?;
     backend.save_state(bytes)
+}
+
+/// Validates and saves `bytes` using the default platform backend.
+pub fn save_restoration_state(bytes: &[u8]) -> Result<(), String> {
+    save_restoration_state_with(bytes, &NoopStateRestorationBackend)
+}
+
+/// Loads saved restoration state using the default platform backend.
+#[must_use]
+pub fn load_restoration_state() -> Option<Vec<u8>> {
+    NoopStateRestorationBackend.load_state()
 }
 
 #[cfg(test)]
@@ -51,6 +75,8 @@ mod tests {
         let oversized = vec![0u8; MAX_STATE_RESTORATION_BYTES + 1];
         let backend = MemoryState(RefCell::new(None));
         assert!(save_restoration_state_with(&oversized, &backend).is_err());
+        assert!(save_restoration_state(b"tab=2").is_err());
+        assert_eq!(load_restoration_state(), None);
 
         save_restoration_state_with(b"tab=2", &backend).unwrap();
         assert_eq!(backend.load_state().as_deref(), Some(b"tab=2".as_slice()));
