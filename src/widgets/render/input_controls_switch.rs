@@ -71,17 +71,27 @@ impl WidgetRenderer {
             if checked { 1.0 } else { 0.0 },
             150,
         );
+        let hover_tokens = crate::widgets::interaction_polish::interactive_state_tokens(
+            crate::widgets::interaction_polish::InteractiveSurfaceKind::Toggle,
+            crate::widgets::interaction_polish::InteractiveStateKind::Hovered,
+            crate::widgets::interaction_polish::InteractiveThemeMode::Dark,
+        );
+        let press_tokens = crate::widgets::interaction_polish::interactive_state_tokens(
+            crate::widgets::interaction_polish::InteractiveSurfaceKind::Toggle,
+            crate::widgets::interaction_polish::InteractiveStateKind::Pressed,
+            crate::widgets::interaction_polish::InteractiveThemeMode::Dark,
+        );
         let hover_t = self.sample_control_transition(
             crate::widgets::animation_sampling::TweenMap::ControlHover,
             &node.identity,
             if !disabled && hovered.get() { 1.0 } else { 0.0 },
-            110,
+            u32::try_from(hover_tokens.transition_ms).unwrap_or(u32::MAX),
         );
         let press_t = self.sample_control_transition(
             crate::widgets::animation_sampling::TweenMap::ControlPress,
             &node.identity,
             if !disabled && pressed.get() { 1.0 } else { 0.0 },
-            75,
+            u32::try_from(press_tokens.transition_ms).unwrap_or(u32::MAX),
         );
         let track_fill = if disabled {
             theme.disabled_button
