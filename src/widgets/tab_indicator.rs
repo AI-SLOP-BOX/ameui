@@ -17,6 +17,15 @@ use crate::widgets::caret_motion::CaretMotion;
 /// Length of one tab-switch glide. Exposed as a constant so a future `.ame`
 /// modifier can override it without touching the interpolation code.
 pub(crate) const TAB_INDICATOR_DURATION_MS: u64 = 180;
+
+/// Effective tab-indicator glide duration, collapsing to `0` under reduced motion.
+pub(crate) const fn tab_indicator_duration_ms(reduced_motion: bool) -> u64 {
+    if reduced_motion {
+        0
+    } else {
+        TAB_INDICATOR_DURATION_MS
+    }
+}
 /// Height of the painted underline pill.
 const TAB_INDICATOR_HEIGHT: f32 = 3.0;
 /// Gap between the tab row's bottom edge and the pill.
@@ -86,6 +95,12 @@ impl TabIndicatorMotion {
     fn is_settled(&self, now: Instant) -> bool {
         let elapsed = self.elapsed_ms(now);
         self.x.is_settled(elapsed) && self.width.is_settled(elapsed)
+    }
+
+    /// Returns `true` while the tab indicator glide has not settled at `now`.
+    #[cfg(test)]
+    fn is_active(&self, now: Instant) -> bool {
+        !self.is_settled(now)
     }
 }
 
@@ -308,5 +323,9 @@ mod tests {
         assert_eq!(width.sample(50), 60.0);
         assert_eq!(x.sample(100), 90.0);
         assert_eq!(width.sample(100), 80.0);
+        assert_eq!(tab_indicator_duration_ms(false), TAB_INDICATOR_DURATION_MS);
+        assert_eq!(tab_indicator_duration_ms(true), 0);
+        let settled = TabIndicatorMotion::settled(10.0, 40.0, 0.0, "tab-a".to_owned(), 180);
+        assert!(!settled.is_active(settled.started));
     }
 }
