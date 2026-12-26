@@ -3,7 +3,7 @@
 //! Creative apps on macOS, Windows, and Linux can query the active display's
 //! extended dynamic range headroom via [`hdr_output_capabilities`] and opt into
 //! HDR surface formats with graceful SDR fallback via
-//! [`HdrSurfacePreference::resolve_format`].
+//! [`HdrSurfacePreference::resolve`].
 
 use std::sync::RwLock;
 
@@ -56,6 +56,35 @@ impl HdrOutputCapabilities {
             max_edr_headroom: maximum,
         }
     }
+
+    /// Returns `true` when HDR is supported and live headroom exceeds SDR white (`> 1.0`).
+    #[must_use]
+    pub const fn has_extended_headroom(&self) -> bool {
+        self.hdr_supported && self.edr_headroom > 1.0
+    }
+
+    /// Returns the normalized SDR white level (`1.0 / edr_headroom`) in `0.0..=1.0`.
+    #[must_use]
+    pub fn sdr_white_scale(&self) -> f32 {
+        let denom = if self.edr_headroom.is_finite() {
+            self.edr_headroom.max(1.0)
+        } else {
+            1.0
+        };
+        1.0 / denom
+    }
+
+    /// Returns `edr_headroom / max_edr_headroom` clamped to `0.0..=1.0`.
+    #[must_use]
+    pub fn headroom_ratio(&self) -> f32 {
+        if !self.edr_headroom.is_finite()
+            || !self.max_edr_headroom.is_finite()
+            || self.max_edr_headroom <= 0.0
+        {
+            return 1.0;
+        }
+        (self.edr_headroom / self.max_edr_headroom).clamp(0.0, 1.0)
+    }
 }
 
 /// Requested swapchain surface range mode.
@@ -77,13 +106,25 @@ pub enum ResolvedSurfaceRange {
     HdrExtended,
 }
 
+impl ResolvedSurfaceRange {
+    /// Returns `true` when the resolved surface uses extended HDR range.
+    #[must_use]
+    pub const fn is_hdr(self) -> bool {
+        matches!(self, Self::HdrExtended)
+    }
+}
+
 impl HdrSurfacePreference {
+    /// Returns `true` when the caller opted into HDR surface negotiation.
+    #[must_use]
+    pub const fn prefers_hdr(self) -> bool {
+        matches!(self, Self::PreferHdr)
+    }
+
     /// Resolve the requested preference against live display capabilities.
     pub const fn resolve(self, caps: HdrOutputCapabilities) -> ResolvedSurfaceRange {
         match self {
-            Self::PreferHdr if caps.hdr_supported && caps.edr_headroom > 1.0 => {
-                ResolvedSurfaceRange::HdrExtended
-            }
+            Self::PreferHdr if caps.has_extended_headroom() => ResolvedSurfaceRange::HdrExtended,
             _ => ResolvedSurfaceRange::Sdr,
         }
     }
@@ -129,6 +170,8 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         clear_hdr_output_capabilities();
         assert_eq!(hdr_output_capabilities(), HdrOutputCapabilities::sdr());
+        assert!(!hdr_output_capabilities().has_extended_headroom());
+        assert_eq!(hdr_output_capabilities().sdr_white_scale(), 1.0);
         assert_eq!(
             HdrSurfacePreference::PreferHdr.resolve(hdr_output_capabilities()),
             ResolvedSurfaceRange::Sdr
@@ -137,23 +180,22 @@ mod tests {
         let sanitized = HdrOutputCapabilities::new(true, f32::NAN, 4.0);
         assert_eq!(sanitized.edr_headroom, 1.0);
         assert_eq!(sanitized.max_edr_headroom, 4.0);
+        assert!(!sanitized.has_extended_headroom());
         assert_eq!(
             HdrSurfacePreference::PreferHdr.resolve(sanitized),
             ResolvedSurfaceRange::Sdr
         );
 
-        set_hdr_output_capabilities(HdrOutputCapabilities::new(true, 2.5, 4.0));
+        set_hdr_output_capabilities(HdrOutputCapabilities::new(true, 2.0, 4.0));
         let active = hdr_output_capabilities();
         assert!(active.hdr_supported);
-        assert_eq!(active.edr_headroom, 2.5);
-        assert_eq!(
-            HdrSurfacePreference::PreferHdr.resolve(active),
-            ResolvedSurfaceRange::HdrExtended
-        );
-        assert_eq!(
-            HdrSurfacePreference::SdrOnly.resolve(active),
-            ResolvedSurfaceRange::Sdr
-        );
+        assert!(active.has_extended_headroom());
+        assert_eq!(active.edr_headroom, 2.0);
+        assert!((active.sdr_white_scale() - 0.5).abs() < 1e-6);
+        assert!((active.headroom_ratio() - 0.5).abs() < 1e-6);
+        assert!(HdrSurfacePreference::PreferHdr.prefers_hdr());
+        assert!(HdrSurfacePreference::PreferHdr.resolve(active).is_hdr());
+        assert!(!HdrSurfacePreference::SdrOnly.resolve(active).is_hdr());
 
         clear_hdr_output_capabilities();
     }
