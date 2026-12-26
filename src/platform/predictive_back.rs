@@ -16,6 +16,14 @@ pub enum BackGesturePhase {
     Cancelled,
 }
 
+impl BackGesturePhase {
+    /// Returns `true` when the gesture has finished (`Committed` or `Cancelled`).
+    #[must_use]
+    pub const fn is_terminal(self) -> bool {
+        matches!(self, Self::Committed | Self::Cancelled)
+    }
+}
+
 /// Live predictive back gesture event carrying normalized progress (`0.0..=1.0`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BackGestureEvent {
@@ -28,6 +36,7 @@ pub struct BackGestureEvent {
 
 impl BackGestureEvent {
     /// Returns a copy with `progress` clamped to `0.0..=1.0` (`NaN` mapped to `0.0`).
+    #[must_use]
     pub fn clamped(self) -> Self {
         Self {
             progress: if self.progress.is_nan() {
@@ -37,6 +46,18 @@ impl BackGestureEvent {
             },
             ..self
         }
+    }
+
+    /// Returns `true` when the back gesture was committed.
+    #[must_use]
+    pub const fn is_committed(self) -> bool {
+        matches!(self.phase, BackGesturePhase::Committed)
+    }
+
+    /// Returns `true` when the back gesture was cancelled.
+    #[must_use]
+    pub const fn is_cancelled(self) -> bool {
+        matches!(self.phase, BackGesturePhase::Cancelled)
     }
 }
 
@@ -54,10 +75,19 @@ mod tests {
             touch_y: 240.0,
         };
         assert_eq!(ev.clamped().progress, 1.0);
+        assert!(!ev.phase.is_terminal());
         let nan_ev = BackGestureEvent {
             progress: f32::NAN,
             ..ev
         };
         assert_eq!(nan_ev.clamped().progress, 0.0);
+
+        let done = BackGestureEvent {
+            phase: BackGesturePhase::Committed,
+            ..ev
+        };
+        assert!(done.phase.is_terminal());
+        assert!(done.is_committed());
+        assert!(!done.is_cancelled());
     }
 }
