@@ -46,6 +46,33 @@ pub fn read_primary_selection() -> Option<String> {
         .and_then(|guard| guard.clone())
 }
 
+/// Returns `true` when the PRIMARY selection buffer is currently empty.
+#[must_use]
+pub fn primary_selection_is_empty() -> bool {
+    PRIMARY_SELECTION
+        .read()
+        .ok()
+        .is_none_or(|guard| guard.is_none())
+}
+
+/// Returns the UTF-8 byte length of the current PRIMARY selection, or `0` if empty.
+#[must_use]
+pub fn primary_selection_byte_len() -> usize {
+    PRIMARY_SELECTION
+        .read()
+        .ok()
+        .and_then(|guard| guard.as_ref().map(String::len))
+        .unwrap_or(0)
+}
+
+/// Takes and clears the current PRIMARY selection buffer.
+pub fn take_primary_selection() -> Option<String> {
+    PRIMARY_SELECTION
+        .write()
+        .ok()
+        .and_then(|mut guard| guard.take())
+}
+
 /// Clears the PRIMARY selection buffer.
 pub fn clear_primary_selection() {
     if let Ok(mut guard) = PRIMARY_SELECTION.write() {
@@ -88,16 +115,22 @@ mod tests {
     fn write_read_and_clear_primary_selection() {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         clear_primary_selection();
+        assert!(primary_selection_is_empty());
+        assert_eq!(primary_selection_byte_len(), 0);
         assert_eq!(read_primary_selection(), None);
 
         write_primary_selection("selected text");
+        assert!(!primary_selection_is_empty());
+        assert_eq!(primary_selection_byte_len(), 13);
         assert_eq!(read_primary_selection().as_deref(), Some("selected text"));
 
         write_primary_selection("");
+        assert!(primary_selection_is_empty());
         assert_eq!(read_primary_selection(), None);
 
         write_primary_selection("again");
-        clear_primary_selection();
+        assert_eq!(take_primary_selection().as_deref(), Some("again"));
+        assert!(primary_selection_is_empty());
         assert_eq!(read_primary_selection(), None);
     }
 }
