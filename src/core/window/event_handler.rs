@@ -447,6 +447,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                             scroll_can_x,
                             scroll_can_y,
                             scrolling: false,
+                            down_dispatched: false,
                         });
                         true
                     }
