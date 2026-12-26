@@ -22,6 +22,12 @@ impl UserAttentionLevel {
     pub const fn is_active(self) -> bool {
         !matches!(self, Self::None)
     }
+
+    /// Returns `true` when this level represents a persistent critical request.
+    #[must_use]
+    pub const fn is_critical(self) -> bool {
+        matches!(self, Self::Critical)
+    }
 }
 
 /// Errors that can occur when forwarding an attention request to the host.
@@ -61,19 +67,72 @@ pub fn request_user_attention(
     backend.request_user_attention(level)
 }
 
+/// Cancels any active user-attention request through `backend`.
+pub fn cancel_user_attention(backend: &dyn UserAttentionBackend) -> Result<(), UserAttentionError> {
+    backend.request_user_attention(UserAttentionLevel::None)
+}
+
+/// Deduplicating tracker that forwards attention requests only on level changes.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct UserAttentionTracker {
+    current: UserAttentionLevel,
+}
+
+impl UserAttentionTracker {
+    /// Creates a new tracker initialized to `UserAttentionLevel::None`.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            current: UserAttentionLevel::None,
+        }
+    }
+
+    /// Returns the last applied attention level.
+    #[must_use]
+    pub const fn current(&self) -> UserAttentionLevel {
+        self.current
+    }
+
+    /// Requests `level` only when it differs from the tracked state.
+    pub fn request(
+        &mut self,
+        backend: &dyn UserAttentionBackend,
+        level: UserAttentionLevel,
+    ) -> Result<bool, UserAttentionError> {
+        if self.current == level {
+            return Ok(false);
+        }
+        backend.request_user_attention(level)?;
+        self.current = level;
+        Ok(true)
+    }
+
+    /// Clears any active attention request.
+    pub fn clear(
+        &mut self,
+        backend: &dyn UserAttentionBackend,
+    ) -> Result<bool, UserAttentionError> {
+        self.request(backend, UserAttentionLevel::None)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::cell::Cell;
 
-    struct RecordingBackend(Cell<UserAttentionLevel>);
+    struct RecordingBackend {
+        last: Cell<UserAttentionLevel>,
+        calls: Cell<usize>,
+    }
 
     impl UserAttentionBackend for RecordingBackend {
         fn request_user_attention(
             &self,
             level: UserAttentionLevel,
         ) -> Result<(), UserAttentionError> {
-            self.0.set(level);
+            self.last.set(level);
+            self.calls.set(self.calls.get() + 1);
             Ok(())
         }
     }
@@ -85,14 +144,26 @@ mod tests {
             request_user_attention(&noop, UserAttentionLevel::Informational),
             Err(UserAttentionError::Unsupported)
         );
-        assert_eq!(
-            request_user_attention(&noop, UserAttentionLevel::None),
-            Ok(())
-        );
+        assert_eq!(cancel_user_attention(&noop), Ok(()));
 
-        let rec = RecordingBackend(Cell::new(UserAttentionLevel::None));
-        request_user_attention(&rec, UserAttentionLevel::Critical).unwrap();
-        assert_eq!(rec.0.get(), UserAttentionLevel::Critical);
-        assert!(rec.0.get().is_active());
+        let rec = RecordingBackend {
+            last: Cell::new(UserAttentionLevel::None),
+            calls: Cell::new(0),
+        };
+        let mut tracker = UserAttentionTracker::new();
+        assert_eq!(
+            tracker.request(&rec, UserAttentionLevel::Critical),
+            Ok(true)
+        );
+        assert_eq!(
+            tracker.request(&rec, UserAttentionLevel::Critical),
+            Ok(false)
+        );
+        assert_eq!(rec.calls.get(), 1);
+        assert_eq!(tracker.current(), UserAttentionLevel::Critical);
+        assert!(tracker.current().is_active());
+        assert!(tracker.current().is_critical());
+        assert_eq!(tracker.clear(&rec), Ok(true));
+        assert_eq!(rec.last.get(), UserAttentionLevel::None);
     }
 }
