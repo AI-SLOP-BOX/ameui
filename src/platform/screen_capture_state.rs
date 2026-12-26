@@ -23,6 +23,26 @@ impl ScreenCaptureState {
     pub const fn is_captured(self) -> bool {
         matches!(self, Self::Active)
     }
+
+    /// Converts a boolean OS capture flag into a [`ScreenCaptureState`].
+    #[must_use]
+    pub const fn from_bool(captured: bool) -> Self {
+        if captured {
+            Self::Active
+        } else {
+            Self::Inactive
+        }
+    }
+
+    /// Combines two capture states (`Active` wins over `Inactive`/`Unknown`).
+    #[must_use]
+    pub const fn combine(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Active, _) | (_, Self::Active) => Self::Active,
+            (Self::Inactive, _) | (_, Self::Inactive) => Self::Inactive,
+            (Self::Unknown, Self::Unknown) => Self::Unknown,
+        }
+    }
 }
 
 /// Event emitted when the platform screen-capture state changes.
@@ -85,6 +105,12 @@ impl ScreenCaptureTracker {
         self.current
     }
 
+    /// Returns `true` when the last observed state is active capture.
+    #[must_use]
+    pub const fn is_captured(&self) -> bool {
+        self.current.is_captured()
+    }
+
     /// Updates the tracked state and returns an event only when it changed.
     pub fn update(&mut self, next: ScreenCaptureState) -> Option<ScreenCaptureEvent> {
         if self.current == next {
@@ -93,11 +119,24 @@ impl ScreenCaptureTracker {
         self.current = next;
         Some(ScreenCaptureEvent { state: next })
     }
+
+    /// Polls `backend` and emits an event if the capture state changed.
+    pub fn poll(&mut self, backend: &dyn ScreenCaptureBackend) -> Option<ScreenCaptureEvent> {
+        self.update(backend.state())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct FixedBackend(ScreenCaptureState);
+
+    impl ScreenCaptureBackend for FixedBackend {
+        fn state(&self) -> ScreenCaptureState {
+            self.0
+        }
+    }
 
     #[test]
     fn tracker_emits_only_on_change() {
@@ -106,12 +145,14 @@ mod tests {
         assert!(!is_screen_captured(&noop));
 
         let mut tracker = ScreenCaptureTracker::new(ScreenCaptureState::Inactive);
+        assert!(!tracker.is_captured());
         assert_eq!(tracker.update(ScreenCaptureState::Inactive), None);
 
         let ev = tracker
             .update(ScreenCaptureState::Active)
             .expect("expected change event");
         assert!(ev.is_captured());
+        assert!(tracker.is_captured());
         assert_eq!(tracker.current(), ScreenCaptureState::Active);
 
         assert_eq!(tracker.update(ScreenCaptureState::Active), None);
@@ -119,5 +160,35 @@ mod tests {
             .update(ScreenCaptureState::Inactive)
             .expect("expected inactive event");
         assert!(!ev_off.is_captured());
+    }
+
+    #[test]
+    fn combines_states_and_polls_backend() {
+        assert_eq!(
+            ScreenCaptureState::from_bool(true),
+            ScreenCaptureState::Active
+        );
+        assert_eq!(
+            ScreenCaptureState::from_bool(false),
+            ScreenCaptureState::Inactive
+        );
+        assert_eq!(
+            ScreenCaptureState::Inactive.combine(ScreenCaptureState::Active),
+            ScreenCaptureState::Active
+        );
+        assert_eq!(
+            ScreenCaptureState::Unknown.combine(ScreenCaptureState::Inactive),
+            ScreenCaptureState::Inactive
+        );
+
+        let mut tracker = ScreenCaptureTracker::new(ScreenCaptureState::Unknown);
+        let ev = tracker
+            .poll(&FixedBackend(ScreenCaptureState::Active))
+            .expect("should emit active event");
+        assert!(ev.is_captured());
+        assert_eq!(
+            tracker.poll(&FixedBackend(ScreenCaptureState::Active)),
+            None
+        );
     }
 }
