@@ -130,7 +130,12 @@ pub fn ios_keyboard_inset_from_frame(
     {
         return 0;
     }
-    let overlap_bottom = (keyboard_min_y_pt + keyboard_height_pt).min(window_height_pt);
+    let keyboard_max_y_pt = keyboard_min_y_pt + keyboard_height_pt;
+    // Floating keyboards detached above the window's bottom edge do not occlude it.
+    if keyboard_max_y_pt < window_height_pt {
+        return 0;
+    }
+    let overlap_bottom = keyboard_max_y_pt.min(window_height_pt);
     let overlap_top = keyboard_min_y_pt.max(0.0);
     let overlap = (overlap_bottom - overlap_top).max(0.0);
     let rounded = overlap.round();
@@ -189,6 +194,8 @@ mod tests {
 
         // iOS docked keyboard: window 844pt, keyboard y=508, h=336 -> 336pt overlap
         assert_eq!(ios_keyboard_inset_from_frame(844.0, 508.0, 336.0), 336);
+        // Floating keyboard detached from bottom edge -> 0 bottom occlusion
+        assert_eq!(ios_keyboard_inset_from_frame(844.0, 350.0, 260.0), 0);
         // Dismissed keyboard off-screen below window -> 0
         assert_eq!(ios_keyboard_inset_from_frame(844.0, 844.0, 336.0), 0);
         // Partially animating in -> partial overlap
