@@ -406,18 +406,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             if is_multi {
                 // A second finger turns the interaction into a gesture; don't
                 // leave a widget captured by the first finger.
-                self.widgets.cancel_button_press();
-                if let Some((id, value)) = self.widgets.end_slider_drag() {
-                    self.notify_slider_release(id, value);
-                }
-                self.widgets.cancel_timeline_drag();
-                self.widgets.end_split_pane_drag();
-                self.widgets.end_table_column_drag();
-                self.widgets.cancel_pointer_drag();
-                self.text_selection.selecting_text = false;
-                self.cancel_canvas_pointer_capture();
-                self.widgets.end_scrollbar_drag();
-                self.widgets.end_touch_scroll();
+                self.cancel_active_primary_touch();
                 self.pointer_gestures.active_touch = None;
             }
             is_multi
