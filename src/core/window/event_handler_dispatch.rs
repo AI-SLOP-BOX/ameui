@@ -238,11 +238,15 @@ impl<A: App> AmeApplication<A> {
                     x,
                     y,
                 };
+                if self.consume_scroll_stop_event(&down) {
+                    return;
+                }
                 self.dispatch_ame_event_pointer_inner(event_loop, &down);
             }
             crate::event::TouchPhase::Moved => {
                 if active.scrolling {
                     // Scrolling takes ownership of the touch so a tap never fires on lift.
+                    self.pointer_gestures.suppress_scroll_stop_click = false;
                     self.cancel_active_widget_drags();
                     let scrolled = self.widgets.touch_scroll_at_with_axes(
                         x,
@@ -254,13 +258,14 @@ impl<A: App> AmeApplication<A> {
                         self.sync_ime_cursor_area(&window);
                         window.request_redraw();
                     }
-                } else {
+                } else if !self.pointer_gestures.suppress_scroll_stop_click {
                     let moved = AmeEvent::PointerMoved { x, y };
                     self.handle_ame_window_event(&moved, 1.0, false);
                 }
             }
             crate::event::TouchPhase::Ended => {
                 if active.scrolling {
+                    self.pointer_gestures.suppress_scroll_stop_click = false;
                     self.widgets.cancel_button_press();
                     if let Some(window) = &self.window {
                         window.request_redraw();
@@ -271,10 +276,14 @@ impl<A: App> AmeApplication<A> {
                         x,
                         y,
                     };
+                    if self.consume_scroll_stop_event(&up) {
+                        return;
+                    }
                     self.dispatch_ame_event_pointer_inner(event_loop, &up);
                 }
             }
             crate::event::TouchPhase::Cancelled => {
+                self.pointer_gestures.suppress_scroll_stop_click = false;
                 self.cancel_active_primary_touch();
             }
         }
