@@ -33,7 +33,7 @@ use super::cursor_visibility::{
 };
 use super::display_events::{DisplayChangeEvent, DisplaySnapshot, diff_displays};
 use super::document_proxy::set_document_edited;
-use super::refresh_rate::set_refresh_rate_millihertz;
+use super::refresh_rate::{MonitorRefreshInfo, set_refresh_rate_millihertz};
 use super::resize_increments::{ResizeIncrements, set_resize_increments};
 use super::skip_taskbar::set_skip_taskbar;
 use super::titlebar_action::{TitlebarDoubleClickAction, titlebar_double_click_action};
@@ -110,13 +110,36 @@ impl<'a> WinitWindowAdapter<'a> {
         Some((target_w, target_h))
     }
 
-    /// Reads the active monitor's refresh rate (mHz) and updates global pacing state.
+    /// Reads the active monitor's refresh rate (mHz) — falling back to the
+    /// primary monitor when `current_monitor()` is unavailable — and updates
+    /// global pacing state (#932).
     pub fn sync_refresh_rate(&self) -> Option<Option<u32>> {
         let mhz = self
             .window
             .current_monitor()
+            .or_else(|| self.window.primary_monitor())
             .and_then(|monitor| monitor.refresh_rate_millihertz());
         set_refresh_rate_millihertz(mhz)
+    }
+
+    /// Returns the active monitor's refresh-rate snapshot, falling back to the
+    /// primary monitor when `current_monitor()` is unavailable (#932).
+    #[must_use]
+    pub fn active_monitor_refresh_info(&self) -> Option<MonitorRefreshInfo> {
+        let monitor = self
+            .window
+            .current_monitor()
+            .or_else(|| self.window.primary_monitor())?;
+        Some(monitor_refresh_info_from_monitor(&monitor))
+    }
+
+    /// Returns refresh-rate snapshots for all monitors visible to `window` (#932).
+    #[must_use]
+    pub fn monitor_refresh_info_list(&self) -> Vec<MonitorRefreshInfo> {
+        self.window
+            .available_monitors()
+            .map(|monitor| monitor_refresh_info_from_monitor(&monitor))
+            .collect()
     }
 
     /// Captures the current window geometry and monitor identifier.
@@ -246,6 +269,12 @@ pub fn format_dirty_window_title(base_title: &str, edited: bool) -> String {
     } else {
         base_title.to_owned()
     }
+}
+
+/// Converts a `winit` monitor handle into a [`MonitorRefreshInfo`] snapshot (#932).
+#[must_use]
+pub fn monitor_refresh_info_from_monitor(monitor: &MonitorHandle) -> MonitorRefreshInfo {
+    MonitorRefreshInfo::new(monitor.name(), monitor.refresh_rate_millihertz())
 }
 
 /// Converts a `winit` monitor handle into a platform [`DisplaySnapshot`].
