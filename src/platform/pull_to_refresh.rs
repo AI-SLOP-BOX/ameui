@@ -22,9 +22,18 @@ impl Default for PullToRefreshState {
 }
 
 impl PullToRefreshState {
+    /// Returns normalized pull progress in `0.0..=1.0` toward `threshold`.
+    #[must_use]
+    pub fn progress(self) -> f32 {
+        if !self.threshold.is_finite() || self.threshold <= 0.0 || !self.offset.is_finite() {
+            return 0.0;
+        }
+        (self.offset / self.threshold).clamp(0.0, 1.0)
+    }
+
     /// Applies a raw downward drag delta and returns `true` on the frame the threshold is newly crossed.
     pub fn apply_pull(&mut self, raw_pull: f32) -> bool {
-        if self.refreshing {
+        if self.refreshing || !raw_pull.is_finite() {
             return false;
         }
         let clamped = raw_pull.max(0.0);
@@ -61,8 +70,13 @@ mod tests {
     #[test]
     fn triggers_haptic_once_and_commits_on_release() {
         let mut s = PullToRefreshState::default();
+        assert!(!s.apply_pull(f32::NAN));
+        assert_eq!(s.offset, 0.0);
+        assert_eq!(s.progress(), 0.0);
         assert!(!s.apply_pull(80.0)); // offset = 40 < 72
+        assert!(s.progress() > 0.5 && s.progress() < 1.0);
         assert!(s.apply_pull(160.0)); // offset = 80 >= 72 (triggers haptic)
+        assert_eq!(s.progress(), 1.0);
         assert!(!s.apply_pull(180.0)); // already crossed
         assert!(s.release());
         assert!(s.refreshing);
