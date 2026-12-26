@@ -20,6 +20,18 @@ impl SystemProxy {
         self.http_proxy.is_some() || self.https_proxy.is_some()
     }
 
+    /// Returns `true` when neither HTTP nor HTTPS proxy URLs are configured.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        !self.is_configured()
+    }
+
+    /// Returns `true` when at least one non-empty `no_proxy` bypass rule is present.
+    #[must_use]
+    pub fn has_no_proxy_rules(&self) -> bool {
+        self.no_proxy.iter().any(|entry| !entry.trim().is_empty())
+    }
+
     /// Returns the effective proxy URL for `url`, respecting `no_proxy` rules
     /// and scheme (`https` prefers `https_proxy`, `http` prefers `http_proxy`).
     #[must_use]
@@ -199,10 +211,11 @@ mod tests {
         )
         .expect("expected proxy config");
         assert!(proxy.is_configured());
-        assert_eq!(
-            proxy.http_proxy.as_deref(),
-            Some("http://proxy.local:8080")
-        );
+        assert!(!proxy.is_empty());
+        assert!(proxy.has_no_proxy_rules());
+        assert!(SystemProxy::default().is_empty());
+        assert!(!SystemProxy::default().has_no_proxy_rules());
+        assert_eq!(proxy.http_proxy.as_deref(), Some("http://proxy.local:8080"));
         assert_eq!(
             proxy.https_proxy.as_deref(),
             Some("https://proxy.local:8443")
