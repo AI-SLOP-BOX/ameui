@@ -385,3 +385,33 @@ fn enabled_buttons_commands_target_primary_and_named_windows() {
             if key == "inspector" && *buttons == inspector_buttons
     ));
 }
+
+#[test]
+fn skip_taskbar_commands_target_primary_and_named_windows() {
+    let commands = Arc::new(Mutex::new(Vec::new()));
+    let target = Arc::clone(&commands);
+    let manager = WindowManager::new(move |command| {
+        target.lock().unwrap().push(command);
+        true
+    });
+
+    assert!(!manager.set_window_skip_taskbar(" ", true));
+    assert!(manager.set_skip_taskbar(true));
+    assert!(manager.set_window_skip_taskbar("tray_popup", true));
+    assert!(manager.set_window_skip_taskbar("tray_popup", false));
+
+    let commands = commands.lock().unwrap();
+    assert_eq!(commands.len(), 3);
+    assert!(matches!(
+        &commands[0],
+        WindowCommand::SetSkipTaskbar { key, skip: true } if key == PRIMARY_WINDOW_KEY
+    ));
+    assert!(matches!(
+        &commands[1],
+        WindowCommand::SetSkipTaskbar { key, skip: true } if key == "tray_popup"
+    ));
+    assert!(matches!(
+        &commands[2],
+        WindowCommand::SetSkipTaskbar { key, skip: false } if key == "tray_popup"
+    ));
+}
