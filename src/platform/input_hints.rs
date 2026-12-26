@@ -212,6 +212,42 @@ impl InputHints {
             None => None,
         }
     }
+
+    /// Forwards to [`InputHint::ios_keyboard_type`].
+    #[must_use]
+    pub const fn ios_keyboard_type(self) -> &'static str {
+        self.input_hint.ios_keyboard_type()
+    }
+
+    /// Forwards to [`InputHint::html_input_type`].
+    #[must_use]
+    pub const fn html_input_type(self) -> &'static str {
+        self.input_hint.html_input_type()
+    }
+
+    /// Forwards to [`InputHint::ime_purpose`].
+    #[must_use]
+    pub const fn ime_purpose(self) -> winit::window::ImePurpose {
+        self.input_hint.ime_purpose()
+    }
+
+    /// Maps the optional autofill hint to iOS `UITextContentType`.
+    #[must_use]
+    pub const fn ios_content_type(self) -> Option<&'static str> {
+        match self.autofill {
+            Some(hint) => Some(hint.ios_content_type()),
+            None => None,
+        }
+    }
+
+    /// Maps the optional autofill hint to HTML `autocomplete`.
+    #[must_use]
+    pub const fn html_autocomplete(self) -> Option<&'static str> {
+        match self.autofill {
+            Some(hint) => Some(hint.html_autocomplete()),
+            None => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -271,5 +307,12 @@ mod tests {
         let hints = InputHints::new(InputHint::Email).with_autofill(AutofillHint::Email);
         assert_eq!(hints.android_input_type(), 0x21);
         assert_eq!(hints.android_autofill_hint(), Some("emailAddress"));
+        assert_eq!(hints.ios_keyboard_type(), "emailAddress");
+        assert_eq!(hints.html_input_type(), "email");
+        assert_eq!(hints.ime_purpose(), winit::window::ImePurpose::Normal);
+        assert_eq!(hints.ios_content_type(), Some("emailAddress"));
+        assert_eq!(hints.html_autocomplete(), Some("email"));
+        assert_eq!(InputHints::new(InputHint::Search).ios_content_type(), None);
+        assert_eq!(InputHints::new(InputHint::Search).html_autocomplete(), None);
     }
 }
