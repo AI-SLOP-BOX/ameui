@@ -11,6 +11,29 @@ pub struct SpellcheckIssue {
     pub suggestions: Vec<String>,
 }
 
+impl SpellcheckIssue {
+    /// Returns the length of the flagged span in UTF-8 bytes.
+    #[must_use]
+    pub const fn len_bytes(&self) -> usize {
+        self.end.saturating_sub(self.start)
+    }
+
+    /// Returns `true` when `start..end` is a valid UTF-8 slice inside `text`.
+    #[must_use]
+    pub fn is_valid_for(&self, text: &str) -> bool {
+        self.start <= self.end
+            && self.end <= text.len()
+            && text.is_char_boundary(self.start)
+            && text.is_char_boundary(self.end)
+    }
+
+    /// Returns the highest-ranked replacement suggestion, if any.
+    #[must_use]
+    pub fn best_suggestion(&self) -> Option<&str> {
+        self.suggestions.first().map(String::as_str)
+    }
+}
+
 /// Host backend contract for checking spelling and fetching word suggestions.
 pub trait SpellcheckBackend {
     /// Checks `text` in optional BCP-47 `language` tag (e.g. `"en-US"`).
@@ -98,7 +121,8 @@ mod tests {
         assert!(check_spelling("teh quick", Some("en-US")).is_empty());
         assert!(check_spelling_with("", None, &StubSpellcheck).is_empty());
 
-        let issues = check_spelling_with("fix teh typo", Some("en-US"), &StubSpellcheck);
+        let text = "fix teh typo";
+        let issues = check_spelling_with(text, Some("en-US"), &StubSpellcheck);
         assert_eq!(
             issues,
             vec![SpellcheckIssue {
@@ -107,6 +131,10 @@ mod tests {
                 suggestions: vec!["the".to_string()],
             }]
         );
+        assert!(issues[0].is_valid_for(text));
+        assert_eq!(issues[0].len_bytes(), 3);
+        assert_eq!(issues[0].best_suggestion(), Some("the"));
+        assert!(!issues[0].is_valid_for("あいうえ"));
         assert_eq!(
             spellcheck_suggestions_with("teh", Some("en-US"), &StubSpellcheck),
             vec!["the".to_string()]
