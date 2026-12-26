@@ -215,6 +215,7 @@ pub(crate) struct ActiveTouch {
     pub(crate) scroll_can_x: bool,
     pub(crate) scroll_can_y: bool,
     pub(crate) scrolling: bool,
+    pub(crate) down_dispatched: bool,
 }
 
 /// One-frame window of primary pointer releases pending their first present

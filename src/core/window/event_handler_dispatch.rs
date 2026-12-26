@@ -241,6 +241,15 @@ impl<A: App> AmeApplication<A> {
                 if self.consume_scroll_stop_event(&down) {
                     return;
                 }
+                // Defer synthetic PointerDown inside scrollable containers until a tap
+                // or child-axis drag wins over scroll slop so text focus and IME never
+                // activate on the start of a scroll gesture (#1313).
+                if active.scroll_can_x || active.scroll_can_y {
+                    return;
+                }
+                if let Some(slot) = self.pointer_gestures.active_touch.as_mut() {
+                    slot.down_dispatched = true;
+                }
                 self.dispatch_ame_event_pointer_inner(event_loop, &down);
             }
             crate::event::TouchPhase::Moved => {
@@ -259,8 +268,21 @@ impl<A: App> AmeApplication<A> {
                         window.request_redraw();
                     }
                 } else if !self.pointer_gestures.suppress_scroll_stop_click {
-                    let moved = AmeEvent::PointerMoved { x, y };
-                    self.handle_ame_window_event(&moved, 1.0, false);
+                    if !active.down_dispatched && !(active.scroll_can_x || active.scroll_can_y) {
+                        let down = AmeEvent::PointerDown {
+                            button: crate::event::PointerButton::Primary,
+                            x: active.start_x,
+                            y: active.start_y,
+                        };
+                        if let Some(slot) = self.pointer_gestures.active_touch.as_mut() {
+                            slot.down_dispatched = true;
+                        }
+                        self.dispatch_ame_event_pointer_inner(event_loop, &down);
+                    }
+                    if active.down_dispatched || !(active.scroll_can_x || active.scroll_can_y) {
+                        let moved = AmeEvent::PointerMoved { x, y };
+                        self.handle_ame_window_event(&moved, 1.0, false);
+                    }
                 }
             }
             crate::event::TouchPhase::Ended => {
@@ -271,6 +293,19 @@ impl<A: App> AmeApplication<A> {
                         window.request_redraw();
                     }
                 } else {
+                    if !active.down_dispatched {
+                        let down = AmeEvent::PointerDown {
+                            button: crate::event::PointerButton::Primary,
+                            x: active.start_x,
+                            y: active.start_y,
+                        };
+                        if !self.consume_scroll_stop_event(&down) {
+                            if let Some(slot) = self.pointer_gestures.active_touch.as_mut() {
+                                slot.down_dispatched = true;
+                            }
+                            self.dispatch_ame_event_pointer_inner(event_loop, &down);
+                        }
+                    }
                     let up = AmeEvent::PointerUp {
                         button: crate::event::PointerButton::Primary,
                         x,

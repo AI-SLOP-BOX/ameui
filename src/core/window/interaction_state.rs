@@ -103,6 +103,7 @@ mod tests {
                 scroll_can_x: false,
                 scroll_can_y: false,
                 scrolling: false,
+                down_dispatched: false,
             }),
         };
         pointer.cancel();
