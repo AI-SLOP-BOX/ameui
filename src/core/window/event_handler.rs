@@ -432,6 +432,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     winit::event::TouchPhase::Started
                         if self.pointer_gestures.active_touch.is_none() && !touch_is_multi =>
                     {
+                        let (scroll_can_x, scroll_can_y) =
+                            self.widgets.touch_scroll_axes_at(logical_x, logical_y);
                         self.pointer_gestures.active_touch = Some(ActiveTouch {
                             pointer_id: touch.id,
                             pressure: touch.force.and_then(normalize_touch_pressure),
@@ -441,9 +443,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                             last_y: logical_y,
                             move_delta_x: 0.0,
                             move_delta_y: 0.0,
-                            scroll_candidate: self
-                                .widgets
-                                .touch_scrollable_at(logical_x, logical_y),
+                            scroll_can_x,
+                            scroll_can_y,
                             scrolling: false,
                         });
                         true
@@ -460,13 +461,29 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                             let previous_y = active.last_y;
                             active.last_x = logical_x;
                             active.last_y = logical_y;
-                            if active.scroll_candidate && !active.scrolling {
+                            if (active.scroll_can_x || active.scroll_can_y) && !active.scrolling {
                                 let dx = logical_x - active.start_x;
                                 let dy = logical_y - active.start_y;
-                                active.scrolling = dx * dx + dy * dy >= 64.0;
-                                if active.scrolling {
-                                    active.move_delta_x = dx;
-                                    active.move_delta_y = dy;
+                                if dx * dx + dy * dy >= 64.0 {
+                                    let horizontal_dominant = dx.abs() > dy.abs();
+                                    let matches_scroll_axis = if horizontal_dominant {
+                                        active.scroll_can_x
+                                    } else {
+                                        active.scroll_can_y
+                                    };
+                                    if matches_scroll_axis {
+                                        active.scrolling = true;
+                                        active.move_delta_x = dx;
+                                        active.move_delta_y = dy;
+                                    } else {
+                                        // Moved along an axis no scroll container owns (e.g. a
+                                        // horizontal slider inside a vertical ScrollView); keep
+                                        // ownership with the child control for this touch.
+                                        active.scroll_can_x = false;
+                                        active.scroll_can_y = false;
+                                        active.move_delta_x = logical_x - previous_x;
+                                        active.move_delta_y = logical_y - previous_y;
+                                    }
                                 } else {
                                     active.move_delta_x = logical_x - previous_x;
                                     active.move_delta_y = logical_y - previous_y;
