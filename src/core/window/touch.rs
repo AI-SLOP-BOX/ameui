@@ -43,8 +43,15 @@ impl TwoFingerTouchGestures {
     ) -> Vec<AmeEvent> {
         let gesture_was_active = self.previous.is_some();
         match phase {
-            winit::event::TouchPhase::Started | winit::event::TouchPhase::Moved => {
+            winit::event::TouchPhase::Started => {
                 self.points.insert(id, (x, y));
+            }
+            winit::event::TouchPhase::Moved => {
+                if let Some(point) = self.points.get_mut(&id) {
+                    *point = (x, y);
+                } else {
+                    return Vec::new();
+                }
             }
             winit::event::TouchPhase::Ended | winit::event::TouchPhase::Cancelled => {
                 self.points.remove(&id);
@@ -313,5 +320,55 @@ mod tests {
             AmeEvent::Pan { delta_x, delta_y, phase: AmeTouchPhase::Moved }
                 if (*delta_x - 500.0).abs() < 1e-6 && delta_y.abs() < 1e-6
         )));
+    }
+
+    #[test]
+    fn stale_moved_after_clear_end_or_cancel_does_not_resurrect_finger() {
+        let mut tracker = TwoFingerTouchGestures::default();
+
+        // After clear()
+        tracker.update(1, WinitTouchPhase::Started, 0.0, 0.0);
+        tracker.clear();
+        assert!(
+            tracker
+                .update(1, WinitTouchPhase::Moved, 10.0, 0.0)
+                .is_empty()
+        );
+        assert!(tracker.points.is_empty());
+        assert!(
+            tracker
+                .update(2, WinitTouchPhase::Started, 100.0, 0.0)
+                .is_empty()
+        );
+        assert_eq!(tracker.points.len(), 1);
+
+        // After Ended
+        tracker.update(2, WinitTouchPhase::Ended, 100.0, 0.0);
+        assert!(
+            tracker
+                .update(2, WinitTouchPhase::Moved, 120.0, 0.0)
+                .is_empty()
+        );
+        assert!(tracker.points.is_empty());
+
+        // After Cancelled
+        tracker.update(3, WinitTouchPhase::Started, 0.0, 0.0);
+        tracker.update(3, WinitTouchPhase::Cancelled, 0.0, 0.0);
+        assert!(
+            tracker
+                .update(3, WinitTouchPhase::Moved, 20.0, 0.0)
+                .is_empty()
+        );
+        assert!(tracker.points.is_empty());
+
+        // Legitimate ID reuse via Started works normally.
+        assert!(
+            tracker
+                .update(1, WinitTouchPhase::Started, 0.0, 0.0)
+                .is_empty()
+        );
+        let started = tracker.update(2, WinitTouchPhase::Started, 100.0, 0.0);
+        assert_eq!(started.len(), 3);
+        assert_eq!(tracker.points.len(), 2);
     }
 }
