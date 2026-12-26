@@ -24,6 +24,17 @@ pub fn normalize_bcp47_tag(raw: &str) -> Option<String> {
     Some(base.replace('_', "-"))
 }
 
+/// Returns the primary language subtag from a BCP-47 tag (e.g. `"ja-JP"` -> `"ja"`).
+#[must_use]
+pub fn primary_language_subtag(tag: &str) -> Option<&str> {
+    let primary = tag.trim().split(['-', '_']).next()?;
+    if primary.is_empty() {
+        None
+    } else {
+        Some(primary)
+    }
+}
+
 /// Reads normalized BCP-47 preferred locales via `backend`.
 pub fn preferred_locales_with(backend: &dyn LocaleBackend) -> Vec<String> {
     backend
@@ -31,6 +42,20 @@ pub fn preferred_locales_with(backend: &dyn LocaleBackend) -> Vec<String> {
         .into_iter()
         .filter_map(|tag| normalize_bcp47_tag(&tag))
         .collect()
+}
+
+/// Reads normalized BCP-47 preferred locales via `backend`, deduplicating while preserving order.
+pub fn preferred_locales_deduped_with(backend: &dyn LocaleBackend) -> Vec<String> {
+    let mut out = Vec::new();
+    for tag in preferred_locales_with(backend) {
+        if !out
+            .iter()
+            .any(|existing: &String| existing.eq_ignore_ascii_case(&tag))
+        {
+            out.push(tag);
+        }
+    }
+    out
 }
 
 /// Reads preferred locales from standard environment variables as a best-effort fallback.
@@ -61,7 +86,17 @@ mod tests {
         assert_eq!(normalize_bcp47_tag("ja_JP.UTF-8"), Some("ja-JP".into()));
         assert_eq!(normalize_bcp47_tag("C"), None);
         assert_eq!(normalize_bcp47_tag("POSIX"), None);
-        let backend = FixedLocales(vec!["ja_JP.UTF-8", "C", "en_US@euro"]);
-        assert_eq!(preferred_locales_with(&backend), vec!["ja-JP", "en-US"]);
+        assert_eq!(primary_language_subtag("ja-JP"), Some("ja"));
+        assert_eq!(primary_language_subtag(" "), None);
+
+        let backend = FixedLocales(vec!["ja_JP.UTF-8", "C", "ja-jp", "en_US@euro"]);
+        assert_eq!(
+            preferred_locales_with(&backend),
+            vec!["ja-JP", "ja-jp", "en-US"]
+        );
+        assert_eq!(
+            preferred_locales_deduped_with(&backend),
+            vec!["ja-JP", "en-US"]
+        );
     }
 }
