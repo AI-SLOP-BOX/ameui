@@ -464,15 +464,36 @@ impl WidgetRenderer {
             .map(|bounds| bounds.motion.get())
     }
 
+    /// Maximum idle gap between the last drag sample and release before fling
+    /// velocity is discarded (stationary hold before lifting).
+    const TOUCH_FLING_STALE_AFTER: std::time::Duration = std::time::Duration::from_millis(120);
+
     /// Releases rubber-band displacement after the active finger lifts.
+    /// Discards stale velocity if the finger paused stationary before release.
     pub fn end_touch_scroll(&mut self) -> bool {
+        self.finish_touch_scroll(false)
+    }
+
+    /// Cancels an active touch scroll (cancellation, second-finger takeover, or
+    /// focus loss), discarding fling velocity while still restoring overscroll.
+    pub fn cancel_touch_scroll(&mut self) -> bool {
+        self.finish_touch_scroll(true)
+    }
+
+    fn finish_touch_scroll(&mut self, cancelled: bool) -> bool {
         self.active_touch_scroll_chain = None;
+        let now = self.animation_time_override.unwrap_or_else(Instant::now);
+        let stale_velocity = self
+            .last_scroll_event
+            .is_none_or(|last| now.saturating_duration_since(last) > Self::TOUCH_FLING_STALE_AFTER);
+        let clear_velocity = cancelled || stale_velocity;
         let mut released = false;
         for bounds in &self.scroll_bounds {
             let motion = bounds.motion.get();
             if motion.overscroll_held {
                 bounds.motion.set(ScrollMotion {
                     overscroll_held: false,
+                    velocity: if clear_velocity { 0.0 } else { motion.velocity },
                     restore_from: motion.overscroll,
                     restore_elapsed_ms: 0,
                     ..motion
@@ -481,8 +502,7 @@ impl WidgetRenderer {
             }
         }
         if released {
-            self.last_animation_tick =
-                Some(self.animation_time_override.unwrap_or_else(Instant::now));
+            self.last_animation_tick = Some(now);
             self.invalidate_paint_cache();
         }
         released
@@ -554,6 +574,82 @@ mod touch_drag_inertia_tests {
             motion.get().offset > held.offset,
             "expected scroll offset to increase during fling after release"
         );
+    }
+
+    #[test]
+    fn stationary_hold_discards_stale_fling_velocity_on_release() {
+        let mut renderer = WidgetRenderer::default();
+        let state_ctx = crate::state::StateContext::default();
+        let motion = state_ctx.state(ScrollMotion::default());
+        renderer.scroll_bounds.push(ScrollBounds {
+            identity: NodePath::default(),
+            motion: motion.clone(),
+            x: 0.0,
+            y: 0.0,
+            width: 320.0,
+            height: 200.0,
+            max_offset: 800.0,
+            horizontal: false,
+            scrollbar: ScrollbarVisibility::Auto,
+            clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        });
+        let base = Instant::now();
+        renderer.set_animation_time_override(Some(base));
+        assert!(renderer.touch_scroll_at_with_axes(100.0, 100.0, 0.0, -20.0));
+        let t1 = base + Duration::from_millis(16);
+        renderer.set_animation_time_override(Some(t1));
+        assert!(renderer.touch_scroll_at_with_axes(100.0, 100.0, 0.0, -20.0));
+        let held = motion.get();
+        assert!(held.velocity.abs() > 0.0);
+
+        // Hold stationary for 500ms before lifting.
+        let t_release = t1 + Duration::from_millis(500);
+        renderer.set_animation_time_override(Some(t_release));
+        assert!(renderer.end_touch_scroll());
+        assert_eq!(motion.get().velocity, 0.0);
+        let t_next = t_release + Duration::from_millis(16);
+        renderer.set_animation_time_override(Some(t_next));
+        assert!(!renderer.advance_scroll_animations(t_next));
+        assert_eq!(motion.get().offset, held.offset);
+    }
+
+    #[test]
+    fn cancel_touch_scroll_clears_velocity_without_fling() {
+        let mut renderer = WidgetRenderer::default();
+        let state_ctx = crate::state::StateContext::default();
+        let motion = state_ctx.state(ScrollMotion::default());
+        renderer.scroll_bounds.push(ScrollBounds {
+            identity: NodePath::default(),
+            motion: motion.clone(),
+            x: 0.0,
+            y: 0.0,
+            width: 320.0,
+            height: 200.0,
+            max_offset: 800.0,
+            horizontal: false,
+            scrollbar: ScrollbarVisibility::Auto,
+            clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        });
+        let base = Instant::now();
+        renderer.set_animation_time_override(Some(base));
+        assert!(renderer.touch_scroll_at_with_axes(100.0, 100.0, 0.0, -20.0));
+        let t1 = base + Duration::from_millis(16);
+        renderer.set_animation_time_override(Some(t1));
+        assert!(renderer.touch_scroll_at_with_axes(100.0, 100.0, 0.0, -20.0));
+        let held = motion.get();
+        assert!(held.velocity.abs() > 0.0);
+
+        // Explicit cancel immediately after drag must NOT fling.
+        let t_cancel = t1 + Duration::from_millis(8);
+        renderer.set_animation_time_override(Some(t_cancel));
+        assert!(renderer.cancel_touch_scroll());
+        assert_eq!(motion.get().velocity, 0.0);
+        let t_next = t_cancel + Duration::from_millis(16);
+        renderer.set_animation_time_override(Some(t_next));
+        assert!(!renderer.advance_scroll_animations(t_next));
+        assert_eq!(motion.get().offset, held.offset);
     }
 }
 
