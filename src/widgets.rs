@@ -451,6 +451,8 @@ pub struct WidgetRenderer {
     autofocused_palettes: HashSet<crate::view::NodePath>,
     focus_order: Vec<FocusTarget>,
     scroll_bounds: Vec<ScrollBounds>,
+    /// Captured inner-to-outer scroll identities for the active touch drag.
+    active_touch_scroll_chain: Option<Vec<crate::view::NodePath>>,
     /// `SyncScroll` groups resolved from the painted tree this frame.
     sync_groups: Vec<scroll_sync::SyncGroup>,
     pending_sync_offsets: HashMap<crate::view::NodePath, (f32, f32, bool)>,
