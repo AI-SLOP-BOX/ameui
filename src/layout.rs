@@ -247,6 +247,7 @@ impl LayoutTree {
         &mut self,
         node: NodeId,
         width: f32,
+        stop_at: &[NodeId],
     ) -> Result<(), LayoutError> {
         let mut stack = vec![node];
         while let Some(current) = stack.pop() {
@@ -261,7 +262,9 @@ impl LayoutTree {
             self.tree
                 .set_style(current, style)
                 .map_err(LayoutError::from)?;
-            stack.extend(self.tree.children(current).map_err(LayoutError::from)?);
+            if !stop_at.contains(&current) {
+                stack.extend(self.tree.children(current).map_err(LayoutError::from)?);
+            }
         }
         Ok(())
     }
