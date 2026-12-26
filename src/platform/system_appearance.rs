@@ -17,6 +17,21 @@ pub enum DesktopEnvironment {
     Unknown,
 }
 
+impl DesktopEnvironment {
+    /// Stable lowercase identifier suitable for diagnostics and telemetry.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Gnome => "gnome",
+            Self::Kde => "kde",
+            Self::Cosmic => "cosmic",
+            Self::Hyprland => "hyprland",
+            Self::MacOs => "macos",
+            Self::Windows => "windows",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
 /// Dialog action button ordering convention for a desktop environment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DialogButtonOrder {
@@ -42,6 +57,17 @@ pub enum PreferredColorScheme {
     NoPreference,
     Dark,
     Light,
+}
+
+impl PreferredColorScheme {
+    /// Stable lowercase identifier matching CSS `prefers-color-scheme` values.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NoPreference => "no-preference",
+            Self::Dark => "dark",
+            Self::Light => "light",
+        }
+    }
 }
 
 /// Opt-in snapshot of platform appearance preferences.
@@ -118,6 +144,14 @@ impl SystemAppearance {
     /// Explicit portal/system accent color, falling back to the distro preset if available.
     pub fn effective_accent_color(&self) -> Option<[f32; 3]> {
         self.accent_color.or_else(|| self.os_accent_preset())
+    }
+
+    /// Returns `true` when the OS/portal reported any explicit appearance preference.
+    pub const fn has_explicit_preference(&self) -> bool {
+        !matches!(self.color_scheme, PreferredColorScheme::NoPreference)
+            || self.accent_color.is_some()
+            || self.high_contrast
+            || self.reduced_motion
     }
 
     /// Resolve whether dark mode should be active, falling back to `default_dark`
@@ -354,11 +388,16 @@ mod tests {
         };
         assert!(base.effective_is_dark(true));
         assert!(!base.effective_is_dark(false));
+        assert!(!base.has_explicit_preference());
+        assert_eq!(base.desktop.as_str(), "kde");
+        assert_eq!(base.color_scheme.as_str(), "no-preference");
 
         let merged = base.with_portal_settings(2, Some([0.2, 0.4, 0.8]), 1, 1);
         assert_eq!(merged.desktop, DesktopEnvironment::Kde);
         assert_eq!(merged.os_id.as_deref(), Some("arch"));
         assert!(!merged.effective_is_dark(true));
+        assert!(merged.has_explicit_preference());
+        assert_eq!(merged.color_scheme.as_str(), "light");
         assert_eq!(merged.accent_color, Some([0.2, 0.4, 0.8]));
         assert!(merged.high_contrast);
         assert!(merged.reduced_motion);
