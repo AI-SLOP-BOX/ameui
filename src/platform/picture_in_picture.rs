@@ -13,11 +13,40 @@ pub enum PipState {
     Stopping,
 }
 
+impl PipState {
+    /// Returns `true` when PiP mode is active.
+    #[must_use]
+    pub const fn is_active(self) -> bool {
+        matches!(self, Self::Active)
+    }
+
+    /// Returns `true` when PiP is entering or exiting.
+    #[must_use]
+    pub const fn is_transitioning(self) -> bool {
+        matches!(self, Self::Starting | Self::Stopping)
+    }
+}
+
 /// Aspect ratio hint for a Picture-in-Picture window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PipAspectRatio {
     pub width: u32,
     pub height: u32,
+}
+
+impl PipAspectRatio {
+    /// Returns `true` when both `width` and `height` are strictly positive.
+    #[must_use]
+    pub const fn is_valid(self) -> bool {
+        self.width > 0 && self.height > 0
+    }
+
+    /// Returns `width / height` as `f32` when valid.
+    #[must_use]
+    pub fn as_f32(self) -> Option<f32> {
+        self.is_valid()
+            .then_some(self.width as f32 / self.height as f32)
+    }
 }
 
 impl Default for PipAspectRatio {
@@ -55,6 +84,17 @@ pub trait PictureInPictureBackend {
     fn state(&self) -> PipState;
 }
 
+/// Validates `aspect_ratio` before forwarding `enter_pip` to `backend`.
+pub fn enter_pip_validated(
+    backend: &dyn PictureInPictureBackend,
+    aspect_ratio: PipAspectRatio,
+) -> Result<(), PipError> {
+    if !aspect_ratio.is_valid() {
+        return Err(PipError::InvalidAspectRatio);
+    }
+    backend.enter_pip(aspect_ratio)
+}
+
 /// Default no-op backend for platforms without PiP support.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NoopPictureInPictureBackend;
@@ -86,9 +126,23 @@ mod tests {
         let backend = NoopPictureInPictureBackend;
         let ratio = PipAspectRatio::default();
         assert_eq!((ratio.width, ratio.height), (16, 9));
+        assert!(ratio.is_valid());
+        assert!(ratio.as_f32().unwrap() > 1.7);
         assert!(!backend.is_supported());
         assert_eq!(backend.state(), PipState::Inactive);
+        assert!(!PipState::Inactive.is_active());
+        assert!(PipState::Starting.is_transitioning());
         assert_eq!(backend.enter_pip(ratio), Err(PipError::Unsupported));
+        assert_eq!(
+            enter_pip_validated(
+                &backend,
+                PipAspectRatio {
+                    width: 0,
+                    height: 9,
+                },
+            ),
+            Err(PipError::InvalidAspectRatio)
+        );
         assert_eq!(backend.exit_pip(), Err(PipError::Unsupported));
     }
 }
