@@ -14,6 +14,14 @@ pub enum RecentDocsError {
     Backend(String),
 }
 
+impl RecentDocsError {
+    /// Returns `true` when recent documents are unsupported on this platform.
+    #[must_use]
+    pub const fn is_unsupported(&self) -> bool {
+        matches!(self, Self::Unsupported)
+    }
+}
+
 /// Host backend contract for registering and clearing recent documents.
 pub trait RecentDocsBackend {
     /// Adds `path` to the OS recent-documents list.
@@ -43,6 +51,19 @@ pub fn add_recent_document(
     path: &Path,
 ) -> Result<(), RecentDocsError> {
     backend.add_recent_document(path)
+}
+
+/// Rejects empty paths before registering `path` with `backend`.
+pub fn add_recent_document_validated(
+    backend: &dyn RecentDocsBackend,
+    path: &Path,
+) -> Result<(), RecentDocsError> {
+    if path.as_os_str().is_empty() {
+        return Err(RecentDocsError::Backend(
+            "recent document path must not be empty".to_string(),
+        ));
+    }
+    add_recent_document(backend, path)
 }
 
 /// Clears the OS recent-documents list via `backend`.
@@ -76,9 +97,11 @@ mod tests {
         let noop = NoopRecentDocsBackend;
         assert_eq!(add_recent_document(&noop, Path::new("a.txt")), Ok(()));
         assert_eq!(clear_recent_documents(&noop), Ok(()));
+        assert!(RecentDocsError::Unsupported.is_unsupported());
 
         let rec = RecordingRecentDocs::default();
-        add_recent_document(&rec, Path::new("doc.md")).unwrap();
+        assert!(add_recent_document_validated(&rec, Path::new("")).is_err());
+        add_recent_document_validated(&rec, Path::new("doc.md")).unwrap();
         assert_eq!(rec.0.borrow().len(), 1);
         clear_recent_documents(&rec).unwrap();
         assert!(rec.0.borrow().is_empty());
