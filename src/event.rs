@@ -88,6 +88,84 @@ impl KeyModifiers {
     }
 }
 
+/// Toggle state of keyboard lock keys (#950).
+///
+/// Kept separate from [`KeyModifiers`] so shortcut matching and existing
+/// modifier struct literals remain unchanged.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct LockKeyState {
+    pub caps_lock: bool,
+    pub num_lock: bool,
+    pub scroll_lock: bool,
+}
+
+impl LockKeyState {
+    const CAPS_BIT: u8 = 1 << 0;
+    const NUM_BIT: u8 = 1 << 1;
+    const SCROLL_BIT: u8 = 1 << 2;
+
+    /// Returns `true` when no lock keys are active.
+    pub const fn is_empty(self) -> bool {
+        !self.caps_lock && !self.num_lock && !self.scroll_lock
+    }
+
+    /// Returns `true` when at least one lock key is active.
+    pub const fn any(self) -> bool {
+        !self.is_empty()
+    }
+
+    /// Packs the lock-key flags into a compact bitmask.
+    pub const fn to_bits(self) -> u8 {
+        (if self.caps_lock { Self::CAPS_BIT } else { 0 })
+            | (if self.num_lock { Self::NUM_BIT } else { 0 })
+            | (if self.scroll_lock {
+                Self::SCROLL_BIT
+            } else {
+                0
+            })
+    }
+
+    /// Unpacks lock-key flags from a compact bitmask produced by [`Self::to_bits`].
+    pub const fn from_bits(bits: u8) -> Self {
+        Self {
+            caps_lock: bits & Self::CAPS_BIT != 0,
+            num_lock: bits & Self::NUM_BIT != 0,
+            scroll_lock: bits & Self::SCROLL_BIT != 0,
+        }
+    }
+
+    /// Toggles `caps_lock`.
+    pub const fn toggle_caps_lock(&mut self) {
+        self.caps_lock = !self.caps_lock;
+    }
+
+    /// Toggles `num_lock`.
+    pub const fn toggle_num_lock(&mut self) {
+        self.num_lock = !self.num_lock;
+    }
+
+    /// Toggles `scroll_lock`.
+    pub const fn toggle_scroll_lock(&mut self) {
+        self.scroll_lock = !self.scroll_lock;
+    }
+}
+
+static LOCK_KEY_STATE_BITS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Returns the latest recorded keyboard lock-key state (#950).
+///
+/// Hosts and platform backends update this via [`set_lock_key_state`] when OS
+/// modifier/lock events arrive. Password fields and CAD/spreadsheet tools can
+/// query it without coupling to platform-specific APIs.
+pub fn current_lock_key_state() -> LockKeyState {
+    LockKeyState::from_bits(LOCK_KEY_STATE_BITS.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// Records the current keyboard lock-key state reported by the host or OS (#950).
+pub fn set_lock_key_state(state: LockKeyState) {
+    LOCK_KEY_STATE_BITS.store(state.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
 /// A parsed keyboard shortcut pattern that matches key names and modifiers.
 ///
 /// Supports strings such as `"Ctrl+S"`, `"Cmd+Shift+P"`, `"Ctrl+Alt+Delete"`, or `"F5"`.
@@ -532,3 +610,31 @@ use winit_translate::should_emit_text_input;
 #[cfg(test)]
 #[path = "event_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod lock_key_tests {
+    use super::LockKeyState;
+
+    #[test]
+    fn lock_key_state_round_trips_bits_and_toggles() {
+        let mut state = LockKeyState::default();
+        assert!(state.is_empty());
+        assert!(!state.any());
+        assert_eq!(state.to_bits(), 0);
+
+        state.toggle_caps_lock();
+        assert!(!state.is_empty());
+        assert!(state.any());
+        assert!(state.caps_lock);
+        assert!(!state.num_lock);
+        assert!(!state.scroll_lock);
+
+        state.toggle_scroll_lock();
+        let round_tripped = LockKeyState::from_bits(state.to_bits());
+        assert_eq!(round_tripped, state);
+
+        state.toggle_num_lock();
+        assert_eq!(state.to_bits(), 0b111);
+        assert_eq!(LockKeyState::from_bits(0b111), state);
+    }
+}

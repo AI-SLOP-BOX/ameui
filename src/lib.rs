@@ -581,7 +581,10 @@ pub use app::{
     WindowRuntimeConfig,
 };
 pub use clipboard::{Clipboard, ClipboardImage};
-pub use event::{KeyModifiers, Shortcut, StylusPointerPhase};
+pub use event::{
+    KeyModifiers, LockKeyState, Shortcut, StylusPointerPhase, current_lock_key_state,
+    set_lock_key_state,
+};
 pub use font::{FontFaceSpec, FontProfile, FontRegistrationError, FontRegistry, FontScript};
 pub use input_shortcut::{InputShortcut, InputShortcutRegistry, InputTrigger, WheelDirection};
 pub use overlay_passthrough::{OverlayHitRect, OverlayPassthroughController};
