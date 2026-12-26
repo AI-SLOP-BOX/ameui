@@ -339,18 +339,22 @@ pub(crate) fn ios_safe_area_from_points(
     right: f64,
     bottom: f64,
     left: f64,
-    scale: f64,
+    _scale: f64,
 ) -> crate::view::EdgeInsets {
-    let scale = if scale.is_finite() && scale > 0.0 {
-        scale
-    } else {
-        1.0
+    // UIKit `UIWindow.safeAreaInsets` is already in logical points; dividing
+    // by `screen.scale` shrinks insets on 2x/3x Retina displays (#1240).
+    let to_logical = |value: f64| {
+        if value.is_finite() {
+            value.ceil().max(0.0) as u32
+        } else {
+            0
+        }
     };
     crate::view::EdgeInsets {
-        top: (top / scale).ceil().max(0.0) as u32,
-        right: (right / scale).ceil().max(0.0) as u32,
-        bottom: (bottom / scale).ceil().max(0.0) as u32,
-        left: (left / scale).ceil().max(0.0) as u32,
+        top: to_logical(top),
+        right: to_logical(right),
+        bottom: to_logical(bottom),
+        left: to_logical(left),
     }
 }
 
@@ -761,20 +765,20 @@ mod safe_area_tests {
         );
         assert!(android_safe_area_from_content_rect(0, 0, 0, 0, 0, 100, None).is_none());
 
-        // iOS 3x Retina scale & invalid scale fallback
-        let ios = ios_safe_area_from_points(141.0, 0.0, 102.0, -4.0, 3.0);
-        assert_eq!(
-            ios,
-            crate::view::EdgeInsets {
-                top: 47,
-                right: 0,
-                bottom: 34,
-                left: 0,
-            }
-        );
-        let ios_fallback = ios_safe_area_from_points(44.0, 0.0, 34.0, 0.0, 0.0);
-        assert_eq!(ios_fallback.top, 44);
-        assert_eq!(ios_fallback.bottom, 34);
+        // UIKit safeAreaInsets are already in logical points across 1x/2x/3x.
+        for scale in [1.0, 2.0, 3.0, 0.0, f64::NAN] {
+            let ios = ios_safe_area_from_points(47.0, 0.0, 34.0, -4.0, scale);
+            assert_eq!(
+                ios,
+                crate::view::EdgeInsets {
+                    top: 47,
+                    right: 0,
+                    bottom: 34,
+                    left: 0,
+                },
+                "scale={scale}"
+            );
+        }
     }
 
     #[test]
