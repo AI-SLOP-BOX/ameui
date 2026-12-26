@@ -18,17 +18,33 @@ impl FileDragBackend for NoopFileDragBackend {
     }
 }
 
-/// Validates `paths` and initiates an outgoing file drag via `backend`.
-pub fn start_file_drag_with(
-    paths: &[PathBuf],
-    backend: &dyn FileDragBackend,
-) -> Result<(), String> {
+/// Validates that `paths` is non-empty and contains no empty entries.
+pub fn validate_drag_paths(paths: &[PathBuf]) -> Result<(), String> {
     if paths.is_empty() {
         return Err("at least one path is required for file drag".to_string());
     }
     if paths.iter().any(|p| p.as_os_str().is_empty()) {
         return Err("drag paths must not be empty".to_string());
     }
+    Ok(())
+}
+
+/// Filters out empty path entries from `paths`.
+#[must_use]
+pub fn filter_non_empty_paths(paths: &[PathBuf]) -> Vec<PathBuf> {
+    paths
+        .iter()
+        .filter(|p| !p.as_os_str().is_empty())
+        .cloned()
+        .collect()
+}
+
+/// Validates `paths` and initiates an outgoing file drag via `backend`.
+pub fn start_file_drag_with(
+    paths: &[PathBuf],
+    backend: &dyn FileDragBackend,
+) -> Result<(), String> {
+    validate_drag_paths(paths)?;
     backend.start_drag(paths)
 }
 
@@ -57,6 +73,13 @@ mod tests {
         assert!(start_file_drag(&[PathBuf::new()]).is_err());
         let sample = vec![PathBuf::from("/tmp/report.pdf")];
         assert!(start_file_drag(&sample).is_err());
+
+        let mixed = vec![PathBuf::new(), PathBuf::from("/tmp/a.txt")];
+        assert_eq!(
+            filter_non_empty_paths(&mixed),
+            vec![PathBuf::from("/tmp/a.txt")]
+        );
+        assert!(validate_drag_paths(&mixed).is_err());
 
         let backend = RecordingDrag(RefCell::new(Vec::new()));
         start_file_drag_with(&sample, &backend).unwrap();
