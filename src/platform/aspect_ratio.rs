@@ -5,7 +5,7 @@
 
 /// Optional fixed width-to-height aspect ratio lock for a window.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct AspectRatioLock(Option<f32>);
+pub struct AspectRatioLock(Option<f64>);
 
 impl AspectRatioLock {
     /// Unlocked resizing (any aspect ratio permitted).
@@ -15,21 +15,27 @@ impl AspectRatioLock {
 
     /// Create an aspect-ratio lock if `ratio` is finite and strictly positive.
     pub fn new(ratio: Option<f32>) -> Self {
-        Self(ratio.filter(|r| r.is_finite() && *r > 0.0))
+        Self(ratio.filter(|r| r.is_finite() && *r > 0.0).map(f64::from))
     }
 
     /// Construct a lock from `width / height` if both are finite and positive.
     pub fn from_dimensions(width: f32, height: f32) -> Self {
         if width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0 {
-            Self::new(Some(width / height))
+            let ratio = f64::from(width) / f64::from(height);
+            let ratio_f32 = ratio as f32;
+            if ratio.is_finite() && ratio > 0.0 && ratio_f32.is_finite() && ratio_f32 > 0.0 {
+                Self(Some(ratio))
+            } else {
+                Self::unlocked()
+            }
         } else {
             Self::unlocked()
         }
     }
 
     /// Returns the active ratio, if locked.
-    pub const fn ratio(self) -> Option<f32> {
-        self.0
+    pub fn ratio(self) -> Option<f32> {
+        self.0.map(|r| r as f32)
     }
 
     /// Clamp a requested `(width, height)` pair to match the locked aspect ratio,
@@ -39,7 +45,7 @@ impl AspectRatioLock {
             return (width, height);
         };
         let w = width.max(1);
-        let h = (f64::from(w) / f64::from(ratio)).round().max(1.0);
+        let h = (f64::from(w) / ratio).round().max(1.0);
         (w, h.min(f64::from(u32::MAX)) as u32)
     }
 
@@ -50,7 +56,7 @@ impl AspectRatioLock {
             return (width, height);
         };
         let h = height.max(1);
-        let w = (f64::from(h) * f64::from(ratio)).round().max(1.0);
+        let w = (f64::from(h) * ratio).round().max(1.0);
         (w.min(f64::from(u32::MAX)) as u32, h)
     }
 
@@ -63,11 +69,11 @@ impl AspectRatioLock {
         };
         let max_w = max_width.max(1);
         let max_h = max_height.max(1);
-        let height_for_w = (f64::from(max_w) / f64::from(ratio)).round().max(1.0);
+        let height_for_w = (f64::from(max_w) / ratio).round().max(1.0);
         if height_for_w <= f64::from(max_h) {
             (max_w, height_for_w as u32)
         } else {
-            let width_for_h = (f64::from(max_h) * f64::from(ratio)).round().max(1.0);
+            let width_for_h = (f64::from(max_h) * ratio).round().max(1.0);
             (width_for_h.min(f64::from(max_w)) as u32, max_h)
         }
     }
@@ -103,7 +109,7 @@ mod tests {
         assert_eq!(sixteen_nine.constrain_width_primary(1280, 500), (1280, 720));
         assert_eq!(sixteen_nine.constrain_width_primary(0, 0), (1, 1));
         assert_eq!(sixteen_nine.constrain_height_primary(500, 720), (1280, 720));
-        assert_eq!(sixteen_nine.constrain_height_primary(0, 0), (1, 1));
+        assert_eq!(sixteen_nine.constrain_height_primary(0, 0), (2, 1));
     }
 
     #[test]
