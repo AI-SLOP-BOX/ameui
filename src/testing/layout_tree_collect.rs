@@ -287,8 +287,12 @@ impl<A: App> UiTestHarness<A> {
         self.app.theme().title_bar_style(self.window_focused)
     }
 
-    /// Dispatch a two-finger pinch at a logical position. Events fire through
-    /// the same Begin/Step/End phases the native runtime emits.
+    /// Dispatch a two-finger pinch at a logical position using the same
+    /// `Canvas` -> `GestureSurface` -> app fallback ordering as production.
+    ///
+    /// Emits `0.0` delta on `Started`/`Ended` and `delta` only on `Moved`.
+    /// Returns the number of phases actually consumed by a `Canvas` handler or
+    /// `GestureSurface` pinch binding (`0` when unhandled).
     pub fn pinch_gesture_at(&mut self, x: f64, y: f64, delta: f64) -> Result<usize, UiTestError> {
         if !x.is_finite() || !y.is_finite() || !delta.is_finite() {
             return Ok(0);
@@ -299,9 +303,44 @@ impl<A: App> UiTestHarness<A> {
             crate::event::TouchPhase::Moved,
             crate::event::TouchPhase::Ended,
         ] {
-            self.app
-                .on_event(&crate::event::AmeEvent::Pinch { delta, phase });
-            consumed += 1;
+            let phase_delta = if matches!(phase, crate::event::TouchPhase::Moved) {
+                delta
+            } else {
+                0.0
+            };
+            if let Some((canvas_id, bounds)) = self.renderer.canvas_at(x, y) {
+                let gesture_event = crate::app::CanvasGestureEvent {
+                    x: x - f64::from(bounds.x),
+                    y: y - f64::from(bounds.y),
+                    gesture: crate::app::CanvasGestureKind::Pinch {
+                        delta: phase_delta,
+                        phase,
+                    },
+                    modifiers: crate::event::KeyModifiers::default(),
+                };
+                if self.app.on_canvas_gesture(canvas_id, gesture_event) {
+                    consumed += 1;
+                    continue;
+                }
+            }
+            if let Some(surface) = self.renderer.gesture_surface_at(x, y)
+                && let Some(binding) = &surface.pinch_binding
+            {
+                self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                    target: surface.id,
+                    action_id: format!(
+                        "{}{binding}",
+                        crate::lang::ACCUMULATE_BINDING_ACTION_PREFIX
+                    ),
+                    value: Some(crate::event::ActionValue::Number(phase_delta)),
+                });
+                consumed += 1;
+                continue;
+            }
+            self.app.on_event(&crate::event::AmeEvent::Pinch {
+                delta: phase_delta,
+                phase,
+            });
         }
         self.rebuild()?;
         Ok(consumed)
@@ -575,5 +614,168 @@ mod window_focus_title_bar_tests {
         assert!(!unfocused.is_focused);
         assert_ne!(focused.background, unfocused.background);
         assert_ne!(focused.foreground, unfocused.foreground);
+    }
+}
+
+#[cfg(test)]
+mod pinch_gesture_tests {
+    use super::*;
+    use crate::app::{CanvasGestureEvent, CanvasGestureKind};
+    use crate::event::{ActionValue, AmeEvent, TouchPhase};
+
+    enum PinchScene {
+        Empty,
+        Canvas,
+        GestureSurface,
+    }
+
+    struct PinchTestApp {
+        scene: PinchScene,
+        consume_canvas: bool,
+        canvas_events: Vec<(String, CanvasGestureEvent)>,
+        app_events: Vec<AmeEvent>,
+    }
+
+    impl App for PinchTestApp {
+        fn view(&mut self) -> View {
+            match self.scene {
+                PinchScene::Empty => View::VStack(Vec::new()),
+                PinchScene::Canvas => View::Canvas("stage".into()).frame(Some(120), Some(80)),
+                PinchScene::GestureSurface => View::gesture_surface(
+                    Some("zoom".into()),
+                    None,
+                    None,
+                    View::Text("zoom".into()).frame(Some(120), Some(80)),
+                ),
+            }
+        }
+
+        fn on_event(&mut self, event: &AmeEvent) {
+            self.app_events.push(event.clone());
+        }
+
+        fn on_canvas_gesture(&mut self, canvas_id: &str, event: CanvasGestureEvent) -> bool {
+            self.canvas_events.push((canvas_id.to_owned(), event));
+            self.consume_canvas
+        }
+    }
+
+    #[test]
+    fn pinch_empty_app_reports_zero_consumed_and_uses_phase_deltas() {
+        let app = PinchTestApp {
+            scene: PinchScene::Empty,
+            consume_canvas: false,
+            canvas_events: Vec::new(),
+            app_events: Vec::new(),
+        };
+        let mut harness = UiTestHarness::new(
+            app,
+            Viewport {
+                width: 320,
+                height: 240,
+            },
+        )
+        .unwrap();
+        let consumed = harness.pinch_gesture_at(100.0, 100.0, 0.25).unwrap();
+        assert_eq!(consumed, 0);
+        let phases: Vec<(TouchPhase, f64)> = harness
+            .app()
+            .app_events
+            .iter()
+            .filter_map(|e| match e {
+                AmeEvent::Pinch { delta, phase } => Some((*phase, *delta)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            phases,
+            vec![
+                (TouchPhase::Started, 0.0),
+                (TouchPhase::Moved, 0.25),
+                (TouchPhase::Ended, 0.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn pinch_hits_canvas_and_respects_consumption() {
+        for consume_canvas in [true, false] {
+            let app = PinchTestApp {
+                scene: PinchScene::Canvas,
+                consume_canvas,
+                canvas_events: Vec::new(),
+                app_events: Vec::new(),
+            };
+            let mut harness = UiTestHarness::new(
+                app,
+                Viewport {
+                    width: 320,
+                    height: 240,
+                },
+            )
+            .unwrap();
+            let consumed = harness.pinch_gesture_at(40.0, 30.0, 0.5).unwrap();
+            assert_eq!(consumed, if consume_canvas { 3 } else { 0 });
+            assert_eq!(harness.app().canvas_events.len(), 3);
+            let deltas: Vec<f64> = harness
+                .app()
+                .canvas_events
+                .iter()
+                .filter_map(|(_, ev)| match ev.gesture {
+                    CanvasGestureKind::Pinch { delta, .. } => Some(delta),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(deltas, vec![0.0, 0.5, 0.0]);
+            let fallback_count = harness
+                .app()
+                .app_events
+                .iter()
+                .filter(|e| matches!(e, AmeEvent::Pinch { .. }))
+                .count();
+            assert_eq!(fallback_count, if consume_canvas { 0 } else { 3 });
+
+            let outside_consumed = harness.pinch_gesture_at(250.0, 200.0, 0.5).unwrap();
+            assert_eq!(outside_consumed, 0);
+            assert_eq!(harness.app().canvas_events.len(), 3);
+        }
+    }
+
+    #[test]
+    fn pinch_hits_gesture_surface_and_emits_accumulate_action() {
+        let app = PinchTestApp {
+            scene: PinchScene::GestureSurface,
+            consume_canvas: false,
+            canvas_events: Vec::new(),
+            app_events: Vec::new(),
+        };
+        let mut harness = UiTestHarness::new(
+            app,
+            Viewport {
+                width: 320,
+                height: 240,
+            },
+        )
+        .unwrap();
+        let consumed = harness.pinch_gesture_at(40.0, 30.0, 0.2).unwrap();
+        assert_eq!(consumed, 3);
+        let values: Vec<f64> = harness
+            .app()
+            .app_events
+            .iter()
+            .filter_map(|e| match e {
+                AmeEvent::ActionInvoked {
+                    action_id,
+                    value: Some(ActionValue::Number(v)),
+                    ..
+                } if action_id
+                    == &format!("{}zoom", crate::lang::ACCUMULATE_BINDING_ACTION_PREFIX) =>
+                {
+                    Some(*v)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(values, vec![0.0, 0.2, 0.0]);
     }
 }
