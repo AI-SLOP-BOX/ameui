@@ -24,6 +24,12 @@ impl ClipboardChangeTracker {
         }
     }
 
+    /// Returns the most recently observed clipboard sequence number.
+    #[must_use]
+    pub const fn last_sequence(&self) -> u64 {
+        self.last_sequence
+    }
+
     /// Returns an event only when `next_sequence` differs from the last observed value.
     pub fn observe(&mut self, next_sequence: u64) -> Option<ClipboardChangeEvent> {
         if self.last_sequence == next_sequence {
@@ -33,6 +39,12 @@ impl ClipboardChangeTracker {
         Some(ClipboardChangeEvent {
             sequence: next_sequence,
         })
+    }
+
+    /// Polls `backend` and emits an event if the host change counter changed.
+    pub fn poll(&mut self, backend: &dyn ClipboardListenerBackend) -> Option<ClipboardChangeEvent> {
+        let next = backend.change_count()?;
+        self.observe(next)
     }
 }
 
@@ -55,17 +67,38 @@ impl ClipboardListenerBackend for NoopClipboardListenerBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
+
+    struct StubClipboardBackend(Cell<Option<u64>>);
+
+    impl ClipboardListenerBackend for StubClipboardBackend {
+        fn change_count(&self) -> Option<u64> {
+            self.0.get()
+        }
+    }
 
     #[test]
     fn emits_only_when_clipboard_sequence_changes() {
         assert_eq!(NoopClipboardListenerBackend.change_count(), None);
 
         let mut tracker = ClipboardChangeTracker::new(5);
+        assert_eq!(tracker.last_sequence(), 5);
         assert_eq!(tracker.observe(5), None);
         assert_eq!(
             tracker.observe(6),
             Some(ClipboardChangeEvent { sequence: 6 })
         );
+        assert_eq!(tracker.last_sequence(), 6);
         assert_eq!(tracker.observe(6), None);
+
+        let backend = StubClipboardBackend(Cell::new(Some(6)));
+        assert_eq!(tracker.poll(&backend), None);
+        backend.0.set(Some(9));
+        assert_eq!(
+            tracker.poll(&backend),
+            Some(ClipboardChangeEvent { sequence: 9 })
+        );
+        backend.0.set(None);
+        assert_eq!(tracker.poll(&backend), None);
     }
 }
