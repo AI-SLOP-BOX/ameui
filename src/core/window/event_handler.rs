@@ -234,16 +234,15 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 self.multi_window.set_manager(manager.clone());
                 self.app.on_window_manager_ready(manager);
             }
-            let current_theme = self.window.as_ref().and_then(|window| window.theme());
-            self.sync_system_theme(current_theme);
+            self.window_suspended = false;
+            self.sync_system_theme(self.window.as_ref().and_then(|window| window.theme()));
             self.app.on_event(&AmeEvent::AppResumed);
         }
     }
 
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
         self.handle_focus_lost();
-        self.canvas_redraw_due = None;
-        self.canvas_only_redraw = false;
+        self.reset_native_window_generation_state();
         self.accesskit_adapter = None;
         #[cfg(target_os = "macos")]
         {
