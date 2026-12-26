@@ -290,3 +290,29 @@ fn manager_normalizes_and_emits_badge_label_and_represented_file() {
         WindowCommand::SetRepresentedFile { key, path: None } if key == PRIMARY_WINDOW_KEY
     ));
 }
+
+#[test]
+fn cursor_visible_commands_target_primary_and_named_windows() {
+    let commands = Arc::new(Mutex::new(Vec::new()));
+    let target = Arc::clone(&commands);
+    let manager = WindowManager::new(move |command| {
+        target.lock().unwrap().push(command);
+        true
+    });
+
+    assert!(!manager.set_window_cursor_visible(" ", false));
+    assert!(manager.set_cursor_visible(false));
+    assert!(manager.set_window_cursor_visible("player", true));
+
+    let commands = commands.lock().unwrap();
+    assert_eq!(commands.len(), 2);
+    assert!(matches!(
+        &commands[0],
+        WindowCommand::SetCursorVisible { key, visible: false }
+            if key == PRIMARY_WINDOW_KEY
+    ));
+    assert!(matches!(
+        &commands[1],
+        WindowCommand::SetCursorVisible { key, visible: true } if key == "player"
+    ));
+}
