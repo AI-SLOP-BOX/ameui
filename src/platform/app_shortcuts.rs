@@ -1,5 +1,7 @@
 //! Mobile home-screen quick actions / dynamic app shortcuts contract (#883).
 
+use std::collections::HashSet;
+
 /// Metadata describing one home-screen quick action (`UIApplicationShortcutItem` / `ShortcutManager`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppShortcut {
@@ -7,6 +9,19 @@ pub struct AppShortcut {
     pub title: String,
     pub subtitle: Option<String>,
     pub icon: Option<String>,
+}
+
+impl AppShortcut {
+    /// Creates a shortcut with no subtitle or icon.
+    #[must_use]
+    pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            subtitle: None,
+            icon: None,
+        }
+    }
 }
 
 /// Host backend contract for registering dynamic app shortcuts.
@@ -24,17 +39,34 @@ impl AppShortcutBackend for NoopAppShortcutBackend {
     }
 }
 
-/// Validates shortcut entries and registers them via `backend`.
+/// Validates shortcut entries (non-empty id/title, unique ids) and registers them via `backend`.
 pub fn set_app_shortcuts_with(
     shortcuts: &[AppShortcut],
     backend: &dyn AppShortcutBackend,
 ) -> Result<(), String> {
+    let mut seen_ids = HashSet::with_capacity(shortcuts.len());
     for s in shortcuts {
-        if s.id.trim().is_empty() || s.title.trim().is_empty() {
+        let id = s.id.trim();
+        if id.is_empty() || s.title.trim().is_empty() {
             return Err("app shortcut id and title must not be empty".to_string());
+        }
+        if !seen_ids.insert(id) {
+            return Err(format!("duplicate app shortcut id: {id}"));
         }
     }
     backend.set_shortcuts(shortcuts)
+}
+
+/// Clears all dynamic app shortcuts via `backend`.
+pub fn clear_app_shortcuts_with(backend: &dyn AppShortcutBackend) -> Result<(), String> {
+    backend.set_shortcuts(&[])
+}
+
+/// Finds a shortcut by its trimmed identifier.
+#[must_use]
+pub fn find_shortcut<'a>(shortcuts: &'a [AppShortcut], id: &str) -> Option<&'a AppShortcut> {
+    let needle = id.trim();
+    shortcuts.iter().find(|s| s.id.trim() == needle)
 }
 
 /// Registers dynamic app shortcuts using the default platform backend.
@@ -57,13 +89,14 @@ mod tests {
 
     #[test]
     fn validates_and_registers_shortcuts() {
-        let invalid = [AppShortcut {
-            id: " ".into(),
-            title: "New Tab".into(),
-            subtitle: None,
-            icon: None,
-        }];
+        let invalid = [AppShortcut::new(" ", "New Tab")];
         assert!(set_app_shortcuts(&invalid).is_err());
+
+        let duplicates = [
+            AppShortcut::new("new_tab", "New Tab"),
+            AppShortcut::new(" new_tab ", "Duplicate"),
+        ];
+        assert!(set_app_shortcuts(&duplicates).is_err());
 
         let valid = [AppShortcut {
             id: "new_tab".into(),
@@ -72,9 +105,14 @@ mod tests {
             icon: Some("plus".into()),
         }];
         assert!(set_app_shortcuts(&valid).is_ok());
+        assert_eq!(find_shortcut(&valid, "new_tab"), Some(&valid[0]));
+        assert_eq!(find_shortcut(&valid, "missing"), None);
 
         let backend = RecordingShortcuts(RefCell::new(Vec::new()));
         set_app_shortcuts_with(&valid, &backend).unwrap();
         assert_eq!(backend.0.borrow().as_slice(), &valid);
+
+        clear_app_shortcuts_with(&backend).unwrap();
+        assert!(backend.0.borrow().is_empty());
     }
 }
