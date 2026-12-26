@@ -22,6 +22,12 @@ impl OpenTypeTag {
     pub const fn bytes(self) -> [u8; 4] {
         self.0
     }
+
+    /// Returns the tag as a 4-character UTF-8 string slice.
+    #[must_use]
+    pub fn as_str(&self) -> Option<&str> {
+        std::str::from_utf8(&self.0).ok()
+    }
 }
 
 /// A single OpenType feature toggle (`tag`, integer `value`, typically `0` or `1`).
@@ -51,6 +57,18 @@ impl OpenTypeStyleConfig {
         Self::default()
     }
 
+    /// Returns `true` when neither features nor variable font axes are configured.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.features.is_empty() && self.variations.is_empty()
+    }
+
+    /// Clears all configured features and variable font axes.
+    pub fn clear(&mut self) {
+        self.features.clear();
+        self.variations.clear();
+    }
+
     /// Set or replace an OpenType feature flag by 4-character tag.
     pub fn set_feature(&mut self, tag: &str, value: u16) -> bool {
         let Some(tag) = OpenTypeTag::parse(tag) else {
@@ -62,6 +80,26 @@ impl OpenTypeStyleConfig {
             self.features.push(OpenTypeFeature { tag, value });
         }
         true
+    }
+
+    /// Returns the value configured for an OpenType feature tag, if present.
+    #[must_use]
+    pub fn get_feature(&self, tag: &str) -> Option<u16> {
+        let parsed = OpenTypeTag::parse(tag)?;
+        self.features
+            .iter()
+            .find(|f| f.tag == parsed)
+            .map(|f| f.value)
+    }
+
+    /// Removes an OpenType feature override by tag, returning `true` if removed.
+    pub fn remove_feature(&mut self, tag: &str) -> bool {
+        let Some(parsed) = OpenTypeTag::parse(tag) else {
+            return false;
+        };
+        let before = self.features.len();
+        self.features.retain(|f| f.tag != parsed);
+        self.features.len() < before
     }
 
     /// Set or replace a variable font axis value (rejecting invalid tags or non-finite values).
@@ -79,6 +117,26 @@ impl OpenTypeStyleConfig {
         }
         true
     }
+
+    /// Returns the value configured for a variable font axis tag, if present.
+    #[must_use]
+    pub fn get_variation(&self, tag: &str) -> Option<f32> {
+        let parsed = OpenTypeTag::parse(tag)?;
+        self.variations
+            .iter()
+            .find(|a| a.tag == parsed)
+            .map(|a| a.value)
+    }
+
+    /// Removes a variable font axis override by tag, returning `true` if removed.
+    pub fn remove_variation(&mut self, tag: &str) -> bool {
+        let Some(parsed) = OpenTypeTag::parse(tag) else {
+            return false;
+        };
+        let before = self.variations.len();
+        self.variations.retain(|a| a.tag != parsed);
+        self.variations.len() < before
+    }
 }
 
 #[cfg(test)]
@@ -88,13 +146,17 @@ mod tests {
     #[test]
     fn validates_and_deduplicates_opentype_features_and_axes() {
         let mut cfg = OpenTypeStyleConfig::new();
+        assert!(cfg.is_empty());
         assert!(cfg.set_feature("tnum", 1));
         assert!(cfg.set_feature("liga", 0));
         assert!(cfg.set_feature("tnum", 0));
         assert!(!cfg.set_feature("bad", 1));
         assert_eq!(cfg.features.len(), 2);
         assert_eq!(cfg.features[0].tag.bytes(), *b"tnum");
-        assert_eq!(cfg.features[0].value, 0);
+        assert_eq!(cfg.features[0].tag.as_str(), Some("tnum"));
+        assert_eq!(cfg.get_feature("tnum"), Some(0));
+        assert!(cfg.remove_feature("liga"));
+        assert!(!cfg.remove_feature("liga"));
 
         assert!(cfg.set_variation("wght", 600.0));
         assert!(cfg.set_variation("opsz", 14.0));
@@ -102,6 +164,11 @@ mod tests {
         assert!(!cfg.set_variation("wght", f32::NAN));
         assert!(!cfg.set_variation("too_long", 1.0));
         assert_eq!(cfg.variations.len(), 2);
-        assert_eq!(cfg.variations[0].value, 700.0);
+        assert_eq!(cfg.get_variation("wght"), Some(700.0));
+        assert!(cfg.remove_variation("opsz"));
+        assert!(!cfg.is_empty());
+
+        cfg.clear();
+        assert!(cfg.is_empty());
     }
 }
