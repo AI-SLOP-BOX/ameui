@@ -4,7 +4,8 @@
 //! so Windows hosts can mirror them onto the taskbar button. Non-Windows
 //! targets treat this as a no-op via the OS-gated helper.
 
-use std::sync::RwLock;
+use std::collections::BTreeMap;
+use std::sync::{LazyLock, RwLock};
 
 /// Validated RGBA overlay badge image for a taskbar icon.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,12 +22,38 @@ impl OverlayIcon {
         if width == 0 || height == 0 {
             return None;
         }
-        let expected = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+        let expected = (width as usize)
+            .checked_mul(height as usize)?
+            .checked_mul(4)?;
         (rgba.len() == expected).then_some(Self {
             width,
             height,
             rgba,
         })
+    }
+
+    /// Returns the total number of pixels in this icon.
+    #[must_use]
+    pub fn pixel_count(&self) -> usize {
+        (self.width as usize).saturating_mul(self.height as usize)
+    }
+
+    /// Returns `true` when the icon is square.
+    #[must_use]
+    pub const fn is_square(&self) -> bool {
+        self.width == self.height
+    }
+
+    /// Returns `true` when dimensions are in the typical Windows taskbar badge range (`16x16`..=`32x32`).
+    #[must_use]
+    pub const fn is_recommended_size(&self) -> bool {
+        self.is_square() && self.width >= 16 && self.width <= 32
+    }
+
+    /// Returns `true` when every pixel has alpha `0`.
+    #[must_use]
+    pub fn is_fully_transparent(&self) -> bool {
+        self.rgba.chunks_exact(4).all(|px| px[3] == 0)
     }
 }
 
@@ -37,10 +64,21 @@ pub struct OverlayIconState {
     pub description: String,
 }
 
+impl OverlayIconState {
+    /// Returns `true` when no overlay icon is set.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.icon.is_none()
+    }
+}
+
 static OVERLAY_ICON_STATE: RwLock<OverlayIconState> = RwLock::new(OverlayIconState {
     icon: None,
     description: String::new(),
 });
+
+static WINDOW_OVERLAY_ICONS: LazyLock<RwLock<BTreeMap<String, OverlayIconState>>> =
+    LazyLock::new(|| RwLock::new(BTreeMap::new()));
 
 /// Updates the taskbar overlay icon state (clearing description when `icon` is `None`).
 pub fn set_overlay_icon(icon: Option<OverlayIcon>, description: &str) {
@@ -61,6 +99,53 @@ pub fn overlay_icon_state() -> OverlayIconState {
         .read()
         .map(|guard| guard.clone())
         .unwrap_or_default()
+}
+
+/// Updates the overlay icon state for a specific window key.
+///
+/// Blank/whitespace-only keys are ignored and return `false`. Passing `None`
+/// removes the entry for that window.
+pub fn set_window_overlay_icon(
+    window_key: &str,
+    icon: Option<OverlayIcon>,
+    description: &str,
+) -> bool {
+    let key = window_key.trim();
+    if key.is_empty() {
+        return false;
+    }
+    let Ok(mut guard) = WINDOW_OVERLAY_ICONS.write() else {
+        return false;
+    };
+    if let Some(icon) = icon {
+        guard.insert(
+            key.to_owned(),
+            OverlayIconState {
+                icon: Some(icon),
+                description: description.trim().to_owned(),
+            },
+        );
+    } else {
+        guard.remove(key);
+    }
+    true
+}
+
+/// Returns the overlay icon state registered for `window_key`.
+#[must_use]
+pub fn window_overlay_icon_state(window_key: &str) -> OverlayIconState {
+    WINDOW_OVERLAY_ICONS
+        .read()
+        .ok()
+        .and_then(|guard| guard.get(window_key.trim()).cloned())
+        .unwrap_or_default()
+}
+
+/// Clears the overlay icon entry for `window_key`.
+pub fn clear_window_overlay_icon(window_key: &str) {
+    if let Ok(mut guard) = WINDOW_OVERLAY_ICONS.write() {
+        guard.remove(window_key.trim());
+    }
 }
 
 /// Returns whether taskbar overlay icons are supported on `os`.
@@ -92,14 +177,45 @@ mod tests {
         assert!(OverlayIcon::from_rgba(2, 2, vec![0; 15]).is_none());
 
         let icon = OverlayIcon::from_rgba(1, 1, vec![255, 0, 0, 255]).expect("valid 1x1 icon");
+        assert_eq!(icon.pixel_count(), 1);
+        assert!(icon.is_square());
+        assert!(!icon.is_recommended_size());
+        assert!(!icon.is_fully_transparent());
+
+        let blank = OverlayIcon::from_rgba(16, 16, vec![0; 16 * 16 * 4]).expect("valid 16x16 icon");
+        assert!(blank.is_recommended_size());
+        assert!(blank.is_fully_transparent());
+
         set_overlay_icon(Some(icon.clone()), " 3 unread ");
         let state = overlay_icon_state();
+        assert!(!state.is_empty());
         assert_eq!(state.icon, Some(icon));
         assert_eq!(state.description, "3 unread");
 
         set_overlay_icon(None, "ignored");
         let cleared = overlay_icon_state();
+        assert!(cleared.is_empty());
         assert_eq!(cleared.icon, None);
         assert!(cleared.description.is_empty());
+    }
+
+    #[test]
+    fn tracks_per_window_overlay_icons() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        clear_window_overlay_icon("main");
+        let icon = OverlayIcon::from_rgba(1, 1, vec![0, 255, 0, 255]).expect("valid icon");
+
+        assert!(!set_window_overlay_icon("   ", Some(icon.clone()), "bad"));
+        assert!(set_window_overlay_icon(
+            "main",
+            Some(icon.clone()),
+            " Online "
+        ));
+        let fetched = window_overlay_icon_state("main");
+        assert_eq!(fetched.icon, Some(icon));
+        assert_eq!(fetched.description, "Online");
+
+        clear_window_overlay_icon("main");
+        assert!(window_overlay_icon_state("main").is_empty());
     }
 }
