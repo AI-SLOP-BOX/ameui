@@ -212,9 +212,18 @@ impl WidgetRenderer {
             if decision.is_delivered() {
                 self.a11y_last_announced
                     .insert(view_id, decision.node().clone());
+                let cap = crate::a11y_bridge::DEFAULT_ANNOUNCEMENT_QUEUE_CAP;
+                if self.a11y_announcements.len() >= cap {
+                    let drop_count = self.a11y_announcements.len() + 1 - cap;
+                    self.a11y_announcements.drain(..drop_count);
+                }
                 self.a11y_announcements.push((view_id, decision));
             }
         }
+        self.a11y_last_announced.retain(|view_id, _| {
+            let target_id = accesskit::NodeId(view_id.0);
+            nodes.iter().any(|(node_id, _)| *node_id == target_id)
+        });
         accesskit::TreeUpdate {
             nodes,
             tree: Some(accesskit::TreeInfo::new(accesskit::NodeId(0))),
