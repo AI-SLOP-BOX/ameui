@@ -130,6 +130,28 @@ impl DeepLink {
             .filter(move |(candidate, _)| candidate == key)
             .map(|(_, value)| value.as_str())
     }
+
+    /// Returns a URL string safe for diagnostics with query values and fragment
+    /// stripped so OAuth tokens, codes, or secrets are never written to logs.
+    pub fn redacted_url(&self) -> String {
+        let mut out = format!("{}://{}{}", self.scheme, self.host, self.path);
+        if !self.query.is_empty() {
+            out.push_str("?[redacted]");
+        }
+        if self.fragment.is_some() {
+            out.push_str("#[redacted]");
+        }
+        out
+    }
+
+    /// Normalized `/host/segments...` path for declarative route matching.
+    pub fn route_path(&self) -> String {
+        if self.segments.is_empty() {
+            format!("/{}", self.host)
+        } else {
+            format!("/{}/{}", self.host, self.segments.join("/"))
+        }
+    }
 }
 
 /// Parse an `ame://...` URL using [`AME_SCHEME`]. This is the entry point used
@@ -167,10 +189,15 @@ pub(crate) fn trace_deep_link(link: &DeepLink) {
     }
     use std::io::Write;
     let mut stderr = std::io::stderr().lock();
+    let query_keys: Vec<&str> = link.query.iter().map(|(k, _)| k.as_str()).collect();
     let _ = writeln!(
         stderr,
-        "AME_DEEP_LINK: raw={:?} scheme={:?} host={:?} path={:?} query={:?} fragment={:?}",
-        link.raw, link.scheme, link.host, link.path, link.query, link.fragment
+        "AME_DEEP_LINK: url={:?} scheme={:?} host={:?} path={:?} query_keys={:?}",
+        link.redacted_url(),
+        link.scheme,
+        link.host,
+        link.path,
+        query_keys
     );
     let _ = stderr.flush();
 }

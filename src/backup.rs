@@ -155,6 +155,29 @@ impl BackupHistory {
         self.entries.is_empty()
     }
 
+    /// Total bytes across all retained snapshots (including in-flight ones).
+    pub fn total_bytes(&self) -> u64 {
+        self.entries
+            .iter()
+            .fold(0u64, |acc, entry| acc.saturating_add(entry.size_bytes))
+    }
+
+    /// Most recent completed [`BackupTrigger::PreRestore`] safety snapshot.
+    pub fn latest_pre_restore(&self) -> Option<&BackupSnapshot> {
+        self.entries.iter().rev().find(|entry| {
+            entry.trigger == BackupTrigger::PreRestore && entry.state == BackupState::Completed
+        })
+    }
+
+    /// Remove a terminal snapshot by id. Returns `None` if missing or still in flight.
+    pub fn remove_terminal(&mut self, id: u64) -> Option<BackupSnapshot> {
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| entry.id == id && !entry.is_in_flight())?;
+        self.entries.remove(index)
+    }
+
     /// Drop oldest terminal entries until total size of everything kept fits
     /// within `max_bytes`. In-flight entries are never pruned. Returns the
     /// evicted entries (for hosts that also delete their backing stores).
@@ -291,5 +314,21 @@ mod tests {
         assert_eq!(cleared.len(), 1);
         assert_eq!(history.snapshots().len(), 1);
         assert_eq!(history.snapshots()[0].label, "pending");
+    }
+
+    #[test]
+    fn total_bytes_pre_restore_and_remove_terminal() {
+        let mut history = BackupHistory::default();
+        let pre = history.record("pre", BackupTrigger::PreRestore, 120);
+        history.mark(pre, BackupState::Completed, None);
+        let pending = history.record("live", BackupTrigger::AutoSave, 80);
+        assert_eq!(history.total_bytes(), 200);
+        assert_eq!(history.latest_pre_restore().map(|entry| entry.id), Some(pre));
+        assert!(history.remove_terminal(pending).is_none());
+        assert_eq!(
+            history.remove_terminal(pre).map(|entry| entry.id),
+            Some(pre)
+        );
+        assert_eq!(history.total_bytes(), 80);
     }
 }
