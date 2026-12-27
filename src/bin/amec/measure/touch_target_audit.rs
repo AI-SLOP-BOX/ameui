@@ -462,3 +462,42 @@ mod tests {
         assert!(!summary.has_critical_failures());
     }
 }
+
+impl AuditTargetSummary {
+    /// Total number of actionable failures (small, overlapping, or clipped-out targets).
+    pub(crate) const fn total_failures(self) -> usize {
+        self.small_count + self.overlap_count + self.clipped_out_count
+    }
+
+    /// Returns true when no actionable touch target failures were recorded.
+    pub(crate) const fn is_clean(self) -> bool {
+        self.total_failures() == 0
+    }
+}
+
+#[cfg(test)]
+mod audit_summary_helpers_tests {
+    use super::*;
+
+    #[test]
+    fn audit_summary_total_failures_and_is_clean() {
+        let clean = AuditTargetSummary {
+            checked_count: 3,
+            small_count: 0,
+            overlap_count: 0,
+            clipped_out_count: 0,
+            hidden_count: 1,
+            disabled_count: 1,
+        };
+        assert!(clean.is_clean());
+        assert_eq!(clean.total_failures(), 0);
+
+        let failing = AuditTargetSummary {
+            small_count: 1,
+            overlap_count: 2,
+            ..clean
+        };
+        assert!(!failing.is_clean());
+        assert_eq!(failing.total_failures(), 3);
+    }
+}
