@@ -563,7 +563,10 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                 let row = View::accessible(
                     row,
                     crate::view::AccessibilityRole::Row,
-                    format!("Row {}", start_index + visible_offset + 1),
+                    format!(
+                        "Row {} of {filtered_count}",
+                        start_index + visible_offset + 1
+                    ),
                 );
                 rows.push((key, row));
             }
