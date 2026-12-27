@@ -3,10 +3,13 @@ use crate::testing::UiTestHarness;
 use crate::view::{StackAxis, ViewKind, ViewTree};
 
 fn stack_axis(tree: &ViewTree) -> StackAxis {
-    let ViewKind::Stack { axis, .. } = tree.root.children[0].children[0].kind else {
-        panic!("expected a stack in the active If branch");
-    };
-    axis
+    fn find(node: &crate::view::ViewNode) -> Option<StackAxis> {
+        if let ViewKind::Stack { axis, .. } = node.kind {
+            return Some(axis);
+        }
+        node.children.iter().find_map(find)
+    }
+    find(&tree.root).expect("expected a stack in the active If branch")
 }
 
 #[test]
