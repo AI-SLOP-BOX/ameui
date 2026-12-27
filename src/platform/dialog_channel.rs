@@ -160,6 +160,35 @@ impl<T> FileDialogHandle<T> {
             .unwrap_or_else(|poison| poison.into_inner());
         guard.cancelled
     }
+
+    /// Returns a guard that cancels this handle when dropped unless disarmed (#1367).
+    pub fn cancel_on_drop(&self) -> FileDialogCancelGuard<T> {
+        FileDialogCancelGuard {
+            handle: self.clone(),
+            armed: true,
+        }
+    }
+}
+
+/// Cancels a [`FileDialogHandle`] on drop (e.g. host teardown) unless [`Self::disarm`] is called (#1367).
+pub struct FileDialogCancelGuard<T> {
+    handle: FileDialogHandle<T>,
+    armed: bool,
+}
+
+impl<T> FileDialogCancelGuard<T> {
+    /// Prevents cancellation when this guard is dropped.
+    pub fn disarm(mut self) {
+        self.armed = false;
+    }
+}
+
+impl<T> Drop for FileDialogCancelGuard<T> {
+    fn drop(&mut self) {
+        if self.armed {
+            self.handle.cancel();
+        }
+    }
 }
 
 const DIALOG_RESULT_PREFIX: &str = "\x1e__ame_dialog_result__:";
@@ -492,5 +521,32 @@ mod android_cancel_tests {
         handle.bind_android_request_code(code);
         assert_eq!(handle.android_request_code(), None);
         assert_eq!(*slot.0.lock().unwrap(), Some(DialogOutcome::Cancelled));
+    }
+
+    #[test]
+    fn cancel_guard_cancels_on_drop_and_respects_disarm() {
+        let code_drop = allocate_android_request_code();
+        let slot_drop = register_pending_android_dialog(code_drop);
+        let handle_drop = FileDialogHandle::<DialogOutcome>::new();
+        handle_drop.bind_android_request_code(code_drop);
+        {
+            let _guard = handle_drop.cancel_on_drop();
+        }
+        assert!(handle_drop.is_cancelled());
+        assert_eq!(handle_drop.android_request_code(), None);
+        assert_eq!(*slot_drop.0.lock().unwrap(), Some(DialogOutcome::Cancelled));
+
+        let code_keep = allocate_android_request_code();
+        let slot_keep = register_pending_android_dialog(code_keep);
+        let handle_keep = FileDialogHandle::<DialogOutcome>::new();
+        handle_keep.bind_android_request_code(code_keep);
+        {
+            let guard = handle_keep.cancel_on_drop();
+            guard.disarm();
+        }
+        assert!(!handle_keep.is_cancelled());
+        assert_eq!(handle_keep.android_request_code(), Some(code_keep));
+        assert_eq!(*slot_keep.0.lock().unwrap(), None);
+        handle_keep.cancel();
     }
 }
