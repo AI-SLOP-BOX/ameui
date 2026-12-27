@@ -8,7 +8,7 @@
 
 const MAX_DT_SECS: f32 = 0.05;
 const POS_EPSILON: f32 = 0.001;
-const VEL_EPSILON: f32 = 0.001;
+const VEL_EPSILON: f32 = 0.01;
 
 const SWITCH_SPRING_DURATION_SECS: f32 = 0.24;
 const TAB_SPRING_DURATION_SECS: f32 = 0.24;
