@@ -60,10 +60,15 @@ impl<T> TileCache<T> {
     }
 
     pub fn insert(&mut self, key: TileKey, data: T, bytes: usize) {
+        let cost = bytes.max(1);
+        if cost > self.max_bytes {
+            // Never exceed the configured byte budget or evict unrelated
+            // residents for an entry that can never fit (#1215).
+            return;
+        }
         if let Some(old) = self.entries.remove(&key) {
             self.used_bytes = self.used_bytes.saturating_sub(old.bytes);
         }
-        let cost = bytes.max(1);
         self.evict_until(self.max_bytes.saturating_sub(cost));
         self.entries.insert(
             key,
@@ -129,10 +134,27 @@ pub fn visible_tiles(
     }
     let ts = tile_size_px.max(16.0);
     let pad = overscan_tiles.max(0);
+    let w = viewport[2].max(0.0);
+    let h = viewport[3].max(0.0);
+    if (w == 0.0 || h == 0.0) && pad == 0 {
+        return Vec::new();
+    }
     let x0 = ((viewport[0] / ts).floor() as i32).saturating_sub(pad);
     let y0 = ((viewport[1] / ts).floor() as i32).saturating_sub(pad);
-    let x1 = (((viewport[0] + viewport[2].max(0.0)) / ts).floor() as i32).saturating_add(pad);
-    let y1 = (((viewport[1] + viewport[3].max(0.0)) / ts).floor() as i32).saturating_add(pad);
+    let x1 = if w == 0.0 {
+        ((viewport[0] / ts).floor() as i32).saturating_add(pad)
+    } else {
+        (((viewport[0] + w) / ts).ceil() as i32)
+            .saturating_sub(1)
+            .saturating_add(pad)
+    };
+    let y1 = if h == 0.0 {
+        ((viewport[1] / ts).floor() as i32).saturating_add(pad)
+    } else {
+        (((viewport[1] + h) / ts).ceil() as i32)
+            .saturating_sub(1)
+            .saturating_add(pad)
+    };
     let mut out = Vec::new();
     for ty in y0..=y1 {
         for tx in x0..=x1 {
@@ -180,7 +202,7 @@ mod tests {
         assert_eq!(cache.get(parent), None);
 
         let vis = visible_tiles(2, [0.0, 0.0, 512.0, 256.0], 256.0, 0);
-        assert_eq!(vis.len(), 6);
+        assert_eq!(vis.len(), 2);
     }
 
     #[test]
@@ -199,6 +221,52 @@ mod tests {
             "huge",
             usize::MAX,
         );
-        assert_eq!(cache.used_bytes(), usize::MAX);
+        assert_eq!(cache.used_bytes(), 0);
+    }
+
+    #[test]
+    fn oversized_insert_does_not_evict_existing_or_exceed_budget() {
+        let mut c = TileCache::new(1024);
+        let a = TileKey {
+            level: 0,
+            tx: 0,
+            ty: 0,
+        };
+        let b = TileKey {
+            level: 0,
+            tx: 1,
+            ty: 0,
+        };
+        c.insert(a, 1u8, 256);
+        c.insert(b, 2u8, 2048);
+        assert!(c.used_bytes() <= 1024);
+        assert_eq!(c.used_bytes(), 256);
+        assert_eq!(c.get(a), Some(&1));
+        assert_eq!(c.get(b), None);
+    }
+
+    #[test]
+    fn aligned_viewport_uses_half_open_tile_bounds() {
+        assert_eq!(
+            visible_tiles(0, [0.0, 0.0, 256.0, 256.0], 256.0, 0),
+            vec![TileKey {
+                level: 0,
+                tx: 0,
+                ty: 0
+            }]
+        );
+        assert_eq!(
+            visible_tiles(0, [-256.0, -256.0, 256.0, 256.0], 256.0, 0),
+            vec![TileKey {
+                level: 0,
+                tx: -1,
+                ty: -1
+            }]
+        );
+        assert!(visible_tiles(0, [0.0, 0.0, 0.0, 256.0], 256.0, 0).is_empty());
+        assert_eq!(
+            visible_tiles(0, [0.0, 0.0, 256.0, 256.0], 256.0, 1).len(),
+            9
+        );
     }
 }
