@@ -237,3 +237,54 @@ mod tests {
         assert_eq!(deduped[0].start, 4);
     }
 }
+
+impl SpellcheckIssue {
+    /// Returns the best-ranked suggestion if present.
+    #[must_use]
+    pub fn primary_suggestion(&self) -> Option<&str> {
+        self.suggestions.first().map(String::as_str)
+    }
+}
+
+/// Applies the first suggestion of every non-overlapping valid issue from end to start.
+#[must_use]
+pub fn apply_all_primary_suggestions(text: &str, issues: Vec<SpellcheckIssue>) -> String {
+    let mut out = text.to_owned();
+    let mut ordered = deduplicate_issues(text, issues);
+    ordered.sort_by(|a, b| b.start.cmp(&a.start));
+    for issue in ordered {
+        if let Some(replacement) = issue.primary_suggestion()
+            && issue.end <= out.len()
+            && out.is_char_boundary(issue.start)
+            && out.is_char_boundary(issue.end)
+        {
+            out.replace_range(issue.start..issue.end, replacement);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod apply_all_tests {
+    use super::*;
+
+    #[test]
+    fn apply_all_primary_suggestions_replaces_back_to_front() {
+        let issues = vec![
+            SpellcheckIssue {
+                start: 0,
+                end: 3,
+                suggestions: vec!["the".into()],
+            },
+            SpellcheckIssue {
+                start: 4,
+                end: 8,
+                suggestions: vec!["brown".into()],
+            },
+        ];
+        assert_eq!(
+            apply_all_primary_suggestions("teh bown", issues),
+            "the brown"
+        );
+    }
+}
