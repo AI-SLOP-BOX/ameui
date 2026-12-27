@@ -63,6 +63,7 @@ fn resolve_accessibility_role(view: &ViewNode, declared_role: Option<Accessibili
 pub(super) struct A11yWalkCtx<'a> {
     pub(super) scale: f32,
     pub(super) open_select: Option<&'a crate::view::NodePath>,
+    pub(super) overlay_scope: Option<&'a crate::view::NodePath>,
     pub(super) bounds: &'a HashMap<ViewId, &'a InspectorNodeBounds>,
     pub(super) canvas_items: &'a HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
     pub(super) canvas_slots: &'a [(String, crate::app::CanvasBounds)],
@@ -164,6 +165,12 @@ pub(super) fn append_accessibility_nodes(
         .as_ref()
         .and_then(|properties| properties.role);
     let mut node = Node::new(resolve_accessibility_role(view, declared_role));
+    if let Some(overlay_scope) = ctx.overlay_scope
+        && !crate::dsl_runtime_parity::scope_contains(&view.identity, overlay_scope)
+        && !crate::dsl_runtime_parity::scope_contains(overlay_scope, &view.identity)
+    {
+        node.set_hidden();
+    }
     let position = ctx.bounds.get(&view.id).copied();
     let logical_rect = position.map_or((0.0, 0.0, 0.0, 0.0), |position| {
         if position.is_clipped {
