@@ -192,8 +192,11 @@ enum ClassItem {
     Range(char, char),
     Single(char),
     Digit,
+    NotDigit,
     Word,
+    NotWord,
     Space,
+    NotSpace,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -231,7 +234,10 @@ impl Regex {
                     });
                     i += 1;
                 }
-                '.' => push_atom(&mut current, &chars, &mut i, Atom::Any)?,
+                '.' => {
+                    i += 1;
+                    push_atom(&mut current, &chars, &mut i, Atom::Any)?;
+                }
                 '[' => {
                     let atom = parse_class(&chars, &mut i)?;
                     push_atom(&mut current, &chars, &mut i, atom)?;
@@ -327,8 +333,11 @@ fn parse_class(chars: &[char], i: &mut usize) -> Result<Atom, ()> {
             *i += 1;
             match escaped {
                 'd' => ClassItem::Digit,
+                'D' => ClassItem::NotDigit,
                 'w' => ClassItem::Word,
+                'W' => ClassItem::NotWord,
                 's' => ClassItem::Space,
+                'S' => ClassItem::NotSpace,
                 'n' => ClassItem::Single('\n'),
                 't' => ClassItem::Single('\t'),
                 'r' => ClassItem::Single('\r'),
@@ -438,8 +447,11 @@ fn atom_matches(atom: &Atom, c: char) -> bool {
                 ClassItem::Range(start, end) => *start <= c && c <= *end,
                 ClassItem::Single(expected) => *expected == c,
                 ClassItem::Digit => c.is_ascii_digit(),
+                ClassItem::NotDigit => !c.is_ascii_digit(),
                 ClassItem::Word => c.is_ascii_alphanumeric() || c == '_',
+                ClassItem::NotWord => !(c.is_ascii_alphanumeric() || c == '_'),
                 ClassItem::Space => c.is_whitespace(),
+                ClassItem::NotSpace => !c.is_whitespace(),
             });
             inside != *negated
         }
@@ -573,7 +585,7 @@ mod tests {
 
 #[cfg(test)]
 mod unanchored_tests {
-    use super::Regex;
+    use super::{Regex, ValidationRule, validate};
 
     #[test]
     fn unanchored_regex_matches_substrings() {
@@ -590,5 +602,26 @@ mod unanchored_tests {
         let cr = Regex::new(r"^[\r]+$").unwrap();
         assert!(cr.is_match("\r\r"));
         assert!(!cr.is_match("r"));
+    }
+
+    #[test]
+    fn wildcard_dot_advances_and_supports_quantifiers_and_escape() {
+        assert_eq!(validate("ab", &[ValidationRule::regex("^a.$")]), None);
+        assert!(validate("a", &[ValidationRule::regex("^a.$")]).is_some());
+        assert!(validate("a\n", &[ValidationRule::regex("^a.$")]).is_some());
+        assert_eq!(validate("aXYZb", &[ValidationRule::regex("^a.*b$")]), None);
+        assert_eq!(validate("a.b", &[ValidationRule::regex(r"^a\.b$")]), None);
+        assert!(validate("axb", &[ValidationRule::regex(r"^a\.b$")]).is_some());
+    }
+
+    #[test]
+    fn negated_shorthands_work_inside_character_classes() {
+        assert_eq!(validate("x", &[ValidationRule::regex(r"^[\D]$")]), None);
+        assert!(validate("5", &[ValidationRule::regex(r"^[\D]$")]).is_some());
+        assert_eq!(validate("-", &[ValidationRule::regex(r"^[\W]$")]), None);
+        assert!(validate("a", &[ValidationRule::regex(r"^[\W]$")]).is_some());
+        assert_eq!(validate("z", &[ValidationRule::regex(r"^[\S]$")]), None);
+        assert!(validate(" ", &[ValidationRule::regex(r"^[\S]$")]).is_some());
+        assert_eq!(validate("5", &[ValidationRule::regex(r"^[^\D]$")]), None);
     }
 }
