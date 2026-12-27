@@ -451,6 +451,17 @@ impl TokenSet {
         self.insert(Token::alias(name, target))
     }
 
+    /// Remove a locally declared token by name, returning it if present.
+    pub fn remove(&mut self, name: &str) -> Option<Token> {
+        let index = self.tokens.iter().position(|t| t.name == name)?;
+        Some(self.tokens.remove(index))
+    }
+
+    /// Remove all locally declared tokens without mutating the parent set.
+    pub fn clear(&mut self) {
+        self.tokens.clear();
+    }
+
     /// Number of tokens declared locally (parents are not counted).
     pub fn len(&self) -> usize {
         self.tokens.len()

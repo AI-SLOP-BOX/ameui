@@ -145,6 +145,18 @@ impl<T> CanvasScene<T> {
         self.items.push(CanvasItem::new(id, start, end, payload));
     }
 
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.items.clear();
+    }
+
     /// Culls this scene against a real camera via `canvas_basis::visible_items`.
     pub fn visible(&self, camera: CanvasTransform) -> Vec<&CanvasItem<T>> {
         visible_scene_items(&self.items, &SceneMapping::from_camera(camera))
