@@ -260,6 +260,7 @@ impl<K: Clone + PartialEq> SelectionSet<K> {
             }
             let changed = self.selected.len() != 1 || !self.is_selected(current);
             self.selected = vec![current.clone()];
+            self.anchor = Some(current.clone());
             return changed;
         };
         let Some(current_index) = ordered_keys.iter().position(|key| key == current) else {
@@ -277,12 +278,18 @@ impl<K: Clone + PartialEq> SelectionSet<K> {
     }
 
     pub fn extend_to(&mut self, ordered_keys: &[K], current: &K) -> bool {
+        let had_anchor = self.anchor.is_some();
         let anchor = self.anchor.clone().unwrap_or_else(|| current.clone());
-        self.apply_shift_range(ordered_keys, &anchor, current)
+        let changed = self.apply_shift_range(ordered_keys, &anchor, current);
+        if !had_anchor && ordered_keys.contains(current) {
+            self.anchor = Some(current.clone());
+        }
+        changed
     }
 
     pub fn clear(&mut self) {
         self.selected.clear();
+        self.anchor = None;
     }
 }
 
@@ -361,6 +368,33 @@ mod tests {
         // Both anchor and current missing: selection must stay unchanged.
         assert!(!set.apply_shift_range(&rows, &"missing_anchor".to_owned(), &"gone".to_owned()));
         assert_eq!(set.selected().cloned().collect::<Vec<_>>(), ["l3"]);
+    }
+
+    #[test]
+    fn clear_and_lost_anchor_reset_stale_anchor() {
+        let rows: Vec<String> = ROWS.iter().map(|s| (*s).to_owned()).collect();
+        let mut set = SelectionSet::new();
+        set.replace("l1".to_owned());
+        set.clear();
+        assert_eq!(set.anchor(), None);
+        // After clear(), extending to l4 anchors at l4 instead of stale l1.
+        assert!(set.extend_to(&rows, &"l4".to_owned()));
+        assert_eq!(set.selected().cloned().collect::<Vec<_>>(), ["l4"]);
+        assert_eq!(set.anchor(), Some(&"l4".to_owned()));
+        assert!(set.extend_to(&rows, &"l2".to_owned()));
+        assert_eq!(
+            set.selected().cloned().collect::<Vec<_>>(),
+            ["l2", "l3", "l4"]
+        );
+
+        // Lost anchor falls back to current and updates anchor so follow-up extend works.
+        assert!(set.apply_shift_range(&rows, &"missing".to_owned(), &"l2".to_owned()));
+        assert_eq!(set.anchor(), Some(&"l2".to_owned()));
+        assert!(set.extend_to(&rows, &"l4".to_owned()));
+        assert_eq!(
+            set.selected().cloned().collect::<Vec<_>>(),
+            ["l2", "l3", "l4"]
+        );
     }
 }
 
