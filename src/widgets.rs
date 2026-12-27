@@ -427,6 +427,8 @@ pub struct WidgetRenderer {
     frame_tweens: HashMap<crate::view::NodePath, FrameTween>,
     layout_motion_tweens: HashMap<crate::view::NodePath, layout_motion::LayoutMotionTween>,
     /// Eased tab indicators keyed by lowered button identity (REQ-445).
+    switch_thumb_motions:
+        HashMap<crate::view::NodePath, (control_motion::SwitchThumbMotion, std::time::Instant)>,
     tab_indicator_motions:
         HashMap<Vec<crate::view::NodePathSegment>, tab_indicator::TabIndicatorMotion>,
     /// Vanished-node layout tweens with a grace horizon (REQ-358).
