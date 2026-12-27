@@ -54,6 +54,44 @@ pub(crate) fn rects_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
     clip_rect(a, b).is_some()
 }
 
+/// Visibility/interactivity status for separating skipped targets in audit reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TouchTargetState {
+    Active,
+    Hidden,
+    Disabled,
+}
+
+pub(crate) struct StatefulTouchTargetEntry<'a> {
+    pub(crate) entry: TouchTargetEntry<'a>,
+    pub(crate) state: TouchTargetState,
+}
+
+pub(crate) fn evaluate_touch_targets_with_state<'a>(
+    entries: impl IntoIterator<Item = StatefulTouchTargetEntry<'a>>,
+    min_dp: f32,
+) -> (bool, Value) {
+    let mut hidden_count = 0usize;
+    let mut disabled_count = 0usize;
+    let mut active = Vec::new();
+    for item in entries {
+        if !INTERACTIVE_TOUCH_KINDS.contains(&item.entry.kind) {
+            continue;
+        }
+        match item.state {
+            TouchTargetState::Active => active.push(item.entry),
+            TouchTargetState::Hidden => hidden_count += 1,
+            TouchTargetState::Disabled => disabled_count += 1,
+        }
+    }
+    let (passed, mut report) = evaluate_touch_targets(active, min_dp);
+    if let Some(obj) = report.as_object_mut() {
+        obj.insert("hidden_count".to_owned(), json!(hidden_count));
+        obj.insert("disabled_count".to_owned(), json!(disabled_count));
+    }
+    (passed, report)
+}
+
 pub(crate) fn evaluate_touch_targets<'a>(
     entries: impl IntoIterator<Item = TouchTargetEntry<'a>>,
     min_dp: f32,
@@ -179,5 +217,44 @@ mod tests {
             [0.0, 0.0, 44.0, 44.0],
             [44.0, 0.0, 44.0, 44.0]
         ));
+    }
+
+    #[test]
+    fn separates_hidden_and_disabled_targets_from_active_failures() {
+        let entries = [
+            StatefulTouchTargetEntry {
+                entry: TouchTargetEntry {
+                    id: 1,
+                    kind: "button",
+                    label: Some("Hidden Tiny"),
+                    bounds: Some([0.0, 0.0, 10.0, 10.0]),
+                },
+                state: TouchTargetState::Hidden,
+            },
+            StatefulTouchTargetEntry {
+                entry: TouchTargetEntry {
+                    id: 2,
+                    kind: "button",
+                    label: Some("Disabled Tiny"),
+                    bounds: Some([0.0, 0.0, 12.0, 12.0]),
+                },
+                state: TouchTargetState::Disabled,
+            },
+            StatefulTouchTargetEntry {
+                entry: TouchTargetEntry {
+                    id: 3,
+                    kind: "tab",
+                    label: Some("Active Ok"),
+                    bounds: Some([0.0, 0.0, 48.0, 48.0]),
+                },
+                state: TouchTargetState::Active,
+            },
+        ];
+        let (passed, report) = evaluate_touch_targets_with_state(entries, 44.0);
+        assert!(passed);
+        assert_eq!(report["checked_count"], 1);
+        assert_eq!(report["hidden_count"], 1);
+        assert_eq!(report["disabled_count"], 1);
+        assert_eq!(report["small_touch_targets"], 0);
     }
 }
