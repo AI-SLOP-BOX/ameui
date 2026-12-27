@@ -40,6 +40,55 @@ impl TextDirection {
     pub const fn from_rtl(is_rtl: bool) -> Self {
         if is_rtl { Self::Rtl } else { Self::Ltr }
     }
+
+    /// Infers reading direction from a BCP-47 / POSIX locale tag (e.g. `"ar-EG"`, `"he_IL.UTF-8"`) (#1389).
+    #[must_use]
+    pub fn from_locale_tag(tag: &str) -> Self {
+        let base = tag
+            .split(['-', '_', '.', '@'])
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        match base.as_str() {
+            "ar" | "he" | "iw" | "fa" | "ur" | "ps" | "sd" | "ug" | "yi" | "dv" => Self::Rtl,
+            _ => Self::Ltr,
+        }
+    }
+}
+
+/// Configured layout direction mode supporting automatic locale resolution (#1389).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DirectionMode {
+    /// Resolve direction automatically from the active locale tag.
+    #[default]
+    Auto,
+    /// Force left-to-right layout regardless of locale.
+    Ltr,
+    /// Force right-to-left layout regardless of locale.
+    Rtl,
+}
+
+impl DirectionMode {
+    /// Resolves the effective [`TextDirection`], using `locale_tag` only in [`Self::Auto`].
+    #[must_use]
+    pub fn resolve(self, locale_tag: Option<&str>) -> TextDirection {
+        match self {
+            Self::Auto => locale_tag.map_or(TextDirection::Ltr, TextDirection::from_locale_tag),
+            Self::Ltr => TextDirection::Ltr,
+            Self::Rtl => TextDirection::Rtl,
+        }
+    }
+}
+
+/// Maps logical inline `(start, end)` padding to physical `(left, right)` padding for `dir` (#1389).
+#[must_use]
+pub const fn resolve_horizontal_padding(start: f32, end: f32, dir: TextDirection) -> (f32, f32) {
+    if dir.is_rtl() {
+        (end, start)
+    } else {
+        (start, end)
+    }
 }
 
 /// A direction-relative ("logical") layout edge.
@@ -283,5 +332,39 @@ mod tests {
         assert!(!TextDirection::from_rtl(false).is_rtl());
         assert!(TextDirection::from_rtl(true).is_rtl());
         assert_eq!(TextDirection::default(), TextDirection::Ltr);
+    }
+
+    #[test]
+    fn direction_mode_and_locale_inference_resolve_rtl_and_padding() {
+        for tag in ["ar", "ar-EG", "HE_IL.UTF-8", "fa", "ur-PK"] {
+            assert_eq!(
+                TextDirection::from_locale_tag(tag),
+                TextDirection::Rtl,
+                "{tag}"
+            );
+        }
+        for tag in ["en", "en-US", "ja_JP.UTF-8", "fr", ""] {
+            assert_eq!(
+                TextDirection::from_locale_tag(tag),
+                TextDirection::Ltr,
+                "{tag}"
+            );
+        }
+        assert_eq!(
+            DirectionMode::Auto.resolve(Some("ar-SA")),
+            TextDirection::Rtl
+        );
+        assert_eq!(DirectionMode::Auto.resolve(Some("ja")), TextDirection::Ltr);
+        assert_eq!(DirectionMode::Auto.resolve(None), TextDirection::Ltr);
+        assert_eq!(DirectionMode::Ltr.resolve(Some("ar")), TextDirection::Ltr);
+        assert_eq!(DirectionMode::Rtl.resolve(Some("en")), TextDirection::Rtl);
+        assert_eq!(
+            resolve_horizontal_padding(12.0, 24.0, TextDirection::Ltr),
+            (12.0, 24.0)
+        );
+        assert_eq!(
+            resolve_horizontal_padding(12.0, 24.0, TextDirection::Rtl),
+            (24.0, 12.0)
+        );
     }
 }
