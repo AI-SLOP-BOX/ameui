@@ -393,6 +393,8 @@ mod swatch_diagnostic_tests {
         let tree = View::Button(
             ButtonView::new("Color #f39c29")
                 .small()
+                .action_id("pick_color")
+                .action_value("#f39c29")
                 .color_swatch("#f39c29", false),
         )
         .build()
