@@ -66,25 +66,35 @@ impl VirtualGridSpec {
         let pinned_rows_end = self.header_rows.min(self.row_count);
         let pinned_cols_end = self.pinned_left_cols.min(self.col_count);
 
-        let first_row = ((sy / row_h).floor() as usize)
-            .max(pinned_rows_end)
-            .saturating_sub(overscan_rows)
-            .max(pinned_rows_end)
-            .min(self.row_count);
-        let last_row = (((sy + vh) / row_h).ceil() as usize)
-            .saturating_add(overscan_rows)
-            .max(first_row)
-            .min(self.row_count);
+        let (first_row, last_row) = if vh == 0.0 && overscan_rows == 0 {
+            (0, 0)
+        } else {
+            let first = ((sy / row_h).floor() as usize)
+                .max(pinned_rows_end)
+                .saturating_sub(overscan_rows)
+                .max(pinned_rows_end)
+                .min(self.row_count);
+            let last = (((sy + vh) / row_h).ceil() as usize)
+                .saturating_add(overscan_rows)
+                .max(first)
+                .min(self.row_count);
+            (first, last)
+        };
 
-        let first_col = ((sx / col_w).floor() as usize)
-            .max(pinned_cols_end)
-            .saturating_sub(overscan_cols)
-            .max(pinned_cols_end)
-            .min(self.col_count);
-        let last_col = (((sx + vw) / col_w).ceil() as usize)
-            .saturating_add(overscan_cols)
-            .max(first_col)
-            .min(self.col_count);
+        let (first_col, last_col) = if vw == 0.0 && overscan_cols == 0 {
+            (0, 0)
+        } else {
+            let first = ((sx / col_w).floor() as usize)
+                .max(pinned_cols_end)
+                .saturating_sub(overscan_cols)
+                .max(pinned_cols_end)
+                .min(self.col_count);
+            let last = (((sx + vw) / col_w).ceil() as usize)
+                .saturating_add(overscan_cols)
+                .max(first)
+                .min(self.col_count);
+            (first, last)
+        };
 
         let (total_width, total_height) = self.total_size();
         VirtualGridWindow {
@@ -144,5 +154,21 @@ mod tests {
         assert_eq!(spec.cell_rect(10_000, 0), None);
         assert_eq!(spec.hit_test_cell(350.0, 50.0), Some((2, 3)));
         assert_eq!(spec.hit_test_cell(-1.0, 10.0), None);
+    }
+
+    #[test]
+    fn zero_or_non_finite_viewport_returns_empty_ranges_without_overscan() {
+        let g = VirtualGridSpec {
+            row_count: 100,
+            col_count: 100,
+            row_height: 20.0,
+            col_width: 20.0,
+            header_rows: 0,
+            pinned_left_cols: 0,
+        };
+        let w = g.window(5.0, 5.0, 0.0, 0.0, 0, 0);
+        assert!(w.visible_rows.is_empty() && w.visible_cols.is_empty());
+        let w_nan = g.window(5.0, 5.0, f32::NAN, f32::INFINITY, 0, 0);
+        assert!(w_nan.visible_rows.is_empty() && w_nan.visible_cols.is_empty());
     }
 }

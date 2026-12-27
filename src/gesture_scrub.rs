@@ -209,7 +209,7 @@ impl ScrubState {
     /// Starts a scrub without timing information. Velocity stays zero until a
     /// timed [`Self::update`] supplies two ordered samples.
     pub fn begin_at(&mut self, position: f64) {
-        self.begin(position, 0.0);
+        self.begin(position, f64::NAN);
     }
 
     /// Feeds a new pointer position (and sample time in seconds) and returns
@@ -629,5 +629,22 @@ mod tests {
         assert!(!scrub.is_active());
         assert_eq!(scrub.progress(), 0.0);
         assert_eq!(scrub.velocity(), 0.0);
+    }
+
+    /// Regression for #1205: untimed `begin_at` must not invent a timestamp of
+    /// 0.0; the first timed `update` only seeds the baseline clock.
+    #[test]
+    fn begin_at_does_not_invent_velocity_on_first_timed_update() {
+        let mut s = ScrubState::with_defaults();
+        s.begin_at(0.0);
+        s.update(12.0, 0.01);
+        assert_eq!(s.velocity(), 0.0);
+        assert_eq!(s.release().decision, ScrubDecision::SnapBack);
+
+        // Second ordered timed sample computes velocity normally.
+        s.begin_at(0.0);
+        s.update(12.0, 0.01);
+        s.update(22.0, 0.02);
+        assert!((s.velocity() - 1000.0).abs() < 1e-6);
     }
 }
