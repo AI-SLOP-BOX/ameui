@@ -169,6 +169,11 @@ impl WidgetRenderer {
         (changed, id, color)
     }
 
+    /// Cancels any active color-picker drag without committing a final coordinate.
+    pub fn cancel_color_picker_drag(&mut self) {
+        self.active_color_picker = None;
+    }
+
     pub(crate) fn color_picker_value_at(
         &self,
         bounds: &ColorPickerBounds,
