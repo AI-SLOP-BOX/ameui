@@ -165,7 +165,7 @@ impl Default for WidgetRenderer {
             adaptive_quality: quality::AdaptiveQuality::default(),
             a11y_last_announced: HashMap::new(),
             a11y_announcements: Vec::new(),
-            layout_motion_enabled: false,
+            layout_motion_enabled: true,
             drag_source_bounds: Vec::new(),
             drop_target_bounds: Vec::new(),
             gesture_surface_bounds: Vec::new(),

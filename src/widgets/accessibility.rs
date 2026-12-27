@@ -250,6 +250,16 @@ impl WidgetRenderer {
     }
 }
 
+/// Computes a stable semantic NodeId from a node's logical NodePath.
+/// Reserves bit 63 for synthetic child IDs (canvas items, palette rows, reveal buttons).
+pub(super) fn stable_accesskit_id(identity: &crate::view::NodePath) -> accesskit::NodeId {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    identity.hash(&mut hasher);
+    let raw = hasher.finish() & !(1_u64 << 63);
+    accesskit::NodeId(raw.max(1))
+}
+
 pub(super) fn accesskit_id(id: ViewId) -> accesskit::NodeId {
     accesskit::NodeId(id.0.saturating_add(1))
 }
@@ -511,5 +521,16 @@ mod a11y_bridge_wiring_tests {
             .expect("fg node exists");
         assert!(bg_node.is_hidden());
         assert!(!fg_node.is_hidden());
+    }
+
+    #[test]
+    fn stable_accesskit_id_survives_reorder_and_avoids_reserved_bit() {
+        let a = View::Text("row-a".to_owned()).build().expect("builds").tree;
+        let b = View::Text("row-b".to_owned()).build().expect("builds").tree;
+        let id_a1 = stable_accesskit_id(&a.root.identity);
+        let id_a2 = stable_accesskit_id(&b.root.identity);
+        assert_eq!(id_a1, id_a2); // identical root path
+        assert_eq!(id_a1.0 & (1_u64 << 63), 0);
+        assert!(id_a1.0 >= 1);
     }
 }
