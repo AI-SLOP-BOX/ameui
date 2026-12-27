@@ -464,6 +464,7 @@ pub struct WidgetRenderer {
     focus_order: Vec<FocusTarget>,
     scroll_bounds: Vec<ScrollBounds>,
     /// Captured inner-to-outer scroll identities for the active touch drag.
+    active_touch_scroll_text_area: Option<crate::view::NodePath>,
     active_touch_scroll_chain: Option<Vec<crate::view::NodePath>>,
     /// `SyncScroll` groups resolved from the painted tree this frame.
     sync_groups: Vec<scroll_sync::SyncGroup>,
