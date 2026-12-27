@@ -134,6 +134,18 @@ impl DragReleaseSpring {
         self.state.velocity
     }
 
+    /// Updates the equilibrium target (ignoring non-finite values).
+    pub fn set_target(&mut self, target: f32) {
+        if target.is_finite() {
+            self.target = target;
+        }
+    }
+
+    /// Immediately pins the spring at rest on its current target.
+    pub fn snap_to_target(&mut self) {
+        self.state = SpringState::new(self.target, 0.0);
+    }
+
     /// Damping ratio ζ = c / (2·sqrt(m·k)), computed from clamped parameters.
     ///
     /// Below `1.0` the spring is underdamped and oscillates around the target.
@@ -195,7 +207,7 @@ impl DragReleaseSpring {
 
     /// Advances the closed-form solution by `dt` and returns `true` once the
     /// spring has settled. Settled springs are pinned exactly on `(target, 0)`
-    /// so callers can stop scheduling frames. Non-finite inputs or outputs
+    /// so callers can stop ticking. Non-finite inputs or outputs
     /// never propagate (the previous clean state is retained).
     pub fn advance(&mut self, dt: Duration) -> bool {
         let clean = SpringState::new(

@@ -134,6 +134,14 @@ impl SourceState {
             selection: Vec::new(),
         }
     }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
 }
 
 /// The result of a successful cross-window delivery. The host applies it to
