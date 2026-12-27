@@ -407,19 +407,23 @@ impl AmeRuntime {
             Some(sender) => {
                 let into = spec.into.clone();
                 std::thread::spawn(move || {
-                    let content = match read_text_bounded_typed(
-                        std::path::Path::new(&path),
-                        MAX_FILE_READ_BYTES,
-                    ) {
-                        Ok(text) => Some(text),
-                        Err(err) => {
-                            eprintln!("ame: file_read `{path}` rejected: {}", err.message());
-                            None
+                    match read_text_bounded_typed(std::path::Path::new(&path), MAX_FILE_READ_BYTES)
+                    {
+                        Ok(text) => {
+                            let completion = FileReadCompletion {
+                                into,
+                                content: Some(text),
+                            };
+                            if let Ok(payload) = serde_json::to_string(&completion) {
+                                let _ =
+                                    sender.send(format!("{FILE_READ_COMPLETION_PREFIX}{payload}"));
+                            }
                         }
-                    };
-                    let completion = FileReadCompletion { into, content };
-                    if let Ok(payload) = serde_json::to_string(&completion) {
-                        let _ = sender.send(format!("{FILE_READ_COMPLETION_PREFIX}{payload}"));
+                        Err(err) => {
+                            // Do not send `content: None` on failure so the previous editor
+                            // binding stays intact and no oversized completion is serialized.
+                            eprintln!("ame: file_read `{path}` rejected: {}", err.message());
+                        }
                     }
                 });
             }
