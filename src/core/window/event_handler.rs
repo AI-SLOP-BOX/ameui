@@ -408,7 +408,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 // leave a widget captured by the first finger.
                 self.cancel_active_primary_touch();
                 self.widgets.cancel_touch_scroll();
-                self.pointer_gestures.active_touch = None;
+                self.emit_cancelled_primary_touch();
             }
             is_multi
         } else {
