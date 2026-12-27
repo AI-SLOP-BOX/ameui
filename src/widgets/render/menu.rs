@@ -12,6 +12,7 @@ impl WidgetRenderer {
         viewport_height: f32,
     ) {
         let Some(identity) = self.open_select.as_ref() else {
+            self.select_popover_opened_at = None;
             return;
         };
         let Some(select) = self
@@ -109,6 +110,34 @@ impl WidgetRenderer {
             bottom - top,
             8.0,
         );
+        let now = self.animation_now();
+        let opened_at = match &self.select_popover_opened_at {
+            Some((id, ts)) if id == &select.identity => *ts,
+            _ => {
+                self.select_popover_opened_at = Some((select.identity.clone(), now));
+                now
+            }
+        };
+        let elapsed_ms = now.saturating_duration_since(opened_at).as_millis() as u64;
+        let duration_ms = if self.reduced_motion { 0 } else { 150 };
+        let popover_p =
+            crate::widgets::popover_motion::popover_phase(elapsed_ms, duration_ms, true);
+        let needs_popover_layer = !self.reduced_motion && popover_p < 1.0;
+        if needs_popover_layer {
+            self.active_time_animations.set(true);
+            let scale_y = 0.94 + 0.06 * popover_p;
+            let anchor_y = menu.rect().y0;
+            let layer_transform = Affine::translate((0.0, anchor_y))
+                * Affine::scale_non_uniform(1.0, f64::from(scale_y))
+                * Affine::translate((0.0, -anchor_y));
+            scene.push_layer(
+                vello::peniko::Fill::NonZero,
+                vello::peniko::Mix::Normal,
+                popover_p,
+                layer_transform,
+                &menu,
+            );
+        }
         scene.fill(Fill::NonZero, Affine::IDENTITY, theme.surface, None, &menu);
         scene.stroke(
             &vello::kurbo::Stroke::new(1.0),
@@ -336,6 +365,9 @@ impl WidgetRenderer {
                     Wrap::None,
                 );
             }
+        }
+        if needs_popover_layer {
+            scene.pop_layer();
         }
     }
 
