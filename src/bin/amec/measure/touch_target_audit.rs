@@ -70,3 +70,68 @@ pub(crate) fn evaluate_touch_targets<'a>(
     });
     (passed, report)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flags_small_interactive_targets_and_ignores_non_interactive_nodes() {
+        let entries = [
+            TouchTargetEntry {
+                id: 1,
+                kind: "button",
+                label: Some("Tiny"),
+                bounds: Some([0.0, 0.0, 32.0, 44.0]),
+            },
+            TouchTargetEntry {
+                id: 2,
+                kind: "text",
+                label: Some("Label"),
+                bounds: Some([0.0, 0.0, 12.0, 12.0]),
+            },
+            TouchTargetEntry {
+                id: 3,
+                kind: "checkbox",
+                label: Some("Missing"),
+                bounds: None,
+            },
+            TouchTargetEntry {
+                id: 4,
+                kind: "switch",
+                label: Some("Ok"),
+                bounds: Some([0.0, 0.0, 48.0, 44.0]),
+            },
+        ];
+        let (passed, report) = evaluate_touch_targets(entries, 44.0);
+        assert!(!passed);
+        assert_eq!(report["checked_count"], 2);
+        assert_eq!(report["missing_geometry"], 1);
+        assert_eq!(report["small_touch_targets"], 1);
+        assert_eq!(report["details"][0]["id"], 1);
+        assert_eq!(report["passed"], false);
+    }
+
+    #[test]
+    fn respects_custom_min_dp_and_falls_back_on_invalid_values() {
+        let entries = [TouchTargetEntry {
+            id: 7,
+            kind: "button",
+            label: Some("Compact"),
+            bounds: Some([0.0, 0.0, 40.0, 40.0]),
+        }];
+        let (passed_custom, report_custom) = evaluate_touch_targets(entries, 36.0);
+        assert!(passed_custom);
+        assert_eq!(report_custom["min_dp"], 36.0);
+
+        let entries_invalid = [TouchTargetEntry {
+            id: 7,
+            kind: "button",
+            label: Some("Compact"),
+            bounds: Some([0.0, 0.0, 40.0, 40.0]),
+        }];
+        let (passed_invalid, report_invalid) = evaluate_touch_targets(entries_invalid, f32::NAN);
+        assert!(!passed_invalid);
+        assert_eq!(report_invalid["min_dp"], 44.0);
+    }
+}
