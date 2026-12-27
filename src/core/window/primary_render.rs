@@ -115,6 +115,8 @@ impl<A: App> AmeApplication<A> {
             adaptation.reduced_motion || crate::system_appearance::prefers_reduced_motion(),
         );
         self.widgets
+            .set_text_direction(self.app.window_config().text_direction);
+        self.widgets
             .set_layout_motion_interpolation(self.app.layout_motion_interpolation());
         self.widgets.set_high_contrast(
             adaptation.high_contrast || crate::platform::detect_os_high_contrast(),
