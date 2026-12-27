@@ -168,7 +168,7 @@ public final class AmeHost {
             throw AmeHostError.invalidAssetData("Ame asset data must contain 1-4 MiB of bytes")
         }
         switch mime {
-        case "image/png", "image/jpeg", "image/webp":
+        case "image/png", "image/jpeg", "image/webp", "image/gif":
             break
         case "image/svg+xml":
             guard String(data: data, encoding: .utf8) != nil else {
