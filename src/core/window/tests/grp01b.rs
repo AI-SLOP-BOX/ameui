@@ -559,3 +559,99 @@ fn backspace_bypasses_debounce_so_deleted_characters_do_not_revert() {
         "Backspace must dispatch TextFieldChanged immediately even when debounce_ms > 0"
     );
 }
+
+#[test]
+fn emit_cancelled_primary_touch_sends_single_cancelled_event_and_clears_active_touch() {
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.pointer_gestures.active_touch = Some(ActiveTouch {
+        pointer_id: 7,
+        pressure: Some(0.5),
+        start_x: 10.0,
+        start_y: 20.0,
+        last_x: 34.0,
+        last_y: 56.0,
+        move_delta_x: 24.0,
+        move_delta_y: 36.0,
+        scroll_can_x: false,
+        scroll_can_y: false,
+        scrolling: false,
+        down_dispatched: true,
+    });
+
+    assert!(app.emit_cancelled_primary_touch());
+    assert!(app.pointer_gestures.active_touch.is_none());
+    // Calling again after clear must not duplicate the terminal phase.
+    assert!(!app.emit_cancelled_primary_touch());
+
+    let touch_events: Vec<_> = app
+        .app
+        .events
+        .iter()
+        .filter(|event| matches!(event, AmeEvent::Touch { .. }))
+        .collect();
+    assert_eq!(touch_events.len(), 1);
+    assert!(matches!(
+        touch_events[0],
+        AmeEvent::Touch {
+            pointer_id: 7,
+            phase: crate::event::TouchPhase::Cancelled,
+            x,
+            y,
+            pressure: Some(p),
+        } if (*x - 34.0).abs() < f64::EPSILON
+            && (*y - 56.0).abs() < f64::EPSILON
+            && (*p - 0.5).abs() < f32::EPSILON
+    ));
+}
+
+#[test]
+fn focus_loss_emits_cancelled_for_active_primary_touch_once() {
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.pointer_gestures.active_touch = Some(ActiveTouch {
+        pointer_id: 9,
+        pressure: None,
+        start_x: 15.0,
+        start_y: 25.0,
+        last_x: 45.0,
+        last_y: 65.0,
+        move_delta_x: 30.0,
+        move_delta_y: 40.0,
+        scroll_can_x: false,
+        scroll_can_y: false,
+        scrolling: false,
+        down_dispatched: true,
+    });
+
+    app.handle_focus_lost();
+    assert!(app.pointer_gestures.active_touch.is_none());
+    // A second focus loss must not emit a duplicate Cancelled event.
+    app.handle_focus_lost();
+
+    let touch_events: Vec<_> = app
+        .app
+        .events
+        .iter()
+        .filter(|event| matches!(event, AmeEvent::Touch { .. }))
+        .collect();
+    assert_eq!(touch_events.len(), 1);
+    assert!(matches!(
+        touch_events[0],
+        AmeEvent::Touch {
+            pointer_id: 9,
+            phase: crate::event::TouchPhase::Cancelled,
+            x,
+            y,
+            pressure: None,
+        } if (*x - 45.0).abs() < f64::EPSILON && (*y - 65.0).abs() < f64::EPSILON
+    ));
+}
