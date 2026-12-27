@@ -27,6 +27,33 @@ pub(crate) struct TouchTargetEntry<'a> {
     pub(crate) bounds: Option<[f32; 4]>,
 }
 
+/// Expands a `[x, y, width, height]` rectangle by `[left, top, right, bottom]` hit slop.
+pub(crate) fn expanded_hit_rect(bounds: [f32; 4], hit_slop: [f32; 4]) -> [f32; 4] {
+    let [x, y, w, h] = bounds;
+    let [left, top, right, bottom] = hit_slop;
+    let left = left.max(0.0);
+    let top = top.max(0.0);
+    let right = right.max(0.0);
+    let bottom = bottom.max(0.0);
+    [x - left, y - top, w + left + right, h + top + bottom]
+}
+
+/// Intersects `bounds` with a `clip` rectangle (`[x, y, width, height]`), returning `None` if empty.
+pub(crate) fn clip_rect(bounds: [f32; 4], clip: [f32; 4]) -> Option<[f32; 4]> {
+    let left = bounds[0].max(clip[0]);
+    let top = bounds[1].max(clip[1]);
+    let right = (bounds[0] + bounds[2]).min(clip[0] + clip[2]);
+    let bottom = (bounds[1] + bounds[3]).min(clip[1] + clip[3]);
+    let width = right - left;
+    let height = bottom - top;
+    (width > 0.0 && height > 0.0).then_some([left, top, width, height])
+}
+
+/// Returns `true` when two `[x, y, width, height]` rectangles have positive overlapping area.
+pub(crate) fn rects_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
+    clip_rect(a, b).is_some()
+}
+
 pub(crate) fn evaluate_touch_targets<'a>(
     entries: impl IntoIterator<Item = TouchTargetEntry<'a>>,
     min_dp: f32,
@@ -133,5 +160,24 @@ mod tests {
         let (passed_invalid, report_invalid) = evaluate_touch_targets(entries_invalid, f32::NAN);
         assert!(!passed_invalid);
         assert_eq!(report_invalid["min_dp"], 44.0);
+    }
+
+    #[test]
+    fn computes_hit_slop_clipping_and_overlap() {
+        let expanded = expanded_hit_rect([10.0, 10.0, 24.0, 24.0], [10.0, 10.0, 10.0, 10.0]);
+        assert_eq!(expanded, [0.0, 0.0, 44.0, 44.0]);
+
+        let clipped = clip_rect(expanded, [5.0, 0.0, 30.0, 40.0]);
+        assert_eq!(clipped, Some([5.0, 0.0, 30.0, 40.0]));
+        assert_eq!(clip_rect(expanded, [50.0, 50.0, 10.0, 10.0]), None);
+
+        assert!(rects_overlap(
+            [0.0, 0.0, 44.0, 44.0],
+            [43.0, 0.0, 44.0, 44.0]
+        ));
+        assert!(!rects_overlap(
+            [0.0, 0.0, 44.0, 44.0],
+            [44.0, 0.0, 44.0, 44.0]
+        ));
     }
 }
