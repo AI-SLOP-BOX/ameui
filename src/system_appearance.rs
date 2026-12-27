@@ -175,6 +175,20 @@ pub fn prefers_reduced_motion() -> bool {
 }
 
 /// Records the OS/user reduced-motion accessibility preference (#1387).
+static PREFERS_INCREASED_CONTRAST: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Returns whether the OS/user requests increased contrast (#1388).
+#[must_use]
+pub fn prefers_increased_contrast() -> bool {
+    PREFERS_INCREASED_CONTRAST.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Records the OS/user increased-contrast accessibility preference (#1388).
+pub fn set_prefers_increased_contrast(enabled: bool) {
+    PREFERS_INCREASED_CONTRAST.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn set_prefers_reduced_motion(enabled: bool) {
     PREFERS_REDUCED_MOTION.store(enabled, std::sync::atomic::Ordering::Relaxed);
 }
@@ -314,5 +328,13 @@ mod unified_reduced_transparency_tests {
         assert!(crate::system_appearance::prefers_reduced_motion());
         crate::system_appearance::set_prefers_reduced_motion(false);
         assert!(!crate::system_appearance::prefers_reduced_motion());
+    }
+
+    #[test]
+    fn increased_contrast_preference_round_trips() {
+        crate::system_appearance::set_prefers_increased_contrast(true);
+        assert!(crate::system_appearance::prefers_increased_contrast());
+        crate::system_appearance::set_prefers_increased_contrast(false);
+        assert!(!crate::system_appearance::prefers_increased_contrast());
     }
 }
