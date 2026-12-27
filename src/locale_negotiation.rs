@@ -473,6 +473,11 @@ impl<T> TranslationCatalogs<T> {
         &self.active
     }
 
+    /// Returns `true` when the active catalog locale uses a right-to-left script.
+    pub fn active_is_rtl(&self) -> bool {
+        is_rtl_locale(&self.active)
+    }
+
     /// Number of resolutions performed so far (incremented by every switch).
     pub fn generation(&self) -> u64 {
         self.generation
@@ -527,6 +532,19 @@ impl<T> TranslationCatalogs<T> {
         }
         None
     }
+}
+
+/// Returns `true` if `locale` uses a right-to-left writing direction.
+/// Checks explicit BCP-47 script subtags first (`Arab`, `Hebr`, `Syrc`, `Thaa`),
+/// then common RTL primary language subtags.
+pub fn is_rtl_locale(locale: &Locale) -> bool {
+    if let Some(script) = locale.script.as_deref() {
+        return matches!(script, "Arab" | "Hebr" | "Syrc" | "Thaa" | "Nkoo" | "Adlm");
+    }
+    matches!(
+        locale.language.as_str(),
+        "ar" | "he" | "iw" | "fa" | "ur" | "ps" | "sd" | "yi" | "ug" | "dv" | "ckb"
+    )
 }
 
 // Tests (discriminating pins)
