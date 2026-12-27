@@ -469,6 +469,28 @@ impl SelectView {
         self.selected = opt.id.clone();
         true
     }
+
+    /// Cycles to the next enabled option matching `prefix` after the current selection.
+    pub fn select_by_prefix_from_current(&mut self, prefix: &str) -> bool {
+        if self.disabled || self.options.is_empty() {
+            return false;
+        }
+        let needle = prefix.trim().to_ascii_lowercase();
+        if needle.is_empty() {
+            return false;
+        }
+        let len = self.options.len();
+        let start = self.selected_index().map_or(0, |i| (i + 1) % len);
+        for offset in 0..len {
+            let idx = (start + offset) % len;
+            let opt = &self.options[idx];
+            if !opt.disabled && opt.label.to_ascii_lowercase().starts_with(&needle) {
+                self.selected = opt.id.clone();
+                return true;
+            }
+        }
+        false
+    }
 }
 
 #[cfg(test)]
@@ -541,5 +563,23 @@ mod select_nav_enabled_tests {
         let mut disabled_view = view.disabled(true);
         assert!(!disabled_view.select_by_prefix("ba"));
         assert_eq!(disabled_view.selected, "ap_on");
+    }
+
+    #[test]
+    fn select_by_prefix_from_current_cycles_enabled_matches() {
+        let mut view = SelectView::new(
+            "a1",
+            vec![
+                SelectOption::new("a1", "Alpha One"),
+                SelectOption::new("a_off", "Alpha Disabled").disabled(true),
+                SelectOption::new("a2", "Alpha Two"),
+                SelectOption::new("b1", "Beta"),
+            ],
+        );
+        assert!(view.select_by_prefix_from_current("al"));
+        assert_eq!(view.selected, "a2");
+        assert!(view.select_by_prefix_from_current("AL"));
+        assert_eq!(view.selected, "a1");
+        assert!(!view.select_by_prefix_from_current("zz"));
     }
 }
