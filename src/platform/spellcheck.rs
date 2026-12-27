@@ -32,6 +32,29 @@ impl SpellcheckIssue {
     pub fn best_suggestion(&self) -> Option<&str> {
         self.suggestions.first().map(String::as_str)
     }
+
+    /// Replaces the flagged span with the suggestion at `suggestion_index`, if valid.
+    #[must_use]
+    pub fn apply_suggestion(&self, text: &str, suggestion_index: usize) -> Option<String> {
+        if !self.is_valid_for(text) {
+            return None;
+        }
+        let replacement = self.suggestions.get(suggestion_index)?;
+        let mut updated = String::with_capacity(text.len() - self.len_bytes() + replacement.len());
+        updated.push_str(&text[..self.start]);
+        updated.push_str(replacement);
+        updated.push_str(&text[self.end..]);
+        Some(updated)
+    }
+}
+
+/// Drops issues whose byte spans are invalid for `text` (out-of-bounds or mid-codepoint).
+#[must_use]
+pub fn filter_valid_issues(text: &str, issues: Vec<SpellcheckIssue>) -> Vec<SpellcheckIssue> {
+    issues
+        .into_iter()
+        .filter(|issue| issue.is_valid_for(text))
+        .collect()
 }
 
 /// Explicit host capability status for optional native spellchecking.
@@ -172,5 +195,13 @@ mod tests {
             vec!["the".to_string()]
         );
         assert!(spellcheck_suggestions_with("  ", None, &StubSpellcheck).is_empty());
+        assert_eq!(
+            issues[0].apply_suggestion(text, 0),
+            Some("fix the typo".to_string())
+        );
+        assert_eq!(issues[0].apply_suggestion(text, 9), None);
+        assert_eq!(issues[0].apply_suggestion("あいうえ", 0), None);
+        assert_eq!(filter_valid_issues(text, issues.clone()).len(), 1);
+        assert!(filter_valid_issues("あいうえ", issues).is_empty());
     }
 }
