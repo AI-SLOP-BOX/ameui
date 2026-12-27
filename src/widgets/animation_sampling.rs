@@ -282,6 +282,9 @@ impl WidgetRenderer {
                 .frame_tweens
                 .values()
                 .any(|tween| tween.spring.is_some() || tween.from != tween.target)
+            || (!self.reduced_motion
+                && self.layout_motion_enabled
+                && !self.layout_motion_tweens.is_empty())
     }
 
     pub(crate) fn sample_opacity(
