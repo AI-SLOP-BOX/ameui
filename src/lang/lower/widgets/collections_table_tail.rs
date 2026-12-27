@@ -89,6 +89,11 @@ pub(super) fn assemble_table_view(spec: TableViewSpec<'_>) -> View {
         first_visible_id,
         rows,
     );
+    let header = View::accessible(
+        header,
+        crate::view::AccessibilityRole::Row,
+        "Header row".to_owned(),
+    );
     let table_content = if let Some(viewport_width) = horizontal_scroll {
         let header_id = format!("{source_id}.header");
         let body_id = format!("{source_id}.body");
@@ -119,6 +124,6 @@ pub(super) fn assemble_table_view(spec: TableViewSpec<'_>) -> View {
     View::accessible(
         table_content,
         crate::view::AccessibilityRole::Table,
-        "Table".to_owned(),
+        format!("Table, {filtered_count} rows, {columns_len} columns"),
     )
 }
