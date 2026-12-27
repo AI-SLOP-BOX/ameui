@@ -629,7 +629,9 @@ app TouchButtonProbe {
             last_y: y,
             move_delta_x: 0.0,
             move_delta_y: 12.0,
-            scroll_candidate: scrolling,
+            scroll_can_x: false,
+            scroll_can_y: scrolling,
+            down_dispatched: false,
             scrolling,
         });
     }
