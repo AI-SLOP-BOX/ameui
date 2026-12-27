@@ -358,6 +358,7 @@ impl WidgetRenderer {
         if self.viewport_insets != insets {
             self.viewport_insets = insets;
             self.last_painted_viewport = None;
+            self.layout_tree_valid = false;
             self.invalidate_paint_cache();
         }
     }
@@ -548,5 +549,18 @@ mod gpu_text_toggle_tests {
             renderer.node_scene_cache.is_empty(),
             "invalidate_paint_cache must clear node_scene_cache so interactive state updates repaint"
         );
+    }
+
+    #[test]
+    fn set_viewport_insets_invalidates_layout_tree() {
+        let mut renderer = WidgetRenderer::new();
+        renderer.layout_tree_valid = true;
+        renderer.set_viewport_insets(crate::view::EdgeInsets {
+            top: 24,
+            right: 0,
+            bottom: 16,
+            left: 0,
+        });
+        assert!(!renderer.layout_tree_valid);
     }
 }
