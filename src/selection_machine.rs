@@ -85,18 +85,48 @@ impl SelectionMachine {
                 };
                 self.active_selection()
             }
-            SelectionMachine::Active { anchor, .. } => {
+            SelectionMachine::Active {
+                origin,
+                anchor,
+                direction,
+            } => {
                 *anchor = end;
+                let dx = end[0] - origin[0];
+                let dy = end[1] - origin[1];
+                let next_dir = if dy.abs() > dx.abs() {
+                    dy.signum() as Direction
+                } else {
+                    dx.signum() as Direction
+                };
+                if next_dir != 0 {
+                    *direction = next_dir;
+                }
                 None
             }
             SelectionMachine::Idle => None,
         }
     }
 
-    /// Extend the active selection to `end` (keeps `origin` fixed).
+    /// Extend the active selection to `end` (keeps `origin` fixed and updates
+    /// direction when crossing back over `origin`).
     pub(crate) fn extend(&mut self, end: [f64; 2]) {
-        if let SelectionMachine::Active { anchor, .. } = self {
+        if let SelectionMachine::Active {
+            origin,
+            anchor,
+            direction,
+        } = self
+        {
             *anchor = end;
+            let dx = end[0] - origin[0];
+            let dy = end[1] - origin[1];
+            let next_dir = if dy.abs() > dx.abs() {
+                dy.signum() as Direction
+            } else {
+                dx.signum() as Direction
+            };
+            if next_dir != 0 {
+                *direction = next_dir;
+            }
         }
     }
 
@@ -236,5 +266,18 @@ mod tests {
         let mut m = SelectionMachine::default();
         m.extend([10.0, 20.0]);
         assert!(m.release([10.0, 20.0]).is_none());
+    }
+
+    #[test]
+    fn dragging_back_across_origin_flips_direction() {
+        let mut m = SelectionMachine::default();
+        m.begin_at([10.0, 20.0]);
+        assert_eq!(m.move_to([20.0, 20.0]).map(|s| s.direction), Some(1));
+        m.move_to([2.0, 20.0]);
+        assert_eq!(m.active_selection().map(|s| s.direction), Some(-1));
+        m.extend([30.0, 20.0]);
+        assert_eq!(m.active_selection().map(|s| s.direction), Some(1));
+        m.extend([10.0, 5.0]);
+        assert_eq!(m.active_selection().map(|s| s.direction), Some(-1));
     }
 }
