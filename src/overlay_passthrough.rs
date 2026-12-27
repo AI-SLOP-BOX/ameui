@@ -77,6 +77,19 @@ impl OverlayPassthroughController {
         self.drag_passthrough = active;
     }
 
+    /// Returns whether outbound drag passthrough is currently forced on.
+    pub fn is_drag_passthrough(&self) -> bool {
+        self.drag_passthrough
+    }
+
+    /// Clears regions, drag passthrough, and edge-trigger history so a hidden
+    /// or recreated overlay never retains stale hit-test state.
+    pub fn reset(&mut self) {
+        self.regions.clear();
+        self.drag_passthrough = false;
+        self.last_hittest = None;
+    }
+
     /// Returns whether the window should accept pointer hit-testing for the
     /// given logical cursor position.
     pub fn should_capture_pointer(&self, cursor_pos: Option<(f64, f64)>) -> bool {
@@ -179,5 +192,23 @@ mod tests {
 
         let empty = OverlayHitRect::new(0.0, 0.0, 0.0, 50.0);
         assert!(!empty.contains(0.0, 10.0));
+    }
+
+    #[test]
+    fn reset_clears_regions_drag_and_edge_trigger_cache() {
+        let mut controller = OverlayPassthroughController::new();
+        controller.set_regions([OverlayHitRect::new(0.0, 0.0, 50.0, 50.0)]);
+        controller.set_drag_passthrough(true);
+        assert!(controller.is_drag_passthrough());
+        assert_eq!(
+            controller.evaluate_transition(Some((10.0, 10.0))),
+            Some(false)
+        );
+        controller.reset();
+        assert!(!controller.is_drag_passthrough());
+        assert_eq!(
+            controller.evaluate_transition(Some((10.0, 10.0))),
+            Some(false)
+        );
     }
 }
