@@ -247,6 +247,35 @@ pub(crate) fn evaluate_touch_targets<'a>(
     (passed, report)
 }
 
+/// High-level summary counts extracted from a touch target audit JSON report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct AuditTargetSummary {
+    pub(crate) checked_count: usize,
+    pub(crate) small_count: usize,
+    pub(crate) overlap_count: usize,
+    pub(crate) clipped_out_count: usize,
+    pub(crate) hidden_count: usize,
+    pub(crate) disabled_count: usize,
+}
+
+impl AuditTargetSummary {
+    pub(crate) const fn has_critical_failures(self) -> bool {
+        self.small_count > 0 || self.overlap_count > 0
+    }
+}
+
+pub(crate) fn summarize_touch_target_report(report: &Value) -> AuditTargetSummary {
+    let read = |key: &str| report.get(key).and_then(Value::as_u64).unwrap_or(0) as usize;
+    AuditTargetSummary {
+        checked_count: read("checked_count"),
+        small_count: read("small_touch_targets"),
+        overlap_count: read("overlap_count"),
+        clipped_out_count: read("clipped_out_count"),
+        hidden_count: read("hidden_count"),
+        disabled_count: read("disabled_count"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -427,5 +456,9 @@ mod tests {
         assert_eq!(report["checked_count"], 1);
         assert_eq!(report["clipped_out_count"], 1);
         assert_eq!(report["overlap_count"], 0);
+        let summary = summarize_touch_target_report(&report);
+        assert_eq!(summary.checked_count, 1);
+        assert_eq!(summary.clipped_out_count, 1);
+        assert!(!summary.has_critical_failures());
     }
 }
