@@ -310,6 +310,10 @@ impl<A: App> AmeApplication<A> {
                         window.request_redraw();
                     }
                 } else {
+                    if self.pointer_gestures.suppress_scroll_stop_click {
+                        self.pointer_gestures.suppress_scroll_stop_click = false;
+                        return;
+                    }
                     if !active.down_dispatched {
                         let down = AmeEvent::PointerDown {
                             button: crate::event::PointerButton::Primary,
