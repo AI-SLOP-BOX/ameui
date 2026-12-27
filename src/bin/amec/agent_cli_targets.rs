@@ -112,6 +112,10 @@ fn role_label(node: &ViewNode) -> Option<(&'static str, String)> {
         Some(AccessibilityRole::Heading) => "heading",
         Some(AccessibilityRole::Image) => "image",
         Some(AccessibilityRole::Status) => "status",
+        Some(AccessibilityRole::Table) => "table",
+        Some(AccessibilityRole::Row) => "row",
+        Some(AccessibilityRole::Cell) => "cell",
+        Some(AccessibilityRole::ColumnHeader) => "column_header",
         Some(AccessibilityRole::Group) => "group",
         None => inferred_role(&node.kind)?,
     };

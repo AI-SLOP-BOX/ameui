@@ -118,7 +118,7 @@ pub(super) fn assemble_table_view(spec: TableViewSpec<'_>) -> View {
     };
     View::accessible(
         table_content,
-        crate::view::AccessibilityRole::Group,
+        crate::view::AccessibilityRole::Table,
         "Table".to_owned(),
     )
 }
