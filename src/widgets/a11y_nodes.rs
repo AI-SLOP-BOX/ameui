@@ -52,6 +52,10 @@ fn resolve_accessibility_role(view: &ViewNode, declared_role: Option<Accessibili
             AccessibilityRole::Select => Role::ComboBox,
             AccessibilityRole::Image => Role::Image,
             AccessibilityRole::Status => Role::Status,
+            AccessibilityRole::Table => Role::Table,
+            AccessibilityRole::Row => Role::Row,
+            AccessibilityRole::Cell => Role::Cell,
+            AccessibilityRole::ColumnHeader => Role::ColumnHeader,
         },
     )
 }
