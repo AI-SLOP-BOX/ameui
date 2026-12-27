@@ -199,9 +199,19 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
             }
         }
         ViewKind::Select {
-            selected, disabled, ..
+            selected,
+            options,
+            disabled,
+            ..
         } => {
             node.set_value(selected.clone());
+            let selected_option_disabled = options
+                .iter()
+                .find(|option| &option.id == selected)
+                .is_some_and(|option| option.disabled);
+            if selected_option_disabled {
+                node.set_description("Selected option unavailable".to_owned());
+            }
             if *disabled {
                 node.set_disabled();
             }
