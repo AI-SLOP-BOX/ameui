@@ -501,3 +501,38 @@ mod audit_summary_helpers_tests {
         assert_eq!(failing.total_failures(), 3);
     }
 }
+
+impl AuditTargetSummary {
+    /// Ratio of total failures to checked targets (`0.0` when none were checked).
+    pub(crate) fn failure_rate(self) -> f32 {
+        if self.checked_count == 0 {
+            return 0.0;
+        }
+        self.total_failures() as f32 / self.checked_count as f32
+    }
+}
+
+#[cfg(test)]
+mod failure_rate_tests {
+    use super::*;
+
+    #[test]
+    fn failure_rate_handles_zero_checked_and_ratios() {
+        let empty = AuditTargetSummary {
+            checked_count: 0,
+            small_count: 0,
+            overlap_count: 0,
+            clipped_out_count: 0,
+            hidden_count: 0,
+            disabled_count: 0,
+        };
+        assert_eq!(empty.failure_rate(), 0.0);
+        let half = AuditTargetSummary {
+            checked_count: 4,
+            small_count: 1,
+            overlap_count: 1,
+            ..empty
+        };
+        assert!((half.failure_rate() - 0.5).abs() < f32::EPSILON);
+    }
+}
