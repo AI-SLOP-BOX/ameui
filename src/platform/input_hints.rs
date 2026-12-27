@@ -535,6 +535,91 @@ impl ImeAction {
     }
 }
 
+/// Bounded surrounding-text snapshot for native IME queries (#1315).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SurroundingTextSnapshot {
+    pub session_id: u64,
+    pub text: String,
+    pub selection_start_utf16: usize,
+    pub selection_end_utf16: usize,
+}
+
+impl SurroundingTextSnapshot {
+    /// Captures bounded surrounding text for `session_id`, redacting content on secure inputs.
+    #[must_use]
+    pub fn capture(
+        session_id: u64,
+        full_text: &str,
+        selection_start_byte: usize,
+        selection_end_byte: usize,
+        hints: InputHints,
+    ) -> Self {
+        if matches!(hints.input_hint, InputHint::Password) {
+            return Self {
+                session_id,
+                text: String::new(),
+                selection_start_utf16: 0,
+                selection_end_utf16: 0,
+            };
+        }
+        let start = selection_start_byte.min(full_text.len());
+        let end = selection_end_byte.min(full_text.len()).max(start);
+        let start = if full_text.is_char_boundary(start) {
+            start
+        } else {
+            0
+        };
+        let end = if full_text.is_char_boundary(end) {
+            end
+        } else {
+            start
+        };
+        Self {
+            session_id,
+            text: full_text.to_owned(),
+            selection_start_utf16: full_text[..start].encode_utf16().count(),
+            selection_end_utf16: full_text[..end].encode_utf16().count(),
+        }
+    }
+}
+
+/// Converts a UTF-16 code-unit offset inside `text` to a UTF-8 byte index on a char boundary.
+#[must_use]
+pub fn utf16_offset_to_utf8(text: &str, utf16_offset: usize) -> Option<usize> {
+    let mut seen = 0usize;
+    for (byte_idx, ch) in text.char_indices() {
+        if seen == utf16_offset {
+            return Some(byte_idx);
+        }
+        seen += ch.len_utf16();
+        if seen > utf16_offset {
+            return None;
+        }
+    }
+    (seen == utf16_offset).then_some(text.len())
+}
+
+/// Validates and applies a native IME range replacement only for the active `session_id`.
+pub fn apply_ime_replacement(
+    active_session_id: u64,
+    request_session_id: u64,
+    text: &str,
+    start_utf16: usize,
+    end_utf16: usize,
+    replacement: &str,
+) -> Option<String> {
+    if active_session_id != request_session_id || start_utf16 > end_utf16 {
+        return None;
+    }
+    let start = utf16_offset_to_utf8(text, start_utf16)?;
+    let end = utf16_offset_to_utf8(text, end_utf16)?;
+    let mut out = String::with_capacity(text.len() - (end - start) + replacement.len());
+    out.push_str(&text[..start]);
+    out.push_str(replacement);
+    out.push_str(&text[end..]);
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{AutofillHint, InputHint, InputHints};
@@ -669,5 +754,35 @@ mod tests {
         assert!(ImeAction::Send.submits_form());
         assert!(ImeAction::Go.submits_form());
         assert!(ImeAction::Done.submits_form());
+    }
+
+    #[test]
+    fn surrounding_text_redacts_passwords_and_guards_stale_ime_replacements() {
+        use super::{SurroundingTextSnapshot, apply_ime_replacement, utf16_offset_to_utf8};
+
+        let secure = SurroundingTextSnapshot::capture(
+            7,
+            "secret123",
+            0,
+            6,
+            InputHints::new(InputHint::Password),
+        );
+        assert!(secure.text.is_empty());
+        assert_eq!(secure.selection_start_utf16, 0);
+
+        let emoji = "a😀b";
+        assert_eq!(utf16_offset_to_utf8(emoji, 1), Some(1));
+        assert_eq!(utf16_offset_to_utf8(emoji, 2), None); // inside surrogate pair
+        assert_eq!(utf16_offset_to_utf8(emoji, 3), Some(5));
+
+        assert_eq!(
+            apply_ime_replacement(9, 8, emoji, 1, 3, "Z"),
+            None,
+            "stale session must be rejected"
+        );
+        assert_eq!(
+            apply_ime_replacement(9, 9, emoji, 1, 3, "Z"),
+            Some("aZb".to_owned())
+        );
     }
 }
