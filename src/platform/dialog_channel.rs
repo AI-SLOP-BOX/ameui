@@ -23,6 +23,7 @@ struct DialogHandleInner<T> {
     queue: VecDeque<T>,
     completed: bool,
     cancelled: bool,
+    android_request_code: Option<i32>,
 }
 
 /// Queue-backed, poison-safe completion handle for async dialogs.
@@ -47,6 +48,7 @@ impl<T> FileDialogHandle<T> {
                 queue: VecDeque::new(),
                 completed: false,
                 cancelled: false,
+                android_request_code: None,
             })),
         }
     }
@@ -108,14 +110,38 @@ impl<T> FileDialogHandle<T> {
         guard.completed
     }
 
-    /// Cancels this handle, clearing any queued items and suppressing late outcomes (#127).
-    pub fn cancel(&self) {
+    /// Associates an in-flight Android SAF request code so [`Self::cancel`] wakes it (#1367).
+    pub fn bind_android_request_code(&self, request_code: i32) {
         let mut guard = self
             .inner
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
-        guard.cancelled = true;
-        guard.queue.clear();
+        if guard.cancelled {
+            drop(guard);
+            #[cfg(any(target_os = "android", test))]
+            super::mobile_and_wasm_dialogs::cancel_android_file_dialog(request_code);
+            return;
+        }
+        guard.android_request_code = Some(request_code);
+    }
+
+    /// Cancels this handle, clearing any queued items and suppressing late outcomes (#127).
+    pub fn cancel(&self) {
+        let android_code = {
+            let mut guard = self
+                .inner
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            guard.cancelled = true;
+            guard.queue.clear();
+            guard.android_request_code.take()
+        };
+        #[cfg(any(target_os = "android", test))]
+        if let Some(code) = android_code {
+            super::mobile_and_wasm_dialogs::cancel_android_file_dialog(code);
+        }
+        #[cfg(not(any(target_os = "android", test)))]
+        let _ = android_code;
     }
 
     /// True if [`Self::cancel`] has been called on this handle (#127).
@@ -425,5 +451,34 @@ mod tests {
             ])
         );
         assert_eq!(outcome_from_multiple(Ok(vec![])), DialogOutcome::Cancelled);
+    }
+}
+
+#[cfg(test)]
+mod android_cancel_tests {
+    use super::*;
+    use crate::platform::mobile_and_wasm_dialogs::{
+        allocate_android_request_code, register_pending_android_dialog,
+    };
+
+    #[test]
+    fn file_dialog_handle_cancel_wakes_bound_android_request() {
+        let code = allocate_android_request_code();
+        let slot = register_pending_android_dialog(code);
+        let handle = FileDialogHandle::<DialogOutcome>::new();
+        handle.bind_android_request_code(code);
+        handle.cancel();
+        assert!(handle.is_cancelled());
+        assert_eq!(*slot.0.lock().unwrap(), Some(DialogOutcome::Cancelled));
+    }
+
+    #[test]
+    fn bind_after_cancel_immediately_cancels_android_request() {
+        let code = allocate_android_request_code();
+        let slot = register_pending_android_dialog(code);
+        let handle = FileDialogHandle::<DialogOutcome>::new();
+        handle.cancel();
+        handle.bind_android_request_code(code);
+        assert_eq!(*slot.0.lock().unwrap(), Some(DialogOutcome::Cancelled));
     }
 }
