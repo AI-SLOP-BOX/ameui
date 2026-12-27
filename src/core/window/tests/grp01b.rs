@@ -655,3 +655,69 @@ fn focus_loss_emits_cancelled_for_active_primary_touch_once() {
         } if (*x - 45.0).abs() < f64::EPSILON && (*y - 65.0).abs() < f64::EPSILON
     ));
 }
+
+#[test]
+fn synthetic_touch_routes_canvas_pointer_down_move_up() {
+    struct RecordingCanvasPointerApp {
+        events: Vec<crate::app::CanvasPointerEvent>,
+    }
+
+    impl App for RecordingCanvasPointerApp {
+        fn on_canvas_pointer_event(
+            &mut self,
+            _canvas_id: &str,
+            event: crate::app::CanvasPointerEvent,
+        ) -> bool {
+            self.events.push(event);
+            true
+        }
+    }
+
+    let state_context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingCanvasPointerApp { events: Vec::new() },
+        state_context.clone(),
+        state_context.view_state_store(),
+    );
+    let bounds = lay_out_single_canvas(&mut app, "scene");
+    let (x0, y0) = (f64::from(bounds.x) + 12.0, f64::from(bounds.y) + 18.0);
+    let (x1, y1) = (x0 + 20.0, y0 + 10.0);
+
+    app.pointer_gestures.active_touch = Some(ActiveTouch {
+        pointer_id: 1,
+        pressure: None,
+        start_x: x0,
+        start_y: y0,
+        last_x: x0,
+        last_y: y0,
+        move_delta_x: 0.0,
+        move_delta_y: 0.0,
+        scroll_can_x: false,
+        scroll_can_y: false,
+        scrolling: false,
+        down_dispatched: false,
+    });
+    app.dispatch_primary_touch_event(None, 1, crate::event::TouchPhase::Started, x0, y0);
+    if let Some(active) = app.pointer_gestures.active_touch.as_mut() {
+        active.last_x = x1;
+        active.last_y = y1;
+        active.move_delta_x = x1 - x0;
+        active.move_delta_y = y1 - y0;
+    }
+    app.dispatch_primary_touch_event(None, 1, crate::event::TouchPhase::Moved, x1, y1);
+    app.dispatch_primary_touch_event(None, 1, crate::event::TouchPhase::Ended, x1, y1);
+
+    let phases: Vec<_> = app.app.events.iter().map(|event| event.phase).collect();
+    assert_eq!(
+        phases.first().copied(),
+        Some(crate::app::CanvasPointerPhase::Down)
+    );
+    assert_eq!(
+        phases.last().copied(),
+        Some(crate::app::CanvasPointerPhase::Up)
+    );
+    assert!(
+        phases.len() >= 3,
+        "expected intermediate move/enter event, got {phases:?}"
+    );
+}
