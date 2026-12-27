@@ -37,6 +37,7 @@ const TAB_INDICATOR_GAP: f32 = 2.0;
 pub(crate) struct TabIndicatorMotion {
     x: CaretMotion,
     width: CaretMotion,
+    spring: crate::widgets::control_motion::TabIndicatorMotion,
     /// Instant at which the active segment started.
     started: Instant,
     /// Effective segment length; zero under reduced motion.
@@ -63,9 +64,12 @@ impl TabIndicatorMotion {
         x_motion.retarget(x, x, 0, duration_ms);
         let mut width_motion = CaretMotion::new();
         width_motion.retarget(width, width, 0, duration_ms);
+        let mut spring = crate::widgets::control_motion::TabIndicatorMotion::new();
+        spring.set_target(x, width, true);
         Self {
             x: x_motion,
             width: width_motion,
+            spring,
             started: Instant::now(),
             duration_ms,
             target_key,
@@ -82,19 +86,13 @@ impl TabIndicatorMotion {
     }
 
     /// The rectangle the current frame paints, sampled at `now`.
-    fn sample(&self, now: Instant) -> [f32; 4] {
-        let elapsed = self.elapsed_ms(now);
-        [
-            self.x.sample(elapsed),
-            self.y,
-            self.width.sample(elapsed),
-            self.height,
-        ]
+    fn sample(&self, _now: Instant) -> [f32; 4] {
+        let (x, width) = self.spring.rect();
+        [x, self.y, width, self.height]
     }
 
-    fn is_settled(&self, now: Instant) -> bool {
-        let elapsed = self.elapsed_ms(now);
-        self.x.is_settled(elapsed) && self.width.is_settled(elapsed)
+    fn is_settled(&self, _now: Instant) -> bool {
+        self.spring.is_settled()
     }
 
     /// Returns `true` while the tab indicator glide has not settled at `now`.
@@ -219,9 +217,12 @@ impl WidgetRenderer {
                 if duration_ms == 0 {
                     swell_spring.value = 0.0;
                 }
+                let mut spring = motion.spring;
+                spring.set_target(target_x, target_width, duration_ms == 0);
                 *motion = TabIndicatorMotion {
                     x,
                     width,
+                    spring,
                     started: now,
                     duration_ms,
                     target_key,
@@ -236,12 +237,16 @@ impl WidgetRenderer {
                 .saturating_duration_since(motion.last_step)
                 .as_secs_f32();
             motion.last_step = now;
-            if motion.duration_ms > 0 && !motion.swell_spring.is_settled() && raw_dt > 0.0 {
+            if motion.duration_ms > 0
+                && (!motion.swell_spring.is_settled() || !motion.spring.is_settled())
+                && raw_dt > 0.0
+            {
                 const MAX_SUBSTEP: f32 = 1.0 / 120.0;
                 let mut remaining = raw_dt.min(2.0);
                 while remaining > 0.0 {
                     let step = remaining.min(MAX_SUBSTEP);
                     motion.swell_spring.step(step);
+                    motion.spring.advance(step);
                     remaining -= step;
                 }
             }
