@@ -195,6 +195,18 @@ impl ParticlePool {
         self.particles.iter().filter(|p| p.active).count()
     }
 
+    pub fn capacity(&self) -> usize {
+        self.particles.len()
+    }
+
+    /// Deactivates all particles immediately without reallocating the pool.
+    pub fn clear(&mut self) {
+        for p in &mut self.particles {
+            p.active = false;
+        }
+        self.cursor = 0;
+    }
+
     pub fn iter_active(&self) -> impl Iterator<Item = (f32, f32, f32, [f32; 4])> + '_ {
         self.particles.iter().filter(|p| p.active).map(|p| {
             let t = if p.lifetime.is_finite() && p.lifetime > 0.0 && p.age.is_finite() {
@@ -262,5 +274,16 @@ mod tests {
         assert!(x.is_finite() && y.is_finite() && size.is_finite() && color[3].is_finite());
         pool.step(0.02);
         assert_eq!(pool.active_count(), 0);
+    }
+
+    #[test]
+    fn clear_deactivates_all_particles_preserving_capacity() {
+        let mut pool = ParticlePool::new(8);
+        pool.spawn(0.0, 0.0, 1.0, 1.0, 1.0, 4.0, 0.0, [1.0; 4]);
+        pool.spawn(5.0, 5.0, 1.0, 1.0, 1.0, 4.0, 0.0, [1.0; 4]);
+        assert_eq!(pool.active_count(), 2);
+        pool.clear();
+        assert_eq!(pool.active_count(), 0);
+        assert_eq!(pool.capacity(), 8);
     }
 }
