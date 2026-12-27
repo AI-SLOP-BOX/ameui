@@ -87,6 +87,24 @@ impl AsyncActionGuard {
     pub(crate) fn has_pending_debounce(&self, action: &str) -> bool {
         self.debounced.has_pending(action)
     }
+
+    /// Cancels a pending debounced action if scheduled.
+    #[allow(dead_code)]
+    pub(crate) fn cancel_debounced(&mut self, action: &str) -> bool {
+        self.debounced.cancel(action)
+    }
+
+    /// Number of currently in-flight guarded action entries.
+    #[allow(dead_code)]
+    pub(crate) fn running_count(&self) -> usize {
+        self.running.len()
+    }
+
+    /// Clears all in-flight action markers (e.g. on host reset or destroy).
+    #[allow(dead_code)]
+    pub(crate) fn clear_running(&mut self) {
+        self.running.clear();
+    }
 }
 
 /// Deterministic debounced action scheduler backed by [`crate::timer_wheel::TimerScheduler`].
@@ -124,6 +142,17 @@ impl DebouncedActionQueue {
 
     pub(crate) fn has_pending(&self, action: &str) -> bool {
         self.pending.contains_key(action)
+    }
+
+    /// Cancels a pending debounced timer for `action`, returning `true` if one existed.
+    pub(crate) fn cancel(&mut self, action: &str) -> bool {
+        if let Some(handle) = self.pending.remove(action) {
+            self.scheduler.cancel(handle);
+            self.handles_to_actions.remove(&handle.0);
+            true
+        } else {
+            false
+        }
     }
 }
 
@@ -207,5 +236,19 @@ mod scoped_tests {
         assert!(q.advance(50).is_empty());
         assert_eq!(q.advance(50), vec!["search".to_owned()]);
         assert!(!q.has_pending("search"));
+    }
+
+    #[test]
+    fn cancel_debounced_and_clear_running_reset_state() {
+        let mut guard = AsyncActionGuard::default();
+        assert_eq!(guard.try_begin("save"), GuardOutcome::Started);
+        assert_eq!(guard.running_count(), 1);
+        guard.schedule_debounced("search", 100);
+        assert!(guard.cancel_debounced("search"));
+        assert!(!guard.has_pending_debounce("search"));
+        assert!(!guard.cancel_debounced("search"));
+        guard.clear_running();
+        assert_eq!(guard.running_count(), 0);
+        assert_eq!(guard.try_begin("save"), GuardOutcome::Started);
     }
 }
