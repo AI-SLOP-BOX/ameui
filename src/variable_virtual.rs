@@ -176,7 +176,7 @@ pub fn visible_rows<K: Eq + Hash + Clone>(
         let (height, needs_measure) = measured.effective(&row.key, row.estimate);
         let row_top = offset;
         let row_bottom = offset + height;
-        if row_bottom > scroll && row_top < viewport_end {
+        if height > 0.0 && row_bottom > scroll && row_top < viewport_end {
             result.push(VisibleRow {
                 index,
                 key: row.key.clone(),
@@ -268,7 +268,7 @@ impl HeightIndex {
                 break;
             }
             let (height, needs_measure) = measured.effective(&row.key, row.estimate);
-            if top + height > scroll {
+            if height > 0.0 && top + height > scroll {
                 result.push(VisibleRow {
                     index: start,
                     key: row.key.clone(),
@@ -494,5 +494,28 @@ mod height_index_tests {
         assert!(index.update(2, &rows, &measured));
         assert!(index.total() > 10_000.0 * 24.0);
         assert!(!index.visible(5_000.0, 600.0, &rows, &measured).is_empty());
+    }
+
+    #[test]
+    fn zero_height_rows_are_omitted_from_visible_ranges() {
+        let rows = vec![
+            Row::new("a", 10.0),
+            Row::new("zero_est", 0.0),
+            Row::new("nan_est", f64::NAN),
+            Row::new("neg_est", -5.0),
+            Row::new("zero_cached", 12.0),
+            Row::new("b", 10.0),
+        ];
+        let mut cache = HeightCache::default();
+        cache.insert("zero_cached", 0.0);
+
+        let linear = visible_rows(0.0, 20.0, &rows, &cache);
+        let index = HeightIndex::build(&rows, &cache);
+        let indexed = index.visible(0.0, 20.0, &rows, &cache);
+
+        let linear_keys: Vec<_> = linear.iter().map(|r| r.key).collect();
+        let indexed_keys: Vec<_> = indexed.iter().map(|r| r.key).collect();
+        assert_eq!(linear_keys, vec!["a", "b"]);
+        assert_eq!(indexed_keys, vec!["a", "b"]);
     }
 }

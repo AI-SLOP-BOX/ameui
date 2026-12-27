@@ -333,6 +333,8 @@ pub(super) fn validate_kind_details_tail(node: &ViewNode) -> Result<(), String> 
     Ok(())
 }
 
+pub(super) const MAX_CONTEXT_MENU_ITEMS: usize = 256;
+
 pub(super) fn context_menu_item_valid(item: &crate::view::ContextMenuItem) -> bool {
     if item.separator {
         return true;
@@ -341,7 +343,8 @@ pub(super) fn context_menu_item_valid(item: &crate::view::ContextMenuItem) -> bo
         return false;
     }
     if !item.submenu.is_empty() {
-        return item.submenu.len() <= 64 && item.submenu.iter().all(context_menu_item_valid);
+        return item.submenu.len() <= MAX_CONTEXT_MENU_ITEMS
+            && item.submenu.iter().all(context_menu_item_valid);
     }
     !item.action_id.trim().is_empty() && item.action_id.chars().count() <= 256
 }

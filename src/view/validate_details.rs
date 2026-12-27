@@ -1,6 +1,6 @@
 #[path = "validate_details_tail.rs"]
 mod validate_details_tail;
-use validate_details_tail::context_menu_item_valid;
+use validate_details_tail::{MAX_CONTEXT_MENU_ITEMS, context_menu_item_valid};
 
 use super::*;
 
@@ -125,12 +125,33 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         ViewKind::DropTarget { action_id, .. } if action_id.is_empty() => {
             return Err("drop target action ID must not be empty".to_owned());
         }
+        ViewKind::ContextMenu { items } if items.is_empty() => {
+            return Err(format!(
+                "context menu (node id={}, identity={:?}) must not be empty (got 0 items)",
+                node.id.0, node.identity
+            ));
+        }
+        ViewKind::ContextMenu { items } if items.len() > MAX_CONTEXT_MENU_ITEMS => {
+            return Err(format!(
+                "context menu (node id={}, identity={:?}) has {} items, exceeding the maximum of {MAX_CONTEXT_MENU_ITEMS}",
+                node.id.0,
+                node.identity,
+                items.len()
+            ));
+        }
         ViewKind::ContextMenu { items }
-            if items.is_empty()
-                || items.len() > 64
-                || items.iter().any(|item| !context_menu_item_valid(item)) =>
+            if items.iter().any(|item| !context_menu_item_valid(item)) =>
         {
-            return Err("context menu items are invalid".to_owned());
+            let index = items
+                .iter()
+                .position(|item| !context_menu_item_valid(item))
+                .unwrap_or(0);
+            return Err(format!(
+                "context menu (node id={}, identity={:?}) has an invalid item at index {index} of {}",
+                node.id.0,
+                node.identity,
+                items.len()
+            ));
         }
         ViewKind::Grid {
             columns, spacing, ..
