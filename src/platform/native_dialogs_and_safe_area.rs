@@ -210,49 +210,52 @@ impl NativeMessageDialog {
     }
 }
 
+#[path = "safe_area_events.rs"]
+pub mod safe_area_events;
+pub use safe_area_events::{
+    SafeAreaChangeListener, clear_window_safe_area_insets, safe_area_insets_for_window,
+    set_safe_area_change_listener, set_window_safe_area_insets,
+};
+
 static SAFE_AREA_OVERRIDE: std::sync::RwLock<Option<crate::view::EdgeInsets>> =
     std::sync::RwLock::new(None);
 
-/// Overrides OS-reported safe area insets in logical pixels (for example from
-/// an Android Kotlin/JNI `WindowInsets` listener).
 pub fn set_safe_area_insets(insets: crate::view::EdgeInsets) {
-    if let Ok(mut guard) = SAFE_AREA_OVERRIDE.write() {
-        *guard = Some(insets);
+    let changed = SAFE_AREA_OVERRIDE
+        .write()
+        .is_ok_and(|mut guard| guard.replace(insets) != Some(insets));
+    if changed {
+        safe_area_events::notify_safe_area_changed(None, insets);
     }
 }
 
-/// Clears any explicit safe area inset override so OS-native detection applies.
 pub fn clear_safe_area_insets_override() {
-    if let Ok(mut guard) = SAFE_AREA_OVERRIDE.write() {
-        *guard = None;
+    let removed = SAFE_AREA_OVERRIDE
+        .write()
+        .is_ok_and(|mut guard| guard.take().is_some());
+    if removed {
+        safe_area_events::notify_safe_area_changed(None, safe_area_insets());
     }
 }
 
 static KEYBOARD_INSET_HEIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// Sets the active soft-keyboard (IME) bottom inset in logical pixels
-/// (for example from Android `WindowInsets.Type.ime()` or iOS keyboard frame notifications).
 pub fn set_keyboard_inset_height(height_logical: u32) {
     KEYBOARD_INSET_HEIGHT.store(height_logical, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Clears the active soft-keyboard (IME) bottom inset back to `0`.
 pub fn clear_keyboard_inset_height() {
     KEYBOARD_INSET_HEIGHT.store(0, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Returns the active soft-keyboard (IME) bottom inset in logical pixels.
 pub fn keyboard_inset_height() -> u32 {
     KEYBOARD_INSET_HEIGHT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Resolves the bottom inset so bottom-anchored sheets and inputs clear whichever
-/// is taller (system home indicator vs. soft keyboard) without double-counting.
 pub fn effective_bottom_inset(safe_bottom: u32, keyboard_bottom: u32) -> u32 {
     safe_bottom.max(keyboard_bottom)
 }
 
-/// Combines host-supplied viewport insets with OS safe area insets.
 pub fn combine_viewport_insets(
     host: crate::view::EdgeInsets,
     safe: crate::view::EdgeInsets,
