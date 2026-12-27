@@ -32,13 +32,21 @@ pub(crate) const HERO_FLIGHT_DURATION_MS: u64 = 180;
 const HERO_FLIGHT_COLOR: HeroColor = HeroColor::WHITE;
 const HERO_FLIGHT_RADIUS: f32 = 8.0;
 
+/// One active flight paired with its monotonic start timestamp so elapsed
+/// time never accumulates millisecond truncation across frames.
+struct ActiveFlight {
+    flight: HeroFlight,
+    started: Instant,
+    destination_rect: HeroRect,
+    last_elapsed_ms: u64,
+}
+
 /// Renderer-owned state for the hero auto-driver.
 pub(crate) struct HeroDriverState {
     /// Source-tagged snapshot of the last painted frame.
     previous: Option<HeroScene>,
-    /// Flights created by the last tree diff, in match order.
-    flights: Vec<HeroFlight>,
-    last_tick: Option<Instant>,
+    /// Active flights with per-flight monotonic timestamps, in match order.
+    flights: Vec<ActiveFlight>,
     duration_ms: u64,
 }
 
@@ -47,54 +55,113 @@ impl Default for HeroDriverState {
         Self {
             previous: None,
             flights: Vec::new(),
-            last_tick: None,
             duration_ms: HERO_FLIGHT_DURATION_MS,
         }
     }
 }
 
 impl HeroDriverState {
-    /// Diff `current` against the previous frame, advance every active flight
-    /// by the elapsed frame delta and return the frames that must be painted.
-    /// Settled flights are dropped after their last painted frame.
-    fn tick(&mut self, current: &HeroScene, now: Instant) -> Vec<hero_transition::HeroFrame> {
-        let dt_ms = self.last_tick.map_or(0, |previous| {
-            now.saturating_duration_since(previous).as_millis() as u64
-        });
-        self.last_tick = Some(now);
+    /// Clear active flights (for example when `reduced_motion` turns on) while
+    /// updating `previous` to `current` so re-enabling motion later does not
+    /// trigger a stale flight across the suppressed interval.
+    fn clear_for_reduced_motion(&mut self, current: HeroScene) {
+        self.flights.clear();
+        self.previous = Some(current);
+    }
 
+    /// Diff `current` against the previous frame, advance existing flights by
+    /// their monotonic elapsed time, retarget or cancel active flights when
+    /// their destination moves or disappears, and start new flights at `now`
+    /// with zero elapsed time.
+    fn tick(&mut self, current: &HeroScene, now: Instant) -> Vec<hero_transition::HeroFrame> {
+        let mut frames = Vec::with_capacity(self.flights.len());
+
+        // 1. Advance existing flights first using each flight's own monotonic
+        //    clock, canceling flights whose target disappeared and retargeting
+        //    from the sampled visual frame if the destination rect changed.
+        self.flights.retain_mut(|active| {
+            let elapsed_ms = now.saturating_duration_since(active.started).as_millis() as u64;
+            let delta_ms = elapsed_ms.saturating_sub(active.last_elapsed_ms);
+            active.last_elapsed_ms = elapsed_ms;
+
+            let id = active.flight.id().clone();
+            let Some(dest_snapshot) = current.get(&id) else {
+                // Destination removed mid-flight: cancel immediately.
+                return false;
+            };
+
+            let visual = active.flight.update(delta_ms);
+            if active.flight.phase() != FlightPhase::Flying {
+                return false;
+            }
+
+            if dest_snapshot.rect != active.destination_rect {
+                // Destination moved mid-flight (e.g., A -> B -> A): retarget
+                // from the current sampled visual state starting at `now`.
+                let source = HeroSnapshot::source(
+                    visual.rect,
+                    visual.radius,
+                    visual.color,
+                    HeroLayer::Scene(0),
+                    0,
+                );
+                let destination = HeroSnapshot::destination(
+                    dest_snapshot.rect,
+                    dest_snapshot.radius,
+                    dest_snapshot.color,
+                    HeroLayer::Scene(0),
+                    0,
+                );
+                if let Ok(retargeted) = HeroFlight::begin(id, source, destination, self.duration_ms)
+                {
+                    active.flight = retargeted;
+                    active.started = now;
+                    active.destination_rect = dest_snapshot.rect;
+                    active.last_elapsed_ms = 0;
+                    frames.push(active.flight.frame());
+                    return true;
+                }
+                return false;
+            }
+
+            frames.push(visual);
+            true
+        });
+
+        // 2. Start newly matched flights at transition time `now` with zero
+        //    elapsed time so idle intervals before the transition never jump
+        //    or skip the new flight.
         if let Some(previous) = self.previous.as_ref() {
-            for flight in
+            for mut flight in
                 hero_transition::driver_decides_flights(previous, current, self.duration_ms)
             {
                 let id = flight.id().clone();
-                // Keep one flight per id: a still-moving element must not be
-                // re-lifted on every frame of the same transition.
-                if self.flights.iter().any(|active| *active.id() == id) {
+                if self.flights.iter().any(|active| *active.flight.id() == id) {
                     continue;
                 }
+                let Some(dest_snapshot) = current.get(&id) else {
+                    continue;
+                };
                 // A marker that did not move has nothing to interpolate.
                 let unchanged = previous
                     .get(&id)
-                    .zip(current.get(&id))
-                    .is_some_and(|(from, to)| from.rect == to.rect);
+                    .is_some_and(|from| from.rect == dest_snapshot.rect);
                 if unchanged {
                     continue;
                 }
-                self.flights.push(flight);
+                let frame = flight.update(0);
+                if flight.phase() == FlightPhase::Flying {
+                    frames.push(frame);
+                    self.flights.push(ActiveFlight {
+                        flight,
+                        started: now,
+                        destination_rect: dest_snapshot.rect,
+                        last_elapsed_ms: 0,
+                    });
+                }
             }
         }
         self.previous = Some(current.clone());
-
-        let mut frames = Vec::with_capacity(self.flights.len());
-        self.flights.retain_mut(|flight| {
-            let frame = flight.update(dt_ms);
-            let flying = flight.phase() == FlightPhase::Flying;
-            if flying {
-                frames.push(frame);
-            }
-            flying
-        });
         frames
     }
 
@@ -150,6 +217,10 @@ impl WidgetRenderer {
             ))
         });
 
+        if self.reduced_motion {
+            self.hero_driver.clear_for_reduced_motion(current);
+            return;
+        }
         let frames = {
             let now = self.animation_now();
             self.hero_driver.tick(&current, now)
@@ -312,5 +383,97 @@ app HeroDriverTest {{
             "no settled frames painted"
         );
         assert!(!renderer.hero_flights_active());
+    }
+
+    #[test]
+    fn long_idle_before_transition_still_starts_new_flight_at_zero_elapsed() {
+        let tree = compile(Some("idle_key"));
+        let (mut renderer, layout) = laid_out(&tree);
+        let base = Instant::now();
+        renderer.set_animation_time_override(Some(base));
+        let mut first = Scene::new();
+        renderer.drive_hero_flights(&mut first, &tree.root, &layout, 0.0, 0.0);
+
+        // Wait far longer than HERO_FLIGHT_DURATION_MS before the transition.
+        let transition_at = base + std::time::Duration::from_millis(2_000);
+        renderer.set_animation_time_override(Some(transition_at));
+        let mut second = Scene::new();
+        renderer.drive_hero_flights(&mut second, &tree.root, &layout, 120.0, 60.0);
+        assert_eq!(renderer.hero_flight_count(), 1);
+        assert!(renderer.hero_flights_active());
+        assert!(!second.encoding().draw_tags.is_empty());
+
+        // Still active 90ms after the actual transition start.
+        renderer.set_animation_time_override(Some(
+            transition_at + std::time::Duration::from_millis(90),
+        ));
+        let mut third = Scene::new();
+        renderer.drive_hero_flights(&mut third, &tree.root, &layout, 120.0, 60.0);
+        assert_eq!(renderer.hero_flight_count(), 1);
+    }
+
+    #[test]
+    fn mid_flight_retarget_and_removal_cancel_cleanly() {
+        let tree = compile(Some("retarget_key"));
+        let (mut renderer, layout) = laid_out(&tree);
+        let base = Instant::now();
+        renderer.set_animation_time_override(Some(base));
+        let mut first = Scene::new();
+        renderer.drive_hero_flights(&mut first, &tree.root, &layout, 0.0, 0.0);
+
+        // A -> B
+        let t1 = base + std::time::Duration::from_millis(50);
+        renderer.set_animation_time_override(Some(t1));
+        let mut second = Scene::new();
+        renderer.drive_hero_flights(&mut second, &tree.root, &layout, 120.0, 0.0);
+        assert_eq!(renderer.hero_flight_count(), 1);
+
+        // B -> A before completion retargets from sampled state and restarts clock.
+        let t2 = t1 + std::time::Duration::from_millis(80);
+        renderer.set_animation_time_override(Some(t2));
+        let mut third = Scene::new();
+        renderer.drive_hero_flights(&mut third, &tree.root, &layout, 0.0, 0.0);
+        assert_eq!(renderer.hero_flight_count(), 1);
+        assert!(!third.encoding().draw_tags.is_empty());
+
+        // Element removed mid-flight cancels immediately.
+        let unmarked = compile(None);
+        let (mut unmarked_renderer, unmarked_layout) = laid_out(&unmarked);
+        unmarked_renderer.hero_driver = std::mem::take(&mut renderer.hero_driver);
+        unmarked_renderer
+            .set_animation_time_override(Some(t2 + std::time::Duration::from_millis(20)));
+        let mut fourth = Scene::new();
+        unmarked_renderer.drive_hero_flights(
+            &mut fourth,
+            &unmarked.root,
+            &unmarked_layout,
+            0.0,
+            0.0,
+        );
+        assert_eq!(unmarked_renderer.hero_flight_count(), 0);
+        assert!(fourth.encoding().draw_tags.is_empty());
+    }
+
+    #[test]
+    fn reduced_motion_clears_active_flights_and_suppresses_output() {
+        let tree = compile(Some("reduced_key"));
+        let (mut renderer, layout) = laid_out(&tree);
+        let base = Instant::now();
+        renderer.set_animation_time_override(Some(base));
+        let mut first = Scene::new();
+        renderer.drive_hero_flights(&mut first, &tree.root, &layout, 0.0, 0.0);
+
+        let mut second = Scene::new();
+        renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(40)));
+        renderer.drive_hero_flights(&mut second, &tree.root, &layout, 120.0, 40.0);
+        assert_eq!(renderer.hero_flight_count(), 1);
+
+        renderer.reduced_motion = true;
+        let mut third = Scene::new();
+        renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(60)));
+        renderer.drive_hero_flights(&mut third, &tree.root, &layout, 120.0, 40.0);
+        assert_eq!(renderer.hero_flight_count(), 0);
+        assert!(!renderer.hero_flights_active());
+        assert!(third.encoding().draw_tags.is_empty());
     }
 }
