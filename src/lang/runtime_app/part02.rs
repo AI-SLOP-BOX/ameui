@@ -226,6 +226,46 @@ impl AmeRuntime {
         self.apply_host_locale()
     }
 
+    /// Negotiates ordered OS preferred locales against declared translation catalogs,
+    /// honoring an explicit user override ahead of OS preferences (#1269).
+    ///
+    /// Updates only the locale binding / literal locale without resetting unrelated
+    /// navigation or input state bindings.
+    pub fn apply_preferred_locales(
+        &mut self,
+        os_preferred: &[String],
+        explicit_override: Option<&str>,
+    ) -> Option<String> {
+        if let Some(tag) = explicit_override.map(str::trim).filter(|s| !s.is_empty()) {
+            return self.set_locale_preference(tag);
+        }
+        let catalog = self.catalog_locales();
+        let default = self.locale_default();
+        for raw in os_preferred {
+            let candidate = raw.trim();
+            if candidate.is_empty() {
+                continue;
+            }
+            if let Some(matched) =
+                crate::app::negotiate_locale(Some(candidate), &catalog, default.clone())
+                && catalog.contains(&matched)
+            {
+                let lang_match = crate::app::preferred_locales(Some(candidate))
+                    .into_iter()
+                    .next()
+                    .is_some_and(|pref| pref.language() == matched.language());
+                if lang_match {
+                    return self.set_locale_preference(candidate);
+                }
+            }
+        }
+        os_preferred
+            .iter()
+            .map(|s| s.trim())
+            .find(|s| !s.is_empty())
+            .and_then(|first| self.set_locale_preference(first))
+    }
+
     /// Expand or collapse every row of a foldable `List<Record>` binding that
     /// carries an `expanded` Bool field. Tree-wide expand/collapse without a
     /// bespoke host loop; records missing the field are untouched.
@@ -658,5 +698,25 @@ app LocaleWireProbe {{
         assert_eq!(key, "ja");
         assert_eq!(runtime.resolved_locale(), Some(locale("ja")));
         assert_eq!(rendered(&runtime), ["こんにちは"]);
+    }
+
+    #[test]
+    fn os_preferred_locales_negotiate_with_explicit_override_precedence() {
+        let mut runtime = crate::lang::compile("locale_os.ame", &source(""))
+            .expect("app compiles without a preference");
+        runtime
+            .set_binding("ui_locale", Value::String("en".to_owned()))
+            .expect("binding updates");
+
+        // Unsupported first language falls through to matching second OS language.
+        let os_list = vec!["fr-FR".to_owned(), "ja-JP".to_owned()];
+        let applied = runtime.apply_preferred_locales(&os_list, None);
+        assert_eq!(applied.as_deref(), Some("ja"));
+        assert_eq!(rendered(&runtime), ["こんにちは"]);
+
+        // Explicit user override wins over OS preference order.
+        let overridden = runtime.apply_preferred_locales(&os_list, Some("en-US"));
+        assert_eq!(overridden.as_deref(), Some("en"));
+        assert_eq!(rendered(&runtime), ["Hello"]);
     }
 }
