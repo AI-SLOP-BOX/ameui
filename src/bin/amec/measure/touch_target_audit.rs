@@ -54,6 +54,31 @@ pub(crate) fn rects_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
     clip_rect(a, b).is_some()
 }
 
+/// Returns ID pairs of active interactive touch targets whose positive-area bounds overlap.
+pub(crate) fn find_overlapping_targets(entries: &[TouchTargetEntry<'_>]) -> Vec<(u64, u64)> {
+    let mut overlaps = Vec::new();
+    for (i, a) in entries.iter().enumerate() {
+        if !INTERACTIVE_TOUCH_KINDS.contains(&a.kind) {
+            continue;
+        }
+        let Some(ba) = a.bounds.filter(|b| b[2] > 0.0 && b[3] > 0.0) else {
+            continue;
+        };
+        for b in &entries[i + 1..] {
+            if !INTERACTIVE_TOUCH_KINDS.contains(&b.kind) {
+                continue;
+            }
+            let Some(bb) = b.bounds.filter(|r| r[2] > 0.0 && r[3] > 0.0) else {
+                continue;
+            };
+            if rects_overlap(ba, bb) {
+                overlaps.push((a.id, b.id));
+            }
+        }
+    }
+    overlaps
+}
+
 /// Visibility/interactivity status for separating skipped targets in audit reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TouchTargetState {
@@ -256,5 +281,36 @@ mod tests {
         assert_eq!(report["hidden_count"], 1);
         assert_eq!(report["disabled_count"], 1);
         assert_eq!(report["small_touch_targets"], 0);
+    }
+
+    #[test]
+    fn detects_overlapping_adjacent_touch_targets() {
+        let entries = [
+            TouchTargetEntry {
+                id: 1,
+                kind: "button",
+                label: Some("A"),
+                bounds: Some([0.0, 0.0, 44.0, 44.0]),
+            },
+            TouchTargetEntry {
+                id: 2,
+                kind: "button",
+                label: Some("B"),
+                bounds: Some([40.0, 0.0, 44.0, 44.0]),
+            },
+            TouchTargetEntry {
+                id: 3,
+                kind: "button",
+                label: Some("C"),
+                bounds: Some([84.0, 0.0, 44.0, 44.0]),
+            },
+            TouchTargetEntry {
+                id: 4,
+                kind: "text",
+                label: Some("Ignored"),
+                bounds: Some([0.0, 0.0, 44.0, 44.0]),
+            },
+        ];
+        assert_eq!(find_overlapping_targets(&entries), vec![(1, 2)]);
     }
 }
