@@ -107,7 +107,10 @@ impl WidgetRenderer {
             return target;
         };
         if tween.is_finished(now) {
-            self.tween_map_mut(which).remove(identity);
+            // Keep the settled tween as the baseline so the next target change
+            // animates from `target` instead of snapping (#1482).
+            tween.from = target;
+            tween.spring_settled = true;
             return target;
         }
         tween.sample(now)
@@ -402,5 +405,63 @@ impl WidgetRenderer {
 
         let now = self.animation_now();
         self.scalar_tween_step(TweenMap::SplitPane, identity, target, animation, now)
+    }
+}
+
+#[cfg(test)]
+mod baseline_retention_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn settled_scalar_tween_retains_baseline_for_next_change() {
+        let mut renderer = WidgetRenderer::new();
+        let identity = crate::view::NodePath::default();
+        let spec = crate::view::AnimationSpec {
+            duration_ms: 100,
+            delay_ms: 0,
+            easing: crate::view::Easing::Linear,
+            keyframes: Vec::new(),
+        };
+        let t0 = Instant::now();
+        assert_eq!(
+            renderer.scalar_tween_step(TweenMap::Opacity, &identity, 0.0, spec.clone(), t0),
+            0.0
+        );
+        assert_eq!(
+            renderer.scalar_tween_step(
+                TweenMap::Opacity,
+                &identity,
+                1.0,
+                spec.clone(),
+                t0 + Duration::from_millis(10)
+            ),
+            0.0
+        );
+        let mid = renderer.scalar_tween_step(
+            TweenMap::Opacity,
+            &identity,
+            1.0,
+            spec.clone(),
+            t0 + Duration::from_millis(60),
+        );
+        assert!((mid - 0.5).abs() < 0.01, "expected ~0.5, got {mid}");
+        let settled = renderer.scalar_tween_step(
+            TweenMap::Opacity,
+            &identity,
+            1.0,
+            spec.clone(),
+            t0 + Duration::from_millis(110),
+        );
+        assert_eq!(settled, 1.0);
+        // After settling, reversing to 0 must start from 1.0 instead of snapping to 0.0.
+        let reversed = renderer.scalar_tween_step(
+            TweenMap::Opacity,
+            &identity,
+            0.0,
+            spec,
+            t0 + Duration::from_millis(500),
+        );
+        assert_eq!(reversed, 1.0);
     }
 }
