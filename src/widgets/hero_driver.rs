@@ -29,8 +29,57 @@ pub(crate) const HERO_FLIGHT_DURATION_MS: u64 = 180;
 
 /// Flight colour of the lifted layer. The marker records geometry only, so the
 /// overlay uses the theme-neutral white fill; geometry and radius are real.
-const HERO_FLIGHT_COLOR: HeroColor = HeroColor::WHITE;
 const HERO_FLIGHT_RADIUS: f32 = 8.0;
+fn extract_hero_color_and_radius(node: &ViewNode, theme: &crate::Theme) -> (HeroColor, f32) {
+    let mut radius = HERO_FLIGHT_RADIUS;
+    let fallback = theme.surface.to_rgba8();
+    let mut color = HeroColor::new(
+        f32::from(fallback.r) / 255.0,
+        f32::from(fallback.g) / 255.0,
+        f32::from(fallback.b) / 255.0,
+        f32::from(fallback.a) / 255.0,
+    );
+    let mut stack = vec![node];
+    while let Some(current) = stack.pop() {
+        match &current.kind {
+            crate::view::ViewKind::CardStyled {
+                background_color: Some(hex),
+                radius: card_radius,
+                ..
+            } => {
+                if let Some(stripped) = hex.trim().strip_prefix('#')
+                    && stripped.len() == 6
+                    && let (Ok(r), Ok(g), Ok(b)) = (
+                        u8::from_str_radix(&stripped[0..2], 16),
+                        u8::from_str_radix(&stripped[2..4], 16),
+                        u8::from_str_radix(&stripped[4..6], 16),
+                    )
+                {
+                    color = HeroColor::new(
+                        f32::from(r) / 255.0,
+                        f32::from(g) / 255.0,
+                        f32::from(b) / 255.0,
+                        1.0,
+                    );
+                }
+                if let Some(cr) = card_radius {
+                    radius = *cr as f32;
+                }
+                break;
+            }
+            crate::view::ViewKind::CardStyled {
+                radius: Some(cr), ..
+            } => {
+                radius = *cr as f32;
+            }
+            _ => {}
+        }
+        for child in current.children.iter().rev() {
+            stack.push(child);
+        }
+    }
+    (color, radius)
+}
 
 /// One active flight paired with its monotonic start timestamp so elapsed
 /// time never accumulates millisecond truncation across frames.
@@ -208,10 +257,11 @@ impl WidgetRenderer {
             {
                 return None;
             }
+            let (color, radius) = extract_hero_color_and_radius(node, &self.theme);
             Some(HeroSnapshot::source(
                 HeroRect::new(x, y, w, h),
-                HERO_FLIGHT_RADIUS,
-                HERO_FLIGHT_COLOR,
+                radius,
+                color,
                 HeroLayer::Scene(0),
                 0,
             ))
@@ -475,5 +525,18 @@ app HeroDriverTest {{
         assert_eq!(renderer.hero_flight_count(), 0);
         assert!(!renderer.hero_flights_active());
         assert!(third.encoding().draw_tags.is_empty());
+    }
+
+    #[test]
+    fn extract_hero_color_and_radius_uses_theme_surface_and_card_background() {
+        let theme = crate::Theme::dark();
+        let plain = crate::view::View::Text("plain".into())
+            .build()
+            .expect("builds")
+            .tree;
+        let (color, radius) = extract_hero_color_and_radius(&plain.root, &theme);
+        let surf = theme.surface.to_rgba8();
+        assert!((color.r - f32::from(surf.r) / 255.0).abs() < 0.01);
+        assert_eq!(radius, HERO_FLIGHT_RADIUS);
     }
 }
