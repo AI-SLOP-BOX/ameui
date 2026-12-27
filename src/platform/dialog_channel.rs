@@ -177,6 +177,19 @@ pub struct FileDialogCancelGuard<T> {
 }
 
 impl<T> FileDialogCancelGuard<T> {
+    /// Returns `true` if dropping this guard will cancel the associated handle.
+    pub fn is_armed(&self) -> bool {
+        self.armed
+    }
+
+    /// Cancels the associated handle immediately and disarms the guard.
+    pub fn cancel_now(mut self) {
+        if self.armed {
+            self.armed = false;
+            self.handle.cancel();
+        }
+    }
+
     /// Prevents cancellation when this guard is dropped.
     pub fn disarm(mut self) {
         self.armed = false;
@@ -548,5 +561,19 @@ mod android_cancel_tests {
         assert_eq!(handle_keep.android_request_code(), Some(code_keep));
         assert_eq!(*slot_keep.0.lock().unwrap(), None);
         handle_keep.cancel();
+    }
+
+    #[test]
+    fn cancel_guard_cancel_now_is_immediate_and_idempotent() {
+        let code = allocate_android_request_code();
+        let slot = register_pending_android_dialog(code);
+        let handle = FileDialogHandle::<DialogOutcome>::new();
+        handle.bind_android_request_code(code);
+        let guard = handle.cancel_on_drop();
+        assert!(guard.is_armed());
+        guard.cancel_now();
+        assert!(handle.is_cancelled());
+        assert_eq!(handle.android_request_code(), None);
+        assert_eq!(*slot.0.lock().unwrap(), Some(DialogOutcome::Cancelled));
     }
 }
