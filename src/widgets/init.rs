@@ -185,6 +185,7 @@ impl Default for WidgetRenderer {
             autofocused_palettes: HashSet::new(),
             focus_order: Vec::new(),
             scroll_bounds: Vec::new(),
+            active_touch_scroll_text_area: None,
             active_touch_scroll_chain: None,
             sync_groups: Vec::new(),
             pending_sync_offsets: HashMap::new(),

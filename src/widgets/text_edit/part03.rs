@@ -50,6 +50,10 @@ impl WidgetRenderer {
         touch_drag: bool,
     ) -> bool {
         let using_captured_chain = touch_drag && self.active_touch_scroll_chain.is_some();
+        let captured_text_area = touch_drag
+            .then_some(self.active_touch_scroll_text_area.as_ref())
+            .flatten()
+            .cloned();
         if !using_captured_chain && self.pointer_blocked_by_overlay(x, y) {
             return false;
         }
@@ -78,23 +82,33 @@ impl WidgetRenderer {
                 .into_iter()
                 .collect()
         };
-        let text_area = text_field_indices
-            .into_iter()
-            .rev()
-            .filter_map(|index| self.text_field_bounds.get(index))
-            .find(|field| {
-                if !field.multiline || !self.overlay_allows_identity(&field.identity) {
-                    return false;
-                }
-                let (local_x, local_y) =
-                    super::hit_test::paint_local_point(field.paint_transform, x, y);
-                local_x >= f64::from(field.x)
-                    && local_y >= f64::from(field.y)
-                    && local_x < f64::from(field.x + field.width)
-                    && local_y < f64::from(field.y + field.height)
-            })
-            .cloned();
+        let text_area = if let Some(ref captured_id) = captured_text_area {
+            self.text_field_bounds
+                .iter()
+                .find(|field| field.multiline && &field.identity == captured_id)
+                .cloned()
+        } else {
+            text_field_indices
+                .into_iter()
+                .rev()
+                .filter_map(|index| self.text_field_bounds.get(index))
+                .find(|field| {
+                    if !field.multiline || !self.overlay_allows_identity(&field.identity) {
+                        return false;
+                    }
+                    let (local_x, local_y) =
+                        super::hit_test::paint_local_point(field.paint_transform, x, y);
+                    local_x >= f64::from(field.x)
+                        && local_y >= f64::from(field.y)
+                        && local_x < f64::from(field.x + field.width)
+                        && local_y < f64::from(field.y + field.height)
+                })
+                .cloned()
+        };
         if let Some(field) = text_area {
+            if touch_drag && self.active_touch_scroll_text_area.is_none() {
+                self.active_touch_scroll_text_area = Some(field.identity.clone());
+            }
             let content_height = self.text_area_content_height(
                 &field.value,
                 (field.width - 24.0).max(1.0),
@@ -484,6 +498,7 @@ impl WidgetRenderer {
     }
 
     fn finish_touch_scroll(&mut self, cancelled: bool) -> bool {
+        self.active_touch_scroll_text_area = None;
         self.active_touch_scroll_chain = None;
         let now = self.animation_time_override.unwrap_or_else(Instant::now);
         let stale_velocity = self
