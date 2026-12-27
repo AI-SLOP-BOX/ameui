@@ -443,6 +443,32 @@ impl SelectView {
         self.selected = opt.id.clone();
         true
     }
+
+    /// Returns the index of the currently selected option, if present.
+    #[must_use]
+    pub fn selected_index(&self) -> Option<usize> {
+        self.options.iter().position(|opt| opt.id == self.selected)
+    }
+
+    /// Selects the first enabled option whose label starts with `prefix` (case-insensitive).
+    pub fn select_by_prefix(&mut self, prefix: &str) -> bool {
+        if self.disabled {
+            return false;
+        }
+        let needle = prefix.trim().to_ascii_lowercase();
+        if needle.is_empty() {
+            return false;
+        }
+        let Some(opt) = self
+            .options
+            .iter()
+            .find(|opt| !opt.disabled && opt.label.to_ascii_lowercase().starts_with(&needle))
+        else {
+            return false;
+        };
+        self.selected = opt.id.clone();
+        true
+    }
 }
 
 #[cfg(test)]
@@ -494,5 +520,26 @@ mod select_nav_enabled_tests {
         assert_eq!(view.selected, "a");
         assert!(view.select_last_enabled());
         assert_eq!(view.selected, "b");
+    }
+
+    #[test]
+    fn select_by_prefix_and_selected_index_respect_disabled_state() {
+        let mut view = SelectView::new(
+            "",
+            vec![
+                SelectOption::new("ap_off", "Apple").disabled(true),
+                SelectOption::new("ap_on", "Apricot"),
+                SelectOption::new("ba", "Banana"),
+            ],
+        );
+        assert_eq!(view.selected_index(), None);
+        assert!(!view.select_by_prefix("   "));
+        assert!(!view.select_by_prefix("zz"));
+        assert!(view.select_by_prefix("ap"));
+        assert_eq!(view.selected, "ap_on");
+        assert_eq!(view.selected_index(), Some(1));
+        let mut disabled_view = view.disabled(true);
+        assert!(!disabled_view.select_by_prefix("ba"));
+        assert_eq!(disabled_view.selected, "ap_on");
     }
 }
