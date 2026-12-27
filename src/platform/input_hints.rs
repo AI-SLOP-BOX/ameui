@@ -332,6 +332,84 @@ impl TextInputPolicy {
     }
 }
 
+/// Soft-keyboard return/editor action independent of hardware Enter (#1316).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImeAction {
+    #[default]
+    Default,
+    Next,
+    Done,
+    Search,
+    Send,
+    Go,
+}
+
+impl ImeAction {
+    /// Parses a case-insensitive editor action string.
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "default" | "return" | "enter" => Some(Self::Default),
+            "next" => Some(Self::Next),
+            "done" => Some(Self::Done),
+            "search" => Some(Self::Search),
+            "send" => Some(Self::Send),
+            "go" => Some(Self::Go),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Next => "next",
+            Self::Done => "done",
+            Self::Search => "search",
+            Self::Send => "send",
+            Self::Go => "go",
+        }
+    }
+
+    /// Maps to Android `android.view.inputmethod.EditorInfo.IME_ACTION_*`.
+    #[must_use]
+    pub const fn android_ime_action(self) -> u32 {
+        match self {
+            Self::Default => 0, // IME_ACTION_UNSPECIFIED
+            Self::Go => 2,      // IME_ACTION_GO
+            Self::Search => 3,  // IME_ACTION_SEARCH
+            Self::Send => 4,    // IME_ACTION_SEND
+            Self::Next => 5,    // IME_ACTION_NEXT
+            Self::Done => 6,    // IME_ACTION_DONE
+        }
+    }
+
+    /// Maps to iOS `UIReturnKeyType` enum case name.
+    #[must_use]
+    pub const fn ios_return_key_type(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Next => "next",
+            Self::Done => "done",
+            Self::Search => "search",
+            Self::Send => "send",
+            Self::Go => "go",
+        }
+    }
+
+    /// Maps to HTML `enterkeyhint` attribute value.
+    #[must_use]
+    pub const fn html_enterkeyhint(self) -> &'static str {
+        match self {
+            Self::Default => "enter",
+            Self::Next => "next",
+            Self::Done => "done",
+            Self::Search => "search",
+            Self::Send => "send",
+            Self::Go => "go",
+        }
+    }
+}
+
 /// Combined IME keyboard and Autofill metadata for a focused text input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct InputHints {
@@ -339,6 +417,8 @@ pub struct InputHints {
     pub autofill: Option<AutofillHint>,
     #[serde(default)]
     pub policy: TextInputPolicy,
+    #[serde(default)]
+    pub ime_action: ImeAction,
 }
 
 impl InputHints {
@@ -347,7 +427,13 @@ impl InputHints {
             input_hint,
             autofill: None,
             policy: TextInputPolicy::for_hint(input_hint),
+            ime_action: ImeAction::Default,
         }
+    }
+
+    pub const fn with_ime_action(mut self, ime_action: ImeAction) -> Self {
+        self.ime_action = ime_action;
+        self
     }
 
     pub const fn with_autofill(mut self, autofill: AutofillHint) -> Self {
@@ -527,5 +613,27 @@ mod tests {
             .with_policy(custom)
             .effective_policy();
         assert_eq!(clamped_otp, TextInputPolicy::disabled());
+    }
+
+    #[test]
+    fn ime_action_parses_and_maps_to_platform_constants() {
+        use super::ImeAction;
+
+        assert_eq!(ImeAction::parse(" NEXT "), Some(ImeAction::Next));
+        assert_eq!(ImeAction::parse("enter"), Some(ImeAction::Default));
+        assert_eq!(ImeAction::parse("send"), Some(ImeAction::Send));
+        assert_eq!(ImeAction::parse("bogus"), None);
+
+        assert_eq!(ImeAction::Go.android_ime_action(), 2);
+        assert_eq!(ImeAction::Search.android_ime_action(), 3);
+        assert_eq!(ImeAction::Send.android_ime_action(), 4);
+        assert_eq!(ImeAction::Next.android_ime_action(), 5);
+        assert_eq!(ImeAction::Done.android_ime_action(), 6);
+        assert_eq!(ImeAction::Done.ios_return_key_type(), "done");
+        assert_eq!(ImeAction::Search.html_enterkeyhint(), "search");
+
+        let hints = InputHints::new(InputHint::Search).with_ime_action(ImeAction::Search);
+        assert_eq!(hints.ime_action, ImeAction::Search);
+        assert_eq!(hints.ime_action.android_ime_action(), 3);
     }
 }
