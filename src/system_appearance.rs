@@ -152,24 +152,21 @@ pub fn parse_os_release_id(contents: &str) -> Option<String> {
     None
 }
 
-static PREFERS_REDUCED_TRANSPARENCY: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
 /// Returns whether the user or OS requests reduced surface transparency (#959).
 ///
-/// Hosts and platform backends update this via
-/// [`set_prefers_reduced_transparency`] when macOS
-/// `accessibilityDisplayShouldReduceTransparency`, iOS
-/// `UIAccessibility.isReduceTransparencyEnabled`, or Windows transparency
-/// effects change.
+/// Backed by the single authoritative store in
+/// `crate::platform::reduced_transparency` (#1386).
 #[must_use]
 pub fn prefers_reduced_transparency() -> bool {
-    PREFERS_REDUCED_TRANSPARENCY.load(std::sync::atomic::Ordering::Relaxed)
+    crate::platform::prefers_reduced_transparency()
 }
 
 /// Records the OS/user reduced-transparency accessibility preference (#959).
+///
+/// Delegates to `crate::platform::reduced_transparency` so window and content
+/// policies stay synchronized (#1386).
 pub fn set_prefers_reduced_transparency(enabled: bool) {
-    PREFERS_REDUCED_TRANSPARENCY.store(enabled, std::sync::atomic::Ordering::Relaxed);
+    let _ = crate::platform::set_prefers_reduced_transparency(enabled);
 }
 
 /// Resolves effective surface alpha honoring `reduced_transparency` (#959).
@@ -280,5 +277,20 @@ mod tests {
         );
         assert_eq!(fallback.base_theme_preset(), "obsidian");
         assert_eq!(fallback.accent_rgb, None);
+    }
+}
+
+#[cfg(test)]
+mod unified_reduced_transparency_tests {
+    #[test]
+    fn both_reduced_transparency_apis_share_single_store() {
+        crate::platform::clear_prefers_reduced_transparency();
+        crate::system_appearance::set_prefers_reduced_transparency(true);
+        assert!(crate::platform::prefers_reduced_transparency());
+        assert!(crate::system_appearance::prefers_reduced_transparency());
+
+        let _ = crate::platform::set_prefers_reduced_transparency(false);
+        assert!(!crate::system_appearance::prefers_reduced_transparency());
+        assert!(!crate::platform::prefers_reduced_transparency());
     }
 }
