@@ -339,12 +339,33 @@ impl WidgetRenderer {
                 self.record_covering_overlay_for_text(
                     self.paint_transform.transform_rect_bbox(scrim),
                 );
+                let now = self.animation_now();
+                let entry = self
+                    .overlay_transition_states
+                    .entry(node.identity.clone())
+                    .or_insert_with(|| {
+                        (
+                            crate::widgets::overlay_transitions::OverlayTransitionState::closed(
+                                crate::widgets::overlay_transitions::OverlayTransitionKind::Modal,
+                            ),
+                            now,
+                        )
+                    });
+                entry.0.set_open(true, self.reduced_motion);
+                let elapsed_ms = now.saturating_duration_since(entry.1).as_millis() as u64;
+                entry.1 = now;
+                let animating = entry.0.advance(elapsed_ms, self.reduced_motion);
+                let overlay_sample = entry.0.sample(self.reduced_motion);
+                if animating && !overlay_sample.settled {
+                    self.active_time_animations.set(true);
+                }
+                let scrim_alpha = (184.0 * overlay_sample.opacity).round().clamp(0.0, 255.0) as u8;
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
                     // REQ-750: Keep the modal scrim at a 72% dim level so
                     // background text behind translucent dialogs stays separated.
-                    Color::from_rgba8(0, 0, 0, 184),
+                    Color::from_rgba8(0, 0, 0, scrim_alpha),
                     None,
                     &scrim,
                 );
@@ -439,7 +460,24 @@ impl WidgetRenderer {
                         });
                     }
                 }
-                self.paint_node(
+                let needs_layer = !self.reduced_motion && !overlay_sample.settled;
+                if needs_layer {
+                    let cx = f64::from(x + bounds.size.width * 0.5);
+                    let cy = f64::from(y + bounds.size.height * 0.5);
+                    let layer_transform = Affine::translate((
+                        cx + f64::from(overlay_sample.translate_x),
+                        cy + f64::from(overlay_sample.translate_y),
+                    )) * Affine::scale(f64::from(overlay_sample.scale))
+                        * Affine::translate((-cx, -cy));
+                    scene.push_layer(
+                        vello::peniko::Fill::NonZero,
+                        vello::peniko::Mix::Normal,
+                        overlay_sample.opacity,
+                        layer_transform,
+                        &scrim,
+                    );
+                }
+                let painted = self.paint_node(
                     scene,
                     layout,
                     foreground,
@@ -451,6 +489,10 @@ impl WidgetRenderer {
                     y,
                     canvas,
                 )?;
+                if needs_layer {
+                    scene.pop_layer();
+                }
+                let _ = painted;
                 Ok(true)
             }
             _ => self.paint_viewport_container_tail0(ContainerPaintArgs {
