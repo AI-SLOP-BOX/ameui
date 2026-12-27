@@ -138,7 +138,7 @@ public final class AmeHost implements AutoCloseable {
         if (data == null || data.length < 1 || data.length > 4 * 1024 * 1024) {
             throw new IllegalArgumentException("Ame asset data must contain 1–4 MiB of bytes");
         }
-        if (mime == null || !List.of("image/png", "image/jpeg", "image/webp", "image/svg+xml").contains(mime)) {
+        if (mime == null || !List.of("image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml").contains(mime)) {
             throw new IllegalArgumentException("unsupported Ame asset MIME type: " + mime);
         }
         if ("image/svg+xml".equals(mime)) {
