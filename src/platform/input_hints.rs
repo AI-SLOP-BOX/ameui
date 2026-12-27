@@ -512,6 +512,29 @@ impl InputHints {
     }
 }
 
+impl ImeAction {
+    /// Returns whether activating this IME action should insert a newline instead of dispatching.
+    #[must_use]
+    pub const fn should_insert_newline(self, multiline: bool, composing: bool) -> bool {
+        if composing {
+            return false;
+        }
+        matches!(self, Self::Default) && multiline
+    }
+
+    /// Returns whether this action requests moving focus to the next field.
+    #[must_use]
+    pub const fn advances_focus(self) -> bool {
+        matches!(self, Self::Next)
+    }
+
+    /// Returns whether this action triggers form/query submission instead of focus traversal.
+    #[must_use]
+    pub const fn submits_form(self) -> bool {
+        matches!(self, Self::Go | Self::Search | Self::Send | Self::Done)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{AutofillHint, InputHint, InputHints};
@@ -635,5 +658,16 @@ mod tests {
         let hints = InputHints::new(InputHint::Search).with_ime_action(ImeAction::Search);
         assert_eq!(hints.ime_action, ImeAction::Search);
         assert_eq!(hints.ime_action.android_ime_action(), 3);
+
+        assert!(ImeAction::Default.should_insert_newline(true, false));
+        assert!(!ImeAction::Default.should_insert_newline(true, true));
+        assert!(!ImeAction::Default.should_insert_newline(false, false));
+        assert!(!ImeAction::Send.should_insert_newline(true, false));
+        assert!(ImeAction::Next.advances_focus());
+        assert!(!ImeAction::Next.submits_form());
+        assert!(ImeAction::Search.submits_form());
+        assert!(ImeAction::Send.submits_form());
+        assert!(ImeAction::Go.submits_form());
+        assert!(ImeAction::Done.submits_form());
     }
 }
