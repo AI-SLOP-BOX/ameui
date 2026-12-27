@@ -285,6 +285,22 @@ impl SelectView {
             .find(|option| option.id == self.selected && option.disabled)
             .map(|_| "Selected option unavailable")
     }
+    /// Clears the selection to empty when `clearable` is enabled and control is active.
+    pub fn clear_selection(&mut self) -> bool {
+        if !self.can_clear() {
+            return false;
+        }
+        self.selected.clear();
+        true
+    }
+    /// Selects `id` when valid and enabled (or clears when `clearable` and `id` is empty).
+    pub fn select_option(&mut self, id: &str) -> bool {
+        let Some(resolved) = self.resolve_selection(id).map(str::to_owned) else {
+            return false;
+        };
+        self.selected = resolved;
+        true
+    }
     pub fn action_id(mut self, id: impl Into<String>) -> Self {
         self.action_id = Some(id.into());
         self
@@ -345,5 +361,18 @@ mod tests {
             disabled_selected.state_description(),
             Some("Selected option unavailable")
         );
+        let mut mutable = SelectView::new(
+            "a",
+            [
+                SelectOption::new("a", "Alpha"),
+                SelectOption::new("b", "Beta").disabled(true),
+            ],
+        )
+        .clearable(true);
+        assert!(!mutable.select_option("b"));
+        assert!(mutable.clear_selection());
+        assert!(mutable.is_empty_selection());
+        assert!(mutable.select_option("a"));
+        assert_eq!(mutable.selected, "a");
     }
 }
