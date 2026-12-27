@@ -71,7 +71,7 @@ mod parser;
 #[path = "lang/runtime.rs"]
 pub(in crate::lang) mod runtime;
 
-pub use manifest::AmeEdition;
+pub use manifest::{AmeEdition, parse_edition_manifest};
 
 // Cached tree visibility / selection computation result aliases shared by
 // the runtime and the virtual-list binding support modules.
