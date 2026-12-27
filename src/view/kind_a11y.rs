@@ -50,4 +50,8 @@ pub enum AccessibilityRole {
     Select,
     Image,
     Status,
+    Table,
+    Row,
+    Cell,
+    ColumnHeader,
 }

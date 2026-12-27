@@ -156,6 +156,10 @@ fn declared_role(role: AccessibilityRole) -> &'static str {
         AccessibilityRole::Select => "select",
         AccessibilityRole::Image => "image",
         AccessibilityRole::Status => "status",
+        AccessibilityRole::Table => "table",
+        AccessibilityRole::Row => "row",
+        AccessibilityRole::Cell => "cell",
+        AccessibilityRole::ColumnHeader => "column_header",
     }
 }
 
