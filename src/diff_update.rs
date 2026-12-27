@@ -375,6 +375,35 @@ where
         self.edits.iter().filter(|edit| !edit.is_retain()).count()
     }
 
+    /// Number of insert steps in this diff.
+    pub fn insert_count(&self) -> usize {
+        self.edits
+            .iter()
+            .filter(|edit| matches!(edit, ListEdit::Insert { .. }))
+            .count()
+    }
+
+    /// Number of remove steps in this diff.
+    pub fn remove_count(&self) -> usize {
+        self.edits
+            .iter()
+            .filter(|edit| matches!(edit, ListEdit::Remove { .. }))
+            .count()
+    }
+
+    /// Number of move steps in this diff.
+    pub fn move_count(&self) -> usize {
+        self.edits
+            .iter()
+            .filter(|edit| matches!(edit, ListEdit::Move { .. }))
+            .count()
+    }
+
+    /// Number of retain (unchanged) steps in this diff.
+    pub fn retain_count(&self) -> usize {
+        self.edits.iter().filter(|edit| edit.is_retain()).count()
+    }
+
     /// Applies the script to the key sequence it was computed against,
     /// reproducing `new`. Retains and moves reuse the original key value.
     pub fn apply_to_keys(&self, old: &[K]) -> Vec<K> {

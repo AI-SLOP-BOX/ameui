@@ -202,6 +202,14 @@ impl ValueRange {
     pub fn intersects(&self, other: Self) -> bool {
         self.start <= other.end && self.end >= other.start
     }
+
+    pub fn span(&self) -> f64 {
+        self.end - self.start
+    }
+
+    pub fn clamp(&self, value: f64) -> f64 {
+        finite_or(value, self.start).clamp(self.start, self.end)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -274,6 +282,13 @@ impl ViewportTransform {
     /// Pan implied by dragging from one pixel to another.
     pub fn pan_to_screen(self, from_px: f64, to_px: f64) -> Self {
         self.pan_by_screen(to_px - from_px)
+    }
+
+    /// Resets zoom and pan back to the full normalized domain `[0, 1]`.
+    pub fn reset(mut self) -> Self {
+        self.window_start = 0.0;
+        self.window_width = 1.0;
+        self
     }
 
     /// Screen pixel -> normalized domain position (exact inverse of

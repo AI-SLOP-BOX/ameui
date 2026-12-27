@@ -439,6 +439,26 @@ pub struct SelectionBoundaries {
     pub visual_spans: Vec<(usize, usize)>,
 }
 
+impl SelectionBoundaries {
+    /// Returns `true` when a logical selection splits into multiple disjoint
+    /// visual paint spans (mixed LTR + RTL content).
+    pub fn is_discontiguous(&self) -> bool {
+        self.visual_spans.len() > 1
+    }
+}
+
+/// Returns `true` when the logical byte offset lies inside a run whose
+/// absolute UAX #9 embedding level is odd (right-to-left) under `dir`.
+pub fn is_rtl_offset(runs: &[BidiRun], byte_index: usize, dir: Direction) -> bool {
+    if let Some(run) = runs
+        .iter()
+        .find(|run| byte_index >= run.byte_start && byte_index < run.byte_end)
+    {
+        return (dir.base_level().saturating_add(run.level)) % 2 == 1;
+    }
+    dir.is_rtl()
+}
+
 /// Compute [`SelectionBoundaries`] with an LTR paragraph base (the common
 /// default). For an RTL paragraph use [`selection_boundaries_in`].
 pub fn selection_boundaries(start: usize, end: usize, runs: &[BidiRun]) -> SelectionBoundaries {
