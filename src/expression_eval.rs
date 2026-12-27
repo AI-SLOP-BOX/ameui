@@ -161,6 +161,7 @@ impl<'a> Parser<'a> {
             }
             self.pos += 1;
             return match (name, args.as_slice()) {
+                ("abs", [a]) => Ok(a.abs()),
                 ("min", [a, b]) => Ok(a.min(*b)),
                 ("max", [a, b]) => Ok(a.max(*b)),
                 ("clamp", [v, lo, hi]) => {
@@ -204,5 +205,12 @@ mod tests {
 
         let deep_unary = format!("{}1", "-".repeat(200));
         assert!(eval_expression(&deep_unary, &vars).is_err());
+    }
+
+    #[test]
+    fn expression_eval_supports_abs() {
+        let vars = HashMap::new();
+        assert_eq!(eval_expression("abs(-42.5)", &vars).unwrap(), 42.5);
+        assert!(eval_expression("abs(1, 2)", &vars).is_err());
     }
 }
