@@ -157,6 +157,8 @@ impl ReorderableRowController {
                     Some(RowGestureEvent::SwipeUpdate { dx })
                 } else if self.pointer_kind == RowPointerKind::Mouse {
                     self.mode = RowInteractionMode::Reordering;
+                    self.last_target =
+                        reorder_target_index(self.index, dy, row_height_px, item_count);
                     Some(RowGestureEvent::ReorderStart { index: self.index })
                 } else {
                     // Touch vertical drag before delay yields to scrolling.
@@ -273,6 +275,42 @@ mod tests {
         assert_eq!(
             c.pointer_up(150.0),
             Some(RowGestureEvent::SwipeCancel { index: 0 })
+        );
+    }
+
+    #[test]
+    fn mouse_single_move_crossing_multiple_rows_preserves_target_and_clamps() {
+        let mut c = ReorderableRowController::default();
+        c.pointer_down(1, RowPointerKind::Mouse, 0.0, 0.0, 0);
+        assert_eq!(
+            c.pointer_move(0.0, 96.0, 48.0, 5),
+            Some(RowGestureEvent::ReorderStart { index: 1 })
+        );
+        assert_eq!(
+            c.pointer_up(0.0),
+            Some(RowGestureEvent::ReorderCommit { from: 1, to: 3 })
+        );
+
+        // Negative direction and lower clamp.
+        c.pointer_down(2, RowPointerKind::Mouse, 0.0, 100.0, 10);
+        assert_eq!(
+            c.pointer_move(0.0, -200.0, 48.0, 5),
+            Some(RowGestureEvent::ReorderStart { index: 2 })
+        );
+        assert_eq!(
+            c.pointer_up(0.0),
+            Some(RowGestureEvent::ReorderCommit { from: 2, to: 0 })
+        );
+
+        // Upper clamp.
+        c.pointer_down(2, RowPointerKind::Mouse, 0.0, 0.0, 20);
+        assert_eq!(
+            c.pointer_move(0.0, 500.0, 48.0, 5),
+            Some(RowGestureEvent::ReorderStart { index: 2 })
+        );
+        assert_eq!(
+            c.pointer_up(0.0),
+            Some(RowGestureEvent::ReorderCommit { from: 2, to: 4 })
         );
     }
 }

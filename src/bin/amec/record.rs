@@ -182,7 +182,12 @@ fn apply_step(
     let width_half = f64::from(viewport.width) * 0.5;
     let height_half = f64::from(viewport.height) * 0.5;
     match *step {
-        RecordStep::Move { x, y, .. } | RecordStep::Click { x, y, .. } => {
+        RecordStep::Move { x, y, .. } => {
+            harness
+                .move_pointer(x, y)
+                .map_err(|error| error.to_string())?;
+        }
+        RecordStep::Click { x, y, .. } => {
             harness.click_at(x, y).map_err(|error| error.to_string())?;
         }
         RecordStep::Key { ref key, .. } => {
