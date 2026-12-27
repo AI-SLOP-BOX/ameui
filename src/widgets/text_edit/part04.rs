@@ -314,6 +314,103 @@ impl WidgetRenderer {
         }
         changed
     }
+
+    /// Captures a bounded UTF-16 surrounding-text snapshot for the focused editor (#1315).
+    ///
+    /// Password fields are redacted to empty text and zero selection range.
+    pub fn surrounding_text_snapshot(
+        &self,
+        session_id: u64,
+    ) -> Option<crate::platform::SurroundingTextSnapshot> {
+        let field = self.focused_field()?;
+        let hint = if field.password {
+            crate::platform::InputHint::Password
+        } else {
+            crate::platform::InputHint::Normal
+        };
+        let (start, end) = selection_range(&field.editor.get(), &field.value);
+        Some(crate::platform::SurroundingTextSnapshot::capture(
+            session_id,
+            &field.value,
+            start,
+            end,
+            crate::platform::InputHints::new(hint),
+        ))
+    }
+
+    /// Atomically replaces a UTF-16 range in the focused editable field for the active IME session (#1315).
+    ///
+    /// Rejects stale `request_session_id`, invalid UTF-16 surrogate boundaries, and read-only fields.
+    /// Records an undo snapshot and clears transient IME preedit on success.
+    pub fn replace_surrounding_text_utf16(
+        &mut self,
+        active_session_id: u64,
+        request_session_id: u64,
+        start_utf16: usize,
+        end_utf16: usize,
+        replacement: &str,
+    ) -> Option<(ViewId, String)> {
+        let (replacement, _) = crate::cap_policy::clamp_paste_text(replacement);
+        let field = self.focused_field()?.clone();
+        if !field.editable {
+            return None;
+        }
+        let normalized = if field.multiline {
+            replacement.replace("\r\n", "\n").replace('\r', "\n")
+        } else {
+            replacement.to_owned()
+        };
+        let sanitized: String = normalized
+            .chars()
+            .filter(|character| {
+                if field.multiline {
+                    !character.is_control() || matches!(character, '\n' | '\t')
+                } else {
+                    !character.is_control()
+                }
+            })
+            .collect();
+        let next_value = crate::platform::apply_ime_replacement(
+            active_session_id,
+            request_session_id,
+            &field.value,
+            start_utf16,
+            end_utf16,
+            &sanitized,
+        )?;
+        let start_byte = crate::platform::utf16_offset_to_utf8(&field.value, start_utf16)?;
+        let next_cursor = (start_byte + sanitized.len()).min(next_value.len());
+        let host_undo = self.host_text_undo_enabled;
+        let path = field.identity.clone();
+        let prev_value = field.value.clone();
+        field.editor.update(|editor| {
+            if next_value != prev_value && !host_undo {
+                push_text_history(
+                    &mut editor.undo,
+                    TextEditSnapshot {
+                        value: prev_value,
+                        cursor: editor.cursor,
+                        anchor: editor.anchor,
+                        cursor_affinity: editor.cursor_affinity,
+                        anchor_affinity: editor.anchor_affinity,
+                    },
+                );
+                editor.redo.clear();
+            }
+            editor.cursor = next_cursor;
+            editor.anchor = next_cursor;
+            editor.block_selection = None;
+            editor.block_selection_anchor = None;
+            editor.preedit.clear();
+            editor.preedit_cursor = None;
+            editor.preferred_x = None;
+            editor.last_insert = None;
+            editor.last_insert_cursor = None;
+        });
+        self.machines.ime.finish();
+        self.update_cached_value(&path, &next_value);
+        Some((field.id, next_value))
+    }
 }
 
 #[cfg(test)]
@@ -356,5 +453,88 @@ mod preedit_commit_tests {
         let field = renderer.focused_field().expect("field still focused");
         assert!(field.editor.get().preedit.is_empty());
         assert_eq!(field.editor.get().preedit_cursor, None);
+    }
+
+    #[test]
+    fn surrounding_text_and_utf16_replace_handle_japanese_emoji_and_stale_session() {
+        let mut renderer = WidgetRenderer::new();
+        let context = crate::state::StateContext::default();
+        let mut states = context.view_state_store();
+        let theme = Theme::dark();
+        let viewport = Viewport {
+            width: 400,
+            height: 120,
+        };
+        let tree = View::TextField(TextFieldView::new("a😀bあ", "placeholder"))
+            .build()
+            .expect("builds")
+            .tree;
+        let id = tree.root.id;
+        let mut scene = vello::Scene::new();
+        renderer
+            .draw(&mut scene, &tree, viewport, &mut states, &theme, 1.0)
+            .expect("draws text field");
+        let b = renderer.text_field_bounds[0].clone();
+        assert!(renderer.set_focus_at(
+            f64::from(b.x + b.width - 12.0),
+            f64::from(b.y + b.height * 0.5)
+        ));
+
+        let snap = renderer
+            .surrounding_text_snapshot(42)
+            .expect("snapshot available");
+        assert_eq!(snap.session_id, 42);
+        assert_eq!(snap.text, "a😀bあ");
+
+        // Stale session and mid-surrogate UTF-16 offset must be rejected.
+        assert!(
+            renderer
+                .replace_surrounding_text_utf16(42, 41, 1, 3, "X")
+                .is_none()
+        );
+        assert!(
+            renderer
+                .replace_surrounding_text_utf16(42, 42, 2, 3, "X")
+                .is_none()
+        );
+
+        // Replace emoji (UTF-16 range 1..3) atomically and clear preedit.
+        assert!(renderer.update_preedit("仮".to_owned(), Some((0, 3))));
+        let updated = renderer.replace_surrounding_text_utf16(42, 42, 1, 3, "Z");
+        assert_eq!(updated, Some((id, "aZbあ".to_owned())));
+        let field = renderer.focused_field().expect("field still focused");
+        assert!(field.editor.get().preedit.is_empty());
+        assert_eq!(field.editor.get().undo.len(), 1);
+    }
+
+    #[test]
+    fn surrounding_text_redacts_password_field() {
+        let mut renderer = WidgetRenderer::new();
+        let context = crate::state::StateContext::default();
+        let mut states = context.view_state_store();
+        let theme = Theme::dark();
+        let viewport = Viewport {
+            width: 400,
+            height: 120,
+        };
+        let tree = View::TextField(TextFieldView::new("secret", "pw").password(true))
+            .build()
+            .expect("builds")
+            .tree;
+        let mut scene = vello::Scene::new();
+        renderer
+            .draw(&mut scene, &tree, viewport, &mut states, &theme, 1.0)
+            .expect("draws password field");
+        let b = renderer.text_field_bounds[0].clone();
+        assert!(renderer.set_focus_at(
+            f64::from(b.x + b.width - 12.0),
+            f64::from(b.y + b.height * 0.5)
+        ));
+        let snap = renderer
+            .surrounding_text_snapshot(7)
+            .expect("snapshot available");
+        assert!(snap.text.is_empty());
+        assert_eq!(snap.selection_start_utf16, 0);
+        assert_eq!(snap.selection_end_utf16, 0);
     }
 }
