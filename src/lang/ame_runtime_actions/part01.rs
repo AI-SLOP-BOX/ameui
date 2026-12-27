@@ -431,16 +431,14 @@ impl AmeRuntime {
                 });
             }
             None => {
-                let content =
-                    match read_text_bounded_typed(std::path::Path::new(&path), MAX_FILE_READ_BYTES)
-                    {
-                        Ok(text) => Some(text),
-                        Err(err) => {
-                            eprintln!("ame: file_read `{path}` rejected: {}", err.message());
-                            None
-                        }
-                    };
-                apply(self, content);
+                match read_text_bounded_typed(std::path::Path::new(&path), MAX_FILE_READ_BYTES) {
+                    Ok(text) => apply(self, Some(text)),
+                    Err(err) => {
+                        let message = format!("file_read `{path}` rejected: {}", err.message());
+                        eprintln!("ame: {message}");
+                        self.propose_toast(message, crate::notification::ToastTone::Error);
+                    }
+                }
             }
         }
         Ok(())
@@ -703,6 +701,33 @@ mod bounded_read_tests {
             "file is not valid UTF-8"
         );
         assert_eq!(BoundedReadError::Io.message(), "failed to read file");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_text_bounded_typed_exact_boundary_and_empty_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "ame_bounded_read_edge_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        let empty = dir.join("empty.txt");
+        let exact = dir.join("exact.txt");
+        let over = dir.join("over.txt");
+        let _ = std::fs::write(&empty, "");
+        let _ = std::fs::write(&exact, "12345");
+        let _ = std::fs::write(&over, "123456");
+
+        assert_eq!(read_text_bounded_typed(&empty, 0), Ok(String::new()));
+        assert_eq!(read_text_bounded_typed(&exact, 5), Ok("12345".to_owned()));
+        assert_eq!(
+            read_text_bounded_typed(&over, 5),
+            Err(BoundedReadError::TooLarge { max_bytes: 5 })
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
