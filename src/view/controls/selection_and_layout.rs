@@ -419,6 +419,30 @@ impl SelectView {
         }
         false
     }
+
+    /// Selects the first enabled option (Home key behavior).
+    pub fn select_first_enabled(&mut self) -> bool {
+        if self.disabled {
+            return false;
+        }
+        let Some(opt) = self.options.iter().find(|opt| !opt.disabled) else {
+            return false;
+        };
+        self.selected = opt.id.clone();
+        true
+    }
+
+    /// Selects the last enabled option (End key behavior).
+    pub fn select_last_enabled(&mut self) -> bool {
+        if self.disabled {
+            return false;
+        }
+        let Some(opt) = self.options.iter().rev().find(|opt| !opt.disabled) else {
+            return false;
+        };
+        self.selected = opt.id.clone();
+        true
+    }
 }
 
 #[cfg(test)]
@@ -453,5 +477,22 @@ mod select_nav_enabled_tests {
         assert_eq!(view.selected, "c");
         assert!(view.select_prev_enabled());
         assert_eq!(view.selected, "a");
+    }
+
+    #[test]
+    fn select_first_and_last_skip_disabled_edges() {
+        let mut view = SelectView::new(
+            "",
+            vec![
+                SelectOption::new("d1", "Disabled 1").disabled(true),
+                SelectOption::new("a", "Alpha"),
+                SelectOption::new("b", "Beta"),
+                SelectOption::new("d2", "Disabled 2").disabled(true),
+            ],
+        );
+        assert!(view.select_first_enabled());
+        assert_eq!(view.selected, "a");
+        assert!(view.select_last_enabled());
+        assert_eq!(view.selected, "b");
     }
 }
