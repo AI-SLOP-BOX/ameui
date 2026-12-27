@@ -623,7 +623,11 @@ impl DockLayout {
         } else {
             let root = remove_panel(self.root.clone(), panel)
                 .ok_or_else(|| DockError::MissingPanel(panel.to_owned()))?;
-            Some(Self::from_root(root)?)
+            let mut remaining = Self::from_root(root)?;
+            if self.maximized_panel.as_deref() != Some(panel) {
+                remaining.maximized_panel = self.maximized_panel.clone();
+            }
+            Some(remaining)
         };
 
         let destination_root = match position {
