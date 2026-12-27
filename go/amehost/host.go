@@ -191,7 +191,7 @@ func (h *Host) SendAsset(assetID string, revision uint64, mime string, data []by
 		return errors.New("Ame asset data must contain 1–4 MiB of bytes")
 	}
 	switch mime {
-	case "image/png", "image/jpeg", "image/webp":
+	case "image/png", "image/jpeg", "image/webp", "image/gif":
 	case "image/svg+xml":
 		if !utf8.Valid(data) {
 			return errors.New("SVG asset data must be valid UTF-8")
