@@ -2,6 +2,8 @@
 
 #![forbid(unsafe_code)]
 
+use std::collections::HashSet;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct OpId {
     pub seq: u64,
@@ -28,12 +30,21 @@ struct Node {
     deleted: bool,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct PendingInsert {
+    id: OpId,
+    after: OpId,
+    ch: char,
+}
+
 /// Deterministic RGA text sequence supporting out-of-order peer operation convergence.
 #[derive(Debug, Default, Clone)]
 pub struct CrdtText {
     client_id: u64,
     next_seq: u64,
     nodes: Vec<Node>,
+    pending_inserts: Vec<PendingInsert>,
+    pending_deletes: HashSet<OpId>,
 }
 
 impl CrdtText {
@@ -42,6 +53,8 @@ impl CrdtText {
             client_id,
             next_seq: 1,
             nodes: Vec::new(),
+            pending_inserts: Vec::new(),
+            pending_deletes: HashSet::new(),
         }
     }
 
@@ -72,39 +85,27 @@ impl CrdtText {
     pub fn apply(&mut self, op: &TextOp) {
         match *op {
             TextOp::Insert { id, after, ch } => {
-                if self.nodes.iter().any(|n| n.id == id) {
+                if self.nodes.iter().any(|n| n.id == id)
+                    || self.pending_inserts.iter().any(|p| p.id == id)
+                {
                     return;
                 }
                 self.next_seq = self.next_seq.max(id.seq.saturating_add(1));
-                let mut pos = match after {
-                    None => 0,
-                    Some(aid) => self
-                        .nodes
-                        .iter()
-                        .position(|n| n.id == aid)
-                        .map(|i| i + 1)
-                        .unwrap_or(self.nodes.len()),
-                };
-                // Deterministic tie-breaking: higher OpId goes first among siblings with same `after`.
-                while pos < self.nodes.len()
-                    && self.nodes[pos].after == after
-                    && self.nodes[pos].id > id
+                if let Some(aid) = after
+                    && !self.nodes.iter().any(|n| n.id == aid)
                 {
-                    pos += 1;
+                    self.pending_inserts
+                        .push(PendingInsert { id, after: aid, ch });
+                    return;
                 }
-                self.nodes.insert(
-                    pos,
-                    Node {
-                        id,
-                        after,
-                        ch,
-                        deleted: false,
-                    },
-                );
+                self.place_insert(id, after, ch);
+                self.drain_pending_inserts();
             }
             TextOp::Delete { target } => {
                 if let Some(node) = self.nodes.iter_mut().find(|n| n.id == target) {
                     node.deleted = true;
+                } else {
+                    self.pending_deletes.insert(target);
                 }
             }
         }
@@ -116,6 +117,64 @@ impl CrdtText {
             .filter(|n| !n.deleted)
             .map(|n| n.ch)
             .collect()
+    }
+
+    fn place_insert(&mut self, id: OpId, after: Option<OpId>, ch: char) {
+        let mut pos = match after {
+            None => 0,
+            Some(aid) => self
+                .nodes
+                .iter()
+                .position(|n| n.id == aid)
+                .map(|i| i + 1)
+                .unwrap_or(self.nodes.len()),
+        };
+        // Deterministic tie-breaking: higher OpId goes first among siblings with same `after`,
+        // skipping each higher-priority sibling's entire descendant subtree.
+        while pos < self.nodes.len() && self.nodes[pos].after == after && self.nodes[pos].id > id {
+            pos = self.subtree_end(pos);
+        }
+        let deleted = self.pending_deletes.remove(&id);
+        self.nodes.insert(
+            pos,
+            Node {
+                id,
+                after,
+                ch,
+                deleted,
+            },
+        );
+    }
+
+    fn subtree_end(&self, root_idx: usize) -> usize {
+        let mut in_subtree = HashSet::new();
+        in_subtree.insert(self.nodes[root_idx].id);
+        let mut idx = root_idx + 1;
+        while idx < self.nodes.len() {
+            if let Some(parent) = self.nodes[idx].after
+                && in_subtree.contains(&parent)
+            {
+                in_subtree.insert(self.nodes[idx].id);
+                idx += 1;
+            } else {
+                break;
+            }
+        }
+        idx
+    }
+
+    fn drain_pending_inserts(&mut self) {
+        loop {
+            let Some(pos) = self
+                .pending_inserts
+                .iter()
+                .position(|pending| self.nodes.iter().any(|n| n.id == pending.after))
+            else {
+                break;
+            };
+            let pending = self.pending_inserts.remove(pos);
+            self.place_insert(pending.id, Some(pending.after), pending.ch);
+        }
     }
 
     fn visible_op_id(&self, visible_idx: usize) -> Option<OpId> {
@@ -165,5 +224,50 @@ mod tests {
         assert_eq!(doc.text(), "X");
         let _ = doc.insert_at(1, 'Y');
         assert_eq!(doc.text(), "XY");
+    }
+
+    #[test]
+    fn concurrent_siblings_with_descendants_converge_across_peers() {
+        let mut a = CrdtText::new(1);
+        let mut b = CrdtText::new(2);
+        let mut c = CrdtText::new(3);
+
+        let op_a1 = a.insert_at(0, 'A');
+        let op_a2 = a.insert_at(1, 'a');
+        let op_b1 = b.insert_at(0, 'B');
+
+        // Peer A receives B after inserting A and child a.
+        a.apply(&op_b1);
+        // Peer B receives A then a after inserting B.
+        b.apply(&op_a1);
+        b.apply(&op_a2);
+        // Peer C receives child a before parent A, and B last.
+        c.apply(&op_a2);
+        c.apply(&op_a1);
+        c.apply(&op_b1);
+
+        assert_eq!(a.text(), "BAa");
+        assert_eq!(b.text(), "BAa");
+        assert_eq!(c.text(), "BAa");
+    }
+
+    #[test]
+    fn delete_before_insert_and_duplicates_converge() {
+        let mut a = CrdtText::new(1);
+        let mut b = CrdtText::new(2);
+
+        let op_a1 = a.insert_at(0, 'A');
+        let del_a1 = a.delete_at(0).unwrap();
+        let op_a2 = a.insert_at(0, 'Z');
+
+        // Deliver delete before insert and duplicate ops.
+        b.apply(&del_a1);
+        b.apply(&del_a1);
+        b.apply(&op_a2);
+        b.apply(&op_a1);
+        b.apply(&op_a1);
+
+        assert_eq!(a.text(), "Z");
+        assert_eq!(b.text(), "Z");
     }
 }

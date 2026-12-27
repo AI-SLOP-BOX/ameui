@@ -359,24 +359,35 @@ impl<T: Clone + PartialEq> UndoHistory<T> {
 pub struct CrdtUndoDocument {
     crdt: crate::crdt_text::CrdtText,
     history: UndoHistory<String>,
+    undo_ops: VecDeque<crate::crdt_text::TextOp>,
 }
 
 impl CrdtUndoDocument {
     pub fn new(client_id: u64, max_undo: usize) -> Self {
         let crdt = crate::crdt_text::CrdtText::new(client_id);
         let history = UndoHistory::new(crdt.text(), max_undo);
-        Self { crdt, history }
+        Self {
+            crdt,
+            history,
+            undo_ops: VecDeque::new(),
+        }
     }
 
     pub fn insert_char(&mut self, index: usize, ch: char) -> crate::crdt_text::TextOp {
         let op = self.crdt.insert_at(index, ch);
-        self.history.record("insert", self.crdt.text());
+        if self.history.record("insert", self.crdt.text()) {
+            self.undo_ops.push_back(op.clone());
+            self.sync_undo_ops_bound();
+        }
         op
     }
 
     pub fn apply_remote(&mut self, op: &crate::crdt_text::TextOp) {
         self.crdt.apply(op);
-        self.history.record("remote", self.crdt.text());
+        if self.history.record("remote", self.crdt.text()) {
+            self.undo_ops.push_back(op.clone());
+            self.sync_undo_ops_bound();
+        }
     }
 
     pub fn text(&self) -> String {
@@ -384,11 +395,22 @@ impl CrdtUndoDocument {
     }
 
     pub fn undo(&mut self) -> Option<&str> {
-        self.history.undo()
+        let label = self.history.undo()?;
+        if let Some(crate::crdt_text::TextOp::Insert { id, .. }) = self.undo_ops.pop_back() {
+            self.crdt
+                .apply(&crate::crdt_text::TextOp::Delete { target: id });
+        }
+        Some(label)
     }
 
     pub fn snapshot_text(&self) -> &str {
         self.history.current()
+    }
+
+    fn sync_undo_ops_bound(&mut self) {
+        while self.undo_ops.len() > self.history.undo_len() {
+            self.undo_ops.pop_front();
+        }
     }
 }
 
@@ -567,5 +589,20 @@ mod tests {
         doc_b.apply_remote(&op_a);
         assert_eq!(doc_a.text(), doc_b.text());
         assert_eq!(doc_a.undo(), Some("remote"));
+        assert_eq!(doc_a.text(), doc_a.snapshot_text());
+        assert_eq!(doc_a.text(), "A");
+    }
+
+    #[test]
+    fn crdt_undo_updates_live_text_and_subsequent_edits() {
+        let mut doc = crate::undo::CrdtUndoDocument::new(1, 16);
+        doc.insert_char(0, 'A');
+        assert_eq!(doc.text(), "A");
+        assert_eq!(doc.undo(), Some("insert"));
+        assert_eq!(doc.text(), "");
+        assert_eq!(doc.snapshot_text(), "");
+        doc.insert_char(0, 'B');
+        assert_eq!(doc.text(), "B");
+        assert_eq!(doc.snapshot_text(), "B");
     }
 }
