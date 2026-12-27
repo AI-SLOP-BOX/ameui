@@ -57,6 +57,16 @@ impl WaveformPeakMipmap {
         }
     }
 
+    /// Returns `true` when no samples are indexed.
+    pub fn is_empty(&self) -> bool {
+        self.sample_count == 0
+    }
+
+    /// Number of mipmap resolution levels stored.
+    pub fn level_count(&self) -> usize {
+        self.levels.len()
+    }
+
     /// Generates `pixel_width` waveform bars for `[start_sample..end_sample]` inside `[0..height]`.
     pub fn build_bars(
         &self,
@@ -150,6 +160,21 @@ impl SpectrumAnalyzer {
 
     pub fn bands(&self) -> &[f32] {
         &self.bands
+    }
+
+    /// Clears all smoothed spectrum band levels to zero (e.g. on pause/seek).
+    pub fn reset(&mut self) {
+        self.bands.fill(0.0);
+    }
+
+    /// Returns `(band_index, level)` for the loudest current band, if any.
+    pub fn peak_band(&self) -> Option<(usize, f32)> {
+        self.bands
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|(_, v)| v.is_finite())
+            .max_by(|a, b| a.1.total_cmp(&b.1))
     }
 
     /// Analyzes a short PCM window (e.g. 256..1024 samples) and updates smoothed band levels `[0.0, 1.0]`.
@@ -267,5 +292,19 @@ mod tests {
                 .iter()
                 .all(|v| v.is_finite())
         );
+    }
+
+    #[test]
+    fn reset_and_peak_band_reflect_smoothed_energy() {
+        let mut spec = SpectrumAnalyzer::new(8);
+        let samples: Vec<f32> = (0..256)
+            .map(|i| (TAU * 1_000.0 * (i as f32) / 48_000.0).sin() * 0.8)
+            .collect();
+        spec.process_frame(&samples, 48_000.0);
+        let (_, peak) = spec.peak_band().unwrap();
+        assert!(peak > 0.0);
+        spec.reset();
+        assert_eq!(spec.peak_band().map(|(_, v)| v), Some(0.0));
+        assert!(WaveformPeakMipmap::from_mono_samples(&[]).is_empty());
     }
 }
