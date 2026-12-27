@@ -149,6 +149,9 @@ impl WidgetRenderer {
         };
         let option_index = filtered.get(self.select_menu_cursor).copied()?;
         let option = bounds.options.get(option_index)?;
+        if option.disabled {
+            return None;
+        }
         self.open_select = None;
         self.select_menu_scroll = 0;
         self.select_menu_cursor = 0;
@@ -277,5 +280,62 @@ mod menu_regression_tests {
         assert!(renderer.select_search_query.is_empty());
         assert!(renderer.select_search_preedit.is_empty());
         assert_eq!(renderer.select_menu_cursor, 0);
+    }
+
+    #[test]
+    fn disabled_select_options_are_skipped_and_cannot_be_committed() {
+        let mut renderer = WidgetRenderer::new();
+        let identity = NodePath::default();
+        renderer.focused_button = Some(identity.clone());
+        renderer.open_select = Some(identity.clone());
+        renderer.select_menu_cursor = 0;
+        renderer.select_bounds.push(SelectBounds {
+            id: ViewId(1234),
+            identity: identity.clone(),
+            x: 10.0,
+            y: 10.0,
+            width: 180.0,
+            height: 36.0,
+            selected: "a".to_owned(),
+            options: vec![
+                SelectOption::new("a", "Alpha"),
+                SelectOption::new("b", "Beta").disabled(true),
+                SelectOption::new("c", "Gamma"),
+            ],
+            disabled: false,
+            searchable: false,
+            menu_x: 10.0,
+            menu_y: 50.0,
+            menu_width: 180.0,
+            menu_start: 0,
+            visible_count: 3,
+            menu_scale: 1.0,
+            menu_filtered: vec![0, 1, 2],
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+            clips: Vec::new(),
+            search_ime_cursor_rect: None,
+        });
+
+        // Arrow down from Alpha (0) skips disabled Beta (1) -> lands on Gamma (2).
+        let _ = renderer.move_focused_select(1);
+        assert_eq!(renderer.select_menu_cursor, 2);
+
+        // Clicking disabled Beta (row 1) consumes click without selecting or closing.
+        let (handled, changed) = renderer.activate_select_at(40.0, 50.0 + 32.0 + 16.0);
+        assert!(handled);
+        assert!(changed.is_none());
+        assert!(renderer.open_select.is_some());
+
+        // Attempting to commit a disabled option directly returns None and keeps menu open.
+        renderer.select_menu_cursor = 1;
+        assert!(renderer.commit_open_select().is_none());
+        assert!(renderer.open_select.is_some());
+
+        // Committing enabled Gamma works.
+        renderer.select_menu_cursor = 2;
+        assert_eq!(
+            renderer.commit_open_select(),
+            Some((ViewId(1234), "c".to_owned()))
+        );
     }
 }

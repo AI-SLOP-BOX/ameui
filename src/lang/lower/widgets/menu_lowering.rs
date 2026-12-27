@@ -157,7 +157,11 @@ pub(super) fn lower_select_option_nodes(
 ) -> Result<(), String> {
     for node in nodes {
         match node {
-            SelectOptionNode::Option { id, label } => {
+            SelectOptionNode::Option {
+                id,
+                label,
+                disabled,
+            } => {
                 let id_str = match id {
                     Expr::Literal(Value::String(s)) => render_template(s, states)?,
                     expr => evaluate(expr, states)?.display(),
@@ -166,7 +170,16 @@ pub(super) fn lower_select_option_nodes(
                     Expr::Literal(Value::String(s)) => render_template(s, states)?,
                     expr => evaluate(expr, states)?.display(),
                 };
-                push_validated_select_option(id_str, label_str, out)?;
+                let is_disabled = match disabled {
+                    Some(expr) => match evaluate(expr, states)? {
+                        Value::Bool(flag) => flag,
+                        _ => {
+                            return Err("Select Option `disabled` must evaluate to Bool".to_owned());
+                        }
+                    },
+                    None => false,
+                };
+                push_validated_select_option(id_str, label_str, is_disabled, out)?;
             }
             SelectOptionNode::If {
                 condition,
@@ -226,7 +239,14 @@ pub(super) fn lower_select_options_source(
             .ok_or_else(|| "Select `options` record must contain a `label` field".to_owned())?;
         let id_str = id_val.display();
         let label_str = label_val.display();
-        push_validated_select_option(id_str, label_str, out)?;
+        let is_disabled = match fields.get("disabled") {
+            Some(Value::Bool(flag)) => *flag,
+            Some(_) => {
+                return Err("Select `options` record `disabled` field must be Bool".to_owned());
+            }
+            None => false,
+        };
+        push_validated_select_option(id_str, label_str, is_disabled, out)?;
     }
     Ok(())
 }
@@ -262,6 +282,7 @@ fn lower_foreach_nodes<T>(
 fn push_validated_select_option(
     id_str: String,
     label_str: String,
+    disabled: bool,
     out: &mut Vec<crate::view::SelectOption>,
 ) -> Result<(), String> {
     if id_str.trim().is_empty() || id_str.chars().count() > 256 {
@@ -270,7 +291,7 @@ fn push_validated_select_option(
     if label_str.trim().is_empty() || label_str.chars().count() > 1024 {
         return Err("Select option labels must contain 1–1024 characters".to_owned());
     }
-    out.push(crate::view::SelectOption::new(id_str, label_str));
+    out.push(crate::view::SelectOption::new(id_str, label_str).disabled(disabled));
     Ok(())
 }
 
