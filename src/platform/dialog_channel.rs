@@ -125,6 +125,14 @@ impl<T> FileDialogHandle<T> {
         guard.android_request_code = Some(request_code);
     }
 
+    /// Returns the currently bound Android SAF request code, if any (#1367).
+    pub fn android_request_code(&self) -> Option<i32> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .android_request_code
+    }
+
     /// Cancels this handle, clearing any queued items and suppressing late outcomes (#127).
     pub fn cancel(&self) {
         let android_code = {
@@ -467,9 +475,12 @@ mod android_cancel_tests {
         let slot = register_pending_android_dialog(code);
         let handle = FileDialogHandle::<DialogOutcome>::new();
         handle.bind_android_request_code(code);
+        assert_eq!(handle.android_request_code(), Some(code));
         handle.cancel();
         assert!(handle.is_cancelled());
+        assert_eq!(handle.android_request_code(), None);
         assert_eq!(*slot.0.lock().unwrap(), Some(DialogOutcome::Cancelled));
+        handle.cancel();
     }
 
     #[test]
@@ -479,6 +490,7 @@ mod android_cancel_tests {
         let handle = FileDialogHandle::<DialogOutcome>::new();
         handle.cancel();
         handle.bind_android_request_code(code);
+        assert_eq!(handle.android_request_code(), None);
         assert_eq!(*slot.0.lock().unwrap(), Some(DialogOutcome::Cancelled));
     }
 }
