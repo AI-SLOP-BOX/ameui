@@ -553,6 +553,11 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                 } else {
                     row
                 };
+                let row = View::accessible(
+                    row,
+                    crate::view::AccessibilityRole::Row,
+                    format!("Row {}", start_index + visible_offset + 1),
+                );
                 rows.push((key, row));
             }
             let localized_columns = columns
@@ -581,7 +586,11 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                             format!("Sort by {label}"),
                         )
                     } else {
-                        View::Caption(label.clone())
+                        View::accessible(
+                            View::Caption(label.clone()),
+                            crate::view::AccessibilityRole::ColumnHeader,
+                            label.clone(),
+                        )
                     };
                     let header = if horizontal_scroll.is_some() {
                         View::Frame {
