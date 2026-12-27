@@ -67,6 +67,22 @@ impl ImeCompositionMachine {
         }
     }
 
+    /// Commit like [`Self::commit`] and immediately reset to `Idle` so no
+    /// stale `Committed` state lingers if the caller handles delivery inline.
+    pub(crate) fn commit_and_reset(&mut self, text: &str) -> Option<String> {
+        let committed = self.commit(text)?;
+        self.finish();
+        Some(committed)
+    }
+
+    /// Borrow the active preedit text and cursor offset, if composing.
+    pub(crate) fn active_preedit(&self) -> Option<(&str, usize)> {
+        match self {
+            ImeCompositionMachine::Preedit { text, cursor } => Some((text.as_str(), *cursor)),
+            _ => None,
+        }
+    }
+
     /// Reset to Idle after the committed text has been delivered.
     pub(crate) fn finish(&mut self) {
         *self = ImeCompositionMachine::Idle;
@@ -126,5 +142,16 @@ mod tests {
         assert!(m.is_composing());
         assert_eq!(m.commit(""), None);
         assert_eq!(m, ImeCompositionMachine::Idle);
+    }
+
+    #[test]
+    fn active_preedit_and_commit_and_reset_work_for_direct_and_buffered_commits() {
+        let mut m = ImeCompositionMachine::default();
+        assert_eq!(m.active_preedit(), None);
+        assert!(m.update_preedit("かな".to_owned(), 2));
+        assert_eq!(m.active_preedit(), Some(("かな", 2)));
+        assert_eq!(m.commit_and_reset("仮名"), Some("仮名".to_owned()));
+        assert_eq!(m, ImeCompositionMachine::Idle);
+        assert_eq!(m.active_preedit(), None);
     }
 }
