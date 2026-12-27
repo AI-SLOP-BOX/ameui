@@ -173,6 +173,14 @@ impl KeybindingOverrides {
     pub fn get(&self, command_id: &str) -> Option<&[Shortcut]> {
         self.0.get(command_id).map(Vec::as_slice)
     }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
 }
 
 impl CommandRegistry {
@@ -215,6 +223,28 @@ impl CommandRegistry {
         self.commands[index].shortcuts.push(shortcut.clone());
         self.shortcuts.push((index, shortcut));
         Ok(())
+    }
+
+    /// Updates a registered command's enabled flag, returning the previous value.
+    pub fn set_enabled(&mut self, id: &str, enabled: bool) -> Result<bool, CommandRegistryError> {
+        let Some(&index) = self.by_id.get(id) else {
+            return Err(CommandRegistryError::UnknownId(id.to_owned()));
+        };
+        let previous = self.commands[index].enabled;
+        self.commands[index].enabled = enabled;
+        Ok(previous)
+    }
+
+    /// Clears every shortcut bound to `id`, returning the number removed.
+    pub fn clear_shortcuts(&mut self, id: &str) -> Result<usize, CommandRegistryError> {
+        let Some(&index) = self.by_id.get(id) else {
+            return Err(CommandRegistryError::UnknownId(id.to_owned()));
+        };
+        let removed = self.commands[index].shortcuts.len();
+        self.commands[index].shortcuts.clear();
+        self.shortcuts
+            .retain(|(entry_index, _)| *entry_index != index);
+        Ok(removed)
     }
 
     /// Applies persisted overrides atomically. Commands omitted from the map
@@ -439,6 +469,41 @@ mod tests {
                 .command_for_shortcut(&chord.key, chord.modifiers)
                 .map(Command::id),
             Some("file.save")
+        );
+    }
+
+    #[test]
+    fn set_enabled_and_clear_shortcuts_update_dispatch() {
+        let mut registry = CommandRegistry::default();
+        registry
+            .register(
+                Command::new("file.save", "Save")
+                    .shortcut("Primary+S")
+                    .unwrap(),
+            )
+            .unwrap();
+        let chord = Shortcut::parse("Primary+S").unwrap();
+        assert_eq!(registry.set_enabled("file.save", false), Ok(true));
+        assert!(
+            registry
+                .command_for_shortcut(&chord.key, chord.modifiers)
+                .is_none()
+        );
+        assert_eq!(registry.set_enabled("file.save", true), Ok(false));
+        assert!(
+            registry
+                .command_for_shortcut(&chord.key, chord.modifiers)
+                .is_some()
+        );
+        assert_eq!(registry.clear_shortcuts("file.save"), Ok(1));
+        assert!(
+            registry
+                .command_for_shortcut(&chord.key, chord.modifiers)
+                .is_none()
+        );
+        assert_eq!(
+            registry.set_enabled("missing", true),
+            Err(CommandRegistryError::UnknownId("missing".to_owned()))
         );
     }
 }
