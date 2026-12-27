@@ -427,6 +427,7 @@ pub struct WidgetRenderer {
     frame_tweens: HashMap<crate::view::NodePath, FrameTween>,
     layout_motion_tweens: HashMap<crate::view::NodePath, layout_motion::LayoutMotionTween>,
     /// Eased tab indicators keyed by lowered button identity (REQ-445).
+    select_popover_opened_at: Option<(crate::view::NodePath, std::time::Instant)>,
     overlay_transition_states: HashMap<
         crate::view::NodePath,
         (
