@@ -82,6 +82,21 @@ impl AtlasPacker {
         (self.allocated_area as f64 / total as f64) as f32
     }
 
+    /// Unused vertical space remaining below the last allocated shelf.
+    pub fn remaining_height(&self) -> u32 {
+        self.height.saturating_sub(self.used_y)
+    }
+
+    /// Number of shelves currently opened in the atlas.
+    pub fn shelf_count(&self) -> usize {
+        self.shelves.len()
+    }
+
+    /// Total pixel area allocated across all live entries.
+    pub fn allocated_area(&self) -> u64 {
+        self.allocated_area
+    }
+
     pub fn allocate(&mut self, w: u32, h: u32) -> Option<AtlasRect> {
         if w == 0 || h == 0 {
             return None;

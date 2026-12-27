@@ -133,7 +133,7 @@ pub fn resolve(minimal: bool, platform: Platform) -> BuildProfile {
 /// silently falling back to native, so a typo cannot produce a misleading
 /// manifest.
 pub fn parse_platform(value: &str) -> Result<Platform, String> {
-    match value {
+    match value.trim().to_ascii_lowercase().as_str() {
         "native" => Ok(Platform::Native),
         "wasm32" | "wasm" => Ok(Platform::Wasm32),
         other => Err(format!(
@@ -241,5 +241,12 @@ mod tests {
         assert_eq!(parse_platform("native"), Ok(Platform::Native));
         assert_eq!(parse_platform("wasm32"), Ok(Platform::Wasm32));
         assert!(parse_platform("esp32").is_err());
+    }
+
+    #[test]
+    fn parse_platform_is_case_insensitive_and_trims_whitespace() {
+        assert_eq!(parse_platform("  NATIVE "), Ok(Platform::Native));
+        assert_eq!(parse_platform("Wasm32"), Ok(Platform::Wasm32));
+        assert_eq!(parse_platform(" WASM "), Ok(Platform::Wasm32));
     }
 }
