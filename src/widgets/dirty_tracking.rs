@@ -66,6 +66,7 @@ impl WidgetRenderer {
         self.node_scene_cache.clear();
         self.canvas_scene_cache.clear();
         self.canvas_revision_cache.clear();
+        self.clear_a11y_announcements();
         self.last_painted_tree = None;
     }
 
