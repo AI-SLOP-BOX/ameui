@@ -303,7 +303,14 @@ pub(super) fn validate_select_option_nodes(
 ) -> Result<(), String> {
     for node in nodes {
         match node {
-            SelectOptionNode::Option { id, label } => {
+            SelectOptionNode::Option {
+                id,
+                label,
+                disabled,
+            } => {
+                if let Some(disabled_expr) = disabled {
+                    validate_select_expr(disabled_expr, state_types, untyped_items, "disabled")?;
+                }
                 if let Expr::Literal(Value::String(id_str)) = id {
                     if id_str.trim().is_empty() || id_str.chars().count() > 256 {
                         return Err(format!(
