@@ -125,7 +125,7 @@ pub enum FinishOutcome {
     Cancelled,
     /// The fetch failed with this error.
     Failed(NetFetchError),
-    /// No such in-flight request (unknown, already finished, or twice cancelled).
+    /// No such in-flight request (unknown, superseded, already finished, or twice cancelled).
     Unknown,
 }
 
@@ -180,8 +180,9 @@ impl NetFetcher for MockHttp {
     }
 }
 
-/// Per-tier bounds. A single oversized entry is dropped instead of breaking a
-/// cap, so `memory_bytes`/`disk_bytes` never exceed their limits.
+/// Per-tier bounds. A zero entry cap disables admission for that tier. A single
+/// oversized entry is dropped instead of breaking a cap, so
+/// `memory_bytes`/`disk_bytes` never exceed their limits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NetImageCaps {
     pub max_memory_entries: usize,
@@ -297,7 +298,7 @@ impl NetImageCache {
     fn memory_insert(&mut self, url: &str, bytes: Vec<u8>) {
         let stamp = self.touch();
         self.memory.remove(url);
-        if bytes.len() > self.caps.max_memory_bytes {
+        if self.caps.max_memory_entries == 0 || bytes.len() > self.caps.max_memory_bytes {
             return;
         }
         let budget = Budget {
@@ -319,7 +320,7 @@ impl NetImageCache {
     fn disk_insert(&mut self, url: &str, bytes: Vec<u8>) {
         let stamp = self.touch();
         self.disk.remove(url);
-        if bytes.len() > self.caps.max_disk_bytes {
+        if self.caps.max_disk_entries == 0 || bytes.len() > self.caps.max_disk_bytes {
             return;
         }
         let budget = Budget {
@@ -358,6 +359,10 @@ pub struct NetImageLoader<F: NetFetcher> {
     fetcher: F,
     cache: NetImageCache,
     slots: HashMap<String, NetImagePhase>,
+    slot_order: HashMap<String, u64>,
+    slot_clock: u64,
+    max_slot_entries: Option<usize>,
+    max_slot_bytes: Option<usize>,
     pending: HashMap<RequestId, String>,
     next_id: u64,
 }
@@ -383,9 +388,76 @@ impl<F: NetFetcher> NetImageLoader<F> {
             fetcher,
             cache,
             slots: HashMap::new(),
+            slot_order: HashMap::new(),
+            slot_clock: 0,
+            max_slot_entries: None,
+            max_slot_bytes: None,
             pending: HashMap::new(),
             next_id: 1,
         }
+    }
+
+    /// Configures independent entry and byte caps for retained image slots
+    /// (`#1418`). When exceeded, oldest non-pending slots are evicted.
+    pub fn set_slot_budget(&mut self, max_entries: usize, max_bytes: usize) {
+        self.max_slot_entries = Some(max_entries);
+        self.max_slot_bytes = Some(max_bytes);
+        self.evict_slots_for("", 0);
+    }
+
+    /// Number of retained URL slots across all phases.
+    pub fn slot_len(&self) -> usize {
+        self.slots.len()
+    }
+
+    /// Total payload bytes retained across all `Ready` slots.
+    pub fn slot_bytes(&self) -> usize {
+        self.slots
+            .values()
+            .map(|phase| match phase {
+                NetImagePhase::Ready { bytes, .. } => bytes.len(),
+                _ => 0,
+            })
+            .sum()
+    }
+
+    /// Number of active in-flight pending requests.
+    pub fn pending_len(&self) -> usize {
+        self.pending.len()
+    }
+
+    /// Releases/unmounts a URL slot and cancels any in-flight request for it.
+    /// Returns `true` if a slot existed for `url`.
+    pub fn release(&mut self, url: &str) -> bool {
+        self.slot_order.remove(url);
+        let Some(phase) = self.slots.remove(url) else {
+            return false;
+        };
+        if let NetImagePhase::Pending(old_id) = phase
+            && self.pending.remove(&old_id).is_some()
+        {
+            self.fetcher.cancel(url);
+        }
+        true
+    }
+
+    /// Drops retained `Cancelled` and `Failed` terminal slot metadata.
+    /// Returns the number of slots removed.
+    pub fn prune_terminal_slots(&mut self) -> usize {
+        let keys: Vec<String> = self
+            .slots
+            .iter()
+            .filter_map(|(url, phase)| match phase {
+                NetImagePhase::Cancelled(_) | NetImagePhase::Failed { .. } => Some(url.clone()),
+                _ => None,
+            })
+            .collect();
+        let count = keys.len();
+        for key in keys {
+            self.slots.remove(&key);
+            self.slot_order.remove(&key);
+        }
+        count
     }
 
     fn issue_id(&mut self) -> RequestId {
@@ -394,34 +466,119 @@ impl<F: NetFetcher> NetImageLoader<F> {
         id
     }
 
+    fn touch_slot(&mut self, url: &str) {
+        self.slot_clock = self.slot_clock.saturating_add(1);
+        self.slot_order.insert(url.to_owned(), self.slot_clock);
+    }
+
+    fn is_current(&self, url: &str, id: RequestId) -> bool {
+        self.slots.get(url).and_then(NetImagePhase::id) == Some(id)
+    }
+
+    fn supersede_pending(&mut self, url: &str) {
+        if let Some(NetImagePhase::Pending(old_id)) = self.slots.get(url) {
+            let old_id = *old_id;
+            self.pending.remove(&old_id);
+        }
+    }
+
+    fn evict_slots_for(&mut self, incoming_url: &str, incoming_bytes: usize) {
+        let (Some(max_entries), Some(max_bytes)) = (self.max_slot_entries, self.max_slot_bytes)
+        else {
+            return;
+        };
+        let mut usage: Vec<Usage<String>> = self
+            .slots
+            .iter()
+            .filter(|(url, phase)| {
+                url.as_str() != incoming_url && !matches!(phase, NetImagePhase::Pending(_))
+            })
+            .map(|(url, phase)| {
+                let bytes = match phase {
+                    NetImagePhase::Ready { bytes, .. } => bytes.len(),
+                    _ => 0,
+                };
+                let stamp = self.slot_order.get(url).copied().unwrap_or(0);
+                (url.clone(), bytes, stamp)
+            })
+            .collect();
+        // Reserve one slot if we are inserting a new entry.
+        let budget = Budget {
+            max_bytes,
+            max_entries,
+        };
+        if incoming_url.is_empty() {
+            // Post-hoc trim: no incoming entry is being added.
+            if usage.is_empty() {
+                return;
+            }
+            let total_entries = self.slots.len();
+            let total_bytes = self.slot_bytes();
+            if total_entries <= max_entries && total_bytes <= max_bytes {
+                return;
+            }
+            usage.sort_by_key(|(_, _, stamp)| *stamp);
+            let mut entries_left = total_entries;
+            let mut bytes_left = total_bytes;
+            for (key, bytes, _) in usage {
+                if entries_left <= max_entries && bytes_left <= max_bytes {
+                    break;
+                }
+                self.slots.remove(&key);
+                self.slot_order.remove(&key);
+                entries_left = entries_left.saturating_sub(1);
+                bytes_left = bytes_left.saturating_sub(bytes);
+            }
+            return;
+        }
+        for victim in evict_until_budget(&usage, budget, incoming_bytes) {
+            self.slots.remove(&victim);
+            self.slot_order.remove(&victim);
+        }
+    }
+
     /// Starts loading `url`, or promotes an existing memory/disk cache hit.
+    /// Any previously pending request for the same `url` is superseded so its
+    /// late completion, failure, or cancellation cannot overwrite this slot.
     pub fn load(&mut self, url: impl Into<String>) -> Result<LoadOutcome, NetImageError> {
         let url = url.into();
         validate_net_url(&url)?;
+        self.supersede_pending(&url);
         let id = self.issue_id();
 
         if let Some(bytes) = self.cache.memory_get(&url) {
             let bytes = bytes.to_vec();
-            self.slots.insert(url, NetImagePhase::Ready { id, bytes });
+            self.evict_slots_for(&url, bytes.len());
+            self.slots
+                .insert(url.clone(), NetImagePhase::Ready { id, bytes });
+            self.touch_slot(&url);
             return Ok(LoadOutcome::Ready(id));
         }
         if let Some(bytes) = self.cache.disk_get(&url) {
             self.cache.memory_insert(&url, bytes.clone());
-            self.slots.insert(url, NetImagePhase::Ready { id, bytes });
+            self.evict_slots_for(&url, bytes.len());
+            self.slots
+                .insert(url.clone(), NetImagePhase::Ready { id, bytes });
+            self.touch_slot(&url);
             return Ok(LoadOutcome::Ready(id));
         }
 
         self.slots.insert(url.clone(), NetImagePhase::Pending(id));
+        self.touch_slot(&url);
         self.pending.insert(id, url);
         Ok(LoadOutcome::Pending(id))
     }
 
-    /// Completes an in-flight request from the fetcher. Cancelled, finished,
-    /// and unknown ids are ignored rather than overwriting a later load.
+    /// Completes an in-flight request from the fetcher. Cancelled, superseded,
+    /// finished, and unknown ids are ignored rather than overwriting a later load.
     pub fn finish(&mut self, id: RequestId) -> FinishOutcome {
         let Some(url) = self.pending.get(&id).cloned() else {
             return self.terminal_outcome(id);
         };
+        if !self.is_current(&url, id) {
+            self.pending.remove(&id);
+            return FinishOutcome::Unknown;
+        }
         match self.fetcher.take(&url) {
             Some(bytes) => self.deliver(id, &url, bytes),
             None => self.fail(id, NetFetchError::NoResponse),
@@ -433,32 +590,59 @@ impl<F: NetFetcher> NetImageLoader<F> {
         let Some(url) = self.pending.remove(&id) else {
             return self.terminal_outcome(id);
         };
-        self.slots.insert(url, NetImagePhase::Failed { id, error });
+        if !self.is_current(&url, id) {
+            return FinishOutcome::Unknown;
+        }
+        self.slots
+            .insert(url.clone(), NetImagePhase::Failed { id, error });
+        self.touch_slot(&url);
         FinishOutcome::Failed(error)
     }
 
     /// Cancels an in-flight request and notifies the fetcher. Returns `false`
-    /// for an id that is not in flight (double cancel or after completion).
+    /// for an id that is not in flight (superseded, double cancel, or after completion).
     pub fn cancel(&mut self, id: RequestId) -> bool {
         let Some(url) = self.pending.remove(&id) else {
             return false;
         };
+        if !self.is_current(&url, id) {
+            return false;
+        }
         self.fetcher.cancel(&url);
-        self.slots.insert(url, NetImagePhase::Cancelled(id));
+        self.slots.insert(url.clone(), NetImagePhase::Cancelled(id));
+        self.touch_slot(&url);
         true
     }
 
     fn deliver(&mut self, id: RequestId, url: &str, bytes: Vec<u8>) -> FinishOutcome {
         self.pending.remove(&id);
+        if !self.is_current(url, id) {
+            return FinishOutcome::Unknown;
+        }
+        let len = bytes.len();
         self.cache.insert(url, bytes.clone());
-        self.slots.insert(
-            url.to_owned(),
-            NetImagePhase::Ready {
-                id,
-                bytes: bytes.clone(),
-            },
-        );
-        FinishOutcome::Ready(bytes.len())
+        if self.max_slot_bytes.is_some_and(|max| len > max) {
+            self.evict_slots_for(url, 0);
+            self.slots.insert(
+                url.to_owned(),
+                NetImagePhase::Failed {
+                    id,
+                    error: NetFetchError::Transport,
+                },
+            );
+            self.touch_slot(url);
+            return FinishOutcome::Failed(NetFetchError::Transport);
+        }
+        self.evict_slots_for(url, len);
+        if self.max_slot_entries == Some(0) {
+            self.slots.remove(url);
+            self.slot_order.remove(url);
+            return FinishOutcome::Ready(len);
+        }
+        self.slots
+            .insert(url.to_owned(), NetImagePhase::Ready { id, bytes });
+        self.touch_slot(url);
+        FinishOutcome::Ready(len)
     }
 
     fn terminal_outcome(&self, id: RequestId) -> FinishOutcome {

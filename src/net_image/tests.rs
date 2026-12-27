@@ -234,3 +234,124 @@ fn overwriting_url_enforces_byte_caps_and_evicts() {
     assert!(!cache.memory_contains("https://a.example/1.png"));
     assert!(cache.memory_bytes() <= 10);
 }
+
+/// Regression for #1417: a zero entry cap disables admission for that tier
+/// even when byte caps are non-zero, for both non-empty and empty payloads.
+#[test]
+fn zero_entry_caps_disable_admission_per_tier() {
+    let caps = NetImageCaps {
+        max_memory_entries: 0,
+        max_memory_bytes: 100,
+        max_disk_entries: 0,
+        max_disk_bytes: 100,
+    };
+    let mut cache = NetImageCache::new(caps);
+    cache.insert(A, vec![1]);
+    assert_eq!(cache.memory_len(), 0);
+    assert_eq!(cache.disk_len(), 0);
+
+    // Empty payloads must also respect a zero entry cap.
+    cache.insert(B, Vec::new());
+    assert_eq!(cache.memory_len(), 0);
+    assert_eq!(cache.disk_len(), 0);
+
+    // Memory disabled while disk enabled: disk accepts, promotion never admits to memory.
+    let caps = NetImageCaps {
+        max_memory_entries: 0,
+        max_memory_bytes: 100,
+        max_disk_entries: 2,
+        max_disk_bytes: 100,
+    };
+    let mut loader = NetImageLoader::with_caps(mock_serving([A]), caps);
+    let LoadOutcome::Pending(id) = loader.load(A).unwrap() else {
+        panic!("first load is pending");
+    };
+    assert_eq!(loader.finish(id), FinishOutcome::Ready(4));
+    assert_eq!(loader.cache().memory_len(), 0);
+    assert_eq!(loader.cache().disk_len(), 1);
+    assert!(matches!(loader.load(A).unwrap(), LoadOutcome::Ready(_)));
+    assert_eq!(loader.cache().memory_len(), 0);
+}
+
+/// Regression for #1415: superseded same-URL finish/fail/cancel cannot
+/// overwrite the newer pending or ready slot or consume the mock response.
+#[test]
+fn superseded_same_url_completion_failure_and_cancel_are_ignored() {
+    let mut mock = MockHttp::new();
+    mock.serve(A, vec![7, 8, 9]);
+    let mut loader = NetImageLoader::with_mock(mock);
+
+    let LoadOutcome::Pending(id1) = loader.load(A).unwrap() else {
+        panic!("first load is pending");
+    };
+    let LoadOutcome::Pending(id2) = loader.load(A).unwrap() else {
+        panic!("second load is pending");
+    };
+    assert_ne!(id1, id2);
+    assert_eq!(loader.pending_len(), 1);
+
+    // Old id cannot finish, fail, or cancel the active slot.
+    assert_eq!(loader.finish(id1), FinishOutcome::Unknown);
+    assert_eq!(
+        loader.fail(id1, NetFetchError::Transport),
+        FinishOutcome::Unknown
+    );
+    assert!(!loader.cancel(id1));
+    assert_eq!(loader.phase(A), Some(&NetImagePhase::Pending(id2)));
+    assert_eq!(loader.fetcher().take_calls(), 0);
+    assert!(loader.fetcher().cancellations().is_empty());
+
+    // Newer id still receives the scripted response cleanly.
+    assert_eq!(loader.finish(id2), FinishOutcome::Ready(3));
+    assert_eq!(loader.display(A), NetImageDisplay::Ready(&[7, 8, 9]));
+    assert_eq!(loader.fetcher().take_calls(), 1);
+}
+
+/// Regression for #1418: slot budget bounds retained image slots independently
+/// of LRU cache caps, and release/prune reclaim slot and pending metadata.
+#[test]
+fn slot_budget_and_release_bound_retained_bytes() {
+    let caps = NetImageCaps {
+        max_memory_entries: 1,
+        max_memory_bytes: 1,
+        max_disk_entries: 1,
+        max_disk_bytes: 1,
+    };
+    let mut mock = MockHttp::new();
+    for i in 0..20 {
+        mock.serve(format!("https://images.test/{i}.png"), vec![i as u8; 64]);
+    }
+    let mut loader = NetImageLoader::with_caps(mock, caps);
+    loader.set_slot_budget(2, 128);
+
+    for i in 0..20 {
+        let url = format!("https://images.test/{i}.png");
+        let LoadOutcome::Pending(id) = loader.load(&url).unwrap() else {
+            panic!("{url} should start pending");
+        };
+        assert_eq!(loader.finish(id), FinishOutcome::Ready(64));
+        assert!(loader.slot_len() <= 2);
+        assert!(loader.slot_bytes() <= 128);
+    }
+
+    assert_eq!(loader.cache().memory_bytes(), 0);
+    assert_eq!(loader.cache().disk_bytes(), 0);
+    assert!(loader.release("https://images.test/19.png"));
+    assert_eq!(loader.slot_len(), 1);
+    assert_eq!(loader.slot_bytes(), 64);
+
+    // Oversized payload relative to slot byte cap is rejected instead of retained.
+    loader
+        .fetcher_mut()
+        .serve("https://images.test/huge.png", vec![9; 256]);
+    let LoadOutcome::Pending(huge_id) = loader.load("https://images.test/huge.png").unwrap() else {
+        panic!("huge should start pending");
+    };
+    assert_eq!(
+        loader.finish(huge_id),
+        FinishOutcome::Failed(NetFetchError::Transport)
+    );
+    assert!(loader.slot_bytes() <= 128);
+    assert_eq!(loader.prune_terminal_slots(), 1);
+    assert_eq!(loader.pending_len(), 0);
+}
