@@ -73,3 +73,45 @@ impl<A: App> AmeApplication<A> {
         }
     }
 }
+
+impl<A: App> AmeApplication<A> {
+    /// Opens a declarative `.context_menu()` at `(x, y)` in response to a
+    /// touch long-press, cancelling any in-flight press/drag so the subsequent
+    /// finger release does not activate the underlying row (#1447).
+    pub(crate) fn handle_touch_long_press(&mut self, x: f64, y: f64) -> bool {
+        self.text_selection.selecting_text = false;
+        self.widgets.cancel_pointer_drag();
+        self.widgets.cancel_button_press();
+        self.pointer_gestures.suppress_scroll_stop_click = true;
+        if self.widgets.open_context_menu_at(x, y) {
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+            true
+        } else {
+            self.pointer_gestures.suppress_scroll_stop_click = false;
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod touch_long_press_tests {
+    use super::*;
+
+    #[test]
+    fn touch_long_press_returns_false_without_menu_and_clears_suppression() {
+        let state_context = crate::state::StateContext::default();
+        let mut app = AmeApplication::new(
+            {
+                struct DummyApp;
+                impl App for DummyApp {}
+                DummyApp
+            },
+            state_context.clone(),
+            state_context.view_state_store(),
+        );
+        assert!(!app.handle_touch_long_press(50.0, 50.0));
+        assert!(!app.pointer_gestures.suppress_scroll_stop_click);
+    }
+}
