@@ -252,52 +252,51 @@ impl Default for SortMode {
 /// (`file2` < `file10`) and letters case-insensitively. No allocation per
 /// comparison — important with tens of thousands of files.
 fn natural_cmp(a: &str, b: &str) -> Ordering {
-    let ac: Vec<char> = a.chars().collect();
-    let bc: Vec<char> = b.chars().collect();
-    let (mut i, mut j) = (0usize, 0usize);
-    while i < ac.len() && j < bc.len() {
-        if ac[i].is_ascii_digit() && bc[j].is_ascii_digit() {
-            let (a_start, b_start) = (i, j);
-            while i < ac.len() && ac[i] == '0' {
-                i += 1;
-            }
-            while j < bc.len() && bc[j] == '0' {
-                j += 1;
-            }
-            let (a_digits, b_digits) = (i, j);
-            while i < ac.len() && ac[i].is_ascii_digit() {
-                i += 1;
-            }
-            while j < bc.len() && bc[j].is_ascii_digit() {
-                j += 1;
-            }
-            let a_len = i - a_digits;
-            let b_len = j - b_digits;
-            match a_len.cmp(&b_len) {
-                Ordering::Equal => {
-                    let ord = ac[a_digits..i].iter().cmp(bc[b_digits..j].iter());
-                    if ord != Ordering::Equal {
-                        return ord;
+    let mut ai = a.chars().peekable();
+    let mut bi = b.chars().peekable();
+    loop {
+        match (ai.peek().copied(), bi.peek().copied()) {
+            (Some(ac), Some(bc)) if ac.is_ascii_digit() && bc.is_ascii_digit() => {
+                while ai.peek() == Some(&'0') {
+                    ai.next();
+                }
+                while bi.peek() == Some(&'0') {
+                    bi.next();
+                }
+                let mut first_diff = Ordering::Equal;
+                loop {
+                    let ad = ai.peek().copied().filter(|c| c.is_ascii_digit());
+                    let bd = bi.peek().copied().filter(|c| c.is_ascii_digit());
+                    match (ad, bd) {
+                        (Some(ac), Some(bc)) => {
+                            if first_diff == Ordering::Equal && ac != bc {
+                                first_diff = ac.cmp(&bc);
+                            }
+                            ai.next();
+                            bi.next();
+                        }
+                        (Some(_), None) => return Ordering::Greater,
+                        (None, Some(_)) => return Ordering::Less,
+                        (None, None) => break,
                     }
                 }
-                ord => return ord,
+                if first_diff != Ordering::Equal {
+                    return first_diff;
+                }
             }
-            if i == ac.len() && j == bc.len() {
-                return Ordering::Equal;
+            (Some(ac), Some(bc)) => {
+                let ord = ac.to_ascii_lowercase().cmp(&bc.to_ascii_lowercase());
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+                ai.next();
+                bi.next();
             }
-            // Numerically equal: leading-zero spelling stays a stable tie.
-            let _ = (a_start, b_start);
-            continue;
+            (Some(_), None) => return Ordering::Greater,
+            (None, Some(_)) => return Ordering::Less,
+            (None, None) => return Ordering::Equal,
         }
-        let al = ac[i].to_ascii_lowercase();
-        let bl = bc[j].to_ascii_lowercase();
-        if al != bl {
-            return al.cmp(&bl);
-        }
-        i += 1;
-        j += 1;
     }
-    ac.len().cmp(&bc.len())
 }
 
 fn compare_entries(a: &FileEntry, b: &FileEntry, mode: SortMode) -> Ordering {
@@ -633,5 +632,15 @@ mod natural_sort_tests {
         assert_eq!(natural_cmp("Alpha", "alpha"), Ordering::Equal);
         assert_eq!(natural_cmp("a2", "a10"), Ordering::Less);
         assert_eq!(natural_cmp("a", "a1"), Ordering::Less);
+    }
+
+    #[test]
+    fn leading_zeros_remain_equal_with_trailing_suffixes() {
+        assert_eq!(natural_cmp("file01a", "file1a"), Ordering::Equal);
+        assert_eq!(natural_cmp("file1a", "file01a"), Ordering::Equal);
+        assert_eq!(natural_cmp("a0002b", "a2b"), Ordering::Equal);
+        assert_eq!(natural_cmp("a002b", "a10b"), Ordering::Less);
+        assert_eq!(natural_cmp("a000", "a0"), Ordering::Equal);
+        assert_eq!(natural_cmp("a000x", "a0x"), Ordering::Equal);
     }
 }
