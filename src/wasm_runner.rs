@@ -32,10 +32,53 @@ pub fn compile_program(name: &str, source: &str) -> Result<String, JsValue> {
     }
 }
 
-/// Return the width/height a canvas reports to the DOM (logical pixels).
-/// Pure canvas size query (Rust-side).
+/// Normalize a device pixel ratio, falling back to `1.0` for non-finite or
+/// non-positive values.
+pub(crate) fn normalize_dpr(dpr: f64) -> f64 {
+    if dpr.is_finite() && dpr > 0.0 {
+        dpr
+    } else {
+        1.0
+    }
+}
+
+/// Compute physical backing framebuffer dimensions from CSS logical size and DPR.
+pub(crate) fn physical_size(logical_width: u32, logical_height: u32, dpr: f64) -> (u32, u32) {
+    let dpr = normalize_dpr(dpr);
+    (
+        (f64::from(logical_width) * dpr).round().max(1.0) as u32,
+        (f64::from(logical_height) * dpr).round().max(1.0) as u32,
+    )
+}
+
+/// Compute CSS logical viewport dimensions from physical backing size and DPR.
+pub(crate) fn logical_from_physical(
+    physical_width: u32,
+    physical_height: u32,
+    dpr: f64,
+) -> (u32, u32) {
+    let dpr = normalize_dpr(dpr);
+    (
+        (f64::from(physical_width) / dpr).round().max(1.0) as u32,
+        (f64::from(physical_height) / dpr).round().max(1.0) as u32,
+    )
+}
+
+/// Return the physical backing framebuffer `(width, height)` of `canvas`.
 pub fn canvas_size(canvas: &web_sys::HtmlCanvasElement) -> (u32, u32) {
     (canvas.width(), canvas.height())
+}
+
+/// Return the CSS logical viewport `(width, height)` of `canvas`.
+pub fn logical_canvas_size(canvas: &web_sys::HtmlCanvasElement, dpr: f64) -> (u32, u32) {
+    let rect = canvas.get_bounding_client_rect();
+    let w = rect.width();
+    let h = rect.height();
+    if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 {
+        (w.round().max(1.0) as u32, h.round().max(1.0) as u32)
+    } else {
+        logical_from_physical(canvas.width(), canvas.height(), dpr)
+    }
 }
 
 /// Count every lowered view node (root included) for the paint summary.
@@ -80,6 +123,7 @@ pub struct WebHost {
     renderer: crate::widgets::WidgetRenderer,
     states: crate::state::ViewStateStore,
     dpr: f64,
+    logical_size: Option<(u32, u32)>,
 }
 
 #[wasm_bindgen]
@@ -89,16 +133,13 @@ impl WebHost {
     pub fn new(name: &str, source: &str, dpr: f64) -> Result<WebHost, JsValue> {
         let runtime =
             crate::lang::compile(name, source).map_err(|d| JsValue::from_str(&format!("{d:?}")))?;
-        let dpr = if dpr.is_finite() && dpr > 0.0 {
-            dpr
-        } else {
-            1.0
-        };
+        let dpr = normalize_dpr(dpr);
         Ok(WebHost {
             runtime,
             renderer: crate::widgets::WidgetRenderer::new(),
             states: crate::state::StateContext::default().view_state_store(),
             dpr,
+            logical_size: None,
         })
     }
 
@@ -107,7 +148,23 @@ impl WebHost {
         self.runtime.on_event(&event);
     }
 
-    /// Convert DOM client coords to logical canvas coords using the rect origin.
+    /// Resize the backing canvas for the given CSS logical viewport and DPR,
+    /// recording both so `paint_scene` uses logical dimensions independently
+    /// of the physical framebuffer size.
+    pub fn resize(
+        &mut self,
+        canvas: &web_sys::HtmlCanvasElement,
+        logical_width: u32,
+        logical_height: u32,
+        dpr: f64,
+    ) -> Vec<u32> {
+        self.dpr = normalize_dpr(dpr);
+        self.logical_size = Some((logical_width.max(1), logical_height.max(1)));
+        let (w, h) = resize_canvas(canvas, logical_width, logical_height, self.dpr);
+        vec![w, h]
+    }
+
+    /// Convert DOM client coords to logical CSS canvas coords using the rect origin.
     pub fn to_logical(&self, client_x: f64, client_y: f64, rect_x: f64, rect_y: f64) -> Vec<f64> {
         let (x, y) =
             crate::dom_event_map::dom_to_logical(client_x, client_y, rect_x, rect_y, self.dpr);
@@ -195,7 +252,9 @@ impl WebHost {
     /// `nodes=3 bounds=0,0,480x240 draws=12`.
     pub fn paint_scene(&mut self, canvas: &web_sys::HtmlCanvasElement) -> Result<String, JsValue> {
         install_panic_hook();
-        let (width, height) = canvas_size(canvas);
+        let (width, height) = self
+            .logical_size
+            .unwrap_or_else(|| logical_canvas_size(canvas, self.dpr));
         let viewport = crate::app::Viewport { width, height };
 
         let tree = self
@@ -305,13 +364,14 @@ pub fn resize_canvas(
     logical_height: u32,
     dpr: f64,
 ) -> (u32, u32) {
-    let dpr = if dpr.is_finite() && dpr > 0.0 {
-        dpr
-    } else {
-        1.0
-    };
-    let physical_w = (f64::from(logical_width) * dpr).round().max(1.0) as u32;
-    let physical_h = (f64::from(logical_height) * dpr).round().max(1.0) as u32;
+    let logical_w = logical_width.max(1);
+    let logical_h = logical_height.max(1);
+    let (physical_w, physical_h) = physical_size(logical_w, logical_h, dpr);
+    // Keep explicit CSS logical dimensions decoupled from the physical backing
+    // buffer so repeated resize calls never multiply intrinsic canvas size.
+    let style = canvas.style();
+    let _ = style.set_property("width", &format!("{logical_w}px"));
+    let _ = style.set_property("height", &format!("{logical_h}px"));
     canvas.set_width(physical_w);
     canvas.set_height(physical_h);
     (physical_w, physical_h)
@@ -330,19 +390,17 @@ mod tests {
     }
 
     #[test]
-    fn resize_math_is_finite_safe() {
-        let step = |w: u32, h: u32, dpr: f64| {
-            let dpr = if dpr.is_finite() && dpr > 0.0 {
-                dpr
-            } else {
-                1.0
-            };
-            (
-                (f64::from(w) * dpr).round().max(1.0) as u32,
-                (f64::from(h) * dpr).round().max(1.0) as u32,
-            )
-        };
-        assert_eq!(step(400, 200, 2.0), (800, 400));
-        assert_eq!(step(400, 200, f64::NAN), (400, 200));
+    fn resize_and_logical_roundtrip_preserve_hidpi_separation() {
+        for (dpr, expected) in [
+            (1.0, (400, 200)),
+            (2.0, (800, 400)),
+            (3.0, (1200, 600)),
+            (f64::NAN, (400, 200)),
+            (0.0, (400, 200)),
+        ] {
+            let (pw, ph) = physical_size(400, 200, dpr);
+            assert_eq!((pw, ph), expected);
+            assert_eq!(logical_from_physical(pw, ph, dpr), (400, 200));
+        }
     }
 }

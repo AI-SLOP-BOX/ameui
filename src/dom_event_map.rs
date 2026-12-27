@@ -132,22 +132,20 @@ pub(crate) fn dom_key_composed(input: ComposedKeyInput<'_>) -> Option<AmeEvent> 
     ))
 }
 
-/// Converts DOM client coordinates to logical canvas coordinates using the
-/// canvas bounding rect origin and the device pixel ratio. Non-finite or
-/// non-positive DPR falls back to 1.0.
+/// Converts DOM client coordinates to logical CSS canvas coordinates using the
+/// canvas bounding rect origin.
+///
+/// Both `MouseEvent.clientX`/`clientY` and `Element.getBoundingClientRect()`
+/// are already reported in CSS logical pixels, so subtracting the rect origin
+/// directly yields logical widget coordinates regardless of `dpr`.
 pub(crate) fn dom_to_logical(
     client_x: f64,
     client_y: f64,
     rect_x: f64,
     rect_y: f64,
-    dpr: f64,
+    _dpr: f64,
 ) -> (f64, f64) {
-    let dpr = if dpr.is_finite() && dpr > 0.0 {
-        dpr
-    } else {
-        1.0
-    };
-    ((client_x - rect_x) / dpr, (client_y - rect_y) / dpr)
+    (client_x - rect_x, client_y - rect_y)
 }
 
 #[cfg(test)]
@@ -216,12 +214,11 @@ mod tests {
     }
 
     #[test]
-    fn dom_to_logical_applies_rect_origin_and_dpr() {
-        assert_eq!(dom_to_logical(120.0, 90.0, 20.0, 10.0, 2.0), (50.0, 40.0));
-        assert_eq!(
-            dom_to_logical(120.0, 90.0, 20.0, 10.0, f64::NAN),
-            (100.0, 80.0)
-        );
+    fn dom_to_logical_subtracts_css_rect_origin_without_dividing_by_dpr() {
+        // clientX/Y and bounding rect are both CSS logical pixels at every DPR.
+        for dpr in [1.0, 2.0, 3.0, f64::NAN] {
+            assert_eq!(dom_to_logical(120.0, 90.0, 20.0, 10.0, dpr), (100.0, 80.0));
+        }
     }
 }
 
