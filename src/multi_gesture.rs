@@ -255,11 +255,20 @@ impl MultiGestureRecognizer {
                     self.pending_tap = None;
                     return Some(MultiGestureEvent::Tap { x, y });
                 }
-                if let Some(first) = self.pending_tap
-                    && now_ms.saturating_sub(first.up_ms) <= self.config.double_tap_window_ms
-                {
-                    self.pending_tap = None;
-                    return Some(MultiGestureEvent::DoubleTap { x, y });
+                if let Some(first) = self.pending_tap {
+                    if now_ms.saturating_sub(first.up_ms) <= self.config.double_tap_window_ms {
+                        self.pending_tap = None;
+                        return Some(MultiGestureEvent::DoubleTap { x, y });
+                    }
+                    self.pending_tap = Some(PendingTap {
+                        x,
+                        y,
+                        up_ms: now_ms,
+                    });
+                    return Some(MultiGestureEvent::Tap {
+                        x: first.x,
+                        y: first.y,
+                    });
                 }
                 self.pending_tap = Some(PendingTap {
                     x,
@@ -292,7 +301,6 @@ impl MultiGestureRecognizer {
             });
         }
         if let Some(first) = self.pending_tap
-            && matches!(self.state, ActiveState::Idle)
             && now_ms.saturating_sub(first.up_ms) > self.config.double_tap_window_ms
         {
             self.pending_tap = None;
@@ -411,5 +419,53 @@ mod tests {
 
         assert!((normalized_scrub_delta(100.0, 400.0, 120.0) - 30.0).abs() < 1e-4);
         assert_eq!(normalized_scrub_delta(50.0, 0.0, 120.0), 0.0);
+    }
+
+    #[test]
+    fn expired_pending_tap_flushes_when_second_press_spans_deadline() {
+        let mut r = MultiGestureRecognizer::new(MultiGestureConfig {
+            double_tap_window_ms: 250,
+            ..Default::default()
+        });
+        r.pointer_down(5.0, 5.0, 0);
+        assert_eq!(r.pointer_up(5.0, 5.0, 10), None);
+        r.pointer_down(6.0, 5.0, 100);
+        let mut events = Vec::new();
+        if let Some(e) = r.tick(261) {
+            events.push(e);
+        }
+        if let Some(e) = r.pointer_up(6.0, 5.0, 300) {
+            events.push(e);
+        }
+        if let Some(e) = r.tick(551) {
+            events.push(e);
+        }
+        assert_eq!(
+            events,
+            vec![
+                MultiGestureEvent::Tap { x: 5.0, y: 5.0 },
+                MultiGestureEvent::Tap { x: 6.0, y: 5.0 },
+            ]
+        );
+    }
+
+    #[test]
+    fn expired_pending_tap_flushes_on_late_pointer_up_without_tick() {
+        let mut r = MultiGestureRecognizer::new(MultiGestureConfig {
+            double_tap_window_ms: 250,
+            ..Default::default()
+        });
+        r.pointer_down(5.0, 5.0, 0);
+        assert_eq!(r.pointer_up(5.0, 5.0, 10), None);
+        r.pointer_down(6.0, 5.0, 100);
+        assert_eq!(
+            r.pointer_up(6.0, 5.0, 300),
+            Some(MultiGestureEvent::Tap { x: 5.0, y: 5.0 })
+        );
+        assert_eq!(
+            r.tick(551),
+            Some(MultiGestureEvent::Tap { x: 6.0, y: 5.0 })
+        );
+        assert_eq!(r.tick(800), None);
     }
 }

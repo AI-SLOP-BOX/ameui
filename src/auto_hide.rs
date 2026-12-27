@@ -137,7 +137,7 @@ impl AutoHideController {
         if self.config.fade_in_ms == 0 {
             self.phase = AutoHidePhase::Visible;
             self.opacity = 1.0;
-        } else {
+        } else if self.phase != AutoHidePhase::FadingIn {
             self.phase = AutoHidePhase::FadingIn;
             self.transition_start_ms = now_ms;
             self.transition_start_opacity = self.opacity;
@@ -291,5 +291,38 @@ mod tests {
         ctrl.reset(2_000);
         assert_eq!(ctrl.phase(), AutoHidePhase::Visible);
         assert_eq!(ctrl.opacity(), 1.0);
+    }
+
+    #[test]
+    fn continuous_activity_and_holds_during_fade_in_complete_transition() {
+        let mut c = AutoHideController::new(
+            AutoHideConfig {
+                timeout_ms: 100,
+                fade_in_ms: 100,
+                fade_out_ms: 0,
+            },
+            0,
+        );
+        assert_eq!(c.tick(100).phase, AutoHidePhase::Hidden);
+        for t in (110..=210).step_by(10) {
+            c.notify_activity(t);
+            c.tick(t);
+        }
+        assert_eq!(c.snapshot().phase, AutoHidePhase::Visible);
+        assert_eq!(c.snapshot().opacity, 1.0);
+
+        // Repeat hold updates must also let fade-in complete.
+        assert_eq!(c.tick(310).phase, AutoHidePhase::Hidden);
+        let hold = HoldReasons {
+            dragging: true,
+            hovering_pinned: false,
+            ime_composing: false,
+        };
+        for t in (320..=420).step_by(10) {
+            c.set_holds(hold, t);
+            c.tick(t);
+        }
+        assert_eq!(c.snapshot().phase, AutoHidePhase::Visible);
+        assert_eq!(c.snapshot().opacity, 1.0);
     }
 }
