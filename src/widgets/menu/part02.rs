@@ -439,6 +439,10 @@ mod menu_regression_tests {
 
         assert!(renderer.select_menu_can_scroll_at(40.0, 120.0));
         assert!(!renderer.select_menu_can_scroll_at(400.0, 120.0));
+        assert_eq!(renderer.touch_scroll_axes_at(40.0, 120.0), (false, true));
+        assert!(renderer.touch_scroll_at_with_axes(40.0, 120.0, 0.0, -160.0));
+        assert_eq!(renderer.select_menu_scroll, 5);
+        renderer.select_menu_scroll = 0;
 
         // 160px upward drag at 32px/row scrolls forward by 5 rows.
         assert!(renderer.scroll_select_menu_by_pixels_at(40.0, 120.0, -160.0));
