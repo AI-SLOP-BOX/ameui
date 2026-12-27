@@ -314,7 +314,11 @@ impl WidgetRenderer {
         // stop requesting frames instead of keeping the window awake forever.
         self.active_animated_images = false;
         if virtual_range_changed {
-            self.invalidate_paint_cache();
+            // Keep per-node scene cache entries across virtual scroll window
+            // shifts so scrolled rows remain reusable and LRU eviction runs.
+            self.scene_cache_valid = false;
+            self.asset_only_invalidation = false;
+            self.retained_tree.invalidate_all_repaint_boundaries();
         }
         let active_assets =
             self.sync_active_assets(tree, tree_unchanged, scale_factor, precollected_assets);
