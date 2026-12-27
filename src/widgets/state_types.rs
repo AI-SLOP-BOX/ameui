@@ -323,8 +323,8 @@ impl SplitPaneTween {
         animation: crate::view::AnimationSpec,
     ) -> Self {
         let spring = spring_driver_from_spec(&animation, from, target);
-        let delay = std::time::Duration::from_millis(u64::from(animation.delay_ms));
-        let spring_clock = started.checked_add(delay).unwrap_or(started);
+        let spring_clock =
+            started + std::time::Duration::from_millis(u64::from(animation.delay_ms));
         Self {
             target,
             from,
@@ -370,26 +370,19 @@ impl SplitPaneTween {
         self.from + (self.target - self.from) * eased
     }
 
-    /// Read-only position for sampler seams. Evaluates spring and time-based
-    /// tweens at `now` without mutating the driver state.
+    /// Read-only position for sampler seams. Same math as `sample(now)` but
+    /// never mutates and never advances the driver.
     pub(crate) fn position_at(&self, now: Instant) -> f32 {
-        let delay = std::time::Duration::from_millis(u64::from(self.animation.delay_ms));
-        let raw_elapsed = now.saturating_duration_since(self.started);
-        if raw_elapsed < delay {
-            return self.from;
-        }
         if let Some(driver) = &self.spring {
             if self.spring_settled {
                 return self.target;
             }
-            let dt = now.saturating_duration_since(self.spring_clock);
-            let next = driver.config.advance(driver.state, self.target, dt);
-            if driver.config.is_settled(next, self.target) {
-                return self.target;
-            }
-            return next.position;
+            return driver.state.position;
         }
-        let elapsed = raw_elapsed.saturating_sub(delay);
+        let delay = std::time::Duration::from_millis(u64::from(self.animation.delay_ms));
+        let elapsed = now
+            .saturating_duration_since(self.started)
+            .saturating_sub(delay);
         let progress = (elapsed.as_secs_f32() / self.duration.as_secs_f32()).clamp(0.0, 1.0);
         let eased = self
             .animation
@@ -405,8 +398,9 @@ impl SplitPaneTween {
             .map_or(0.0, |driver| driver.state.velocity)
     }
 
-    /// Read-only position suitable for inspector/progress reporting. Evaluates
-    /// spring and time-based tweens at `now` without mutating sampler state.
+    /// Read-only position suitable for inspector/progress reporting. Uses the
+    /// last integrated spring position; time-based tweens compute it from
+    /// elapsed time instead of mutating sampler state.
     pub(crate) fn inspect_position(&self, now: Instant) -> f32 {
         self.position_at(now)
     }
@@ -426,8 +420,7 @@ impl SplitPaneTween {
     }
 }
 
-/// Builds a spring driver for `easing == SpringPhysics` when no keyframes
-/// override the curve, else None.
+/// Builds a spring driver for `easing == SpringPhysics`, else None.
 pub(crate) fn spring_driver_from_spec(
     animation: &crate::view::AnimationSpec,
     from: f32,
@@ -486,37 +479,29 @@ impl FrameTween {
         duration: std::time::Duration,
         animation: crate::view::AnimationSpec,
     ) -> Self {
-        let spring = if animation.keyframes.is_empty() {
-            match animation.easing {
-                crate::view::Easing::SpringPhysics {
-                    stiffness,
-                    damping,
-                    mass_milli,
-                } => Some(std::array::from_fn(|axis| {
-                    match (from[axis], target[axis]) {
-                        (Some(from), Some(target)) => {
-                            Some(crate::motion::spring::SpringDriver::new(
-                                crate::motion::spring::Spring {
-                                    stiffness: stiffness.max(1) as f32,
-                                    damping: damping as f32,
-                                    mass: (mass_milli as f32 / 1000.0).max(1e-3),
-                                    rest_position: 0.01,
-                                    rest_speed: 0.01,
-                                },
-                                from,
-                                target,
-                            ))
-                        }
-                        _ => None,
-                    }
-                })),
-                _ => None,
-            }
-        } else {
-            None
+        let spring = match animation.easing {
+            crate::view::Easing::SpringPhysics {
+                stiffness,
+                damping,
+                mass_milli,
+            } => Some(std::array::from_fn(|axis| {
+                match (from[axis], target[axis]) {
+                    (Some(from), Some(target)) => Some(crate::motion::spring::SpringDriver::new(
+                        crate::motion::spring::Spring {
+                            stiffness: stiffness.max(1) as f32,
+                            damping: damping as f32,
+                            mass: (mass_milli as f32 / 1000.0).max(1e-3),
+                            rest_position: 0.01,
+                            rest_speed: 0.01,
+                        },
+                        from,
+                        target,
+                    )),
+                    _ => None,
+                }
+            })),
+            _ => None,
         };
-        let delay = std::time::Duration::from_millis(u64::from(animation.delay_ms));
-        let spring_clock = started.checked_add(delay).unwrap_or(started);
         Self {
             target,
             from,
@@ -526,7 +511,7 @@ impl FrameTween {
                 .as_ref()
                 .map(|drivers| [drivers[0].is_none(), drivers[1].is_none()])
                 .unwrap_or([true, true]),
-            spring_clock,
+            spring_clock: started + std::time::Duration::from_millis(u64::from(animation.delay_ms)),
             spring,
             animation,
         }
@@ -599,5 +584,74 @@ impl FrameTween {
             (Some(from), Some(target)) => Some(from + (target - from) * eased),
             (_, target) => target,
         })
+    }
+}
+
+#[cfg(test)]
+mod spring_fix_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn delayed_spring_does_not_jump_on_activation() {
+        let start = Instant::now();
+        let spec = crate::view::AnimationSpec {
+            duration_ms: 1000,
+            delay_ms: 200,
+            easing: crate::view::Easing::SpringPhysics {
+                stiffness: 180,
+                damping: 22,
+                mass_milli: 1000,
+            },
+            keyframes: Vec::new(),
+        };
+        let mut scalar =
+            SplitPaneTween::new_scalar(100.0, 0.0, start, Duration::from_millis(1000), spec);
+        assert_eq!(scalar.sample(start + Duration::from_millis(199)), 0.0);
+        assert_eq!(scalar.sample(start + Duration::from_millis(200)), 0.0);
+        let at_201 = scalar.sample(start + Duration::from_millis(201));
+        assert!(
+            at_201 >= 0.0 && at_201 < 5.0,
+            "expected smooth start, got {at_201}"
+        );
+    }
+
+    #[test]
+    fn keyframes_override_spring_physics_in_scalar_sample() {
+        let start = Instant::now();
+        let spec = crate::view::AnimationSpec {
+            duration_ms: 1000,
+            delay_ms: 0,
+            easing: crate::view::Easing::SpringPhysics {
+                stiffness: 180,
+                damping: 22,
+                mass_milli: 1000,
+            },
+            keyframes: vec![
+                crate::view::Keyframe {
+                    at_ms: 0,
+                    value: 0.0,
+                    easing: None,
+                },
+                crate::view::Keyframe {
+                    at_ms: 200,
+                    value: 0.0,
+                    easing: None,
+                },
+                crate::view::Keyframe {
+                    at_ms: 1000,
+                    value: 1.0,
+                    easing: None,
+                },
+            ],
+        };
+        let mut scalar =
+            SplitPaneTween::new_scalar(1.0, 0.0, start, Duration::from_millis(1000), spec);
+        assert!(scalar.spring.is_none());
+        let at_200 = scalar.sample(start + Duration::from_millis(200));
+        assert!(
+            at_200.abs() < 1e-4,
+            "expected keyframe hold 0.0, got {at_200}"
+        );
     }
 }
