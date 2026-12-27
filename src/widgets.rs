@@ -427,6 +427,13 @@ pub struct WidgetRenderer {
     frame_tweens: HashMap<crate::view::NodePath, FrameTween>,
     layout_motion_tweens: HashMap<crate::view::NodePath, layout_motion::LayoutMotionTween>,
     /// Eased tab indicators keyed by lowered button identity (REQ-445).
+    overlay_transition_states: HashMap<
+        crate::view::NodePath,
+        (
+            overlay_transitions::OverlayTransitionState,
+            std::time::Instant,
+        ),
+    >,
     button_state_motions:
         HashMap<crate::view::NodePath, (control_motion::ButtonStateMotion, std::time::Instant)>,
     switch_thumb_motions:
