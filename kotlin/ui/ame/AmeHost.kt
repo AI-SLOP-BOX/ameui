@@ -203,7 +203,7 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
         require(data.size in 1..4_194_304) {
             "Ame asset data must contain 1–4 MiB of bytes"
         }
-        require(mime in setOf("image/png", "image/jpeg", "image/webp", "image/svg+xml")) {
+        require(mime in setOf("image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml")) {
             "unsupported Ame asset MIME type: $mime"
         }
         if (mime == "image/svg+xml") {
@@ -459,7 +459,7 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
 
         private fun requireDigit() {
             if (offset >= source!!.length || !source!![offset].isDigit()) invalid("expected a digit")
-            offset++
+            offset++;
         }
 
         private fun requireDigitOneToNine() {
