@@ -96,3 +96,26 @@ fn focus_loss_clears_dispatched_pending() {
     assert!(!app.feed_key_sequence("s", cmd_k()));
     assert!(app.app.actions.is_empty());
 }
+
+#[test]
+fn ime_action_ignored_during_composition_and_without_text_focus() {
+    let mut app = seq_app();
+    app.ime_composing = true;
+    assert!(!app.handle_ime_action(crate::platform::ImeAction::Send));
+    assert!(!app.handle_ime_action(crate::platform::ImeAction::Next));
+    assert!(!app.handle_ime_action(crate::platform::ImeAction::Default));
+    assert_eq!(app.app.other_events, 0);
+
+    app.ime_composing = false;
+    assert!(!app.handle_ime_action(crate::platform::ImeAction::Search));
+    assert_eq!(app.app.other_events, 0);
+}
+
+#[test]
+fn ime_action_clears_and_skips_recent_ime_commit_suppression() {
+    let mut app = seq_app();
+    app.last_ime_commit_at = Some(std::time::Instant::now());
+    assert!(!app.handle_ime_action(crate::platform::ImeAction::Done));
+    assert!(app.last_ime_commit_at.is_none());
+    assert_eq!(app.app.other_events, 0);
+}

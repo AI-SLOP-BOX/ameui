@@ -146,6 +146,53 @@ impl<A: App> AmeApplication<A> {
         sequence_consumed || shortcut_consumed
     }
 
+    /// Dispatches a soft-keyboard [`crate::platform::ImeAction`] independently of
+    /// hardware Enter (#1316).
+    ///
+    /// Guards against active IME composition and recent IME commit suppression,
+    /// preserves multiline newline insertion for `ImeAction::Default`, advances
+    /// focus within declared scopes for `ImeAction::Next`, and submits the
+    /// focused field once for `Go` / `Search` / `Send` / `Done` / single-line `Default`.
+    pub(crate) fn handle_ime_action(&mut self, action: crate::platform::ImeAction) -> bool {
+        if self.ime_composing {
+            return false;
+        }
+        if super::logical_events::ime_commit_recently_suppressed(
+            self.last_ime_commit_at,
+            std::time::Instant::now(),
+        ) {
+            self.last_ime_commit_at = None;
+            return false;
+        }
+        self.last_ime_commit_at = None;
+        let Some(id) = self.widgets.focused_text_field_id() else {
+            return false;
+        };
+        let multiline = self.widgets.focused_text_area();
+        if action.should_insert_newline(multiline, self.ime_composing) {
+            if let Some((id, value)) = self.widgets.insert_text("\n") {
+                self.notify_text_change(id, value);
+            }
+            return true;
+        }
+        if action.advances_focus() {
+            let scopes = self.declared_focus_scopes();
+            let moved = self.widgets.move_focus_direction_with_scopes(0, 1, &scopes);
+            if moved {
+                self.widgets.reset_caret_blink();
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            return moved;
+        }
+        if action.submits_form() || matches!(action, crate::platform::ImeAction::Default) {
+            self.submit_text(id);
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn dispatch_ame_event_keys(
         &mut self,
         _event_loop: &ActiveEventLoop,
