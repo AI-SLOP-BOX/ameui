@@ -75,12 +75,6 @@ impl WidgetRenderer {
                     corner_radius,
                 );
                 let locked = *disabled || *loading;
-                let hover_t = self.sample_control_transition(
-                    crate::widgets::animation_sampling::TweenMap::ControlHover,
-                    &node.identity,
-                    if !locked && hovered.get() { 1.0 } else { 0.0 },
-                    110,
-                );
                 let pressed_tokens = crate::widgets::interaction_polish::interactive_state_tokens(
                     crate::widgets::interaction_polish::InteractiveSurfaceKind::Button,
                     crate::widgets::interaction_polish::InteractiveStateKind::Pressed,
@@ -91,12 +85,40 @@ impl WidgetRenderer {
                     crate::widgets::interaction_polish::InteractiveStateKind::Focused,
                     crate::widgets::interaction_polish::InteractiveThemeMode::Dark,
                 );
-                let press_t = self.sample_control_transition(
-                    crate::widgets::animation_sampling::TweenMap::ControlPress,
-                    &node.identity,
-                    if !locked && pressed.get() { 1.0 } else { 0.0 },
-                    pressed_tokens.transition_ms as u32,
+                let now = self.animation_now();
+                let entry = self
+                    .button_state_motions
+                    .entry(node.identity.clone())
+                    .or_insert_with(|| {
+                        (
+                            crate::widgets::control_motion::ButtonStateMotion::new(),
+                            now,
+                        )
+                    });
+                entry.0.set_interaction(
+                    !locked && hovered.get(),
+                    !locked && pressed.get(),
+                    self.reduced_motion,
                 );
+                let mut remaining = now
+                    .saturating_duration_since(entry.1)
+                    .as_secs_f32()
+                    .min(1.0);
+                entry.1 = now;
+                let mut animating = !entry.0.is_settled();
+                while remaining > 0.0 {
+                    let step = remaining.min(1.0 / 60.0);
+                    animating = entry.0.advance(step);
+                    remaining -= step;
+                    if !animating {
+                        break;
+                    }
+                }
+                let hover_t = entry.0.hover_factor();
+                let press_t = entry.0.press_factor();
+                if animating && !entry.0.is_settled() {
+                    self.active_time_animations.set(true);
+                }
                 // REQ-430: the pure press-scale math drives a presentation-only
                 // transform of the button body; hit bounds stay at full size.
                 let effective_press_scale = press_scale.unwrap_or(pressed_tokens.scale);
