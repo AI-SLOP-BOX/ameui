@@ -135,6 +135,7 @@ pub(crate) enum SelectOptionNode {
     Option {
         id: Expr,
         label: Expr,
+        disabled: Option<Expr>,
     },
     If {
         condition: Expr,
@@ -152,7 +153,7 @@ pub(crate) enum SelectOptionNode {
 impl SelectOptionNode {
     pub(crate) fn collect_templates<'a>(&'a self, out: &mut Vec<&'a str>) {
         match self {
-            Self::Option { id, label } => {
+            Self::Option { id, label, .. } => {
                 if let Expr::Literal(crate::lang::Value::String(s)) = id {
                     out.push(s.as_str());
                 }
