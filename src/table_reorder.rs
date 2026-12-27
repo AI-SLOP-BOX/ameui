@@ -45,6 +45,39 @@ pub fn indicator_y(rows: &[(f32, f32)], to: usize) -> f32 {
         .map_or(0.0, |&(top, height)| top + height)
 }
 
+/// Resolves visible table column keys by combining a user-saved order and
+/// hidden set with the table's current declared keys.
+///
+/// - Keys in `saved_order` that still exist and are not hidden appear first
+///   (duplicates ignored).
+/// - Newly declared keys not present in `saved_order` are appended in
+///   declaration order unless hidden.
+/// - Removed or hidden keys are omitted without failing.
+pub fn resolved_column_order<'a>(
+    declared_keys: &'a [&'a str],
+    saved_order: &[String],
+    hidden_keys: &[String],
+) -> Vec<&'a str> {
+    let mut out = Vec::with_capacity(declared_keys.len());
+    let is_hidden = |key: &str| hidden_keys.iter().any(|h| h == key);
+    for saved in saved_order {
+        if is_hidden(saved) {
+            continue;
+        }
+        if let Some(&declared) = declared_keys.iter().find(|&&d| d == saved.as_str())
+            && !out.contains(&declared)
+        {
+            out.push(declared);
+        }
+    }
+    for &declared in declared_keys {
+        if !is_hidden(declared) && !out.contains(&declared) {
+            out.push(declared);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,5 +116,24 @@ mod tests {
         assert_eq!(indicator_y(&ROWS, 10), 80.0);
         assert_eq!(indicator_y(&[], 0), 0.0);
         assert_eq!(indicator_y(&[], 3), 0.0);
+    }
+
+    #[test]
+    fn resolved_column_order_preserves_saved_order_hides_and_appends_new() {
+        let declared = ["id", "name", "status", "updated"];
+        let saved = vec![
+            "status".to_owned(),
+            "removed".to_owned(),
+            "id".to_owned(),
+            "status".to_owned(),
+        ];
+        let hidden = vec!["name".to_owned()];
+        assert_eq!(
+            resolved_column_order(&declared, &saved, &hidden),
+            vec!["status", "id", "updated"]
+        );
+        // All columns hidden produces an empty list cleanly.
+        let all_hidden: Vec<String> = declared.iter().map(|s| (*s).to_owned()).collect();
+        assert!(resolved_column_order(&declared, &saved, &all_hidden).is_empty());
     }
 }

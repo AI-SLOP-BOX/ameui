@@ -14,6 +14,7 @@ pub struct A11yAuditReport {
     pub total_nodes: usize,
     pub interactive_nodes: usize,
     pub unlabeled_interactive_count: usize,
+    pub disabled_or_hidden_count: usize,
     pub unlabeled_roles: Vec<String>,
     pub nodes: Vec<A11yNodeSummary>,
 }
@@ -30,6 +31,16 @@ fn is_interactive_role(role: accesskit::Role) -> bool {
             | accesskit::Role::Slider
             | accesskit::Role::ComboBox
             | accesskit::Role::ListItem
+            | accesskit::Role::ListBoxOption
+            | accesskit::Role::Tab
+            | accesskit::Role::RadioButton
+            | accesskit::Role::MenuItem
+            | accesskit::Role::MenuItemCheckBox
+            | accesskit::Role::MenuItemRadio
+            | accesskit::Role::Link
+            | accesskit::Role::SpinButton
+            | accesskit::Role::TreeItem
+            | accesskit::Role::DisclosureTriangle
     )
 }
 
@@ -58,6 +69,7 @@ impl<A: App> UiTestHarness<A> {
         }
         let mut nodes = Vec::with_capacity(update.nodes.len());
         let mut interactive_nodes = 0usize;
+        let mut disabled_or_hidden_count = 0usize;
         let mut unlabeled_roles = Vec::new();
         for (_, node) in &update.nodes {
             let role = node.role();
@@ -65,9 +77,13 @@ impl<A: App> UiTestHarness<A> {
             let label = node.label().map(str::to_owned);
             let has_label = label.as_deref().is_some_and(|s| !s.trim().is_empty());
             if interactive {
-                interactive_nodes += 1;
-                if !has_label {
-                    unlabeled_roles.push(format!("{role:?}"));
+                if node.is_disabled() || node.is_hidden() {
+                    disabled_or_hidden_count += 1;
+                } else {
+                    interactive_nodes += 1;
+                    if !has_label {
+                        unlabeled_roles.push(format!("{role:?}"));
+                    }
                 }
             }
             nodes.push(A11yNodeSummary {
@@ -81,6 +97,7 @@ impl<A: App> UiTestHarness<A> {
         A11yAuditReport {
             total_nodes: nodes.len(),
             interactive_nodes,
+            disabled_or_hidden_count,
             unlabeled_interactive_count: unlabeled_roles.len(),
             unlabeled_roles,
             nodes,

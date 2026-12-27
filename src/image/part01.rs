@@ -5,6 +5,11 @@ use crate::memory_budget::{capped_decode_size, evict_until_budget};
 pub const MAX_SOURCE_BYTES: usize = 5_592_450;
 pub const MAX_DIMENSION: u32 = 4096;
 pub const MAX_PIXELS: u64 = 16 * 1024 * 1024;
+/// Maximum source axis accepted by [`ImageDecoder::decode_thumbnail`] so
+/// ordinary high-resolution phone photos (>4096px) can be downsampled safely.
+pub const MAX_THUMBNAIL_SOURCE_DIM: u32 = 16_384;
+/// Maximum source pixel count accepted before thumbnail decode (64 MP).
+pub const MAX_THUMBNAIL_SOURCE_PIXELS: u64 = 64_000_000;
 pub const MAX_CACHE_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_CACHE_ENTRIES: usize = 32;
 // Animation frames multiply image memory, so cap both work per asset and the
@@ -305,6 +310,89 @@ impl ImageDecoder {
         Ok(Some((frames, delays, bytes)))
     }
 
+    /// Decodes a bounded thumbnail from raw encoded bytes, accepting phone
+    /// photos larger than [`MAX_DIMENSION`] (up to [`MAX_THUMBNAIL_SOURCE_DIM`]
+    /// and [`MAX_THUMBNAIL_SOURCE_PIXELS`]) after probing header dimensions
+    /// first to avoid unbounded allocations on corrupt or oversized inputs.
+    pub fn decode_thumbnail_bytes(
+        encoded: &[u8],
+        format: image::ImageFormat,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    ) -> Result<ImageData, String> {
+        validate_dimensions(width, height)?;
+        let (header_w, header_h) = image::ImageReader::with_format(Cursor::new(encoded), format)
+            .into_dimensions()
+            .map_err(|error| format!("invalid image data: {error}"))?;
+        if header_w == 0 || header_h == 0 {
+            return Err("source image has zero width or height".to_owned());
+        }
+        if header_w > MAX_THUMBNAIL_SOURCE_DIM
+            || header_h > MAX_THUMBNAIL_SOURCE_DIM
+            || u64::from(header_w) * u64::from(header_h) > MAX_THUMBNAIL_SOURCE_PIXELS
+        {
+            return Err(format!(
+                "source image exceeds the {MAX_THUMBNAIL_SOURCE_DIM} pixel / 64 megapixel thumbnail limit"
+            ));
+        }
+        let mut reader = image::ImageReader::with_format(Cursor::new(encoded), format);
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(MAX_THUMBNAIL_SOURCE_DIM);
+        limits.max_image_height = Some(MAX_THUMBNAIL_SOURCE_DIM);
+        limits.max_alloc = Some(MAX_THUMBNAIL_SOURCE_PIXELS.saturating_mul(8));
+        reader.limits(limits);
+        let decoded = reader
+            .decode()
+            .map_err(|error| format!("invalid image data: {error}"))?;
+        let canvas = fit_image(decoded, width, height, fit);
+        Ok(ImageData {
+            data: Blob::new(Arc::new(canvas.into_raw())),
+            format: ImageFormat::Rgba8,
+            alpha_type: ImageAlphaType::Alpha,
+            width,
+            height,
+        })
+    }
+
+    /// Data-URI convenience wrapper around [`Self::decode_thumbnail_bytes`]
+    /// with caching.
+    pub fn decode_thumbnail(
+        &mut self,
+        source: &str,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    ) -> Result<ImageData, String> {
+        validate_dimensions(width, height)?;
+        if source.len() > MAX_SOURCE_BYTES {
+            return Err("image data URI exceeds the 4 MiB decoded-source limit".to_owned());
+        }
+        let key = (source_fingerprint(source), width, height, fit);
+        if let Some(image) = self.cache.get_source(&key, source) {
+            return Ok(image);
+        }
+        let (mime, payload) = source
+            .strip_prefix("data:image/")
+            .and_then(|value| value.split_once(";base64,"))
+            .ok_or_else(|| "image source must be a base64 data URI".to_owned())?;
+        let format = match mime.to_ascii_lowercase().as_str() {
+            "png" => image::ImageFormat::Png,
+            "jpeg" | "jpg" => image::ImageFormat::Jpeg,
+            "webp" => image::ImageFormat::WebP,
+            "gif" => image::ImageFormat::Gif,
+            _ => return Err(format!("unsupported image MIME type: image/{mime}")),
+        };
+        let encoded = base64::engine::general_purpose::STANDARD
+            .decode(payload)
+            .map_err(|error| format!("invalid base64 image data: {error}"))?;
+        let data = Self::decode_thumbnail_bytes(&encoded, format, width, height, fit)?;
+        let cache_bytes = pixel_bytes(width, height)?.saturating_add(source.len());
+        self.cache
+            .insert_source(key, Arc::from(source), data.clone(), cache_bytes);
+        Ok(data)
+    }
+
     pub fn decode(
         &mut self,
         source: &str,
@@ -341,7 +429,26 @@ impl ImageDecoder {
         if encoded.len() > max_encoded {
             return Err("encoded image exceeds the 64 MiB decode limit".to_owned());
         }
-        let decoded = image::load_from_memory_with_format(&encoded, format)
+        let (header_w, header_h) = image::ImageReader::with_format(Cursor::new(&encoded), format)
+            .into_dimensions()
+            .map_err(|error| format!("invalid image data: {error}"))?;
+        if header_w == 0 || header_h == 0 {
+            return Err("source image has zero width or height".to_owned());
+        }
+        if header_w > MAX_DIMENSION
+            || header_h > MAX_DIMENSION
+            || u64::from(header_w) * u64::from(header_h) > MAX_PIXELS
+        {
+            return Err("source image exceeds the 4096 pixel / 16 megapixel limit".to_owned());
+        }
+        let mut reader = image::ImageReader::with_format(Cursor::new(&encoded), format);
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(MAX_DIMENSION);
+        limits.max_image_height = Some(MAX_DIMENSION);
+        limits.max_alloc = Some(MAX_PIXELS.saturating_mul(8));
+        reader.limits(limits);
+        let decoded = reader
+            .decode()
             .map_err(|error| format!("invalid image data: {error}"))?;
         if decoded.width() == 0 || decoded.height() == 0 {
             return Err("source image has zero width or height".to_owned());
