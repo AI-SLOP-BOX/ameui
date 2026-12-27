@@ -376,3 +376,82 @@ mod tests {
         assert_eq!(mutable.selected, "a");
     }
 }
+
+impl SelectView {
+    /// Moves selection forward to the next enabled option, wrapping around.
+    pub fn select_next_enabled(&mut self) -> bool {
+        if self.disabled || self.options.is_empty() {
+            return false;
+        }
+        let len = self.options.len();
+        let start = self
+            .options
+            .iter()
+            .position(|opt| opt.id == self.selected)
+            .map_or(0, |i| (i + 1) % len);
+        for offset in 0..len {
+            let idx = (start + offset) % len;
+            if !self.options[idx].disabled {
+                self.selected = self.options[idx].id.clone();
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Moves selection backward to the previous enabled option, wrapping around.
+    pub fn select_prev_enabled(&mut self) -> bool {
+        if self.disabled || self.options.is_empty() {
+            return false;
+        }
+        let len = self.options.len();
+        let start = self
+            .options
+            .iter()
+            .position(|opt| opt.id == self.selected)
+            .map_or(len - 1, |i| (i + len - 1) % len);
+        for offset in 0..len {
+            let idx = (start + len - offset) % len;
+            if !self.options[idx].disabled {
+                self.selected = self.options[idx].id.clone();
+                return true;
+            }
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod select_nav_enabled_tests {
+    use super::*;
+
+    #[test]
+    fn select_next_and_prev_skip_disabled_options() {
+        let mut view = SelectView::new(
+            "",
+            vec![
+                SelectOption {
+                    id: "a".into(),
+                    label: "A".into(),
+                    disabled: false,
+                },
+                SelectOption {
+                    id: "b".into(),
+                    label: "B".into(),
+                    disabled: true,
+                },
+                SelectOption {
+                    id: "c".into(),
+                    label: "C".into(),
+                    disabled: false,
+                },
+            ],
+        );
+        assert!(view.select_next_enabled());
+        assert_eq!(view.selected, "a");
+        assert!(view.select_next_enabled());
+        assert_eq!(view.selected, "c");
+        assert!(view.select_prev_enabled());
+        assert_eq!(view.selected, "a");
+    }
+}
