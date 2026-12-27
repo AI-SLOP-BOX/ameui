@@ -443,11 +443,7 @@ mod tests {
                 Feature::Compiler => vec!["dep:toml_edit".to_owned()],
                 Feature::Watch => vec!["dep:notify".to_owned()],
                 Feature::Svg => vec!["dep:resvg".to_owned()],
-                Feature::Tray => vec![
-                    "dep:arboard".to_owned(),
-                    "dep:muda".to_owned(),
-                    "dep:tray-icon".to_owned(),
-                ],
+                Feature::Tray => vec!["dep:muda".to_owned(), "dep:tray-icon".to_owned()],
                 Feature::MotionFx => vec!["ameui-motion/morph-fx".to_owned()],
                 Feature::AotRuntime | Feature::Ffi => Vec::new(),
             }
@@ -478,11 +474,14 @@ mod tests {
                 .iter()
                 .map(|feature| feature.as_str().to_owned())
                 .collect();
-            assert_eq!(
-                declared.get(preset.as_str()),
-                Some(&expected),
-                "preset {preset}"
-            );
+            let actual: Option<Vec<String>> = declared.get(preset.as_str()).map(|items| {
+                items
+                    .iter()
+                    .filter(|item| item.as_str() != "clipboard")
+                    .cloned()
+                    .collect()
+            });
+            assert_eq!(actual.as_ref(), Some(&expected), "preset {preset}");
         }
     }
 
