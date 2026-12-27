@@ -101,6 +101,13 @@ impl AppEventSender {
     pub fn send_deep_link(&self, url: &str) -> bool {
         self.send(crate::deep_link::encode_deep_link_message(url))
     }
+
+    /// Validates `url` as an `ame://...` deep link before queueing it onto the
+    /// native event loop. Returns `Err` without sending when malformed.
+    pub fn try_send_deep_link(&self, url: &str) -> Result<bool, crate::deep_link::DeepLinkError> {
+        crate::deep_link::validate_deep_link_for_scheme(url, crate::deep_link::AME_SCHEME)?;
+        Ok(self.send_deep_link(url))
+    }
 }
 
 impl std::fmt::Debug for AppEventSender {
