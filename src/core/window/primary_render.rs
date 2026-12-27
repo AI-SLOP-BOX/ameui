@@ -280,14 +280,56 @@ impl<A: App> AmeApplication<A> {
                         .gpu_recovery
                         .record_loss(crate::platform::GpuLossKind::DeviceLost)
                     {
-                        crate::platform::GpuRecoveryAction::RecreateDevice
-                        | crate::platform::GpuRecoveryAction::ReconfigureSurface => {
-                            let device = &self.context.devices[surface.dev_id].device;
-                            if let Err(err) = engine.recreate_renderer(device) {
-                                eprintln!(
-                                    "Ame UI: failed to recreate renderer after device loss: {err}"
-                                );
+                        crate::platform::GpuRecoveryAction::RecreateDevice => {
+                            let width = surface.config.width.max(1);
+                            let height = surface.config.height.max(1);
+                            let present_mode = surface.config.present_mode;
+                            let mut new_context = RenderContext::new();
+                            match pollster::block_on(new_context.create_surface(
+                                window.clone(),
+                                width,
+                                height,
+                                present_mode,
+                            )) {
+                                Ok(new_surface) => {
+                                    let device = &new_context.devices[new_surface.dev_id].device;
+                                    let queue = &new_context.devices[new_surface.dev_id].queue;
+                                    match engine.recreate_renderer(device) {
+                                        Ok(()) => {
+                                            self.widgets.set_gpu_text_decoration(Some(
+                                                std::sync::Arc::new(
+                                                    crate::core::text_decoration_gpu::GpuDecorationHook::new(
+                                                        device,
+                                                        queue,
+                                                    ),
+                                                ),
+                                            ));
+                                            self.widgets
+                                                .set_gpu_shader_hook(Some(std::sync::Arc::new(
+                                                crate::core::shader_effect_gpu::GpuShaderHook::new(
+                                                    device, queue,
+                                                ),
+                                            )));
+                                            crate::app::notify_gpu_ready(
+                                                &mut self.app,
+                                                device,
+                                                queue,
+                                            );
+                                            self.context = new_context;
+                                            *surface = new_surface;
+                                            window.request_redraw();
+                                        }
+                                        Err(err) => eprintln!(
+                                            "Ame UI: failed to recreate renderer on new device: {err}"
+                                        ),
+                                    }
+                                }
+                                Err(err) => eprintln!(
+                                    "Ame UI: failed to acquire replacement GPU device/surface: {err}"
+                                ),
                             }
+                        }
+                        crate::platform::GpuRecoveryAction::ReconfigureSurface => {
                             engine.recover_surface(&self.context, surface);
                             window.request_redraw();
                         }
