@@ -414,8 +414,16 @@ impl AmeRuntime {
             Some(sender) => {
                 let into = spec.into.clone();
                 std::thread::spawn(move || {
-                    let content =
-                        read_text_bounded(std::path::Path::new(&path), MAX_FILE_READ_BYTES);
+                    let content = match read_text_bounded_typed(
+                        std::path::Path::new(&path),
+                        MAX_FILE_READ_BYTES,
+                    ) {
+                        Ok(text) => Some(text),
+                        Err(err) => {
+                            eprintln!("ame: file_read `{path}` rejected: {}", err.message());
+                            None
+                        }
+                    };
                     let completion = FileReadCompletion { into, content };
                     if let Ok(payload) = serde_json::to_string(&completion) {
                         let _ = sender.send(format!("{FILE_READ_COMPLETION_PREFIX}{payload}"));
@@ -423,7 +431,15 @@ impl AmeRuntime {
                 });
             }
             None => {
-                let content = read_text_bounded(std::path::Path::new(&path), MAX_FILE_READ_BYTES);
+                let content =
+                    match read_text_bounded_typed(std::path::Path::new(&path), MAX_FILE_READ_BYTES)
+                    {
+                        Ok(text) => Some(text),
+                        Err(err) => {
+                            eprintln!("ame: file_read `{path}` rejected: {}", err.message());
+                            None
+                        }
+                    };
                 apply(self, content);
             }
         }
@@ -604,6 +620,18 @@ pub(crate) enum BoundedReadError {
     InvalidUtf8,
 }
 
+impl BoundedReadError {
+    pub(crate) fn message(self) -> String {
+        match self {
+            Self::Io => "failed to read file".to_owned(),
+            Self::TooLarge { max_bytes } => {
+                format!("file exceeds maximum readable size of {max_bytes} bytes")
+            }
+            Self::InvalidUtf8 => "file is not valid UTF-8".to_owned(),
+        }
+    }
+}
+
 /// Reads a UTF-8 file incrementally up to `max_bytes`, distinguishing I/O errors,
 /// oversized files, and invalid UTF-8.
 pub(crate) fn read_text_bounded_typed(
@@ -665,6 +693,16 @@ mod bounded_read_tests {
             read_text_bounded_typed(&dir.join("missing.txt"), 5),
             Err(BoundedReadError::Io)
         );
+        assert!(
+            BoundedReadError::TooLarge { max_bytes: 5 }
+                .message()
+                .contains("5 bytes")
+        );
+        assert_eq!(
+            BoundedReadError::InvalidUtf8.message(),
+            "file is not valid UTF-8"
+        );
+        assert_eq!(BoundedReadError::Io.message(), "failed to read file");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
