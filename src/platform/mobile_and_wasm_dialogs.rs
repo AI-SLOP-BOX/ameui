@@ -169,6 +169,68 @@ pub fn fail_android_file_dialog(request_code: i32, error: impl Into<String>) -> 
     resolve_pending_android_dialog(request_code, DialogOutcome::Error(error.into()))
 }
 
+/// Cancels and removes all pending Android [`NativeFileDialog`] requests on host teardown.
+#[cfg(any(target_os = "android", test))]
+pub fn cancel_all_android_file_dialogs() -> usize {
+    let slots: Vec<PendingDialogSlot> = PENDING_ANDROID_DIALOGS
+        .lock()
+        .map(|mut map| map.drain().map(|(_, s)| s).collect())
+        .unwrap_or_default();
+    let count = slots.len();
+    for slot in slots {
+        if let Ok(mut g) = slot.0.lock() {
+            *g = Some(DialogOutcome::Cancelled);
+            slot.1.notify_all();
+        }
+    }
+    count
+}
+
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn android_mime_spec_for_filters(
+    filters: &[FileDialogFilter],
+) -> (&'static str, Vec<&'static str>) {
+    let mut exact = Vec::new();
+    for ext in filters.iter().flat_map(|f| f.extensions.iter()) {
+        let ext = ext.trim().trim_start_matches('.').to_ascii_lowercase();
+        let mime = match ext.as_str() {
+            "" => continue,
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            "bmp" => "image/bmp",
+            "svg" => "image/svg+xml",
+            "mp4" => "video/mp4",
+            "mov" => "video/quicktime",
+            "mkv" => "video/x-matroska",
+            "webm" => "video/webm",
+            "avi" => "video/x-msvideo",
+            "mp3" => "audio/mpeg",
+            "wav" => "audio/wav",
+            "ogg" => "audio/ogg",
+            "flac" => "audio/flac",
+            "m4a" => "audio/mp4",
+            "txt" | "rs" | "ame" => "text/plain",
+            "md" => "text/markdown",
+            "csv" => "text/csv",
+            "json" => "application/json",
+            "toml" => "application/toml",
+            "yaml" | "yml" => "application/yaml",
+            "pdf" => "application/pdf",
+            _ => return ("*/*", Vec::new()),
+        };
+        if !exact.contains(&mime) {
+            exact.push(mime);
+        }
+    }
+    match exact.as_slice() {
+        [] => ("*/*", Vec::new()),
+        [single] => (*single, Vec::new()),
+        _ => (android_mime_type_for_filters(filters), exact),
+    }
+}
+
 #[cfg(any(target_os = "android", test))]
 pub(crate) fn android_mime_type_for_filters(filters: &[FileDialogFilter]) -> &'static str {
     let mut exts = filters
@@ -204,7 +266,7 @@ fn mime_category_for_ext(ext: &str) -> &'static str {
 pub(crate) mod android {
     use super::{
         AndroidDialogKind, DialogOutcome, PENDING_ANDROID_DIALOGS, allocate_android_request_code,
-        android_activity_result_bridge_enabled, android_mime_type_for_filters,
+        android_activity_result_bridge_enabled, android_mime_spec_for_filters,
         register_pending_android_dialog,
     };
     use crate::platform::NativeFileDialog;
@@ -255,13 +317,32 @@ pub(crate) mod android {
                     jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
                     &[JValue::Object(&category)],
                 )?;
-                let mime = env.new_string(android_mime_type_for_filters(dialog.filters()))?;
+                let (primary_mime, extra_mimes) = android_mime_spec_for_filters(dialog.filters());
+                let mime = env.new_string(primary_mime)?;
                 env.call_method(
                     &intent,
                     jni_str!("setType"),
                     jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
                     &[JValue::Object(&mime)],
                 )?;
+                if !extra_mimes.is_empty() {
+                    let key = env.new_string("android.intent.extra.MIME_TYPES")?;
+                    let arr = env.new_object_array(
+                        extra_mimes.len(),
+                        jni_str!("java/lang/String"),
+                        JObject::null(),
+                    )?;
+                    for (idx, m) in extra_mimes.iter().enumerate() {
+                        let s = env.new_string(*m)?;
+                        env.set_object_array_element(&arr, idx, s)?;
+                    }
+                    env.call_method(
+                        &intent,
+                        jni_str!("putExtra"),
+                        jni_sig!("(Ljava/lang/String;[Ljava/lang/String;)Landroid/content/Intent;"),
+                        &[JValue::Object(&key), JValue::Object(&arr)],
+                    )?;
+                }
             }
             if kind == AndroidDialogKind::PickFiles {
                 let key = env.new_string("android.intent.extra.ALLOW_MULTIPLE")?;
