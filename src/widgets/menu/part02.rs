@@ -220,6 +220,73 @@ impl WidgetRenderer {
         }
         changed
     }
+
+    /// Reports whether the open select popup at `(x, y)` has more options than
+    /// fit in its visible rows and can accept vertical touch scrolling.
+    pub fn select_menu_can_scroll_at(&self, x: f64, y: f64) -> bool {
+        if !self.select_menu_contains(x, y) {
+            return false;
+        }
+        let Some(identity) = self.open_select.as_ref() else {
+            return false;
+        };
+        let Some(bounds) = self
+            .select_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)
+        else {
+            return false;
+        };
+        let option_count = if bounds.searchable {
+            crate::widgets::select_filtered_indices(&bounds.options, &self.select_search_query)
+                .len()
+        } else {
+            bounds.options.len()
+        };
+        option_count > bounds.visible_count
+    }
+
+    /// Scrolls the open select popup by actual vertical pointer displacement in
+    /// logical pixels, clamped to the (possibly filtered) option count.
+    pub fn scroll_select_menu_by_pixels_at(&mut self, x: f64, y: f64, delta_y: f64) -> bool {
+        if !self.select_menu_contains(x, y) || !delta_y.is_finite() || delta_y == 0.0 {
+            return false;
+        }
+        let Some(identity) = self.open_select.as_ref() else {
+            return false;
+        };
+        let Some(bounds) = self
+            .select_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)
+        else {
+            return false;
+        };
+        let scale = f64::from(bounds.menu_scale).max(0.25);
+        let row_height = 32.0_f64 * scale;
+        let rows_delta = (delta_y.abs() / row_height).round() as usize;
+        if rows_delta == 0 {
+            return false;
+        }
+        let option_count = if bounds.searchable {
+            crate::widgets::select_filtered_indices(&bounds.options, &self.select_search_query)
+                .len()
+        } else {
+            bounds.options.len()
+        };
+        let max_start = option_count.saturating_sub(bounds.visible_count);
+        let previous = self.select_menu_scroll;
+        self.select_menu_scroll = if delta_y > 0.0 {
+            previous.saturating_sub(rows_delta)
+        } else {
+            previous.saturating_add(rows_delta).min(max_start)
+        };
+        let changed = previous != self.select_menu_scroll;
+        if changed {
+            self.invalidate_paint_cache();
+        }
+        changed
+    }
 }
 
 #[cfg(test)]
@@ -337,5 +404,60 @@ mod menu_regression_tests {
             renderer.commit_open_select(),
             Some((ViewId(1234), "c".to_owned()))
         );
+    }
+
+    #[test]
+    fn select_menu_scroll_by_pixels_tracks_displacement_and_clamps() {
+        let mut renderer = WidgetRenderer::new();
+        let identity = NodePath::default();
+        let options: Vec<SelectOption> = (0..32)
+            .map(|i| SelectOption::new(format!("opt_{i}"), format!("Option {i}")))
+            .collect();
+        renderer.select_bounds.push(SelectBounds {
+            id: ViewId(99),
+            identity: identity.clone(),
+            x: 10.0,
+            y: 10.0,
+            width: 200.0,
+            height: 36.0,
+            menu_x: 10.0,
+            menu_y: 50.0,
+            menu_width: 200.0,
+            menu_scale: 1.0,
+            visible_count: 6,
+            selected: "opt_0".to_owned(),
+            options,
+            searchable: true,
+            disabled: false,
+            menu_filtered: Vec::new(),
+            menu_start: 0,
+            search_ime_cursor_rect: None,
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+            clips: Vec::new(),
+        });
+        renderer.open_select = Some(identity);
+
+        assert!(renderer.select_menu_can_scroll_at(40.0, 120.0));
+        assert!(!renderer.select_menu_can_scroll_at(400.0, 120.0));
+
+        // 160px upward drag at 32px/row scrolls forward by 5 rows.
+        assert!(renderer.scroll_select_menu_by_pixels_at(40.0, 120.0, -160.0));
+        assert_eq!(renderer.select_menu_scroll, 5);
+
+        // Huge drag clamps to 32 - 6 = 26.
+        assert!(renderer.scroll_select_menu_by_pixels_at(40.0, 120.0, -2000.0));
+        assert_eq!(renderer.select_menu_scroll, 26);
+
+        // Dragging down returns toward 0 and clamps.
+        assert!(renderer.scroll_select_menu_by_pixels_at(40.0, 120.0, 2000.0));
+        assert_eq!(renderer.select_menu_scroll, 0);
+
+        // Sub-half-row jitter does not scroll.
+        assert!(!renderer.scroll_select_menu_by_pixels_at(40.0, 120.0, -10.0));
+
+        // Narrow search filter disables scrolling when <= visible_count.
+        renderer.select_search_query = "Option 12".to_owned();
+        assert!(!renderer.select_menu_can_scroll_at(40.0, 120.0));
+        assert!(!renderer.scroll_select_menu_by_pixels_at(40.0, 120.0, -96.0));
     }
 }
