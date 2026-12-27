@@ -165,6 +165,20 @@ pub fn prefers_reduced_transparency() -> bool {
 ///
 /// Delegates to `crate::platform::reduced_transparency` so window and content
 /// policies stay synchronized (#1386).
+static PREFERS_REDUCED_MOTION: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Returns whether the OS/user requests reduced motion (#1387).
+#[must_use]
+pub fn prefers_reduced_motion() -> bool {
+    PREFERS_REDUCED_MOTION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Records the OS/user reduced-motion accessibility preference (#1387).
+pub fn set_prefers_reduced_motion(enabled: bool) {
+    PREFERS_REDUCED_MOTION.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn set_prefers_reduced_transparency(enabled: bool) {
     let _ = crate::platform::set_prefers_reduced_transparency(enabled);
 }
@@ -292,5 +306,13 @@ mod unified_reduced_transparency_tests {
         let _ = crate::platform::set_prefers_reduced_transparency(false);
         assert!(!crate::system_appearance::prefers_reduced_transparency());
         assert!(!crate::platform::prefers_reduced_transparency());
+    }
+
+    #[test]
+    fn reduced_motion_preference_round_trips() {
+        crate::system_appearance::set_prefers_reduced_motion(true);
+        assert!(crate::system_appearance::prefers_reduced_motion());
+        crate::system_appearance::set_prefers_reduced_motion(false);
+        assert!(!crate::system_appearance::prefers_reduced_motion());
     }
 }

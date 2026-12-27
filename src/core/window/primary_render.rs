@@ -111,7 +111,9 @@ impl<A: App> AmeApplication<A> {
         let viewport = Viewport { width, height };
         let adaptation = self.app.accessibility_adaptation();
         self.widgets.set_presence_enabled(adaptation.exit_retention);
-        self.widgets.set_reduced_motion(adaptation.reduced_motion);
+        self.widgets.set_reduced_motion(
+            adaptation.reduced_motion || crate::system_appearance::prefers_reduced_motion(),
+        );
         self.widgets
             .set_layout_motion_interpolation(self.app.layout_motion_interpolation());
         self.widgets.set_high_contrast(
