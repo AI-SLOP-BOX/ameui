@@ -45,13 +45,6 @@ impl InputHint {
     }
 
     /// Maps to Android `android.text.InputType` bitmask constants.
-    ///
-    /// - `TYPE_CLASS_TEXT` = `0x0000_0001`
-    /// - `TYPE_CLASS_NUMBER` = `0x0000_0002`
-    /// - `TYPE_CLASS_PHONE` = `0x0000_0003`
-    /// - `TYPE_TEXT_VARIATION_URI` = `0x0000_0010`
-    /// - `TYPE_TEXT_VARIATION_EMAIL_ADDRESS` = `0x0000_0020`
-    /// - `TYPE_TEXT_VARIATION_PASSWORD` = `0x0000_0080`
     pub const fn android_input_type(self) -> u32 {
         match self {
             Self::Normal | Self::Search => 0x0000_0001,
@@ -446,18 +439,21 @@ impl InputHints {
         self
     }
 
-    /// Effective writing-assistance policy. Secure and OTP inputs are always
-    /// clamped to [`TextInputPolicy::disabled`] regardless of caller overrides.
+    /// Effective policy; sensitive inputs are always disabled.
+    /// True for password, new-password, and OTP fields.
     #[must_use]
-    pub const fn effective_policy(self) -> TextInputPolicy {
-        if matches!(self.input_hint, InputHint::Password)
+    pub const fn is_sensitive(self) -> bool {
+        matches!(self.input_hint, InputHint::Password)
             || matches!(
                 self.autofill,
                 Some(
                     AutofillHint::Password | AutofillHint::NewPassword | AutofillHint::OneTimeCode
                 )
             )
-        {
+    }
+
+    pub const fn effective_policy(self) -> TextInputPolicy {
+        if self.is_sensitive() {
             TextInputPolicy::disabled()
         } else {
             self.policy
@@ -554,7 +550,7 @@ impl SurroundingTextSnapshot {
         selection_end_byte: usize,
         hints: InputHints,
     ) -> Self {
-        if matches!(hints.input_hint, InputHint::Password) {
+        if hints.is_sensitive() {
             return Self {
                 session_id,
                 text: String::new(),
@@ -562,18 +558,14 @@ impl SurroundingTextSnapshot {
                 selection_end_utf16: 0,
             };
         }
-        let start = selection_start_byte.min(full_text.len());
-        let end = selection_end_byte.min(full_text.len()).max(start);
-        let start = if full_text.is_char_boundary(start) {
-            start
-        } else {
-            0
-        };
-        let end = if full_text.is_char_boundary(end) {
-            end
-        } else {
-            start
-        };
+        let mut start = selection_start_byte.min(full_text.len());
+        while start > 0 && !full_text.is_char_boundary(start) {
+            start -= 1;
+        }
+        let mut end = selection_end_byte.min(full_text.len()).max(start);
+        while end > start && !full_text.is_char_boundary(end) {
+            end -= 1;
+        }
         Self {
             session_id,
             text: full_text.to_owned(),
@@ -769,6 +761,21 @@ mod tests {
         );
         assert!(secure.text.is_empty());
         assert_eq!(secure.selection_start_utf16, 0);
+
+        let otp = SurroundingTextSnapshot::capture(
+            8,
+            "123456",
+            0,
+            6,
+            InputHints::new(InputHint::Number).with_autofill(AutofillHint::OneTimeCode),
+        );
+        assert!(otp.text.is_empty(), "OTP fields must be redacted");
+        let mid_utf8 =
+            SurroundingTextSnapshot::capture(9, "a😀b", 3, 4, InputHints::new(InputHint::Normal));
+        assert_eq!(
+            (mid_utf8.selection_start_utf16, mid_utf8.selection_end_utf16),
+            (1, 1)
+        );
 
         let emoji = "a😀b";
         assert_eq!(utf16_offset_to_utf8(emoji, 1), Some(1));
