@@ -232,7 +232,61 @@ pub(crate) fn android_mime_spec_for_filters(
 }
 
 #[cfg(any(target_os = "android", test))]
+/// Returns exact deduplicated MIME types for Android `EXTRA_MIME_TYPES`.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn android_exact_mime_types_for_filters(
+    filters: &[FileDialogFilter],
+) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for ext in filters
+        .iter()
+        .flat_map(|f| f.extensions.iter())
+        .map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase())
+        .filter(|e| !e.is_empty())
+    {
+        let mime = exact_mime_for_ext(&ext);
+        if mime == "*/*" {
+            return vec!["*/*"];
+        }
+        if !out.contains(&mime) {
+            out.push(mime);
+        }
+    }
+    if out.is_empty() { vec!["*/*"] } else { out }
+}
+
+#[cfg(any(target_os = "android", test))]
+fn exact_mime_for_ext(ext: &str) -> &'static str {
+    match ext {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "svg" => "image/svg+xml",
+        "mp4" => "video/mp4",
+        "mov" => "video/quicktime",
+        "mkv" => "video/x-matroska",
+        "webm" => "video/webm",
+        "avi" => "video/x-msvideo",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" => "audio/ogg",
+        "flac" => "audio/flac",
+        "m4a" => "audio/mp4",
+        "csv" => "text/csv",
+        "json" => "application/json",
+        "pdf" => "application/pdf",
+        "txt" | "md" | "toml" | "yaml" | "yml" | "rs" | "ame" => "text/plain",
+        _ => "*/*",
+    }
+}
+
 pub(crate) fn android_mime_type_for_filters(filters: &[FileDialogFilter]) -> &'static str {
+    let exact = android_exact_mime_types_for_filters(filters);
+    if exact.len() == 1 {
+        return exact[0];
+    }
     let mut exts = filters
         .iter()
         .flat_map(|f| f.extensions.iter())
@@ -789,3 +843,44 @@ pub(crate) mod wasm {
 #[cfg(test)]
 #[path = "mobile_and_wasm_dialogs_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod exact_mime_filter_tests {
+    use super::*;
+
+    #[test]
+    fn preserves_exact_mime_types_for_android_filters() {
+        let png = [FileDialogFilter {
+            name: "PNG".into(),
+            extensions: vec!["png".into()],
+        }];
+        assert_eq!(android_mime_type_for_filters(&png), "image/png");
+        assert_eq!(
+            android_exact_mime_types_for_filters(&png),
+            vec!["image/png"]
+        );
+
+        let mixed = [FileDialogFilter {
+            name: "Docs".into(),
+            extensions: vec!["png".into(), "pdf".into()],
+        }];
+        assert_eq!(android_mime_type_for_filters(&mixed), "*/*");
+        assert_eq!(
+            android_exact_mime_types_for_filters(&mixed),
+            vec!["image/png", "application/pdf"]
+        );
+
+        let json = [FileDialogFilter {
+            name: "JSON".into(),
+            extensions: vec![".JSON".into()],
+        }];
+        assert_eq!(android_mime_type_for_filters(&json), "application/json");
+
+        let unknown = [FileDialogFilter {
+            name: "Unknown".into(),
+            extensions: vec!["xyz".into()],
+        }];
+        assert_eq!(android_mime_type_for_filters(&unknown), "*/*");
+        assert_eq!(android_mime_type_for_filters(&[]), "*/*");
+    }
+}
