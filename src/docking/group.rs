@@ -264,7 +264,11 @@ impl DockWorkspaceGroup {
             } else {
                 let root = remove_panel(source.root.clone(), panel)
                     .ok_or_else(|| DockError::MissingPanel(panel.to_owned()))?;
-                Some(DockLayout::from_root(root)?)
+                let mut remaining = DockLayout::from_root(root)?;
+                if source.maximized_panel.as_deref() != Some(panel) {
+                    remaining.maximized_panel = source.maximized_panel.clone();
+                }
+                Some(remaining)
             };
             let floating = DockLayout::single(panel, "floating_tabs")?;
 
@@ -362,7 +366,11 @@ impl DockWorkspaceGroup {
         } else {
             let root = remove_panel(original_source.root.clone(), panel)
                 .ok_or_else(|| DockError::MissingPanel(panel.to_owned()))?;
-            Some(DockLayout::from_root(root)?)
+            let mut remaining = DockLayout::from_root(root)?;
+            if original_source.maximized_panel.as_deref() != Some(panel) {
+                remaining.maximized_panel = original_source.maximized_panel.clone();
+            }
+            Some(remaining)
         };
         let floating = DockLayout::single(panel, "floating_tabs")?;
 
@@ -502,7 +510,7 @@ impl DockWorkspaceGroup {
     pub fn take_error(&self) -> Option<DockError> {
         self.last_error
             .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
     }
 
