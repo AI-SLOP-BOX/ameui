@@ -34,8 +34,20 @@ impl SpellcheckIssue {
     }
 }
 
+/// Explicit host capability status for optional native spellchecking.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpellcheckAvailability {
+    Available,
+    Unavailable { reason: &'static str },
+}
+
 /// Host backend contract for checking spelling and fetching word suggestions.
 pub trait SpellcheckBackend {
+    /// Reports whether this backend provides real OS spellchecking.
+    fn availability(&self) -> SpellcheckAvailability {
+        SpellcheckAvailability::Available
+    }
+
     /// Checks `text` in optional BCP-47 `language` tag (e.g. `"en-US"`).
     fn check_text(&self, text: &str, language: Option<&str>) -> Vec<SpellcheckIssue>;
 
@@ -48,6 +60,12 @@ pub trait SpellcheckBackend {
 pub struct NoopSpellcheckBackend;
 
 impl SpellcheckBackend for NoopSpellcheckBackend {
+    fn availability(&self) -> SpellcheckAvailability {
+        SpellcheckAvailability::Unavailable {
+            reason: "No native spellcheck backend is linked on this host",
+        }
+    }
+
     fn check_text(&self, _text: &str, _language: Option<&str>) -> Vec<SpellcheckIssue> {
         Vec::new()
     }
@@ -55,6 +73,12 @@ impl SpellcheckBackend for NoopSpellcheckBackend {
     fn suggestions(&self, _word: &str, _language: Option<&str>) -> Vec<String> {
         Vec::new()
     }
+}
+
+/// Reports whether the default platform spellcheck backend is available.
+#[must_use]
+pub fn spellcheck_availability() -> SpellcheckAvailability {
+    NoopSpellcheckBackend.availability()
 }
 
 /// Checks `text` for spelling issues via `backend`.
@@ -118,6 +142,14 @@ mod tests {
 
     #[test]
     fn checks_text_and_returns_suggestions() {
+        assert!(matches!(
+            spellcheck_availability(),
+            SpellcheckAvailability::Unavailable { .. }
+        ));
+        assert_eq!(
+            StubSpellcheck.availability(),
+            SpellcheckAvailability::Available
+        );
         assert!(check_spelling("teh quick", Some("en-US")).is_empty());
         assert!(check_spelling_with("", None, &StubSpellcheck).is_empty());
 
