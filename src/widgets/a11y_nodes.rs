@@ -206,10 +206,15 @@ pub(super) fn append_accessibility_nodes(
     });
     // Explicit reading_order overrides document order among siblings.
     // Stable: unordered children keep their paint-order among themselves.
+    let keep_alive_selected = match view.kind {
+        ViewKind::KeepAlive { selected } => Some(selected as usize),
+        _ => None,
+    };
     let mut indexed: Vec<(usize, Option<u32>, ViewId)> = view
         .children
         .iter()
         .enumerate()
+        .filter(|(index, _)| keep_alive_selected.is_none_or(|sel| *index == sel))
         .map(|(index, child)| {
             (
                 index,
