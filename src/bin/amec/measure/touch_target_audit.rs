@@ -54,6 +54,92 @@ pub(crate) fn rects_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
     clip_rect(a, b).is_some()
 }
 
+/// Expands `bounds` by `hit_slop` and optionally intersects with `clip`.
+pub(crate) fn resolve_effective_bounds(
+    bounds: [f32; 4],
+    hit_slop: [f32; 4],
+    clip: Option<[f32; 4]>,
+) -> Option<[f32; 4]> {
+    if bounds[2] <= 0.0 || bounds[3] <= 0.0 {
+        return None;
+    }
+    let expanded = expanded_hit_rect(bounds, hit_slop);
+    match clip {
+        Some(clip) => clip_rect(expanded, clip),
+        None => Some(expanded),
+    }
+}
+
+pub(crate) struct EffectiveTouchTarget<'a> {
+    pub(crate) id: u64,
+    pub(crate) kind: &'a str,
+    pub(crate) label: Option<&'a str>,
+    pub(crate) bounds: [f32; 4],
+    pub(crate) hit_slop: [f32; 4],
+    pub(crate) clip: Option<[f32; 4]>,
+    pub(crate) state: TouchTargetState,
+}
+
+/// Audits effective hit geometry after applying hit slop and container clipping.
+pub(crate) fn evaluate_effective_touch_targets<'a>(
+    targets: impl IntoIterator<Item = EffectiveTouchTarget<'a>>,
+    min_dp: f32,
+) -> (bool, Value) {
+    let mut clipped_out_count = 0usize;
+    let mut resolved = Vec::new();
+    for target in targets {
+        if !INTERACTIVE_TOUCH_KINDS.contains(&target.kind) {
+            continue;
+        }
+        let bounds = match target.state {
+            TouchTargetState::Active => {
+                match resolve_effective_bounds(target.bounds, target.hit_slop, target.clip) {
+                    Some(rect) => Some(rect),
+                    None => {
+                        clipped_out_count += 1;
+                        continue;
+                    }
+                }
+            }
+            TouchTargetState::Hidden | TouchTargetState::Disabled => Some(target.bounds),
+        };
+        resolved.push((target.id, target.kind, target.label, bounds, target.state));
+    }
+    let active_entries: Vec<TouchTargetEntry<'_>> = resolved
+        .iter()
+        .filter(|(_, _, _, _, state)| *state == TouchTargetState::Active)
+        .map(|(id, kind, label, bounds, _)| TouchTargetEntry {
+            id: *id,
+            kind,
+            label: *label,
+            bounds: *bounds,
+        })
+        .collect();
+    let overlaps = find_overlapping_targets(&active_entries);
+    let (size_passed, mut report) = evaluate_touch_targets_with_state(
+        resolved.iter().map(
+            |(id, kind, label, bounds, state)| StatefulTouchTargetEntry {
+                entry: TouchTargetEntry {
+                    id: *id,
+                    kind,
+                    label: *label,
+                    bounds: *bounds,
+                },
+                state: *state,
+            },
+        ),
+        min_dp,
+    );
+    let passed = size_passed && overlaps.is_empty();
+    if let Some(obj) = report.as_object_mut() {
+        obj.insert("clipped_out_count".to_owned(), json!(clipped_out_count));
+        obj.insert("overlap_count".to_owned(), json!(overlaps.len()));
+        obj.insert("overlap_pairs".to_owned(), json!(overlaps));
+        obj.insert("passed".to_owned(), json!(passed));
+    }
+    (passed, report)
+}
+
 /// Returns ID pairs of active interactive touch targets whose positive-area bounds overlap.
 pub(crate) fn find_overlapping_targets(entries: &[TouchTargetEntry<'_>]) -> Vec<(u64, u64)> {
     let mut overlaps = Vec::new();
@@ -312,5 +398,34 @@ mod tests {
             },
         ];
         assert_eq!(find_overlapping_targets(&entries), vec![(1, 2)]);
+    }
+
+    #[test]
+    fn audits_effective_bounds_with_hit_slop_clipping_and_overlaps() {
+        let targets = [
+            EffectiveTouchTarget {
+                id: 1,
+                kind: "button",
+                label: Some("Slop OK"),
+                bounds: [10.0, 10.0, 24.0, 24.0],
+                hit_slop: [10.0, 10.0, 10.0, 10.0],
+                clip: None,
+                state: TouchTargetState::Active,
+            },
+            EffectiveTouchTarget {
+                id: 2,
+                kind: "tab",
+                label: Some("Clipped Out"),
+                bounds: [100.0, 0.0, 44.0, 44.0],
+                hit_slop: [0.0, 0.0, 0.0, 0.0],
+                clip: Some([0.0, 0.0, 80.0, 80.0]),
+                state: TouchTargetState::Active,
+            },
+        ];
+        let (passed, report) = evaluate_effective_touch_targets(targets, 44.0);
+        assert!(passed);
+        assert_eq!(report["checked_count"], 1);
+        assert_eq!(report["clipped_out_count"], 1);
+        assert_eq!(report["overlap_count"], 0);
     }
 }
