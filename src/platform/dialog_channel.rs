@@ -30,9 +30,17 @@ struct DialogHandleInner<T> {
 ///
 /// Unlike a single-slot `Option<T>`, multiple completions never overwrite each
 /// other, and a panicked producer never poisons future `try_take` / `drain` calls.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct FileDialogHandle<T> {
     inner: Arc<Mutex<DialogHandleInner<T>>>,
+}
+
+impl<T> Clone for FileDialogHandle<T> {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
+    }
 }
 
 impl<T> Default for FileDialogHandle<T> {
