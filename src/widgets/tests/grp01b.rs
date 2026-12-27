@@ -455,3 +455,56 @@ fn render_pass_boundary_splits_liquid_glass_backdrop_and_foreground() {
     assert_eq!(split.liquid_glass_bounds.len(), 1);
     assert_eq!(renderer.repaint_boundary_stats().render_pass_boundaries, 1);
 }
+
+#[test]
+fn cancel_touch_scroll_releases_scroll_a_before_dragging_scroll_b() {
+    let context = StateContext::default();
+    let motion_a = context.state(ScrollMotion {
+        offset: 0.0,
+        velocity: 40.0,
+        overscroll: 16.0,
+        overscroll_held: true,
+        ..ScrollMotion::default()
+    });
+    let motion_b = context.state(ScrollMotion::default());
+    let mut renderer = WidgetRenderer::new();
+    renderer.scroll_bounds.push(ScrollBounds {
+        identity: crate::view::NodePath::default(),
+        motion: motion_a.clone(),
+        x: 0.0,
+        y: 0.0,
+        width: 300.0,
+        height: 200.0,
+        max_offset: 500.0,
+        horizontal: false,
+        scrollbar: crate::ScrollbarVisibility::Auto,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    });
+    renderer.scroll_bounds.push(ScrollBounds {
+        identity: crate::view::NodePath::default(),
+        motion: motion_b.clone(),
+        x: 0.0,
+        y: 220.0,
+        width: 300.0,
+        height: 200.0,
+        max_offset: 500.0,
+        horizontal: false,
+        scrollbar: crate::ScrollbarVisibility::Auto,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    });
+    renderer.active_touch_scroll_chain = Some(vec![renderer.scroll_bounds[0].identity.clone()]);
+
+    assert!(renderer.cancel_touch_scroll());
+    assert!(renderer.active_touch_scroll_chain.is_none());
+    let after_a = motion_a.get();
+    assert!(!after_a.overscroll_held);
+    assert_eq!(after_a.velocity, 0.0);
+
+    // Dragging scroll B must now target B without affecting A.
+    let offset_a_before = motion_a.get().offset;
+    assert!(renderer.touch_scroll_at_with_axes(100.0, 260.0, 0.0, -40.0));
+    assert_eq!(motion_a.get().offset, offset_a_before);
+    assert!(motion_b.get().offset > 0.0);
+}
