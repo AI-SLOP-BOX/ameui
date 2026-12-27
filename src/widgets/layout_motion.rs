@@ -122,7 +122,10 @@ impl WidgetRenderer {
         }
         const MIN_DELTA_PX: f32 = 1.0;
         let now = self.animation_now();
-        if !self.reduced_motion && self.layout_motion_enabled {
+        if self.reduced_motion {
+            self.layout_motion_tweens.clear();
+            self.vanished_motion_tweens.clear();
+        } else if self.layout_motion_enabled {
             // Walk top-down so each node only animates its delta *relative* to
             // its ancestors. Because `paint_node` adds `layout_motion_offset`
             // directly into `parent_x`/`parent_y` and passes them to children,
@@ -161,6 +164,12 @@ impl WidgetRenderer {
                 .retain(|_, (_, _, vanished_at)| {
                     vanished_at.elapsed() < std::time::Duration::from_millis(1_600)
                 });
+        }
+        if !self.reduced_motion
+            && self.layout_motion_enabled
+            && !self.layout_motion_tweens.is_empty()
+        {
+            self.followup_redraw_requested = true;
         }
         if compute_dirty {
             self.last_dirty_region =
@@ -240,10 +249,12 @@ impl WidgetRenderer {
     /// (0, 0) when nothing is animating for this node. Finished tweens are
     /// removed as they finish.
     pub(crate) fn layout_motion_offset(&mut self, identity: &crate::view::NodePath) -> (f32, f32) {
-        if !self.layout_motion_enabled
-            || self.reduced_motion
-            || self.layout_motion_tweens.is_empty()
-        {
+        if self.reduced_motion {
+            self.layout_motion_tweens.clear();
+            self.vanished_motion_tweens.clear();
+            return (0.0, 0.0);
+        }
+        if !self.layout_motion_enabled || self.layout_motion_tweens.is_empty() {
             return (0.0, 0.0);
         }
         let Some(tween) = self.layout_motion_tweens.get(identity) else {
