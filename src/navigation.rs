@@ -145,13 +145,59 @@ impl<Route> NavigationStack<Route> {
 
     /// Navigates to an earlier breadcrumb without creating a new history entry.
     pub fn pop_to(&mut self, index: usize) -> bool {
-        if index > self.current {
+        if index >= self.current {
             return false;
         }
         self.transition_from = Some(self.current);
         self.current = index;
         self.direction = PageTransitionDirection::Backward;
         true
+    }
+
+    /// Stable identity of the currently displayed history entry.
+    pub fn current_entry_identity(&self) -> u64 {
+        self.entry_identities[self.current]
+    }
+
+    /// Finds the history index matching a stable entry identity, if retained.
+    pub fn index_of_identity(&self, identity: u64) -> Option<usize> {
+        self.entry_identities
+            .iter()
+            .position(|&entry_id| entry_id == identity)
+    }
+
+    /// Pops back to an earlier entry identified by its stable entry identity.
+    pub fn pop_to_identity(&mut self, identity: u64) -> bool {
+        let Some(index) = self.index_of_identity(identity) else {
+            return false;
+        };
+        self.pop_to(index)
+    }
+
+    /// Exports routes and the active index for bounded state restoration.
+    pub fn snapshot(&self) -> (Vec<Route>, usize)
+    where
+        Route: Clone,
+    {
+        (self.routes.clone(), self.current)
+    }
+
+    /// Restores a stack from a persisted snapshot, rejecting empty or
+    /// out-of-bounds payloads cleanly.
+    pub fn restore_snapshot(routes: Vec<Route>, current: usize) -> Option<Self> {
+        if routes.is_empty() || current >= routes.len() {
+            return None;
+        }
+        let len = routes.len();
+        let entry_identities: Vec<u64> = (0..len as u64).collect();
+        Some(Self {
+            routes,
+            entry_identities,
+            current,
+            direction: PageTransitionDirection::Forward,
+            transition_from: None,
+            next_entry_identity: len as u64,
+        })
     }
 
     /// Clears history and makes `route` the only current entry.
@@ -412,5 +458,26 @@ mod tests {
         assert_eq!(navigation.routes(), &["home"]);
         assert_eq!(navigation.current(), &"home");
         assert_eq!(navigation.history_len(), 1);
+    }
+
+    #[test]
+    fn pop_to_current_is_noop_and_snapshot_round_trips_safely() {
+        let mut nav = NavigationStack::new("home");
+        nav.push("list");
+        let list_id = nav.current_entry_identity();
+        nav.push("detail");
+
+        assert!(!nav.pop_to(2));
+        assert_eq!(nav.transition_from_index(), Some(1));
+        assert!(nav.pop_to_identity(list_id));
+        assert_eq!(nav.current(), &"list");
+        assert!(!nav.pop_to_identity(999_999));
+
+        let (routes, current) = nav.snapshot();
+        let restored = NavigationStack::restore_snapshot(routes, current).expect("valid snapshot");
+        assert_eq!(restored.current(), &"list");
+        assert_eq!(restored.history_len(), 3);
+        assert!(NavigationStack::<&str>::restore_snapshot(Vec::new(), 0).is_none());
+        assert!(NavigationStack::restore_snapshot(vec!["home"], 5).is_none());
     }
 }

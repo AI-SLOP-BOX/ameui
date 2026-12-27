@@ -141,6 +141,63 @@ fn fitted_dimensions(width: u32, height: u32, max_px: u32) -> (u32, u32) {
     (fitted_w, fitted_h)
 }
 
+/// Two-phase bounded decode from raw in-memory bytes (for mobile photo-picker
+/// buffers that do not live on a POSIX path).
+fn decode_capped_bytes(encoded: &[u8]) -> Option<image::DynamicImage> {
+    let probe = ImageReader::new(std::io::Cursor::new(encoded))
+        .with_guessed_format()
+        .ok()?;
+    let (header_w, header_h) = probe.into_dimensions().ok()?;
+    if !sane_dimensions(header_w, header_h) {
+        return None;
+    }
+    let mut reader = ImageReader::new(std::io::Cursor::new(encoded))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_DECODE_DIM);
+    limits.max_image_height = Some(MAX_DECODE_DIM);
+    limits.max_alloc = Some(MAX_DECODE_PIXELS.saturating_mul(8));
+    reader.limits(limits);
+    let image = reader.decode().ok()?;
+    if !sane_dimensions(image.width(), image.height()) {
+        return None;
+    }
+    Some(image)
+}
+
+/// Decodes raw image bytes, downsamples to `spec.max_px` with Lanczos3, and
+/// encodes a bounded PNG thumbnail.
+pub fn thumbnail_for_bytes(encoded: &[u8], spec: &ThumbSpec) -> Option<Vec<u8>> {
+    let spec = spec.sanitized();
+    let image = decode_capped_bytes(encoded)?;
+    let (target_w, target_h) = fitted_dimensions(image.width(), image.height(), spec.max_px);
+    let rgba = image::imageops::resize(
+        &image.to_rgba8(),
+        target_w,
+        target_h,
+        image::imageops::FilterType::Lanczos3,
+    );
+    let compression = match spec.quality {
+        0..=39 => CompressionType::Fast,
+        40..=84 => CompressionType::Default,
+        _ => CompressionType::Best,
+    };
+    let mut bytes = Vec::with_capacity(
+        (target_w as usize)
+            .saturating_mul(target_h as usize)
+            .saturating_mul(4)
+            .saturating_add(256),
+    );
+    PngEncoder::new_with_quality(&mut bytes, compression, PngFilter::Adaptive)
+        .write_image(rgba.as_raw(), target_w, target_h, ExtendedColorType::Rgba8)
+        .ok()?;
+    if bytes.is_empty() || bytes.len() > MAX_ASSET_BYTES {
+        return None;
+    }
+    Some(bytes)
+}
+
 /// Decode `path`, downsample to `spec.max_px` with Lanczos3 and encode PNG.
 ///
 /// Returns `None` (never panics) for missing files, empty/corrupt data,

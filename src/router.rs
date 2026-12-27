@@ -83,6 +83,25 @@ pub fn match_route_pattern(pattern: &str, url: &str) -> Option<RouteMatch> {
     })
 }
 
+/// Redacts query-parameter values from a deep-link URL so sensitive tokens
+/// (auth codes, session ids, emails) are never emitted to logs.
+pub fn redact_url_for_log(url: &str) -> String {
+    let without_fragment = url.split_once('#').map_or(url, |(head, _)| head);
+    let Some((path, query)) = without_fragment.split_once('?') else {
+        return without_fragment.to_owned();
+    };
+    let mut keys = Vec::new();
+    for pair in query.split('&').filter(|s| !s.is_empty()) {
+        let key = pair.split_once('=').map_or(pair, |(k, _)| k);
+        keys.push(format!("{key}=<redacted>"));
+    }
+    if keys.is_empty() {
+        path.to_owned()
+    } else {
+        format!("{path}?{}", keys.join("&"))
+    }
+}
+
 fn normalize_path(raw: &str) -> String {
     let trimmed = raw.trim();
     let stripped = trimmed
@@ -220,6 +239,15 @@ impl RouterStack {
         NavigationOutcome::Navigated(matched)
     }
 
+    /// Jumps back to the root history entry without discarding forward history.
+    pub fn pop_to_root(&mut self) -> Option<&RouteMatch> {
+        if self.cursor == 0 {
+            return None;
+        }
+        self.cursor = 0;
+        Some(&self.history[0])
+    }
+
     pub fn go_back(&mut self) -> Option<&RouteMatch> {
         if self.cursor == 0 {
             return None;
@@ -306,5 +334,14 @@ mod tests {
         router.sync_to_binding_arena(&mut arena);
         let h_path = arena.resolve_or_insert(StatePath::from_dotted("router.path"), String::new());
         assert_eq!(arena.get(h_path).map(String::as_str), Some("/files/99"));
+    }
+
+    #[test]
+    fn redact_url_for_log_strips_query_values_and_fragments() {
+        assert_eq!(
+            redact_url_for_log("ame://app/auth?code=secret123&state=xyz#frag"),
+            "ame://app/auth?code=<redacted>&state=<redacted>"
+        );
+        assert_eq!(redact_url_for_log("/files/42"), "/files/42");
     }
 }
