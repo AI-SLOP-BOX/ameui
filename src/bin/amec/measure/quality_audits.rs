@@ -8,6 +8,8 @@ pub(super) mod motion_probe;
 pub(super) mod snapshot_state;
 #[path = "sweep_scroll_audit.rs"]
 pub(super) mod sweep_scroll_audit;
+#[path = "touch_target_audit.rs"]
+mod touch_target_audit;
 #[path = "visual_gap_audits.rs"]
 pub(super) mod visual_gap_audits;
 
@@ -30,6 +32,7 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) gpu_probe: bool,
     pub(crate) assert_pixel_snapped: bool,
     pub(crate) assert_touch_targets: bool,
+    pub(crate) touch_target_min_dp: f32,
     pub(crate) probe_ime: bool,
     pub(crate) ime_field: Option<String>,
     pub(crate) probe_render_parity: bool,
@@ -68,6 +71,7 @@ impl Default for QualityAuditOptions {
             gpu_probe: false,
             assert_pixel_snapped: false,
             assert_touch_targets: false,
+            touch_target_min_dp: 44.0,
             probe_ime: false,
             ime_field: None,
             probe_render_parity: false,
@@ -144,6 +148,16 @@ pub(crate) fn parse_flag(
                     .parse()
                     .map_err(|_| "maximum low contrast texts must be a non-negative integer")?,
             );
+            Ok(true)
+        }
+        "--min-touch-target" => {
+            let dp: f32 = value
+                .parse()
+                .map_err(|_| "min touch target must be a positive number")?;
+            if !dp.is_finite() || dp <= 0.0 {
+                return Err("min touch target must be > 0".into());
+            }
+            opts.touch_target_min_dp = dp;
             Ok(true)
         }
         "--min-contrast-ratio" => {
@@ -557,39 +571,19 @@ pub(crate) fn evaluate_frame(
     }
 
     if opts.assert_touch_targets {
-        let small = report
+        let entries = report
             .nodes
             .iter()
-            .filter(|n| {
-                matches!(
-                    n.kind.as_str(),
-                    "button" | "checkbox" | "switch" | "slider" | "text_field" | "select"
-                )
-            })
-            .filter_map(|n| {
-                let b = n.geometry?.bounds;
-                if b[2] > 0.0 && b[3] > 0.0 && (b[2] < 44.0 || b[3] < 44.0) {
-                    Some(serde_json::json!({
-                        "id": n.id.0,
-                        "kind": n.kind,
-                        "label": n.label,
-                        "width": b[2],
-                        "height": b[3],
-                    }))
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>();
-        let passed = small.is_empty();
+            .map(|n| touch_target_audit::TouchTargetEntry {
+                id: n.id.0,
+                kind: n.kind.as_str(),
+                label: n.label.as_deref(),
+                bounds: n.geometry.map(|g| g.bounds),
+            });
+        let (passed, assertion) =
+            touch_target_audit::evaluate_touch_targets(entries, opts.touch_target_min_dp);
         all_passed &= passed;
-        assertions.push(serde_json::json!({
-            "kind": "touch_targets",
-            "min_dp": 44.0,
-            "small_touch_targets": small.len(),
-            "details": small,
-            "passed": passed,
-        }));
+        assertions.push(assertion);
     }
 
     let has_text_input = report.nodes.iter().any(|n| {
