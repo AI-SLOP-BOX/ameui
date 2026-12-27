@@ -62,6 +62,25 @@ impl BackupRestoreRef {
     }
 }
 
+/// Validates that a serialized restoration payload is non-empty, within
+/// `max_bytes`, and valid UTF-8 before a host attempts to parse it.
+pub fn is_valid_restore_payload(bytes: &[u8], max_bytes: usize) -> bool {
+    !bytes.is_empty() && bytes.len() <= max_bytes && std::str::from_utf8(bytes).is_ok()
+}
+
+/// Truncates a diagnostic log on a valid UTF-8 boundary so crash-recovery
+/// clipboard or report exports stay bounded.
+pub fn bounded_diagnostic_log(log: &str, max_bytes: usize) -> &str {
+    if log.len() <= max_bytes {
+        return log;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !log.is_char_boundary(end) {
+        end -= 1;
+    }
+    &log[..end]
+}
+
 /// Select the restore target from a backup ledger: the most recently recorded
 /// *completed* snapshot. Returns `None` for an empty or all-failed ledger.
 ///
@@ -367,5 +386,17 @@ mod tests {
                 ("safe_restart".to_owned(), "Safe restart".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn restore_payload_validation_and_log_truncation_are_utf8_safe() {
+        assert!(!is_valid_restore_payload(&[], 64));
+        assert!(!is_valid_restore_payload(&[0xff, 0xfe], 64));
+        assert!(!is_valid_restore_payload(br#"{"v":1}"#, 3));
+        assert!(is_valid_restore_payload(br#"{"v":1}"#, 64));
+
+        assert_eq!(bounded_diagnostic_log("a😀b", 2), "a");
+        assert_eq!(bounded_diagnostic_log("a😀b", 5), "a😀");
+        assert_eq!(bounded_diagnostic_log("a😀b", 100), "a😀b");
     }
 }

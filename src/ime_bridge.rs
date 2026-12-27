@@ -46,6 +46,31 @@ pub fn clamp_byte_boundary(text: &str, byte: usize) -> usize {
     end
 }
 
+/// Converts a UTF-16 code-unit offset inside `text` to a UTF-8 byte boundary.
+/// Offsets landing inside a UTF-16 surrogate pair snap back to the character
+/// start instead of panicking or splitting a code point.
+pub fn utf16_to_utf8_boundary(text: &str, utf16_offset: usize) -> usize {
+    let mut seen = 0usize;
+    for (byte_idx, ch) in text.char_indices() {
+        if seen >= utf16_offset {
+            return byte_idx;
+        }
+        let next = seen.saturating_add(ch.len_utf16());
+        if next > utf16_offset {
+            return byte_idx;
+        }
+        seen = next;
+    }
+    text.len()
+}
+
+/// Converts a UTF-8 byte offset inside `text` (clamped to a valid char
+/// boundary) to its UTF-16 code-unit offset.
+pub fn utf8_to_utf16_offset(text: &str, byte_offset: usize) -> usize {
+    let clamped = clamp_byte_boundary(text, byte_offset);
+    text[..clamped].encode_utf16().count()
+}
+
 /// Visual x of a caret inside a preedit string.
 ///
 /// `origin_x` is the logical x where the preedit starts, `caret_byte` is the
@@ -464,5 +489,22 @@ mod tests {
         field.insert("日本");
         assert_eq!(field.text, "abc日本");
         assert_eq!(field.caret, 9);
+    }
+
+    #[test]
+    fn pin_utf16_boundary_helpers_handle_surrogate_pairs_safely() {
+        let sample = "a😀b";
+        assert_eq!(utf16_to_utf8_boundary(sample, 0), 0);
+        assert_eq!(utf16_to_utf8_boundary(sample, 1), 1);
+        // Offset 2 falls inside the emoji surrogate pair -> snap to char start.
+        assert_eq!(utf16_to_utf8_boundary(sample, 2), 1);
+        assert_eq!(utf16_to_utf8_boundary(sample, 3), 5);
+        assert_eq!(utf16_to_utf8_boundary(sample, 99), sample.len());
+
+        assert_eq!(utf8_to_utf16_offset(sample, 0), 0);
+        assert_eq!(utf8_to_utf16_offset(sample, 1), 1);
+        assert_eq!(utf8_to_utf16_offset(sample, 2), 1);
+        assert_eq!(utf8_to_utf16_offset(sample, 5), 3);
+        assert_eq!(utf8_to_utf16_offset(sample, 6), 4);
     }
 }
