@@ -230,4 +230,38 @@ impl WidgetRenderer {
         self.ensure_focus_visible(&target.identity);
         true
     }
+
+    /// Returns the identity path of the currently focused interactive widget.
+    pub fn focused_identity(&self) -> Option<&crate::view::NodePath> {
+        self.focused_identity_path()
+    }
+
+    /// Programmatically focuses an existing interactive target by stable
+    /// [`crate::view::NodePath`], revealing it inside scroll containers and
+    /// keeping text-editor caret/preedit state in sync.
+    ///
+    /// Returns `false` when the target is absent, disabled (not in
+    /// `focus_order`), or occluded by an active overlay/modal.
+    pub fn focus_target(&mut self, identity: &crate::view::NodePath) -> bool {
+        if !self.overlay_allows_identity(identity) {
+            return false;
+        }
+        let Some(target) = self
+            .focus_order
+            .iter()
+            .find(|target| &target.identity == identity)
+            .cloned()
+        else {
+            return false;
+        };
+        let id = target.id;
+        let ok = self.focus_accessibility_node(id);
+        if ok {
+            if target.is_text_field {
+                self.caret_visible = true;
+            }
+            self.invalidate_paint_cache();
+        }
+        ok
+    }
 }
