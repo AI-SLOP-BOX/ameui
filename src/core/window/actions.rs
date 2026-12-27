@@ -171,8 +171,15 @@ impl<A: App> AmeApplication<A> {
             Action::Click => {
                 if let Some((x, y)) = self.widgets.accessibility_node_center(id) {
                     match kind {
-                        crate::view::ViewKind::Button { .. }
-                        | crate::view::ViewKind::Checkbox { .. }
+                        crate::view::ViewKind::Button {
+                            disabled: false, ..
+                        }
+                        | crate::view::ViewKind::Checkbox {
+                            disabled: false, ..
+                        }
+                        | crate::view::ViewKind::Switch {
+                            disabled: false, ..
+                        }
                         | crate::view::ViewKind::AccessibleHitArea { .. } => {
                             self.activate_control(id, x, y)
                         }
@@ -200,8 +207,21 @@ impl<A: App> AmeApplication<A> {
                 self.handle_accessibility_step(id, kind, request.action == Action::Increment);
             }
             Action::SetValue => {
-                if let Some(ActionData::Value(text)) = request.data {
-                    self.widgets.focus_accessibility_node(id);
+                let editable = matches!(
+                    kind,
+                    crate::view::ViewKind::TextField {
+                        disabled: false,
+                        read_only: false,
+                        ..
+                    } | crate::view::ViewKind::TextArea {
+                        read_only: false,
+                        ..
+                    }
+                );
+                if editable
+                    && let Some(ActionData::Value(text)) = request.data
+                    && self.widgets.focus_accessibility_node(id)
+                {
                     self.notify_text_focus_transitions();
                     self.notify_text_change(id, text.into_string());
                     self.ime_composing = false;
