@@ -259,6 +259,10 @@ impl LayoutTree {
                 width
             };
             style.max_size.width = taffy::style::LengthPercentageAuto::length(effective);
+            let min_raw = style.min_size.width.into_raw();
+            if min_raw.tag() == taffy::CompactLength::LENGTH_TAG && min_raw.value() > effective {
+                style.min_size.width = taffy::style::LengthPercentageAuto::length(effective);
+            }
             self.tree
                 .set_style(current, style)
                 .map_err(LayoutError::from)?;
