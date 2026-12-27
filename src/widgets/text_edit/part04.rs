@@ -319,7 +319,7 @@ impl WidgetRenderer {
     ///
     /// Password fields are redacted to empty text and zero selection range.
     pub fn surrounding_text_snapshot(
-        &self,
+        &mut self,
         session_id: u64,
     ) -> Option<crate::platform::SurroundingTextSnapshot> {
         let field = self.focused_field()?;
