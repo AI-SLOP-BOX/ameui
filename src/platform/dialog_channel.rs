@@ -204,6 +204,83 @@ impl<T> Drop for FileDialogCancelGuard<T> {
     }
 }
 
+/// Lifecycle-scoped registry of pending [`FileDialogHandle`]s (#1367).
+///
+/// Cancels every still-registered handle (and wakes any bound Android SAF
+/// requests) when [`Self::cancel_all`] is called or when the registry is dropped.
+#[derive(Debug)]
+pub struct FileDialogRegistry<T> {
+    handles: Mutex<Vec<FileDialogHandle<T>>>,
+}
+
+impl<T> Default for FileDialogRegistry<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T> FileDialogRegistry<T> {
+    pub fn new() -> Self {
+        Self {
+            handles: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// Registers a handle for lifecycle-scoped cancellation.
+    pub fn register(&self, handle: &FileDialogHandle<T>) {
+        let mut guard = self
+            .handles
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        guard.retain(|h| !h.is_cancelled() && !h.is_completed());
+        guard.push(handle.clone());
+    }
+
+    /// Drops already completed or cancelled handles from the registry.
+    pub fn prune(&self) {
+        let mut guard = self
+            .handles
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        guard.retain(|h| !h.is_cancelled() && !h.is_completed());
+    }
+
+    /// Number of currently tracked handles.
+    pub fn len(&self) -> usize {
+        self.handles
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .len()
+    }
+
+    /// True if no handles are currently tracked.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Cancels all tracked handles and clears the registry, returning how many were cancelled.
+    pub fn cancel_all(&self) -> usize {
+        let pending = {
+            let mut guard = self
+                .handles
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            std::mem::take(&mut *guard)
+        };
+        let count = pending.len();
+        for handle in pending {
+            handle.cancel();
+        }
+        count
+    }
+}
+
+impl<T> Drop for FileDialogRegistry<T> {
+    fn drop(&mut self) {
+        let _ = self.cancel_all();
+    }
+}
+
 const DIALOG_RESULT_PREFIX: &str = "\x1e__ame_dialog_result__:";
 
 #[derive(Serialize, Deserialize)]
@@ -575,5 +652,45 @@ mod android_cancel_tests {
         assert!(handle.is_cancelled());
         assert_eq!(handle.android_request_code(), None);
         assert_eq!(*slot.0.lock().unwrap(), Some(DialogOutcome::Cancelled));
+    }
+
+    #[test]
+    fn registry_handles_two_simultaneous_requests_late_results_and_drop() {
+        let registry = FileDialogRegistry::<DialogOutcome>::new();
+        let code_a = allocate_android_request_code();
+        let code_b = allocate_android_request_code();
+        let slot_a = register_pending_android_dialog(code_a);
+        let slot_b = register_pending_android_dialog(code_b);
+
+        let handle_a = FileDialogHandle::<DialogOutcome>::new();
+        handle_a.bind_android_request_code(code_a);
+        let handle_b = FileDialogHandle::<DialogOutcome>::new();
+        handle_b.bind_android_request_code(code_b);
+
+        registry.register(&handle_a);
+        registry.register(&handle_b);
+        assert_eq!(registry.len(), 2);
+
+        // Completing A leaves B pending; pruning removes only A.
+        handle_a.push(DialogOutcome::Picked(PathBuf::from("/tmp/a.txt")));
+        registry.prune();
+        assert_eq!(registry.len(), 1);
+        assert!(!handle_b.is_cancelled());
+
+        // Dropping registry simulates host destruction before B completes.
+        drop(registry);
+        assert!(handle_b.is_cancelled());
+        assert_eq!(handle_b.android_request_code(), None);
+        assert_eq!(*slot_b.0.lock().unwrap(), Some(DialogOutcome::Cancelled));
+        // Late callback on B is ignored.
+        handle_b.push(DialogOutcome::Picked(PathBuf::from("/tmp/late_b.txt")));
+        assert!(handle_b.is_empty());
+        // A remains completed and untouched.
+        assert_eq!(
+            handle_a.try_take(),
+            Some(DialogOutcome::Picked(PathBuf::from("/tmp/a.txt")))
+        );
+        assert_eq!(*slot_a.0.lock().unwrap(), None);
+        handle_a.cancel();
     }
 }
