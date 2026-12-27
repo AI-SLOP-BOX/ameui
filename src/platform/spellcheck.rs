@@ -288,3 +288,45 @@ mod apply_all_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod edge_case_tests {
+    use super::*;
+
+    #[test]
+    fn apply_all_skips_invalid_utf8_oob_overlap_and_empty_suggestions() {
+        let text = "あい teh end";
+        let issues = vec![
+            // Mid-codepoint inside multi-byte Japanese char
+            SpellcheckIssue {
+                start: 1,
+                end: 3,
+                suggestions: vec!["x".into()],
+            },
+            // Out of bounds
+            SpellcheckIssue {
+                start: 0,
+                end: 999,
+                suggestions: vec!["x".into()],
+            },
+            // Valid with empty suggestions
+            SpellcheckIssue {
+                start: 0,
+                end: 3,
+                suggestions: vec![],
+            },
+            // Valid + overlapping duplicate
+            SpellcheckIssue {
+                start: 7,
+                end: 10,
+                suggestions: vec!["the".into()],
+            },
+            SpellcheckIssue {
+                start: 8,
+                end: 11,
+                suggestions: vec!["then".into()],
+            },
+        ];
+        assert_eq!(apply_all_primary_suggestions(text, issues), "あい the end");
+    }
+}
