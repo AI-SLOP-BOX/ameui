@@ -47,7 +47,10 @@ pub fn evaluate_keyframes(keyframes: &[Keyframe], time_sec: f64) -> Option<f64> 
     for pair in sorted.windows(2) {
         let a = pair[0];
         let b = pair[1];
-        if time_sec >= a.time_sec && time_sec <= b.time_sec {
+        if time_sec >= a.time_sec && time_sec < b.time_sec {
+            if time_sec == a.time_sec {
+                return Some(a.value);
+            }
             let span = (b.time_sec - a.time_sec).max(1e-9);
             let t = ((time_sec - a.time_sec) / span).clamp(0.0, 1.0);
             let eased = match a.curve {
@@ -214,5 +217,33 @@ mod tests {
         assert!((evaluate_keyframes(&kfs, 2.0).unwrap() - 30.0).abs() < 1e-6);
         assert_eq!(evaluate_keyframes(&kfs[1..2], 1.0), None);
         assert_eq!(snap_time(4.94, 10.0, &[], 1.0, f64::NAN), (4.94, false));
+    }
+
+    /// Regression for #1214: exact interior keyframe timestamps return that
+    /// keyframe's declared value for all curve kinds including Step.
+    #[test]
+    fn exact_interior_step_and_unsorted_keyframes_return_declared_value() {
+        let keys = [
+            Keyframe {
+                time_sec: 2.0,
+                value: 20.0,
+                curve: EasingCurve::Step,
+            },
+            Keyframe {
+                time_sec: 0.0,
+                value: 0.0,
+                curve: EasingCurve::Step,
+            },
+            Keyframe {
+                time_sec: 1.0,
+                value: 10.0,
+                curve: EasingCurve::Step,
+            },
+        ];
+        assert_eq!(evaluate_keyframes(&keys, 0.0), Some(0.0));
+        assert_eq!(evaluate_keyframes(&keys, 0.999), Some(0.0));
+        assert_eq!(evaluate_keyframes(&keys, 1.0), Some(10.0));
+        assert_eq!(evaluate_keyframes(&keys, 1.5), Some(10.0));
+        assert_eq!(evaluate_keyframes(&keys, 2.0), Some(20.0));
     }
 }
