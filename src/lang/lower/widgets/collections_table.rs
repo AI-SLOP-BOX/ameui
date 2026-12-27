@@ -427,7 +427,12 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                         let value = fields.get(&column.field).ok_or_else(|| {
                             format!("Table row is missing field `{}`", column.field)
                         })?;
-                        let mut cell_body = View::Text(value.display());
+                        let display_text = value.display();
+                        let mut cell_body = View::accessible(
+                            View::Text(display_text.clone()),
+                            crate::view::AccessibilityRole::Cell,
+                            display_text,
+                        );
                         if column_index == 0 && selected && select_action.is_some() {
                             // REQ-527: the selected-row accent bar is painted in
                             // the first 3 px of the row; inset the first column so
