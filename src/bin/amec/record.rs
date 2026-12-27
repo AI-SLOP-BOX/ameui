@@ -103,11 +103,7 @@ pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
         None => RecordScenario { steps: Vec::new() },
     };
     let last_ms = scenario.steps.last().map_or(0, RecordStep::at_ms);
-    let frame_count = frames.unwrap_or_else(|| {
-        (last_ms * u64::from(fps) / 1000)
-            .saturating_add(1)
-            .min(10_000) as usize
-    });
+    let frame_count = frames.unwrap_or_else(|| default_frame_count(last_ms, fps));
     if frame_count == 0 || frame_count > 10_000 {
         return Err("--frames must be between 1 and 10000".to_owned());
     }
@@ -116,10 +112,18 @@ pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     harness.set_transparent_background(transparent);
     std::fs::create_dir_all(&out_dir).map_err(|error| format!("{out_dir}: {error}"))?;
-    let step_duration = Duration::from_micros(1_000_000 / u64::from(fps));
+    let mut last_clock = Duration::ZERO;
     let mut next_step = 0usize;
     let mut files = Vec::with_capacity(frame_count);
     for frame in 0..frame_count {
+        let frame_time = frame_timestamp(frame, fps);
+        let delta = frame_time.saturating_sub(last_clock);
+        if !delta.is_zero() {
+            harness
+                .advance_animation_time(delta)
+                .map_err(|error| error.to_string())?;
+            last_clock = frame_time;
+        }
         let elapsed_ms = (u64::try_from(frame).unwrap_or(0) * 1000) / u64::from(fps);
         while next_step < scenario.steps.len() && scenario.steps[next_step].at_ms() <= elapsed_ms {
             apply_step(
@@ -129,11 +133,6 @@ pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
             )?;
             next_step += 1;
         }
-        if frame > 0 {
-            harness
-                .advance_animation_time(step_duration)
-                .map_err(|error| error.to_string())?;
-        }
         harness.refresh().map_err(|error| error.to_string())?;
         let image = harness
             .capture_snapshot()
@@ -142,6 +141,7 @@ pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
         save_snapshot_png(&image, &file)?;
         files.push(file.display().to_string());
     }
+    let truncated = next_step < scenario.steps.len();
     println!(
         "{}",
         serde_json::json!({
@@ -149,6 +149,8 @@ pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
             "fps": fps,
             "viewport": [width, height],
             "scenario_steps": scenario.steps.len(),
+            "dispatched_steps": next_step,
+            "truncated": truncated,
             "transparent": transparent,
             "out_dir": out_dir,
             "pattern": "frame_%05d.png",
@@ -156,6 +158,20 @@ pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
         })
     );
     Ok(())
+}
+
+/// Compute the default frame count so the final frame index sits at or after
+/// `last_ms` (`ceil(last_ms * fps / 1000) + 1`), capped at 10,000 frames.
+fn default_frame_count(last_ms: u64, fps: u32) -> usize {
+    let min_frame_index = (u128::from(last_ms) * u128::from(fps)).div_ceil(1000);
+    min_frame_index.saturating_add(1).min(10_000) as usize
+}
+
+/// Derive the exact frame timestamp from `frame / fps` to avoid accumulating
+/// integer microsecond truncation across frames.
+fn frame_timestamp(frame: usize, fps: u32) -> Duration {
+    let micros = (u128::try_from(frame).unwrap_or(0) * 1_000_000) / u128::from(fps);
+    Duration::from_micros(u64::try_from(micros).unwrap_or(u64::MAX))
 }
 
 fn apply_step(
@@ -245,5 +261,33 @@ mod tests {
         assert!(parse_record_args(&s(&["--out-dir", "out", "--width", "0"])).is_err());
         assert!(parse_record_args(&s(&["--out-dir", "out", "--height", "0"])).is_err());
         assert!(parse_record_args(&s(&["--out-dir", "out", "--unknown"])).is_err());
+    }
+
+    #[test]
+    fn default_frame_count_covers_last_event_at_60_120_240_fps() {
+        assert_eq!(default_frame_count(0, 60), 1);
+        // 120ms @ 60fps: frame 7 is 116ms, frame 8 is 133ms -> need 9 frames.
+        assert_eq!(default_frame_count(120, 60), 9);
+        let last_elapsed_60 = ((9u64 - 1) * 1000) / 60;
+        assert!(last_elapsed_60 >= 120);
+
+        for fps in [60u32, 120, 240] {
+            for last_ms in [0u64, 1, 16, 17, 120, 1000] {
+                let count = default_frame_count(last_ms, fps);
+                let final_ms = ((count as u64 - 1) * 1000) / u64::from(fps);
+                assert!(
+                    final_ms >= last_ms,
+                    "fps={fps} last_ms={last_ms} final_ms={final_ms}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn frame_timestamp_avoids_accumulated_truncation() {
+        // At 60fps, frame 60 must be exactly 1,000,000us (not 60 * 16_666 = 999_960us).
+        assert_eq!(frame_timestamp(60, 60), Duration::from_secs(1));
+        assert_eq!(frame_timestamp(120, 120), Duration::from_secs(1));
+        assert_eq!(frame_timestamp(240, 240), Duration::from_secs(1));
     }
 }
