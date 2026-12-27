@@ -414,7 +414,8 @@ impl AmeRuntime {
             Some(sender) => {
                 let into = spec.into.clone();
                 std::thread::spawn(move || {
-                    let content = std::fs::read_to_string(&path).ok();
+                    let content =
+                        read_text_bounded(std::path::Path::new(&path), MAX_FILE_READ_BYTES);
                     let completion = FileReadCompletion { into, content };
                     if let Ok(payload) = serde_json::to_string(&completion) {
                         let _ = sender.send(format!("{FILE_READ_COMPLETION_PREFIX}{payload}"));
@@ -422,7 +423,7 @@ impl AmeRuntime {
                 });
             }
             None => {
-                let content = std::fs::read_to_string(&path).ok();
+                let content = read_text_bounded(std::path::Path::new(&path), MAX_FILE_READ_BYTES);
                 apply(self, content);
             }
         }
@@ -589,5 +590,52 @@ impl AmeRuntime {
     /// Cancel an in-flight guarded action and restore it to idle.
     pub fn cancel_async_action(&mut self, name: &str) {
         self.async_guards.finish(name);
+    }
+}
+
+/// Conservative upper bound for declarative `file_read` payloads (16 MiB).
+pub(crate) const MAX_FILE_READ_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Reads a UTF-8 file incrementally up to `max_bytes`, returning `None` on I/O
+/// error, invalid UTF-8, or when the file exceeds `max_bytes`.
+pub(crate) fn read_text_bounded(path: &std::path::Path, max_bytes: u64) -> Option<String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .ok()?;
+    if (buf.len() as u64) > max_bytes {
+        return None;
+    }
+    String::from_utf8(buf).ok()
+}
+
+#[cfg(test)]
+mod bounded_read_tests {
+    use super::*;
+
+    #[test]
+    fn read_text_bounded_enforces_limit_and_utf8() {
+        let dir = std::env::temp_dir().join(format!(
+            "ame_bounded_read_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        let ok_path = dir.join("ok.txt");
+        let big_path = dir.join("big.txt");
+        let bad_utf8_path = dir.join("bad.txt");
+        let _ = std::fs::write(&ok_path, "hello");
+        let _ = std::fs::write(&big_path, "123456");
+        let _ = std::fs::write(&bad_utf8_path, [0xff, 0xfe]);
+
+        assert_eq!(read_text_bounded(&ok_path, 5), Some("hello".to_owned()));
+        assert_eq!(read_text_bounded(&big_path, 5), None);
+        assert_eq!(read_text_bounded(&bad_utf8_path, 5), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
