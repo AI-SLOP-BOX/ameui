@@ -34,6 +34,9 @@ impl WidgetRenderer {
         delta_x: f64,
         delta_y: f64,
     ) -> bool {
+        if self.select_menu_can_scroll_at(x, y) {
+            return self.scroll_select_menu_by_pixels_at(x, y, delta_y);
+        }
         self.scroll_at_with_axes_kind(x, y, delta_x, delta_y, true, true)
     }
 

@@ -363,6 +363,9 @@ impl WidgetRenderer {
     /// Returns `(can_scroll_x, can_scroll_y)` for scrollable viewports (or
     /// multiline text areas) covering `(x, y)`.
     pub fn touch_scroll_axes_at(&mut self, x: f64, y: f64) -> (bool, bool) {
+        if self.select_menu_can_scroll_at(x, y) {
+            return (false, true);
+        }
         let mut can_x = false;
         let mut can_y = false;
         let scroll_candidates = self.scroll_hit_index.candidates_transformed(
