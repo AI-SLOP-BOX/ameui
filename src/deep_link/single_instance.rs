@@ -1,4 +1,6 @@
-use super::parser::{DeepLink, DeepLinkError, parse_deep_link};
+use super::parser::{
+    AME_SCHEME, DEFAULT_SCHEME, DeepLink, DeepLinkError, parse_deep_link_for_scheme,
+};
 use std::{cell::RefCell, fmt, rc::Rc};
 
 /// Identity of a launch attempt in the mock. The first launch gets pid `0`.
@@ -172,36 +174,56 @@ impl SingleInstance {
         Ok((instance, delivery))
     }
 
-    /// Handle or forward one URL. Parsing happens first, so a rejected URL is
-    /// never recorded as delivered or forwarded.
+    /// Handle or forward one `myapp://` URL. Parsing happens first, so a
+    /// rejected URL is never recorded as delivered or forwarded.
     pub fn open_url(&self, url: &str) -> Result<Delivery, DeepLinkError> {
-        let link = parse_deep_link(url)?;
+        self.open_url_for_scheme(url, DEFAULT_SCHEME)
+    }
+
+    /// Handle or forward one `ame://` URL using [`AME_SCHEME`].
+    pub fn open_ame_url(&self, url: &str) -> Result<Delivery, DeepLinkError> {
+        self.open_url_for_scheme(url, AME_SCHEME)
+    }
+
+    /// Handle or forward a URL validated against `expected_scheme`.
+    /// Releases the broker borrow before invoking the primary handler so
+    /// re-entrant reads of [`MockIpcBroker`] never panic.
+    pub fn open_url_for_scheme(
+        &self,
+        url: &str,
+        expected_scheme: &str,
+    ) -> Result<Delivery, DeepLinkError> {
+        let link = parse_deep_link_for_scheme(url, expected_scheme)?;
         let event = DeepLinkEvent {
             origin: self.pid,
             link,
         };
-        let mut state = self.broker.state.borrow_mut();
-        match self.role {
-            LaunchRole::Primary => {
-                state.delivered.push(event.clone());
-                if let Some((_, handler)) = state.primary.as_mut() {
-                    handler(event);
+        let (delivery, primary_entry) = {
+            let mut state = self.broker.state.borrow_mut();
+            match self.role {
+                LaunchRole::Primary => {
+                    state.delivered.push(event.clone());
+                    (Delivery::HandledLocally, state.primary.take())
                 }
-                Ok(Delivery::HandledLocally)
+                LaunchRole::Secondary => {
+                    if state.primary.is_none() {
+                        return Ok(Delivery::NoPrimary);
+                    }
+                    state.forwarded.push(event.clone());
+                    state.delivered.push(event.clone());
+                    state.forward_count += 1;
+                    (Delivery::ForwardedToPrimary, state.primary.take())
+                }
             }
-            LaunchRole::Secondary => {
-                if state.primary.is_none() {
-                    return Ok(Delivery::NoPrimary);
-                }
-                state.forwarded.push(event.clone());
-                state.delivered.push(event.clone());
-                state.forward_count += 1;
-                if let Some((_, handler)) = state.primary.as_mut() {
-                    handler(event);
-                }
-                Ok(Delivery::ForwardedToPrimary)
+        };
+        if let Some((pid, mut handler)) = primary_entry {
+            handler(event);
+            let mut state = self.broker.state.borrow_mut();
+            if state.primary.is_none() {
+                state.primary = Some((pid, handler));
             }
         }
+        Ok(delivery)
     }
 
     pub fn pid(&self) -> ProcessId {
