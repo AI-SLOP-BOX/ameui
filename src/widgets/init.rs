@@ -395,6 +395,10 @@ impl WidgetRenderer {
         }
     }
     /// Whether reduced motion is honoured.
+    pub fn set_text_direction(&mut self, direction: crate::rtl_layout::TextDirection) {
+        self.text_direction = direction;
+    }
+
     pub fn reduced_motion(&self) -> bool {
         self.reduced_motion
     }
