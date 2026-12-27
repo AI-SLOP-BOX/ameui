@@ -21,6 +21,15 @@ pub struct FormFieldState {
     pub should_show_error: bool,
 }
 
+/// Error returned by [`FormState::try_submit_if_settled`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FormSubmitError {
+    /// At least one field has an in-flight asynchronous validation.
+    ValidationPending,
+    /// Synchronous validation failed; contains per-field error messages.
+    InvalidFields(HashMap<String, String>),
+}
+
 /// Opaque generation token used to reject stale asynchronous validation results.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormValidationToken {
@@ -225,10 +234,12 @@ impl FormState {
         true
     }
 
-    /// Validate every registered field. Returns whether the whole form passed.
+    /// Validate every registered field in deterministic ID order.
+    /// Returns whether the whole form passed.
     pub fn validate(&mut self) -> bool {
         let mut valid = true;
-        let ids: Vec<String> = self.fields.keys().cloned().collect();
+        let mut ids: Vec<String> = self.fields.keys().cloned().collect();
+        ids.sort();
         for id in ids {
             if let Some(field) = self.fields.get_mut(&id) {
                 field.validation_revision = field.validation_revision.wrapping_add(1);
@@ -270,6 +281,53 @@ impl FormState {
 
     pub fn is_touched(&self) -> bool {
         self.fields.values().any(|field| field.state.is_touched)
+    }
+
+    /// Returns `true` if any field has an in-flight asynchronous validation.
+    pub fn has_pending_validation(&self) -> bool {
+        self.fields.values().any(|field| field.state.is_validating)
+    }
+
+    /// Snapshot of all current field values keyed by field ID.
+    pub fn values(&self) -> HashMap<String, String> {
+        self.fields
+            .iter()
+            .map(|(id, field)| (id.clone(), field.state.value.clone()))
+            .collect()
+    }
+
+    /// Snapshot of all current validation errors keyed by field ID.
+    pub fn errors(&self) -> HashMap<String, String> {
+        self.fields
+            .iter()
+            .filter_map(|(id, field)| {
+                field
+                    .state
+                    .error
+                    .as_ref()
+                    .map(|err| (id.clone(), err.clone()))
+            })
+            .collect()
+    }
+
+    /// Atomically validates every field and returns a snapshot of all values
+    /// only when the entire form is valid. On failure, reveals all errors and
+    /// returns the error map keyed by field ID.
+    pub fn try_submit(&mut self) -> Result<HashMap<String, String>, HashMap<String, String>> {
+        if self.validate() {
+            Ok(self.values())
+        } else {
+            Err(self.errors())
+        }
+    }
+
+    /// Like [`Self::try_submit`], but fails cleanly without cancelling any
+    /// in-flight asynchronous validation token.
+    pub fn try_submit_if_settled(&mut self) -> Result<HashMap<String, String>, FormSubmitError> {
+        if self.has_pending_validation() {
+            return Err(FormSubmitError::ValidationPending);
+        }
+        self.try_submit().map_err(FormSubmitError::InvalidFields)
     }
 
     /// Run the full validation pipeline for one field: its own validators
@@ -504,5 +562,36 @@ mod tests {
         form.reset();
         assert!(!form.finish_async_validation(reset_request, Some("stale".to_owned())));
         assert!(!form.field("username").unwrap().is_validating);
+    }
+
+    #[test]
+    fn try_submit_is_atomic_and_preserves_pending_async_validation() {
+        let mut form = FormState::default();
+        assert!(form.add_field("email", ""));
+        assert!(form.add_field("name", "Ame"));
+        assert!(form.add_validator("email", |v| {
+            (!v.contains('@')).then(|| "Invalid email".to_owned())
+        }));
+
+        let errs = form.try_submit().expect_err("invalid form must not submit");
+        assert_eq!(errs.get("email").map(String::as_str), Some("Invalid email"));
+        assert!(form.field("email").unwrap().should_show_error);
+        assert!(!errs.contains_key("name"));
+
+        assert!(form.set_value("email", "ok@example.com"));
+        let token = form.begin_async_validation("email").unwrap();
+        assert!(form.has_pending_validation());
+        assert_eq!(
+            form.try_submit_if_settled(),
+            Err(FormSubmitError::ValidationPending)
+        );
+        // Async token must still be accepted because try_submit_if_settled did not cancel it.
+        assert!(form.finish_async_validation(token, None));
+        let submitted = form.try_submit_if_settled().expect("settled valid form");
+        assert_eq!(
+            submitted.get("email").map(String::as_str),
+            Some("ok@example.com")
+        );
+        assert_eq!(submitted.get("name").map(String::as_str), Some("Ame"));
     }
 }
