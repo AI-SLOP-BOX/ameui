@@ -13,7 +13,7 @@
     #status { font-size: 12px; opacity: 0.8; }
     #stage { display: flex; justify-content: center; align-items: flex-start;
              padding: 16px; }
-    canvas { background: #fff; box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
+    canvas { width: 480px; height: 240px; max-width: 100%; background: #fff; box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
   </style>
 </head>
 <body>
@@ -37,11 +37,18 @@
     const source = document.getElementById('source');
     const canvas = document.getElementById('ame-canvas');
 
+    const LOGICAL_WIDTH = 480;
+    const LOGICAL_HEIGHT = 240;
+
     function fit() {
       const dpr = window.devicePixelRatio || 1;
-      const physical = js_resize_canvas(canvas, canvas.clientWidth || 480,
-                                        canvas.clientHeight || 240, dpr);
-      status.textContent = `canvas ${physical[0]}x${physical[1]}`;
+      const rect = canvas.getBoundingClientRect();
+      const logicalW = Math.max(1, Math.round(rect.width || LOGICAL_WIDTH));
+      const logicalH = Math.max(1, Math.round(rect.height || LOGICAL_HEIGHT));
+      const physical = window.ameHost
+        ? window.ameHost.resize(canvas, logicalW, logicalH, dpr)
+        : js_resize_canvas(canvas, logicalW, logicalH, dpr);
+      status.textContent = `logical ${logicalW}x${logicalH} physical ${physical[0]}x${physical[1]} @${dpr}x`;
     }
 
     try {
@@ -51,9 +58,10 @@
       document.getElementById('run').addEventListener('click', async () => {
         try {
           const host = new WebHost('web_demo.ame', source.value, window.devicePixelRatio || 1);
+          window.ameHost = host;
+          fit();
           const summary = await host.init_webgpu(canvas);
           status.textContent = `webgpu ${summary}`;
-          window.ameHost = host;
         } catch (e) {
           status.textContent = `error: ${e}`;
         }
