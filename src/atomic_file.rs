@@ -118,6 +118,37 @@ pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()
     write_result
 }
 
+/// Reads a regular file up to `max_bytes`, rejecting symlinks, directories,
+/// and oversized payloads before allocating an unbounded buffer.
+pub(crate) fn read_file_bounded(path: &Path, max_bytes: usize) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+
+    let metadata = std::fs::symlink_metadata(path)?;
+    if metadata.file_type().is_symlink() || metadata.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "bounded file read requires a regular file source",
+        ));
+    }
+    if metadata.len() > max_bytes as u64 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "file exceeds bounded read limit",
+        ));
+    }
+    let file = std::fs::File::open(path)?;
+    let mut buf = Vec::with_capacity(metadata.len() as usize);
+    file.take((max_bytes as u64).saturating_add(1))
+        .read_to_end(&mut buf)?;
+    if buf.len() > max_bytes {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "file exceeds bounded read limit",
+        ));
+    }
+    Ok(buf)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,6 +205,23 @@ mod tests {
         let err = write_file_atomic(&link, b"overwrite").unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::Unsupported);
         assert_eq!(std::fs::read(&real).unwrap(), b"keep-me");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_file_bounded_enforces_size_limit() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui_atomic_read_bounded_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("state.json");
+        write_file_atomic(&target, b"0123456789").unwrap();
+
+        assert_eq!(read_file_bounded(&target, 10).unwrap(), b"0123456789");
+        let err = read_file_bounded(&target, 9).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
