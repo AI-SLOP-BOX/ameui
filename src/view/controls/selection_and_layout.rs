@@ -12,6 +12,8 @@ pub struct SelectView {
     pub(crate) options: Vec<SelectOption>,
     pub(crate) disabled: bool,
     pub(crate) searchable: bool,
+    pub(crate) placeholder: Option<String>,
+    pub(crate) clearable: bool,
     pub(crate) action_id: Option<String>,
     pub(crate) on_change: Option<Box<dyn FnMut(String)>>,
 }
@@ -202,6 +204,8 @@ impl SelectView {
             options: options.into_iter().collect(),
             disabled: false,
             searchable: false,
+            placeholder: None,
+            clearable: false,
             action_id: None,
             on_change: None,
         }
@@ -215,6 +219,33 @@ impl SelectView {
     pub fn searchable(mut self, searchable: bool) -> Self {
         self.searchable = searchable;
         self
+    }
+    /// Sets placeholder text displayed when no option is selected (`selected` is empty).
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
+        let text = text.into();
+        self.placeholder = (!text.trim().is_empty()).then_some(text);
+        self
+    }
+    /// Enables opting into clearing the current selection back to an empty value.
+    pub fn clearable(mut self, clearable: bool) -> Self {
+        self.clearable = clearable;
+        self
+    }
+    /// Returns `true` when the select intentionally holds no selected option ID.
+    #[must_use]
+    pub fn is_empty_selection(&self) -> bool {
+        self.selected.is_empty()
+    }
+    /// Returns the active display label, falling back to `placeholder` when empty.
+    #[must_use]
+    pub fn display_label(&self) -> Option<&str> {
+        if self.selected.is_empty() {
+            return self.placeholder.as_deref();
+        }
+        self.options
+            .iter()
+            .find(|option| option.id == self.selected)
+            .map(|option| option.label.as_str())
     }
     pub fn action_id(mut self, id: impl Into<String>) -> Self {
         self.action_id = Some(id.into());
@@ -234,4 +265,25 @@ impl From<SelectView> for View {
 
 fn is_false(b: &bool) -> bool {
     !*b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn select_view_supports_placeholder_and_clearable_state() {
+        let select = SelectView::new("", [SelectOption::new("a", "Alpha")])
+            .placeholder("Choose an option")
+            .clearable(true);
+        assert!(select.is_empty_selection());
+        assert_eq!(select.display_label(), Some("Choose an option"));
+        assert!(select.clearable);
+
+        let selected =
+            SelectView::new("a", [SelectOption::new("a", "Alpha")]).placeholder("Choose an option");
+        assert!(!selected.is_empty_selection());
+        assert_eq!(selected.display_label(), Some("Alpha"));
+        assert!(!selected.clearable);
+    }
 }
