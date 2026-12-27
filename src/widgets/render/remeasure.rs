@@ -76,10 +76,12 @@ impl WidgetRenderer {
                     line_height,
                 )
             };
+            let width = width.ceil();
             if let Some(lines) = max_lines {
                 let line_h = line_height.unwrap_or(font_size * 1.35);
                 height = height.min(lines as f32 * line_h);
             }
+            let height = height.ceil();
             let layout_node = *self
                 .layout_nodes
                 .get(&node.id)
@@ -89,6 +91,10 @@ impl WidgetRenderer {
                 FlexStyle {
                     size: LayoutSize {
                         width: length(width),
+                        height: length(height),
+                    },
+                    min_size: LayoutSize {
+                        width: length(0.0),
                         height: length(height),
                     },
                     max_size: LayoutSize {
@@ -218,27 +224,38 @@ impl WidgetRenderer {
                     weight,
                     line_height,
                 );
+                let width = width.ceil();
                 if let Some(lines) = max_lines {
                     let line_h = line_height.unwrap_or(font_size * 1.35);
                     height = height.min(lines as f32 * line_h);
                 }
-                layout.upsert(
-                    Some(layout_node),
-                    FlexStyle {
-                        size: LayoutSize {
-                            width: length(width),
-                            height: length(height),
+                let height = height.ceil();
+                let current_size = layout.layout(layout_node)?.size;
+                if (width - current_size.width).abs() > 0.5
+                    || (height - current_size.height).abs() > 0.5
+                {
+                    layout.upsert(
+                        Some(layout_node),
+                        FlexStyle {
+                            size: LayoutSize {
+                                width: length(width),
+                                height: length(height),
+                            },
+                            min_size: LayoutSize {
+                                width: length(0.0),
+                                height: length(height),
+                            },
+                            max_size: LayoutSize {
+                                width: taffy::style::LengthPercentageAuto::percent(1.0),
+                                height: taffy::style::LengthPercentageAuto::auto(),
+                            },
+                            flex_shrink: 1.0,
+                            ..Default::default()
                         },
-                        max_size: LayoutSize {
-                            width: taffy::style::LengthPercentageAuto::percent(1.0),
-                            height: taffy::style::LengthPercentageAuto::auto(),
-                        },
-                        flex_shrink: 1.0,
-                        ..Default::default()
-                    },
-                    &[],
-                )?;
-                changed = true;
+                        &[],
+                    )?;
+                    changed = true;
+                }
             }
         }
         if let ViewKind::Markdown { spans } = &node.kind {
@@ -271,24 +288,36 @@ impl WidgetRenderer {
                     font_family,
                     Some(available_width),
                 );
-                let width = self.tabular_display_width(spans, &text, font_size, width);
-                layout.upsert(
-                    Some(layout_node),
-                    FlexStyle {
-                        size: LayoutSize {
-                            width: length(width),
-                            height: length(height),
+                let width = self
+                    .tabular_display_width(spans, &text, font_size, width)
+                    .ceil();
+                let height = height.ceil();
+                let current_size = layout.layout(layout_node)?.size;
+                if (width - current_size.width).abs() > 0.5
+                    || (height - current_size.height).abs() > 0.5
+                {
+                    layout.upsert(
+                        Some(layout_node),
+                        FlexStyle {
+                            size: LayoutSize {
+                                width: length(width),
+                                height: length(height),
+                            },
+                            min_size: LayoutSize {
+                                width: length(0.0),
+                                height: length(height),
+                            },
+                            max_size: LayoutSize {
+                                width: taffy::style::LengthPercentageAuto::percent(1.0),
+                                height: taffy::style::LengthPercentageAuto::auto(),
+                            },
+                            flex_shrink: 1.0,
+                            ..Default::default()
                         },
-                        max_size: LayoutSize {
-                            width: taffy::style::LengthPercentageAuto::percent(1.0),
-                            height: taffy::style::LengthPercentageAuto::auto(),
-                        },
-                        flex_shrink: 1.0,
-                        ..Default::default()
-                    },
-                    &[],
-                )?;
-                changed = true;
+                        &[],
+                    )?;
+                    changed = true;
+                }
             }
         }
         if matches!(node.kind, ViewKind::VirtualList { .. }) {
