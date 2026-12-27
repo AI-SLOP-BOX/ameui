@@ -251,6 +251,7 @@ impl<A: App> AmeApplication<A> {
         self.widgets.end_split_pane_drag();
         self.widgets.end_table_column_drag();
         self.widgets.end_scrollbar_drag();
+        self.widgets.cancel_color_picker_drag();
         self.widgets.end_curve_drag();
         self.widgets.end_gradient_drag();
         self.widgets.end_rating_drag();
