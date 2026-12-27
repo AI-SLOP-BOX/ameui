@@ -15,7 +15,7 @@ export class AmeHost {
       return host;
     } catch (error) {
       await host.close().catch(() => {});
-      throw error;
+      throw host.processError ?? error;
     }
   }
 
@@ -26,7 +26,7 @@ export class AmeHost {
       return host;
     } catch (error) {
       await host.close().catch(() => {});
-      throw error;
+      throw host.processError ?? error;
     }
   }
 
@@ -62,11 +62,55 @@ export class AmeHost {
     this.ready = false;
     this.closed = false;
     this.writeChain = Promise.resolve();
+    this.processError = null;
+    this.exited = false;
+    this.exitCode = null;
+    this.exitSignal = null;
+    this.#exitPromise = new Promise((resolve) => {
+      this.#resolveExit = resolve;
+    });
+
+    // Subscribe immediately after spawn so ENOENT / launch errors reject
+    // startup promises instead of crashing Node with an unhandled 'error' event.
+    child.once("error", (error) => {
+      this.processError = error;
+      this.exited = true;
+      this.lines.close();
+      this.#resolveExit();
+    });
+    child.once("exit", (code, signal) => {
+      this.exited = true;
+      this.exitCode = code;
+      this.exitSignal = signal;
+      this.#resolveExit();
+    });
+  }
+
+  #exitPromise;
+  #resolveExit;
+
+  #exitError() {
+    if (this.processError) return this.processError;
+    const code = this.exitCode ?? this.child.exitCode;
+    const signal = this.exitSignal ?? this.child.signalCode;
+    if (signal !== null && signal !== undefined) {
+      return new Error(`Ame host exited with signal ${signal}`);
+    }
+    if (code !== null && code !== undefined && code !== 0) {
+      return new Error(`Ame host exited with status ${code}`);
+    }
+    return null;
   }
 
   async next() {
+    if (this.processError) {
+      throw this.processError;
+    }
     const result = await this.iterator.next();
-    if (result.done) throw new Error("Ame host closed stdout");
+    if (result.done) {
+      if (this.processError) throw this.processError;
+      throw new Error("Ame host closed stdout");
+    }
     try {
       const event = JSON.parse(result.value);
       if (!event || Array.isArray(event) || typeof event !== "object") {
@@ -114,7 +158,7 @@ export class AmeHost {
     } catch (error) {
       return Promise.reject(error);
     }
-    if (!["image/png", "image/jpeg", "image/webp", "image/svg+xml"].includes(mime)) {
+    if (!["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"].includes(mime)) {
       return Promise.reject(new TypeError(`unsupported Ame asset MIME type ${mime}`));
     }
     if (!(data instanceof Uint8Array) || data.byteLength < 1 || data.byteLength > 4 * 1024 * 1024) {
@@ -159,25 +203,26 @@ export class AmeHost {
     if (this.closed) return;
     this.closed = true;
     this.lines.close();
-    if (this.child.exitCode !== null) {
-      if (this.child.exitCode !== 0) {
-        throw new Error(`Ame host exited with status ${this.child.exitCode}`);
-      }
+    const alreadyExited =
+      this.exited || this.child.exitCode !== null || this.child.signalCode !== null;
+    if (alreadyExited) {
+      const error = this.#exitError();
+      if (error) throw error;
       return;
     }
-    const exited = new Promise((resolve, reject) => {
-      this.child.once("error", reject);
-      this.child.once("exit", (code) =>
-        code === 0 ? resolve() : reject(new Error(`Ame host exited with status ${code}`)),
-      );
-    });
-    this.child.stdin.end();
-    const timer = setTimeout(() => this.child.kill(), 2000);
+    if (this.child.stdin && !this.child.stdin.destroyed) {
+      this.child.stdin.end();
+    }
+    const timer = setTimeout(() => {
+      if (!this.exited) this.child.kill();
+    }, 2000);
     try {
-      await exited;
+      await this.#exitPromise;
     } finally {
       clearTimeout(timer);
     }
+    const error = this.#exitError();
+    if (error) throw error;
   }
 
   #write(record) {
@@ -185,11 +230,13 @@ export class AmeHost {
     this.writeChain = this.writeChain.then(
       () =>
         new Promise((resolve, reject) => {
-          if (this.closed || this.child.stdin.destroyed) {
+          if (this.processError) {
+            reject(this.processError);
+          } else if (this.closed || this.child.stdin.destroyed) {
             reject(new Error("Ame host is closed"));
           } else {
             this.child.stdin.write(line, "utf8", (error) =>
-              error ? reject(error) : resolve(),
+              error ? reject(this.processError ?? error) : resolve(),
             );
           }
         }),
