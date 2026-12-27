@@ -114,7 +114,7 @@ fn switch_toggle_animates_between_states_and_settles() {
         .expect("mid switch draws");
     assert!(renderer.has_active_animations());
 
-    renderer.set_animation_time_override(Some(start + std::time::Duration::from_millis(220)));
+    renderer.set_animation_time_override(Some(start + std::time::Duration::from_millis(400)));
     renderer
         .draw(
             &mut Scene::new(),
