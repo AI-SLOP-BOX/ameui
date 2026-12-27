@@ -30,8 +30,20 @@ impl<A: App> AmeApplication<A> {
                 self.pointer_gestures.suppress_scroll_stop_click = false;
                 false
             }
+            AmeEvent::Touch {
+                phase: crate::event::TouchPhase::Cancelled,
+                ..
+            } => {
+                self.reset_scroll_stop_suppression();
+                false
+            }
             _ => false,
         }
+    }
+
+    /// Clears pending scroll-stop click suppression on touch cancellation or a new gesture (#1303).
+    pub(super) fn reset_scroll_stop_suppression(&mut self) {
+        self.pointer_gestures.suppress_scroll_stop_click = false;
     }
 }
 
