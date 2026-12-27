@@ -64,6 +64,28 @@ impl HapticKind {
             Self::Step => "levelChange",
         }
     }
+
+    /// Canonical Android `HapticFeedbackConstants` integer for mobile bridges.
+    /// (`VIRTUAL_KEY=1`, `CLOCK_TICK=4`, `CONFIRM=16`, `REJECT=17`).
+    pub const fn android_haptic_constant(self) -> i32 {
+        match self {
+            Self::Tap => 1,
+            Self::Selection | Self::Step => 4,
+            Self::Commit => 16,
+            Self::Warning | Self::Error => 17,
+        }
+    }
+
+    /// Canonical iOS UIKit feedback generator class/style label for mobile bridges.
+    pub const fn ios_feedback_style(self) -> &'static str {
+        match self {
+            Self::Tap => "impact_light",
+            Self::Selection | Self::Step => "selection",
+            Self::Commit => "notification_success",
+            Self::Warning => "notification_warning",
+            Self::Error => "notification_error",
+        }
+    }
 }
 
 #[cfg(test)]
@@ -82,5 +104,15 @@ mod tests {
             "levelChange"
         );
         assert_eq!(HapticKind::Commit.macos_feedback_pattern_name(), "generic");
+    }
+
+    #[test]
+    fn haptic_kind_maps_to_android_and_ios_constants() {
+        assert_eq!(HapticKind::Tap.android_haptic_constant(), 1);
+        assert_eq!(HapticKind::Selection.android_haptic_constant(), 4);
+        assert_eq!(HapticKind::Commit.android_haptic_constant(), 16);
+        assert_eq!(HapticKind::Error.android_haptic_constant(), 17);
+        assert_eq!(HapticKind::Selection.ios_feedback_style(), "selection");
+        assert_eq!(HapticKind::Error.ios_feedback_style(), "notification_error");
     }
 }
