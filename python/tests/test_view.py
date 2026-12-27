@@ -311,6 +311,38 @@ class ViewBuilderTests(unittest.TestCase):
                 }
             )
 
+    def test_gesture_surface_and_backdrop_blur_validation(self):
+        for kind, value in (
+            ("gesture_surface", {"pinch": "zoom"}),
+            ("gesture_surface", {"pan_x": "pan.x", "pan_y": "pan.y"}),
+            ("backdrop_blur", {"radius": 12}),
+        ):
+            with self.subTest(kind=kind, value=value):
+                tree = build_tree(view(kind, value, [text("hello")]))
+                self.assertEqual(json.loads(dump_tree(tree)), tree)
+
+        for kind, bad_value in (
+            ("backdrop_blur", {"radius": 0}),
+            ("backdrop_blur", {"radius": 129}),
+            ("backdrop_blur", {"radius": True}),
+            ("gesture_surface", {}),
+            ("gesture_surface", {"pinch": "   "}),
+        ):
+            with self.subTest(kind=kind, bad_value=bad_value):
+                with self.assertRaises(ValueError):
+                    dump_tree(build_tree(view(kind, bad_value, [text("hello")])))
+
+        for kind, value in (
+            ("gesture_surface", {"pinch": "zoom"}),
+            ("backdrop_blur", {"radius": 12}),
+        ):
+            with self.subTest(kind=kind, children=0):
+                with self.assertRaises(ValueError):
+                    dump_tree(build_tree(view(kind, value, [])))
+            with self.subTest(kind=kind, children=2):
+                with self.assertRaises(ValueError):
+                    dump_tree(build_tree(view(kind, value, [text("a"), text("b")])))
+
 
 if __name__ == "__main__":
     unittest.main()
