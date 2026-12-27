@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,6 +71,60 @@ test("program host sends typed binding updates", async () => {
     assert.equal(optionalUpdate.type, "binding_updated");
     assert.equal(optionalUpdate.value, null);
     assert.equal((await host.next()).type, "headless_frame");
+  } finally {
+    await host.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("missing executable rejects startProgram and start promises cleanly (#1520)", async () => {
+  await assert.rejects(
+    () => AmeHost.startProgram(["/nonexistent/ame-ui-host"]),
+    /ENOENT/,
+  );
+  await assert.rejects(
+    () =>
+      AmeHost.start(["/nonexistent/ame-ui-host"], {
+        version: TREE_VERSION,
+        root: { id: 0, identity: { segments: [] }, kind: { type: "text", value: "missing" }, children: [] },
+      }),
+    /ENOENT/,
+  );
+});
+
+test("close settles immediately after child exited by signal (#1521)", async () => {
+  const script = `console.log(JSON.stringify({type:'ready',protocol_version:${PROTOCOL_VERSION},tree_version:${TREE_VERSION}})); process.stdin.resume();`;
+  const host = await AmeHost.startProgram([process.execPath, "-e", script]);
+  const exited = once(host.child, "exit");
+  host.child.kill("SIGTERM");
+  await exited;
+  await assert.rejects(() => host.close(), /signal SIGTERM/);
+});
+
+test("sendAsset accepts protocol v10 image/gif and rejects unsupported MIME (#1523)", async () => {
+  const script =
+    `import readline from 'node:readline';\n` +
+    `console.log(JSON.stringify({type:'ready',protocol_version:${PROTOCOL_VERSION},tree_version:${TREE_VERSION}}));\n` +
+    `const rl = readline.createInterface({input: process.stdin});\n` +
+    `rl.on('line', line => { const r = JSON.parse(line); if (r.type === 'asset_response') console.log(JSON.stringify(r)); });\n`;
+  const directory = await mkdtemp(join(tmpdir(), "ame-js-gif-"));
+  const helper = join(directory, "helper.mjs");
+  await writeFile(helper, script);
+  const host = await AmeHost.startProgram([process.execPath, helper]);
+  try {
+    const gif = Buffer.from(
+      "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+      "base64",
+    );
+    await host.sendAsset("gif", 1, "image/gif", gif);
+    const echoed = await host.next();
+    assert.equal(echoed.type, "asset_response");
+    assert.equal(echoed.mime, "image/gif");
+    assert.equal(echoed.data, gif.toString("base64"));
+    await assert.rejects(
+      () => host.sendAsset("bmp", 1, "image/bmp", gif),
+      /unsupported Ame asset MIME type image\/bmp/,
+    );
   } finally {
     await host.close();
     await rm(directory, { recursive: true, force: true });
