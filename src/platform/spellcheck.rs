@@ -48,6 +48,29 @@ impl SpellcheckIssue {
     }
 }
 
+impl SpellcheckIssue {
+    /// Returns `true` when two byte spans overlap with positive length.
+    #[must_use]
+    pub const fn overlaps(&self, other: &Self) -> bool {
+        self.start < other.end && other.start < self.end
+    }
+}
+
+/// Sorts valid issues by start/end offset and drops overlapping duplicates.
+#[must_use]
+pub fn deduplicate_issues(text: &str, issues: Vec<SpellcheckIssue>) -> Vec<SpellcheckIssue> {
+    let mut valid = filter_valid_issues(text, issues);
+    valid.sort_by_key(|issue| (issue.start, issue.end));
+    let mut out: Vec<SpellcheckIssue> = Vec::with_capacity(valid.len());
+    for issue in valid {
+        if out.last().is_some_and(|prev| prev.overlaps(&issue)) {
+            continue;
+        }
+        out.push(issue);
+    }
+    out
+}
+
 /// Drops issues whose byte spans are invalid for `text` (out-of-bounds or mid-codepoint).
 #[must_use]
 pub fn filter_valid_issues(text: &str, issues: Vec<SpellcheckIssue>) -> Vec<SpellcheckIssue> {
@@ -202,6 +225,15 @@ mod tests {
         assert_eq!(issues[0].apply_suggestion(text, 9), None);
         assert_eq!(issues[0].apply_suggestion("あいうえ", 0), None);
         assert_eq!(filter_valid_issues(text, issues.clone()).len(), 1);
-        assert!(filter_valid_issues("あいうえ", issues).is_empty());
+        assert!(filter_valid_issues("あいうえ", issues.clone()).is_empty());
+        let dup = SpellcheckIssue {
+            start: 5,
+            end: 8,
+            suggestions: vec!["then".to_string()],
+        };
+        assert!(issues[0].overlaps(&dup));
+        let deduped = deduplicate_issues(text, vec![dup, issues[0].clone()]);
+        assert_eq!(deduped.len(), 1);
+        assert_eq!(deduped[0].start, 4);
     }
 }
