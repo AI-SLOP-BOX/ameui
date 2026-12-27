@@ -238,6 +238,12 @@ impl WidgetRenderer {
         std::mem::take(&mut self.a11y_announcements)
     }
 
+    /// Clears pending live-region announcements and deduplication bookkeeping.
+    pub(crate) fn clear_a11y_announcements(&mut self) {
+        self.a11y_announcements.clear();
+        self.a11y_last_announced.clear();
+    }
+
     /// Whether `id` was registered in the latest frame's Tab focus order.
     pub fn is_focusable(&self, id: ViewId) -> bool {
         self.focus_order.iter().any(|target| target.id == id)
@@ -432,5 +438,34 @@ mod a11y_bridge_wiring_tests {
             .map(|(_, node)| node)
             .expect("combobox node when open");
         assert_eq!(open_node.is_expanded(), Some(true));
+    }
+
+    #[test]
+    fn live_region_announcements_stay_bounded_over_thousands_of_updates() {
+        let mut renderer = WidgetRenderer::new();
+        let canvas_items = std::collections::HashMap::new();
+        for frame in 0..5_000 {
+            let mut tree = View::Text(format!("status-{frame}"))
+                .build()
+                .expect("builds")
+                .tree;
+            tree.root.accessibility = Some(AccessibilityProperties {
+                role: Some(AccessibilityRole::Status),
+                live: Some(AccessibilityLive::Polite),
+                ..Default::default()
+            });
+            let _ = renderer.accessibility_tree_update(&tree, "stress", &canvas_items);
+            assert!(
+                renderer.a11y_announcements.len()
+                    <= crate::a11y_bridge::DEFAULT_ANNOUNCEMENT_QUEUE_CAP
+            );
+        }
+        assert_eq!(
+            renderer.a11y_announcements.len(),
+            crate::a11y_bridge::DEFAULT_ANNOUNCEMENT_QUEUE_CAP
+        );
+        renderer.clear_a11y_announcements();
+        assert!(renderer.a11y_announcements.is_empty());
+        assert!(renderer.a11y_last_announced.is_empty());
     }
 }
