@@ -596,19 +596,36 @@ impl AmeRuntime {
 /// Conservative upper bound for declarative `file_read` payloads (16 MiB).
 pub(crate) const MAX_FILE_READ_BYTES: u64 = 16 * 1024 * 1024;
 
-/// Reads a UTF-8 file incrementally up to `max_bytes`, returning `None` on I/O
-/// error, invalid UTF-8, or when the file exceeds `max_bytes`.
-pub(crate) fn read_text_bounded(path: &std::path::Path, max_bytes: u64) -> Option<String> {
+/// Typed failure reason for bounded UTF-8 document reads (#1370).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BoundedReadError {
+    Io,
+    TooLarge { max_bytes: u64 },
+    InvalidUtf8,
+}
+
+/// Reads a UTF-8 file incrementally up to `max_bytes`, distinguishing I/O errors,
+/// oversized files, and invalid UTF-8.
+pub(crate) fn read_text_bounded_typed(
+    path: &std::path::Path,
+    max_bytes: u64,
+) -> Result<String, BoundedReadError> {
     use std::io::Read;
-    let file = std::fs::File::open(path).ok()?;
+    let file = std::fs::File::open(path).map_err(|_| BoundedReadError::Io)?;
     let mut buf = Vec::new();
     file.take(max_bytes.saturating_add(1))
         .read_to_end(&mut buf)
-        .ok()?;
+        .map_err(|_| BoundedReadError::Io)?;
     if (buf.len() as u64) > max_bytes {
-        return None;
+        return Err(BoundedReadError::TooLarge { max_bytes });
     }
-    String::from_utf8(buf).ok()
+    String::from_utf8(buf).map_err(|_| BoundedReadError::InvalidUtf8)
+}
+
+/// Reads a UTF-8 file incrementally up to `max_bytes`, returning `None` on I/O
+/// error, invalid UTF-8, or when the file exceeds `max_bytes`.
+pub(crate) fn read_text_bounded(path: &std::path::Path, max_bytes: u64) -> Option<String> {
+    read_text_bounded_typed(path, max_bytes).ok()
 }
 
 #[cfg(test)]
@@ -636,6 +653,18 @@ mod bounded_read_tests {
         assert_eq!(read_text_bounded(&ok_path, 5), Some("hello".to_owned()));
         assert_eq!(read_text_bounded(&big_path, 5), None);
         assert_eq!(read_text_bounded(&bad_utf8_path, 5), None);
+        assert_eq!(
+            read_text_bounded_typed(&big_path, 5),
+            Err(BoundedReadError::TooLarge { max_bytes: 5 })
+        );
+        assert_eq!(
+            read_text_bounded_typed(&bad_utf8_path, 5),
+            Err(BoundedReadError::InvalidUtf8)
+        );
+        assert_eq!(
+            read_text_bounded_typed(&dir.join("missing.txt"), 5),
+            Err(BoundedReadError::Io)
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
