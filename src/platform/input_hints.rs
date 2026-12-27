@@ -182,11 +182,163 @@ impl AutofillHint {
     }
 }
 
+/// Per-field autocorrection preference for mobile/web text inputs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutocorrectionPolicy {
+    #[default]
+    Default,
+    Enabled,
+    Disabled,
+}
+
+/// Per-field autocapitalization preference for mobile/web text inputs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CapitalizationPolicy {
+    #[default]
+    None,
+    Sentences,
+    Words,
+    Characters,
+}
+
+/// Per-field spellcheck preference for text inputs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpellcheckPolicy {
+    #[default]
+    Default,
+    Enabled,
+    Disabled,
+}
+
+/// Typed writing-assistance policy attached to a text input field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub struct TextInputPolicy {
+    pub autocorrection: AutocorrectionPolicy,
+    pub capitalization: CapitalizationPolicy,
+    pub spellcheck: SpellcheckPolicy,
+}
+
+impl TextInputPolicy {
+    /// Strict policy for secure/sensitive inputs (password, OTP, codes).
+    #[must_use]
+    pub const fn disabled() -> Self {
+        Self {
+            autocorrection: AutocorrectionPolicy::Disabled,
+            capitalization: CapitalizationPolicy::None,
+            spellcheck: SpellcheckPolicy::Disabled,
+        }
+    }
+
+    /// Returns platform-appropriate defaults for an [`InputHint`].
+    #[must_use]
+    pub const fn for_hint(hint: InputHint) -> Self {
+        match hint {
+            InputHint::Normal => Self {
+                autocorrection: AutocorrectionPolicy::Default,
+                capitalization: CapitalizationPolicy::Sentences,
+                spellcheck: SpellcheckPolicy::Default,
+            },
+            InputHint::Email
+            | InputHint::Url
+            | InputHint::Number
+            | InputHint::Tel
+            | InputHint::Search
+            | InputHint::Password => Self::disabled(),
+        }
+    }
+
+    /// Android `android.text.InputType` text flags for this policy.
+    #[must_use]
+    pub const fn android_text_flags(self) -> u32 {
+        let mut flags = 0_u32;
+        if matches!(self.autocorrection, AutocorrectionPolicy::Enabled) {
+            flags |= 0x0000_8000; // TYPE_TEXT_FLAG_AUTO_CORRECT
+        }
+        if matches!(self.autocorrection, AutocorrectionPolicy::Disabled)
+            && matches!(self.spellcheck, SpellcheckPolicy::Disabled)
+        {
+            flags |= 0x0008_0000; // TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        flags |= match self.capitalization {
+            CapitalizationPolicy::None => 0,
+            CapitalizationPolicy::Characters => 0x0000_1000, // TYPE_TEXT_FLAG_CAP_CHARACTERS
+            CapitalizationPolicy::Words => 0x0000_2000,      // TYPE_TEXT_FLAG_CAP_WORDS
+            CapitalizationPolicy::Sentences => 0x0000_4000,  // TYPE_TEXT_FLAG_CAP_SENTENCES
+        };
+        flags
+    }
+
+    /// iOS `UITextAutocorrectionType` case name.
+    #[must_use]
+    pub const fn ios_autocorrection_type(self) -> &'static str {
+        match self.autocorrection {
+            AutocorrectionPolicy::Default => "default",
+            AutocorrectionPolicy::Enabled => "yes",
+            AutocorrectionPolicy::Disabled => "no",
+        }
+    }
+
+    /// iOS `UITextAutocapitalizationType` case name.
+    #[must_use]
+    pub const fn ios_autocapitalization_type(self) -> &'static str {
+        match self.capitalization {
+            CapitalizationPolicy::None => "none",
+            CapitalizationPolicy::Sentences => "sentences",
+            CapitalizationPolicy::Words => "words",
+            CapitalizationPolicy::Characters => "allCharacters",
+        }
+    }
+
+    /// iOS `UITextSpellCheckingType` case name.
+    #[must_use]
+    pub const fn ios_spell_checking_type(self) -> &'static str {
+        match self.spellcheck {
+            SpellcheckPolicy::Default => "default",
+            SpellcheckPolicy::Enabled => "yes",
+            SpellcheckPolicy::Disabled => "no",
+        }
+    }
+
+    /// HTML `autocorrect` attribute value.
+    #[must_use]
+    pub const fn html_autocorrect(self) -> &'static str {
+        match self.autocorrection {
+            AutocorrectionPolicy::Disabled => "off",
+            AutocorrectionPolicy::Default | AutocorrectionPolicy::Enabled => "on",
+        }
+    }
+
+    /// HTML `autocapitalize` attribute value.
+    #[must_use]
+    pub const fn html_autocapitalize(self) -> &'static str {
+        match self.capitalization {
+            CapitalizationPolicy::None => "none",
+            CapitalizationPolicy::Sentences => "sentences",
+            CapitalizationPolicy::Words => "words",
+            CapitalizationPolicy::Characters => "characters",
+        }
+    }
+
+    /// HTML `spellcheck` attribute value.
+    #[must_use]
+    pub const fn html_spellcheck(self) -> &'static str {
+        match self.spellcheck {
+            SpellcheckPolicy::Disabled => "false",
+            SpellcheckPolicy::Default | SpellcheckPolicy::Enabled => "true",
+        }
+    }
+}
+
 /// Combined IME keyboard and Autofill metadata for a focused text input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct InputHints {
     pub input_hint: InputHint,
     pub autofill: Option<AutofillHint>,
+    #[serde(default)]
+    pub policy: TextInputPolicy,
 }
 
 impl InputHints {
@@ -194,12 +346,36 @@ impl InputHints {
         Self {
             input_hint,
             autofill: None,
+            policy: TextInputPolicy::for_hint(input_hint),
         }
     }
 
     pub const fn with_autofill(mut self, autofill: AutofillHint) -> Self {
         self.autofill = Some(autofill);
         self
+    }
+
+    pub const fn with_policy(mut self, policy: TextInputPolicy) -> Self {
+        self.policy = policy;
+        self
+    }
+
+    /// Effective writing-assistance policy. Secure and OTP inputs are always
+    /// clamped to [`TextInputPolicy::disabled`] regardless of caller overrides.
+    #[must_use]
+    pub const fn effective_policy(self) -> TextInputPolicy {
+        if matches!(self.input_hint, InputHint::Password)
+            || matches!(
+                self.autofill,
+                Some(
+                    AutofillHint::Password | AutofillHint::NewPassword | AutofillHint::OneTimeCode
+                )
+            )
+        {
+            TextInputPolicy::disabled()
+        } else {
+            self.policy
+        }
     }
 
     pub const fn android_input_type(self) -> u32 {
@@ -314,5 +490,42 @@ mod tests {
         assert_eq!(hints.html_autocomplete(), Some("email"));
         assert_eq!(InputHints::new(InputHint::Search).ios_content_type(), None);
         assert_eq!(InputHints::new(InputHint::Search).html_autocomplete(), None);
+    }
+
+    #[test]
+    fn text_input_policy_defaults_and_clamps_secure_fields() {
+        use super::{
+            AutocorrectionPolicy, CapitalizationPolicy, SpellcheckPolicy, TextInputPolicy,
+        };
+
+        let prose = InputHints::new(InputHint::Normal).effective_policy();
+        assert_eq!(prose.capitalization, CapitalizationPolicy::Sentences);
+        assert_eq!(prose.ios_autocapitalization_type(), "sentences");
+        assert_eq!(prose.html_spellcheck(), "true");
+
+        let custom = InputHints::new(InputHint::Normal)
+            .with_policy(TextInputPolicy {
+                autocorrection: AutocorrectionPolicy::Enabled,
+                capitalization: CapitalizationPolicy::Words,
+                spellcheck: SpellcheckPolicy::Enabled,
+            })
+            .effective_policy();
+        assert_eq!(custom.ios_autocorrection_type(), "yes");
+        assert_eq!(custom.html_autocapitalize(), "words");
+        assert_eq!(custom.android_text_flags() & 0x0000_8000, 0x0000_8000);
+
+        let clamped_pw = InputHints::new(InputHint::Password)
+            .with_policy(custom)
+            .effective_policy();
+        assert_eq!(clamped_pw, TextInputPolicy::disabled());
+        assert_eq!(clamped_pw.android_text_flags(), 0x0008_0000);
+        assert_eq!(clamped_pw.html_autocorrect(), "off");
+        assert_eq!(clamped_pw.html_spellcheck(), "false");
+
+        let clamped_otp = InputHints::new(InputHint::Number)
+            .with_autofill(AutofillHint::OneTimeCode)
+            .with_policy(custom)
+            .effective_policy();
+        assert_eq!(clamped_otp, TextInputPolicy::disabled());
     }
 }
