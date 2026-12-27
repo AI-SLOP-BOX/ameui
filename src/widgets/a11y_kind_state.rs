@@ -106,20 +106,41 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
             }
         }
         ViewKind::TextField {
-            value, password, ..
+            value,
+            password,
+            disabled,
+            read_only,
+            ..
         } => {
             node.set_value(if *password {
                 mask_password_value(value)
             } else {
                 value.clone()
             });
-            node.add_action(Action::Focus);
-            node.add_action(Action::SetValue);
+            if *disabled {
+                node.set_disabled();
+            }
+            if *read_only {
+                node.set_description("Read-only".to_owned());
+            }
+            if !*disabled {
+                node.add_action(Action::Focus);
+                if !*read_only {
+                    node.add_action(Action::SetValue);
+                }
+            }
         }
-        ViewKind::TextArea { value, .. } => {
+        ViewKind::TextArea {
+            value, read_only, ..
+        } => {
             node.set_value(value.clone());
+            if *read_only {
+                node.set_description("Read-only".to_owned());
+            }
             node.add_action(Action::Focus);
-            node.add_action(Action::SetValue);
+            if !*read_only {
+                node.add_action(Action::SetValue);
+            }
         }
         ViewKind::ColorPicker { color, action_id } => {
             node.set_value(color.as_str());
