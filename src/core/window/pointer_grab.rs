@@ -269,6 +269,7 @@ impl<A: App> AmeApplication<A> {
         // click suppression or touch state survives into the next focus.
         self.text_selection.cancel();
         self.emit_cancelled_primary_touch();
+        self.widgets.cancel_touch_scroll();
         self.pointer_gestures.cancel();
         #[cfg(any(target_os = "android", target_os = "ios"))]
         if self.touch_gestures.clear() {
