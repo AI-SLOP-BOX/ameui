@@ -468,4 +468,48 @@ mod a11y_bridge_wiring_tests {
         assert!(renderer.a11y_announcements.is_empty());
         assert!(renderer.a11y_last_announced.is_empty());
     }
+
+    #[test]
+    fn modal_overlay_hides_background_nodes_in_a11y_tree() {
+        let mut renderer = WidgetRenderer::new();
+        let bg = View::Button(crate::view::ButtonView::new("bg").action_id("bg"));
+        let fg = View::Button(crate::view::ButtonView::new("fg").action_id("fg"));
+        let tree = View::Overlay {
+            dismiss_action_id: Some("dismiss".to_owned()),
+            base: Box::new(bg),
+            foreground: Box::new(fg),
+        }
+        .build()
+        .expect("builds")
+        .tree;
+        let bg_id = accesskit_id(tree.root.children[0].id);
+        let fg_id = accesskit_id(tree.root.children[1].id);
+        renderer.overlay_dismiss_bounds.push(OverlayDismissBounds {
+            id: tree.root.id,
+            identity: tree.root.children[1].identity.clone(),
+            x: 0.0,
+            y: 0.0,
+            width: 320.0,
+            height: 480.0,
+            content_x: 20.0,
+            content_y: 40.0,
+            content_width: 280.0,
+            content_height: 400.0,
+        });
+        let update = renderer.accessibility_tree_update(&tree, "modal", &HashMap::new());
+        let bg_node = update
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == bg_id)
+            .map(|(_, node)| node)
+            .expect("bg node exists");
+        let fg_node = update
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == fg_id)
+            .map(|(_, node)| node)
+            .expect("fg node exists");
+        assert!(bg_node.is_hidden());
+        assert!(!fg_node.is_hidden());
+    }
 }
