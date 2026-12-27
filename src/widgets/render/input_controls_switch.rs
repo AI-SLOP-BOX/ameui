@@ -65,12 +65,35 @@ impl WidgetRenderer {
             f64::from(track_y + 22.0),
             11.0,
         );
-        let checked_t = self.sample_control_transition(
-            crate::widgets::animation_sampling::TweenMap::ControlValue,
-            &node.identity,
-            if checked { 1.0 } else { 0.0 },
-            150,
-        );
+        let now = self.animation_now();
+        let entry = self
+            .switch_thumb_motions
+            .entry(node.identity.clone())
+            .or_insert_with(|| {
+                (
+                    crate::widgets::control_motion::SwitchThumbMotion::new(checked),
+                    now,
+                )
+            });
+        entry.0.set_on(checked, self.reduced_motion);
+        let mut remaining = now
+            .saturating_duration_since(entry.1)
+            .as_secs_f32()
+            .min(1.0);
+        entry.1 = now;
+        let mut animating = !entry.0.is_settled();
+        while remaining > 0.0 {
+            let step = remaining.min(1.0 / 60.0);
+            animating = entry.0.advance(step);
+            remaining -= step;
+            if !animating {
+                break;
+            }
+        }
+        let checked_t = entry.0.progress();
+        if animating && !entry.0.is_settled() {
+            self.active_time_animations.set(true);
+        }
         let hover_tokens = crate::widgets::interaction_polish::interactive_state_tokens(
             crate::widgets::interaction_polish::InteractiveSurfaceKind::Toggle,
             crate::widgets::interaction_polish::InteractiveStateKind::Hovered,
