@@ -64,13 +64,22 @@ impl HoverMachine {
                 true
             }
             (HoverMachine::Idle, None) => false,
-            (HoverMachine::Hovering { target, since }, Some(next)) => {
+            (
+                HoverMachine::Hovering {
+                    target,
+                    since: prev_since,
+                },
+                Some(next),
+            ) => {
                 if next == target {
                     // Same target: keep the running timer; no change.
-                    *self = HoverMachine::Hovering { target, since };
+                    *self = HoverMachine::Hovering {
+                        target,
+                        since: prev_since,
+                    };
                     false
                 } else {
-                    // New target: restart the timer, drop any shown tooltip.
+                    // New target: restart the timer using the freshly computed `since`.
                     *self = HoverMachine::Hovering {
                         target: next,
                         since,
@@ -250,7 +259,10 @@ mod tests {
         assert!(m.step(Some(a), t0));
         assert!(m.step(Some(b.clone()), t0 + Duration::from_millis(100)));
         assert_eq!(m.hovering_target(), Some(&b));
-        assert!(m.tooltip_deadline().is_some());
+        assert_eq!(
+            m.tooltip_deadline(),
+            Some(t0 + Duration::from_millis(100) + TOOLTIP_DELAY)
+        );
     }
 
     #[test]
