@@ -357,6 +357,11 @@ impl WidgetRenderer {
             if in_menu {
                 let row = bounds.menu_start + ((y - top - search_height) / row_height) as usize;
                 let option_index = bounds.menu_filtered.get(row).copied();
+                if let Some(option) = option_index.and_then(|index| bounds.options.get(index))
+                    && option.disabled
+                {
+                    return (true, None);
+                }
                 self.close_select_menu();
                 self.focused_text_field = None;
                 self.focused_slider = None;
@@ -457,12 +462,25 @@ impl WidgetRenderer {
             if filtered.is_empty() {
                 return None;
             }
-            let current = self.select_menu_cursor.min(filtered.len() - 1);
-            self.select_menu_cursor = if direction < 0 {
-                current.checked_sub(1).unwrap_or(filtered.len() - 1)
-            } else {
-                (current + 1) % filtered.len()
-            };
+            let len = filtered.len();
+            let current = self.select_menu_cursor.min(len - 1);
+            let mut next = current;
+            let mut found = false;
+            for _ in 0..len {
+                next = if direction < 0 {
+                    next.checked_sub(1).unwrap_or(len - 1)
+                } else {
+                    (next + 1) % len
+                };
+                if !bounds.options[filtered[next]].disabled {
+                    found = true;
+                    break;
+                }
+            }
+            if !found {
+                return None;
+            }
+            self.select_menu_cursor = next;
             self.invalidate_paint_cache();
             return None;
         }
@@ -471,11 +489,22 @@ impl WidgetRenderer {
             .iter()
             .position(|option| option.id == bounds.selected)?;
         let len = bounds.options.len();
-        let next = if direction < 0 {
-            (current + len - 1) % len
-        } else {
-            (current + 1) % len
-        };
+        let mut next = current;
+        let mut found = false;
+        for _ in 0..len {
+            next = if direction < 0 {
+                (next + len - 1) % len
+            } else {
+                (next + 1) % len
+            };
+            if !bounds.options[next].disabled {
+                found = true;
+                break;
+            }
+        }
+        if !found {
+            return None;
+        }
         let result = (bounds.id, bounds.options[next].id.clone());
         self.open_select = Some(bounds.identity.clone());
         self.select_menu_cursor = next;

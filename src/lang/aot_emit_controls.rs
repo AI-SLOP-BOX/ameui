@@ -244,10 +244,19 @@ impl super::StaticViewEmitter {
                     "ame_ui::view::SelectView::new({selected:?}, vec![{}])",
                     options
                         .iter()
-                        .map(|o| format!(
-                            "ame_ui::view::SelectOption::new({:?}, {:?})",
-                            o.id, o.label
-                        ))
+                        .map(|o| {
+                            if o.disabled {
+                                format!(
+                                    "ame_ui::view::SelectOption::new({:?}, {:?}).disabled(true)",
+                                    o.id, o.label
+                                )
+                            } else {
+                                format!(
+                                    "ame_ui::view::SelectOption::new({:?}, {:?})",
+                                    o.id, o.label
+                                )
+                            }
+                        })
                         .collect::<Vec<_>>()
                         .join(", ")
                 );

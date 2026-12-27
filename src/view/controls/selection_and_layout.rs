@@ -113,6 +113,8 @@ impl From<SplitPaneView> for View {
 pub struct SelectOption {
     pub id: String,
     pub label: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,7 +182,13 @@ impl SelectOption {
         Self {
             id: id.into(),
             label: label.into(),
+            disabled: false,
         }
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
     }
 }
 
