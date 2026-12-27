@@ -400,13 +400,6 @@ impl AmeRuntime {
         let Some(path) = path else {
             // `path` binding is null (e.g. the user cancelled the dialog that
             // was going to fill it); the read resolves as null.
-            let apply = |runtime: &mut Self, content: Option<String>| {
-                let value =
-                    Value::Optional(content.map(|content| Box::new(Value::String(content))));
-                if let Err(error) = runtime.set_binding(&spec.into, value) {
-                    eprintln!("ame: could not apply file read result: {error}");
-                }
-            };
             apply(self, None);
             return Ok(());
         };
@@ -619,6 +612,10 @@ pub(crate) enum BoundedReadError {
 }
 
 impl BoundedReadError {
+    pub(crate) fn is_too_large(self) -> bool {
+        matches!(self, Self::TooLarge { .. })
+    }
+
     pub(crate) fn message(self) -> String {
         match self {
             Self::Io => "failed to read file".to_owned(),
@@ -728,6 +725,10 @@ mod bounded_read_tests {
             read_text_bounded_typed(&over, 5),
             Err(BoundedReadError::TooLarge { max_bytes: 5 })
         );
+        assert!(BoundedReadError::TooLarge { max_bytes: 5 }.is_too_large());
+        assert!(!BoundedReadError::InvalidUtf8.is_too_large());
+        assert!(!BoundedReadError::Io.is_too_large());
+        assert_eq!(read_text_bounded_typed(&dir, 5), Err(BoundedReadError::Io));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
