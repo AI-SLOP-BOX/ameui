@@ -269,6 +269,7 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
             } else {
                 None
             };
+            let mut active_sort_descending: Option<bool> = None;
             if let Some(sort_field) = active_sort_field {
                 if !columns.iter().any(|column| column.field == sort_field) {
                     return Err(format!(
@@ -286,6 +287,7 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                     })
                     .transpose()?
                     .unwrap_or(false);
+                active_sort_descending = Some(descending);
                 selected_indices.sort_by(|left_index, right_index| {
                     let left = match &items[*left_index] {
                         Value::Record(fields) => fields.get(sort_field),
@@ -588,7 +590,15 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                                 button
                             }),
                             crate::view::AccessibilityRole::Button,
-                            format!("Sort by {label}"),
+                            if active_sort_field == Some(column.field.as_str()) {
+                                match active_sort_descending {
+                                    Some(true) => format!("Sort by {label}, sorted descending"),
+                                    Some(false) => format!("Sort by {label}, sorted ascending"),
+                                    None => format!("Sort by {label}"),
+                                }
+                            } else {
+                                format!("Sort by {label}")
+                            },
                         )
                     } else {
                         View::accessible(
