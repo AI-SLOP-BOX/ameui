@@ -54,7 +54,7 @@ def validate_tree(tree: Any) -> None:
                 raise ValueError(f"{name} must be a non-empty string")
 
     def validate_kind_value(kind: str, value: Any, has_value: bool) -> None:
-        no_value = {"v_stack", "h_stack", "center", "card", "spacer", "for_each", "z_stack", "animated_visibility", "gesture_surface"}
+        no_value = {"v_stack", "h_stack", "center", "card", "spacer", "for_each", "z_stack", "animated_visibility"}
         if kind == "backdrop_blur":
             value = optional_fields(value, {"radius"}, set(), "backdrop_blur value")
             radius = value["radius"]
@@ -531,7 +531,7 @@ def validate_tree(tree: Any) -> None:
                 raise ValueError("keep_alive requires at least one child")
             if type(value["selected"]) is not int or not 0 <= value["selected"] < len(children):
                 raise ValueError("keep_alive selected must be an in-range index")
-        if kind in containers and value is not None and kind not in {"scroll_view", "grid", "virtual_list", "overlay", "keep_alive", "animated_visibility"}:
+        if kind in containers and value is not None and kind not in {"scroll_view", "grid", "virtual_list", "overlay", "keep_alive", "animated_visibility", "gesture_surface", "backdrop_blur"}:
             raise ValueError(f"{kind} does not take a value")
         if kind == "text_area":
             require_mapping(value, {"value", "placeholder", "height", "change_action_id", "submit_action_id"} - {"change_action_id", "submit_action_id"} | (set(value) & {"change_action_id", "submit_action_id"}), "text area value")
