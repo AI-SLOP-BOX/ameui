@@ -48,12 +48,15 @@ impl WidgetRenderer {
         now: Instant,
     ) -> f32 {
         let duration = std::time::Duration::from_millis(u64::from(animation.duration_ms));
-        let existing_state = self.tween_map_mut(which).get(identity).map(|tween| {
-            (
-                tween.target.to_bits() != target.to_bits(),
-                tween.position_at(now),
-                tween.spring_velocity(),
-            )
+        let existing_state = self.tween_map_mut(which).get_mut(identity).map(|tween| {
+            let retargeted = tween.target.to_bits() != target.to_bits();
+            if retargeted {
+                let position = tween.sample(now);
+                let velocity = tween.spring_velocity();
+                (true, position, velocity)
+            } else {
+                (false, tween.target, 0.0)
+            }
         });
         // REQ-356 phase 3: a SplitPane drag released with momentum carries
         // its outgoing flick velocity into the next spring-physics tween for
