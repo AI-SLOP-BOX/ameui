@@ -194,18 +194,7 @@ impl<A: App> AmeApplication<A> {
         self.cancel_canvas_pointer_capture();
         self.text_selection.selecting_text = false;
         self.text_selection.text_drag_origin = None;
-        self.widgets.cancel_button_press();
-        if let Some((id, value)) = self.widgets.end_slider_drag() {
-            self.notify_slider_release(id, value);
-        }
-        self.widgets.cancel_timeline_drag();
-        self.widgets.end_split_pane_drag();
-        self.widgets.end_table_column_drag();
-        self.widgets.end_scrollbar_drag();
-        self.widgets.end_curve_drag();
-        self.widgets.end_gradient_drag();
-        self.widgets.end_rating_drag();
-        self.widgets.cancel_pointer_drag();
+        self.cancel_all_widget_drags(false);
     }
 
     pub(crate) fn emit_cancelled_primary_touch(&mut self) -> bool {
