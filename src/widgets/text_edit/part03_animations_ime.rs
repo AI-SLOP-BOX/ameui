@@ -16,13 +16,7 @@ impl WidgetRenderer {
             return false;
         }
         let mut magnify_changed = self.advance_magnify(Duration::from_secs_f32(elapsed));
-        let decay = if self.scroll_physics.decay_seconds.is_finite()
-            && self.scroll_physics.decay_seconds > 0.0
-        {
-            (-elapsed / self.scroll_physics.decay_seconds).exp()
-        } else {
-            0.0
-        };
+        let decay_seconds = self.scroll_physics.decay_seconds;
         let mut changed = false;
         let mut scrolled_sources: Vec<(crate::view::NodePath, f32, f32)> = Vec::new();
         for bounds in &self.scroll_bounds {
@@ -35,7 +29,9 @@ impl WidgetRenderer {
             };
             let mut motion_changed = false;
             if !motion.overscroll_held && velocity.abs() >= self.scroll_physics.stop_velocity {
-                let proposed = motion.offset + velocity * elapsed;
+                let (delta_offset, next_velocity) =
+                    integrate_exponential_decay(velocity, elapsed, decay_seconds);
+                let proposed = motion.offset + delta_offset;
                 let clamped = finite_scroll_offset(proposed, bounds.max_offset);
                 motion.offset = clamped;
                 if clamped != proposed {
@@ -44,13 +40,15 @@ impl WidgetRenderer {
                     } else {
                         bounds.height
                     };
+                    let max_spring_velocity = extent.max(64.0) * 6.0;
                     motion.overscroll = elastic_overscroll(proposed - clamped, extent);
-                    motion.spring_velocity = velocity;
-                    motion.restore_from = 0.0;
+                    motion.spring_velocity =
+                        next_velocity.clamp(-max_spring_velocity, max_spring_velocity);
+                    motion.restore_from = motion.overscroll;
                     motion.restore_elapsed_ms = 0;
                     motion.velocity = 0.0;
                 } else {
-                    motion.velocity = velocity * decay;
+                    motion.velocity = next_velocity;
                 }
                 motion_changed = true;
             } else if !motion.overscroll_held && motion.velocity != 0.0 {
@@ -58,22 +56,33 @@ impl WidgetRenderer {
                 motion_changed = true;
             }
 
-            if !motion.overscroll_held && motion.overscroll != 0.0 {
-                if motion.restore_from == 0.0 {
-                    motion.restore_from = motion.overscroll;
-                }
-                let frame_ms = (elapsed * 1000.0).round() as u64;
-                motion.restore_elapsed_ms = motion.restore_elapsed_ms.saturating_add(frame_ms);
-                motion.overscroll = overscroll::restore_offset(
-                    motion.restore_from,
-                    motion.restore_elapsed_ms,
-                    0,
-                    overscroll::RESTORE_DURATION_MS,
+            if !motion.overscroll_held
+                && (motion.overscroll != 0.0 || motion.spring_velocity != 0.0)
+            {
+                let extent = if bounds.horizontal {
+                    bounds.width
+                } else {
+                    bounds.height
+                };
+                let max_overscroll = extent.max(1.0) * 0.55;
+                let (next_overscroll, next_spring_velocity) = step_critically_damped_spring(
+                    motion.overscroll,
+                    motion.spring_velocity,
+                    elapsed,
+                    OVERSCROLL_SPRING_OMEGA,
+                    max_overscroll,
                 );
-                if motion.overscroll == 0.0 {
+                if next_overscroll.abs() < OVERSCROLL_SETTLE_PX
+                    && next_spring_velocity.abs() < OVERSCROLL_SETTLE_VELOCITY
+                {
+                    motion.overscroll = 0.0;
+                    motion.spring_velocity = 0.0;
                     motion.restore_from = 0.0;
                     motion.restore_elapsed_ms = 0;
-                    motion.spring_velocity = 0.0;
+                } else {
+                    motion.overscroll = next_overscroll;
+                    motion.spring_velocity = next_spring_velocity;
+                    motion.restore_from = next_overscroll;
                 }
                 motion_changed = true;
             }
@@ -113,7 +122,9 @@ impl WidgetRenderer {
             (!motion.overscroll_held
                 && motion.velocity.is_finite()
                 && motion.velocity.abs() >= self.scroll_physics.stop_velocity)
-                || (!motion.overscroll_held && motion.overscroll.abs() >= 0.15)
+                || (!motion.overscroll_held
+                    && (motion.overscroll.abs() >= OVERSCROLL_SETTLE_PX
+                        || motion.spring_velocity.abs() >= OVERSCROLL_SETTLE_VELOCITY))
         })
     }
 
@@ -162,6 +173,8 @@ impl WidgetRenderer {
                 velocity: 0.0,
                 overscroll: 0.0,
                 spring_velocity: 0.0,
+                restore_from: 0.0,
+                restore_elapsed_ms: 0,
                 overscroll_held: false,
                 ..motion
             });
@@ -291,5 +304,173 @@ impl WidgetRenderer {
         } else {
             Some((f64::from(x), f64::from(y), 1.0, f64::from(line_height)))
         }
+    }
+}
+
+const OVERSCROLL_SPRING_OMEGA: f32 = 20.0;
+const OVERSCROLL_SETTLE_PX: f32 = 0.15;
+const OVERSCROLL_SETTLE_VELOCITY: f32 = 1.0;
+
+/// Closed-form integration for exponential velocity decay `v(t) = v0 * exp(-t / tau)`.
+///
+/// Using the exact integral `-v0 * tau * expm1(-dt / tau)` guarantees that
+/// equal elapsed time produces identical displacement and velocity regardless
+/// of frame cadence (60Hz, 120Hz, or irregular `dt`).
+fn integrate_exponential_decay(velocity: f32, elapsed: f32, decay_seconds: f32) -> (f32, f32) {
+    if !velocity.is_finite()
+        || !elapsed.is_finite()
+        || elapsed <= 0.0
+        || !decay_seconds.is_finite()
+        || decay_seconds <= 0.0
+    {
+        return (0.0, 0.0);
+    }
+    let tau = f64::from(decay_seconds);
+    let ratio = -f64::from(elapsed) / tau;
+    let decay = ratio.exp();
+    let delta = -f64::from(velocity) * tau * ratio.exp_m1();
+    let next_velocity = f64::from(velocity) * decay;
+    (delta as f32, next_velocity as f32)
+}
+
+/// Exact closed-form step for a critically damped spring (`zeta = 1`) toward `0.0`.
+///
+/// Preserves continuity across arbitrary frame cadences without per-frame
+/// integer-millisecond rounding accumulation, while incorporating arrival
+/// velocity on edge impact.
+fn step_critically_damped_spring(
+    position: f32,
+    velocity: f32,
+    elapsed: f32,
+    omega: f32,
+    max_abs: f32,
+) -> (f32, f32) {
+    if !position.is_finite()
+        || !velocity.is_finite()
+        || !elapsed.is_finite()
+        || elapsed <= 0.0
+        || !omega.is_finite()
+        || omega <= 0.0
+    {
+        return (0.0, 0.0);
+    }
+    let x0 = f64::from(position);
+    let v0 = f64::from(velocity);
+    let dt = f64::from(elapsed);
+    let w = f64::from(omega);
+    let exp = (-w * dt).exp();
+    let coeff = v0 + w * x0;
+    let mut x = (x0 + coeff * dt) * exp;
+    let mut v = (v0 - w * coeff * dt) * exp;
+    if max_abs.is_finite() && max_abs > 0.0 {
+        let limit = f64::from(max_abs);
+        if x > limit {
+            x = limit;
+            if v > 0.0 {
+                v = 0.0;
+            }
+        } else if x < -limit {
+            x = -limit;
+            if v < 0.0 {
+                v = 0.0;
+            }
+        }
+    }
+    (x as f32, v as f32)
+}
+
+#[cfg(test)]
+mod scroll_physics_cadence_tests {
+    use super::*;
+
+    fn run_fling(initial_v: f32, tau: f32, dt: f32, total_time: f32) -> (f32, f32) {
+        let mut x = 0.0_f32;
+        let mut v = initial_v;
+        let steps = (total_time / dt).round() as usize;
+        for _ in 0..steps {
+            let (dx, nv) = integrate_exponential_decay(v, dt, tau);
+            x += dx;
+            v = nv;
+        }
+        (x, v)
+    }
+
+    fn run_spring(x0: f32, v0: f32, dt: f32, total_time: f32) -> (f32, f32) {
+        let mut x = x0;
+        let mut v = v0;
+        let steps = (total_time / dt).round() as usize;
+        for _ in 0..steps {
+            let (nx, nv) = step_critically_damped_spring(x, v, dt, OVERSCROLL_SPRING_OMEGA, 200.0);
+            x = nx;
+            v = nv;
+        }
+        (x, v)
+    }
+
+    #[test]
+    fn exponential_decay_matches_across_60hz_120hz_and_irregular_dt() {
+        let (x60, v60) = run_fling(1200.0, 0.35, 1.0 / 60.0, 0.5);
+        let (x120, v120) = run_fling(1200.0, 0.35, 1.0 / 120.0, 0.5);
+        let (x_single, v_single) = integrate_exponential_decay(1200.0, 0.5, 0.35);
+        assert!((x60 - x120).abs() < 0.05, "x60={x60} x120={x120}");
+        assert!((v60 - v120).abs() < 0.05, "v60={v60} v120={v120}");
+        assert!((x60 - x_single).abs() < 0.05, "x60={x60} single={x_single}");
+        assert!((v60 - v_single).abs() < 0.05, "v60={v60} single={v_single}");
+
+        let mut xi = 0.0_f32;
+        let mut vi = 1200.0_f32;
+        for dt in [
+            0.004, 0.021, 0.013, 0.037, 0.025, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05,
+        ] {
+            let (dx, nv) = integrate_exponential_decay(vi, dt, 0.35);
+            xi += dx;
+            vi = nv;
+        }
+        assert!(
+            (xi - x_single).abs() < 0.05,
+            "irregular={xi} single={x_single}"
+        );
+    }
+
+    #[test]
+    fn critically_damped_spring_matches_across_60hz_and_120hz() {
+        let (x60, v60) = run_spring(40.0, 300.0, 1.0 / 60.0, 0.1);
+        let (x120, v120) = run_spring(40.0, 300.0, 1.0 / 120.0, 0.1);
+        assert!((x60 - x120).abs() < 0.02, "x60={x60} x120={x120}");
+        assert!((v60 - v120).abs() < 0.5, "v60={v60} v120={v120}");
+
+        // Arrival velocity pointing outward continues past x0 briefly, then settles to 0.
+        let (peak_x, _) =
+            step_critically_damped_spring(20.0, 800.0, 0.016, OVERSCROLL_SPRING_OMEGA, 200.0);
+        assert!(
+            peak_x > 20.0,
+            "expected outward arrival velocity to carry briefly: {peak_x}"
+        );
+        let (settled_x, settled_v) = run_spring(40.0, 300.0, 1.0 / 60.0, 1.0);
+        assert!(
+            settled_x.abs() < OVERSCROLL_SETTLE_PX,
+            "settled_x={settled_x}"
+        );
+        assert!(
+            settled_v.abs() < OVERSCROLL_SETTLE_VELOCITY,
+            "settled_v={settled_v}"
+        );
+    }
+
+    #[test]
+    fn spring_clamps_extreme_overscroll_and_fails_closed_on_non_finite() {
+        let (x, v) =
+            step_critically_damped_spring(50.0, 50_000.0, 0.016, OVERSCROLL_SPRING_OMEGA, 80.0);
+        assert_eq!(x, 80.0);
+        assert_eq!(v, 0.0);
+        assert_eq!(
+            integrate_exponential_decay(f32::NAN, 0.016, 0.3),
+            (0.0, 0.0)
+        );
+        assert_eq!(integrate_exponential_decay(100.0, 0.016, 0.0), (0.0, 0.0));
+        assert_eq!(
+            step_critically_damped_spring(f32::INFINITY, 10.0, 0.016, 20.0, 80.0),
+            (0.0, 0.0)
+        );
     }
 }
