@@ -196,6 +196,112 @@ pub fn announce_with_generation(
     }
 }
 
+/// Default maximum pending announcements retained by [`BoundedAnnouncementQueue`].
+pub const DEFAULT_ANNOUNCEMENT_QUEUE_CAP: usize = 32;
+
+/// Bounded, deduplicating live-region announcement queue.
+///
+/// Hosts that do not drain every frame cannot accumulate unbounded memory:
+/// when the queue reaches `max_len`, the oldest pending [`LivePolicy::Polite`]
+/// entry is evicted before any [`LivePolicy::Assertive`] entry, falling back to
+/// the oldest entry overall if every slot is assertive.
+///
+/// Last-announced state is tracked per string identity and pruned with
+/// [`Self::retain_identities`] or reset with [`Self::clear`] on tree/reader
+/// lifecycle transitions.
+#[derive(Debug, Clone)]
+pub struct BoundedAnnouncementQueue {
+    max_len: usize,
+    pending: std::collections::VecDeque<Announcement>,
+    last_announced: std::collections::HashMap<String, (A11yNode, u64)>,
+    dropped_count: u64,
+}
+
+impl Default for BoundedAnnouncementQueue {
+    fn default() -> Self {
+        Self::new(DEFAULT_ANNOUNCEMENT_QUEUE_CAP)
+    }
+}
+
+impl BoundedAnnouncementQueue {
+    /// Creates a queue retaining at most `max_len.max(1)` pending deliveries.
+    pub fn new(max_len: usize) -> Self {
+        Self {
+            max_len: max_len.max(1),
+            pending: std::collections::VecDeque::new(),
+            last_announced: std::collections::HashMap::new(),
+            dropped_count: 0,
+        }
+    }
+
+    /// Evaluates `node` for `identity` and enqueues it only when delivered.
+    pub fn observe(
+        &mut self,
+        identity: &str,
+        node: &A11yNode,
+        policy: LivePolicy,
+        generation: u64,
+    ) -> Announcement {
+        let (previous, previous_generation) = match self.last_announced.get(identity) {
+            Some((prior, prev_gen)) => (Some(prior), Some(*prev_gen)),
+            None => (None, None),
+        };
+        let decision =
+            announce_with_generation(node, policy, previous, previous_generation, generation);
+        if decision.is_delivered() {
+            self.last_announced
+                .insert(identity.to_owned(), (node.clone(), generation));
+            self.enqueue(decision.clone());
+        }
+        decision
+    }
+
+    fn enqueue(&mut self, announcement: Announcement) {
+        if self.pending.len() >= self.max_len {
+            let evict_index = self
+                .pending
+                .iter()
+                .position(|item| !item.interrupts())
+                .unwrap_or(0);
+            self.pending.remove(evict_index);
+            self.dropped_count = self.dropped_count.saturating_add(1);
+        }
+        self.pending.push_back(announcement);
+    }
+
+    /// Drains all queued announcements in FIFO order.
+    pub fn drain(&mut self) -> Vec<Announcement> {
+        self.pending.drain(..).collect()
+    }
+
+    /// Number of currently queued (undrained) announcements.
+    pub fn pending_len(&self) -> usize {
+        self.pending.len()
+    }
+
+    /// Number of tracked identities in the deduplication table.
+    pub fn tracked_identities(&self) -> usize {
+        self.last_announced.len()
+    }
+
+    /// Total number of pending announcements evicted because the queue was full.
+    pub fn dropped_count(&self) -> u64 {
+        self.dropped_count
+    }
+
+    /// Removes deduplication state for identities no longer present in the tree.
+    pub fn retain_identities(&mut self, active: &std::collections::HashSet<String>) {
+        self.last_announced.retain(|key, _| active.contains(key));
+    }
+
+    /// Resets queued announcements and deduplication history.
+    pub fn clear(&mut self) {
+        self.pending.clear();
+        self.last_announced.clear();
+        self.dropped_count = 0;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -359,5 +465,45 @@ mod generation_tests {
         let redraw =
             announce_with_generation(&node, LivePolicy::Assertive, Some(&node), Some(2), 2);
         assert!(redraw.is_coalesced());
+    }
+}
+
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn stress_updates_stay_bounded_prefer_assertive_and_prune_stale_ids() {
+        let mut queue = BoundedAnnouncementQueue::new(4);
+
+        // First push an assertive alert, then flood polite updates with no consumer.
+        let alert = A11yNode::new("alert", "Network", "Offline");
+        assert!(
+            queue
+                .observe("alert-1", &alert, LivePolicy::Assertive, 0)
+                .is_delivered()
+        );
+        for i in 0..5_000_u64 {
+            let status = A11yNode::new("status", "Sync", format!("Frame {i}"));
+            let _ = queue.observe("status-1", &status, LivePolicy::Polite, 0);
+        }
+
+        assert_eq!(queue.pending_len(), 4);
+        assert!(queue.dropped_count() > 4_900);
+        assert_eq!(queue.tracked_identities(), 2);
+
+        let drained = queue.drain();
+        assert_eq!(drained.len(), 4);
+        assert!(drained.iter().any(Announcement::interrupts));
+        assert_eq!(queue.pending_len(), 0);
+
+        // Prune removed identities and clear on lifecycle reset.
+        let active: HashSet<String> = ["status-1".to_owned()].into_iter().collect();
+        queue.retain_identities(&active);
+        assert_eq!(queue.tracked_identities(), 1);
+        queue.clear();
+        assert_eq!(queue.tracked_identities(), 0);
+        assert_eq!(queue.dropped_count(), 0);
     }
 }
