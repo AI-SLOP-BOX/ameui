@@ -79,6 +79,22 @@ pub fn dither_channel(value: f32, x: u32, y: u32, strength: f32) -> u8 {
     shifted.round().clamp(0.0, 255.0) as u8
 }
 
+/// Dithers an RGBA pixel on the `0..=255` scale while quantizing alpha
+/// without spatial noise to avoid edge shimmer on translucent overlays.
+pub fn dither_rgba(rgba: [f32; 4], x: u32, y: u32, strength: f32) -> [u8; 4] {
+    let a = if rgba[3].is_finite() {
+        rgba[3].round().clamp(0.0, 255.0) as u8
+    } else {
+        0
+    };
+    [
+        dither_channel(rgba[0], x, y, strength),
+        dither_channel(rgba[1], x, y, strength),
+        dither_channel(rgba[2], x, y, strength),
+        a,
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,5 +185,12 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn dither_rgba_leaves_alpha_undithered() {
+        let out = dither_rgba([127.5, 127.5, 127.5, 128.4], 1, 2, 1.0);
+        assert_eq!(out[3], 128);
+        assert_eq!(dither_rgba([0.0, 0.0, 0.0, f32::NAN], 0, 0, 1.0)[3], 0);
     }
 }
