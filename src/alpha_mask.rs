@@ -174,6 +174,19 @@ pub fn alpha_profile(mask: &MaskRect) -> Vec<f32> {
     profile
 }
 
+/// Maximum pixel count allocated by [`try_alpha_profile`] (16M pixels).
+pub const MAX_ALPHA_PROFILE_PIXELS: usize = 16 * 1024 * 1024;
+
+/// Bounded variant of [`alpha_profile`] that returns `None` instead of
+/// attempting to allocate more than [`MAX_ALPHA_PROFILE_PIXELS`] floats.
+pub fn try_alpha_profile(mask: &MaskRect) -> Option<Vec<f32>> {
+    let pixels = usize::try_from(u64::from(mask.width).checked_mul(u64::from(mask.height))?).ok()?;
+    if pixels > MAX_ALPHA_PROFILE_PIXELS {
+        return None;
+    }
+    Some(alpha_profile(mask))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,5 +289,11 @@ mod separable_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn try_alpha_profile_rejects_oversized_rect() {
+        assert!(try_alpha_profile(&MaskRect::all_edges(4, 4, 2.0)).is_some());
+        assert!(try_alpha_profile(&MaskRect::all_edges(5000, 5000, 10.0)).is_none());
     }
 }

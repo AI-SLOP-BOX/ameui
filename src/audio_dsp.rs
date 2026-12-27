@@ -93,6 +93,21 @@ impl BiquadFilter {
         self.y1 = finite_or(y, 0.0);
         self.y1
     }
+
+    /// Clears internal delay state (call on seek or audio-focus interruption).
+    pub fn reset(&mut self) {
+        self.x1 = 0.0;
+        self.x2 = 0.0;
+        self.y1 = 0.0;
+        self.y2 = 0.0;
+    }
+
+    /// Filters a contiguous slice of samples in place.
+    pub fn process_buffer(&mut self, samples: &mut [f32]) {
+        for sample in samples {
+            *sample = self.process_sample(*sample);
+        }
+    }
 }
 
 /// Equal-power stereo panner (`pan` in `[-1.0, 1.0]`).
@@ -149,5 +164,15 @@ mod tests {
 
         assert!(soft_clip(0.5, f32::NAN, f32::INFINITY).is_finite());
         assert_eq!(soft_clip(f32::INFINITY, 2.0, 1.0), 0.0);
+    }
+
+    #[test]
+    fn reset_clears_delay_line_and_process_buffer_runs_in_place() {
+        let mut f = BiquadFilter::design(BiquadMode::LowPass, 48_000.0, 1_000.0, 0.707);
+        let mut buf = [1.0, 0.5, -0.5, -1.0];
+        f.process_buffer(&mut buf);
+        assert!(buf.iter().all(|s| s.is_finite()));
+        f.reset();
+        assert_eq!(f.process_sample(0.0), 0.0);
     }
 }
