@@ -208,6 +208,20 @@ impl<A: App> AmeApplication<A> {
         self.widgets.cancel_pointer_drag();
     }
 
+    pub(crate) fn emit_cancelled_primary_touch(&mut self) -> bool {
+        let Some(active) = self.pointer_gestures.active_touch.take() else {
+            return false;
+        };
+        self.app.on_event(&AmeEvent::Touch {
+            pointer_id: active.pointer_id,
+            phase: crate::event::TouchPhase::Cancelled,
+            x: active.last_x,
+            y: active.last_y,
+            pressure: active.pressure,
+        });
+        true
+    }
+
     pub(crate) fn cancel_active_primary_touch(&mut self) {
         self.cancel_active_widget_drags();
         self.widgets.end_touch_scroll();
