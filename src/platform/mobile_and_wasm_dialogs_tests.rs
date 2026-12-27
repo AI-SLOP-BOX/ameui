@@ -136,3 +136,50 @@ fn android_mime_and_activity_result_roundtrip() {
         Some(DialogOutcome::Error("permission denied".to_owned()))
     );
 }
+
+#[test]
+fn android_mime_spec_preserves_exact_types() {
+    assert_eq!(
+        android_mime_spec_for_filters(&[FileDialogFilter::new("PNG", &["png"])]),
+        ("image/png", vec![])
+    );
+    assert_eq!(
+        android_mime_spec_for_filters(&[FileDialogFilter::new("JSON", &[".JSON"])]),
+        ("application/json", vec![])
+    );
+    assert_eq!(
+        android_mime_spec_for_filters(&[FileDialogFilter::new("Images", &["png", "jpg", "png"])]),
+        ("image/*", vec!["image/png", "image/jpeg"])
+    );
+    assert_eq!(
+        android_mime_spec_for_filters(&[
+            FileDialogFilter::new("Images", &["png"]),
+            FileDialogFilter::new("Docs", &["pdf"]),
+        ]),
+        ("*/*", vec!["image/png", "application/pdf"])
+    );
+    assert_eq!(
+        android_mime_spec_for_filters(&[FileDialogFilter::new("Custom", &["xyz"])]),
+        ("*/*", vec![])
+    );
+    assert_eq!(android_mime_spec_for_filters(&[]), ("*/*", vec![]));
+}
+
+#[test]
+fn cancel_all_android_dialogs_wakes_and_clears_pending() {
+    let c1 = allocate_android_request_code();
+    let c2 = allocate_android_request_code();
+    let s1 = register_pending_android_dialog(c1);
+    let s2 = register_pending_android_dialog(c2);
+    assert!(cancel_all_android_file_dialogs() >= 2);
+    assert_eq!(*s1.0.lock().unwrap(), Some(DialogOutcome::Cancelled));
+    assert_eq!(*s2.0.lock().unwrap(), Some(DialogOutcome::Cancelled));
+    assert!(!complete_android_file_dialog(
+        c1,
+        vec![PathBuf::from("content://late")]
+    ));
+    assert!(!complete_android_file_dialog(
+        c2,
+        vec![PathBuf::from("content://late")]
+    ));
+}
