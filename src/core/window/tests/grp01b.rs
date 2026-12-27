@@ -721,3 +721,85 @@ fn synthetic_touch_routes_canvas_pointer_down_move_up() {
         "expected intermediate move/enter event, got {phases:?}"
     );
 }
+
+#[test]
+fn accessibility_set_value_enforces_editable_and_length_limits() {
+    let state_context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        state_context.clone(),
+        state_context.view_state_store(),
+    );
+    let enabled = View::TextField(crate::view::TextFieldView::new("", "enabled"));
+    let disabled = View::TextField(crate::view::TextFieldView::new("", "disabled").disabled(true));
+    let read_only =
+        View::TextField(crate::view::TextFieldView::new("", "readonly").read_only(true));
+    let tree = View::VStack(vec![enabled, disabled, read_only])
+        .build()
+        .expect("builds")
+        .tree;
+    let enabled_id = tree.root.children[0].id;
+    let disabled_id = tree.root.children[1].id;
+    let readonly_id = tree.root.children[2].id;
+    let mut scene = vello::Scene::new();
+    let mut states = state_context.view_state_store();
+    app.widgets
+        .draw(
+            &mut scene,
+            &tree,
+            Viewport {
+                width: 400,
+                height: 300,
+            },
+            &mut states,
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("draws");
+    app.last_view_tree = Some(std::sync::Arc::new(tree));
+
+    // Disabled, read-only, and stale targets must never emit TextChanged.
+    for target in [disabled_id.0 + 1, readonly_id.0 + 1, 999_999] {
+        app.handle_accessibility_action(accesskit::ActionRequest {
+            action: accesskit::Action::SetValue,
+            target_tree: accesskit::TreeId::ROOT,
+            target_node: accesskit::NodeId(target),
+            data: Some(accesskit::ActionData::Value("blocked".into())),
+        });
+    }
+    let changed_before = app
+        .app
+        .events
+        .iter()
+        .filter(|e| matches!(e, AmeEvent::TextFieldChanged(..)))
+        .count();
+    assert_eq!(changed_before, 0);
+
+    // Enabled target normalizes line breaks and clamps oversized payloads.
+    let oversized = format!(
+        "a\nb\r\n{}",
+        "x".repeat(crate::cap_policy::MAX_PASTE_CHARS + 50)
+    );
+    app.handle_accessibility_action(accesskit::ActionRequest {
+        action: accesskit::Action::SetValue,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: accesskit::NodeId(enabled_id.0 + 1),
+        data: Some(accesskit::ActionData::Value(oversized.into())),
+    });
+    let changed_values: Vec<&str> = app
+        .app
+        .events
+        .iter()
+        .filter_map(|e| match e {
+            AmeEvent::TextFieldChanged(_, value) => Some(value.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(changed_values.len(), 1);
+    assert!(!changed_values[0].contains('\n'));
+    assert!(!changed_values[0].contains('\r'));
+    assert_eq!(
+        changed_values[0].chars().count(),
+        crate::cap_policy::MAX_PASTE_CHARS
+    );
+}
