@@ -247,6 +247,20 @@ impl SelectView {
             .find(|option| option.id == self.selected)
             .map(|option| option.label.as_str())
     }
+    /// Validates a candidate selection ID without silently falling back to the first option.
+    #[must_use]
+    pub fn resolve_selection<'a>(&self, candidate: &'a str) -> Option<&'a str> {
+        if self.disabled {
+            return None;
+        }
+        if candidate.is_empty() {
+            return self.clearable.then_some("");
+        }
+        self.options
+            .iter()
+            .find(|option| option.id == candidate && !option.disabled)
+            .map(|_| candidate)
+    }
     pub fn action_id(mut self, id: impl Into<String>) -> Self {
         self.action_id = Some(id.into());
         self
@@ -285,5 +299,9 @@ mod tests {
         assert!(!selected.is_empty_selection());
         assert_eq!(selected.display_label(), Some("Alpha"));
         assert!(!selected.clearable);
+        assert_eq!(select.resolve_selection(""), Some(""));
+        assert_eq!(select.resolve_selection("a"), Some("a"));
+        assert_eq!(select.resolve_selection("missing"), None);
+        assert_eq!(selected.resolve_selection(""), None);
     }
 }
