@@ -261,6 +261,30 @@ impl SelectView {
             .find(|option| option.id == candidate && !option.disabled)
             .map(|_| candidate)
     }
+    /// Returns `true` when the user can currently clear a non-empty selection.
+    #[must_use]
+    pub fn can_clear(&self) -> bool {
+        !self.disabled && self.clearable && !self.selected.is_empty()
+    }
+    /// Returns enabled options eligible for interactive selection or typeahead.
+    #[must_use]
+    pub fn enabled_options(&self) -> Vec<&SelectOption> {
+        self.options
+            .iter()
+            .filter(|option| !option.disabled)
+            .collect()
+    }
+    /// Returns a human-readable state description for empty or unavailable selections.
+    #[must_use]
+    pub fn state_description(&self) -> Option<&str> {
+        if self.selected.is_empty() {
+            return self.placeholder.as_deref();
+        }
+        self.options
+            .iter()
+            .find(|option| option.id == self.selected && option.disabled)
+            .map(|_| "Selected option unavailable")
+    }
     pub fn action_id(mut self, id: impl Into<String>) -> Self {
         self.action_id = Some(id.into());
         self
@@ -303,5 +327,23 @@ mod tests {
         assert_eq!(select.resolve_selection("a"), Some("a"));
         assert_eq!(select.resolve_selection("missing"), None);
         assert_eq!(selected.resolve_selection(""), None);
+        assert!(!select.can_clear());
+        let clearable_selected = SelectView::new(
+            "a",
+            [
+                SelectOption::new("a", "Alpha"),
+                SelectOption::new("b", "Beta").disabled(true),
+            ],
+        )
+        .clearable(true);
+        assert!(clearable_selected.can_clear());
+        assert_eq!(clearable_selected.enabled_options().len(), 1);
+        assert_eq!(select.state_description(), Some("Choose an option"));
+        let disabled_selected =
+            SelectView::new("b", [SelectOption::new("b", "Beta").disabled(true)]);
+        assert_eq!(
+            disabled_selected.state_description(),
+            Some("Selected option unavailable")
+        );
     }
 }
