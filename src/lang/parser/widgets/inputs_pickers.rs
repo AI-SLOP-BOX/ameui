@@ -399,6 +399,20 @@ impl Parser {
                     let id = self.parse_expression()?;
                     self.expect_symbol(',')?;
                     let label = self.parse_expression()?;
+                    let mut disabled = None;
+                    while self.at_symbol(',') {
+                        self.advance();
+                        let opt = self.take_ident("`disabled`")?;
+                        if opt != "disabled" {
+                            return Err(self.error_at(
+                                option_line,
+                                option_column,
+                                format!("unknown Option parameter `{opt}`"),
+                            ));
+                        }
+                        self.expect_symbol(':')?;
+                        disabled = Some(self.parse_expression()?);
+                    }
                     self.expect_symbol(')')?;
                     if let Expr::Literal(Value::String(id_str)) = &id {
                         if id_str.trim().is_empty() || id_str.chars().count() > 256 {
@@ -425,7 +439,11 @@ impl Parser {
                             "option labels must contain 1–1024 characters",
                         ));
                     }
-                    options.push(SelectOptionNode::Option { id, label });
+                    options.push(SelectOptionNode::Option {
+                        id,
+                        label,
+                        disabled,
+                    });
                 }
                 "If" => {
                     self.expect_symbol('(')?;

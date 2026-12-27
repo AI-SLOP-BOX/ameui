@@ -275,7 +275,7 @@ impl WidgetRenderer {
         for (row, option_index) in filtered.iter().enumerate().take(end).skip(start) {
             let option = &select.options[*option_index];
             let y = rows_top + row_height * (row - start) as f32;
-            let highlighted = row == self.select_menu_cursor;
+            let highlighted = !option.disabled && row == self.select_menu_cursor;
             if highlighted || option.id == select.selected {
                 let highlight = RoundedRect::new(
                     f64::from(menu_x + 3.0),
@@ -315,7 +315,11 @@ impl WidgetRenderer {
                 (menu_width - 36.0).max(1.0),
                 text_height + 2.0,
                 font_size,
-                theme.text,
+                if option.disabled {
+                    theme.secondary_text
+                } else {
+                    theme.text
+                },
                 Wrap::None,
             );
             if option.id == select.selected {
