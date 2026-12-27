@@ -108,6 +108,21 @@ impl Camera2D {
         self.pan_x = viewport[0] * 0.5 - cx * self.zoom;
         self.pan_y = viewport[1] * 0.5 - cy * self.zoom;
     }
+
+    /// Resets pan to origin and clamps zoom to `min_zoom..=max_zoom`.
+    pub fn reset(&mut self) {
+        let (min_z, max_z) = self.zoom_bounds();
+        self.pan_x = 0.0;
+        self.pan_y = 0.0;
+        self.zoom = 1.0_f32.clamp(min_z, max_z);
+    }
+
+    /// Returns the visible world-space rectangle `[x, y, width, height]` for `viewport`.
+    pub fn visible_world_rect(&self, viewport: [f32; 2]) -> [f32; 4] {
+        let [x0, y0] = self.screen_to_world(0.0, 0.0);
+        let [x1, y1] = self.screen_to_world(viewport[0].max(0.0), viewport[1].max(0.0));
+        [x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)]
+    }
 }
 
 #[cfg(test)]
@@ -148,5 +163,21 @@ mod tests {
         cam.fit_bounds([0.0, 0.0, 400.0, 300.0], [800.0, 600.0], 20.0);
         assert!(cam.zoom.is_finite());
         assert!(cam.pan_x.is_finite() && cam.pan_y.is_finite());
+    }
+
+    #[test]
+    fn reset_and_visible_world_rect_are_consistent() {
+        let mut cam = Camera2D::default();
+        cam.pan_by(-100.0, -50.0);
+        cam.zoom_at(0.0, 0.0, 2.0);
+        let rect = cam.visible_world_rect([800.0, 600.0]);
+        assert!((rect[0] - 100.0).abs() < 1e-3);
+        assert!((rect[1] - 50.0).abs() < 1e-3);
+        assert!((rect[2] - 400.0).abs() < 1e-3);
+        assert!((rect[3] - 300.0).abs() < 1e-3);
+        cam.reset();
+        assert_eq!(cam.pan_x, 0.0);
+        assert_eq!(cam.pan_y, 0.0);
+        assert_eq!(cam.zoom, 1.0);
     }
 }

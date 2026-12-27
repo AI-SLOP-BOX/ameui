@@ -90,6 +90,27 @@ impl CubicBezier {
         pts
     }
 
+    /// First derivative (tangent vector) of the cubic Bezier at `t`.
+    pub fn tangent(self, t: f32) -> Vec2 {
+        let t = if t.is_finite() {
+            t.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let u = 1.0 - t;
+        let c0 = 3.0 * u * u;
+        let c1 = 6.0 * u * t;
+        let c2 = 3.0 * t * t;
+        Vec2::new(
+            c0 * (self.p1.x - self.p0.x)
+                + c1 * (self.p2.x - self.p1.x)
+                + c2 * (self.p3.x - self.p2.x),
+            c0 * (self.p1.y - self.p0.y)
+                + c1 * (self.p2.y - self.p1.y)
+                + c2 * (self.p3.y - self.p2.y),
+        )
+    }
+
     pub fn approximate_length(self, tolerance: f32) -> f32 {
         let pts = self.flatten(tolerance);
         pts.windows(2).map(|w| w[0].distance(w[1])).sum()
@@ -167,5 +188,21 @@ mod tests {
             Vec2::new(100.0, 0.0),
         );
         assert_eq!(bad.flatten(0.25).len(), 2);
+    }
+
+    #[test]
+    fn tangent_matches_endpoint_derivatives() {
+        let c = CubicBezier::new(
+            Vec2::new(0.0, 0.0),
+            Vec2::new(10.0, 20.0),
+            Vec2::new(40.0, 20.0),
+            Vec2::new(50.0, 0.0),
+        );
+        let t0 = c.tangent(0.0);
+        assert!((t0.x - 30.0).abs() < 1e-4);
+        assert!((t0.y - 60.0).abs() < 1e-4);
+        let t1 = c.tangent(1.0);
+        assert!((t1.x - 30.0).abs() < 1e-4);
+        assert!((t1.y + 60.0).abs() < 1e-4);
     }
 }
