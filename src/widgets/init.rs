@@ -63,6 +63,7 @@ impl Default for WidgetRenderer {
             control_hover_tweens: HashMap::new(),
             control_press_tweens: HashMap::new(),
             control_value_tweens: HashMap::new(),
+            button_state_motions: HashMap::new(),
             switch_thumb_motions: HashMap::new(),
             tab_indicator_motions: HashMap::new(),
             hovered_rating_values: HashMap::new(),
