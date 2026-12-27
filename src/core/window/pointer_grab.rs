@@ -235,6 +235,28 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
+    /// Shared teardown path clearing all active widget drag captures (#1304).
+    ///
+    /// Pass `emit_slider_release = true` for focus-loss/cursor-left exits that
+    /// historically committed slider release, and `false` for hard touch
+    /// cancellations / gesture takeovers that must not emit a release callback.
+    pub(crate) fn cancel_all_widget_drags(&mut self, emit_slider_release: bool) {
+        self.widgets.cancel_button_press();
+        if let Some((id, value)) = self.widgets.end_slider_drag()
+            && emit_slider_release
+        {
+            self.notify_slider_release(id, value);
+        }
+        self.widgets.cancel_timeline_drag();
+        self.widgets.end_split_pane_drag();
+        self.widgets.end_table_column_drag();
+        self.widgets.end_scrollbar_drag();
+        self.widgets.end_curve_drag();
+        self.widgets.end_gradient_drag();
+        self.widgets.end_rating_drag();
+        self.widgets.cancel_pointer_drag();
+    }
+
     pub(crate) fn handle_focus_lost(&mut self) {
         let had_modifiers = self.modifiers != crate::event::KeyModifiers::default();
         self.modifiers = crate::event::KeyModifiers::default();
@@ -266,18 +288,7 @@ impl<A: App> AmeApplication<A> {
         self.widgets.clear_hover();
         self.widgets.clear_hover_immediately();
         self.widgets.release_focused_button();
-        self.widgets.cancel_button_press();
-        if let Some((id, value)) = self.widgets.end_slider_drag() {
-            self.notify_slider_release(id, value);
-        }
-        self.widgets.cancel_timeline_drag();
-        self.widgets.end_split_pane_drag();
-        self.widgets.end_table_column_drag();
-        self.widgets.end_scrollbar_drag();
-        self.widgets.end_curve_drag();
-        self.widgets.end_gradient_drag();
-        self.widgets.end_rating_drag();
-        self.widgets.cancel_pointer_drag();
+        self.cancel_all_widget_drags(true);
         self.widgets.invalidate_paint_cache();
         if let Some(window) = &self.window {
             window.set_ime_allowed(false);
@@ -295,18 +306,7 @@ impl<A: App> AmeApplication<A> {
         self.text_selection.selecting_text = false;
         self.text_selection.text_drag_origin = None;
         self.pointer_gestures.suppress_scroll_stop_click = false;
-        if let Some((id, value)) = self.widgets.end_slider_drag() {
-            self.notify_slider_release(id, value);
-        }
-        self.widgets.cancel_timeline_drag();
-        self.widgets.end_split_pane_drag();
-        self.widgets.end_table_column_drag();
-        self.widgets.end_scrollbar_drag();
-        self.widgets.end_curve_drag();
-        self.widgets.end_gradient_drag();
-        self.widgets.end_rating_drag();
-        self.widgets.cancel_pointer_drag();
-        self.widgets.cancel_button_press();
+        self.cancel_all_widget_drags(true);
         self.widgets.invalidate_paint_cache();
         if let Some(window) = &self.window {
             window.request_redraw();
