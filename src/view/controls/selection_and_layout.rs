@@ -491,6 +491,21 @@ impl SelectView {
         }
         false
     }
+
+    /// Replaces the dynamic option list without silently falling back to the first option.
+    ///
+    /// When `clearable` is true and the previously selected ID is no longer present,
+    /// `selected` is cleared to `""`; otherwise the existing ID is preserved so callers
+    /// can surface an unavailable-selection state explicitly.
+    pub fn replace_options(&mut self, options: impl IntoIterator<Item = SelectOption>) {
+        self.options = options.into_iter().collect();
+        if !self.selected.is_empty()
+            && self.clearable
+            && !self.options.iter().any(|opt| opt.id == self.selected)
+        {
+            self.selected.clear();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -581,5 +596,23 @@ mod select_nav_enabled_tests {
         assert!(view.select_by_prefix_from_current("AL"));
         assert_eq!(view.selected, "a1");
         assert!(!view.select_by_prefix_from_current("zz"));
+    }
+
+    #[test]
+    fn dynamic_option_updates_handle_empty_and_clearable_vs_required() {
+        let mut optional = SelectView::new("a", vec![SelectOption::new("a", "Alpha")])
+            .placeholder("Choose an option")
+            .clearable(true);
+        optional.replace_options(vec![]);
+        assert!(optional.is_empty_selection());
+        assert_eq!(optional.display_label(), Some("Choose an option"));
+        assert!(!optional.select_next_enabled());
+        assert!(!optional.select_first_enabled());
+
+        let mut required = SelectView::new("a", vec![SelectOption::new("a", "Alpha")]);
+        required.replace_options(vec![SelectOption::new("b", "Beta")]);
+        // Required select does not silently fall back to "b".
+        assert_eq!(required.selected, "a");
+        assert!(!required.can_clear());
     }
 }
