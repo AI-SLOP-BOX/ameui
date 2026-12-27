@@ -94,6 +94,38 @@ pub fn validate_svg_dimensions(width: u32, height: u32) -> Result<(), String> {
     Ok(())
 }
 
+/// Clamps a `ForEach` entry count to [`MAX_FOR_ENTRIES`].
+/// Returns `(clamped_count, was_clipped)`.
+pub fn clamp_for_each_count(entries: usize) -> (usize, bool) {
+    if entries > MAX_FOR_ENTRIES {
+        (MAX_FOR_ENTRIES, true)
+    } else {
+        (entries, false)
+    }
+}
+
+/// Validates arbitrary image/thumbnail dimensions against caller-supplied
+/// per-side and total pixel caps before allocating a decode buffer.
+pub fn validate_image_dimensions(
+    width: u32,
+    height: u32,
+    max_dimension: u32,
+    max_pixels: u64,
+) -> Result<(), String> {
+    if width == 0 || height == 0 || width > max_dimension || height > max_dimension {
+        return Err(format!(
+            "image dimensions must be between 1 and {max_dimension} pixels; got {width}x{height}"
+        ));
+    }
+    let pixels = u64::from(width) * u64::from(height);
+    if pixels > max_pixels {
+        return Err(format!(
+            "image exceeds the {max_pixels}-pixel safety cap; got {width}x{height}"
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,5 +190,18 @@ mod tests {
     fn svg_source_len_cap_rejects_oversized_markup() {
         assert!(validate_svg_source_len(MAX_SVG_SOURCE_BYTES).is_ok());
         assert!(validate_svg_source_len(MAX_SVG_SOURCE_BYTES + 1).is_err());
+    }
+
+    #[test]
+    fn clamp_for_each_and_validate_image_dimensions() {
+        assert_eq!(clamp_for_each_count(42), (42, false));
+        assert_eq!(
+            clamp_for_each_count(MAX_FOR_ENTRIES + 5),
+            (MAX_FOR_ENTRIES, true)
+        );
+        assert!(validate_image_dimensions(1920, 1080, 4096, 8_000_000).is_ok());
+        assert!(validate_image_dimensions(0, 100, 4096, 8_000_000).is_err());
+        assert!(validate_image_dimensions(4097, 100, 4096, 8_000_000).is_err());
+        assert!(validate_image_dimensions(4000, 4000, 4096, 8_000_000).is_err());
     }
 }
