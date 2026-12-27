@@ -223,7 +223,15 @@ impl<A: App> AmeApplication<A> {
                     && self.widgets.focus_accessibility_node(id)
                 {
                     self.notify_text_focus_transitions();
-                    self.notify_text_change(id, text.into_string());
+                    let raw = text.into_string();
+                    let is_single_line = matches!(kind, crate::view::ViewKind::TextField { .. });
+                    let normalized = if is_single_line {
+                        raw.replace(['\r', '\n'], "")
+                    } else {
+                        raw
+                    };
+                    let (clamped, _clipped) = crate::cap_policy::clamp_paste_text(&normalized);
+                    self.notify_text_change(id, clamped.to_owned());
                     self.ime_composing = false;
                     let _ = self.widgets.select_search_clear_preedit();
                     let _ = self.widgets.palette_clear_preedit();
