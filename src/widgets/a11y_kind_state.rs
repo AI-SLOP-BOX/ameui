@@ -211,6 +211,10 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
                 .is_some_and(|option| option.disabled);
             if selected_option_disabled {
                 node.set_description("Selected option unavailable".to_owned());
+            } else if !options.is_empty() && options.iter().all(|option| option.disabled) {
+                node.set_description("No options available".to_owned());
+            } else if selected.is_empty() {
+                node.set_description("No selection".to_owned());
             }
             if *disabled {
                 node.set_disabled();
@@ -240,6 +244,7 @@ fn fallback_control_name(kind: &ViewKind) -> Option<&'static str> {
         ViewKind::Pagination { .. } => Some("Pagination"),
         ViewKind::GradientPicker { .. } => Some("Gradient Picker"),
         ViewKind::CurveEditor { .. } => Some("Curve Editor"),
+        ViewKind::Select { .. } => Some("Select"),
         ViewKind::FontPicker { .. } => Some("Font Picker"),
         _ => None,
     }
