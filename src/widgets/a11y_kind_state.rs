@@ -125,7 +125,7 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
             }
             if !*disabled {
                 node.add_action(Action::Focus);
-                if !*read_only {
+                if text_editor_allows_set_value(*disabled, *read_only) {
                     node.add_action(Action::SetValue);
                 }
             }
@@ -138,7 +138,7 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
                 node.set_description("Read-only".to_owned());
             }
             node.add_action(Action::Focus);
-            if !*read_only {
+            if text_editor_allows_set_value(false, *read_only) {
                 node.add_action(Action::SetValue);
             }
         }
@@ -268,5 +268,22 @@ fn fallback_control_name(kind: &ViewKind) -> Option<&'static str> {
         ViewKind::Select { .. } => Some("Select"),
         ViewKind::FontPicker { .. } => Some("Font Picker"),
         _ => None,
+    }
+}
+
+pub(crate) const fn text_editor_allows_set_value(disabled: bool, read_only: bool) -> bool {
+    !disabled && !read_only
+}
+
+#[cfg(test)]
+mod text_editor_policy_tests {
+    use super::text_editor_allows_set_value;
+
+    #[test]
+    fn set_value_requires_enabled_and_writable_editor() {
+        assert!(text_editor_allows_set_value(false, false));
+        assert!(!text_editor_allows_set_value(true, false));
+        assert!(!text_editor_allows_set_value(false, true));
+        assert!(!text_editor_allows_set_value(true, true));
     }
 }
