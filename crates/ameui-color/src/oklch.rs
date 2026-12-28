@@ -105,7 +105,11 @@ pub fn srgb_to_oklch(rgb: [f32; 3]) -> [f32; 3] {
     let l = clamp01(lab[0]);
     let a = lab[1];
     let b = lab[2];
-    let c = finite_nonneg((a * a + b * b).sqrt());
+    let raw_c = finite_nonneg((a * a + b * b).sqrt());
+    if raw_c < 1e-6 {
+        return [l, 0.0, 0.0];
+    }
+    let c = raw_c;
     let mut h = finite_angle(b.atan2(a).to_degrees());
     if h < 0.0 {
         h += 360.0;
@@ -552,5 +556,19 @@ mod tests {
             ..ScrollbarStyle::default()
         };
         assert_eq!(instant.opacity_after(11), instant.idle_opacity);
+    }
+}
+
+#[cfg(test)]
+mod achromatic_hue_tests {
+    use super::*;
+
+    #[test]
+    fn achromatic_colors_have_zero_chroma_and_hue() {
+        for v in [0.0_f32, 0.25, 0.5, 0.75, 1.0] {
+            let lch = srgb_to_oklch([v, v, v]);
+            assert_eq!(lch[1], 0.0);
+            assert_eq!(lch[2], 0.0);
+        }
     }
 }
