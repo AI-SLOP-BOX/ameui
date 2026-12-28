@@ -27,6 +27,7 @@ app AmeuiShowcase {
   action zoom_changed;
 
   view {
+    HorizontalScrollView(390) {
     Padding(24) {
       VStack(spacing: 12) {
         HStack(spacing: 12) {
@@ -34,9 +35,9 @@ app AmeuiShowcase {
           Caption("Everyday tools — compact, keyboard-first, real OS coupling")
         }
         Card {
-          Padding(16) {
+          Padding(8) {
             VStack(spacing: 12) {
-              HStack(spacing: 10) {
+              HStack(spacing: 6) {
                 Caption("Transform")
                 Caption("X")
                 DragValue(pos_x, min: -10000.0, max: 10000.0, action: pos_x_changed, compact: true, step: 1.0, fine_step: 0.1, default: 0.0, precision: 1)
@@ -65,6 +66,7 @@ app AmeuiShowcase {
           Button("Cancel", action: pos_y_changed, tone: ghost)
         }
       }
+    }
     }
   }
 }
