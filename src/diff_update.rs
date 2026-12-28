@@ -443,7 +443,29 @@ where
 
     /// True when the script is internally consistent and reproduces `new`.
     pub fn verify(&self, old: &[K], new: &[K]) -> bool {
-        self.old_len == old.len() && self.new_len == new.len() && self.apply_to_keys(old) == new
+        if self.old_len != old.len() || self.new_len != new.len() {
+            return false;
+        }
+        let mut out: Vec<K> = Vec::with_capacity(new.len());
+        for edit in &self.edits {
+            match edit {
+                ListEdit::Retain { key, old_index, .. } | ListEdit::Move { key, old_index, .. } => {
+                    if old.get(*old_index) != Some(key) {
+                        return false;
+                    }
+                    out.push(key.clone());
+                }
+                ListEdit::Remove { key, old_index } => {
+                    if old.get(*old_index) != Some(key) {
+                        return false;
+                    }
+                }
+                ListEdit::Insert { key, .. } => {
+                    out.push(key.clone());
+                }
+            }
+        }
+        out == new
     }
 }
 
@@ -451,6 +473,9 @@ where
 /// subsequence of `a` and `b`. Equality is by full entry, so repeated keys are
 /// distinguished by their occurrence ordinal.
 fn lcs_pairs<K: Eq + Hash + Clone>(a: &[(K, usize)], b: &[(K, usize)]) -> HashSet<(K, usize)> {
+    if a == b {
+        return a.iter().cloned().collect();
+    }
     let n = a.len();
     let m = b.len();
     let mut dp = vec![vec![0usize; m + 1]; n + 1];
@@ -530,3 +555,23 @@ where
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod verify_and_fast_path_tests {
+    use super::*;
+
+    #[test]
+    fn verify_rejects_mismatched_source_without_panicking() {
+        let d = ListDiff::compute(&["a", "b"], &["b", "c"]);
+        assert!(!d.verify(&["a", "x"], &["b", "c"]));
+        let d2 = ListDiff::compute(&["a", "b"], &["b"]);
+        assert!(!d2.verify(&["WRONG", "b"], &["b"]));
+    }
+
+    #[test]
+    fn unchanged_stable_key_list_matches_fast_path() {
+        let keys: Vec<usize> = (0..1000).collect();
+        let d = ListDiff::compute(&keys, &keys);
+        assert!(d.verify(&keys, &keys));
+    }
+}
