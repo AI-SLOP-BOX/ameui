@@ -358,7 +358,10 @@ impl OffscreenCache {
     /// Evicts least-recently-used entries until `incoming_bytes` fits under the
     /// cap. Ordering is `(last_frame, touch)` so same-frame accesses are stable.
     fn evict_until(&mut self, incoming_bytes: usize) {
-        while self.accounted_bytes.saturating_add(incoming_bytes) > self.max_bytes
+        while self
+            .accounted_bytes
+            .checked_add(incoming_bytes)
+            .is_none_or(|sum| sum > self.max_bytes)
             && !self.entries.is_empty()
         {
             let victim = self
