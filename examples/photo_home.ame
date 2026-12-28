@@ -64,7 +64,7 @@ app PhotoStudioHome {
 
             VStack(spacing: 8) {
               Button("New File", action: new_file, tone: primary)
-              Button("Open Document...", action: open_file, tone: secondary)
+              Button("Open File...", action: open_file, tone: secondary)
             }
 
             VStack(spacing: 6) {
@@ -83,9 +83,9 @@ app PhotoStudioHome {
               Caption("65.4 GB of 100 GB used")
             }
           }
-          .frame(width: 160)
         }
       }
+      .frame(width: 200)
 
       // ==========================================
       // 2. Main Work Area (Right Pane)
