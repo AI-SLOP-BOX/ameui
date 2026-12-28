@@ -121,7 +121,7 @@ impl<T> TileCache<T> {
             let oldest_key = self
                 .entries
                 .iter()
-                .min_by_key(|(_, v)| v.last_used_frame)
+                .min_by_key(|(_, v)| (v.last_used_frame, v.last_used_seq))
                 .map(|(k, _)| *k);
             let Some(k) = oldest_key else { break };
             if let Some(removed) = self.entries.remove(&k) {
