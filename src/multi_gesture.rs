@@ -148,6 +148,9 @@ impl MultiGestureRecognizer {
     }
 
     pub fn pointer_down(&mut self, x: f32, y: f32, now_ms: u64) {
+        if !matches!(self.state, ActiveState::Idle | ActiveState::Rejected) {
+            return;
+        }
         self.state = ActiveState::Pressed {
             start_x: x,
             start_y: y,

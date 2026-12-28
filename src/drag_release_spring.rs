@@ -197,7 +197,10 @@ impl DragReleaseSpring {
     /// (for example emitted by `ScrubState::release_motion`).
     pub fn resume_from(&mut self, state: crate::motion::MotionState1D) -> SpringState {
         let clean = state.sanitized();
-        self.release_from(clean.position as f32, clean.velocity as f32)
+        self.release_from(
+            clean.position.clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+            clean.velocity.clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+        )
     }
 
     /// Whether the spring is within rest thresholds of its target.
@@ -336,7 +339,10 @@ impl From<SpringState> for crate::motion::MotionState1D {
 impl From<crate::motion::MotionState1D> for SpringState {
     fn from(state: crate::motion::MotionState1D) -> Self {
         let clean = state.sanitized();
-        Self::new(clean.position as f32, clean.velocity as f32)
+        Self::new(
+            clean.position.clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+            clean.velocity.clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+        )
     }
 }
 
