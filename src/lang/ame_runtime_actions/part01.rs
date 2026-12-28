@@ -616,6 +616,7 @@ pub(crate) enum BoundedReadError {
 }
 
 impl BoundedReadError {
+    #[allow(dead_code)]
     pub(crate) fn is_too_large(self) -> bool {
         matches!(self, Self::TooLarge { .. })
     }
@@ -651,6 +652,7 @@ pub(crate) fn read_text_bounded_typed(
 
 /// Reads a UTF-8 file incrementally up to `max_bytes`, returning `None` on I/O
 /// error, invalid UTF-8, or when the file exceeds `max_bytes`.
+#[allow(dead_code)]
 pub(crate) fn read_text_bounded(path: &std::path::Path, max_bytes: u64) -> Option<String> {
     read_text_bounded_typed(path, max_bytes).ok()
 }
