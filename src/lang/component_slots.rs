@@ -61,9 +61,14 @@ fn first_label(widget: &Widget, depth: usize) -> Option<String> {
         | Widget::Frame { child, .. }
         | Widget::Material { child, .. }
         | Widget::DragSource { child, .. } => first_label(child, next),
-        Widget::Responsive { narrow, wide, .. } => {
-            first_label(narrow, next).or_else(|| first_label(wide, next))
-        }
+        Widget::Responsive {
+            narrow,
+            regular,
+            wide,
+            ..
+        } => first_label(narrow, next)
+            .or_else(|| regular.as_deref().and_then(|r| first_label(r, next)))
+            .or_else(|| first_label(wide, next)),
         _ => None,
     }
 }
