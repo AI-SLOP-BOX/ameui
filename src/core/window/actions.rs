@@ -146,16 +146,10 @@ impl<A: App> AmeApplication<A> {
             }
             return;
         }
-        let Some(raw_id) = request.target_node.0.checked_sub(1) else {
-            return;
-        };
-        let id = crate::view::ViewId(raw_id);
-        let kind = self
-            .last_view_tree
-            .as_ref()
-            .and_then(|tree| tree.node(id))
-            .map(|node| node.kind.clone());
-        let Some(kind) = kind else {
+        let Some((id, kind)) = self.last_view_tree.as_ref().and_then(|tree| {
+            find_view_by_stable_a11y_id(&tree.root, request.target_node)
+                .map(|node| (node.id, node.kind.clone()))
+        }) else {
             return;
         };
         match request.action {
@@ -522,4 +516,16 @@ impl<A: App> AmeApplication<A> {
         self.actions.invoke_timeline_scrub(id, time);
         self.dispatch_timeline_action(id, event::TimelineInput::Scrub(time));
     }
+}
+
+fn find_view_by_stable_a11y_id(
+    node: &crate::view::ViewNode,
+    target: accesskit::NodeId,
+) -> Option<&crate::view::ViewNode> {
+    if crate::widgets::accessibility::stable_accesskit_id(&node.identity) == target {
+        return Some(node);
+    }
+    node.children
+        .iter()
+        .find_map(|child| find_view_by_stable_a11y_id(child, target))
 }
