@@ -41,8 +41,11 @@ pub fn parse_midi_bytes(bytes: &[u8]) -> Option<MidiMessage> {
     }
     let kind = status & 0xF0;
     let channel = status & 0x0F;
-    let d1 = *bytes.get(1)? & 0x7F;
-    let d2 = *bytes.get(2)? & 0x7F;
+    let d1 = *bytes.get(1)?;
+    let d2 = *bytes.get(2)?;
+    if (d1 & 0x80) != 0 || (d2 & 0x80) != 0 {
+        return None;
+    }
     match kind {
         0x80 => Some(MidiMessage::NoteOff {
             channel,
@@ -149,5 +152,16 @@ mod tests {
             nan_clock.advance_tick();
         }
         assert!((nan_clock.seconds() - 0.5).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod status_data_byte_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_status_valued_data_bytes() {
+        assert_eq!(parse_midi_bytes(&[0x90, 0x80, 0x81]), None);
+        assert!(parse_midi_bytes(&[0x90, 60, 100]).is_some());
     }
 }
