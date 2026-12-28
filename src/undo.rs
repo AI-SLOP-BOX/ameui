@@ -409,7 +409,9 @@ impl CrdtUndoDocument {
         }
         // Keep the undo snapshot aligned with the live CRDT text even when
         // out-of-order pending inserts or interleaved remote ops resolved.
+        let label = self.history.last_action_label.clone();
         self.history.set_current(self.crdt.text());
+        self.history.last_action_label = label;
         self.history.last_action_label.as_deref()
     }
 
