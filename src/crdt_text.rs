@@ -58,6 +58,15 @@ impl CrdtText {
         }
     }
 
+    /// Fallible variant of [`Self::insert_at`] that returns an error instead of
+    /// reusing a saturated `u64::MAX` Lamport sequence number.
+    pub fn try_insert_at(&mut self, visible_idx: usize, ch: char) -> Result<TextOp, &'static str> {
+        if self.next_seq == u64::MAX {
+            return Err("Lamport sequence exhausted");
+        }
+        Ok(self.insert_at(visible_idx, ch))
+    }
+
     pub fn insert_at(&mut self, visible_idx: usize, ch: char) -> TextOp {
         let after = if visible_idx == 0 {
             None
