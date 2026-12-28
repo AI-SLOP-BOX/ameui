@@ -37,21 +37,30 @@ SOURCE = (
 )
 
 
-async def run() -> bool:
+async def run(engine: str = "chromium") -> bool:
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(WEB))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     ok = False
     try:
         async with async_playwright() as playwright:
-            browser = await playwright.chromium.launch(
-                headless=True,
-                args=[
-                    "--enable-unsafe-webgpu",
-                    "--use-angle=swiftshader",
-                    "--no-sandbox",
-                ],
-            )
+            if engine == "firefox":
+                browser = await playwright.firefox.launch(
+                    headless=True,
+                    firefox_user_prefs={
+                        "dom.webgpu.enabled": True,
+                        "gfx.webgpu.ignore-blocklist": True,
+                    },
+                )
+            else:
+                browser = await playwright.chromium.launch(
+                    headless=True,
+                    args=[
+                        "--enable-unsafe-webgpu",
+                        "--use-angle=swiftshader",
+                        "--no-sandbox",
+                    ],
+                )
             page = await browser.new_page()
             page.set_default_timeout(20000)
             await page.goto(
@@ -91,6 +100,7 @@ async def run() -> bool:
 
 
 if __name__ == "__main__":
-    passed = asyncio.run(run())
-    print("REQ385_WEBGPU_SMOKE:", "PASS" if passed else "FAIL")
+    engine = "firefox" if "--firefox" in sys.argv or "--gecko" in sys.argv else "chromium"
+    passed = asyncio.run(run(engine))
+    print(f"REQ385_WEBGPU_SMOKE ({engine}):", "PASS" if passed else "FAIL")
     sys.exit(0 if passed else 1)
