@@ -461,7 +461,9 @@ impl Perspective3D {
         }
         let center = rect.center();
         let local_screen = Point::new(screen.x - center.x, screen.y - center.y);
-        let surface = self.matrix().unproject_plane(local_screen)?;
+        let matrix = self.matrix();
+        let surface = matrix.unproject_plane(local_screen)?;
+        matrix.project(Point3::new(surface.x, surface.y, 0.0))?;
         let uv = Uv::new(surface.x / rect.width + 0.5, surface.y / rect.height + 0.5);
         uv.inside(1e-9).then_some(uv)
     }
