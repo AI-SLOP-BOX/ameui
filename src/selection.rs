@@ -42,10 +42,13 @@ impl SelectionModel {
     pub fn apply(&mut self, ordered_keys: &[&str], mode: SelectionMode, key: &str) -> bool {
         match mode {
             SelectionMode::Replace => {
+                let changed = self.selected.len() != 1
+                    || !self.selected.contains(key)
+                    || self.anchor.as_deref() != Some(key);
                 self.selected.clear();
                 self.selected.insert(key.to_owned());
                 self.anchor = Some(key.to_owned());
-                true
+                changed
             }
             SelectionMode::Clear => {
                 let changed = !self.selected.is_empty() || self.anchor.is_some();
@@ -229,6 +232,14 @@ mod tests {
         // Extending over already-selected rows changes nothing.
         assert!(!model.apply(ROWS, SelectionMode::Extend, "c"));
         assert_eq!(model.selected().collect::<Vec<_>>(), ["b", "c", "d", "e"]);
+    }
+
+    #[test]
+    fn replace_reports_false_when_selection_is_unchanged() {
+        let mut model = SelectionModel::new();
+        assert!(model.apply(ROWS, SelectionMode::Replace, "b"));
+        assert!(!model.apply(ROWS, SelectionMode::Replace, "b"));
+        assert_eq!(model.selected().collect::<Vec<_>>(), ["b"]);
     }
 
     #[test]
