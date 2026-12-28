@@ -99,6 +99,8 @@ impl Default for Particle {
 #[derive(Debug, Clone)]
 pub struct ParticlePool {
     particles: Vec<Particle>,
+    spawn_seq: Vec<u64>,
+    next_seq: u64,
     cursor: usize,
     pub gravity: [f32; 2],
     pub drag: f32,
@@ -106,8 +108,11 @@ pub struct ParticlePool {
 
 impl ParticlePool {
     pub fn new(capacity: usize) -> Self {
+        let cap = capacity.max(1);
         Self {
-            particles: vec![Particle::default(); capacity.max(1)],
+            particles: vec![Particle::default(); cap],
+            spawn_seq: vec![0; cap],
+            next_seq: 1,
             cursor: 0,
             gravity: [0.0, 240.0],
             drag: 0.98,
@@ -136,6 +141,8 @@ impl ParticlePool {
             let idx = self.cursor;
             self.cursor = (self.cursor + 1) % len;
             if !self.particles[idx].active {
+                self.spawn_seq[idx] = self.next_seq;
+                self.next_seq = self.next_seq.wrapping_add(1);
                 self.particles[idx] = Particle {
                     active: true,
                     x,
@@ -151,9 +158,16 @@ impl ParticlePool {
                 return;
             }
         }
-        // Pool full: overwrite oldest slot at cursor.
-        let idx = self.cursor;
-        self.cursor = (self.cursor + 1) % len;
+        // Pool full: overwrite the oldest active particle by spawn sequence.
+        let idx = self
+            .spawn_seq
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, seq)| **seq)
+            .map_or(self.cursor, |(i, _)| i);
+        self.cursor = (idx + 1) % len;
+        self.spawn_seq[idx] = self.next_seq;
+        self.next_seq = self.next_seq.wrapping_add(1);
         self.particles[idx] = Particle {
             active: true,
             x,
