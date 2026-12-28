@@ -166,8 +166,8 @@ impl ViewTree {
                         let bytes = if header.contains(";base64") {
                             // Decode base64 if standard padding/chars or raw
                             use base64::Engine;
-                            let Ok(bytes) = base64::engine::general_purpose::STANDARD
-                                .decode(data.trim())
+                            let Ok(bytes) =
+                                base64::engine::general_purpose::STANDARD.decode(data.trim())
                             else {
                                 continue;
                             };
