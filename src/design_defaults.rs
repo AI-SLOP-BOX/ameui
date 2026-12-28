@@ -235,3 +235,74 @@ pub const TABULAR_NUMS_FEATURE: &str = "tnum";
 pub fn nested_radius_clamped(parent: f32, inset: f32) -> f32 {
     nested_radius(parent, inset).max(4.0)
 }
+
+/// Returns `0` when `prefers-reduced-motion` is active, otherwise `duration_ms`.
+pub const fn effective_motion_duration_ms(duration_ms: u64, reduced_motion: bool) -> u64 {
+    if reduced_motion { 0 } else { duration_ms }
+}
+
+/// Clamps restored window `(x, y, width, height)` inside a connected monitor work area
+/// `(mx, my, mw, mh)` so windows never open off-screen after disconnecting a display.
+pub fn clamp_window_bounds_to_monitor(
+    bounds: (f32, f32, f32, f32),
+    monitor: (f32, f32, f32, f32),
+) -> (f32, f32, f32, f32) {
+    let (mx, my, mw, mh) = monitor;
+    if !mw.is_finite() || !mh.is_finite() || mw <= 0.0 || mh <= 0.0 {
+        return bounds;
+    }
+    let w = if bounds.2.is_finite() {
+        bounds.2.clamp(1.0, mw)
+    } else {
+        mw
+    };
+    let h = if bounds.3.is_finite() {
+        bounds.3.clamp(1.0, mh)
+    } else {
+        mh
+    };
+    let max_x = mx + (mw - w).max(0.0);
+    let max_y = my + (mh - h).max(0.0);
+    let x = if bounds.0.is_finite() {
+        bounds.0.clamp(mx, max_x)
+    } else {
+        mx
+    };
+    let y = if bounds.1.is_finite() {
+        bounds.1.clamp(my, max_y)
+    } else {
+        my
+    };
+    (x, y, w, h)
+}
+
+#[cfg(test)]
+mod motion_and_monitor_tests {
+    use super::*;
+
+    #[test]
+    fn reduced_motion_collapses_duration_to_zero() {
+        assert_eq!(effective_motion_duration_ms(200, false), 200);
+        assert_eq!(effective_motion_duration_ms(200, true), 0);
+        assert_eq!(nested_radius_clamped(12.0, 10.0), 4.0);
+        assert_eq!(nested_radius_clamped(16.0, 4.0), 12.0);
+    }
+
+    #[test]
+    fn clamps_offscreen_window_into_connected_monitor() {
+        assert_eq!(
+            clamp_window_bounds_to_monitor(
+                (2500.0, 100.0, 800.0, 600.0),
+                (0.0, 0.0, 1920.0, 1080.0)
+            ),
+            (1120.0, 100.0, 800.0, 600.0)
+        );
+        assert_eq!(
+            clamp_window_bounds_to_monitor(
+                (-500.0, -200.0, 2400.0, 1200.0),
+                (0.0, 0.0, 1920.0, 1080.0)
+            ),
+            (0.0, 0.0, 1920.0, 1080.0)
+        );
+    }
+}
