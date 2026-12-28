@@ -16,12 +16,12 @@ pub fn url_scheme(url: &str) -> Option<String> {
 
 /// Validates that `url` uses an allowlisted scheme and contains no control characters.
 pub fn validate_external_url(url: &str) -> Result<(), String> {
+    if url.chars().any(char::is_control) {
+        return Err("external URL must not contain control characters".to_string());
+    }
     let trimmed = url.trim();
     if trimmed.is_empty() {
         return Err("external URL must not be empty".to_string());
-    }
-    if trimmed.chars().any(char::is_control) {
-        return Err("external URL must not contain control characters".to_string());
     }
     let Some((scheme, rest)) = trimmed.split_once(':') else {
         return Err(format!("external URL missing scheme: {trimmed}"));
