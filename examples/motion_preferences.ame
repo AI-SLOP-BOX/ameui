@@ -24,6 +24,7 @@ app MotionPreferences {
   action cancel_action;
 
   view {
+    HorizontalScrollView(390) {
     Padding(horizontal: 16, vertical: 12) {
       VStack(spacing: 14) {
         // Window Title Header
@@ -294,6 +295,7 @@ app MotionPreferences {
           .frame(width: 95, height: 36)
         }
       }
+    }
     }
   }
 }
