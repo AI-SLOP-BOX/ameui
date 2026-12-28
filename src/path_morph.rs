@@ -447,7 +447,7 @@ pub fn trim_polyline(points: &[Point], trim: &TrimWindow) -> Vec<Point> {
     }
     let total = polyline_length(points);
     let (start_d, end_d, length) = trim_window(total, trim);
-    if length <= 0.0 {
+    if !total.is_finite() || !length.is_finite() || length <= 0.0 {
         return Vec::new();
     }
     let mut out = Vec::new();
@@ -456,7 +456,7 @@ pub fn trim_polyline(points: &[Point], trim: &TrimWindow) -> Vec<Point> {
         let seg_len = w[0].distance_to(w[1]);
         let seg_start = acc;
         acc += seg_len;
-        if seg_len <= 0.0 || acc <= start_d || seg_start >= end_d {
+        if !seg_len.is_finite() || seg_len <= 0.0 || acc <= start_d || seg_start >= end_d {
             continue;
         }
         let t0 = ((start_d - seg_start) / seg_len).clamp(0.0, 1.0);

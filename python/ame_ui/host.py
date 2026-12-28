@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import json
+
+
+def _reject_non_finite(token: str) -> None:
+    raise ValueError(f"non-finite JSON constant not allowed: {token}")
 import math
 import re
 import subprocess
@@ -69,11 +73,11 @@ class JsonHost:
 
     def send_asset(self, asset_id: str, revision: int, mime: str, data: bytes) -> None:
         """Return app-owned image bytes for a requested opaque asset identity."""
-        self._write(json.dumps(asset_response(asset_id, revision, mime, data), separators=(",", ":")))
+        self._write(json.dumps(asset_response(asset_id, revision, mime, data), separators=(",", ":"), allow_nan=False))
 
     def fail_asset(self, asset_id: str, revision: int, message: str) -> None:
         """Return a recoverable asset lookup/decode error to the renderer."""
-        self._write(json.dumps(asset_error_response(asset_id, revision, message), separators=(",", ":")))
+        self._write(json.dumps(asset_error_response(asset_id, revision, message), separators=(",", ":"), allow_nan=False))
 
     def events(self) -> Iterator[dict[str, Any]]:
         """Yield decoded protocol events, validating the initial ready record."""
@@ -82,7 +86,7 @@ class JsonHost:
             raise RuntimeError("host stdout is unavailable")
         for line_number, line in enumerate(stream, start=1):
             try:
-                record = json.loads(line)
+                record = json.loads(line, parse_constant=_reject_non_finite)
             except json.JSONDecodeError as error:
                 raise HostProtocolError(
                     f"host emitted invalid JSON on stdout line {line_number}: {error}"

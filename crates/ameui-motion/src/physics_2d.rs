@@ -20,7 +20,12 @@ impl CircleBody {
             vx: 0.0,
             vy: 0.0,
             radius: radius.max(1.0),
-            inv_mass: if mass > 0.0 { 1.0 / mass } else { 0.0 },
+            inv_mass: if mass.is_finite() && mass > 0.0 {
+                let inv = 1.0 / mass;
+                if inv.is_finite() { inv } else { 0.0 }
+            } else {
+                0.0
+            },
         }
     }
 }

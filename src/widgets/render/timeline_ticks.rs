@@ -40,7 +40,12 @@ pub(crate) fn compute_beats_domain_ticks(
     for (next_beat, next_num, next_den) in segments {
         let seg_end = next_beat.min(end_limit);
         if seg_end > cur_beat - 1e-6 {
-            let beats_per_measure = (f64::from(cur_num) * (4.0 / f64::from(cur_den))).max(0.125);
+            let den = if cur_den == 0 {
+                4.0
+            } else {
+                f64::from(cur_den)
+            };
+            let beats_per_measure = (f64::from(cur_num) * (4.0 / den)).max(0.125);
             let (_major_step, minor_step) =
                 timeline_beat_domain_steps(zoom, min_major_px, cur_num, cur_den);
             let mut m_start = cur_beat;
@@ -59,7 +64,7 @@ pub(crate) fn compute_beats_domain_ticks(
                 }
                 let mut sub = m_start + minor_step;
                 let m_end = (m_start + beats_per_measure).min(seg_end);
-                while sub < m_end - 1e-6 {
+                while minor_step.is_finite() && minor_step > 0.0 && sub < m_end - 1e-6 {
                     if sub >= min_visible - 1e-6 && sub <= end_limit + 1e-6 {
                         ticks.push(BeatDomainTick {
                             beat: sub,
@@ -67,10 +72,18 @@ pub(crate) fn compute_beats_domain_ticks(
                             measure_number: None,
                         });
                     }
-                    sub += minor_step;
+                    let next_sub = sub + minor_step;
+                    if !next_sub.is_finite() || next_sub <= sub {
+                        break;
+                    }
+                    sub = next_sub;
                 }
                 if m_start + beats_per_measure <= seg_end + 1e-6 {
-                    m_start += beats_per_measure;
+                    let next_m = m_start + beats_per_measure;
+                    if !next_m.is_finite() || next_m <= m_start {
+                        break;
+                    }
+                    m_start = next_m;
                     measure_num += 1;
                 } else {
                     measure_num += 1;

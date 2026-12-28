@@ -381,8 +381,8 @@ impl FfiCanvas {
         }
         let dx = x1 - x0;
         let dy = y1 - y0;
-        let len = (dx * dx + dy * dy).sqrt();
-        if len < 1e-4 {
+        let len = dx.hypot(dy);
+        if !len.is_finite() || len < 1e-4 {
             return;
         }
         let ux = dx / len;
@@ -411,8 +411,8 @@ impl FfiCanvas {
         }
         let dx = x1 - x0;
         let dy = y1 - y0;
-        let len = (dx * dx + dy * dy).sqrt();
-        if len < 1e-4 {
+        let len = dx.hypot(dy);
+        if !len.is_finite() || len < 1e-4 {
             return;
         }
         let ux = dx / len;
@@ -508,8 +508,8 @@ impl FfiCanvas {
         }
         let dx = x1 - x0;
         let dy = y1 - y0;
-        let len = (dx * dx + dy * dy).sqrt();
-        if len < 1e-4 {
+        let len = dx.hypot(dy);
+        if !len.is_finite() || len < 1e-4 {
             return;
         }
         let ux = dx / len;
@@ -567,8 +567,8 @@ impl FfiCanvas {
         }
         let dx = x1 - x0;
         let dy = y1 - y0;
-        let len = (dx * dx + dy * dy).sqrt();
-        if len < 1e-4 {
+        let len = dx.hypot(dy);
+        if !len.is_finite() || len < 1e-4 {
             self.fill_circle(clip, x0, y0, radius, src);
             return;
         }
