@@ -381,6 +381,7 @@ mod tests {
 
 /// Motion phase of a scrollable container (#1502).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[allow(dead_code)]
 pub enum ScrollPhase {
     #[default]
     Idle,
@@ -389,6 +390,7 @@ pub enum ScrollPhase {
 }
 
 /// Computes `(entered, exited)` item indices when a scroll container's visible range changes (#1502).
+#[allow(dead_code)]
 pub fn visible_item_transitions(
     before: std::ops::Range<usize>,
     after: std::ops::Range<usize>,
