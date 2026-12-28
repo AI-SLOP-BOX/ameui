@@ -49,7 +49,7 @@ app SavedSearchesRuntime {
               }
             }
           }
-        }
+        }.frame(width: 100)
       }
     }
   }

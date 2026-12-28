@@ -11,7 +11,7 @@ app DockSpaceDemo {
     min_size: 560, 400
   }
 
-  bind workspace_layout: String = "{\"root\":{\"type\":\"split\",\"id\":\"root\",\"axis\":\"horizontal\",\"ratio\":0.62,\"first\":{\"type\":\"tabs\",\"id\":\"main\",\"panels\":[\"scene\"],\"active\":\"scene\"},\"second\":{\"type\":\"tabs\",\"id\":\"side\",\"panels\":[\"inspector\",\"library\"],\"active\":\"inspector\"}}}";
+  bind workspace_layout: String = "{\"root\":{\"type\":\"split\",\"id\":\"root\",\"axis\":\"horizontal\",\"ratio\":0.5,\"first\":{\"type\":\"tabs\",\"id\":\"main\",\"panels\":[\"scene\"],\"active\":\"scene\"},\"second\":{\"type\":\"tabs\",\"id\":\"side\",\"panels\":[\"inspector\",\"library\"],\"active\":\"inspector\"}}}";
   action docking_changed;
 
   view {
