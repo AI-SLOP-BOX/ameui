@@ -1,6 +1,10 @@
 pub use super::*;
 
 impl crate::app::App for AmeRuntime {
+    fn full_bleed_layout(&self) -> bool {
+        cfg!(any(target_os = "android", target_os = "ios"))
+    }
+
     fn set_layout_viewport(&mut self, viewport: crate::app::Viewport) {
         let sizes = [f64::from(viewport.width), f64::from(viewport.height)];
         self.set_viewport_dimensions(sizes);
