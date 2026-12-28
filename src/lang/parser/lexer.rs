@@ -64,9 +64,22 @@ impl<'a> Lexer<'a> {
             let (line, column, utf16_column) = (self.line, self.column, self.utf16_column);
             let kind = if byte == b'"' {
                 TokenKind::String(self.string_literal(line, column)?)
-            } else if byte.is_ascii_digit() {
+            } else if byte == b'-'
+                && self.peek_byte(1).is_some_and(|b| b.is_ascii_digit())
+                && !matches!(
+                    tokens.last().map(|t: &Token| &t.kind),
+                    Some(
+                        TokenKind::Int(_)
+                            | TokenKind::Float(_)
+                            | TokenKind::Ident(_)
+                            | TokenKind::String(_)
+                            | TokenKind::Symbol(')' | ']')
+                    )
+                )
+            {
                 let start = self.offset;
-                let integer = self.integer(line, column)?;
+                self.advance_byte();
+                self.consume_digits();
                 if self.bytes.get(self.offset) == Some(&b'.')
                     && self
                         .bytes
@@ -74,10 +87,7 @@ impl<'a> Lexer<'a> {
                         .is_some_and(u8::is_ascii_digit)
                 {
                     self.advance_byte();
-                    while self.offset < self.bytes.len() && self.bytes[self.offset].is_ascii_digit()
-                    {
-                        self.advance_byte();
-                    }
+                    self.consume_digits();
                     let value = self.source[start..self.offset]
                         .parse::<f64>()
                         .map_err(|_| {
@@ -92,6 +102,43 @@ impl<'a> Lexer<'a> {
                     }
                     TokenKind::Float(value)
                 } else {
+                    let integer = self.source[start..self.offset]
+                        .parse::<i64>()
+                        .map_err(|_| {
+                            self.error(line, column, "integer literal is out of range".to_owned())
+                        })?;
+                    TokenKind::Int(integer)
+                }
+            } else if byte.is_ascii_digit() {
+                let start = self.offset;
+                self.consume_digits();
+                if self.bytes.get(self.offset) == Some(&b'.')
+                    && self
+                        .bytes
+                        .get(self.offset + 1)
+                        .is_some_and(u8::is_ascii_digit)
+                {
+                    self.advance_byte();
+                    self.consume_digits();
+                    let value = self.source[start..self.offset]
+                        .parse::<f64>()
+                        .map_err(|_| {
+                            self.error(line, column, "invalid floating-point literal".to_owned())
+                        })?;
+                    if !value.is_finite() {
+                        return Err(self.error(
+                            line,
+                            column,
+                            "floating-point literal must be finite".to_owned(),
+                        ));
+                    }
+                    TokenKind::Float(value)
+                } else {
+                    let integer = self.source[start..self.offset]
+                        .parse::<i64>()
+                        .map_err(|_| {
+                            self.error(line, column, "integer literal is out of range".to_owned())
+                        })?;
                     TokenKind::Int(integer)
                 }
             } else if byte == b'_' || byte.is_ascii_alphabetic() {
@@ -169,14 +216,10 @@ impl<'a> Lexer<'a> {
         Ok(tokens)
     }
 
-    fn integer(&mut self, line: usize, column: usize) -> Result<i64, Diagnostic> {
-        let start = self.offset;
+    fn consume_digits(&mut self) {
         while self.offset < self.bytes.len() && self.bytes[self.offset].is_ascii_digit() {
             self.advance_byte();
         }
-        self.source[start..self.offset]
-            .parse()
-            .map_err(|_| self.error(line, column, "integer literal is out of range".to_owned()))
     }
 
     fn identifier(&mut self) -> String {
