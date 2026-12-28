@@ -60,15 +60,19 @@ impl SavedSearchRegistry {
         query: impl Into<String>,
         scope: impl Into<String>,
     ) -> u64 {
-        if self.entries.len() >= self.max_entries
-            && let Some(index) = self
+        let limit = self.max_entries.max(1);
+        while self.entries.len() >= limit {
+            if let Some(index) = self
                 .entries
                 .iter()
                 .enumerate()
                 .min_by_key(|(index, entry)| (entry.usage, *index))
                 .map(|(index, _)| index)
-        {
-            self.entries.remove(index);
+            {
+                self.entries.remove(index);
+            } else {
+                break;
+            }
         }
         let id = self.next_id;
         self.next_id += 1;
