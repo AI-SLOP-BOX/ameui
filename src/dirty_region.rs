@@ -179,11 +179,13 @@ impl DirtyRect {
         let y = a.y.min(b.y);
         let right = a.right().max(b.right());
         let bottom = a.bottom().max(b.bottom());
+        let width = (right - x).max(0.0);
+        let height = (bottom - y).max(0.0);
         Self {
             x,
             y,
-            width: (right - x).max(0.0),
-            height: (bottom - y).max(0.0),
+            width: if width.is_finite() { width } else { f64::MAX },
+            height: if height.is_finite() { height } else { f64::MAX },
         }
     }
 }
