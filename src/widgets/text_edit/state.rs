@@ -66,19 +66,5 @@ pub(in crate::widgets) fn push_text_history(
     history: &mut Vec<TextEditSnapshot>,
     snapshot: TextEditSnapshot,
 ) {
-    if snapshot.value.len() > TEXT_EDIT_HISTORY_BYTE_LIMIT {
-        return;
-    }
-    history.push(snapshot);
-    let mut total_bytes: usize = history.iter().map(|entry| entry.value.len()).sum();
-    let mut drop_count = 0usize;
-    while history.len().saturating_sub(drop_count) > TEXT_EDIT_HISTORY_LIMIT
-        || total_bytes > TEXT_EDIT_HISTORY_BYTE_LIMIT
-    {
-        total_bytes = total_bytes.saturating_sub(history[drop_count].value.len());
-        drop_count += 1;
-    }
-    if drop_count > 0 {
-        history.drain(0..drop_count);
-    }
+    crate::widgets::push_text_history(history, snapshot);
 }
