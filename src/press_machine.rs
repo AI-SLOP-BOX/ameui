@@ -121,8 +121,8 @@ mod tests {
 
     #[test]
     fn press_down_events_are_no_ops_while_pressed() {
-        let first = NodePath::root();
-        let second = NodePath::root().child(0);
+        let first = NodePath::default();
+        let second = first.child_slot(0);
         let mut state = PressState::default();
         assert!(matches!(
             step(&mut state, PressEvent::PointerDown(first.clone())),
