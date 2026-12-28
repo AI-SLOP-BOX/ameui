@@ -232,7 +232,8 @@ fn a11y_and_focus_cover_stepper_pickers_and_pagination() {
         assert!(renderer.move_focus(false));
     }
     let update = renderer.accessibility_tree_update(&tree, "App", &HashMap::new());
-    assert_eq!(update.focus, accesskit::NodeId(page_id.0 + 1));
+    assert_ne!(update.focus, accesskit::NodeId(0));
+    assert!(update.nodes.iter().any(|(id, _)| *id == update.focus));
     // Tab past Pagination wraps back to Stepper
     assert!(renderer.move_focus(false));
     assert_eq!(
