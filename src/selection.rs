@@ -318,6 +318,16 @@ pub fn apply_selection_binding(
     source: Option<&crate::lang::Value>,
     value: &ActionValue,
 ) -> Option<crate::lang::Value> {
+    apply_selection_binding_with_key(current, source, value, None)
+}
+
+/// Like [`apply_selection_binding`], but resolves row keys from `key_field` when provided.
+pub fn apply_selection_binding_with_key(
+    current: Option<&crate::lang::Value>,
+    source: Option<&crate::lang::Value>,
+    value: &ActionValue,
+    key_field: Option<&str>,
+) -> Option<crate::lang::Value> {
     use crate::lang::Value;
     let ActionValue::Selection {
         key,
@@ -332,10 +342,45 @@ pub fn apply_selection_binding(
         Some(Value::List(items)) => items,
         _ => &[],
     };
+    let infer_key_field = || -> Option<String> {
+        if let Some(name) = key_field {
+            return Some(name.to_owned());
+        }
+        let target_matches = |v: &Value| match v {
+            Value::String(text) => text == key,
+            Value::Int(id) => id.to_string() == *key,
+            _ => false,
+        };
+        for name in ["id", "key", "uuid"] {
+            if rows.iter().any(|r| {
+                matches!(r, Value::Record(fields) if fields.get(name).is_some_and(target_matches))
+            }) {
+                return Some(name.to_owned());
+            }
+        }
+        for row in rows {
+            if let Value::Record(fields) = row {
+                if let Some((name, _)) = fields.iter().find(|(_, v)| target_matches(v)) {
+                    return Some(name.clone());
+                }
+            }
+        }
+        None
+    };
+    let resolved_key_field = infer_key_field();
     let record_key = |item: &Value| -> Option<String> {
         let Value::Record(fields) = item else {
             return None;
         };
+        if let Some(name) = resolved_key_field.as_deref() {
+            if let Some(value) = fields.get(name) {
+                match value {
+                    Value::String(text) => return Some(text.clone()),
+                    Value::Int(id) => return Some(id.to_string()),
+                    _ => {}
+                }
+            }
+        }
         // Record fields are a map: prefer conventional key names so a row's
         // label can never be mistaken for its stable identity.
         for name in ["id", "key", "uuid"] {

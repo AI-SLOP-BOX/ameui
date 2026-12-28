@@ -46,3 +46,11 @@ pub fn with_binding_names<R>(f: impl FnOnce(&HashMap<StateId, String>) -> R) -> 
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     f(&registry)
 }
+
+/// Removes the binding name registered for a dropped state cell.
+pub fn unregister_binding_name(id: StateId) {
+    let mut registry = names()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    registry.remove(&id);
+}
