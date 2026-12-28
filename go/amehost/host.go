@@ -294,7 +294,7 @@ func (h *Host) Close() error {
 }
 
 func number(value any) int {
-	if n, ok := value.(float64); ok {
+	if n, ok := value.(float64); ok && !math.IsNaN(n) && !math.IsInf(n, 0) && math.Trunc(n) == n && n >= math.MinInt32 && n <= math.MaxInt32 {
 		return int(n)
 	}
 	return -1

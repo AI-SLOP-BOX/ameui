@@ -98,3 +98,29 @@ func TestHostHelperProcess(t *testing.T) {
 	}
 	os.Exit(0)
 }
+
+func TestRejectsIncompatibleReadyHandshakes(t *testing.T) {
+	cases := []struct {
+		name    string
+		payload string
+	}{
+		{"fractional_protocol", `{"type":"ready","protocol_version":10.9,"tree_version":80}`},
+		{"fractional_tree", `{"type":"ready","protocol_version":10,"tree_version":80.9}`},
+		{"fractional_both", `{"type":"ready","protocol_version":10.9,"tree_version":80.9}`},
+		{"string_versions", `{"type":"ready","protocol_version":"10","tree_version":"80"}`},
+		{"null_versions", `{"type":"ready","protocol_version":null,"tree_version":null}`},
+		{"wrong_integer", `{"type":"ready","protocol_version":9,"tree_version":80}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := []string{"/bin/sh", "-c", fmt.Sprintf("printf '%%s\\n' %q; cat >/dev/null", tc.payload)}
+			h, err := StartProgram(cmd)
+			if h != nil {
+				defer h.Close()
+			}
+			if err == nil {
+				t.Fatalf("expected handshake %s to be rejected", tc.payload)
+			}
+		})
+	}
+}

@@ -396,10 +396,20 @@ impl CrdtUndoDocument {
 
     pub fn undo(&mut self) -> Option<&str> {
         let label = self.history.undo()?;
-        if let Some(crate::crdt_text::TextOp::Insert { id, .. }) = self.undo_ops.pop_back() {
-            self.crdt
-                .apply(&crate::crdt_text::TextOp::Delete { target: id });
+        if let Some(op) = self.undo_ops.pop_back() {
+            match op {
+                crate::crdt_text::TextOp::Insert { id, .. } => {
+                    self.crdt
+                        .apply(&crate::crdt_text::TextOp::Delete { target: id });
+                }
+                crate::crdt_text::TextOp::Delete { target } => {
+                    self.crdt.undelete(target);
+                }
+            }
         }
+        // Keep the undo snapshot aligned with the live CRDT text even when
+        // out-of-order pending inserts or interleaved remote ops resolved.
+        self.history.set_current(self.crdt.text());
         Some(label)
     }
 
@@ -604,5 +614,19 @@ mod tests {
         doc.insert_char(0, 'B');
         assert_eq!(doc.text(), "B");
         assert_eq!(doc.snapshot_text(), "B");
+    }
+
+    #[test]
+    fn crdt_undo_reverses_remote_delete_and_keeps_snapshot_in_sync() {
+        let mut doc = crate::undo::CrdtUndoDocument::new(1, 16);
+        let crate::crdt_text::TextOp::Insert { id, .. } = doc.insert_char(0, 'A') else {
+            unreachable!()
+        };
+        doc.apply_remote(&crate::crdt_text::TextOp::Delete { target: id });
+        assert_eq!(doc.text(), "");
+        assert_eq!(doc.snapshot_text(), "");
+        assert_eq!(doc.undo(), Some("remote"));
+        assert_eq!(doc.text(), "A");
+        assert_eq!(doc.snapshot_text(), doc.text());
     }
 }
