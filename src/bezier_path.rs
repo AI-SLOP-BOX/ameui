@@ -131,13 +131,16 @@ fn flatten_rec(curve: CubicBezier, tol: f32, depth: u8, out: &mut Vec<Vec2>) {
 fn flatness_error(c: CubicBezier) -> f32 {
     let dx = c.p3.x - c.p0.x;
     let dy = c.p3.y - c.p0.y;
-    let len = (dx * dx + dy * dy).sqrt();
-    if len <= 1e-5 {
+    let len_sq = dx * dx + dy * dy;
+    if len_sq <= 1e-10 {
         return c.p0.distance(c.p1).max(c.p0.distance(c.p2));
     }
-    let d1 = ((c.p1.x - c.p0.x) * dy - (c.p1.y - c.p0.y) * dx).abs() / len;
-    let d2 = ((c.p2.x - c.p0.x) * dy - (c.p2.y - c.p0.y) * dx).abs() / len;
-    d1.max(d2)
+    let dist_to_segment = |p: Vec2| -> f32 {
+        let u = (((p.x - c.p0.x) * dx + (p.y - c.p0.y) * dy) / len_sq).clamp(0.0, 1.0);
+        let proj = Vec2::new(c.p0.x + u * dx, c.p0.y + u * dy);
+        p.distance(proj)
+    };
+    dist_to_segment(c.p1).max(dist_to_segment(c.p2))
 }
 
 #[cfg(test)]
@@ -204,5 +207,22 @@ mod tests {
         let t1 = c.tangent(1.0);
         assert!((t1.x - 30.0).abs() < 1e-4);
         assert!((t1.y + 60.0).abs() < 1e-4);
+    }
+}
+
+#[cfg(test)]
+mod collinear_backtrack_tests {
+    use super::*;
+
+    #[test]
+    fn collinear_control_points_outside_chord_do_not_collapse() {
+        let c = CubicBezier::new(
+            Vec2::new(0.0, 0.0),
+            Vec2::new(100.0, 0.0),
+            Vec2::new(-100.0, 0.0),
+            Vec2::new(1.0, 0.0),
+        );
+        assert!(c.flatten(0.25).len() > 2);
+        assert!(c.approximate_length(0.25) > 28.0);
     }
 }
