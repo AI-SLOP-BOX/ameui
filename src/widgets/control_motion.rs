@@ -6,6 +6,7 @@
 //! still needs another frame from `advance(dt_secs)` so callers stop
 //! requesting redraws as soon as the state settles.
 
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 const MAX_DT_SECS: f32 = 0.05;
 const POS_EPSILON: f32 = 0.001;
 const VEL_EPSILON: f32 = 0.01;
