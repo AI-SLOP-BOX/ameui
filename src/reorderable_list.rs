@@ -133,7 +133,9 @@ impl ReorderableRowController {
             let idx = self.index;
             self.mode = RowInteractionMode::Idle;
             return match prev {
-                RowInteractionMode::Reordering => Some(RowGestureEvent::ReorderCancel { index: idx }),
+                RowInteractionMode::Reordering => {
+                    Some(RowGestureEvent::ReorderCancel { index: idx })
+                }
                 RowInteractionMode::Swiping => Some(RowGestureEvent::SwipeCancel { index: idx }),
                 _ => None,
             };
