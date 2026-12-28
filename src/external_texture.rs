@@ -97,9 +97,22 @@ pub fn compute_texture_placement(
     fit: TextureFitMode,
 ) -> TexturePlacement {
     let [dx, dy, dw, dh] = dst_rect;
-    if src_width == 0 || src_height == 0 || dw <= 0.0 || dh <= 0.0 {
+    if src_width == 0
+        || src_height == 0
+        || !dx.is_finite()
+        || !dy.is_finite()
+        || !dw.is_finite()
+        || !dh.is_finite()
+        || dw <= 0.0
+        || dh <= 0.0
+    {
         return TexturePlacement {
-            dest_rect: [dx, dy, 0.0, 0.0],
+            dest_rect: [
+                if dx.is_finite() { dx } else { 0.0 },
+                if dy.is_finite() { dy } else { 0.0 },
+                0.0,
+                0.0,
+            ],
             uv_rect: [0.0, 0.0, 1.0, 1.0],
         };
     }
