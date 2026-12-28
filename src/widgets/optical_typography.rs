@@ -5,6 +5,7 @@
 //! enable OpenType tabular lining numerals (`tnum` + `lnum`) to prevent
 //! horizontal jitter during live updates (timers, counters, percentages, KPIs).
 
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 /// Script balance summary for a string.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TextScriptProfile {

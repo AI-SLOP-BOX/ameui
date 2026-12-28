@@ -6,6 +6,7 @@
 //! focus). Renderers can sample these tokens without duplicating per-widget
 //! alpha, elevation, focus-ring, or disabled constants.
 
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 /// Built-in interactive control family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InteractiveSurfaceKind {
