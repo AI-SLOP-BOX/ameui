@@ -219,7 +219,10 @@ impl InputShortcutRegistry {
 
     /// Registers a shortcut for `action_id`. If the exact same shortcut was
     /// already bound, its action is replaced.
-    pub fn bind(&mut self, shortcut: InputShortcut, action_id: impl Into<String>) {
+    pub fn bind(&mut self, mut shortcut: InputShortcut, action_id: impl Into<String>) {
+        if let InputTrigger::Key(ref mut key) = shortcut.trigger {
+            key.make_ascii_lowercase();
+        }
         let action_id = action_id.into();
         if let Some((_, existing)) = self.bindings.iter_mut().find(|(s, _)| s == &shortcut) {
             *existing = action_id;
