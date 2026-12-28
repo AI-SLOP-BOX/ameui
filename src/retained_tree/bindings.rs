@@ -84,7 +84,7 @@ struct BindingEntry<T> {
     path: StatePath,
     value: Option<T>,
     subscribers: HashSet<RetainedNodeId>,
-    leaf_subscriptions: HashMap<RetainedNodeId, LeafPropTarget>,
+    leaf_subscriptions: HashMap<RetainedNodeId, Vec<LeafPropTarget>>,
     has_structural_subscribers: bool,
     dirty: bool,
 }
@@ -308,7 +308,10 @@ impl<T: PartialEq> BindingArena<T> {
             return false;
         }
         entry.subscribers.insert(node);
-        entry.leaf_subscriptions.insert(node, target);
+        let targets = entry.leaf_subscriptions.entry(node).or_default();
+        if !targets.contains(&target) {
+            targets.push(target);
+        }
         true
     }
 
@@ -379,8 +382,10 @@ impl<T: PartialEq> BindingArena<T> {
                     slot: slot as u32,
                     generation: entry.generation,
                 };
-                for (&node, &target) in &entry.leaf_subscriptions {
-                    updates.push((node, handle, target));
+                for (&node, targets) in &entry.leaf_subscriptions {
+                    for &target in targets {
+                        updates.push((node, handle, target));
+                    }
                 }
             }
         }
