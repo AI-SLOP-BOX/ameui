@@ -131,7 +131,19 @@ pub(crate) fn capped_decode_size(frame: (u32, u32), max_side: u32, max_pixels: u
         width = (f64::from(width) * scale).floor().max(1.0) as u32;
         height = (f64::from(height) * scale).floor().max(1.0) as u32;
     }
-    (width.min(max_side), height.min(max_side))
+    width = width.min(max_side);
+    height = height.min(max_side);
+    if u64::from(width) * u64::from(height) > max_pixels {
+        if width >= height {
+            width = (max_pixels / u64::from(height)).min(u64::from(max_side)) as u32;
+        } else {
+            height = (max_pixels / u64::from(width)).min(u64::from(max_side)) as u32;
+        }
+    }
+    if width == 0 || height == 0 {
+        return (0, 0);
+    }
+    (width, height)
 }
 
 #[cfg(test)]

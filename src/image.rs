@@ -97,8 +97,11 @@ impl ImageAtlasPacker {
         width: u32,
         height: u32,
     ) -> Option<crate::atlas_packer::AtlasRect> {
+        if width == 0 || height == 0 {
+            return None;
+        }
         if let Some(&existing) = self.placements.get(key) {
-            return Some(existing);
+            return (existing.width == width && existing.height == height).then_some(existing);
         }
         let rect = self.packer.allocate(width, height)?;
         self.placements.insert(key.to_owned(), rect);

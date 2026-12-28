@@ -226,6 +226,7 @@ impl ImageDecoder {
         height: u32,
         fit: ImageFit,
     ) -> Result<Option<AnimatedFrames>, String> {
+        validate_dimensions(width, height)?;
         match kind {
             "gif" => Self::collect_frames(
                 image::codecs::gif::GifDecoder::new(Cursor::new(encoded))
@@ -252,7 +253,7 @@ impl ImageDecoder {
                 height,
                 fit,
             ),
-            _ => unreachable!(),
+            _ => Err(format!("unsupported animated image kind: {kind}")),
         }
     }
 
@@ -264,6 +265,7 @@ impl ImageDecoder {
         height: u32,
         fit: ImageFit,
     ) -> Result<Option<AnimatedFrames>, String> {
+        validate_dimensions(width, height)?;
         let mut frames = Vec::new();
         let mut delays = Vec::new();
         let mut bytes = 0usize;
