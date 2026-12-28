@@ -37,48 +37,40 @@ pub fn evaluate_keyframes(keyframes: &[Keyframe], time_sec: f64) -> Option<f64> 
     }
     sorted.sort_by(|a, b| a.time_sec.total_cmp(&b.time_sec));
 
-    if time_sec <= sorted[0].time_sec {
+    let next = sorted.partition_point(|k| k.time_sec <= time_sec);
+    if next == 0 {
         return Some(sorted[0].value);
     }
-    if time_sec >= sorted[sorted.len() - 1].time_sec {
-        return Some(sorted[sorted.len() - 1].value);
+    let a = sorted[next - 1];
+    if next == sorted.len() || a.time_sec == time_sec {
+        return Some(a.value);
     }
-
-    for pair in sorted.windows(2) {
-        let a = pair[0];
-        let b = pair[1];
-        if time_sec >= a.time_sec && time_sec < b.time_sec {
-            if time_sec == a.time_sec {
-                return Some(a.value);
-            }
-            let span = b.time_sec - a.time_sec;
-            let t = if span.is_finite() {
-                ((time_sec - a.time_sec) / span).clamp(0.0, 1.0)
-            } else {
-                let half_span = b.time_sec * 0.5 - a.time_sec * 0.5;
-                ((time_sec * 0.5 - a.time_sec * 0.5) / half_span).clamp(0.0, 1.0)
-            };
-            let eased = match a.curve {
-                EasingCurve::Step => 0.0,
-                EasingCurve::Linear => t,
-                EasingCurve::EaseInOut => t * t * (3.0 - 2.0 * t),
-                EasingCurve::CubicBezier {
-                    x1_milli,
-                    y1_milli,
-                    x2_milli,
-                    y2_milli,
-                } => eval_cubic_bezier_y(
-                    t,
-                    f64::from(x1_milli.min(1000)) / 1000.0,
-                    f64::from(y1_milli) / 1000.0,
-                    f64::from(x2_milli.min(1000)) / 1000.0,
-                    f64::from(y2_milli) / 1000.0,
-                ),
-            };
-            return Some(a.value * (1.0 - eased) + b.value * eased);
-        }
-    }
-    Some(sorted[sorted.len() - 1].value)
+    let b = sorted[next];
+    let span = b.time_sec - a.time_sec;
+    let t = if span.is_finite() {
+        ((time_sec - a.time_sec) / span).clamp(0.0, 1.0)
+    } else {
+        let half_span = b.time_sec * 0.5 - a.time_sec * 0.5;
+        ((time_sec * 0.5 - a.time_sec * 0.5) / half_span).clamp(0.0, 1.0)
+    };
+    let eased = match a.curve {
+        EasingCurve::Step => 0.0,
+        EasingCurve::Linear => t,
+        EasingCurve::EaseInOut => t * t * (3.0 - 2.0 * t),
+        EasingCurve::CubicBezier {
+            x1_milli,
+            y1_milli,
+            x2_milli,
+            y2_milli,
+        } => eval_cubic_bezier_y(
+            t,
+            f64::from(x1_milli.min(1000)) / 1000.0,
+            f64::from(y1_milli) / 1000.0,
+            f64::from(x2_milli.min(1000)) / 1000.0,
+            f64::from(y2_milli) / 1000.0,
+        ),
+    };
+    Some(a.value * (1.0 - eased) + b.value * eased)
 }
 
 fn eval_cubic_bezier_y(x_target: f64, x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
@@ -161,7 +153,7 @@ pub fn snap_time(
         let tick = (candidate_sec / grid_step_sec).round() * grid_step_sec;
         consider(tick);
     }
-    (best.max(0.0), snapped)
+    (if snapped { best.max(0.0) } else { candidate_sec }, snapped)
 }
 
 #[cfg(test)]
