@@ -290,3 +290,33 @@ jobs:
       - name: Check iOS simulator tooling
         if: matrix.target == 'aarch64-apple-ios'
         run: xcrun simctl list devices available >/dev/null
+
+  web-browser-smoke:
+    name: WebGPU browser smoke (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build wasm32 library
+        run: cargo build --locked --lib --target wasm32-unknown-unknown
+
+      - name: Install wasm-bindgen-cli
+        run: cargo install --locked wasm-bindgen-cli --version 0.2.130
+
+      - name: Generate web/pkg bindings
+        run: wasm-bindgen --target web --out-dir web/pkg target/wasm32-unknown-unknown/debug/ame_ui.wasm
+
+      - name: Install Playwright and Chromium
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+
+      - name: Run WebGPU browser smoke test
+        run: python3 tools/webgpu_smoke.py
