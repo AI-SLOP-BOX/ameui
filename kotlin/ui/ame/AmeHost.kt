@@ -46,7 +46,7 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
                 host.write(compact)
                 host.waitReady()
                 return host
-            } catch (error: RuntimeException) {
+            } catch (error: Exception) {
                 host.closeQuietly()
                 throw error
             }
@@ -59,7 +59,7 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
             try {
                 host.waitReady()
                 return host
-            } catch (error: RuntimeException) {
+            } catch (error: Exception) {
                 host.closeQuietly()
                 throw error
             }
@@ -401,19 +401,19 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
             val start = offset
             take('-')
             if (take('0')) {
-                if (offset < source!!.length && source!![offset].isDigit()) invalid("leading zero in number")
+                if (offset < source!!.length && source!![offset] in '0'..'9') invalid("leading zero in number")
             } else {
                 requireDigitOneToNine()
-                while (offset < source!!.length && source!![offset].isDigit()) offset++
+                while (offset < source!!.length && source!![offset] in '0'..'9') offset++
             }
             if (take('.')) {
                 requireDigit()
-                while (offset < source!!.length && source!![offset].isDigit()) offset++
+                while (offset < source!!.length && source!![offset] in '0'..'9') offset++
             }
             if (take('e') || take('E')) {
                 if (!take('+')) take('-')
                 requireDigit()
-                while (offset < source!!.length && source!![offset].isDigit()) offset++
+                while (offset < source!!.length && source!![offset] in '0'..'9') offset++
             }
             val number = try {
                 BigDecimal(source!!.substring(start, offset))
@@ -458,7 +458,7 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
         }
 
         private fun requireDigit() {
-            if (offset >= source!!.length || !source!![offset].isDigit()) invalid("expected a digit")
+            if (offset >= source!!.length || !source!![offset] in '0'..'9') invalid("expected a digit")
             offset++;
         }
 
