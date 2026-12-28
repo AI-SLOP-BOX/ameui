@@ -40,6 +40,10 @@ fn encode_base64(bytes: &[u8]) -> String {
 }
 
 fn image_data_uri(path: &Path) -> Option<String> {
+    const MAX_REPORT_IMAGE_BYTES: u64 = 16 * 1024 * 1024;
+    if std::fs::metadata(path).ok()?.len() > MAX_REPORT_IMAGE_BYTES {
+        return None;
+    }
     let bytes = std::fs::read(path).ok()?;
     let mime = match path
         .extension()
