@@ -35,7 +35,7 @@ pub enum IoOutcome {
 
 /// Opaque handle for one in-flight request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct IoToken(u64);
+pub struct IoToken(pub u64);
 
 /// Status of an in-flight request.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,15 +73,16 @@ impl PlatformIo for MockPlatformIo {
     fn begin(&mut self, request: IoRequest) -> IoToken {
         let token = IoToken(self.next);
         self.next += 1;
-        let outcome = self
+        let status = match self
             .script
             .iter()
             .find(|(candidate, _)| *candidate == request)
             .map(|(_, outcome)| outcome.clone())
-            .unwrap_or_else(|| IoOutcome::FileSaved {
-                path: String::new(),
-            });
-        self.state.insert(token, IoStatus::Done(outcome));
+        {
+            Some(outcome) => IoStatus::Done(outcome),
+            None => IoStatus::Failed(format!("unscripted platform I/O request: {request:?}")),
+        };
+        self.state.insert(token, status);
         token
     }
 

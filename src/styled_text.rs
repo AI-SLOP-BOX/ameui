@@ -298,7 +298,14 @@ pub fn styled_lines_from_markdown(input: &str, style: &MarkdownTextStyle) -> Vec
                     bg_rgba: Some(style.code_bg),
                     ..Default::default()
                 };
-                for raw in code.lines() {
+                let code_lines: Vec<&str> = if code.is_empty() {
+                    Vec::new()
+                } else {
+                    code.split('\n')
+                        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+                        .collect()
+                };
+                for raw in code_lines {
                     let len = raw.len();
                     let spans = if len > 0 {
                         vec![StyledSpan {
