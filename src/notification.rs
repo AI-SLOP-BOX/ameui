@@ -235,15 +235,19 @@ impl ToastQueue {
         let id = self.next_id;
         self.next_id += 1;
         if self.entries.len() == self.max_visible {
-            // Evict the lowest priority entry (oldest of those) so a burst of
-            // informational spam can never displace a critical toast.
-            let evict_index = self
+            // Evict the lowest priority entry (oldest of those) only when the
+            // incoming toast has equal or higher priority, so informational spam
+            // can never displace a higher-priority toast.
+            let (evict_index, evict_priority) = self
                 .entries
                 .iter()
                 .enumerate()
                 .min_by_key(|(index, entry)| (entry.priority, *index))
-                .map(|(index, _)| index)
+                .map(|(index, entry)| (index, entry.priority))
                 .expect("queue non-empty at capacity");
+            if priority < evict_priority {
+                return id;
+            }
             self.entries.remove(evict_index);
         }
         self.entries.push_back(ToastEntry {
@@ -263,12 +267,15 @@ impl ToastQueue {
     /// them into history.
     pub fn dismiss_expired(&mut self, now: Instant) -> Vec<ToastEntry> {
         let mut expired = Vec::new();
-        while let Some(entry) = self.entries.front() {
-            if !entry.is_expired(now) {
-                break;
+        let mut remaining = VecDeque::with_capacity(self.entries.len());
+        while let Some(entry) = self.entries.pop_front() {
+            if entry.is_expired(now) {
+                expired.push(entry);
+            } else {
+                remaining.push_back(entry);
             }
-            expired.push(self.entries.pop_front().expect("front exists"));
         }
+        self.entries = remaining;
         for entry in &expired {
             self.record_history(entry.clone());
         }
@@ -381,5 +388,73 @@ mod tests {
         let expired = queue.dismiss_expired(Instant::now());
         assert_eq!(expired.len(), 1);
         assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn toast_queue_dismisses_expired_entries_behind_longer_lived_front() {
+        let mut queue = ToastQueue::with_max_visible(3);
+        queue.push_with_duration("long", ToastTone::Info, Duration::from_secs(60));
+        let short = queue.push_with_duration("short", ToastTone::Info, Duration::from_millis(5));
+        let tail = queue.push_with_duration("tail", ToastTone::Info, Duration::from_secs(60));
+        let now = Instant::now() + Duration::from_secs(1);
+
+        let expired = queue.dismiss_expired(now);
+        let expired_ids: Vec<u64> = expired.iter().map(|entry| entry.id).collect();
+        assert_eq!(expired_ids, [short]);
+        assert!(!queue.active().iter().any(|entry| entry.id == short));
+        assert_eq!(queue.history().len(), 1);
+        assert_eq!(queue.history()[0].id, short);
+
+        let taken = queue.take(now);
+        let taken_messages: Vec<&str> = taken.iter().map(|entry| entry.message.as_str()).collect();
+        assert_eq!(taken_messages, ["long", "tail"]);
+        assert_eq!(taken[1].id, tail);
+        assert_eq!(queue.history().len(), 1);
+    }
+
+    #[test]
+    fn toast_queue_low_priority_does_not_evict_higher_priority_when_full() {
+        let mut queue = ToastQueue::with_max_visible(1);
+        queue.push_with_priority("critical", ToastTone::Error, ToastPriority::Critical);
+        queue.push_with_priority("low", ToastTone::Info, ToastPriority::Low);
+        let active = queue.active();
+        assert_eq!(active.len(), 1);
+        assert_eq!(active[0].message, "critical");
+        assert_eq!(active[0].priority, ToastPriority::Critical);
+
+        let mut high_queue = ToastQueue::with_max_visible(2);
+        high_queue.push_with_priority("high-1", ToastTone::Warning, ToastPriority::High);
+        high_queue.push_with_priority("high-2", ToastTone::Warning, ToastPriority::High);
+        high_queue.push_with_priority("normal", ToastTone::Info, ToastPriority::Normal);
+        let high_messages: Vec<&str> = high_queue
+            .active()
+            .iter()
+            .map(|entry| entry.message.as_str())
+            .collect();
+        assert_eq!(high_messages, ["high-1", "high-2"]);
+
+        // Equal priority still evicts oldest (FIFO).
+        high_queue.push_with_priority("high-3", ToastTone::Warning, ToastPriority::High);
+        let high_messages: Vec<&str> = high_queue
+            .active()
+            .iter()
+            .map(|entry| entry.message.as_str())
+            .collect();
+        assert_eq!(high_messages, ["high-2", "high-3"]);
+
+        // Once an entry expires and is dismissed, lower priority can enter.
+        let mut expiring = ToastQueue::with_max_visible(1);
+        expiring.push_with_actions(
+            "short-critical",
+            ToastTone::Error,
+            Duration::from_millis(5),
+            ToastPriority::Critical,
+            None,
+            None,
+        );
+        expiring.dismiss_expired(Instant::now() + Duration::from_secs(1));
+        expiring.push_with_priority("low-after-expire", ToastTone::Info, ToastPriority::Low);
+        assert_eq!(expiring.active().len(), 1);
+        assert_eq!(expiring.active()[0].message, "low-after-expire");
     }
 }

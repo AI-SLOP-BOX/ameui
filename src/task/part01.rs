@@ -168,7 +168,7 @@ impl TaskControl {
             if snapshot.status.is_finished() {
                 false
             } else if self.cancelled.load(Ordering::Acquire) {
-                snapshot.status = TaskStatus::Cancelled;
+                snapshot.status = TaskStatus::CancelRequested;
                 self.advance_revision();
                 false
             } else {
@@ -190,6 +190,9 @@ impl TaskControl {
             .snapshot
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if snapshot.status.is_finished() {
+            return;
+        }
         if snapshot.status == TaskStatus::TimedOut
             || self.is_timed_out()
             || matches!(&output, Err(TaskError::TimedOut))

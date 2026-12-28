@@ -690,3 +690,27 @@ fn completion_that_arrives_during_notification_handling_is_delivered_again() {
     manager.acknowledge(handle.id());
     assert!(manager.snapshot_by_id(handle.id().get()).is_none());
 }
+
+#[test]
+fn timeout_result_is_delivered_once_even_if_worker_finishes_later() {
+    let m = TaskManager::with_max_concurrency(1);
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let h = m.spawn_with_timeout("blocked", Duration::from_secs(10), move |_| {
+        started_tx.send(()).unwrap();
+        release_rx.recv().unwrap();
+        Ok(7)
+    });
+    started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(m.expire_due(Instant::now() + Duration::from_secs(20)));
+    assert_eq!(h.take_result(), Some(Err(TaskError::TimedOut)));
+    assert_eq!(h.take_result(), None);
+    release_tx.send(()).unwrap();
+    let barrier = m.spawn("barrier", |_| Ok(()));
+    let until = Instant::now() + Duration::from_secs(2);
+    while !barrier.snapshot().status.is_finished() && Instant::now() < until {
+        std::thread::yield_now();
+    }
+    assert!(barrier.snapshot().status.is_finished());
+    assert_eq!(h.take_result(), None);
+}
