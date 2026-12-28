@@ -474,7 +474,9 @@ fn run_single_case(
         let detail = first_non_empty(&[&check_outcome.stderr, &check_outcome.stdout])
             .unwrap_or_else(|| "amec check failed".to_owned());
         if let Some(dir) = &case_artifacts {
-            let _ = fs::write(dir.join("check_error.log"), &detail);
+            if let Err(e) = fs::write(dir.join("check_error.log"), &detail) {
+                eprintln!("amec suite: failed to write log: {e}");
+            }
         }
         return CaseResult {
             index,
@@ -576,10 +578,14 @@ fn run_single_case(
 
     if let Some(dir) = &case_artifacts {
         if !measure_outcome.stdout.trim().is_empty() {
-            let _ = fs::write(dir.join("measure.json"), &measure_outcome.stdout);
+            if let Err(e) = fs::write(dir.join("measure.json"), &measure_outcome.stdout) {
+                eprintln!("amec suite: failed to write log: {e}");
+            }
         }
         if !measure_outcome.stderr.trim().is_empty() {
-            let _ = fs::write(dir.join("stderr.log"), &measure_outcome.stderr);
+            if let Err(e) = fs::write(dir.join("stderr.log"), &measure_outcome.stderr) {
+                eprintln!("amec suite: failed to write log: {e}");
+            }
         }
     }
 
