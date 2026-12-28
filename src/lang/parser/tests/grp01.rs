@@ -322,6 +322,54 @@ app ResponsiveTest {
 }
 
 #[test]
+fn parse_three_branch_responsive_layout_and_validate_breakpoints() {
+    let valid = r#"
+app ThreeBranchResponsive {
+  window { title: "Test" size: 960, 640 min_size: 320, 300 }
+  theme dark;
+  view {
+    Responsive(breakpoint: 600, regular_breakpoint: 960) {
+      compact: Text("Phone")
+      regular: Text("Tablet")
+      wide: Text("Desktop")
+    }
+  }
+}
+"#;
+    assert!(
+        parse("three_branch.ame".into(), valid).is_ok(),
+        "3-branch Responsive should parse"
+    );
+
+    let inverted = r#"
+app InvertedResponsive {
+  window { title: "Test" size: 960, 640 min_size: 320, 300 }
+  view {
+    Responsive(breakpoint: 960, regular_breakpoint: 600) {
+      compact: Text("Phone")
+      regular: Text("Tablet")
+      wide: Text("Desktop")
+    }
+  }
+}
+"#;
+    assert!(parse("inverted.ame".into(), inverted).is_err());
+
+    let missing_regular = r#"
+app MissingRegular {
+  window { title: "Test" size: 960, 640 min_size: 320, 300 }
+  view {
+    Responsive(breakpoint: 600, regular_breakpoint: 960) {
+      compact: Text("Phone")
+      wide: Text("Desktop")
+    }
+  }
+}
+"#;
+    assert!(parse("missing_regular.ame".into(), missing_regular).is_err());
+}
+
+#[test]
 fn parse_semantic_drop_target_declaration() {
     let src = r#"
 app DropTargetTest {

@@ -23,18 +23,25 @@ pub(super) fn lower_dynamic(
     let view = match widget {
         Widget::Responsive {
             breakpoint,
+            regular_breakpoint,
             narrow,
+            regular,
             wide,
         } => View::Responsive {
             breakpoint: *breakpoint,
-            regular_breakpoint: None,
+            regular_breakpoint: *regular_breakpoint,
             compact: Some(Box::new(lower_widget(
                 narrow,
                 states,
                 components,
                 component_stack,
             )?)),
-            regular: None,
+            regular: regular
+                .as_deref()
+                .map(|widget| {
+                    lower_widget(widget, states, components, component_stack).map(Box::new)
+                })
+                .transpose()?,
             wide: Box::new(lower_widget(wide, states, components, component_stack)?),
         },
         Widget::If {

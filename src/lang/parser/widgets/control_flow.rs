@@ -32,16 +32,21 @@ impl Parser {
             "Responsive" | "Adaptive" => {
                 self.expect_symbol('(')?;
                 let mut breakpoint = 640;
+                let mut regular_breakpoint = None;
                 while !self.at_symbol(')') {
                     let key = self.take_ident("breakpoint option")?;
                     self.expect_symbol(':')?;
                     match key.as_str() {
-                        "breakpoint" | "width" => {
+                        "breakpoint" | "width" | "compact_breakpoint" => {
                             breakpoint = self.take_breakpoint("breakpoint width")?;
+                        }
+                        "regular_breakpoint" => {
+                            regular_breakpoint =
+                                Some(self.take_breakpoint("regular breakpoint width")?);
                         }
                         other => {
                             return Err(self.error_here(format!(
-                                "unknown Responsive option `{other}`; expected `breakpoint`"
+                                "unknown Responsive option `{other}`; expected `breakpoint` or `regular_breakpoint`"
                             )));
                         }
                     }
@@ -54,19 +59,29 @@ impl Parser {
                 self.expect_symbol(')')?;
                 self.expect_symbol('{')?;
                 let mut narrow = None;
+                let mut regular = None;
                 let mut wide = None;
                 while !self.at_symbol('}') {
-                    let branch = self.take_ident("Responsive branch (narrow or wide)")?;
+                    let branch =
+                        self.take_ident("Responsive branch (compact/narrow, regular, or wide)")?;
                     self.expect_symbol(':')?;
                     let widget = self.parse_widget()?;
                     match branch.as_str() {
-                        "narrow" => {
+                        "narrow" | "compact" => {
                             if narrow.is_some() {
-                                return Err(
-                                    self.error_here("duplicate `narrow:` branch in Responsive")
-                                );
+                                return Err(self.error_here(
+                                    "duplicate `compact:`/`narrow:` branch in Responsive",
+                                ));
                             }
                             narrow = Some(widget);
+                        }
+                        "regular" => {
+                            if regular.is_some() {
+                                return Err(
+                                    self.error_here("duplicate `regular:` branch in Responsive")
+                                );
+                            }
+                            regular = Some(widget);
                         }
                         "wide" => {
                             if wide.is_some() {
@@ -78,7 +93,7 @@ impl Parser {
                         }
                         other => {
                             return Err(self.error_here(format!(
-                                "unknown Responsive branch `{other}`; expected `narrow` or `wide`"
+                                "unknown Responsive branch `{other}`; expected `compact`/`narrow`, `regular`, or `wide`"
                             )));
                         }
                     }
@@ -87,13 +102,32 @@ impl Parser {
                     }
                 }
                 self.expect_symbol('}')?;
-                let narrow = narrow
-                    .ok_or_else(|| self.error_here("Responsive requires `narrow: <Widget>`"))?;
+                let narrow = narrow.ok_or_else(|| {
+                    self.error_here("Responsive requires `compact:`/`narrow: <Widget>`")
+                })?;
                 let wide =
                     wide.ok_or_else(|| self.error_here("Responsive requires `wide: <Widget>`"))?;
+                if let Some(reg_bp) = regular_breakpoint {
+                    if reg_bp <= breakpoint {
+                        return Err(self.error_here(format!(
+                            "Responsive `regular_breakpoint` ({reg_bp}) must be greater than `breakpoint` ({breakpoint})"
+                        )));
+                    }
+                    if regular.is_none() {
+                        return Err(self.error_here(
+                            "Responsive with `regular_breakpoint` requires a `regular: <Widget>` branch",
+                        ));
+                    }
+                } else if regular.is_some() {
+                    return Err(self.error_here(
+                        "Responsive with `regular:` branch requires `regular_breakpoint`",
+                    ));
+                }
                 Ok(Widget::Responsive {
                     breakpoint,
+                    regular_breakpoint,
                     narrow: Box::new(narrow),
+                    regular: regular.map(Box::new),
                     wide: Box::new(wide),
                 })
             }
