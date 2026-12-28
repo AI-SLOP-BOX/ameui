@@ -592,6 +592,7 @@ impl<V: Clone> DragUndoManager<V> {
 
     /// Redo one drag: reapply the final value, again keeping selection/scroll.
     pub fn redo(&mut self) -> Option<DragCommit<V>> {
+        self.active = None;
         let commit = self.redo.pop()?;
         self.state.value = commit.after.clone();
         self.undo.push(commit.clone());
@@ -601,6 +602,7 @@ impl<V: Clone> DragUndoManager<V> {
     /// Full-snapshot undo: restores value, selection and scroll to pre-drag.
     /// Provided for hosts that explicitly want view state rewound as well.
     pub fn undo_full_snapshot(&mut self) -> Option<DragCommit<V>> {
+        self.active = None;
         let commit = self.undo.pop()?;
         commit.before.restore_all(&mut self.state);
         self.redo.push(commit.clone());
@@ -615,6 +617,24 @@ mod input_consistency_tests;
 #[cfg(test)]
 mod undo_during_drag_tests {
     use super::*;
+
+    #[test]
+    fn redo_during_active_drag_cancels_stale_transaction() {
+        let mut m = DragUndoManager::new(EditState::new(
+            0,
+            Selection::new([]),
+            ScrollPos { x: 0.0, y: 0.0 },
+        ));
+        m.begin(WindowId(1));
+        m.update(10);
+        m.commit();
+        m.undo();
+        m.begin(WindowId(1));
+        m.update(5);
+        assert!(m.redo().is_some());
+        assert!(m.commit().is_none());
+        assert_eq!(m.state().value, 10);
+    }
 
     #[test]
     fn undo_during_active_drag_cancels_stale_transaction() {
