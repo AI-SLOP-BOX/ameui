@@ -548,18 +548,12 @@ impl<F: NetFetcher> NetImageLoader<F> {
 
         if let Some(bytes) = self.cache.memory_get(&url) {
             let bytes = bytes.to_vec();
-            self.evict_slots_for(&url, bytes.len());
-            self.slots
-                .insert(url.clone(), NetImagePhase::Ready { id, bytes });
-            self.touch_slot(&url);
+            self.admit_ready_slot(id, &url, bytes);
             return Ok(LoadOutcome::Ready(id));
         }
         if let Some(bytes) = self.cache.disk_get(&url) {
             self.cache.memory_insert(&url, bytes.clone());
-            self.evict_slots_for(&url, bytes.len());
-            self.slots
-                .insert(url.clone(), NetImagePhase::Ready { id, bytes });
-            self.touch_slot(&url);
+            self.admit_ready_slot(id, &url, bytes);
             return Ok(LoadOutcome::Ready(id));
         }
 
@@ -596,6 +590,7 @@ impl<F: NetFetcher> NetImageLoader<F> {
         self.slots
             .insert(url.clone(), NetImagePhase::Failed { id, error });
         self.touch_slot(&url);
+        self.evict_slots_for("", 0);
         FinishOutcome::Failed(error)
     }
 
@@ -611,6 +606,7 @@ impl<F: NetFetcher> NetImageLoader<F> {
         self.fetcher.cancel(&url);
         self.slots.insert(url.clone(), NetImagePhase::Cancelled(id));
         self.touch_slot(&url);
+        self.evict_slots_for("", 0);
         true
     }
 
@@ -621,6 +617,15 @@ impl<F: NetFetcher> NetImageLoader<F> {
         }
         let len = bytes.len();
         self.cache.insert(url, bytes.clone());
+        if self.admit_ready_slot(id, url, bytes) {
+            FinishOutcome::Ready(len)
+        } else {
+            FinishOutcome::Failed(NetFetchError::Transport)
+        }
+    }
+
+    fn admit_ready_slot(&mut self, id: RequestId, url: &str, bytes: Vec<u8>) -> bool {
+        let len = bytes.len();
         if self.max_slot_bytes.is_some_and(|max| len > max) {
             self.evict_slots_for(url, 0);
             self.slots.insert(
@@ -631,18 +636,18 @@ impl<F: NetFetcher> NetImageLoader<F> {
                 },
             );
             self.touch_slot(url);
-            return FinishOutcome::Failed(NetFetchError::Transport);
+            return false;
         }
         self.evict_slots_for(url, len);
         if self.max_slot_entries == Some(0) {
             self.slots.remove(url);
             self.slot_order.remove(url);
-            return FinishOutcome::Ready(len);
+            return true;
         }
         self.slots
             .insert(url.to_owned(), NetImagePhase::Ready { id, bytes });
         self.touch_slot(url);
-        FinishOutcome::Ready(len)
+        true
     }
 
     fn terminal_outcome(&self, id: RequestId) -> FinishOutcome {
