@@ -181,9 +181,26 @@ impl AutoHideController {
             AutoHidePhase::FadingIn => {
                 let elapsed = now_ms.saturating_sub(self.transition_start_ms);
                 if self.config.fade_in_ms == 0 || elapsed >= self.config.fade_in_ms {
+                    let completed_at = self
+                        .transition_start_ms
+                        .saturating_add(self.config.fade_in_ms);
                     self.phase = AutoHidePhase::Visible;
                     self.opacity = 1.0;
-                    self.last_activity_ms = now_ms;
+                    self.last_activity_ms = completed_at;
+                    let deadline = completed_at.saturating_add(self.config.timeout_ms);
+                    if !self.holds.any() && now_ms >= deadline {
+                        let out_elapsed = now_ms.saturating_sub(deadline);
+                        if self.config.fade_out_ms == 0 || out_elapsed >= self.config.fade_out_ms {
+                            self.phase = AutoHidePhase::Hidden;
+                            self.opacity = 0.0;
+                        } else {
+                            let t = out_elapsed as f32 / self.config.fade_out_ms as f32;
+                            self.phase = AutoHidePhase::FadingOut;
+                            self.transition_start_ms = deadline;
+                            self.transition_start_opacity = 1.0;
+                            self.opacity = (1.0 - t).clamp(0.0, 1.0);
+                        }
+                    }
                 } else {
                     let t = elapsed as f32 / self.config.fade_in_ms as f32;
                     self.opacity = (self.transition_start_opacity
