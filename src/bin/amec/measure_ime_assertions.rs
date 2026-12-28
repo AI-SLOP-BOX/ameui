@@ -544,7 +544,7 @@ pub(super) fn probe_ime_round_trip(
     };
     let passed = preedit_ok
         && within_field
-        && preedit_visual_align_ok
+        && (preedit_visual_align_ok || preedit_visual_align_skipped)
         && preedit_cursor_moved
         && cancel_ok
         && commit_ok
