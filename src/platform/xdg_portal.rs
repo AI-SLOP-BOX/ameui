@@ -72,8 +72,8 @@ pub fn is_sandboxed_env(flatpak_id: Option<&str>, snap: Option<&str>) -> bool {
 
 /// Returns `true` when running inside a Flatpak or Snap sandbox based on current env vars.
 pub fn is_sandboxed_linux() -> bool {
-    let flatpak = std::env::var("FLATPAK_ID").ok();
-    let snap = std::env::var("SNAP").ok();
+    let flatpak = std::env::var_os("FLATPAK_ID").map(|v| v.to_string_lossy().into_owned());
+    let snap = std::env::var_os("SNAP").map(|v| v.to_string_lossy().into_owned());
     is_sandboxed_env(flatpak.as_deref(), snap.as_deref())
 }
 
@@ -82,6 +82,16 @@ pub fn validate_portal_uri(uri: &str) -> Result<&str, String> {
     let trimmed = uri.trim();
     if trimmed.is_empty() {
         return Err("uri must not be empty".to_string());
+    }
+    if trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("uri must not contain control characters or whitespace".to_string());
+    }
+    let Some((scheme, _)) = trimmed.split_once(':') else {
+        return Err("uri must include a scheme".to_string());
+    };
+    let lower = scheme.to_ascii_lowercase();
+    if !matches!(lower.as_str(), "http" | "https" | "mailto") {
+        return Err(format!("unsupported portal uri scheme `{scheme}`"));
     }
     Ok(trimmed)
 }
