@@ -311,7 +311,17 @@ pub fn spans_from_html(source: &str) -> Result<Vec<TextSpan>, String> {
 }
 
 fn find_tag_end(source: &str, from: usize) -> Option<usize> {
-    source[from..].find('>').map(|index| from + index)
+    let mut quote: Option<u8> = None;
+    for (offset, &byte) in source.as_bytes()[from..].iter().enumerate() {
+        match quote {
+            Some(q) if byte == q => quote = None,
+            Some(_) => {}
+            None if byte == b'"' || byte == b'\'' => quote = Some(byte),
+            None if byte == b'>' => return Some(from + offset),
+            None => {}
+        }
+    }
+    None
 }
 
 fn tag_name_of(raw: &str) -> String {

@@ -206,6 +206,9 @@ pub fn parse_path(path: &str) -> Result<Vec<Point>, ParseError> {
         let relative = c.is_ascii_lowercase();
         match c.to_ascii_uppercase() {
             'M' => {
+                if !points.is_empty() {
+                    return Err(ParseError::UnknownCommand(c));
+                }
                 let x = read_num(&tokens, &mut i)?;
                 let y = read_num(&tokens, &mut i)?;
                 current = if relative {
@@ -729,5 +732,17 @@ mod tests {
         let poly = polyline_from_cubic_beziers(&[seg], 0.5, 32);
         assert_eq!(poly.points.len(), 32);
         assert!(poly.len() > 100.0);
+    }
+}
+
+#[cfg(test)]
+mod disjoint_subpath_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_disjoint_subpath_moveto() {
+        assert!(parse_path("M0 0 L10 0 M100 0 L110 0").is_err());
+        let p = parse_path("M0 0 L10 0").unwrap();
+        assert_eq!(polyline_length(&p), 10.0);
     }
 }
