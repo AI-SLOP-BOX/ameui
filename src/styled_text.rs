@@ -262,7 +262,8 @@ pub fn styled_lines_from_syntax(
     palette: &SyntaxPalette,
 ) -> Vec<StyledLine> {
     source
-        .lines()
+        .split('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
         .map(|line| StyledLine::from_syntax_line(line, lang, palette))
         .collect()
 }
@@ -379,5 +380,19 @@ mod tests {
         );
         assert!(md_lines[1].text.starts_with("• Bold code link"));
         assert!(md_lines[1].spans.iter().any(|s| s.style.underline));
+    }
+}
+
+#[cfg(test)]
+mod trailing_empty_line_tests {
+    use super::*;
+
+    #[test]
+    fn styled_lines_preserve_empty_and_trailing_lines() {
+        let p = SyntaxPalette::default();
+        let lang = crate::syntax_highlight::SyntaxLanguage::Rust;
+        assert_eq!(styled_lines_from_syntax("", lang, &p).len(), 1);
+        assert_eq!(styled_lines_from_syntax("let x = 1;\n", lang, &p).len(), 2);
+        assert_eq!(styled_lines_from_syntax("a\r\n\r\n", lang, &p).len(), 3);
     }
 }

@@ -28,11 +28,14 @@ pub fn parse_markdown(input: &str) -> Vec<MarkdownBlock> {
         if trimmed.is_empty() {
             continue;
         }
-        if let Some(rest) = trimmed.strip_prefix("```") {
-            let lang = rest.trim().to_owned();
+        let fence_len = trimmed.bytes().take_while(|&b| b == b'`').count();
+        if fence_len >= 3 {
+            let lang = trimmed[fence_len..].trim().to_owned();
             let mut code_lines = Vec::new();
             for next in lines.by_ref() {
-                if next.trim_start().starts_with("```") {
+                let nt = next.trim_start();
+                let close_len = nt.bytes().take_while(|&b| b == b'`').count();
+                if close_len >= fence_len && nt[close_len..].trim().is_empty() {
                     break;
                 }
                 code_lines.push(next);
@@ -127,5 +130,23 @@ mod tests {
         assert!(matches!(blocks[0], MarkdownBlock::Heading { level: 1, .. }));
         assert!(matches!(blocks[1], MarkdownBlock::BulletItem(_)));
         assert!(matches!(blocks[2], MarkdownBlock::CodeBlock { ref lang, .. } if lang == "rust"));
+    }
+}
+
+#[cfg(test)]
+mod nested_fence_tests {
+    use super::*;
+
+    #[test]
+    fn four_backtick_fence_does_not_close_on_triple_backtick() {
+        let input = "````markdown\n```rust\nlet x = 1;\n```\n````";
+        let blocks = parse_markdown(input);
+        assert_eq!(
+            blocks,
+            vec![MarkdownBlock::CodeBlock {
+                lang: "markdown".into(),
+                code: "```rust\nlet x = 1;\n```".into(),
+            }]
+        );
     }
 }
