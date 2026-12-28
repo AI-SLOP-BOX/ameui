@@ -110,7 +110,10 @@ impl<T> RenderMemoryHost<T> {
     /// Drops all retained offscreen handles now and returns the bytes freed.
     /// Idempotent: releasing an already-empty registry frees zero bytes.
     pub fn release_offscreen_buffers(&mut self) -> usize {
-        let freed: usize = self.buffers.values().map(|buffer| buffer.bytes).sum();
+        let freed: usize = self
+            .buffers
+            .values()
+            .fold(0usize, |acc, buffer| acc.saturating_add(buffer.bytes));
         self.buffers.clear();
         self.released_bytes = self.released_bytes.saturating_add(freed);
         self.active = false;
@@ -119,7 +122,9 @@ impl<T> RenderMemoryHost<T> {
 
     /// Total VRAM bytes currently retained by registered offscreen buffers.
     pub fn retained_bytes(&self) -> usize {
-        self.buffers.values().map(|buffer| buffer.bytes).sum()
+        self.buffers
+            .values()
+            .fold(0usize, |acc, buffer| acc.saturating_add(buffer.bytes))
     }
 
     /// Number of currently retained offscreen buffers.
