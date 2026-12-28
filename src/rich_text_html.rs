@@ -344,12 +344,18 @@ fn attribute(attributes: &str, name: &str) -> Result<String, String> {
     let mut rest = attributes;
     while !rest.trim().is_empty() {
         rest = rest.trim();
-        let eq = match rest.find('=') {
-            Some(index) => index,
-            None => return Err(format!("attribute `{name}` has no value")),
-        };
-        let key = rest[..eq].trim();
-        rest = rest[eq + 1..].trim_start();
+        let key_end = rest
+            .find(|c: char| c.is_whitespace() || c == '=')
+            .unwrap_or(rest.len());
+        let key = &rest[..key_end];
+        rest = rest[key_end..].trim_start();
+        if !rest.starts_with('=') {
+            if key.eq_ignore_ascii_case(&needle) {
+                return Err(format!("attribute `{name}` has no value"));
+            }
+            continue;
+        }
+        rest = rest[1..].trim_start();
         let (value, remainder) = if let Some(stripped) = rest.strip_prefix('"') {
             match stripped.find('"') {
                 Some(end) => (&stripped[..end], &stripped[end + 1..]),
