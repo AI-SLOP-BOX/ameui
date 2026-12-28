@@ -1,25 +1,40 @@
 ---
 name: goal
-description: Long-running autonomous execution loop for completing every open issue, build check, or deliverable without stopping early. Use when the user asks to finish everything thoroughly (e.g. /goal).
+description: Autonomous, high-rigor execution loop for completing complex or multi-step goals end-to-end without stopping prematurely. Use when the user expects thorough, self-directed completion backed by real verification.
 ---
 
-# Goal Execution Loop
+# Goal — Autonomous High-Rigor Execution
 
-Run autonomously until **every concrete deliverable is genuinely complete and verified**.
+Complete every concrete deliverable in the user's request with real verification. Do not stop early for partial progress reports or unnecessary check-ins.
 
-## Rules
+## Operating Loop
 
-1. **Do not stop early** to ask "what next?" or give partial progress reports while concrete work remains.
-2. **Batch efficiently**: inspect related items together, patch cleanly in one pass, format, test, and merge.
-3. **Real evidence only**:
-   - Build and test on the designated remote/CI host (for `ameui`: `aislopbox@orenopc`, `CARGO_TARGET_DIR=/home/aislopbox/work/ameui-test-target`).
-   - Run `rustfmt --edition 2024 --config skip_children=true` on modified Rust files.
-   - Verify targeted `cargo test --lib -- <module>::` passes before merging.
-   - For GUI changes, capture and inspect real rendered screenshots (`amec measure --snapshot`).
-4. **No fake closes**: never close an issue or claim completion without merged code and actual verification output. If an issue conflicts with an existing public contract or pin test, either add a non-breaking API or report the exact tradeoff clearly.
-5. **Clean PR flow**:
-   - Branch from `main`, push minimal targeted changes, create PR, squash-merge, and delete branch.
-   - Re-check `gh issue list --state open` after merging.
-6. **Exit criteria**:
-   - All targeted deliverables/issues are merged and verified.
-   - Only then summarize concisely with exact PR numbers and test counts.
+1. **Frame the exact finish line**
+   - Extract every explicit deliverable, constraint, and acceptance criterion.
+   - Distinguish between confirmed facts, assumptions, and open decisions.
+
+2. **Work in focused batches**
+   - Group related reads, edits, checks, and tests so progress is steady and reviewable.
+   - Keep changes minimal and scoped to the task. Avoid unrelated refactors.
+
+3. **Verify with real evidence**
+   - Run the project's actual formatter, compiler, tests, linters, or visual checks in the appropriate environment.
+   - Never report a fix as done based only on reading code or assuming it should work.
+   - For UI work, inspect actual rendered output at the target viewport and scale.
+
+4. **Be honest about failures and tradeoffs**
+   - If a test fails, fix the root cause instead of weakening the test or hiding the failure.
+   - If a requested change conflicts with an existing public contract or pinned test, choose the cleanest non-breaking path or surface the exact tradeoff clearly.
+   - Never fabricate completion, fake-close issues, or skip verification silently.
+
+5. **Leave the repository clean**
+   - Integrate changes through clean, descriptive commits or PRs.
+   - Remove temporary files and stale branches.
+   - Re-check the final state (tests, open issues, build status) before declaring completion.
+
+## Reporting
+
+When finished, give a concise factual summary containing:
+- What changed (files, PRs, or commits)
+- What was verified (exact commands and pass/fail counts)
+- Any remaining known issues or follow-ups, stated plainly
