@@ -248,7 +248,13 @@ impl IncrementalDocument {
     }
 
     pub fn line(&self, line: usize) -> Option<&str> {
-        self.text.lines().nth(line)
+        if let Some(found) = self.text.lines().nth(line) {
+            return Some(found);
+        }
+        if self.text.ends_with('\n') && line == self.text.lines().count() {
+            return Some("");
+        }
+        None
     }
 
     /// Identifier at `position` in the current text (shared with rename).
@@ -277,5 +283,22 @@ mod dock_completion_tests {
                 "{name} must be offered by LSP completion"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod trailing_empty_line_tests {
+    use super::*;
+
+    #[test]
+    fn line_lookup_returns_trailing_empty_line() {
+        let mut doc = IncrementalDocument::new("hello\n", 1);
+        assert_eq!(doc.line(1), Some(""));
+        let p = Position::new(1, 0);
+        assert!(
+            doc.apply(2, TextChange::range(Range::new(p, p), "world"))
+                .is_ok()
+        );
+        assert_eq!(doc.text(), "hello\nworld");
     }
 }

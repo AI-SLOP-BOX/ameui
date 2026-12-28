@@ -50,6 +50,9 @@ pub fn match_route_pattern(pattern: &str, url: &str) -> Option<RouteMatch> {
     while i < pat_segs.len() {
         let p = pat_segs[i];
         if let Some(rest_key) = p.strip_prefix('*') {
+            if i + 1 != pat_segs.len() {
+                return None;
+            }
             let joined = path_segs[i..].join("/");
             params.insert(rest_key.to_owned(), joined);
             i = path_segs.len();
@@ -252,12 +255,28 @@ impl RouterStack {
         if self.cursor == 0 {
             return None;
         }
+        let target = self.history[self.cursor - 1].clone();
+        if self
+            .guards
+            .iter()
+            .any(|g| matches!(g(&target), RouteGuardDecision::Block(_)))
+        {
+            return None;
+        }
         self.cursor -= 1;
         Some(&self.history[self.cursor])
     }
 
     pub fn go_forward(&mut self) -> Option<&RouteMatch> {
         if self.cursor + 1 >= self.history.len() {
+            return None;
+        }
+        let target = self.history[self.cursor + 1].clone();
+        if self
+            .guards
+            .iter()
+            .any(|g| matches!(g(&target), RouteGuardDecision::Block(_)))
+        {
             return None;
         }
         self.cursor += 1;
@@ -343,5 +362,27 @@ mod tests {
             "ame://app/auth?code=<redacted>&state=<redacted>"
         );
         assert_eq!(redact_url_for_log("/files/42"), "/files/42");
+    }
+}
+
+#[cfg(test)]
+mod wildcard_and_guard_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_non_terminal_wildcard_and_guards_history_traversal() {
+        assert!(match_route_pattern("/files/*path/edit", "/files/read").is_none());
+        let mut r = RouterStack::new(["/home".into(), "/detail".into()], "/home");
+        r.push("/detail");
+        r.go_back();
+        r.add_guard(|m| {
+            if m.path == "/detail" {
+                RouteGuardDecision::Block("closed".into())
+            } else {
+                RouteGuardDecision::Allow
+            }
+        });
+        assert!(matches!(r.push("/detail"), NavigationOutcome::Blocked(_)));
+        assert!(r.go_forward().is_none());
     }
 }
