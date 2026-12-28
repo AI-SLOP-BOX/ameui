@@ -173,7 +173,9 @@ fn check_one_file(path: &Path, strict_fmt: bool, fix_fmt: bool) -> Value {
     let formatted = format_source(&source);
     let mut fmt_ok = formatted == source;
     if fix_fmt && !fmt_ok {
-        if let Err(e) = fs::write(path, &formatted) {
+        let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+        if let Err(e) = fs::write(&tmp, &formatted).and_then(|()| fs::rename(&tmp, path)) {
+            let _ = fs::remove_file(&tmp);
             return json!({
                 "file": path_str,
                 "ok": false,
