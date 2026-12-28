@@ -228,15 +228,33 @@ mod tests {
     #[test]
     fn fallback_hit_refreshes_same_frame_lru_order() {
         let mut cache = TileCache::new(1024);
-        let a = TileKey { level: 0, tx: 0, ty: 0 };
-        let b = TileKey { level: 0, tx: 1, ty: 0 };
-        let c = TileKey { level: 0, tx: 2, ty: 0 };
+        let a = TileKey {
+            level: 0,
+            tx: 0,
+            ty: 0,
+        };
+        let b = TileKey {
+            level: 0,
+            tx: 1,
+            ty: 0,
+        };
+        let c = TileKey {
+            level: 0,
+            tx: 2,
+            ty: 0,
+        };
         cache.insert(a, "a", 512);
         cache.insert(b, "b", 512);
         assert_eq!(cache.get_with_fallback(a), Some((a, &"a")));
         cache.insert(c, "c", 512);
-        assert!(cache.get(a).is_some(), "recently used fallback tile must survive");
-        assert!(cache.get(b).is_none(), "untouched same-frame tile must be evicted");
+        assert!(
+            cache.get(a).is_some(),
+            "recently used fallback tile must survive"
+        );
+        assert!(
+            cache.get(b).is_none(),
+            "untouched same-frame tile must be evicted"
+        );
     }
 
     #[test]
