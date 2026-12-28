@@ -14,12 +14,17 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
 
     let mut output = PathBuf::from(name);
     let mut android = false;
+    let mut capabilities: Vec<String> = Vec::new();
     let mut index = 1;
     while index < arguments.len() {
         match arguments[index].as_str() {
             "--android" if !android => android = true,
             "--output" if index + 1 < arguments.len() => {
                 output = arguments[index + 1].clone().into();
+                index += 1;
+            }
+            "--capability" if index + 1 < arguments.len() => {
+                capabilities.push(arguments[index + 1].clone());
                 index += 1;
             }
             _ => return Err(usage()),
@@ -29,6 +34,7 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
     if !android {
         return Err("choose a target with `--android`".to_owned());
     }
+    let permissions = android_permissions_for_capabilities(&capabilities)?;
 
     let current_dir = env::current_dir().map_err(|error| error.to_string())?;
     if output.is_relative() {
@@ -150,6 +156,11 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
                     &format!("android:label=\"{name}\""),
                 )
                 .replace("Ame UI Android", name);
+            let contents = if relative == "app/src/main/AndroidManifest.xml" {
+                inject_manifest_permissions(&contents, &permissions)
+            } else {
+                contents
+            };
             fs::write(&destination, contents)
                 .map_err(|error| format!("{}: {error}", destination.display()))?;
         }
