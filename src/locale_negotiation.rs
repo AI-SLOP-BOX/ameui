@@ -86,10 +86,10 @@ impl Locale {
         let mut script = None;
         let mut region = None;
         for part in parts {
-            // Singleton extension markers (`-u-`, `-t-`, ...) carry no locale
-            // identity by themselves and are deliberately ignored.
+            // Singleton extension / private-use markers (`-u-`, `-t-`, `-x-`, ...)
+            // terminate the locale identity portion; ignore them and all following subtags.
             if part.len() == 1 {
-                continue;
+                break;
             }
             if part.len() == 4 && part.bytes().all(|b| b.is_ascii_alphabetic()) && script.is_none()
             {
