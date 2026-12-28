@@ -499,6 +499,7 @@ pub(crate) enum Widget {
     FormField {
         label: String,
         error_binding: Option<String>,
+        validate: Vec<crate::form_validation::ValidationRule>,
         child: Box<Widget>,
     },
     TextArea {
