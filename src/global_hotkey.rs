@@ -99,7 +99,9 @@ impl<A> GlobalHotkeyRegistry<A> {
 
     /// True when `shortcut` currently owns a registration.
     pub fn is_registered(&self, shortcut: &Shortcut) -> bool {
-        self.bindings.iter().any(|(s, _)| s == shortcut)
+        self.bindings
+            .iter()
+            .any(|(s, _)| s.matches(&shortcut.key, shortcut.modifiers))
     }
 }
 
@@ -117,7 +119,8 @@ impl<A: Clone> GlobalHotkeyRegistry<A> {
     /// Removes a registration. Returns `true` when a binding was removed.
     pub fn unregister(&mut self, shortcut: &Shortcut) -> bool {
         let before = self.bindings.len();
-        self.bindings.retain(|(s, _)| s != shortcut);
+        self.bindings
+            .retain(|(s, _)| !s.matches(&shortcut.key, shortcut.modifiers));
         self.bindings.len() != before
     }
 

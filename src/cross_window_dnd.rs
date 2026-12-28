@@ -184,7 +184,9 @@ impl DndSession {
     /// text equals `payload.data` (if present) into the ghost.
     pub fn begin(payload: TypedPayload, source: SourceState) -> Self {
         let mut state = source.clone();
-        state.items.retain(|item| item != &payload.data);
+        if let Some(pos) = state.items.iter().position(|item| item == &payload.data) {
+            state.items.remove(pos);
+        }
         state.selection.retain(|item| item != &payload.data);
         Self {
             payload,
