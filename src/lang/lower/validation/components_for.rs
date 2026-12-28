@@ -306,19 +306,48 @@ pub(super) fn validate_components_and_loops(
                 item_types.insert(path.clone(), *ty);
                 super::parser::insert_record_path_types(&path, *ty, ctx.records, &mut item_types);
             }
-            if let Widget::ForEach {
-                filter: Some(filter),
-                ..
-            } = widget
+            let adaptive_grid = match widget {
+                Widget::ForEach { adaptive_grid, .. }
+                | Widget::VirtualList { adaptive_grid, .. } => adaptive_grid,
+                _ => &None,
+            };
+            if let Some(options) = adaptive_grid {
+                let spec = crate::view::AdaptiveGridSpec {
+                    min_item_width: options.min_item_width,
+                    max_item_width: options.max_item_width,
+                    max_columns: options.max_columns,
+                    spacing: 0,
+                };
+                if !spec.is_valid() {
+                    return Err(format!(
+                        "{label} adaptive-grid parameters are outside the supported ranges"
+                    ));
+                }
+                let spacing_type = check_expression(&options.spacing, &item_types)?;
+                if !matches!(spacing_type, AmeType::Int | AmeType::Float) {
+                    return Err(format!(
+                        "{label} grid spacing must evaluate to Int or Float"
+                    ));
+                }
+            }
+            let (filter, sort_by) = match widget {
+                Widget::ForEach {
+                    filter, sort_by, ..
+                }
+                | Widget::VirtualList {
+                    filter, sort_by, ..
+                }
+                | Widget::HorizontalVirtualList {
+                    filter, sort_by, ..
+                } => (filter, sort_by),
+                _ => (&None, &None),
+            };
+            if let Some(filter) = filter
                 && check_expression(filter, &item_types)? != AmeType::Bool
             {
-                return Err("ForEach where condition must be Bool".to_owned());
+                return Err(format!("{label} where condition must be Bool"));
             }
-            if let Widget::ForEach {
-                sort_by: Some(sort_by),
-                ..
-            } = widget
-            {
+            if let Some(sort_by) = sort_by {
                 let Some(sort_type) = fields.get(sort_by) else {
                     return Err(format!(
                         "record `{record_name}` has no sort field `{sort_by}`"
@@ -328,8 +357,23 @@ pub(super) fn validate_components_and_loops(
                     sort_type,
                     AmeType::Int | AmeType::Float | AmeType::Bool | AmeType::String
                 ) {
-                    return Err(format!("ForEach sort field `{sort_by}` must be scalar"));
+                    return Err(format!("{label} sort field `{sort_by}` must be scalar"));
                 }
+            }
+            if let Widget::VirtualList {
+                variable_height: Some(expr),
+                ..
+            } = widget
+                && check_expression(expr, &item_types)? != AmeType::Bool
+            {
+                return Err("VirtualList variable_height must be Bool".to_owned());
+            }
+            if let Widget::VirtualList {
+                empty: Some(empty),
+                ..
+            } = widget
+            {
+                validate_widget(empty, ctx)?;
             }
             validate_widget(
                 body,

@@ -227,7 +227,85 @@ pub(super) fn validate_containers(
             validate_widget(detailed_child, ctx)?;
             validate_widget(simple_child, ctx)?;
         }
+        Widget::DockSpace {
+            binding,
+            action,
+            children,
+        } => {
+            match ctx.state_types.get(binding) {
+                Some(AmeType::String) => {}
+                Some(other) => {
+                    return Err(format!(
+                        "DockSpace layout binding `{binding}` must be String, got {other:?}"
+                    ));
+                }
+                None if ctx.bindings.contains(binding) => {}
+                None => return Err(format!("unknown DockSpace layout binding `{binding}`")),
+            }
+            if let Some(action) = action
+                && !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types)
+            {
+                return Err(format!("DockSpace refers to unknown action `{action}`"));
+            }
+            for child in children {
+                match child {
+                    Widget::DockPanel { child, .. } => validate_widget(child, ctx)?,
+                    other => {
+                        return Err(format!(
+                            "DockSpace only accepts DockPanel children; got {other:?}"
+                        ));
+                    }
+                }
+            }
+        }
+        Widget::DockPanel { .. } => {
+            return Err("DockPanel can only appear as a direct child of DockSpace".to_owned());
+        }
+        Widget::DockWorkspace(decl) => {
+            if !known_action(&decl.action, ctx.actions, ctx.host_actions, ctx.state_types) {
+                return Err(format!(
+                    "DockWorkspace refers to unknown action `{}`",
+                    decl.action
+                ));
+            }
+            if let Some(binding) = &decl.layout_binding {
+                match ctx.state_types.get(binding) {
+                    Some(AmeType::String) => {}
+                    Some(other) => {
+                        return Err(format!(
+                            "DockWorkspace layout binding `{binding}` must be String, got {other:?}"
+                        ));
+                    }
+                    None if ctx.bindings.contains(binding) => {}
+                    None => {
+                        return Err(format!(
+                            "unknown DockWorkspace layout binding `{binding}`"
+                        ));
+                    }
+                }
+            }
+            validate_dock_node(&decl.root, ctx)?;
+        }
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+fn validate_dock_node(
+    node: &crate::lang::widget::DockNodeDecl,
+    ctx: &mut WidgetValidationCtx<'_>,
+) -> Result<(), String> {
+    match node {
+        crate::lang::widget::DockNodeDecl::Pane(pane) => validate_widget(&pane.content, ctx),
+        crate::lang::widget::DockNodeDecl::Tabs { panes, .. } => {
+            for pane in panes {
+                validate_widget(&pane.content, ctx)?;
+            }
+            Ok(())
+        }
+        crate::lang::widget::DockNodeDecl::Split { first, second, .. } => {
+            validate_dock_node(first, ctx)?;
+            validate_dock_node(second, ctx)
+        }
+    }
 }
