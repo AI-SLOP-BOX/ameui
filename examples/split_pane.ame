@@ -6,27 +6,29 @@ app SplitPaneExample {
     min_size: 640, 420
   }
 
-  bind inspector_ratio: Float = 0.68;
+  bind inspector_ratio: Float = 0.5;
   action inspector_resized;
 
   view {
-    SplitPane(Horizontal, inspector_ratio, action: inspector_resized) {
+    HorizontalScrollView(390) {
+    SplitPane(Vertical, inspector_ratio, action: inspector_resized) {
       Card {
-        Padding(20) {
-          VStack(spacing: 12) {
+        Padding(10) {
+          VStack(spacing: 6) {
             Title("Workspace")
             Text("Main content follows the first pane ratio.")
           }
         }
       }
       Card {
-        Padding(20) {
-          VStack(spacing: 12) {
+        Padding(10) {
+          VStack(spacing: 6) {
             Title("Inspector")
             Caption("Drag the divider to resize this panel.")
           }
         }
       }
+    }
     }
   }
 }
