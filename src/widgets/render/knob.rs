@@ -195,7 +195,9 @@ impl KnobGeometry {
     /// Finite-safe copy used by the paint path so a hostile spec can never put
     /// NaN/infinity into a Vello scene.
     pub fn sanitized(self) -> Self {
-        let radius = finite_or(self.radius, 24.0).abs().max(1.0);
+        let radius = finite_or(self.radius, 24.0)
+            .abs()
+            .clamp(1.0, 1.0e9);
         let clamp_positive = |value: f64, fallback: f64| finite_or(value, fallback).abs().max(0.5);
         Self {
             center: (finite_or(self.center.0, 0.0), finite_or(self.center.1, 0.0)),
@@ -415,5 +417,14 @@ mod tests {
         assert!(g.track_width.is_finite() && g.track_width > 0.0);
         assert!(g.arc_segments >= 8);
         assert!(g.angle_for(f64::NAN).is_finite());
+
+        let huge = KnobGeometry::new((0.0, 0.0), f64::MAX).sanitized();
+        assert!(huge.radius.is_finite());
+        assert!(huge.track_radius.is_finite());
+        assert!(huge.track_width.is_finite());
+        assert!(huge.value_width.is_finite());
+        assert!(huge.pointer_width.is_finite());
+        assert!(huge.pointer_length.is_finite());
+        let _ = &huge;
     }
 }
