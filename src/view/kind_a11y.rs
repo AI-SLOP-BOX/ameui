@@ -17,6 +17,17 @@ pub struct AccessibilityProperties {
     /// Lowest-priority fallback label used when neither explicit name, widget text, nor ancestor label is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback_name: Option<String>,
+    /// Named custom semantic actions exposed for compound controls (#1503).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_actions: Vec<AccessibilityCustomAction>,
+}
+
+/// Application-defined named semantic action exposed through accessibility trees (#1503).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AccessibilityCustomAction {
+    pub name: String,
+    pub action_id: String,
 }
 
 /// Live-region announcement level: `Polite` waits, `Assertive` interrupts.
@@ -54,4 +65,32 @@ pub enum AccessibilityRole {
     Row,
     Cell,
     ColumnHeader,
+}
+
+#[cfg(test)]
+mod custom_action_tests {
+    use super::*;
+
+    #[test]
+    fn custom_actions_round_trip_and_default_empty() {
+        let empty: AccessibilityProperties = serde_json::from_str("{}").unwrap();
+        assert!(empty.custom_actions.is_empty());
+
+        let props = AccessibilityProperties {
+            custom_actions: vec![
+                AccessibilityCustomAction {
+                    name: "Archive".into(),
+                    action_id: "msg.archive".into(),
+                },
+                AccessibilityCustomAction {
+                    name: "Delete".into(),
+                    action_id: "msg.delete".into(),
+                },
+            ],
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&props).unwrap();
+        let decoded: AccessibilityProperties = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, props);
+    }
 }
