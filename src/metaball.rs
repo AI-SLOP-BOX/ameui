@@ -223,9 +223,17 @@ pub fn field_at(x: f32, y: f32, balls: &[Metaball]) -> f32 {
         };
         let dx = x - bx;
         let dy = y - by;
+        if r2 <= 0.0 || !r2.is_finite() {
+            continue;
+        }
         let d2 = dx * dx + dy * dy;
         let denom = d2.max(r2 * EPS_FACTOR);
-        sum += strength * r2 / denom;
+        if denom > 0.0 && denom.is_finite() {
+            let contrib = strength * r2 / denom;
+            if contrib.is_finite() {
+                sum += contrib;
+            }
+        }
     }
     finite_nonneg(sum, MAX_FIELD)
 }
@@ -275,18 +283,17 @@ pub struct Component {
 pub fn connected_components(mask: &[bool], width: u32, height: u32) -> Vec<Component> {
     let w = width as usize;
     let h = height as usize;
-    if w == 0 || h == 0 {
+    if w == 0 || h == 0 || mask.is_empty() {
         return Vec::new();
     }
-    // Size by grid area (not mask length) so a caller-supplied short mask is
-    // treated as "outside" rather than causing an out-of-bounds panic.
-    let mut visited = vec![false; w.saturating_mul(h)];
+    let limit = w.saturating_mul(h).min(mask.len());
+    let mut visited = vec![false; limit];
     let mut out = Vec::new();
 
     for start_y in 0..h {
         for start_x in 0..w {
             let start = start_y * w + start_x;
-            if !mask.get(start).copied().unwrap_or(false) || visited[start] {
+            if start >= limit || !mask[start] || visited[start] {
                 continue;
             }
             let mut stack = vec![start];
