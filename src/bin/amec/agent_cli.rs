@@ -178,6 +178,10 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
         }
     };
 
+    const MAX_AGENT_CLI_BYTES: u64 = 16 * 1024 * 1024;
+    if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) > MAX_AGENT_CLI_BYTES {
+        return Err(format!("{path}: file exceeds 16 MiB limit"));
+    }
     let source = match std::fs::read_to_string(path) {
         Ok(source) => source,
         Err(error) => {
