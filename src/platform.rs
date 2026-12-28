@@ -509,3 +509,5 @@ mod video_player;
 pub use video_player::*;
 mod audio_media;
 pub use audio_media::*;
+mod android_talkback;
+pub use android_talkback::*;
