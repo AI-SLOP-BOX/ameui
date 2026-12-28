@@ -297,8 +297,7 @@ impl FormState {
             self.run_pipeline(&id);
             if let Some(field) = self.fields.get_mut(&id) {
                 field.state.is_touched = true;
-                field.state.should_show_error =
-                    self.errors_visible && field.state.error.is_some();
+                field.state.should_show_error = self.errors_visible && field.state.error.is_some();
                 valid &= field.state.error.is_none();
             }
         }
