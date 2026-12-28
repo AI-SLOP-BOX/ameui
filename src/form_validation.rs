@@ -258,11 +258,14 @@ impl Regex {
 
     fn is_match(&self, text: &str) -> bool {
         let chars: Vec<char> = text.chars().collect();
-        (0..=chars.len()).any(|start| {
-            self.branches.iter().any(|branch| {
-                let mut failed = vec![false; (branch.len() + 1) * (chars.len() + 1)];
-                match_pieces(branch, &chars, 0, start, &mut failed)
-            })
+        self.branches.iter().any(|branch| {
+            let anchored_start = matches!(branch.first().map(|p| &p.atom), Some(Atom::Start));
+            let mut failed = vec![false; (branch.len() + 1) * (chars.len() + 1)];
+            if anchored_start {
+                match_pieces(branch, &chars, 0, 0, &mut failed)
+            } else {
+                (0..=chars.len()).any(|start| match_pieces(branch, &chars, 0, start, &mut failed))
+            }
         })
     }
 }

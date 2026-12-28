@@ -163,11 +163,11 @@ impl<A: Clone> KeySequenceMatcher<A> {
         scope: SequenceScope,
         action: A,
     ) -> bool {
-        if self
-            .rules
-            .iter()
-            .any(|r| r.first == first && r.second == second && r.scope == scope)
-        {
+        if self.rules.iter().any(|r| {
+            stroke_matches(&r.first, &first)
+                && stroke_matches(&r.second, &second)
+                && r.scope == scope
+        }) {
             return false;
         }
         self.rules.push(SequenceRule {
@@ -224,10 +224,16 @@ impl<A: Clone> KeySequenceMatcher<A> {
         let rule = self
             .rules
             .iter()
-            .find(|r| r.first == first.first && r.second == *stroke && r.scope == scope)
+            .find(|r| {
+                stroke_matches(&r.first, &first.first)
+                    && stroke_matches(&r.second, stroke)
+                    && r.scope == scope
+            })
             .or_else(|| {
                 self.rules.iter().find(|r| {
-                    r.first == first.first && r.second == *stroke && r.scope.active_in(scope)
+                    stroke_matches(&r.first, &first.first)
+                        && stroke_matches(&r.second, stroke)
+                        && r.scope.active_in(scope)
                 })
             });
         if let Some(rule) = rule {
