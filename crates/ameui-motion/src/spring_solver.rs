@@ -66,8 +66,12 @@ impl Spring1D {
     /// Resumes position and velocity from a [`crate::motion::MotionState1D`] handoff token.
     pub fn resume_from(&mut self, state: crate::motion::MotionState1D) {
         let clean = state.sanitized();
-        self.value = clean.position as f32;
-        self.velocity = clean.velocity as f32;
+        self.value = clean
+            .position
+            .clamp(f64::from(f32::MIN), f64::from(f32::MAX)) as f32;
+        self.velocity = clean
+            .velocity
+            .clamp(f64::from(f32::MIN), f64::from(f32::MAX)) as f32;
     }
 }
 
@@ -317,5 +321,18 @@ mod tests {
         assert!((v_before - v_after).abs() < 1e-10);
 
         assert_eq!(s.sample_with_policy(0.01, true), (-50.0, 0.0));
+    }
+}
+
+#[cfg(test)]
+mod handoff_clamp_tests {
+    use super::*;
+
+    #[test]
+    fn resume_from_clamps_out_of_f32_range_values() {
+        let mut s = Spring1D::new(0.0, 100.0, 10.0);
+        s.resume_from(crate::motion::MotionState1D::new(1e40, 1e40));
+        assert!(s.value.is_finite());
+        assert!(s.velocity.is_finite());
     }
 }

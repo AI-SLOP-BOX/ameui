@@ -292,8 +292,22 @@ impl ToneMapper {
     /// Map to 8-bit sRGB range bytes. This is the shape an SDR surface needs.
     pub fn to_sdr8(&self, color: HdrColor) -> [u8; 4] {
         let c = self.map(color);
-        let byte = |v: f32| -> u8 { (v.clamp(0.0, 1.0) * 255.0).round() as u8 };
-        [byte(c.r), byte(c.g), byte(c.b), byte(c.a)]
+        let srgb_byte = |v: f32| -> u8 {
+            let lin = v.clamp(0.0, 1.0);
+            let enc = if lin <= 0.003_130_8 {
+                12.92 * lin
+            } else {
+                1.055 * lin.powf(1.0 / 2.4) - 0.055
+            };
+            (enc.clamp(0.0, 1.0) * 255.0).round() as u8
+        };
+        let alpha_byte = |v: f32| -> u8 { (v.clamp(0.0, 1.0) * 255.0).round() as u8 };
+        [
+            srgb_byte(c.r),
+            srgb_byte(c.g),
+            srgb_byte(c.b),
+            alpha_byte(c.a),
+        ]
     }
 }
 
@@ -488,7 +502,7 @@ impl HdrSupport {
 
     /// Resolve straight to SDR bytes (useful for the fallback path).
     pub fn to_sdr8(self, linear: HdrColor, mapper: &ToneMapper) -> [u8; 4] {
-        mapper.to_sdr8(self.resolve(linear, mapper))
+        mapper.to_sdr8(linear.sanitized())
     }
 }
 
@@ -670,5 +684,19 @@ mod tests {
             HdrColor::black(),
         );
         assert!(poisoned.is_valid_sdr(), "poisoned input must still resolve");
+    }
+}
+
+#[cfg(test)]
+mod sdr8_transfer_tests {
+    use super::*;
+
+    #[test]
+    fn sdr_fallback_maps_once_and_applies_srgb_transfer() {
+        let m = ToneMapper::default();
+        let c = HdrColor::white();
+        assert_eq!(HdrSupport::sdr().to_sdr8(c, &m), m.to_sdr8(c));
+        let lin = ToneMapper::with_curve(ToneCurve::Linear { white: 1.0 });
+        assert_eq!(lin.to_sdr8(HdrColor::hot(0.5)), [188, 188, 188, 255]);
     }
 }
