@@ -221,7 +221,7 @@ impl BidiMap {
                 .iter()
                 .copied()
                 .filter(|boundary| {
-                    *boundary >= run.byte_start && *boundary <= run.byte_end.min(text.len())
+                    *boundary >= run.byte_start && *boundary < run.byte_end.min(text.len())
                 })
                 .collect();
             if cells.first() != Some(&run.byte_start) {
@@ -512,9 +512,20 @@ pub fn selection_boundaries_in(
         if from >= to {
             continue;
         }
-        let a = map.logical_to_visual(from).unwrap_or(from);
-        let b = map.logical_to_visual(to).unwrap_or(to);
-        spans.push((a.min(b), a.max(b)));
+        let mut min_v = usize::MAX;
+        let mut max_v = 0usize;
+        let mut any = false;
+        for cell in from..to {
+            if let Some(v) = map.logical_to_visual(cell) {
+                min_v = min_v.min(v);
+                max_v = max_v.max(v);
+                any = true;
+            }
+        }
+        if !any {
+            continue;
+        }
+        spans.push((min_v, max_v + 1));
     }
     spans.sort_unstable();
     let mut visual_spans: Vec<(usize, usize)> = Vec::new();
@@ -541,3 +552,23 @@ pub fn selection_boundaries_in(
 #[cfg(test)]
 #[path = "bidi_selection/tests.rs"]
 mod tests_suite;
+
+#[cfg(test)]
+mod bidi_boundary_regression_tests {
+    use super::*;
+
+    #[test]
+    fn adjacent_runs_stay_bijective_and_rtl_spans_cover_selected_cells() {
+        let runs_ltr = [BidiRun::new(0, 0, 1), BidiRun::new(1, 1, 3)];
+        let map = BidiMap::with_text(&runs_ltr, Direction::Ltr, "abc");
+        assert_eq!(map.visual_cells(), &[0, 2, 1]);
+        assert!(map.is_bijective());
+        assert_eq!(map.logical_to_visual(1), Some(2));
+
+        let runs_rtl = [BidiRun::new(0, 0, 3)];
+        let all = selection_boundaries_in(0, 3, &runs_rtl, Direction::Rtl);
+        let first = selection_boundaries_in(0, 1, &runs_rtl, Direction::Rtl);
+        assert_eq!(all.visual_spans, vec![(0, 3)]);
+        assert_eq!(first.visual_spans, vec![(2, 3)]);
+    }
+}
