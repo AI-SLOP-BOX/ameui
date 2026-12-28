@@ -78,6 +78,7 @@ impl<A: App> AmeApplication<A> {
     /// Opens a declarative `.context_menu()` at `(x, y)` in response to a
     /// touch long-press, cancelling any in-flight press/drag so the subsequent
     /// finger release does not activate the underlying row (#1447).
+    #[allow(dead_code)]
     pub(crate) fn handle_touch_long_press(&mut self, x: f64, y: f64) -> bool {
         self.text_selection.selecting_text = false;
         self.widgets.cancel_pointer_drag();
