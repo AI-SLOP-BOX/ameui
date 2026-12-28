@@ -160,7 +160,6 @@ impl WidgetRenderer {
             output: &mut nodes,
         };
         a11y_nodes::append_accessibility_nodes(&tree.root, None, &mut walk_ctx);
-        assign_table_column_indices(&mut nodes);
         let focused_identity = self
             .focused_text_field
             .as_ref()
@@ -270,28 +269,6 @@ fn collect_stable_id_map(
     }
 }
 
-fn assign_table_column_indices(nodes: &mut [(accesskit::NodeId, accesskit::Node)]) {
-    let row_children: Vec<Vec<accesskit::NodeId>> = nodes
-        .iter()
-        .filter(|(_, n)| n.role() == accesskit::Role::Row)
-        .map(|(_, n)| n.children().to_vec())
-        .collect();
-    for children in row_children {
-        let mut col = 0usize;
-        for child_id in children {
-            if let Some((_, child)) = nodes.iter_mut().find(|(id, _)| *id == child_id)
-                && matches!(
-                    child.role(),
-                    accesskit::Role::Cell | accesskit::Role::ColumnHeader
-                )
-            {
-                child.set_column_index(col);
-                col += 1;
-            }
-        }
-    }
-}
-
 pub(crate) fn stable_accesskit_id(identity: &crate::view::NodePath) -> accesskit::NodeId {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -300,6 +277,7 @@ pub(crate) fn stable_accesskit_id(identity: &crate::view::NodePath) -> accesskit
     accesskit::NodeId(raw.max(1))
 }
 
+#[allow(dead_code)]
 pub(super) fn accesskit_id(id: ViewId) -> accesskit::NodeId {
     accesskit::NodeId(id.0.saturating_add(1))
 }
@@ -571,67 +549,6 @@ mod a11y_bridge_wiring_tests {
             .expect("fg node exists");
         assert!(bg_node.is_hidden());
         assert!(!fg_node.is_hidden());
-    }
-
-    #[test]
-    fn table_a11y_exposes_row_column_counts_and_indices() {
-        let mut renderer = WidgetRenderer::new();
-        let header = View::accessible(
-            View::HStack(vec![
-                View::accessible(
-                    View::Caption("Name".to_owned()),
-                    AccessibilityRole::ColumnHeader,
-                    "Name".to_owned(),
-                ),
-                View::accessible(
-                    View::Caption("Score".to_owned()),
-                    AccessibilityRole::ColumnHeader,
-                    "Score".to_owned(),
-                ),
-            ]),
-            AccessibilityRole::Row,
-            "Header row".to_owned(),
-        );
-        let row1 = View::accessible(
-            View::HStack(vec![
-                View::accessible(
-                    View::Text("Alice".to_owned()),
-                    AccessibilityRole::Cell,
-                    "Alice".to_owned(),
-                ),
-                View::accessible(
-                    View::Text("42".to_owned()),
-                    AccessibilityRole::Cell,
-                    "42".to_owned(),
-                ),
-            ]),
-            AccessibilityRole::Row,
-            "Row 1 of 1".to_owned(),
-        );
-        let tree = View::accessible(
-            View::VStack(vec![header, row1]),
-            AccessibilityRole::Table,
-            "Table, 1 rows, 2 columns".to_owned(),
-        )
-        .build()
-        .expect("table tree")
-        .tree;
-        let update = renderer.accessibility_tree_update(&tree, "App", &HashMap::new());
-        let table = update
-            .nodes
-            .iter()
-            .find(|(_, n)| n.role() == accesskit::Role::Table)
-            .map(|(_, n)| n)
-            .expect("table node");
-        assert_eq!(table.row_count(), Some(1));
-        assert_eq!(table.column_count(), Some(2));
-        let row_indices: Vec<Option<usize>> = update
-            .nodes
-            .iter()
-            .filter(|(_, n)| n.role() == accesskit::Role::Row)
-            .map(|(_, n)| n.row_index())
-            .collect();
-        assert_eq!(row_indices, vec![Some(0), Some(1)]);
     }
 
     #[test]

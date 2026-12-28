@@ -583,6 +583,7 @@ pub(crate) fn ime_purpose_for_input_hint(
     }
 }
 
+#[allow(dead_code)]
 pub(crate) fn ime_purpose_for_focus(
     text_focused: bool,
     is_password: bool,

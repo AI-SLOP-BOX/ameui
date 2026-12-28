@@ -153,6 +153,7 @@ impl<A: App> AmeApplication<A> {
     /// preserves multiline newline insertion for `ImeAction::Default`, advances
     /// focus within declared scopes for `ImeAction::Next`, and submits the
     /// focused field once for `Go` / `Search` / `Send` / `Done` / single-line `Default`.
+    #[allow(dead_code)]
     pub(crate) fn handle_ime_action(&mut self, action: crate::platform::ImeAction) -> bool {
         if self.ime_composing {
             return false;
