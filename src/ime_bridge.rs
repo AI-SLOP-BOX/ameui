@@ -357,6 +357,19 @@ impl BoundTextField {
         self.text = next;
     }
 
+    /// Applies a [`CompositionCommit`] to a host buffer that did NOT already
+    /// contain the preedit text, inserting `commit.text` at `commit.replace_start`
+    /// without deleting any existing suffix characters.
+    pub fn apply_commit_inserting(&mut self, commit: &CompositionCommit) {
+        let start = clamp_byte_boundary(&self.text, commit.replace_start);
+        let mut next = String::new();
+        next.push_str(&self.text[..start]);
+        next.push_str(&commit.text);
+        next.push_str(&self.text[start..]);
+        self.caret = clamp_byte_boundary(&next, start.saturating_add(commit.text.len()));
+        self.text = next;
+    }
+
     /// Inserts text directly at the caret (e.g. a paste without composition).
     pub fn insert(&mut self, text: &str) {
         let caret = clamp_byte_boundary(&self.text, self.caret);
