@@ -70,10 +70,15 @@ pub(in crate::widgets) fn push_text_history(
         return;
     }
     history.push(snapshot);
-    while history.len() > TEXT_EDIT_HISTORY_LIMIT
-        || history.iter().map(|entry| entry.value.len()).sum::<usize>()
-            > TEXT_EDIT_HISTORY_BYTE_LIMIT
+    let mut total_bytes: usize = history.iter().map(|entry| entry.value.len()).sum();
+    let mut drop_count = 0usize;
+    while history.len().saturating_sub(drop_count) > TEXT_EDIT_HISTORY_LIMIT
+        || total_bytes > TEXT_EDIT_HISTORY_BYTE_LIMIT
     {
-        history.remove(0);
+        total_bytes = total_bytes.saturating_sub(history[drop_count].value.len());
+        drop_count += 1;
+    }
+    if drop_count > 0 {
+        history.drain(0..drop_count);
     }
 }

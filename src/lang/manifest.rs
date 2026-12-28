@@ -97,6 +97,16 @@ pub(super) fn edition_for_source(path: &Path) -> Result<AmeEdition, Diagnostic> 
         return Ok(AmeEdition::Legacy);
     };
 
+    const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+    if std::fs::metadata(&manifest).map(|m| m.len()).unwrap_or(0) > MAX_MANIFEST_BYTES {
+        return Err(Diagnostic {
+            source: manifest.display().to_string(),
+            line: 1,
+            column: 1,
+            message: "Ame project manifest exceeds 1 MiB limit".to_owned(),
+            related: Vec::new(),
+        });
+    }
     let source = std::fs::read_to_string(&manifest).map_err(|error| Diagnostic {
         source: manifest.display().to_string(),
         line: 1,

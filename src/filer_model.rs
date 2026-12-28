@@ -597,8 +597,8 @@ impl FilerHistory {
         if self.cap == 0 {
             return;
         }
-        if self.back.len() == self.cap {
-            self.back.remove(0);
+        if self.back.len() >= self.cap {
+            self.back.drain(0..=self.back.len() - self.cap);
         }
         self.back.push(path);
     }
@@ -607,8 +607,8 @@ impl FilerHistory {
         if self.cap == 0 {
             return;
         }
-        if self.forward.len() == self.cap {
-            self.forward.remove(0);
+        if self.forward.len() >= self.cap {
+            self.forward.drain(0..=self.forward.len() - self.cap);
         }
         self.forward.push(path);
     }

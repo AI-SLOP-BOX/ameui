@@ -128,6 +128,16 @@ pub(super) fn load_external_translations(
                     related: Vec::new(),
                 });
             }
+            const MAX_LOCALE_BYTES: u64 = 16 * 1024 * 1024;
+            if std::fs::metadata(&json_path).map(|m| m.len()).unwrap_or(0) > MAX_LOCALE_BYTES {
+                return Err(Diagnostic {
+                    source: path_str.clone(),
+                    line: 1,
+                    column: 1,
+                    message: format!("locale file `{path_str}` exceeds 16 MiB limit"),
+                    related: Vec::new(),
+                });
+            }
             let raw = std::fs::read_to_string(&json_path).map_err(|error| Diagnostic {
                 source: path_str.clone(),
                 line: 1,
