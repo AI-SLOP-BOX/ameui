@@ -88,6 +88,7 @@ impl PersistentStateContext {
                 Ok(PersistentState {
                     state: self.state_context.state(default),
                     path,
+                    version: 1,
                 })
             }
         }
@@ -96,7 +97,7 @@ impl PersistentStateContext {
     pub fn persisted_state_versioned<T, F>(
         &self,
         key: &str,
-        _current_version: u32,
+        current_version: u32,
         default: T,
         mut migrate: F,
     ) -> Result<PersistentState<T>, PersistentStateError>
@@ -136,6 +137,7 @@ impl PersistentStateContext {
         Ok(PersistentState {
             state: self.state_context.state(value),
             path,
+            version: current_version,
         })
     }
 }
@@ -159,6 +161,7 @@ fn quarantine_corrupt_file(path: &Path) -> std::io::Result<PathBuf> {
 pub struct PersistentState<T> {
     state: State<T>,
     path: PathBuf,
+    version: u32,
 }
 
 impl<T> Clone for PersistentState<T> {
@@ -166,6 +169,7 @@ impl<T> Clone for PersistentState<T> {
         Self {
             state: self.state.clone(),
             path: self.path.clone(),
+            version: self.version,
         }
     }
 }
@@ -196,7 +200,7 @@ where
         if *current == value {
             return Ok(());
         }
-        write_json_atomically(&self.path, &value)?;
+        write_json_atomically_versioned(&self.path, self.version, &value)?;
         *current = value;
         drop(current);
         self.state
@@ -218,7 +222,7 @@ where
         if *current == next {
             return Ok(false);
         }
-        write_json_atomically(&self.path, &next)?;
+        write_json_atomically_versioned(&self.path, self.version, &next)?;
         *current = next;
         drop(current);
         self.state
@@ -268,9 +272,13 @@ fn config_directory() -> Result<PathBuf, PersistentStateError> {
     })
 }
 
-fn write_json_atomically<T: Serialize>(path: &Path, value: &T) -> Result<(), PersistentStateError> {
+fn write_json_atomically_versioned<T: Serialize>(
+    path: &Path,
+    version: u32,
+    value: &T,
+) -> Result<(), PersistentStateError> {
     let envelope = StateEnvelope {
-        version: 1,
+        version,
         data: value,
     };
     let bytes = serde_json::to_vec_pretty(&envelope).map_err(|error| {
