@@ -25,8 +25,12 @@ impl<T> TaskHandle<T> {
             drop(result);
             None
         } else if let Some(ready) = result {
+            if matches!(ready, Err(TaskError::TimedOut)) {
+                self.control.result_discarded.store(true, Ordering::Release);
+            }
             Some(ready)
         } else if matches!(self.control.snapshot().status, TaskStatus::TimedOut) {
+            self.control.result_discarded.store(true, Ordering::Release);
             Some(Err(TaskError::TimedOut))
         } else {
             None
