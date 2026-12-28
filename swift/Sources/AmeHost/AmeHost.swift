@@ -97,9 +97,16 @@ public final class AmeHost {
 
     private func waitReady() throws {
         let ready = try next()
+        let exactInt = { (value: Any?, expected: Int) -> Bool in
+            guard let number = value as? NSNumber else { return false }
+            let t = String(cString: number.objCType)
+            if t == "c" || t == "B" || t == "b" { return false }
+            let d = number.doubleValue
+            return d.isFinite && d == d.rounded() && d == Double(expected)
+        }
         guard ready["type"] as? String == "ready",
-              (ready["protocol_version"] as? NSNumber)?.intValue == AmeHost.protocolVersion,
-              (ready["tree_version"] as? NSNumber)?.intValue == AmeHost.treeVersion else {
+              exactInt(ready["protocol_version"], AmeHost.protocolVersion),
+              exactInt(ready["tree_version"], AmeHost.treeVersion) else {
             let line = (try? JSONSerialization.data(
                 withJSONObject: ready, options: [.fragmentsAllowed]
             )).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
