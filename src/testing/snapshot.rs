@@ -179,8 +179,16 @@ pub(crate) fn read_snapshot_texture(
         .ok_or_else(|| UiTestError::Render("GPU readback dimensions overflowed usize".into()))?;
     let mut pixels = Vec::with_capacity(pixel_bytes);
     for y in 0..height as usize {
-        let start = y * padded as usize;
-        pixels.extend_from_slice(&mapped[start..start + row_bytes as usize]);
+        let start = y
+            .checked_mul(padded as usize)
+            .ok_or_else(|| UiTestError::Render("GPU readback row offset overflowed".into()))?;
+        let end = start
+            .checked_add(row_bytes as usize)
+            .ok_or_else(|| UiTestError::Render("GPU readback row end overflowed".into()))?;
+        let row = mapped.get(start..end).ok_or_else(|| {
+            UiTestError::Render("GPU readback buffer shorter than expected".into())
+        })?;
+        pixels.extend_from_slice(row);
     }
     drop(mapped);
     trace_snap("after get_mapped_range, unmapping");
