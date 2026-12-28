@@ -361,13 +361,49 @@ pub fn denormalize(t: f64, min: f64, max: f64, scale: ValueScale) -> f64 {
 
 /// Parses a display string into a finite number without touching any state.
 /// The symbol is optional; a *different* trailing unit token is rejected.
+
+fn valid_thousands_grouping(s: &str) -> bool {
+    let body = s
+        .strip_prefix('-')
+        .or_else(|| s.strip_prefix('+'))
+        .unwrap_or(s);
+    if body.contains('e') || body.contains('E') {
+        return false;
+    }
+    let (int_part, frac_part) = match body.split_once('.') {
+        Some((i, f)) => (i, Some(f)),
+        None => (body, None),
+    };
+    if let Some(f) = frac_part
+        && f.contains(',')
+    {
+        return false;
+    }
+    let mut parts = int_part.split(',');
+    let Some(first) = parts.next() else {
+        return false;
+    };
+    if first.is_empty() || first.len() > 3 || !first.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    parts.all(|g| g.len() == 3 && g.bytes().all(|b| b.is_ascii_digit()))
+}
+
 fn parse_display(text: &str, unit: &UnitSpec) -> Result<f64, ParseError> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return Err(ParseError::Empty);
     }
-    // Thousands separators are an output of `Formatter::Grouped`, so accept
-    // them on input for every formatter.
+    // Thousands separators are an output of `Formatter::Grouped`; validate
+    // grouping before stripping so malformed commas never alter user input (#1605).
+    let numeric_head = if !unit.symbol.is_empty() && trimmed.ends_with(unit.symbol) {
+        trimmed[..trimmed.len() - unit.symbol.len()].trim()
+    } else {
+        trimmed
+    };
+    if numeric_head.contains(',') && !valid_thousands_grouping(numeric_head) {
+        return Err(ParseError::InvalidNumber);
+    }
     let cleaned: String = trimmed.chars().filter(|c| *c != ',').collect();
 
     if let Ok(value) = cleaned.parse::<f64>() {
@@ -464,3 +500,18 @@ fn group_fixed(value: f64, precision: usize) -> String {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod thousands_separator_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_malformed_thousands_separators() {
+        let mut v = NumericValue::new(10., 0., 10000., 10., ValueScale::Linear, 1., 0.1);
+        let unit = UnitSpec::fixed("Hz", 2);
+        assert!(v.from_display("1,2 Hz", &unit).is_err());
+        assert!(v.from_display("1.2,3 Hz", &unit).is_err());
+        assert!(v.from_display("1e,2 Hz", &unit).is_err());
+        assert_eq!(v.from_display("1,234.5 Hz", &unit).unwrap(), 1234.5);
+    }
+}
