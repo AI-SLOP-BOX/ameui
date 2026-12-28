@@ -22,6 +22,24 @@ pub fn layout_layered_dag(
     if node_ids.is_empty() {
         return Vec::new();
     }
+    let mut unique_ids = Vec::with_capacity(node_ids.len());
+    let mut seen_ids = std::collections::HashSet::with_capacity(node_ids.len());
+    for &id in node_ids {
+        if seen_ids.insert(id) {
+            unique_ids.push(id);
+        }
+    }
+    let node_ids = unique_ids.as_slice();
+    let layer_spacing = if layer_spacing.is_finite() {
+        layer_spacing
+    } else {
+        1.0
+    };
+    let node_spacing = if node_spacing.is_finite() {
+        node_spacing
+    } else {
+        1.0
+    };
     let mut in_deg: HashMap<u64, usize> = node_ids.iter().map(|&id| (id, 0)).collect();
     let mut adj: HashMap<u64, Vec<u64>> = node_ids.iter().map(|&id| (id, Vec::new())).collect();
     for &(u, v) in edges {
