@@ -84,6 +84,46 @@ impl AmeRuntime {
             }
         }
     }
+
+    /// Atomically validate every binding in `bindings`, updating every field's
+    /// linked error state (setting failing messages and clearing valid ones),
+    /// and dispatch `action` exactly once only if all fields pass.
+    pub fn submit_validated_all(
+        &mut self,
+        bindings: &[&str],
+        action: &str,
+    ) -> Result<SubmitOutcome, Diagnostic> {
+        let mut all_valid = true;
+        for binding in bindings {
+            let Some(spec) = self.field_validations.get(*binding).cloned() else {
+                continue;
+            };
+            let text = self
+                .states
+                .get(*binding)
+                .map(value_as_text)
+                .unwrap_or_default();
+            match validate(&text, &spec.rules) {
+                Some(message) => {
+                    all_valid = false;
+                    self.validation_errors
+                        .insert((*binding).to_owned(), message.clone());
+                    self.set_binding(&spec.error_binding, Value::String(message))?;
+                }
+                None => {
+                    self.validation_errors
+                        .insert((*binding).to_owned(), String::new());
+                    self.set_binding(&spec.error_binding, Value::String(String::new()))?;
+                }
+            }
+        }
+        if all_valid {
+            self.invoke_action(action)?;
+            Ok(SubmitOutcome::Dispatched)
+        } else {
+            Ok(SubmitOutcome::Rejected)
+        }
+    }
 }
 
 fn value_as_text(value: &Value) -> String {
