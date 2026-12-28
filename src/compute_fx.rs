@@ -187,10 +187,23 @@ impl ParticlePool {
                 p.active = false;
                 continue;
             }
-            p.vx = (p.vx + self.gravity[0] * dt_sec) * damp;
-            p.vy = (p.vy + self.gravity[1] * dt_sec) * damp;
+            let gx = if self.gravity[0].is_finite() {
+                self.gravity[0]
+            } else {
+                0.0
+            };
+            let gy = if self.gravity[1].is_finite() {
+                self.gravity[1]
+            } else {
+                0.0
+            };
+            p.vx = (p.vx + gx * dt_sec) * damp;
+            p.vy = (p.vy + gy * dt_sec) * damp;
             p.x += p.vx * dt_sec;
             p.y += p.vy * dt_sec;
+            if !p.vx.is_finite() || !p.vy.is_finite() || !p.x.is_finite() || !p.y.is_finite() {
+                p.active = false;
+            }
         }
     }
 
