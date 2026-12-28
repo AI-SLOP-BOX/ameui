@@ -54,8 +54,9 @@ pub(crate) fn sync_directory(_directory: &Path) -> std::io::Result<()> {
 
 /// Writes `bytes` to `path` via a same-directory temporary file, `sync_all`,
 /// atomic rename/replace, and parent directory sync. Existing regular-file
-/// permissions are preserved when readable. Symlinks and directories are
-/// rejected without truncating the destination.
+/// permissions are preserved when readable. Symlinks, directories, FIFOs,
+/// sockets, and other non-regular files are rejected without replacing or
+/// truncating the destination.
 pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -64,7 +65,7 @@ pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()
 
     let existing_permissions = match std::fs::symlink_metadata(path) {
         Ok(metadata) => {
-            if metadata.file_type().is_symlink() || metadata.is_dir() {
+            if !metadata.file_type().is_file() {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::Unsupported,
                     "atomic file write requires a regular file destination",
@@ -118,13 +119,13 @@ pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()
     write_result
 }
 
-/// Reads a regular file up to `max_bytes`, rejecting symlinks, directories,
+/// Reads a regular file up to `max_bytes`, rejecting symlinks, directories, FIFOs, sockets,
 /// and oversized payloads before allocating an unbounded buffer.
 pub(crate) fn read_file_bounded(path: &Path, max_bytes: usize) -> std::io::Result<Vec<u8>> {
     use std::io::Read;
 
     let metadata = std::fs::symlink_metadata(path)?;
-    if metadata.file_type().is_symlink() || metadata.is_dir() {
+    if !metadata.file_type().is_file() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
             "bounded file read requires a regular file source",
@@ -222,6 +223,63 @@ mod tests {
         assert_eq!(read_file_bounded(&target, 10).unwrap(), b"0123456789");
         let err = read_file_bounded(&target, 9).unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_file_atomic_and_read_file_bounded_reject_fifo() {
+        use std::os::unix::fs::FileTypeExt;
+
+        let dir =
+            std::env::temp_dir().join(format!("ameui_atomic_fifo_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pipe = dir.join("pipe");
+        let status = std::process::Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .expect("mkfifo executes");
+        assert!(status.success());
+
+        let write_err = write_file_atomic(&pipe, b"data").unwrap_err();
+        assert_eq!(write_err.kind(), std::io::ErrorKind::Unsupported);
+        assert!(
+            std::fs::symlink_metadata(&pipe)
+                .unwrap()
+                .file_type()
+                .is_fifo()
+        );
+
+        let read_err = read_file_bounded(&pipe, 1024).unwrap_err();
+        assert_eq!(read_err.kind(), std::io::ErrorKind::Unsupported);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_file_atomic_and_read_file_bounded_reject_unix_socket() {
+        use std::os::unix::fs::FileTypeExt;
+        use std::os::unix::net::UnixListener;
+
+        let dir =
+            std::env::temp_dir().join(format!("ameui_atomic_socket_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket_path = dir.join("sock");
+        let _listener = UnixListener::bind(&socket_path).expect("unix socket binds");
+
+        let write_err = write_file_atomic(&socket_path, b"data").unwrap_err();
+        assert_eq!(write_err.kind(), std::io::ErrorKind::Unsupported);
+        assert!(
+            std::fs::symlink_metadata(&socket_path)
+                .unwrap()
+                .file_type()
+                .is_socket()
+        );
+
+        let read_err = read_file_bounded(&socket_path, 1024).unwrap_err();
+        assert_eq!(read_err.kind(), std::io::ErrorKind::Unsupported);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
