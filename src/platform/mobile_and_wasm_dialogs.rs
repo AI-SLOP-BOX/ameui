@@ -5,7 +5,6 @@ use std::sync::{Arc, RwLock};
 use std::sync::{Condvar, Mutex};
 
 use super::DialogOutcome;
-#[cfg(any(target_os = "android", target_arch = "wasm32", test))]
 use super::FileDialogFilter;
 use super::{NativeFileDialog, NativeMessageDialog};
 
