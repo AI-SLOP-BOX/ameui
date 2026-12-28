@@ -33,14 +33,17 @@ pub enum MidiMessage {
 pub fn parse_midi_bytes(bytes: &[u8]) -> Option<MidiMessage> {
     let &status = bytes.first()?;
     match status {
-        0xF8 => return Some(MidiMessage::ClockTick),
-        0xFA => return Some(MidiMessage::Start),
-        0xFB => return Some(MidiMessage::Continue),
-        0xFC => return Some(MidiMessage::Stop),
+        0xF8 => return (bytes.len() == 1).then_some(MidiMessage::ClockTick),
+        0xFA => return (bytes.len() == 1).then_some(MidiMessage::Start),
+        0xFB => return (bytes.len() == 1).then_some(MidiMessage::Continue),
+        0xFC => return (bytes.len() == 1).then_some(MidiMessage::Stop),
         _ => {}
     }
     let kind = status & 0xF0;
     let channel = status & 0x0F;
+    if bytes.len() != 3 {
+        return None;
+    }
     let d1 = *bytes.get(1)?;
     let d2 = *bytes.get(2)?;
     if (d1 & 0x80) != 0 || (d2 & 0x80) != 0 {
