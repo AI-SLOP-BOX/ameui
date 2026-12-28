@@ -557,7 +557,9 @@ pub(crate) enum Widget {
     },
     Responsive {
         breakpoint: u32,
+        regular_breakpoint: Option<u32>,
         narrow: Box<Widget>,
+        regular: Option<Box<Widget>>,
         wide: Box<Widget>,
     },
     ComponentCall {
