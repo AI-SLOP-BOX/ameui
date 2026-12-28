@@ -6,6 +6,10 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
     let Some(name) = arguments.first() else {
         return Err(usage());
     };
+    if matches!(name.as_str(), "--help" | "-h") {
+        println!("{}", usage());
+        return Ok(());
+    }
     if !valid_project_name(name) {
         return Err(format!(
             "invalid project name `{name}`; use ASCII letters, digits, `_` or `-`, starting with a letter"
