@@ -109,12 +109,14 @@ impl DrivenValue {
     /// `f32` inputs cannot overflow into `NaN`. A non-finite `progress` fails
     /// closed to `from` (the rest state).
     pub fn value_at(&self, progress: f32) -> f32 {
-        if !progress.is_finite() || !self.from.is_finite() || !self.to.is_finite() {
-            return self.from;
+        let from = if self.from.is_finite() { self.from } else { 0.0 };
+        let to = if self.to.is_finite() { self.to } else { from };
+        if !progress.is_finite() {
+            return from;
         }
         let eased = f64::from(self.eased_progress(progress));
-        let from = f64::from(self.from);
-        let to = f64::from(self.to);
+        let from = f64::from(from);
+        let to = f64::from(to);
         let value = from + eased * (to - from);
         value.clamp(from.min(to), from.max(to)) as f32
     }
