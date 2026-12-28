@@ -294,7 +294,7 @@ func (h *Host) Close() error {
 }
 
 func number(value any) int {
-	if n, ok := value.(float64); ok && !math.IsNaN(n) && !math.IsInf(n, 0) && math.Trunc(n) == n && n >= math.MinInt32 && n <= math.MaxInt32 {
+	if n, ok := value.(float64); ok {
 		return int(n)
 	}
 	return -1
@@ -339,9 +339,16 @@ func validateValue(value any) error {
 			}
 			return nil
 		}
-		floating, err := strconv.ParseFloat(string(value), 64)
+		raw := string(value)
+		if !strings.ContainsAny(raw, ".eE") {
+			return errors.New("Ame host binding integers must be cross-language safe")
+		}
+		floating, err := strconv.ParseFloat(raw, 64)
 		if err != nil || math.IsNaN(floating) || math.IsInf(floating, 0) {
 			return errors.New("Ame host binding floats must be finite")
+		}
+		if math.Trunc(floating) == floating && (floating > 9_007_199_254_740_991 || floating < -9_007_199_254_740_991) {
+			return errors.New("Ame host binding integers must be cross-language safe")
 		}
 		return nil
 	case []any:
