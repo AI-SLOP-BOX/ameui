@@ -148,20 +148,29 @@ pub fn visible_tiles(
     if (w == 0.0 || h == 0.0) && pad == 0 {
         return Vec::new();
     }
-    let x0 = ((viewport[0] / ts).floor() as i32).saturating_sub(pad);
-    let y0 = ((viewport[1] / ts).floor() as i32).saturating_sub(pad);
+    let ts64 = f64::from(ts);
+    let vx0 = f64::from(viewport[0]);
+    let vy0 = f64::from(viewport[1]);
+    let w64 = f64::from(w);
+    let h64 = f64::from(h);
+    let start_tx = (vx0 / ts64).floor() as i32;
+    let start_ty = (vy0 / ts64).floor() as i32;
+    let x0 = start_tx.saturating_sub(pad);
+    let y0 = start_ty.saturating_sub(pad);
     let x1 = if w == 0.0 {
-        ((viewport[0] / ts).floor() as i32).saturating_add(pad)
+        start_tx.saturating_add(pad)
     } else {
-        (((viewport[0] + w) / ts).ceil() as i32)
+        (((vx0 + w64) / ts64).ceil() as i32)
             .saturating_sub(1)
+            .max(start_tx)
             .saturating_add(pad)
     };
     let y1 = if h == 0.0 {
-        ((viewport[1] / ts).floor() as i32).saturating_add(pad)
+        start_ty.saturating_add(pad)
     } else {
-        (((viewport[1] + h) / ts).ceil() as i32)
+        (((vy0 + h64) / ts64).ceil() as i32)
             .saturating_sub(1)
+            .max(start_ty)
             .saturating_add(pad)
     };
     let mut out = Vec::new();
