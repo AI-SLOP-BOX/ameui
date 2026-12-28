@@ -164,10 +164,18 @@ impl GraphModel {
 /// Uniform scale that fits `content` inside `minimap` while preserving aspect.
 /// Returns `0.0` for an empty/degenerate input.
 pub fn minimap_scale(content: Rect, minimap: Size) -> f32 {
-    if content.is_empty() || minimap.width <= 0.0 || minimap.height <= 0.0 {
+    if content.is_empty()
+        || !content.width.is_finite()
+        || !content.height.is_finite()
+        || !minimap.width.is_finite()
+        || !minimap.height.is_finite()
+        || minimap.width <= 0.0
+        || minimap.height <= 0.0
+    {
         return 0.0;
     }
-    (minimap.width / content.width).min(minimap.height / content.height)
+    let scale = (minimap.width / content.width).min(minimap.height / content.height);
+    if scale.is_finite() { scale } else { 0.0 }
 }
 
 /// Maps graph-space `rect` into a minimap of `minimap` size, letterboxing the
