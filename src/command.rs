@@ -198,6 +198,13 @@ impl CommandRegistry {
         if self.by_id.contains_key(&command.id) {
             return Err(CommandRegistryError::DuplicateId(command.id));
         }
+        if command
+            .shortcuts
+            .iter()
+            .any(|shortcut| shortcut.key.trim().is_empty() || shortcut.key.len() > 64)
+        {
+            return Err(CommandRegistryError::InvalidShortcut(command.id));
+        }
         let index = self.commands.len();
         self.by_id.insert(command.id.clone(), index);
         self.shortcuts.extend(
@@ -220,6 +227,9 @@ impl CommandRegistry {
         let Some(&index) = self.by_id.get(id) else {
             return Err(CommandRegistryError::UnknownId(id.to_owned()));
         };
+        if shortcut.key.trim().is_empty() || shortcut.key.len() > 64 {
+            return Err(CommandRegistryError::InvalidShortcut(id.to_owned()));
+        }
         self.commands[index].shortcuts.push(shortcut.clone());
         self.shortcuts.push((index, shortcut));
         Ok(())
@@ -269,18 +279,23 @@ impl CommandRegistry {
             let index = self.by_id[id];
             self.commands[index].shortcuts.clone_from(shortcuts);
         }
-        self.shortcuts = self
-            .commands
-            .iter()
-            .enumerate()
-            .flat_map(|(index, command)| {
-                command
-                    .shortcuts
-                    .iter()
-                    .cloned()
-                    .map(move |shortcut| (index, shortcut))
-            })
-            .collect();
+        let previous = std::mem::take(&mut self.shortcuts);
+        for (index, shortcut) in previous {
+            let entry = (index, shortcut);
+            if self.commands[entry.0].shortcuts.contains(&entry.1)
+                && !self.shortcuts.contains(&entry)
+            {
+                self.shortcuts.push(entry);
+            }
+        }
+        for (index, command) in self.commands.iter().enumerate() {
+            for shortcut in &command.shortcuts {
+                let entry = (index, shortcut.clone());
+                if !self.shortcuts.contains(&entry) {
+                    self.shortcuts.push(entry);
+                }
+            }
+        }
         Ok(())
     }
 
