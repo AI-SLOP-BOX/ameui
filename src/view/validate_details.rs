@@ -59,6 +59,12 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         // REQ-441: smoothing is a fraction; reject NaN/inf/out-of-range so the
         // paint path can rely on the clamped value being meaningful.
         ViewKind::CardStyled {
+            radius: Some(radius),
+            ..
+        } if !radius.is_finite() || *radius < 0.0 => {
+            return Err("Card radius must be finite and non-negative".to_owned());
+        }
+        ViewKind::CardStyled {
             corner_smoothing, ..
         } if corner_smoothing
             .is_some_and(|value| !value.is_finite() || !(0.0..=1.0).contains(&value)) =>
