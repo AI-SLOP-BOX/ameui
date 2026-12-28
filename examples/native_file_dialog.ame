@@ -52,6 +52,8 @@ app NativeFileDialogExample {
         Button("Open image", action: choose_image)
         Button("Open + read", action: open_and_read)
         Button("Save + write", action: save_and_write)
+      }
+      HStack(spacing: 8) {
         Button("Save as", action: save_document)
         Button("Choose folder", action: choose_folder)
       }
