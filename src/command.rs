@@ -280,22 +280,29 @@ impl CommandRegistry {
             self.commands[index].shortcuts.clone_from(shortcuts);
         }
         let previous = std::mem::take(&mut self.shortcuts);
+        let mut priority: HashMap<usize, usize> = HashMap::new();
+        for (rank, (index, _)) in previous.iter().enumerate() {
+            priority.entry(*index).or_insert(rank);
+        }
+        let mut entries: Vec<(usize, (usize, Shortcut))> = Vec::new();
         for (index, shortcut) in previous {
             let entry = (index, shortcut);
-            if self.commands[entry.0].shortcuts.contains(&entry.1)
-                && !self.shortcuts.contains(&entry)
-            {
-                self.shortcuts.push(entry);
+            if self.commands[index].shortcuts.contains(&entry.1) {
+                let rank = priority.get(&index).copied().unwrap_or(usize::MAX);
+                entries.push((rank, entry));
             }
         }
         for (index, command) in self.commands.iter().enumerate() {
             for shortcut in &command.shortcuts {
                 let entry = (index, shortcut.clone());
-                if !self.shortcuts.contains(&entry) {
-                    self.shortcuts.push(entry);
+                if !entries.iter().any(|(_, existing)| existing == &entry) {
+                    let rank = priority.get(&index).copied().unwrap_or(usize::MAX);
+                    entries.push((rank, entry));
                 }
             }
         }
+        entries.sort_by_key(|(rank, _)| *rank);
+        self.shortcuts = entries.into_iter().map(|(_, entry)| entry).collect();
         Ok(())
     }
 
