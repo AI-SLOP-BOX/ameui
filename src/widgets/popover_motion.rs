@@ -81,9 +81,7 @@ pub(crate) fn popover_phase(elapsed_ms: u64, duration_ms: u64, opening: bool) ->
 /// so the returned rectangle is always finite. Pure function: no state, no
 /// mutation of inputs.
 pub(crate) fn interpolate_rect(anchor: [f32; 4], expanded: [f32; 4], t: f32) -> [f32; 4] {
-    let sanitize = |rect: [f32; 4]| {
-        rect.map(|value| if value.is_finite() { value } else { 0.0 })
-    };
+    let sanitize = |rect: [f32; 4]| rect.map(|value| if value.is_finite() { value } else { 0.0 });
     if !t.is_finite() || t <= 0.0 {
         return sanitize(anchor);
     }
