@@ -183,12 +183,17 @@ impl BackupHistory {
     /// within `max_bytes`. In-flight entries are never pruned. Returns the
     /// evicted entries (for hosts that also delete their backing stores).
     pub fn prune_to_budget(&mut self, max_bytes: u64) -> Vec<BackupSnapshot> {
-        let total: u64 = self.entries.iter().map(|entry| entry.size_bytes).sum();
-        if total <= max_bytes {
+        let total: u128 = self
+            .entries
+            .iter()
+            .map(|entry| u128::from(entry.size_bytes))
+            .sum();
+        let budget = u128::from(max_bytes);
+        if total <= budget {
             return Vec::new();
         }
         let mut to_drop = Vec::new();
-        let mut overflow = total.saturating_sub(max_bytes);
+        let mut overflow = total.saturating_sub(budget);
         for entry in self.entries.iter() {
             if overflow == 0 {
                 break;
@@ -196,7 +201,7 @@ impl BackupHistory {
             if entry.is_in_flight() {
                 continue;
             }
-            overflow = overflow.saturating_sub(entry.size_bytes);
+            overflow = overflow.saturating_sub(u128::from(entry.size_bytes));
             to_drop.push(entry.id);
         }
         to_drop.sort_unstable();
