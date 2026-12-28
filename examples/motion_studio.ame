@@ -177,7 +177,7 @@ app MotionStudio {
             HStack(spacing: 5) { Button("AMEに送る", action: output_changed, tone: secondary, size: small) Button("停止", action: output_changed, tone: secondary, size: small) Button("一時停止", action: output_changed, tone: secondary, size: small) Button("レンダー", action: output_changed, tone: primary, size: small) }
             Card { VStack(spacing: 7) {
                 HStack(spacing: 6) { Caption("レンダー") Caption("状態") Caption("ソース") Spacer Caption("コメント") }
-                HStack(spacing: 6) { Caption("✓") Caption("待機中") Text("{project_name}") Spacer Caption("—") }
+                HStack(spacing: 6) { Icon("check", 14) Caption("待機中") Text("{project_name}") Spacer Caption("—") }
                 HStack(spacing: 6) { Caption("レンダー設定") Spacer Button("最良設定", action: output_changed, tone: secondary, size: small) }
                 HStack(spacing: 6) { Caption("出力モジュール") Spacer Button("H.264", action: output_changed, tone: secondary, size: small) }
                 HStack(spacing: 6) { Caption("出力先") TextField(output_path, "未指定", action: output_changed) }
@@ -195,7 +195,7 @@ app MotionStudio {
           HStack(spacing: 6) { Caption("キュー内の項目：1") Spacer Button("AMEに送る", action: output_changed, tone: secondary, size: small) Button("停止", action: output_changed, tone: secondary, size: small) Button("一時停止", action: output_changed, tone: secondary, size: small) Button("レンダー", action: output_changed, tone: primary) }
           Card { VStack(spacing: 8) {
               HStack(spacing: 8) { Caption("レンダー") Caption("状態") Caption("ソース") Spacer Caption("コメント") }
-              HStack(spacing: 8) { Caption("✓") Caption("待機中") Text("{project_name}", size: 14) Spacer Caption("—") }
+              HStack(spacing: 8) { Icon("check", 14) Caption("待機中") Text("{project_name}", size: 14) Spacer Caption("—") }
               HStack(spacing: 8) { Caption("レンダー設定") Spacer Button("最良設定", action: output_changed, tone: secondary, size: small) }
               HStack(spacing: 8) { Caption("出力モジュール") Spacer Button("H.264", action: output_changed, tone: secondary, size: small) }
               HStack(spacing: 8) { Caption("出力先") TextField(output_path, "未指定", action: output_changed) }
