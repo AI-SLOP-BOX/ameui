@@ -58,7 +58,7 @@ pub(crate) fn set_wait_until(event_loop: &ActiveEventLoop, deadline: Instant) {
 }
 
 /// Native counterpart of [`set_wait_until`].
-#[cfg(not(target_os = "wasm32"))]
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn set_wait_until(event_loop: &ActiveEventLoop, deadline: Instant) {
     event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));
 }
