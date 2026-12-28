@@ -273,6 +273,9 @@ impl NumericValue {
     /// clamped and quantized to the step grid so repeated nudges do not drift.
     /// A configured step of `0` makes this a no-op.
     pub fn fine_tune(&mut self, steps: i32, modifier: bool) -> f64 {
+        if steps == 0 {
+            return self.value;
+        }
         let step = if modifier { self.fine_step } else { self.step };
         if step <= 0.0 || !step.is_finite() {
             return self.value;
@@ -513,5 +516,18 @@ mod thousands_separator_tests {
         assert!(v.from_display("1.2,3 Hz", &unit).is_err());
         assert!(v.from_display("1e,2 Hz", &unit).is_err());
         assert_eq!(v.from_display("1,234.5 Hz", &unit).unwrap(), 1234.5);
+    }
+}
+
+#[cfg(test)]
+mod zero_step_tests {
+    use super::*;
+
+    #[test]
+    fn fine_tune_zero_steps_preserves_off_grid_value() {
+        let mut v = NumericValue::new(0.3, 0.0, 1.0, 0.3, ValueScale::Linear, 0.2, 0.1);
+        assert_eq!(v.fine_tune(0, false), 0.3);
+        assert_eq!(v.value(), 0.3);
+        assert_eq!(v.fine_tune(0, true), 0.3);
     }
 }
