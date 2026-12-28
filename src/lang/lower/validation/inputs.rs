@@ -143,8 +143,8 @@ pub(super) fn validate_inputs(
                 ctx.state_types,
                 ctx.bindings,
             )?;
-            if *height == 0 || *height > 16_384 {
-                return Err("TextArea height must be between 1 and 16384 logical pixels".to_owned());
+            if !(48..=4096).contains(height) {
+                return Err("TextArea height must be between 48 and 4096 logical pixels".to_owned());
             }
             if !is_implicit_binding_action(action)
                 && !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types)
