@@ -441,11 +441,10 @@ impl FilerSelection {
         }
         let target = to_index.min(sorted.len() - 1);
         let ordered: Vec<PathBuf> = sorted.iter().map(|entry| entry.path.clone()).collect();
-        let anchor = self
-            .inner
-            .anchor()
-            .cloned()
-            .unwrap_or_else(|| ordered[target].clone());
+        let Some(anchor) = self.inner.anchor().cloned() else {
+            self.inner.replace(ordered[target].clone());
+            return;
+        };
         self.inner
             .apply_shift_range(&ordered, &anchor, &ordered[target]);
     }
@@ -642,5 +641,23 @@ mod natural_sort_tests {
         assert_eq!(natural_cmp("a002b", "a10b"), Ordering::Less);
         assert_eq!(natural_cmp("a000", "a0"), Ordering::Equal);
         assert_eq!(natural_cmp("a000x", "a0x"), Ordering::Equal);
+    }
+}
+
+#[cfg(test)]
+mod shift_anchor_tests {
+    use super::*;
+
+    #[test]
+    fn first_shift_range_establishes_anchor() {
+        let rows: Vec<_> = ["a", "b", "c", "d"]
+            .iter()
+            .map(|s| FileEntry::new(*s, *s))
+            .collect();
+        let mut sel = FilerSelection::new();
+        sel.select_range(&rows, 1);
+        sel.select_range(&rows, 3);
+        assert_eq!(sel.selected_count(), 3);
+        assert!(sel.is_selected(std::path::Path::new("b")));
     }
 }
