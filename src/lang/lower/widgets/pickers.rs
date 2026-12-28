@@ -276,9 +276,9 @@ pub(super) fn lower_pickers(
                 _ => View::Text("XY".to_owned()),
             };
             let resolved_action = resolve_action_id(states, action).into_owned();
-            let x_slider = crate::view::SliderView::new(x as f32, lo as f32, hi as f32)
+            let x_slider = crate::view::SliderView::new(clamp_slider_value(x, lo, hi), lo as f32, hi as f32)
                 .action_id(resolved_action.clone());
-            let y_slider = crate::view::SliderView::new(y as f32, lo as f32, hi as f32)
+            let y_slider = crate::view::SliderView::new(clamp_slider_value(y, lo, hi), lo as f32, hi as f32)
                 .action_id(resolved_action);
             View::VStack(vec![label, View::Slider(x_slider), View::Slider(y_slider)])
         }
