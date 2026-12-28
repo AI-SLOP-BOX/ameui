@@ -289,7 +289,13 @@ pub(super) fn run_pack(path: String, args: impl Iterator<Item = String>) -> Resu
         p.with_extension("amec").to_string_lossy().into_owned()
     });
     let blob = ame_ui::lang::emit_packed_amec(std::path::Path::new(&source_path))?;
-    fs::write(&dest, &blob).map_err(|e| format!("{dest}: {e}"))?;
+    let tmp = format!("{dest}.tmp-{}", std::process::id());
+    fs::write(&tmp, &blob)
+        .and_then(|()| fs::rename(&tmp, &dest))
+        .map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("{dest}: {e}")
+        })?;
     println!("packed {} bytes -> {dest}", blob.len());
     Ok(())
 }
