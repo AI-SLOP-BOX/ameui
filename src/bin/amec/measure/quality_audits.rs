@@ -571,17 +571,12 @@ pub(crate) fn evaluate_frame(
     }
 
     if opts.assert_touch_targets {
-        let entries = report
-            .nodes
-            .iter()
-            .map(|n| touch_target_audit::TouchTargetEntry {
-                id: n.id.0,
-                kind: n.kind.as_str(),
-                label: n.label.as_deref(),
-                bounds: n.geometry.map(|g| g.bounds),
-            });
-        let (passed, assertion) =
-            touch_target_audit::evaluate_touch_targets(entries, opts.touch_target_min_dp);
+        let occluded = occluded_overlay_node_ids(harness.tree(), report);
+        let (passed, assertion) = touch_target_audit::evaluate_measured_touch_targets(
+            &report.nodes,
+            &occluded,
+            opts.touch_target_min_dp,
+        );
         all_passed &= passed;
         assertions.push(assertion);
     }
