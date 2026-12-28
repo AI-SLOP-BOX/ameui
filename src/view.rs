@@ -40,6 +40,31 @@ mod tree_types;
 pub use tree_types::*;
 
 /// A small declarative view description that can be converted into a shared tree.
+/// Opt-in scroll observation bindings/action for `ScrollView` and `HorizontalScrollView` (#1223).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScrollObserver {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset_binding: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_offset_binding: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewport_binding: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_end_binding: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_scroll: Option<String>,
+}
+
+impl ScrollObserver {
+    pub fn is_empty(&self) -> bool {
+        self.offset_binding.is_none()
+            && self.max_offset_binding.is_none()
+            && self.viewport_binding.is_none()
+            && self.at_end_binding.is_none()
+            && self.on_scroll.is_none()
+    }
+}
+
 pub enum View {
     Tracked {
         view: Box<View>,
@@ -443,6 +468,10 @@ pub enum View {
     },
     ScrollbarPolicy {
         visibility: ScrollbarVisibility,
+        child: Box<View>,
+    },
+    ScrollObserve {
+        observer: ScrollObserver,
         child: Box<View>,
     },
     HorizontalScrollView {

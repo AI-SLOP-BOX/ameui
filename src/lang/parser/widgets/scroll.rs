@@ -15,6 +15,7 @@ impl Parser {
                 let mut follow_binding = None;
                 let mut scroll_binding = None;
                 let mut scrollbar = crate::view::ScrollbarVisibility::Auto;
+                let mut observer = crate::view::ScrollObserver::default();
                 let height = if self.at_symbol('(') {
                     self.advance();
                     let height = if matches!(
@@ -59,6 +60,11 @@ impl Parser {
                         let target = match option.as_str() {
                             "follow_bottom" => &mut follow_binding,
                             "scroll_to" => &mut scroll_binding,
+                            "offset" => &mut observer.offset_binding,
+                            "max_offset" => &mut observer.max_offset_binding,
+                            "viewport" => &mut observer.viewport_binding,
+                            "at_end" => &mut observer.at_end_binding,
+                            "on_scroll" => &mut observer.on_scroll,
                             _ => {
                                 return Err(self.error_at(
                                     option_line,
@@ -86,17 +92,20 @@ impl Parser {
                     children.push(self.parse_widget()?);
                 }
                 self.expect_symbol('}')?;
+                let scroll_observer = (!observer.is_empty()).then_some(observer);
                 Ok(Widget::ScrollView {
                     height,
                     follow_binding,
                     scroll_binding,
                     scrollbar,
+                    scroll_observer,
                     children,
                 })
             }
             "HorizontalScrollView" => {
                 let mut scroll_binding = None;
                 let mut scrollbar = crate::view::ScrollbarVisibility::Auto;
+                let mut observer = crate::view::ScrollObserver::default();
                 let width = if self.at_symbol('(') {
                     self.advance();
                     let width = if matches!(
@@ -135,21 +144,30 @@ impl Parser {
                                     ));
                                 }
                             };
-                        } else if opt == "scroll_to" {
+                        } else {
                             let binding = self.take_ident("HorizontalScrollView binding")?;
-                            if scroll_binding.replace(binding).is_some() {
+                            let target = match opt.as_str() {
+                                "scroll_to" => &mut scroll_binding,
+                                "offset" => &mut observer.offset_binding,
+                                "max_offset" => &mut observer.max_offset_binding,
+                                "viewport" => &mut observer.viewport_binding,
+                                "at_end" => &mut observer.at_end_binding,
+                                "on_scroll" => &mut observer.on_scroll,
+                                _ => {
+                                    return Err(self.error_at(
+                                        opt_line,
+                                        opt_col,
+                                        format!("unknown HorizontalScrollView option `{opt}`"),
+                                    ));
+                                }
+                            };
+                            if target.replace(binding).is_some() {
                                 return Err(self.error_at(
                                     opt_line,
                                     opt_col,
-                                    "duplicate HorizontalScrollView option `scroll_to`".to_owned(),
+                                    format!("duplicate HorizontalScrollView option `{opt}`"),
                                 ));
                             }
-                        } else {
-                            return Err(self.error_at(
-                                opt_line,
-                                opt_col,
-                                format!("unknown HorizontalScrollView option `{opt}`"),
-                            ));
                         }
                     }
                     self.expect_symbol(')')?;
@@ -158,10 +176,12 @@ impl Parser {
                     0
                 };
                 let children = self.parse_widget_block_children()?;
+                let scroll_observer = (!observer.is_empty()).then_some(observer);
                 Ok(Widget::HorizontalScrollView {
                     width,
                     scroll_binding,
                     scrollbar,
+                    scroll_observer,
                     children,
                 })
             }
