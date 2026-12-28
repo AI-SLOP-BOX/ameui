@@ -30,6 +30,7 @@
 pub(crate) const RUBBER_BAND_RESISTANCE: f32 = 0.55;
 
 /// Deadline (in milliseconds) of the eased return-to-zero after release.
+#[allow(dead_code)]
 pub(crate) const RESTORE_DURATION_MS: u64 = 240;
 
 /// Map a raw out-of-bounds scroll displacement to a bounded rubber-band offset.
@@ -93,6 +94,7 @@ pub(crate) fn rubber_band_offset(overscroll: f32, dimension: f32, resistance: f3
 ///   extreme timestamps cannot wrap or overflow.
 ///
 /// This is a pure function: no state, no clock access, no mutation of inputs.
+#[allow(dead_code)]
 pub(crate) fn restore_offset(
     overscrolled: f32,
     now_ms: u64,
@@ -154,6 +156,7 @@ pub(crate) fn nearest_snap_point(offset: f32, points: &[f32], threshold: f32) ->
 /// Visual depth transform for a card in a horizontal carousel based on its
 /// distance from the viewport center.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[allow(dead_code)]
 pub(crate) struct CarouselDepthTransform {
     pub(crate) scale: f32,
     pub(crate) opacity: f32,
@@ -161,6 +164,7 @@ pub(crate) struct CarouselDepthTransform {
 }
 
 /// Maximum `z_index` assigned to a card aligned exactly with the viewport center.
+#[allow(dead_code)]
 pub(crate) const CAROUSEL_MAX_Z_INDEX: i32 = 1000;
 
 /// Compute center-aligned horizontal scroll snap offsets for a card carousel.
@@ -171,6 +175,7 @@ pub(crate) const CAROUSEL_MAX_Z_INDEX: i32 = 1000;
 ///
 /// Fails closed to an empty `Vec` when `item_count == 0`, any dimension is
 /// non-finite, `card_width <= 0.0`, `viewport_width < 0.0`, or `overlap >= card_width`.
+#[allow(dead_code)]
 pub(crate) fn carousel_card_snap_points(
     item_count: usize,
     card_width: f32,
@@ -213,6 +218,7 @@ pub(crate) fn carousel_card_snap_points(
 /// `min_scale` and `min_opacity` are clamped to `[0.0, 1.0]`.
 /// Any non-finite input or non-positive `falloff_distance` fails closed to a
 /// neutral transform (`scale: 1.0, opacity: 1.0, z_index: 0`).
+#[allow(dead_code)]
 pub(crate) fn carousel_depth_transform(
     card_center_x: f32,
     viewport_center_x: f32,
