@@ -350,3 +350,80 @@ mod num_bands_resize_tests {
         assert_eq!(a.process_frame(&[0.0; 8], 48_000.0).len(), 4);
     }
 }
+
+/// Bounded ring-buffer telemetry queue for pushing audio peak/spectrum snapshots
+/// from an audio producer to a UI consumer with overrun/underrun counters.
+#[derive(Debug, Clone)]
+pub struct TelemetryRingBuffer<T: Copy> {
+    buf: Vec<Option<T>>,
+    read_idx: usize,
+    write_idx: usize,
+    len: usize,
+    overruns: u64,
+    underruns: u64,
+}
+
+impl<T: Copy> TelemetryRingBuffer<T> {
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self {
+            buf: vec![None; capacity.max(1)],
+            read_idx: 0,
+            write_idx: 0,
+            len: 0,
+            overruns: 0,
+            underruns: 0,
+        }
+    }
+
+    pub fn push(&mut self, item: T) -> bool {
+        let cap = self.buf.len();
+        if self.len == cap {
+            self.overruns = self.overruns.saturating_add(1);
+            return false;
+        }
+        self.buf[self.write_idx] = Some(item);
+        self.write_idx = (self.write_idx + 1) % cap;
+        self.len += 1;
+        true
+    }
+
+    pub fn pop(&mut self) -> Option<T> {
+        let cap = self.buf.len();
+        if self.len == 0 {
+            self.underruns = self.underruns.saturating_add(1);
+            return None;
+        }
+        let item = self.buf[self.read_idx].take();
+        self.read_idx = (self.read_idx + 1) % cap;
+        self.len -= 1;
+        item
+    }
+
+    pub fn overruns(&self) -> u64 {
+        self.overruns
+    }
+
+    pub fn underruns(&self) -> u64 {
+        self.underruns
+    }
+}
+
+#[cfg(test)]
+mod telemetry_ring_tests {
+    use super::*;
+
+    #[test]
+    fn tracks_fifo_overruns_and_underruns() {
+        let mut ring = TelemetryRingBuffer::with_capacity(2);
+        assert_eq!(ring.pop(), None);
+        assert_eq!(ring.underruns(), 1);
+        assert!(ring.push(1.0_f32));
+        assert!(ring.push(2.0_f32));
+        assert!(!ring.push(3.0_f32));
+        assert_eq!(ring.overruns(), 1);
+        assert_eq!(ring.pop(), Some(1.0_f32));
+        assert_eq!(ring.pop(), Some(2.0_f32));
+        assert_eq!(ring.pop(), None);
+        assert_eq!(ring.underruns(), 2);
+    }
+}
