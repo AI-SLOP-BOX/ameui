@@ -434,9 +434,7 @@ impl UnifiedMotion {
         } else {
             self.sample_slot(slot, now_ms)
         };
-        if finished
-            && let Some(slot_mut) = self.slots[idx].as_mut()
-        {
+        if finished && let Some(slot_mut) = self.slots[idx].as_mut() {
             slot_mut.active = false;
         }
         sampled
