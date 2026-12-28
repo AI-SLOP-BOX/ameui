@@ -51,6 +51,7 @@ impl TextDirection {
         if let Some(script) = parts
             .iter()
             .skip(1)
+            .take_while(|p| p.len() != 1)
             .find(|p| p.len() == 4 && p.bytes().all(|b| b.is_ascii_alphabetic()))
         {
             match script.as_str() {
