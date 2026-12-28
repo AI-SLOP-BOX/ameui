@@ -52,7 +52,10 @@ impl SpellcheckIssue {
     /// Returns `true` when two byte spans overlap with positive length.
     #[must_use]
     pub const fn overlaps(&self, other: &Self) -> bool {
-        self.start < other.end && other.start < self.end
+        self.start < self.end
+            && other.start < other.end
+            && self.start < other.end
+            && other.start < self.end
     }
 }
 
@@ -251,7 +254,7 @@ impl SpellcheckIssue {
 pub fn apply_all_primary_suggestions(text: &str, issues: Vec<SpellcheckIssue>) -> String {
     let mut out = text.to_owned();
     let mut ordered = deduplicate_issues(text, issues);
-    ordered.sort_by(|a, b| b.start.cmp(&a.start));
+    ordered.sort_by(|a, b| b.start.cmp(&a.start).then_with(|| b.end.cmp(&a.end)));
     for issue in ordered {
         if let Some(replacement) = issue.primary_suggestion()
             && issue.end <= out.len()

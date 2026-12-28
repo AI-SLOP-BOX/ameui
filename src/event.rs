@@ -210,6 +210,11 @@ impl Shortcut {
                     }
                 }
                 k => {
+                    if key.is_some() {
+                        return Err(format!(
+                            "shortcut pattern '{pattern}' contains multiple triggers"
+                        ));
+                    }
                     key = Some(k.to_ascii_lowercase());
                 }
             }
