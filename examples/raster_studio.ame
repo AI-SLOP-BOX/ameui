@@ -86,12 +86,12 @@ app RasterStudio {
     Card {
       VStack(spacing: 8) {
         Caption("TOOLS")
-        If(tool_move_active) { Button("⌖", action: tool_move, tone: primary, size: small) } else { Button("⌖", action: tool_move, tone: secondary, size: small) }
-        If(tool_select_active) { Button("▧", action: tool_select, tone: primary, size: small) } else { Button("▧", action: tool_select, tone: secondary, size: small) }
-        If(tool_brush_active) { Button("✳", action: tool_brush, tone: primary, size: small) } else { Button("✳", action: tool_brush, tone: secondary, size: small) }
+        If(tool_move_active) { Button("+", action: tool_move, tone: primary, size: small) } else { Button("+", action: tool_move, tone: secondary, size: small) }
+        If(tool_select_active) { Button("#", action: tool_select, tone: primary, size: small) } else { Button("#", action: tool_select, tone: secondary, size: small) }
+        If(tool_brush_active) { Button("*", action: tool_brush, tone: primary, size: small) } else { Button("*", action: tool_brush, tone: secondary, size: small) }
         If(tool_type_active) { Button("T", action: tool_type, tone: primary, size: small) } else { Button("T", action: tool_type, tone: secondary, size: small) }
-        If(tool_shape_active) { Button("◇", action: tool_shape, tone: primary, size: small) } else { Button("◇", action: tool_shape, tone: secondary, size: small) }
-        If(tool_hand_active) { Button("✋", action: tool_hand, tone: primary, size: small) } else { Button("✋", action: tool_hand, tone: secondary, size: small) }
+        If(tool_shape_active) { Button("o", action: tool_shape, tone: primary, size: small) } else { Button("o", action: tool_shape, tone: secondary, size: small) }
+        If(tool_hand_active) { Button("H", action: tool_hand, tone: primary, size: small) } else { Button("H", action: tool_hand, tone: secondary, size: small) }
         Caption("FG / BG")
       }
     }
@@ -132,14 +132,14 @@ app RasterStudio {
           HStack(spacing: 8) {
             Caption("{selected_tool} TOOL")
             Spacer
-            Caption("Auto-Select  ☑")
+            Caption("Auto-Select  [x]")
           }
         }
       } else {
         Padding(6) {
           HStack(spacing: 8) {
             Caption("{selected_tool} TOOL")
-            Caption("☑ Auto-Select: Layer     ☐ Show Transform Controls")
+            Caption("[x] Auto-Select: Layer     [ ] Show Transform Controls")
             Spacer
             Caption("Align  ·  Distribute  ·  More")
           }
@@ -183,7 +183,7 @@ app RasterStudio {
               TextField(artwork_width, "W", action: zoom_changed)
               TextField(artwork_height, "H", action: zoom_changed)
             }
-            Caption("BLEND MODE  Normal  ▾      OPACITY  100%")
+            Caption("BLEND MODE  Normal  v      OPACITY  100%")
           }
         }
       }
@@ -194,25 +194,25 @@ app RasterStudio {
               Text("LAYERS", size: 12)
               Caption("CHANNELS   PATHS")
               Spacer
-              Button("＋", action: tool_select, tone: secondary, size: small)
+              Button("+", action: tool_select, tone: secondary, size: small)
             }
-            Caption("Normal  ▾     Opacity  100%     Fill  100%")
+            Caption("Normal  v     Opacity  100%     Fill  100%")
             TextField(search, "Filter layers", action: search_changed)
             HStack(spacing: 6) {
-              Caption("◉")
-              Button("▧  {layer_name}", action: tool_move, tone: primary, size: small)
+              Caption("o")
+              Button("#  {layer_name}", action: tool_move, tone: primary, size: small)
             }
             HStack(spacing: 6) {
-              Caption("◉")
-              Button("▧  Mountains", action: tool_select, tone: secondary, size: small)
+              Caption("o")
+              Button("#  Mountains", action: tool_select, tone: secondary, size: small)
             }
             HStack(spacing: 6) {
-              Caption("◉")
-              Button("◉  Color grade", action: tool_brush, tone: secondary, size: small)
+              Caption("o")
+              Button("o  Color grade", action: tool_brush, tone: secondary, size: small)
             }
             HStack(spacing: 6) {
-              Caption("◉")
-              Button("▧  Background", action: tool_hand, tone: secondary, size: small)
+              Caption("o")
+              Button("#  Background", action: tool_hand, tone: secondary, size: small)
             }
           }
         }
