@@ -127,8 +127,14 @@ fn tokenize(path: &str) -> Result<Vec<Tok>, ParseError> {
             i += 1;
         }
         let mut digits = 0;
+        let mut seen_dot = false;
         while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'.') {
-            if bytes[i].is_ascii_digit() {
+            if bytes[i] == b'.' {
+                if seen_dot {
+                    break;
+                }
+                seen_dot = true;
+            } else {
                 digits += 1;
             }
             i += 1;
@@ -191,6 +197,9 @@ pub fn parse_path(path: &str) -> Result<Vec<Point>, ParseError> {
 
     while i < tokens.len() {
         if let Tok::Cmd(c) = tokens[i] {
+            if points.is_empty() && !c.eq_ignore_ascii_case(&'m') {
+                return Err(ParseError::MissingCommand);
+            }
             cmd = Some(c);
             i += 1;
             if c.eq_ignore_ascii_case(&'z') {
@@ -242,6 +251,9 @@ pub fn parse_path(path: &str) -> Result<Vec<Point>, ParseError> {
                 points.push(current);
             }
             _ => return Err(ParseError::UnknownCommand(c)),
+        }
+        if !current.x.is_finite() || !current.y.is_finite() {
+            return Err(ParseError::InvalidNumber);
         }
     }
     if points.is_empty() {
