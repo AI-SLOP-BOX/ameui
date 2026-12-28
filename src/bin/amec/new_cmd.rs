@@ -259,7 +259,13 @@ pub(super) fn format_file(path: &str, check_only: bool) -> Result<(), String> {
         println!("{path}: already formatted");
         Ok(())
     } else {
-        fs::write(path, formatted).map_err(|error| format!("{path}: {error}"))?;
+        let tmp = format!("{path}.tmp-{}", std::process::id());
+        fs::write(&tmp, formatted)
+            .and_then(|()| fs::rename(&tmp, path))
+            .map_err(|error| {
+                let _ = fs::remove_file(&tmp);
+                format!("{path}: {error}")
+            })?;
         println!("{path}: formatted");
         Ok(())
     }
