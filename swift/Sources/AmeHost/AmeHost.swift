@@ -132,7 +132,9 @@ public final class AmeHost {
     /// Send a complete shared tree replacement.
     public func sendTree(_ tree: Data) throws {
         try AmeHost.validateTree(tree)
-        try write(tree)
+        let object = try JSONSerialization.jsonObject(with: tree, options: [])
+        let compact = try JSONSerialization.data(withJSONObject: object, options: [])
+        try write(compact)
     }
 
     /// Switch the semantic palette used by the native runtime. A non-nil
