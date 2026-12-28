@@ -56,8 +56,9 @@ impl CommandHistory {
     pub fn record(&mut self, entry: HistoryEntry) {
         if entry.undo_action.is_some() {
             self.undo_stack.push(entry);
-            if self.undo_stack.len() > self.max_depth {
-                self.undo_stack.remove(0);
+            let excess = self.undo_stack.len().saturating_sub(self.max_depth);
+            if excess > 0 {
+                self.undo_stack.drain(0..excess);
             }
             self.redo_stack.clear();
         }
