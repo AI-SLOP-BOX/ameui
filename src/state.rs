@@ -429,6 +429,7 @@ where
 
     /// Reads the current value through a shared reference without cloning.
     pub fn with<R>(&self, read: impl FnOnce(&T) -> R) -> R {
+        record_read(self.id);
         let current = self.value.lock().unwrap_or_else(|poison| {
             eprintln!("ame-ui: recovered poisoned state lock");
             poison.into_inner()
