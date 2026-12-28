@@ -71,7 +71,13 @@ impl AnimationSpec {
         if self.keyframes.is_empty() {
             return None;
         }
-        let progress = progress.clamp(0.0, 1.0);
+        let progress = if progress.is_finite() {
+            progress.clamp(0.0, 1.0)
+        } else if progress == f32::INFINITY {
+            1.0
+        } else {
+            0.0
+        };
         let total_ms = self.duration_ms as f32;
         let at_ms = progress * total_ms;
         let keys = &self.keyframes;
