@@ -248,7 +248,11 @@ impl Engine {
                 );
                 return;
             }
-            if let Err(error) = std::fs::write(path, bytes) {
+            let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+            if let Err(error) =
+                std::fs::write(&tmp, bytes).and_then(|()| std::fs::rename(&tmp, path))
+            {
+                let _ = std::fs::remove_file(&tmp);
                 eprintln!(
                     "ame-ui: failed to write pipeline cache {}: {error}",
                     path.display()
