@@ -158,6 +158,9 @@ impl SelectionModel {
     ) -> bool {
         let next = reorder::apply_shift_range(&self.selected, ordered_keys, anchor, current);
         let changed = next != self.selected;
+        if !ordered_keys.contains(&current) {
+            return false;
+        }
         self.selected = next;
         self.anchor = Some(current.to_owned());
         changed
