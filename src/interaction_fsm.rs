@@ -87,6 +87,9 @@ pub(crate) fn step(machines: &mut InteractionMachines, event: InteractionEvent) 
         InteractionEvent::PointerCancel => {
             effects.redraw = press_changed(&mut machines.press, PressEvent::PointerCancel);
             effects.redraw |= machines.drag.cancel();
+            effects.redraw |= machines.selection.abort();
+            effects.redraw |= machines.ime.cancel();
+            effects.redraw |= machines.hover.clear();
         }
         InteractionEvent::KeyboardDown(path) => {
             effects.redraw = press_changed(&mut machines.press, PressEvent::KeyboardDown(path));
