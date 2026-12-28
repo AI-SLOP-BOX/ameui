@@ -74,6 +74,7 @@ struct FormLink {
 /// while its request is current.
 pub struct FormState {
     form_id: u64,
+    errors_visible: bool,
     fields: HashMap<String, FormField>,
     links: Vec<FormLink>,
 }
@@ -82,6 +83,7 @@ impl Default for FormState {
     fn default() -> Self {
         Self {
             form_id: next_form_id(),
+            errors_visible: true,
             fields: HashMap::new(),
             links: Vec::new(),
         }
@@ -199,7 +201,8 @@ impl FormState {
             }
             self.run_pipeline(&target);
             if let Some(field) = self.fields.get_mut(&target) {
-                field.state.should_show_error &= field.state.error.is_some();
+                field.state.should_show_error =
+                    self.errors_visible && field.state.is_touched && field.state.error.is_some();
             }
         }
         true
@@ -308,6 +311,7 @@ impl FormState {
     /// Controls whether registered validation messages are displayed. This is
     /// useful when a form validates eagerly but should reveal errors on submit.
     pub fn set_errors_visible(&mut self, visible: bool) {
+        self.errors_visible = visible;
         for field in self.fields.values_mut() {
             field.state.should_show_error =
                 visible && field.state.is_validated && field.state.error.is_some();
