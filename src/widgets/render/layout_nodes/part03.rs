@@ -134,8 +134,16 @@ impl WidgetRenderer {
             .iter()
             .skip(range.start)
             .take(range.end.saturating_sub(range.start))
-            .map(|child| self.create_layout_node_in_parent(layout, child, false))
-            .collect::<Result<Vec<_>, _>>()?;
+            .map(|child| {
+                let child_layout = self.create_layout_node_in_parent(layout, child, false)?;
+                if variable_width {
+                    layout.set_flex_shrink_zero(child_layout)?;
+                } else {
+                    layout.set_fixed_width(child_layout, item_width)?;
+                }
+                Ok(child_layout)
+            })
+            .collect::<Result<Vec<_>, String>>()?;
         let mut children = Vec::with_capacity(body_children.len() + 2);
         if leading_width > 0.0 {
             children.push(leading);

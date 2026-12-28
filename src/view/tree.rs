@@ -62,6 +62,7 @@ impl ViewTree {
                         || node.identity != old_node.identity
                         || node.dependencies != old_node.dependencies
                         || node.kind != old_node.kind
+                        || node.modifiers != old_node.modifiers
                         || node.accessibility != old_node.accessibility
                         || node.children.len() != old_node.children.len()
                     {
