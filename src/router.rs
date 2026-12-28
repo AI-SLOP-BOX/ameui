@@ -247,6 +247,14 @@ impl RouterStack {
         if self.cursor == 0 {
             return None;
         }
+        let target = self.history[0].clone();
+        if self
+            .guards
+            .iter()
+            .any(|g| matches!(g(&target), RouteGuardDecision::Block(_)))
+        {
+            return None;
+        }
         self.cursor = 0;
         Some(&self.history[0])
     }
@@ -272,12 +280,15 @@ impl RouterStack {
             return None;
         }
         let target = self.history[self.cursor + 1].clone();
-        if self
-            .guards
-            .iter()
-            .any(|g| matches!(g(&target), RouteGuardDecision::Block(_)))
-        {
-            return None;
+        for g in &self.guards {
+            match g(&target) {
+                RouteGuardDecision::Allow => {}
+                RouteGuardDecision::Block(_) => return None,
+                RouteGuardDecision::Redirect(dest) => {
+                    let _ = self.replace(&dest);
+                    return Some(self.current());
+                }
+            }
         }
         self.cursor += 1;
         Some(&self.history[self.cursor])
