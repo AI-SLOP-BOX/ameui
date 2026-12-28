@@ -1,8 +1,8 @@
 use super::super::*;
 use super::a11y_kind_state::{apply_kind_accessibility_state, resolve_accessibility_label};
 use super::{
-    accesskit_id, canvas_item_accesskit_id, palette_command_accesskit_id,
-    palette_query_accesskit_id, password_reveal_accesskit_id,
+    canvas_item_accesskit_id, palette_command_accesskit_id, palette_query_accesskit_id,
+    password_reveal_accesskit_id, select_option_accesskit_id, stable_accesskit_id,
 };
 use crate::view::{AccessibilityLive, AccessibilityRole, ViewKind, ViewNode};
 use accesskit::{Action, Node, Rect, Role};
@@ -229,7 +229,8 @@ pub(super) fn append_accessibility_nodes(
     indexed.sort_by_key(|(_, order, _)| order.unwrap_or(u32::MAX));
     let mut child_ids = indexed
         .into_iter()
-        .map(|(_, _, id)| accesskit_id(id))
+        .filter_map(|(_, _, id)| view.children.iter().find(|c| c.id == id))
+        .map(|child| stable_accesskit_id(&child.identity))
         .collect::<Vec<_>>();
     if matches!(
         view.kind,
@@ -339,11 +340,43 @@ pub(super) fn append_accessibility_nodes(
     {
         node.set_toggled(accesskit::Toggled::from(*selected));
     }
+    let select_popup_options = if ctx.open_select == Some(&view.identity)
+        && let ViewKind::Select {
+            selected, options, ..
+        } = &view.kind
+    {
+        let mut opt_ids = Vec::with_capacity(options.len());
+        for idx in 0..options.len() {
+            opt_ids.push(select_option_accesskit_id(view.id, idx));
+        }
+        Some((selected.clone(), options.clone(), opt_ids))
+    } else {
+        None
+    };
     if node.role() == Role::ComboBox {
         node.set_expanded(ctx.open_select == Some(&view.identity));
     }
+    if let Some((_, _, ref opt_ids)) = select_popup_options {
+        let mut combined = node.children().to_vec();
+        combined.extend(opt_ids.iter().copied());
+        node.set_children(combined);
+    }
 
-    ctx.output.push((accesskit_id(view.id), node));
+    ctx.output.push((stable_accesskit_id(&view.identity), node));
+    if let Some((selected, options, opt_ids)) = select_popup_options {
+        for (option, opt_id) in options.into_iter().zip(opt_ids) {
+            let mut opt_node = Node::new(Role::ListBoxOption);
+            opt_node.set_label(option.label);
+            opt_node.set_selected(option.id == selected);
+            if option.disabled {
+                opt_node.set_disabled();
+            } else {
+                opt_node.add_action(Action::Click);
+                opt_node.add_action(Action::Focus);
+            }
+            ctx.output.push((opt_id, opt_node));
+        }
+    }
     if let Some((query_id, query_label, query_rect, rows, row_ids)) = palette_children {
         let mut query_node = Node::new(Role::TextInput);
         query_node.set_label(query_label);
