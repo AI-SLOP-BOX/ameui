@@ -604,7 +604,6 @@ impl<A: App> UiTestHarness<A> {
 
 #[cfg(test)]
 mod window_focus_title_bar_tests {
-    use super::*;
 
     #[test]
     fn title_bar_style_reflects_window_focus_state() {
