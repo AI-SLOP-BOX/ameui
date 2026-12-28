@@ -252,7 +252,7 @@ impl MultiGestureRecognizer {
             ActiveState::Pressed {
                 start_x, start_y, ..
             } => {
-                if (x - start_x).hypot(y - start_y) > self.config.drag_slop_px {
+                if (x - start_x).hypot(y - start_y) >= self.config.drag_slop_px {
                     self.pending_tap = None;
                     return None;
                 }

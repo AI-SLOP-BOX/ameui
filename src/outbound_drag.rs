@@ -82,7 +82,17 @@ fn path_to_file_uri(path: &str) -> String {
     if path.starts_with("file:") {
         return path.to_owned();
     }
-    let slash_path = path.replace('\\', "/");
+    let bytes = path.as_bytes();
+    let is_windows_drive = bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/');
+    let is_unc = path.starts_with(r"\\");
+    let slash_path = if is_windows_drive || is_unc {
+        path.replace('\\', "/")
+    } else {
+        path.to_owned()
+    };
     let anchored = if slash_path.starts_with('/') {
         slash_path
     } else {

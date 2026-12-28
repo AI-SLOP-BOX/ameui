@@ -107,6 +107,7 @@ impl DragReleaseSpring {
     /// callers can inspect exactly what they supplied. Rest thresholds use the
     /// defaults (matching `motion::spring`) so headless pins are comparable.
     pub fn new(target: f32, stiffness: f32, damping: f32) -> Self {
+        let target = if target.is_finite() { target } else { 0.0 };
         Self {
             state: SpringState::new(target, 0.0),
             target,
