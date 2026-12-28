@@ -313,30 +313,7 @@ impl WidgetRenderer {
                             ButtonTone::Ghost | ButtonTone::Overlay => None,
                         }
                     };
-                    if !*disabled
-                        && matches!(tone, ButtonTone::Primary | ButtonTone::Secondary)
-                        && bounds.size.width > 8.0
-                        && bounds.size.height > 8.0
-                    {
-                        let inset_x = (corner_radius as f32 * 0.55).max(3.0);
-                        if bounds.size.width > inset_x * 2.0 {
-                            let top_edge = vello::kurbo::Line::new(
-                                (f64::from(x + inset_x), f64::from(y + 1.0)),
-                                (
-                                    f64::from(x + bounds.size.width - inset_x),
-                                    f64::from(y + 1.0),
-                                ),
-                            );
-                            let highlight_alpha = if bg_luma > 128.0 { 95 } else { 26 };
-                            scene.stroke(
-                                &vello::kurbo::Stroke::new(1.0),
-                                body_transform,
-                                Color::from_rgba8(255, 255, 255, highlight_alpha),
-                                None,
-                                &top_edge,
-                            );
-                        }
-                    }
+
                     if let Some(border) = border_color {
                         scene.stroke(
                             &vello::kurbo::Stroke::new(1.0),
