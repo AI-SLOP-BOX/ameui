@@ -118,7 +118,11 @@ impl StateSnapshot {
             let tag = read_u8(payload, &mut cur)?;
             let val = match tag {
                 0 => SnapshotValue::Null,
-                1 => SnapshotValue::Bool(read_u8(payload, &mut cur)? != 0),
+                1 => match read_u8(payload, &mut cur)? {
+                    0 => SnapshotValue::Bool(false),
+                    1 => SnapshotValue::Bool(true),
+                    other => return Err(format!("invalid snapshot boolean byte {other}")),
+                },
                 2 => {
                     let raw: [u8; 8] = read_slice(payload, &mut cur, 8)?
                         .try_into()
@@ -141,6 +145,9 @@ impl StateSnapshot {
                 }
                 other => return Err(format!("unknown snapshot value tag {other}")),
             };
+            if entries.contains_key(&key) {
+                return Err(format!("duplicate snapshot key '{key}'"));
+            }
             entries.insert(key, val);
         }
         if cur != payload.len() {
