@@ -22,10 +22,10 @@ public final class AmeHost implements AutoCloseable {
     public static final int PROTOCOL_VERSION = 10;
     public static final int TREE_VERSION = 80;
 
-    private static final Pattern VERSION = Pattern.compile("\\\"version\\\"\\s*:\\s*(\\d+)");
+    private static final Pattern VERSION = Pattern.compile("\\\"version\\\"\\s*:\\s*(\\d+)(?=\\s*[,}])");
     private static final Pattern TYPE = Pattern.compile("\\\"type\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
-    private static final Pattern PROTOCOL = Pattern.compile("\\\"protocol_version\\\"\\s*:\\s*(\\d+)");
-    private static final Pattern TREE = Pattern.compile("\\\"tree_version\\\"\\s*:\\s*(\\d+)");
+    private static final Pattern PROTOCOL = Pattern.compile("\\\"protocol_version\\\"\\s*:\\s*(\\d+)(?=\\s*[,}])");
+    private static final Pattern TREE = Pattern.compile("\\\"tree_version\\\"\\s*:\\s*(\\d+)(?=\\s*[,}])");
     private static final Pattern THEME = Pattern.compile("\\\"theme\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
     private static final Pattern ACCENT = Pattern.compile("#[0-9a-fA-F]{6}");
 

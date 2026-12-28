@@ -26,10 +26,10 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
         const val PROTOCOL_VERSION = 10
         const val TREE_VERSION = 80
 
-        private val VERSION = Pattern.compile("\\\"version\\\"\\s*:\\s*(\\d+)")
+        private val VERSION = Pattern.compile("\\\"version\\\"\\s*:\\s*(\\d+)(?=\\s*[,}])")
         private val TYPE = Pattern.compile("\\\"type\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
-        private val PROTOCOL = Pattern.compile("\\\"protocol_version\\\"\\s*:\\s*(\\d+)")
-        private val TREE = Pattern.compile("\\\"tree_version\\\"\\s*:\\s*(\\d+)")
+        private val PROTOCOL = Pattern.compile("\\\"protocol_version\\\"\\s*:\\s*(\\d+)(?=\\s*[,}])")
+        private val TREE = Pattern.compile("\\\"tree_version\\\"\\s*:\\s*(\\d+)(?=\\s*[,}])")
         private val THEME = Pattern.compile("\\\"theme\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
 
         private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991L
