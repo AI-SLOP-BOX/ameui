@@ -550,3 +550,45 @@ mod part01_selection;
 #[cfg(test)]
 #[path = "part01_tests.rs"]
 mod focus_scope_tests;
+
+impl WidgetRenderer {
+    /// Programmatically moves focus to an existing enabled text field or button
+    /// identified by its stable `NodePath`, returning `true` when applied (#1228).
+    pub fn request_focus_by_path(&mut self, identity: &crate::view::NodePath) -> bool {
+        if let Some(field) = self
+            .text_field_bounds
+            .iter()
+            .find(|b| &b.identity == identity && b.editable)
+            .cloned()
+        {
+            self.set_focused_text_field(Some(field.identity));
+            self.focused_button = None;
+            return true;
+        }
+        if let Some(btn) = self
+            .button_bounds
+            .iter()
+            .find(|b| &b.identity == identity && !b.disabled)
+            .cloned()
+        {
+            self.set_focused_text_field(None);
+            self.focused_button = Some(btn.identity);
+            return true;
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod programmatic_focus_tests {
+    use super::*;
+
+    #[test]
+    fn request_focus_by_path_returns_false_for_missing_target_and_clear_resets() {
+        let mut renderer = WidgetRenderer::new();
+        let missing = crate::view::NodePath::default();
+        assert!(!renderer.request_focus_by_path(&missing));
+        renderer.clear_focus();
+        assert!(renderer.focused_button.is_none());
+    }
+}
