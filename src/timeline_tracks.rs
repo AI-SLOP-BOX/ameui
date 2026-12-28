@@ -30,7 +30,7 @@ pub fn evaluate_keyframes(keyframes: &[Keyframe], time_sec: f64) -> Option<f64> 
     let mut sorted: Vec<Keyframe> = keyframes
         .iter()
         .copied()
-        .filter(|k| k.time_sec.is_finite())
+        .filter(|k| k.time_sec.is_finite() && k.value.is_finite())
         .collect();
     if sorted.is_empty() {
         return None;
@@ -52,7 +52,12 @@ pub fn evaluate_keyframes(keyframes: &[Keyframe], time_sec: f64) -> Option<f64> 
                 return Some(a.value);
             }
             let span = b.time_sec - a.time_sec;
-            let t = ((time_sec - a.time_sec) / span).clamp(0.0, 1.0);
+            let t = if span.is_finite() {
+                ((time_sec - a.time_sec) / span).clamp(0.0, 1.0)
+            } else {
+                let half_span = b.time_sec * 0.5 - a.time_sec * 0.5;
+                ((time_sec * 0.5 - a.time_sec * 0.5) / half_span).clamp(0.0, 1.0)
+            };
             let eased = match a.curve {
                 EasingCurve::Step => 0.0,
                 EasingCurve::Linear => t,
