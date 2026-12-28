@@ -321,6 +321,8 @@ impl<A: App> AmeApplication<A> {
                                             );
                                             self.context = new_context;
                                             *surface = new_surface;
+                                            let _gen =
+                                                self.gpu_recovery.advance_device_generation();
                                             window.request_redraw();
                                         }
                                         Err(err) => eprintln!(
