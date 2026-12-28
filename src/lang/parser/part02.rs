@@ -628,7 +628,7 @@ impl Parser {
             bindings,
             default_bindings,
             shortcut_bindings: self.shortcut_bindings,
-            view,
+            view: view.clone(),
             components,
             binding_types,
             select_option_ids,
@@ -648,7 +648,11 @@ impl Parser {
             app_event_sender: None,
             toast_queue: crate::notification::ToastQueue::default(),
             async_guards: crate::async_guard::AsyncActionGuard::default(),
-            field_validations: HashMap::new(),
+            field_validations: {
+                let mut map = HashMap::new();
+                collect_form_field_validations(&view, &mut map);
+                map
+            },
             validation_errors: HashMap::new(),
             backup_history: crate::backup::BackupHistory::default(),
             search_registry: crate::search::SavedSearchRegistry::default(),
@@ -705,5 +709,42 @@ impl Parser {
         // catalog the app actually has, before its first view tree is lowered.
         runtime.apply_host_locale();
         Ok(runtime)
+    }
+}
+
+fn collect_form_field_validations(
+    widget: &Widget,
+    out: &mut HashMap<String, crate::form_validation::FieldValidationSpec>,
+) {
+    if let Widget::FormField {
+        error_binding,
+        validate,
+        child,
+        ..
+    } = widget
+        && !validate.is_empty()
+        && let Some(binding) = first_field_binding(child)
+    {
+        out.insert(
+            binding.to_owned(),
+            crate::form_validation::FieldValidationSpec {
+                rules: validate.clone(),
+                error_binding: error_binding.clone().unwrap_or_default(),
+            },
+        );
+    }
+    for child in super::validation::validation_children(widget) {
+        collect_form_field_validations(child, out);
+    }
+}
+
+fn first_field_binding(widget: &Widget) -> Option<&str> {
+    match widget {
+        Widget::TextField { binding, .. } | Widget::TextArea { binding, .. } => {
+            Some(binding.as_str())
+        }
+        _ => super::validation::validation_children(widget)
+            .into_iter()
+            .find_map(first_field_binding),
     }
 }
