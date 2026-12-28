@@ -483,18 +483,18 @@ fn apply_table_semantics(node: &mut Node) {
             // Matches lowered label "Table, {rows} rows, {cols} columns"
             if let Some(rest) = label.strip_prefix("Table, ") {
                 let mut parts = rest.split(", ");
-                if let Some(rows) = parts
+                let rows = parts
                     .next()
                     .and_then(|s| s.strip_suffix(" rows"))
-                    .and_then(|s| s.parse::<usize>().ok())
-                {
-                    node.set_row_count(rows);
-                }
-                if let Some(cols) = parts
+                    .and_then(|s| s.parse::<usize>().ok());
+                let cols = parts
                     .next()
                     .and_then(|s| s.strip_suffix(" columns"))
-                    .and_then(|s| s.parse::<usize>().ok())
-                {
+                    .and_then(|s| s.parse::<usize>().ok());
+                if let Some(rows) = rows {
+                    node.set_row_count(rows);
+                }
+                if let Some(cols) = cols {
                     node.set_column_count(cols);
                 }
             }

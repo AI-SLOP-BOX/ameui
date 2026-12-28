@@ -143,6 +143,7 @@ impl StaticViewEmitter {
                 id,
                 scroll_to,
                 scrollbar,
+                ..
             } => {
                 if let Some(id) = id {
                     self.output.push_str(&format!(
