@@ -145,7 +145,7 @@ impl WidgetRenderer {
             .collect::<HashMap<_, _>>();
         let mut root = accesskit::Node::new(accesskit::Role::Window);
         root.set_label(window_title.to_owned());
-        root.set_children(vec![accesskit_id(tree.root.id)]);
+        root.set_children(vec![stable_accesskit_id(&tree.root.identity)]);
         let mut nodes = vec![(accesskit::NodeId(0), root)];
         self.canvas_item_a11y_targets.clear();
         let mut walk_ctx = a11y_nodes::A11yWalkCtx {
@@ -185,8 +185,12 @@ impl WidgetRenderer {
                             .iter()
                             .find(|target| &target.identity == identity)
                     })
-                    .map_or(accesskit::NodeId(0), |target| accesskit_id(target.id))
+                    .map_or(accesskit::NodeId(0), |target| {
+                        stable_accesskit_id(&target.identity)
+                    })
             });
+        let mut stable_to_view = HashMap::new();
+        collect_stable_id_map(&tree.root, &mut stable_to_view);
         for (ak_id, ak_node) in &nodes {
             if ak_id.0 == 0 || (ak_id.0 & (1_u64 << 63)) != 0 {
                 continue;
@@ -194,7 +198,9 @@ impl WidgetRenderer {
             let Some(live) = ak_node.live() else {
                 continue;
             };
-            let view_id = ViewId(ak_id.0 - 1);
+            let Some(&view_id) = stable_to_view.get(ak_id) else {
+                continue;
+            };
             let policy = match live {
                 accesskit::Live::Off => crate::a11y_bridge::LivePolicy::Off,
                 accesskit::Live::Polite => crate::a11y_bridge::LivePolicy::Polite,
@@ -222,8 +228,9 @@ impl WidgetRenderer {
             }
         }
         self.a11y_last_announced.retain(|view_id, _| {
-            let target_id = accesskit::NodeId(view_id.0);
-            nodes.iter().any(|(node_id, _)| *node_id == target_id)
+            stable_to_view.iter().any(|(node_id, mapped)| {
+                mapped == view_id && nodes.iter().any(|(id, _)| id == node_id)
+            })
         });
         accesskit::TreeUpdate {
             nodes,
@@ -252,7 +259,17 @@ impl WidgetRenderer {
 
 /// Computes a stable semantic NodeId from a node's logical NodePath.
 /// Reserves bit 63 for synthetic child IDs (canvas items, palette rows, reveal buttons).
-pub(super) fn stable_accesskit_id(identity: &crate::view::NodePath) -> accesskit::NodeId {
+fn collect_stable_id_map(
+    node: &crate::view::ViewNode,
+    map: &mut HashMap<accesskit::NodeId, ViewId>,
+) {
+    map.insert(stable_accesskit_id(&node.identity), node.id);
+    for child in &node.children {
+        collect_stable_id_map(child, map);
+    }
+}
+
+pub(crate) fn stable_accesskit_id(identity: &crate::view::NodePath) -> accesskit::NodeId {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     identity.hash(&mut hasher);
@@ -282,6 +299,16 @@ pub(super) fn canvas_item_accesskit_id(view_id: ViewId, item_index: usize) -> ac
 pub(super) fn palette_query_accesskit_id(view_id: ViewId) -> accesskit::NodeId {
     let slot = (view_id.0.saturating_add(1)) & 0x3FFF_FFFF;
     accesskit::NodeId(0xC000_0000_0000_0000 | (slot << 32))
+}
+
+/// Stable auxiliary node ID for an option row inside an open `Select` popup.
+pub(super) fn select_option_accesskit_id(
+    view_id: ViewId,
+    option_index: usize,
+) -> accesskit::NodeId {
+    let slot = (view_id.0.saturating_add(1)) & 0x3FFF_FFFF;
+    let item_slot = (option_index.saturating_add(1) as u64) & 0xFFFF_FFFF;
+    accesskit::NodeId(0xA000_0000_0000_0000 | (slot << 32) | item_slot)
 }
 
 /// Stable auxiliary node ID for a visible `CommandPalette` row.
@@ -492,8 +519,8 @@ mod a11y_bridge_wiring_tests {
         .build()
         .expect("builds")
         .tree;
-        let bg_id = accesskit_id(tree.root.children[0].id);
-        let fg_id = accesskit_id(tree.root.children[1].id);
+        let bg_id = stable_accesskit_id(&tree.root.children[0].identity);
+        let fg_id = stable_accesskit_id(&tree.root.children[1].identity);
         renderer.overlay_dismiss_bounds.push(OverlayDismissBounds {
             id: tree.root.id,
             identity: tree.root.children[1].identity.clone(),

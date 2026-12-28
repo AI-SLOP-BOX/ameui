@@ -59,7 +59,7 @@ impl WidgetRenderer {
         }
         self.select_search_preedit.clear();
         self.select_search_query.push_str(&filtered);
-        self.select_menu_cursor = 0;
+        self.select_menu_cursor = self.first_enabled_select_cursor();
         self.select_menu_scroll = 0;
         self.invalidate_paint_cache();
         true
@@ -81,7 +81,7 @@ impl WidgetRenderer {
             return false;
         };
         self.select_search_query.truncate(last_idx);
-        self.select_menu_cursor = 0;
+        self.select_menu_cursor = self.first_enabled_select_cursor();
         self.select_menu_scroll = 0;
         self.invalidate_paint_cache();
         true
@@ -130,6 +130,28 @@ impl WidgetRenderer {
             return Some(rect);
         }
         Some((bounds.menu_x + 14.0, bounds.menu_y + 5.0, 1.0, 26.0))
+    }
+
+    fn first_enabled_select_cursor(&self) -> usize {
+        let Some(identity) = self.open_select.as_ref() else {
+            return 0;
+        };
+        let Some(bounds) = self
+            .select_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)
+        else {
+            return 0;
+        };
+        let filtered = if bounds.searchable {
+            crate::widgets::select_filtered_indices(&bounds.options, &self.select_search_query)
+        } else {
+            bounds.menu_filtered.clone()
+        };
+        filtered
+            .iter()
+            .position(|&idx| bounds.options.get(idx).is_some_and(|opt| !opt.disabled))
+            .unwrap_or(0)
     }
 
     /// Commits the highlighted row of an open select menu (Enter). Works
@@ -463,5 +485,46 @@ mod menu_regression_tests {
         renderer.select_search_query = "Option 12".to_owned();
         assert!(!renderer.select_menu_can_scroll_at(40.0, 120.0));
         assert!(!renderer.scroll_select_menu_by_pixels_at(40.0, 120.0, -96.0));
+    }
+
+    #[test]
+    fn typeahead_skips_disabled_and_open_menu_respects_dynamic_disable() {
+        let mut renderer = WidgetRenderer::new();
+        let identity = NodePath::default();
+        renderer.select_bounds.push(SelectBounds {
+            id: ViewId(7),
+            identity: identity.clone(),
+            x: 10.0,
+            y: 10.0,
+            width: 200.0,
+            height: 36.0,
+            menu_x: 10.0,
+            menu_y: 50.0,
+            menu_width: 200.0,
+            menu_scale: 1.0,
+            visible_count: 6,
+            selected: "a".to_owned(),
+            options: vec![
+                SelectOption::new("a", "Apple"),
+                SelectOption::new("b", "Berry Sold Out").disabled(true),
+                SelectOption::new("c", "Berry Fresh"),
+            ],
+            searchable: true,
+            disabled: false,
+            menu_filtered: Vec::new(),
+            menu_start: 0,
+            search_ime_cursor_rect: None,
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+            clips: Vec::new(),
+        });
+        renderer.open_select = Some(identity);
+
+        // Typing "Berry" skips the disabled match at index 0 and lands on "Berry Fresh".
+        assert!(renderer.select_search_append("Berry"));
+        assert_eq!(renderer.select_menu_cursor, 1);
+
+        // Dynamically disabling the highlighted option while popup is open blocks commit.
+        renderer.select_bounds[0].options[2].disabled = true;
+        assert_eq!(renderer.commit_open_select(), None);
     }
 }
