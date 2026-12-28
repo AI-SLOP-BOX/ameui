@@ -474,19 +474,140 @@ impl Parser {
             "FormField" => {
                 self.expect_symbol('(')?;
                 let label = self.take_string("form field label")?;
-                let error_binding = if self.at_symbol(',') {
+                let mut error_binding = None;
+                let mut validate = Vec::new();
+                while self.at_symbol(',') {
                     self.advance();
-                    self.expect_keyword("error")?;
+                    if self.at_symbol(')') {
+                        break;
+                    }
+                    let option = self.take_ident("FormField option (`error` or `validate`)")?;
                     self.expect_symbol(':')?;
-                    Some(self.take_control_binding("String error binding")?)
-                } else {
-                    None
-                };
+                    match option.as_str() {
+                        "error" => {
+                            if error_binding.is_some() {
+                                return Err(
+                                    self.error_here("duplicate `error:` option on FormField")
+                                );
+                            }
+                            error_binding =
+                                Some(self.take_control_binding("String error binding")?);
+                        }
+                        "validate" => {
+                            self.expect_symbol('[')?;
+                            while !self.at_symbol(']') {
+                                let rule_name = self.take_ident("validation rule")?;
+                                let rule = match rule_name.as_str() {
+                                    "required" => {
+                                        if self.at_symbol('(') {
+                                            self.advance();
+                                            let rule = if self.at_symbol(')') {
+                                                crate::form_validation::ValidationRule::required()
+                                            } else {
+                                                let msg = self
+                                                    .take_string("required validation message")?;
+                                                crate::form_validation::ValidationRule::required_with(msg)
+                                            };
+                                            self.expect_symbol(')')?;
+                                            rule
+                                        } else {
+                                            crate::form_validation::ValidationRule::required()
+                                        }
+                                    }
+                                    "min_length" => {
+                                        self.expect_symbol('(')?;
+                                        let min = self.take_u64("min_length value")? as usize;
+                                        let rule = if self.at_symbol(',') {
+                                            self.advance();
+                                            let msg =
+                                                self.take_string("min_length validation message")?;
+                                            crate::form_validation::ValidationRule::min_length_with(
+                                                min, msg,
+                                            )
+                                        } else {
+                                            crate::form_validation::ValidationRule::min_length(min)
+                                        };
+                                        self.expect_symbol(')')?;
+                                        rule
+                                    }
+                                    "max_length" => {
+                                        self.expect_symbol('(')?;
+                                        let max = self.take_u64("max_length value")? as usize;
+                                        let rule = if self.at_symbol(',') {
+                                            self.advance();
+                                            let msg =
+                                                self.take_string("max_length validation message")?;
+                                            crate::form_validation::ValidationRule::max_length_with(
+                                                max, msg,
+                                            )
+                                        } else {
+                                            crate::form_validation::ValidationRule::max_length(max)
+                                        };
+                                        self.expect_symbol(')')?;
+                                        rule
+                                    }
+                                    "range" => {
+                                        self.expect_symbol('(')?;
+                                        let min = self.take_f64("range min")?;
+                                        self.expect_symbol(',')?;
+                                        let max = self.take_f64("range max")?;
+                                        let rule = if self.at_symbol(',') {
+                                            self.advance();
+                                            let msg =
+                                                self.take_string("range validation message")?;
+                                            crate::form_validation::ValidationRule::range_with(
+                                                min, max, msg,
+                                            )
+                                        } else {
+                                            crate::form_validation::ValidationRule::range(min, max)
+                                        };
+                                        self.expect_symbol(')')?;
+                                        rule
+                                    }
+                                    "regex" => {
+                                        self.expect_symbol('(')?;
+                                        let pattern = self.take_string("regex pattern")?;
+                                        let rule = if self.at_symbol(',') {
+                                            self.advance();
+                                            let msg =
+                                                self.take_string("regex validation message")?;
+                                            crate::form_validation::ValidationRule::regex_with(
+                                                pattern, msg,
+                                            )
+                                        } else {
+                                            crate::form_validation::ValidationRule::regex(pattern)
+                                        };
+                                        self.expect_symbol(')')?;
+                                        rule
+                                    }
+                                    other => {
+                                        return Err(self.error_here(format!(
+                                            "unknown validation rule `{other}`; expected `required`, `min_length`, `max_length`, `range`, or `regex`"
+                                        )));
+                                    }
+                                };
+                                validate.push(rule);
+                                if self.at_symbol(',') {
+                                    self.advance();
+                                } else {
+                                    break;
+                                }
+                            }
+                            self.expect_symbol(']')?;
+                        }
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown FormField option `{other}`; expected `error` or `validate`"
+                            )));
+                        }
+                    }
+                }
                 self.expect_symbol(')')?;
                 let child = self.parse_widget_block()?;
                 Ok(Widget::FormField {
                     label,
                     error_binding,
+                    validate,
                     child: Box::new(child),
                 })
             }
