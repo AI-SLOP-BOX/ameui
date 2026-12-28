@@ -212,7 +212,7 @@ pub const DEFAULT_ANNOUNCEMENT_QUEUE_CAP: usize = 32;
 #[derive(Debug, Clone)]
 pub struct BoundedAnnouncementQueue {
     max_len: usize,
-    pending: std::collections::VecDeque<Announcement>,
+    pending: std::collections::VecDeque<(String, Announcement)>,
     last_announced: std::collections::HashMap<String, (A11yNode, u64)>,
     dropped_count: u64,
 }
@@ -251,27 +251,31 @@ impl BoundedAnnouncementQueue {
         if decision.is_delivered() {
             self.last_announced
                 .insert(identity.to_owned(), (node.clone(), generation));
-            self.enqueue(decision.clone());
+            self.enqueue(identity.to_owned(), decision.clone());
         }
         decision
     }
 
-    fn enqueue(&mut self, announcement: Announcement) {
+    fn enqueue(&mut self, identity: String, announcement: Announcement) {
         if self.pending.len() >= self.max_len {
             let evict_index = self
                 .pending
                 .iter()
-                .position(|item| !item.interrupts())
+                .position(|(_, item)| !item.interrupts())
                 .unwrap_or(0);
-            self.pending.remove(evict_index);
+            if let Some((evicted_id, _)) = self.pending.remove(evict_index)
+                && !self.pending.iter().any(|(id, _)| id == &evicted_id)
+            {
+                self.last_announced.remove(&evicted_id);
+            }
             self.dropped_count = self.dropped_count.saturating_add(1);
         }
-        self.pending.push_back(announcement);
+        self.pending.push_back((identity, announcement));
     }
 
     /// Drains all queued announcements in FIFO order.
     pub fn drain(&mut self) -> Vec<Announcement> {
-        self.pending.drain(..).collect()
+        self.pending.drain(..).map(|(_, a)| a).collect()
     }
 
     /// Number of currently queued (undrained) announcements.
