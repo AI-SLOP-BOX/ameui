@@ -63,8 +63,16 @@ pub fn reorder_target_index(from: usize, dy: f32, row_height_px: f32, item_count
     if item_count == 0 || !dy.is_finite() || !row_height_px.is_finite() || row_height_px <= 0.0 {
         return from.min(item_count.saturating_sub(1));
     }
-    let delta_slots = (dy / row_height_px).round() as isize;
-    let raw = from as isize + delta_slots;
+    let delta_slots = (dy / row_height_px).round();
+    if !delta_slots.is_finite() {
+        return if delta_slots.is_sign_negative() {
+            0
+        } else {
+            item_count.saturating_sub(1)
+        };
+    }
+    let delta_slots = delta_slots as isize;
+    let raw = (from as isize).saturating_add(delta_slots);
     raw.clamp(0, item_count.saturating_sub(1) as isize) as usize
 }
 

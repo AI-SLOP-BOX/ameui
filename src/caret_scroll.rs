@@ -241,9 +241,13 @@ impl ScrollAnchor {
         let mut start = 0.0_f64;
         for row in rows {
             if row.key() == self.key {
-                return Some(start + self.offset());
+                let target = start + self.offset();
+                return target.is_finite().then_some(target);
             }
             start += row.height();
+            if !start.is_finite() {
+                return None;
+            }
         }
         None
     }
