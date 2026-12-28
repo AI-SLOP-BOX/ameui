@@ -138,62 +138,119 @@ impl PackageRegistry {
 
     /// Resolves `root_deps` into a deterministic [`AmeLockfile`], detecting cycles and version conflicts.
     pub fn resolve(&self, root_deps: &BTreeMap<String, String>) -> Result<AmeLockfile, String> {
-        let mut selected: HashMap<String, AmePackageSpec> = HashMap::new();
-        let mut visiting: HashSet<String> = HashSet::new();
-        let mut constraints: HashMap<String, Vec<VersionReq>> = HashMap::new();
-
-        fn visit(
-            reg: &PackageRegistry,
-            name: &str,
-            req_str: &str,
-            selected: &mut HashMap<String, AmePackageSpec>,
-            visiting: &mut HashSet<String>,
-            constraints: &mut HashMap<String, Vec<VersionReq>>,
-        ) -> Result<(), String> {
+        let mut initial_pending = Vec::with_capacity(root_deps.len());
+        let mut initial_constraints: BTreeMap<String, Vec<VersionReq>> = BTreeMap::new();
+        for (name, req_str) in root_deps {
             let req = VersionReq::parse(req_str)?;
-            constraints.entry(name.to_owned()).or_default().push(req);
+            initial_constraints
+                .entry(name.clone())
+                .or_default()
+                .push(req.clone());
+            initial_pending.push((name.clone(), req));
+        }
 
-            if visiting.contains(name) {
-                return Err(format!("dependency cycle detected involving '{name}'"));
+        fn has_cycle(
+            selected: &BTreeMap<String, AmePackageSpec>,
+            node: &str,
+            visiting: &mut HashSet<String>,
+            visited: &mut HashSet<String>,
+        ) -> Option<String> {
+            if visited.contains(node) {
+                return None;
             }
+            if !visiting.insert(node.to_owned()) {
+                return Some(node.to_owned());
+            }
+            if let Some(spec) = selected.get(node) {
+                for dep in spec.dependencies.keys() {
+                    if let Some(cyc) = has_cycle(selected, dep, visiting, visited) {
+                        return Some(cyc);
+                    }
+                }
+            }
+            visiting.remove(node);
+            visited.insert(node.to_owned());
+            None
+        }
 
-            if let Some(existing) = selected.get(name)
-                && constraints[name]
-                    .iter()
-                    .all(|c| c.matches(existing.version))
-            {
-                return Ok(());
+        fn solve(
+            reg: &PackageRegistry,
+            pending: Vec<(String, VersionReq)>,
+            selected: &BTreeMap<String, AmePackageSpec>,
+            constraints: &BTreeMap<String, Vec<VersionReq>>,
+        ) -> Result<BTreeMap<String, AmePackageSpec>, String> {
+            let Some((name, req)) = pending.first().cloned() else {
+                let mut visiting = HashSet::new();
+                let mut visited = HashSet::new();
+                for pkg in selected.keys() {
+                    if let Some(cyc) = has_cycle(selected, pkg, &mut visiting, &mut visited) {
+                        return Err(format!("dependency cycle detected involving '{cyc}'"));
+                    }
+                }
+                return Ok(selected.clone());
+            };
+            let rest = &pending[1..];
+
+            if let Some(existing) = selected.get(&name) {
+                if !req.matches(existing.version) {
+                    return Err(format!("no version of '{name}' satisfies all constraints"));
+                }
+                return solve(reg, rest.to_vec(), selected, constraints);
             }
 
             let candidates = reg
                 .catalog
-                .get(name)
+                .get(&name)
                 .ok_or_else(|| format!("package '{name}' not found in registry"))?;
-            let chosen = candidates
-                .iter()
-                .find(|spec| constraints[name].iter().all(|c| c.matches(spec.version)))
-                .cloned()
-                .ok_or_else(|| format!("no version of '{name}' satisfies all constraints"))?;
+            let reqs = constraints.get(&name);
+            let mut last_err = format!("no version of '{name}' satisfies all constraints");
 
-            selected.insert(name.to_owned(), chosen.clone());
-            visiting.insert(name.to_owned());
-            for (dep_name, dep_req) in &chosen.dependencies {
-                visit(reg, dep_name, dep_req, selected, visiting, constraints)?;
+            for spec in candidates {
+                if !req.matches(spec.version) {
+                    continue;
+                }
+                if reqs.is_some_and(|list| !list.iter().all(|c| c.matches(spec.version))) {
+                    continue;
+                }
+                let mut next_selected = selected.clone();
+                next_selected.insert(name.clone(), spec.clone());
+
+                let mut next_constraints = constraints.clone();
+                let mut next_pending = rest.to_vec();
+                let mut parse_ok = true;
+                for (dep_name, dep_req_str) in &spec.dependencies {
+                    match VersionReq::parse(dep_req_str) {
+                        Ok(dep_req) => {
+                            next_constraints
+                                .entry(dep_name.clone())
+                                .or_default()
+                                .push(dep_req.clone());
+                            next_pending.push((dep_name.clone(), dep_req));
+                        }
+                        Err(err) => {
+                            last_err = err;
+                            parse_ok = false;
+                            break;
+                        }
+                    }
+                }
+                if !parse_ok {
+                    continue;
+                }
+                match solve(reg, next_pending, &next_selected, &next_constraints) {
+                    Ok(sol) => return Ok(sol),
+                    Err(err) => last_err = err,
+                }
             }
-            visiting.remove(name);
-            Ok(())
+            Err(last_err)
         }
 
-        for (name, req) in root_deps {
-            visit(
-                self,
-                name,
-                req,
-                &mut selected,
-                &mut visiting,
-                &mut constraints,
-            )?;
-        }
+        let selected = solve(
+            self,
+            initial_pending,
+            &BTreeMap::new(),
+            &initial_constraints,
+        )?;
 
         let packages = selected
             .into_iter()
