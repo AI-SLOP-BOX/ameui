@@ -87,6 +87,7 @@ impl<A: App> UiTestHarness<A> {
                     | crate::view::ViewKind::HorizontalScrollView { .. }
                     | crate::view::ViewKind::VirtualList { .. }
                     | crate::view::ViewKind::HorizontalVirtualList { .. }
+                    | crate::view::ViewKind::Responsive { .. }
             );
             for child in &parent.children {
                 if !scroll_parent
