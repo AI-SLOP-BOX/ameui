@@ -80,10 +80,13 @@ impl WidgetSpring {
     /// Advances the spring by `dt_secs` (clamped to `<= 0.05s`).
     /// Returns `true` if another frame redraw is needed.
     pub fn step(&mut self, dt_secs: f32) -> bool {
-        if self.reduced_motion || !dt_secs.is_finite() || dt_secs <= 0.0 {
+        if self.reduced_motion {
             self.value = self.target;
             self.velocity = 0.0;
             return false;
+        }
+        if !dt_secs.is_finite() || dt_secs <= 0.0 {
+            return !self.is_settled();
         }
         let dt = dt_secs.min(0.05);
         let accel = -self.params.stiffness * (self.value - self.target)
@@ -196,6 +199,17 @@ mod tests {
         }
         assert!(!needs_redraw);
         assert_eq!(sw.thumb_progress(), 1.0);
+    }
+
+    #[test]
+    fn zero_or_non_finite_dt_keeps_the_spring_running() {
+        for dt in [0.0, -0.016, f32::NAN, f32::INFINITY] {
+            let mut spring = WidgetSpring::new(0.0, WidgetSpringParams::default(), false);
+            spring.set_target(1.0);
+            assert!(spring.step(dt), "unsettled spring must keep redrawing for dt={dt}");
+            assert_eq!(spring.value(), 0.0, "dt={dt} must not snap to the target");
+            assert_eq!(spring.velocity, 0.0);
+        }
     }
 
     #[test]
