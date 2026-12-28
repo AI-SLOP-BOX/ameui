@@ -27,7 +27,13 @@ pub fn run(source_path: &str, out_dir: &str) -> Result<(), String> {
     // 1. Verbatim copy of the entry source as `app.ame` and recursive copies
     // of all imported `.ame` modules preserving their relative paths.
     let app_dest = out.join("app.ame");
-    fs::write(&app_dest, &source).map_err(|error| format!("{}: {error}", app_dest.display()))?;
+    let app_tmp = app_dest.with_extension(format!("tmp-{}", std::process::id()));
+    fs::write(&app_tmp, &source)
+        .and_then(|()| fs::rename(&app_tmp, &app_dest))
+        .map_err(|error| {
+            let _ = fs::remove_file(&app_tmp);
+            format!("{}: {error}", app_dest.display())
+        })?;
     let entry_canonical =
         fs::canonicalize(source_path).map_err(|error| format!("{source_path}: {error}"))?;
     let entry_dir = entry_canonical.parent().unwrap_or_else(|| Path::new("."));
@@ -109,7 +115,13 @@ fn copy_imports_recursive(
         }
         let mod_src = fs::read_to_string(&canonical)
             .map_err(|error| format!("{}: {error}", canonical.display()))?;
-        fs::write(&dest, &mod_src).map_err(|error| format!("{}: {error}", dest.display()))?;
+        let mod_tmp = dest.with_extension(format!("tmp-{}", std::process::id()));
+        fs::write(&mod_tmp, &mod_src)
+            .and_then(|()| fs::rename(&mod_tmp, &dest))
+            .map_err(|error| {
+                let _ = fs::remove_file(&mod_tmp);
+                format!("{}: {error}", dest.display())
+            })?;
         copied.insert(rel_str);
         copy_imports_recursive(entry_dir, &canonical, &mod_src, out_dir, visited, copied)?;
     }
