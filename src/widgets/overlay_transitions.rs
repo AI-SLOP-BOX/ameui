@@ -5,6 +5,7 @@
 //! Pure and deterministic so headless tests and live renderers share the exact
 //! same motion contract.
 
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 /// Overlay surface family with canonical enter/exit motion parameters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]
