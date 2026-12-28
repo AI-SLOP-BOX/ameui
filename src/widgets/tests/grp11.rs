@@ -556,6 +556,14 @@ app EmojiOnly {
         },
     )
     .expect("harness builds");
+    let mut probe_renderer = crate::widgets::WidgetRenderer::new();
+    if probe_renderer
+        .text_ink_center_delta("👍", 14.0, 40.0, 40.0)
+        .is_none()
+    {
+        eprintln!("skipping emoji ink pixel test: no emoji font available on this host");
+        return;
+    }
     let image = harness.capture_snapshot().expect("snapshot captures");
     let non_white = image
         .pixels()
