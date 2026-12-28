@@ -225,17 +225,44 @@ def progress_bar(value: int) -> View:
     return view("progress_bar", {"value": value})
 
 
-def slider(value: float, minimum: float, maximum: float, *, action_id: str | None = None) -> View:
-    """Create a controlled floating-point slider with a portable action ID."""
+def slider(
+    value: float,
+    minimum: float,
+    maximum: float,
+    *,
+    disabled: bool = False,
+    action_id: str | None = None,
+    track_color: str | None = None,
+    active_color: str | None = None,
+    thumb_color: str | None = None,
+    track_thickness: float | None = None,
+    height: float | None = None,
+) -> View:
+    """Create a controlled floating-point slider with optional v80 style overrides."""
     for name, number in (("value", value), ("minimum", minimum), ("maximum", maximum)):
         if isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number):
             raise ValueError(f"slider {name} must be a finite number")
     if minimum >= maximum or not math.isfinite(maximum - minimum) or not minimum <= value <= maximum:
         raise ValueError("slider value must be within an increasing finite range")
-    result = {"value": float(value), "min": float(minimum), "max": float(maximum), "disabled": False}
+    if type(disabled) is not bool:
+        raise TypeError("disabled must be a boolean")
+    result: dict[str, Any] = {"value": float(value), "min": float(minimum), "max": float(maximum), "disabled": disabled}
     if action_id is not None:
         _string(action_id, "action_id")
         result["action_id"] = action_id
+    for color_name, color_val in (
+        ("track_color", track_color),
+        ("active_color", active_color),
+        ("thumb_color", thumb_color),
+    ):
+        if color_val is not None:
+            _string(color_val, color_name)
+            result[color_name] = color_val
+    for dim_name, dim_val in (("track_thickness", track_thickness), ("height", height)):
+        if dim_val is not None:
+            if isinstance(dim_val, bool) or not isinstance(dim_val, (int, float)) or not math.isfinite(dim_val):
+                raise ValueError(f"slider {dim_name} must be a finite number")
+            result[dim_name] = float(dim_val)
     return view("slider", result)
 
 
@@ -325,6 +352,8 @@ def text_field(
     *,
     change_action_id: str | None = None,
     submit_action_id: str | None = None,
+    debounce_ms: int | None = None,
+    invalid: bool | None = None,
 ) -> View:
     _string(value, "value")
     _string(placeholder, "placeholder")
@@ -335,6 +364,13 @@ def text_field(
         data["change_action_id"] = change_action_id
     if submit_action_id is not None:
         data["submit_action_id"] = submit_action_id
+    if debounce_ms is not None:
+        _integer(debounce_ms, "debounce_ms", 0, 5000)
+        data["debounce_ms"] = debounce_ms
+    if invalid is not None:
+        if type(invalid) is not bool:
+            raise TypeError("invalid must be a boolean")
+        data["invalid"] = invalid
     return view("text_field", data)
 
 
