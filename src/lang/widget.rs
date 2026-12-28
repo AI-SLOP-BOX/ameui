@@ -252,12 +252,14 @@ pub(crate) enum Widget {
         follow_binding: Option<String>,
         scroll_binding: Option<String>,
         scrollbar: crate::view::ScrollbarVisibility,
+        scroll_observer: Option<crate::view::ScrollObserver>,
         children: Vec<Widget>,
     },
     HorizontalScrollView {
         width: u32,
         scroll_binding: Option<String>,
         scrollbar: crate::view::ScrollbarVisibility,
+        scroll_observer: Option<crate::view::ScrollObserver>,
         children: Vec<Widget>,
     },
     NavigationItem {

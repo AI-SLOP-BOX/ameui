@@ -752,3 +752,28 @@ app TrailingCommaProbe {
         parsed.err()
     );
 }
+
+#[test]
+fn parse_scroll_observer_bindings_and_validate_types() {
+    let source = r#"
+app ScrollObserveProbe {
+  window { title: "Scroll" size: 320, 240 min_size: 240, 160 }
+  bind pos: Int = 0;
+  bind max_pos: Int = 0;
+  bind vp: Int = 0;
+  bind at_end: Bool = false;
+  action scrolled {}
+  view {
+    ScrollView(200, offset: pos, max_offset: max_pos, viewport: vp, at_end: at_end, on_scroll: scrolled) {
+      Text("row")
+    }
+  }
+}
+"#;
+    let runtime = parse("scroll_observe.ame".into(), source).expect("scroll observer compiles");
+    let tree = runtime.view_tree().expect("view tree lowers");
+    let json = serde_json::to_string(&tree).expect("serializes");
+    assert!(json.contains("\"offset_binding\":\"pos\""));
+    assert!(json.contains("\"at_end_binding\":\"at_end\""));
+    assert!(json.contains("\"on_scroll\":\"scrolled\""));
+}

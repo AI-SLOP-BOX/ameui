@@ -9,6 +9,17 @@ impl View {
         }
     }
 
+    /// Attaches opt-in scroll position and end-state observation bindings (#1223).
+    pub fn scroll_observer(self, observer: ScrollObserver) -> Self {
+        if observer.is_empty() {
+            return self;
+        }
+        Self::ScrollObserve {
+            observer,
+            child: Box::new(self),
+        }
+    }
+
     /// Sets a one-shot horizontal scroll offset command on a
     /// `HorizontalScrollView` (clamped to `[0, max_offset]`, or `-1` for the
     /// right edge).
