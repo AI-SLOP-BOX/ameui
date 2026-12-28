@@ -368,6 +368,9 @@ fn parse_class(chars: &[char], i: &mut usize) -> Result<Atom, ()> {
                 raw_end
             };
             if let ClassItem::Single(start) = item {
+                if start > end {
+                    return Err(());
+                }
                 items.push(ClassItem::Range(start, end));
             } else {
                 items.push(item);
@@ -651,5 +654,18 @@ mod escaped_range_tests {
         assert!(validate("\n", &rules).is_none());
         assert!(validate("A", &rules).is_some());
         assert!(validate("n", &rules).is_some());
+    }
+}
+
+#[cfg(test)]
+mod reversed_range_tests {
+    use super::*;
+
+    #[test]
+    fn reversed_regex_class_range_is_rejected() {
+        let rules = [ValidationRule::regex(r"^[^z-a]+$")];
+        assert!(validate("abc", &rules).is_some());
+        let pos = [ValidationRule::regex(r"^[z-a]+$")];
+        assert!(validate("a", &pos).is_some());
     }
 }

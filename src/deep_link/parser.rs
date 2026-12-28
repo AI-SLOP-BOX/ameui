@@ -149,7 +149,12 @@ impl DeepLink {
         if self.segments.is_empty() {
             format!("/{}", self.host)
         } else {
-            format!("/{}/{}", self.host, self.segments.join("/"))
+            let encoded: Vec<String> = self
+                .segments
+                .iter()
+                .map(|s| s.replace('%', "%25").replace('/', "%2F"))
+                .collect();
+            format!("/{}/{}", self.host, encoded.join("/"))
         }
     }
 }
@@ -257,6 +262,7 @@ pub fn parse_deep_link_for_scheme(
     if host.is_empty() {
         return Err(DeepLinkError::InvalidUrl(url.to_owned()));
     }
+    percent_decode(host, false)?;
 
     let segments = path
         .split('/')
@@ -284,4 +290,18 @@ pub fn parse_deep_link_for_scheme(
         query,
         fragment,
     })
+}
+
+#[cfg(test)]
+mod authority_and_slash_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_malformed_authority_percent_escape_and_preserves_encoded_slashes() {
+        assert!(parse_ame_deep_link("ame://bad%ZZ/path").is_err());
+        let a = parse_ame_deep_link("ame://app/a%2Fb").unwrap();
+        let b = parse_ame_deep_link("ame://app/a/b").unwrap();
+        assert_ne!(a.segments, b.segments);
+        assert_ne!(a.route_path(), b.route_path());
+    }
 }
