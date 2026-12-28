@@ -623,6 +623,22 @@ pub struct ScrollContainerSnapshot {
     pub horizontal: bool,
 }
 
+impl ScrollContainerSnapshot {
+    /// Returns the viewport extent along the container's active scroll axis.
+    pub fn viewport(&self) -> f32 {
+        if self.horizontal {
+            self.width
+        } else {
+            self.height
+        }
+    }
+
+    /// Returns `true` when the clamped offset is within 1px of the end.
+    pub fn at_end(&self) -> bool {
+        self.offset + 1.0 >= self.max_offset
+    }
+}
+
 impl WidgetRenderer {
     pub fn scroll_containers(&self) -> Vec<ScrollContainerSnapshot> {
         self.scroll_bounds

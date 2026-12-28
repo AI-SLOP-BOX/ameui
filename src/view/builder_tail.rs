@@ -292,6 +292,7 @@ pub(crate) fn build_node_tail(
                 follow_bottom,
                 scroll_to,
                 scrollbar: ScrollbarVisibility::Auto,
+                observer: None,
             },
             children
                 .into_iter()
@@ -311,6 +312,7 @@ pub(crate) fn build_node_tail(
                 id: None,
                 scroll_to,
                 scrollbar: ScrollbarVisibility::Auto,
+                observer: None,
             },
             children
                 .into_iter()
@@ -331,6 +333,7 @@ pub(crate) fn build_node_tail(
                 id: Some(id),
                 scroll_to,
                 scrollbar: ScrollbarVisibility::Auto,
+                observer: None,
             },
             children
                 .into_iter()
@@ -348,6 +351,17 @@ pub(crate) fn build_node_tail(
                 | ViewKind::VirtualList { scrollbar, .. }
                 | ViewKind::HorizontalVirtualList { scrollbar, .. } => {
                     *scrollbar = visibility;
+                }
+                _ => {}
+            }
+            (node.kind, node.children)
+        }
+        View::ScrollObserve { observer, child } => {
+            let mut node = build_node(*child, next_id, actions, identity)?;
+            match &mut node.kind {
+                ViewKind::ScrollView { observer: slot, .. }
+                | ViewKind::HorizontalScrollView { observer: slot, .. } => {
+                    *slot = Some(observer);
                 }
                 _ => {}
             }
