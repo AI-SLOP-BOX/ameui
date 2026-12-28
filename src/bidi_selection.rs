@@ -217,20 +217,33 @@ impl BidiMap {
             if run.byte_start >= run.byte_end {
                 continue;
             }
-            let mut cells: Vec<usize> = boundaries
+            let mut starts: Vec<usize> = boundaries
                 .iter()
                 .copied()
                 .filter(|boundary| {
                     *boundary >= run.byte_start && *boundary < run.byte_end.min(text.len())
                 })
                 .collect();
-            if cells.first() != Some(&run.byte_start) {
-                cells.insert(0, run.byte_start);
+            if starts.first() != Some(&run.byte_start) {
+                starts.insert(0, run.byte_start);
+            }
+            let mut groups: Vec<std::ops::Range<usize>> = Vec::with_capacity(starts.len());
+            for (index, &start) in starts.iter().enumerate() {
+                let end = starts
+                    .get(index + 1)
+                    .copied()
+                    .unwrap_or(run.byte_end)
+                    .min(n);
+                if start < end {
+                    groups.push(start..end);
+                }
             }
             if run.is_visual_rtl(dir) {
-                cells.reverse();
+                groups.reverse();
             }
-            visual_cells.extend(cells);
+            for group in groups {
+                visual_cells.extend(group);
+            }
         }
         Self::from_cells(visual_cells, n)
     }
@@ -556,6 +569,15 @@ mod tests_suite;
 #[cfg(test)]
 mod bidi_boundary_regression_tests {
     use super::*;
+
+    #[test]
+    fn with_text_multibyte_text_stays_bijective() {
+        let runs = [BidiRun::new(0, 0, 4)];
+        let map = BidiMap::with_text(&runs, Direction::Ltr, "あa");
+        assert_eq!(map.visual_cells(), &[0, 1, 2, 3]);
+        assert!(map.is_bijective());
+        assert_eq!(map.logical_to_visual(4), Some(4));
+    }
 
     #[test]
     fn adjacent_runs_stay_bijective_and_rtl_spans_cover_selected_cells() {
