@@ -111,7 +111,7 @@ pub(super) fn lower_pickers_tail(
                     let mut group_views = vec![
                         ButtonView::new(format!(
                             "{} {}",
-                            if collapsed { "▸" } else { "▾" },
+                            if collapsed { ">" } else { "v" },
                             group.title
                         ))
                         .secondary()
