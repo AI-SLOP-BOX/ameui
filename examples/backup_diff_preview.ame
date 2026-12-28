@@ -6,10 +6,12 @@ app BackupDiffPreview {
   bind diff_mode: String = "unified";
   action preview_done;
   view {
+    HorizontalScrollView(390) {
     Padding(12) {
       Title("Compare snapshot")
       Diff(old_text, new_text, mode: unified)
       Caption("Rows are resolved from the host-owned bindings; switch to split view by changing the mode here.")
+    }
     }
   }
 }

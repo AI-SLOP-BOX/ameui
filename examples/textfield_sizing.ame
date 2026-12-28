@@ -9,6 +9,7 @@ app TextFieldSizing {
   action query_changed;
 
   view {
+    HorizontalScrollView(390) {
     Padding(16) {
       VStack(spacing: 12) {
         Title("Filters")
@@ -16,6 +17,7 @@ app TextFieldSizing {
         TextField(query, "Bounded", action: query_changed).relative_width(width: 0.4, min_width: 140, max_width: 320)
         TextField(query, "Unconstrained", action: query_changed).grow(1)
       }
+    }
     }
   }
 }

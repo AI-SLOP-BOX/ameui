@@ -27,6 +27,7 @@ app BackupHistoryExample {
   action prune_older;
 
   view {
+    HorizontalScrollView(390) {
     Padding(16) {
       HStack(spacing: 20) {
         VStack(spacing: 12) {
@@ -64,6 +65,7 @@ app BackupHistoryExample {
           }
         }
       }
+    }
     }
   }
 }

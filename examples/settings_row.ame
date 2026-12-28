@@ -19,6 +19,7 @@ app SettingsRowExample {
   action scale_unit_changed {}
 
   view {
+    HorizontalScrollView(390) {
     VStack(spacing: 12) {
       SettingsCard("Preferences") {
         SettingsSection("Interface") {
@@ -62,6 +63,7 @@ app SettingsRowExample {
           }
         }
       }
+    }
     }
   }
 }

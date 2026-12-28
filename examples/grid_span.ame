@@ -7,6 +7,7 @@ app GridSpanExample {
   theme dark;
 
   view {
+    HorizontalScrollView(390) {
     Padding(12) {
       VStack(spacing: 16) {
         Title("Grid spans")
@@ -24,6 +25,7 @@ app GridSpanExample {
           Card { Text("Properties") }
         }
       }
+    }
     }
   }
 }

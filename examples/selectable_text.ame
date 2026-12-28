@@ -9,12 +9,14 @@ app SelectableTextExample {
   bind build_summary: String = "Ame UI builds native desktop interfaces from a shared view tree.";
 
   view {
+    HorizontalScrollView(390) {
     Padding(16) {
       VStack(spacing: 16) {
         Title("Copyable labels")
         Text("Select and copy the sentence below. It cannot be edited.")
         SelectableText(build_summary)
       }
+    }
     }
   }
 }
