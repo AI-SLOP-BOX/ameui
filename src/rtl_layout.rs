@@ -44,13 +44,23 @@ impl TextDirection {
     /// Infers reading direction from a BCP-47 / POSIX locale tag (e.g. `"ar-EG"`, `"he_IL.UTF-8"`) (#1389).
     #[must_use]
     pub fn from_locale_tag(tag: &str) -> Self {
-        let base = tag
+        let parts: Vec<String> = tag
             .split(['-', '_', '.', '@'])
-            .next()
-            .unwrap_or_default()
-            .trim()
-            .to_ascii_lowercase();
-        match base.as_str() {
+            .map(|p| p.trim().to_ascii_lowercase())
+            .collect();
+        if let Some(script) = parts
+            .iter()
+            .skip(1)
+            .find(|p| p.len() == 4 && p.bytes().all(|b| b.is_ascii_alphabetic()))
+        {
+            match script.as_str() {
+                "arab" | "hebr" | "syrc" | "thaa" | "nkoo" | "adlm" | "rohg" => return Self::Rtl,
+                "latn" | "cyrl" | "grek" | "hans" | "hant" | "jpan" | "kore" | "deva" | "beng"
+                | "guru" => return Self::Ltr,
+                _ => {}
+            }
+        }
+        match parts.first().map(String::as_str).unwrap_or_default() {
             "ar" | "he" | "iw" | "fa" | "ur" | "ps" | "sd" | "ug" | "yi" | "dv" => Self::Rtl,
             _ => Self::Ltr,
         }
@@ -365,6 +375,35 @@ mod tests {
         assert_eq!(
             resolve_horizontal_padding(12.0, 24.0, TextDirection::Rtl),
             (24.0, 12.0)
+        );
+    }
+}
+
+#[cfg(test)]
+mod bcp47_script_tests {
+    use super::*;
+
+    #[test]
+    fn explicit_bcp47_script_subtags_override_language_default() {
+        assert_eq!(
+            TextDirection::from_locale_tag("az-Arab"),
+            TextDirection::Rtl
+        );
+        assert_eq!(
+            TextDirection::from_locale_tag("az-Latn"),
+            TextDirection::Ltr
+        );
+        assert_eq!(
+            TextDirection::from_locale_tag("pa-Arab"),
+            TextDirection::Rtl
+        );
+        assert_eq!(
+            TextDirection::from_locale_tag("ar-Latn"),
+            TextDirection::Ltr
+        );
+        assert_eq!(
+            TextDirection::from_locale_tag("ku-Arab"),
+            TextDirection::Rtl
         );
     }
 }
