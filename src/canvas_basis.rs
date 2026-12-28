@@ -436,12 +436,19 @@ pub fn ruler_ticks(space: &CoordSpace, view: ViewportTransform, target_px: f64) 
     let mut ticks = Vec::new();
     while index * step <= end_t + step * 1.0e-9 && ticks.len() < MAX_RULER_TICKS {
         let t = index * step;
+        if ticks.last().is_some_and(|prev: &RulerTick| t <= prev.t) {
+            break;
+        }
         ticks.push(RulerTick {
             value: space.value_at_t(t),
             t,
             screen_x: view.screen_at_t(t),
         });
-        index += 1.0;
+        let next = index + 1.0;
+        if next <= index {
+            break;
+        }
+        index = next;
     }
     ticks
 }
