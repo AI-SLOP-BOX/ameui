@@ -1,13 +1,9 @@
-#[cfg(any(target_os = "android", test))]
 use std::collections::HashMap;
 use std::path::PathBuf;
-#[cfg(any(target_os = "android", test))]
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, RwLock};
-#[cfg(any(target_os = "android", test))]
 use std::sync::{Condvar, Mutex};
 
-#[cfg(any(target_os = "android", test))]
 use super::DialogOutcome;
 #[cfg(any(target_os = "android", target_arch = "wasm32", test))]
 use super::FileDialogFilter;
@@ -64,7 +60,6 @@ pub(crate) fn with_platform_dialog_handler<R>(
     f(handler.as_ref())
 }
 
-#[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AndroidDialogKind {
@@ -74,35 +69,28 @@ pub(crate) enum AndroidDialogKind {
     SaveFile,
 }
 
-#[cfg(any(target_os = "android", test))]
 type PendingDialogSlot = Arc<(Mutex<Option<DialogOutcome>>, Condvar)>;
 
-#[cfg(any(target_os = "android", test))]
 static PENDING_ANDROID_DIALOGS: std::sync::LazyLock<Mutex<HashMap<i32, PendingDialogSlot>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
-#[cfg(any(target_os = "android", test))]
 static NEXT_ANDROID_REQUEST_CODE: AtomicI32 = AtomicI32::new(0x414D);
 
-#[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 static ANDROID_RESULT_BRIDGE_ENABLED: AtomicBool = AtomicBool::new(false);
 
 /// Enables or disables waiting for [`complete_android_file_dialog`] after
 /// launching an Android Storage Access Framework `Intent`.
-#[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub fn set_android_activity_result_bridge_enabled(enabled: bool) {
     ANDROID_RESULT_BRIDGE_ENABLED.store(enabled, Ordering::Release);
 }
 
-#[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) fn android_activity_result_bridge_enabled() -> bool {
     ANDROID_RESULT_BRIDGE_ENABLED.load(Ordering::Acquire)
 }
 
-#[cfg(any(target_os = "android", test))]
 pub(crate) fn allocate_android_request_code() -> i32 {
     let code = NEXT_ANDROID_REQUEST_CODE.fetch_add(1, Ordering::Relaxed);
     if code <= 0 {
@@ -113,7 +101,6 @@ pub(crate) fn allocate_android_request_code() -> i32 {
     }
 }
 
-#[cfg(any(target_os = "android", test))]
 pub(crate) fn register_pending_android_dialog(request_code: i32) -> PendingDialogSlot {
     let slot = Arc::new((Mutex::new(None), Condvar::new()));
     if let Ok(mut map) = PENDING_ANDROID_DIALOGS.lock() {
@@ -122,7 +109,6 @@ pub(crate) fn register_pending_android_dialog(request_code: i32) -> PendingDialo
     slot
 }
 
-#[cfg(any(target_os = "android", test))]
 fn resolve_pending_android_dialog(request_code: i32, outcome: DialogOutcome) -> bool {
     let slot = PENDING_ANDROID_DIALOGS
         .lock()
@@ -144,7 +130,6 @@ fn resolve_pending_android_dialog(request_code: i32, outcome: DialogOutcome) -> 
 /// Delivers selected file/folder paths from Android's `Activity.onActivityResult`
 /// to a pending [`NativeFileDialog`] request. Returns `true` if a matching
 /// pending request was found.
-#[cfg(any(target_os = "android", test))]
 pub fn complete_android_file_dialog(request_code: i32, paths: Vec<PathBuf>) -> bool {
     let outcome = match paths.len() {
         0 => DialogOutcome::Cancelled,
@@ -158,19 +143,16 @@ pub fn complete_android_file_dialog(request_code: i32, paths: Vec<PathBuf>) -> b
 }
 
 /// Cancels a pending Android [`NativeFileDialog`] request from `onActivityResult`.
-#[cfg(any(target_os = "android", test))]
 pub fn cancel_android_file_dialog(request_code: i32) -> bool {
     resolve_pending_android_dialog(request_code, DialogOutcome::Cancelled)
 }
 
 /// Fails a pending Android [`NativeFileDialog`] request with an error message.
-#[cfg(any(target_os = "android", test))]
 pub fn fail_android_file_dialog(request_code: i32, error: impl Into<String>) -> bool {
     resolve_pending_android_dialog(request_code, DialogOutcome::Error(error.into()))
 }
 
 /// Cancels and removes all pending Android [`NativeFileDialog`] requests on host teardown.
-#[cfg(any(target_os = "android", test))]
 pub fn cancel_all_android_file_dialogs() -> usize {
     let slots: Vec<PendingDialogSlot> = PENDING_ANDROID_DIALOGS
         .lock()
@@ -186,7 +168,6 @@ pub fn cancel_all_android_file_dialogs() -> usize {
     count
 }
 
-#[cfg(any(target_os = "android", test))]
 pub(crate) fn android_mime_spec_for_filters(
     filters: &[FileDialogFilter],
 ) -> (&'static str, Vec<&'static str>) {
@@ -231,9 +212,7 @@ pub(crate) fn android_mime_spec_for_filters(
     }
 }
 
-#[cfg(any(target_os = "android", test))]
 /// Returns exact deduplicated MIME types for Android `EXTRA_MIME_TYPES`.
-#[cfg(any(target_os = "android", test))]
 pub(crate) fn android_exact_mime_types_for_filters(
     filters: &[FileDialogFilter],
 ) -> Vec<&'static str> {
@@ -255,7 +234,6 @@ pub(crate) fn android_exact_mime_types_for_filters(
     if out.is_empty() { vec!["*/*"] } else { out }
 }
 
-#[cfg(any(target_os = "android", test))]
 fn exact_mime_for_ext(ext: &str) -> &'static str {
     match ext {
         "png" => "image/png",
@@ -304,7 +282,6 @@ pub(crate) fn android_mime_type_for_filters(filters: &[FileDialogFilter]) -> &'s
     first_cat
 }
 
-#[cfg(any(target_os = "android", test))]
 fn mime_category_for_ext(ext: &str) -> &'static str {
     match ext {
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" => "image/*",
