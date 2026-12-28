@@ -22,7 +22,9 @@ pub fn app_config_dir() -> Option<PathBuf> {
     {
         return resolve_xdg_or_home_dir(
             None,
-            std::env::var("HOME").ok().as_deref(),
+            std::env::var_os("HOME")
+                .map(|v| v.to_string_lossy().into_owned())
+                .as_deref(),
             "Library/Application Support",
         );
     }
@@ -33,8 +35,12 @@ pub fn app_config_dir() -> Option<PathBuf> {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         resolve_xdg_or_home_dir(
-            std::env::var("XDG_CONFIG_HOME").ok().as_deref(),
-            std::env::var("HOME").ok().as_deref(),
+            std::env::var_os("XDG_CONFIG_HOME")
+                .map(|v| v.to_string_lossy().into_owned())
+                .as_deref(),
+            std::env::var_os("HOME")
+                .map(|v| v.to_string_lossy().into_owned())
+                .as_deref(),
             ".config",
         )
     }
@@ -46,7 +52,9 @@ pub fn app_cache_dir() -> Option<PathBuf> {
     {
         return resolve_xdg_or_home_dir(
             None,
-            std::env::var("HOME").ok().as_deref(),
+            std::env::var_os("HOME")
+                .map(|v| v.to_string_lossy().into_owned())
+                .as_deref(),
             "Library/Caches",
         );
     }
@@ -57,8 +65,12 @@ pub fn app_cache_dir() -> Option<PathBuf> {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         resolve_xdg_or_home_dir(
-            std::env::var("XDG_CACHE_HOME").ok().as_deref(),
-            std::env::var("HOME").ok().as_deref(),
+            std::env::var_os("XDG_CACHE_HOME")
+                .map(|v| v.to_string_lossy().into_owned())
+                .as_deref(),
+            std::env::var_os("HOME")
+                .map(|v| v.to_string_lossy().into_owned())
+                .as_deref(),
             ".cache",
         )
     }
@@ -70,7 +82,9 @@ pub fn app_data_dir() -> Option<PathBuf> {
     {
         return resolve_xdg_or_home_dir(
             None,
-            std::env::var("HOME").ok().as_deref(),
+            std::env::var_os("HOME")
+                .map(|v| v.to_string_lossy().into_owned())
+                .as_deref(),
             "Library/Application Support",
         );
     }
@@ -83,8 +97,12 @@ pub fn app_data_dir() -> Option<PathBuf> {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         resolve_xdg_or_home_dir(
-            std::env::var("XDG_DATA_HOME").ok().as_deref(),
-            std::env::var("HOME").ok().as_deref(),
+            std::env::var_os("XDG_DATA_HOME")
+                .map(|v| v.to_string_lossy().into_owned())
+                .as_deref(),
+            std::env::var_os("HOME")
+                .map(|v| v.to_string_lossy().into_owned())
+                .as_deref(),
             ".local/share",
         )
     }
@@ -99,8 +117,12 @@ pub fn downloads_dir() -> Option<PathBuf> {
     #[cfg(not(target_os = "windows"))]
     {
         resolve_xdg_or_home_dir(
-            std::env::var("XDG_DOWNLOAD_DIR").ok().as_deref(),
-            std::env::var("HOME").ok().as_deref(),
+            std::env::var_os("XDG_DOWNLOAD_DIR")
+                .map(|v| v.to_string_lossy().into_owned())
+                .as_deref(),
+            std::env::var_os("HOME")
+                .map(|v| v.to_string_lossy().into_owned())
+                .as_deref(),
             "Downloads",
         )
     }
