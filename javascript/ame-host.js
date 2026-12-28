@@ -78,6 +78,14 @@ export class AmeHost {
       this.lines.close();
       this.#resolveExit();
     });
+    // Prevent unhandled stdin EPIPE errors from crashing the Node process (#1602).
+    if (child.stdin) {
+      child.stdin.on("error", (error) => {
+        if (!this.processError && error && error.code !== "EPIPE") {
+          this.processError = error;
+        }
+      });
+    }
     child.once("exit", (code, signal) => {
       this.exited = true;
       this.exitCode = code;
@@ -213,13 +221,20 @@ export class AmeHost {
     if (this.child.stdin && !this.child.stdin.destroyed) {
       this.child.stdin.end();
     }
+    let killTimer = null;
     const timer = setTimeout(() => {
-      if (!this.exited) this.child.kill();
+      if (!this.exited) {
+        this.child.kill("SIGTERM");
+        killTimer = setTimeout(() => {
+          if (!this.exited) this.child.kill("SIGKILL");
+        }, 2000);
+      }
     }, 2000);
     try {
       await this.#exitPromise;
     } finally {
       clearTimeout(timer);
+      if (killTimer) clearTimeout(killTimer);
     }
     const error = this.#exitError();
     if (error) throw error;

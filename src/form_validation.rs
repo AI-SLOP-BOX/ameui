@@ -349,10 +349,24 @@ fn parse_class(chars: &[char], i: &mut usize) -> Result<Atom, ()> {
         };
         if chars.get(*i) == Some(&'-') && chars.get(*i + 1).is_some_and(|next| *next != ']') {
             *i += 1;
-            let Some(&end) = chars.get(*i) else {
+            let Some(&raw_end) = chars.get(*i) else {
                 return Err(());
             };
             *i += 1;
+            let end = if raw_end == '\\' {
+                let Some(&escaped) = chars.get(*i) else {
+                    return Err(());
+                };
+                *i += 1;
+                match escaped {
+                    'n' => '\n',
+                    't' => '\t',
+                    'r' => '\r',
+                    other => other,
+                }
+            } else {
+                raw_end
+            };
             if let ClassItem::Single(start) = item {
                 items.push(ClassItem::Range(start, end));
             } else {
@@ -623,5 +637,19 @@ mod unanchored_tests {
         assert_eq!(validate("z", &[ValidationRule::regex(r"^[\S]$")]), None);
         assert!(validate(" ", &[ValidationRule::regex(r"^[\S]$")]).is_some());
         assert_eq!(validate("5", &[ValidationRule::regex(r"^[^\D]$")]), None);
+    }
+}
+
+#[cfg(test)]
+mod escaped_range_tests {
+    use super::*;
+
+    #[test]
+    fn escaped_range_endpoint_matches_decoded_char() {
+        let rules = [ValidationRule::regex(r"^[\t-\n]$")];
+        assert!(validate("\t", &rules).is_none());
+        assert!(validate("\n", &rules).is_none());
+        assert!(validate("A", &rules).is_some());
+        assert!(validate("n", &rules).is_some());
     }
 }
