@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! Native client-side-decoration (CSD) bridge for AmeUI windows (macOS).
 //!
 //! The pure policy lives in [`crate::csd_window`]; this module is the thin host
