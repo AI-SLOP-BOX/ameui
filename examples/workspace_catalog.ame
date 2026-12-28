@@ -75,10 +75,11 @@ app WorkspaceCatalog {
   }
 
   view {
+    HorizontalScrollView(390) {
     ScrollView(460) {
       Padding(12) {
         VStack(spacing: 14) {
-          HStack(spacing: 12) {
+          VStack(spacing: 12) {
             VStack(spacing: 3) {
               Title("Workspace")
               Caption("A native catalog built from one UI language")
@@ -107,15 +108,16 @@ app WorkspaceCatalog {
               DetailPane()
             }
           } else {
-            HStack(spacing: 14) {
+            VStack(spacing: 12) {
               CatalogPane()
-              Align(start) {
+              HorizontalScrollView(318) {
                 DetailPane()
               }
             }
           }
         }
       }
+    }
     }
   }
 }
