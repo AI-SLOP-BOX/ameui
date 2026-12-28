@@ -392,7 +392,7 @@ fn normalized_span(tracks: &[Track], first: usize, last: usize) -> Span {
         .collect();
     let total: f64 = weights.iter().sum();
 
-    if total <= EPS {
+    if !total.is_finite() || total <= EPS {
         let start = first as f64 / n as f64;
         let end = (last + 1) as f64 / n as f64;
         return Span::new(start, end);
