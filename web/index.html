@@ -13,8 +13,7 @@
     #status { font-size: 12px; opacity: 0.8; }
     #stage { display: flex; justify-content: center; align-items: flex-start;
              padding: 16px; }
-    canvas { width: 480px; height: 240px; max-width: 100%; background: #fff;
-             box-shadow: 0 8px 32px rgba(0,0,0,0.4); outline: none; touch-action: none; }
+    canvas { width: 480px; height: 240px; max-width: 100%; background: #fff; box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
   </style>
 </head>
 <body>
@@ -26,9 +25,13 @@
     <button id="run">Compile</button>
     <span id="status">idle</span>
   </div>
-  <div id="stage"><canvas id="ame-canvas" width="480" height="240" tabindex="0"></canvas></div>
+  <div id="stage"><canvas id="ame-canvas" width="480" height="240"></canvas></div>
   <script type="module">
-    import init, { WebHost, js_resize_canvas } from './pkg/ame_ui.js';
+    // The wasm-bindgen glue is produced by `wasm-bindgen --target web`.
+    // Framework-free host: compile a .ame program, size the canvas to the
+    // device pixel ratio, then acquire a real WebGPU device and record a Vello
+    // scene through WebHost.init_webgpu() (REQ-385 present path).
+    import init, { WebHost, js_canvas_size, js_resize_canvas } from './pkg/ame_ui.js';
 
     const status = document.getElementById('status');
     const source = document.getElementById('source');
@@ -36,117 +39,6 @@
 
     const LOGICAL_WIDTH = 480;
     const LOGICAL_HEIGHT = 240;
-
-    let listenerAbort = null;
-    let rafId = 0;
-
-    function scheduleRender() {
-      if (rafId || !window.ameHost || !window.ameHost.has_webgpu_surface()) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = 0;
-        if (!window.ameHost || !window.ameHost.has_webgpu_surface()) return;
-        try {
-          const summary = window.ameHost.render_frame(canvas);
-          status.textContent = `webgpu ${summary}`;
-        } catch (e) {
-          status.textContent = `render error: ${e}`;
-        }
-      });
-    }
-
-    function teardownHost() {
-      if (rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-      if (listenerAbort) {
-        listenerAbort.abort();
-        listenerAbort = null;
-      }
-      if (window.ameHost) {
-        window.ameHost.dispose();
-        window.ameHost = null;
-      }
-    }
-
-    function logicalCoords(host, e) {
-      const rect = canvas.getBoundingClientRect();
-      return host.to_logical(e.clientX, e.clientY, rect.left, rect.top);
-    }
-
-    function attachListeners(host) {
-      if (listenerAbort) listenerAbort.abort();
-      listenerAbort = new AbortController();
-      const opts = { signal: listenerAbort.signal };
-
-      canvas.addEventListener('pointerdown', (e) => {
-        canvas.focus({ preventScroll: true });
-        try { canvas.setPointerCapture(e.pointerId); } catch {}
-        const [x, y] = logicalCoords(host, e);
-        if (host.pointer(e.button, x, y, true)) e.preventDefault();
-        scheduleRender();
-      }, opts);
-
-      canvas.addEventListener('pointermove', (e) => {
-        const [x, y] = logicalCoords(host, e);
-        if (host.pointer_move(x, y)) e.preventDefault();
-        scheduleRender();
-      }, opts);
-
-      canvas.addEventListener('pointerup', (e) => {
-        const [x, y] = logicalCoords(host, e);
-        try { canvas.releasePointerCapture(e.pointerId); } catch {}
-        if (host.pointer(e.button, x, y, false)) e.preventDefault();
-        scheduleRender();
-      }, opts);
-
-      canvas.addEventListener('pointercancel', (e) => {
-        try { canvas.releasePointerCapture(e.pointerId); } catch {}
-        if (host.pointer_cancel()) e.preventDefault();
-        scheduleRender();
-      }, opts);
-
-      canvas.addEventListener('wheel', (e) => {
-        if (host.wheel(e.deltaX, e.deltaY)) e.preventDefault();
-        scheduleRender();
-      }, { signal: listenerAbort.signal, passive: false });
-
-      canvas.addEventListener('keydown', (e) => {
-        if (host.key_composed(e.key, e.code || undefined, e.isComposing, true, e.repeat, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey)) {
-          e.preventDefault();
-        }
-        scheduleRender();
-      }, opts);
-
-      canvas.addEventListener('keyup', (e) => {
-        if (host.key_composed(e.key, e.code || undefined, e.isComposing, false, e.repeat, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey)) {
-          e.preventDefault();
-        }
-        scheduleRender();
-      }, opts);
-
-      canvas.addEventListener('compositionstart', () => {
-        host.ime_preedit('', undefined, undefined);
-      }, opts);
-
-      canvas.addEventListener('compositionupdate', (e) => {
-        host.ime_preedit(e.data || '', undefined, undefined);
-        scheduleRender();
-      }, opts);
-
-      canvas.addEventListener('compositionend', (e) => {
-        host.ime_commit(e.data || '');
-        scheduleRender();
-      }, opts);
-
-      canvas.addEventListener('beforeinput', (e) => {
-        if (e.isComposing) return;
-        if (e.inputType === 'insertText' && e.data) {
-          if (host.text_input(e.data)) e.preventDefault();
-          scheduleRender();
-        }
-      }, opts);
-    }
 
     function fit() {
       const dpr = window.devicePixelRatio || 1;
@@ -157,21 +49,50 @@
         ? window.ameHost.resize(canvas, logicalW, logicalH, dpr)
         : js_resize_canvas(canvas, logicalW, logicalH, dpr);
       status.textContent = `logical ${logicalW}x${logicalH} physical ${physical[0]}x${physical[1]} @${dpr}x`;
-      scheduleRender();
     }
 
     try {
       await init();
       fit();
       window.addEventListener('resize', fit);
-      window.addEventListener('beforeunload', teardownHost);
+      canvas.tabIndex = 0;
+      const toLogical = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        return window.ameHost.to_logical(e.clientX, e.clientY, rect.left, rect.top);
+      };
+      canvas.addEventListener('pointerdown', (e) => {
+        if (!window.ameHost) return;
+        canvas.focus();
+        const [x, y] = toLogical(e);
+        window.ameHost.pointer(e.button, x, y, true);
+      });
+      canvas.addEventListener('pointerup', (e) => {
+        if (!window.ameHost) return;
+        const [x, y] = toLogical(e);
+        window.ameHost.pointer(e.button, x, y, false);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!window.ameHost) return;
+        const [x, y] = toLogical(e);
+        window.ameHost.pointer_move(x, y);
+      });
+      canvas.addEventListener('wheel', (e) => {
+        if (!window.ameHost) return;
+        window.ameHost.wheel(e.deltaX, e.deltaY);
+      }, { passive: true });
+      canvas.addEventListener('keydown', (e) => {
+        if (!window.ameHost) return;
+        window.ameHost.key_composed(e.key, e.code, !!e.isComposing, true, !!e.repeat, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey);
+      });
+      canvas.addEventListener('keyup', (e) => {
+        if (!window.ameHost) return;
+        window.ameHost.key_composed(e.key, e.code, !!e.isComposing, false, !!e.repeat, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey);
+      });
       document.getElementById('run').addEventListener('click', async () => {
         try {
-          teardownHost();
           const host = new WebHost('web_demo.ame', source.value, window.devicePixelRatio || 1);
           window.ameHost = host;
           fit();
-          attachListeners(host);
           const summary = await host.init_webgpu(canvas);
           status.textContent = `webgpu ${summary}`;
         } catch (e) {
