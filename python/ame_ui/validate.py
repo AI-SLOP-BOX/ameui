@@ -178,7 +178,12 @@ def validate_tree(tree: Any) -> None:
             value = require_mapping(value, {"value"}, "progress value")
             safe_dimension(value["value"], "progress value", 0, 100)
         elif kind == "slider":
-            value = optional_fields(value, {"value", "min", "max", "disabled"}, {"action_id"}, "slider value")
+            value = optional_fields(
+                value,
+                {"value", "min", "max", "disabled"},
+                {"action_id", "track_color", "active_color", "thumb_color", "track_thickness", "height"},
+                "slider value",
+            )
             numbers = (value["value"], value["min"], value["max"])
             if any(isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number) for number in numbers):
                 raise ValueError("slider values and bounds must be finite numbers")
@@ -186,6 +191,16 @@ def validate_tree(tree: Any) -> None:
                 raise ValueError("slider value must be within an increasing range")
             if type(value["disabled"]) is not bool:
                 raise ValueError("slider disabled must be a boolean")
+            for color_key in ("track_color", "active_color", "thumb_color"):
+                if color_key in value:
+                    color = value[color_key]
+                    if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+                        raise ValueError(f"slider {color_key} must be #RRGGBB")
+            for dim_key, low, high in (("track_thickness", 2, 24), ("height", 16, 96)):
+                if dim_key in value:
+                    dim = value[dim_key]
+                    if isinstance(dim, bool) or not isinstance(dim, (int, float)) or not math.isfinite(dim) or not low <= dim <= high:
+                        raise ValueError(f"slider {dim_key} must be within {low}..={high}")
             action_fields(value, {"action_id"})
         elif kind in {"svg", "image"}:
             value = require_mapping(value, {"source", "width", "height", "fit"}, f"{kind} value")
@@ -227,9 +242,17 @@ def validate_tree(tree: Any) -> None:
             action_fields(value, {"action_id"})
         elif kind in {"text_field", "text_area"}:
             required = {"value", "placeholder"} | ({"height"} if kind == "text_area" else set())
-            value = optional_fields(value, required, {"change_action_id", "submit_action_id"}, f"{kind} value")
+            optional = {"change_action_id", "submit_action_id"}
+            if kind == "text_field":
+                optional |= {"debounce_ms", "invalid"}
+            value = optional_fields(value, required, optional, f"{kind} value")
             if not isinstance(value["value"], str) or not isinstance(value["placeholder"], str):
                 raise ValueError(f"{kind} text fields must be strings")
+            if kind == "text_field":
+                if "debounce_ms" in value and value["debounce_ms"] is not None:
+                    safe_dimension(value["debounce_ms"], "text_field debounce_ms", 0, 5000)
+                if "invalid" in value and type(value["invalid"]) is not bool:
+                    raise ValueError("text_field invalid must be a boolean")
             if kind == "text_area":
                 safe_dimension(value["height"], "text area height", 48, 4096)
             action_fields(value, {"change_action_id", "submit_action_id"})
@@ -454,9 +477,33 @@ def validate_tree(tree: Any) -> None:
                 raise ValueError("font picker selected family must contain 0–256 characters")
             action_fields(value, {"action_id"})
 
+    def validate_accessibility(accessibility: Any) -> None:
+        allowed_roles = {"group", "heading", "button", "checkbox", "text_field", "text_area", "slider", "image", "status", "select"}
+        allowed_live = {"off", "polite", "assertive"}
+        meta = optional_fields(
+            accessibility,
+            set(),
+            {"role", "name", "description", "live", "reading_order"},
+            "node accessibility",
+        )
+        if not any(key in meta for key in ("role", "name", "description")):
+            raise ValueError("node accessibility requires at least one of role, name, or description")
+        if "role" in meta and meta["role"] not in allowed_roles:
+            raise ValueError("node accessibility role is invalid")
+        for text_key in ("name", "description"):
+            if text_key in meta and (not isinstance(meta[text_key], str) or not 1 <= len(meta[text_key]) <= 4096):
+                raise ValueError(f"node accessibility {text_key} must contain 1–4096 characters")
+        if "live" in meta and meta["live"] not in allowed_live:
+            raise ValueError("node accessibility live is invalid")
+        if "reading_order" in meta:
+            safe_dimension(meta["reading_order"], "node accessibility reading_order", 0, 4_294_967_295)
+
     def lower(node: Any, expected_path: tuple[tuple[str, Any], ...]) -> None:
-        if not isinstance(node, dict) or set(node) != {"id", "identity", "kind", "children"}:
-            raise ValueError("each node must contain exactly id, identity, kind, and children")
+        node_required = {"id", "identity", "kind", "children"}
+        if not isinstance(node, dict) or not node_required.issubset(node) or not set(node).issubset(node_required | {"accessibility"}):
+            raise ValueError("each node must contain id, identity, kind, children, and optional accessibility")
+        if "accessibility" in node:
+            validate_accessibility(node["accessibility"])
         node_id = node["id"]
         if type(node_id) is not int or not 0 <= node_id <= 9_007_199_254_740_991:
             raise ValueError("node ID must be a safe non-negative integer")
@@ -575,5 +622,3 @@ def validate_tree(tree: Any) -> None:
             lower(child, child_path)
 
     lower(tree["root"], ())
-
-
