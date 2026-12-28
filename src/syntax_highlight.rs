@@ -122,6 +122,29 @@ pub fn tokenize(source: &str, lang: SyntaxLanguage) -> Vec<HighlightSpan> {
             });
             continue;
         }
+        // Block comment /* ... */ (supports nesting for Rust and WGSL)
+        if lang != SyntaxLanguage::Json && b == b'/' && i + 1 < len && bytes[i + 1] == b'*' {
+            let start = i;
+            i += 2;
+            let mut depth = 1_usize;
+            while i < len && depth > 0 {
+                if bytes[i] == b'/' && i + 1 < len && bytes[i + 1] == b'*' {
+                    depth += 1;
+                    i += 2;
+                } else if bytes[i] == b'*' && i + 1 < len && bytes[i + 1] == b'/' {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            spans.push(HighlightSpan {
+                start,
+                end: i,
+                kind: TokenKind::Comment,
+            });
+            continue;
+        }
         // String literal "..."
         if b == b'"' {
             let start = i;
