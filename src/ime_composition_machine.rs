@@ -71,9 +71,9 @@ impl ImeCompositionMachine {
     /// stale `Committed` state lingers if the caller handles delivery inline.
     #[allow(dead_code)]
     pub(crate) fn commit_and_reset(&mut self, text: &str) -> Option<String> {
-        let committed = self.commit(text)?;
+        let committed = self.commit(text);
         self.finish();
-        Some(committed)
+        committed
     }
 
     /// Borrow the active preedit text and cursor offset, if composing.
@@ -155,5 +155,9 @@ mod tests {
         assert_eq!(m.commit_and_reset("仮名"), Some("仮名".to_owned()));
         assert_eq!(m, ImeCompositionMachine::Idle);
         assert_eq!(m.active_preedit(), None);
+
+        assert!(m.commit("確定").is_some());
+        assert_eq!(m.commit_and_reset(""), None);
+        assert_eq!(m, ImeCompositionMachine::Idle);
     }
 }
