@@ -254,7 +254,10 @@ impl WidgetRenderer {
             }
             _ => return None,
         };
-        if text.trim().is_empty() || !(bounds[2] > 0.0 && bounds[3] > 0.0) {
+        if text.trim().is_empty()
+            || !(bounds[2] > 0.0 && bounds[3] > 0.0)
+            || (text == "\u{2026}" && bounds[2] <= 2.0)
+        {
             return None;
         }
         let scale = self.scale_factor;
