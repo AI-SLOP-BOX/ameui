@@ -206,7 +206,10 @@ mod tests {
         for dt in [0.0, -0.016, f32::NAN, f32::INFINITY] {
             let mut spring = WidgetSpring::new(0.0, WidgetSpringParams::default(), false);
             spring.set_target(1.0);
-            assert!(spring.step(dt), "unsettled spring must keep redrawing for dt={dt}");
+            assert!(
+                spring.step(dt),
+                "unsettled spring must keep redrawing for dt={dt}"
+            );
             assert_eq!(spring.value(), 0.0, "dt={dt} must not snap to the target");
             assert_eq!(spring.velocity, 0.0);
         }
