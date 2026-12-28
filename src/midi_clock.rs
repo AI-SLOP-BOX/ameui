@@ -161,9 +161,15 @@ mod tests {
         }
         assert!((nan_clock.seconds() - 0.5).abs() < 1e-9);
 
-        let zero = BeatClock { bpm: 0.0, ticks: 24 };
+        let zero = BeatClock {
+            bpm: 0.0,
+            ticks: 24,
+        };
         assert!(zero.seconds().is_finite());
-        let neg = BeatClock { bpm: -10.0, ticks: 24 };
+        let neg = BeatClock {
+            bpm: -10.0,
+            ticks: 24,
+        };
         assert!(neg.seconds().is_finite());
     }
 }
