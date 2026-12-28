@@ -403,7 +403,7 @@ fn sanitize_ms(value: f64) -> f64 {
 }
 
 fn hit_rate(hits: u64, misses: u64) -> f64 {
-    let requests = hits.saturating_add(misses);
+    let requests = u128::from(hits) + u128::from(misses);
     if requests == 0 {
         0.0
     } else {

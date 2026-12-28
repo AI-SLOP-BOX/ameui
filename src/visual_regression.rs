@@ -58,7 +58,7 @@ impl ImageSize {
 
     /// Number of bytes in an RGBA8 buffer of this size.
     pub const fn byte_count(self) -> u64 {
-        self.pixel_count() * 4
+        self.pixel_count().saturating_mul(4)
     }
 
     pub const fn is_empty(self) -> bool {
@@ -328,7 +328,9 @@ impl VisualDiff {
     /// True when no size mismatch occurred and the change fits the policy's
     /// residual budget. A diff can exist (`!is_clean`) yet still be within policy.
     pub const fn within(&self, policy: &Tolerance) -> bool {
-        !self.size_mismatch && self.changed_pixels <= policy.max_changed_pixels
+        !self.size_mismatch
+            && self.changed_pixels <= policy.max_changed_pixels
+            && (policy.max_changed_pixels > 0 || self.max_channel_delta <= policy.per_channel)
     }
 
     pub fn summary(&self) -> String {
