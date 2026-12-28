@@ -24,8 +24,12 @@ impl<T> TaskHandle<T> {
         if self.control.result_discarded.load(Ordering::Acquire) {
             drop(result);
             None
+        } else if let Some(ready) = result {
+            Some(ready)
+        } else if matches!(self.control.snapshot().status, TaskStatus::TimedOut) {
+            Some(Err(TaskError::TimedOut))
         } else {
-            result
+            None
         }
     }
 }
