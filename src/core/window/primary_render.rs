@@ -653,7 +653,11 @@ impl<A: App> AmeApplication<A> {
             | AmeEvent::PointerUp { .. }
             | AmeEvent::StylusPointer { .. } => self.dispatch_canvas_pointer(event),
             AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. } => {
-                self.dispatch_canvas_gesture(event)
+                let consumed = self.dispatch_canvas_gesture(event);
+                if !consumed {
+                    self.canvases_pre_dispatched_gesture = true;
+                }
+                consumed
             }
             _ => false,
         }
