@@ -40,7 +40,16 @@ pub struct FormValidationToken {
 struct FormField {
     state: FormFieldState,
     validators: Vec<Validator>,
+    sync_error: Option<String>,
+    async_error: Option<String>,
     validation_revision: u64,
+}
+
+fn update_effective_error(field: &mut FormField) {
+    field.state.error = field
+        .sync_error
+        .clone()
+        .or_else(|| field.async_error.clone());
 }
 
 /// A validator that watches other fields ("item-to-item dependency") and
@@ -84,6 +93,8 @@ impl FormState {
                     should_show_error: false,
                 },
                 validators: Vec::new(),
+                sync_error: None,
+                async_error: None,
                 validation_revision: 0,
             },
         );
@@ -142,11 +153,10 @@ impl FormState {
         }
         field.state.value = value;
         field.state.is_dirty = field.state.value != field.state.initial_value;
-        field.validation_revision = field.validation_revision.wrapping_add(1);
-        field.state.is_validating = false;
-        let _ = field; // drop the field borrow; revalidation uses the pipeline
-        // Re-validate the changed field, plus every previously validated field
-        // that declares a dependency on `id`, in a stable order.
+        let _ = field; // drop the field borrow; invalidate and revalidate targets below
+        // Invalidate async validation for the changed field and every field
+        // that declares a dependency on `id`, then re-run sync/cross-field
+        // validators for previously validated targets in a stable order.
         let mut targets = vec![id.to_owned()];
         for link in &self.links {
             if link.watched.iter().any(|name| name == id) {
@@ -156,6 +166,13 @@ impl FormState {
         targets.sort();
         targets.dedup();
         for target in targets {
+            if let Some(field) = self.fields.get_mut(&target) {
+                field.validation_revision = field.validation_revision.wrapping_add(1);
+                field.state.is_validating = false;
+                field.async_error = None;
+                update_effective_error(field);
+                field.state.should_show_error &= field.state.error.is_some();
+            }
             if !self
                 .fields
                 .get(&target)
@@ -205,6 +222,8 @@ impl FormState {
     pub fn begin_async_validation(&mut self, id: &str) -> Option<FormValidationToken> {
         let field = self.fields.get_mut(id)?;
         field.validation_revision = field.validation_revision.wrapping_add(1);
+        field.async_error = None;
+        update_effective_error(field);
         field.state.is_validated = true;
         field.state.is_validating = true;
         field.state.is_touched = true;
@@ -228,8 +247,9 @@ impl FormState {
         if field.validation_revision != token.revision || !field.state.is_validating {
             return false;
         }
-        field.state.error = error;
+        field.async_error = error;
         field.state.is_validating = false;
+        update_effective_error(field);
         field.state.should_show_error = field.state.error.is_some();
         true
     }
@@ -346,27 +366,30 @@ impl FormState {
             return;
         };
         field.state.is_validated = true;
-        field.state.error = field
+        field.sync_error = field
             .validators
             .iter()
             .find_map(|validator| validator(&field.state.value));
-        if field.state.error.is_none() {
+        if field.sync_error.is_none() {
             for link in links.iter() {
                 if link.field_id != id {
                     continue;
                 }
                 if let Some(message) = (link.validator)(&snapshot) {
-                    field.state.error = Some(message);
+                    field.sync_error = Some(message);
                     break;
                 }
             }
         }
+        update_effective_error(field);
     }
 
     pub fn reset(&mut self) {
         for field in self.fields.values_mut() {
             field.validation_revision = field.validation_revision.wrapping_add(1);
             field.state.value.clone_from(&field.state.initial_value);
+            field.sync_error = None;
+            field.async_error = None;
             field.state.error = None;
             field.state.is_dirty = false;
             field.state.is_touched = false;
@@ -593,5 +616,82 @@ mod tests {
             Some("ok@example.com")
         );
         assert_eq!(submitted.get("name").map(String::as_str), Some("Ame"));
+    }
+
+    #[test]
+    fn try_submit_if_settled_preserves_async_validation_errors() {
+        let mut form = FormState::default();
+        assert!(form.add_field("name", "taken"));
+        assert!(form.add_validator("name", |v| v.is_empty().then(|| "Required".to_owned())));
+
+        let token = form.begin_async_validation("name").unwrap();
+        assert!(form.finish_async_validation(token, Some("Already taken".to_owned())));
+        assert!(!form.is_valid());
+        assert_eq!(
+            form.errors().get("name").map(String::as_str),
+            Some("Already taken")
+        );
+        assert_eq!(
+            form.try_submit_if_settled(),
+            Err(FormSubmitError::InvalidFields(HashMap::from([(
+                "name".to_owned(),
+                "Already taken".to_owned()
+            )])))
+        );
+
+        // Sync validation failure takes precedence over async error.
+        assert!(form.set_value("name", ""));
+        let sync_token = form.begin_async_validation("name").unwrap();
+        assert!(form.finish_async_validation(sync_token, Some("Already taken".to_owned())));
+        assert_eq!(
+            form.try_submit_if_settled(),
+            Err(FormSubmitError::InvalidFields(HashMap::from([(
+                "name".to_owned(),
+                "Required".to_owned()
+            )])))
+        );
+
+        // Editing to a valid value clears the prior async error and allows submit
+        // once a new async check passes.
+        assert!(form.set_value("name", "available"));
+        let ok_token = form.begin_async_validation("name").unwrap();
+        assert_eq!(
+            form.try_submit_if_settled(),
+            Err(FormSubmitError::ValidationPending)
+        );
+        assert!(form.finish_async_validation(ok_token, None));
+        assert!(form.try_submit_if_settled().is_ok());
+    }
+
+    #[test]
+    fn watched_field_edit_invalidates_dependent_async_validation_token() {
+        let mut form = FormState::default();
+        assert!(form.add_field("start", "1"));
+        assert!(form.add_field("end", "2"));
+        assert!(form.add_cross_field_validator("end", &["start"], |values| {
+            (values["start"] > values["end"]).then(|| "end before start".to_owned())
+        }));
+        assert!(form.validate());
+
+        // Stale async success after watched field invalidates the range must be rejected.
+        let token = form.begin_async_validation("end").unwrap();
+        assert!(form.set_value("start", "3"));
+        assert_eq!(
+            form.errors().get("end").map(String::as_str),
+            Some("end before start")
+        );
+        assert!(!form.finish_async_validation(token, None));
+        assert_eq!(
+            form.errors().get("end").map(String::as_str),
+            Some("end before start")
+        );
+
+        // Reverse order: stale async failure after watched field fixes the range must be rejected.
+        let stale_fail = form.begin_async_validation("end").unwrap();
+        assert!(form.set_value("start", "1"));
+        assert!(form.errors().is_empty());
+        assert!(!form.finish_async_validation(stale_fail, Some("stale failure".to_owned())));
+        assert!(form.errors().is_empty());
+        assert!(form.is_valid());
     }
 }

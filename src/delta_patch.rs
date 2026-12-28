@@ -9,10 +9,22 @@ pub enum DiffOp {
     Insert(String),
 }
 
+/// Splits text into line slices while preserving exact line terminators (LF,
+/// CRLF, or none at EOF) so patch application and inversion are byte-exact.
+fn split_lines_inclusive(text: &str) -> Vec<&str> {
+    if text.is_empty() {
+        Vec::new()
+    } else {
+        text.split_inclusive('\n').collect()
+    }
+}
+
 /// Computes a deterministic line-by-line diff from `old` to `new`.
+/// Each `DiffOp` retains its original line terminator so `apply_diff_lines`
+/// and `invert_diff_lines` reconstruct inputs byte-for-byte.
 pub fn diff_lines(old: &str, new: &str) -> Vec<DiffOp> {
-    let a: Vec<&str> = old.lines().collect();
-    let b: Vec<&str> = new.lines().collect();
+    let a = split_lines_inclusive(old);
+    let b = split_lines_inclusive(new);
     let n = a.len();
     let m = b.len();
 
@@ -55,14 +67,14 @@ pub fn diff_lines(old: &str, new: &str) -> Vec<DiffOp> {
 
 /// Reconstructs the target text by applying `ops`.
 pub fn apply_diff_lines(ops: &[DiffOp]) -> String {
-    let mut lines = Vec::new();
+    let mut output = String::new();
     for op in ops {
         match op {
-            DiffOp::Equal(s) | DiffOp::Insert(s) => lines.push(s.as_str()),
+            DiffOp::Equal(s) | DiffOp::Insert(s) => output.push_str(s),
             DiffOp::Delete(_) => {}
         }
     }
-    lines.join("\n")
+    output
 }
 
 /// Upper bound on the LCS DP table cell count (`(old_lines + 1) * (new_lines + 1)`)
@@ -72,8 +84,16 @@ pub const MAX_DIFF_CELLS: usize = 1_000_000;
 /// Bounded variant of [`diff_lines`] that rejects inputs whose LCS matrix
 /// would exceed [`MAX_DIFF_CELLS`] before allocating memory.
 pub fn diff_lines_bounded(old: &str, new: &str) -> Result<Vec<DiffOp>, &'static str> {
-    let n = old.lines().count();
-    let m = new.lines().count();
+    let n = if old.is_empty() {
+        0
+    } else {
+        old.split_inclusive('\n').count()
+    };
+    let m = if new.is_empty() {
+        0
+    } else {
+        new.split_inclusive('\n').count()
+    };
     let cells = n.saturating_add(1).saturating_mul(m.saturating_add(1));
     if cells > MAX_DIFF_CELLS {
         return Err("diff input exceeds MAX_DIFF_CELLS safety cap");
@@ -102,8 +122,8 @@ mod tests {
         let new = "alpha\ndelta\ngamma\nepsilon";
         let ops = diff_lines(old, new);
         assert_eq!(apply_diff_lines(&ops), new);
-        assert!(ops.contains(&DiffOp::Delete("beta".into())));
-        assert!(ops.contains(&DiffOp::Insert("delta".into())));
+        assert!(ops.contains(&DiffOp::Delete("beta\n".into())));
+        assert!(ops.contains(&DiffOp::Insert("delta\n".into())));
     }
 
     #[test]
@@ -116,5 +136,33 @@ mod tests {
 
         let big = "line\n".repeat(1_005);
         assert!(diff_lines_bounded(&big, &big).is_err());
+    }
+
+    #[test]
+    fn diff_preserves_trailing_newlines_crlf_mixed_blank_empty_and_unicode() {
+        let cases = [
+            ("a\n", "a\n"),
+            ("a\n", "a"),
+            ("a", "a\n"),
+            ("a\n", "a\r\nb\r\n"),
+            ("", "\n"),
+            ("\n", ""),
+            ("", ""),
+            ("a\r\n\nb\n", "a\n\r\n\nc\r\n"),
+            ("こんにちは\r\n世界\n", "こんにちは\n🌸\r\n"),
+        ];
+        for (old, new) in cases {
+            let ops = diff_lines(old, new);
+            assert_eq!(
+                apply_diff_lines(&ops),
+                new,
+                "apply failed for {old:?} -> {new:?}"
+            );
+            assert_eq!(
+                apply_diff_lines(&invert_diff_lines(&ops)),
+                old,
+                "invert failed for {old:?} -> {new:?}"
+            );
+        }
     }
 }
