@@ -193,8 +193,8 @@ impl AnalyticSpring1D {
         } else {
             // Overdamped
             let root = (zeta * zeta - 1.0).sqrt();
-            let r1 = -omega * (zeta - root);
             let r2 = -omega * (zeta + root);
+            let r1 = -omega / (zeta + root);
             let c2 = (v0 - r1 * x0) / (r2 - r1);
             let c1 = x0 - c2;
             let e1 = (r1 * t).exp();
@@ -334,5 +334,17 @@ mod handoff_clamp_tests {
         s.resume_from(crate::motion::MotionState1D::new(1e40, 1e40));
         assert!(s.value.is_finite());
         assert!(s.velocity.is_finite());
+    }
+}
+
+#[cfg(test)]
+mod overdamped_cancellation_tests {
+    use super::*;
+
+    #[test]
+    fn overdamped_large_zeta_does_not_freeze() {
+        let s = AnalyticSpring1D::new(0.0, 1.0, 100.0, 1e8);
+        let (p, v) = s.sample(1e8);
+        assert!(p > 0.9 && p < 1.0 && v.is_finite());
     }
 }
