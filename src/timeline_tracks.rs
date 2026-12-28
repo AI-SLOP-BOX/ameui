@@ -113,6 +113,8 @@ impl TimelineClip {
 
     pub fn overlaps(&self, other: &Self) -> bool {
         self.track_index == other.track_index
+            && self.duration_sec > 0.0
+            && other.duration_sec > 0.0
             && self.start_sec < other.end_sec()
             && self.end_sec() > other.start_sec
     }
@@ -245,5 +247,30 @@ mod tests {
         assert_eq!(evaluate_keyframes(&keys, 1.0), Some(10.0));
         assert_eq!(evaluate_keyframes(&keys, 1.5), Some(10.0));
         assert_eq!(evaluate_keyframes(&keys, 2.0), Some(20.0));
+    }
+}
+
+#[cfg(test)]
+mod empty_clip_overlap_tests {
+    use super::*;
+
+    #[test]
+    fn empty_clips_do_not_overlap_nonempty_clips() {
+        let a = TimelineClip {
+            id: 1,
+            track_index: 0,
+            start_sec: 0.0,
+            duration_sec: 10.0,
+            source_offset_sec: 0.0,
+        };
+        let b = TimelineClip {
+            id: 2,
+            track_index: 0,
+            start_sec: 5.0,
+            duration_sec: 0.0,
+            source_offset_sec: 0.0,
+        };
+        assert!(!a.overlaps(&b));
+        assert!(!b.overlaps(&a));
     }
 }
