@@ -37,16 +37,20 @@ pub(crate) fn evict_until_budget<K: Clone>(
     budget: Budget,
     incoming_bytes: usize,
 ) -> Vec<K> {
-    let mut resident_bytes: usize = usage.iter().map(|(_, bytes, _)| *bytes).sum();
-    resident_bytes = resident_bytes.saturating_add(incoming_bytes);
+    let max_bytes = budget.max_bytes as u128;
+    let mut resident_bytes: u128 = usage
+        .iter()
+        .fold(incoming_bytes as u128, |acc, (_, bytes, _)| {
+            acc + *bytes as u128
+        });
     let mut resident_entries = usage.len().saturating_add(1);
-    if resident_entries <= budget.max_entries && resident_bytes <= budget.max_bytes {
+    if resident_entries <= budget.max_entries && resident_bytes <= max_bytes {
         return Vec::new();
     }
 
     if let Some((oldest_key, oldest_bytes, _)) = usage.iter().min_by_key(|(_, _, stamp)| *stamp)
         && resident_entries.saturating_sub(1) <= budget.max_entries
-        && resident_bytes.saturating_sub(*oldest_bytes) <= budget.max_bytes
+        && resident_bytes.saturating_sub(*oldest_bytes as u128) <= max_bytes
     {
         return vec![oldest_key.clone()];
     }
@@ -56,11 +60,11 @@ pub(crate) fn evict_until_budget<K: Clone>(
 
     let mut evicted = Vec::new();
     for (key, bytes, _) in oldest_first {
-        if resident_entries <= budget.max_entries && resident_bytes <= budget.max_bytes {
+        if resident_entries <= budget.max_entries && resident_bytes <= max_bytes {
             break;
         }
         evicted.push(key.clone());
-        resident_bytes = resident_bytes.saturating_sub(*bytes);
+        resident_bytes = resident_bytes.saturating_sub(*bytes as u128);
         resident_entries = resident_entries.saturating_sub(1);
     }
     evicted
@@ -75,10 +79,14 @@ pub(crate) fn evict_until_budget_with_pin<K: Clone>(
     budget: Budget,
     incoming_bytes: usize,
 ) -> Vec<K> {
-    let mut resident_bytes: usize = usage.iter().map(|(_, bytes, _, _)| *bytes).sum();
-    resident_bytes = resident_bytes.saturating_add(incoming_bytes);
+    let max_bytes = budget.max_bytes as u128;
+    let mut resident_bytes: u128 = usage
+        .iter()
+        .fold(incoming_bytes as u128, |acc, (_, bytes, _, _)| {
+            acc + (*bytes as u128)
+        });
     let mut resident_entries = usage.len().saturating_add(1);
-    if resident_entries <= budget.max_entries && resident_bytes <= budget.max_bytes {
+    if resident_entries <= budget.max_entries && resident_bytes <= max_bytes {
         return Vec::new();
     }
 
@@ -90,7 +98,7 @@ pub(crate) fn evict_until_budget_with_pin<K: Clone>(
         return Vec::new();
     };
     if resident_entries.saturating_sub(1) <= budget.max_entries
-        && resident_bytes.saturating_sub(*oldest_bytes) <= budget.max_bytes
+        && resident_bytes.saturating_sub(*oldest_bytes as u128) <= max_bytes
     {
         return vec![oldest_key.clone()];
     }
@@ -101,11 +109,11 @@ pub(crate) fn evict_until_budget_with_pin<K: Clone>(
 
     let mut evicted = Vec::new();
     for (key, bytes, _, _) in unpinned_oldest_first {
-        if resident_entries <= budget.max_entries && resident_bytes <= budget.max_bytes {
+        if resident_entries <= budget.max_entries && resident_bytes <= max_bytes {
             break;
         }
         evicted.push(key.clone());
-        resident_bytes = resident_bytes.saturating_sub(*bytes);
+        resident_bytes = resident_bytes.saturating_sub(*bytes as u128);
         resident_entries = resident_entries.saturating_sub(1);
     }
     evicted
