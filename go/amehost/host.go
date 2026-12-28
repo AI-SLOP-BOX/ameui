@@ -281,9 +281,11 @@ func (h *Host) Close() error {
 	waited := make(chan error, 1)
 	go func() { waited <- h.cmd.Wait() }()
 	var err error
+	timer := time.NewTimer(2 * time.Second)
+	defer timer.Stop()
 	select {
 	case err = <-waited:
-	case <-time.After(2 * time.Second):
+	case <-timer.C:
 		_ = h.cmd.Process.Kill()
 		err = <-waited
 	}
@@ -295,6 +297,9 @@ func (h *Host) Close() error {
 
 func number(value any) int {
 	if n, ok := value.(float64); ok {
+		if math.IsNaN(n) || math.IsInf(n, 0) || math.Trunc(n) != n || n < math.MinInt || n > math.MaxInt {
+			return -1
+		}
 		return int(n)
 	}
 	return -1

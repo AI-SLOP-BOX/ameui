@@ -136,9 +136,13 @@ pub(super) fn load_todos(path: &Path) -> Vec<Todo> {
             }
         },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => {
+        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
             eprintln!("Could not open saved Ame Todo data: {error}");
             quarantine_corrupt_todos(path);
+            Vec::new()
+        }
+        Err(error) => {
+            eprintln!("Could not open saved Ame Todo data: {error}");
             Vec::new()
         }
     }

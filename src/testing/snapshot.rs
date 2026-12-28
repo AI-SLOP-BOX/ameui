@@ -173,7 +173,11 @@ pub(crate) fn read_snapshot_texture(
     let mapped = slice
         .get_mapped_range()
         .map_err(|error| UiTestError::Render(error.to_string()))?;
-    let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+    let pixel_bytes = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|n| n.checked_mul(4))
+        .ok_or_else(|| UiTestError::Render("GPU readback dimensions overflowed usize".into()))?;
+    let mut pixels = Vec::with_capacity(pixel_bytes);
     for y in 0..height as usize {
         let start = y * padded as usize;
         pixels.extend_from_slice(&mapped[start..start + row_bytes as usize]);

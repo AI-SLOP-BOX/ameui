@@ -205,7 +205,9 @@ impl NativeFileDialog {
                 .output()
                 .ok()?;
             if output.status.success() {
-                let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                let path_str = String::from_utf8_lossy(&output.stdout)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_string();
                 if !path_str.is_empty() {
                     return Some(std::path::PathBuf::from(path_str));
                 }
@@ -228,7 +230,10 @@ impl NativeFileDialog {
                 ));
             }
             if let Some(filter_str) = super::format_windows_file_filter(&self.filters) {
-                script.push_str(&format!(" $f.Filter = '{filter_str}';"));
+                script.push_str(&format!(
+                    " $f.Filter = '{}';",
+                    filter_str.replace('\'', "''")
+                ));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
             use std::os::windows::process::CommandExt;
@@ -238,7 +243,9 @@ impl NativeFileDialog {
                 .output()
                 .ok()?;
             if output.status.success() {
-                let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                let path_str = String::from_utf8_lossy(&output.stdout)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_string();
                 if !path_str.is_empty() {
                     return Some(std::path::PathBuf::from(path_str));
                 }
@@ -280,7 +287,9 @@ impl NativeFileDialog {
                 }
             };
             if output.status.success() {
-                let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                let path_str = String::from_utf8_lossy(&output.stdout)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_string();
                 if !path_str.is_empty() {
                     return Some(std::path::PathBuf::from(path_str));
                 }
@@ -320,7 +329,9 @@ impl NativeFileDialog {
                 .output()
                 .ok()?;
             if output.status.success() {
-                let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                let path_str = String::from_utf8_lossy(&output.stdout)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_string();
                 if !path_str.is_empty() {
                     return Some(std::path::PathBuf::from(path_str));
                 }
@@ -352,7 +363,9 @@ impl NativeFileDialog {
                 .output()
                 .ok()?;
             if output.status.success() {
-                let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                let path_str = String::from_utf8_lossy(&output.stdout)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_string();
                 if !path_str.is_empty() {
                     return Some(std::path::PathBuf::from(path_str));
                 }
@@ -387,7 +400,9 @@ impl NativeFileDialog {
                 }
             };
             if output.status.success() {
-                let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                let path_str = String::from_utf8_lossy(&output.stdout)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_string();
                 if !path_str.is_empty() {
                     return Some(std::path::PathBuf::from(path_str));
                 }
@@ -433,7 +448,9 @@ impl NativeFileDialog {
                 .output()
                 .ok()?;
             if output.status.success() {
-                let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                let path_str = String::from_utf8_lossy(&output.stdout)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_string();
                 if !path_str.is_empty() {
                     return Some(std::path::PathBuf::from(path_str));
                 }
@@ -458,7 +475,10 @@ impl NativeFileDialog {
                 ));
             }
             if let Some(filter_str) = super::format_windows_file_filter(&self.filters) {
-                script.push_str(&format!(" $f.Filter = '{filter_str}';"));
+                script.push_str(&format!(
+                    " $f.Filter = '{}';",
+                    filter_str.replace('\'', "''")
+                ));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
             use std::os::windows::process::CommandExt;
@@ -468,7 +488,9 @@ impl NativeFileDialog {
                 .output()
                 .ok()?;
             if output.status.success() {
-                let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                let path_str = String::from_utf8_lossy(&output.stdout)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_string();
                 if !path_str.is_empty() {
                     return Some(std::path::PathBuf::from(path_str));
                 }
@@ -518,7 +540,9 @@ impl NativeFileDialog {
                 }
             };
             if output.status.success() {
-                let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                let path_str = String::from_utf8_lossy(&output.stdout)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_string();
                 if !path_str.is_empty() {
                     return Some(std::path::PathBuf::from(path_str));
                 }

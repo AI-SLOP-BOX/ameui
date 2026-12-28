@@ -196,7 +196,9 @@ impl SystemAppearance {
             appearance.desktop = DesktopEnvironment::Windows;
         }
         appearance.high_contrast = super::detect_os_high_contrast();
-        if let Ok(os_release) = std::fs::read_to_string("/etc/os-release") {
+        if cfg!(target_os = "linux")
+            && let Ok(os_release) = std::fs::read_to_string("/etc/os-release")
+        {
             appearance.os_id = parse_os_release_id(&os_release);
         }
         appearance

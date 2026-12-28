@@ -35,13 +35,16 @@ pub fn plan_dual_kawase_passes(
     let mut dims = vec![[width, height]];
     let mut w = width;
     let mut h = height;
-    for _ in 0..iters {
+    for _ in 0..iters.min(32) {
+        if w <= 1 && h <= 1 {
+            break;
+        }
         w = (w / 2).max(1);
         h = (h / 2).max(1);
         dims.push([w, h]);
     }
 
-    let mut steps = Vec::with_capacity((iters * 2) as usize);
+    let mut steps = Vec::with_capacity(dims.len().saturating_sub(1).saturating_mul(2));
     for pair in dims.windows(2) {
         steps.push(BlurPassStep {
             direction: BlurPassDirection::Downsample,

@@ -71,7 +71,12 @@ where
     let first = panes.remove(0);
     let first_weight = f64::from(weights.remove(0));
     let remaining_weight: f64 = weights.iter().map(|weight| f64::from(*weight)).sum();
-    let ratio = (first_weight / (first_weight + remaining_weight)) as f32;
+    let denom = first_weight + remaining_weight;
+    let ratio = if denom.is_finite() && denom > 0.0 && first_weight.is_finite() {
+        (first_weight / denom).clamp(1e-4, 1.0 - 1e-4) as f32
+    } else {
+        1.0 / (panes.len() as f32 + 1.0)
+    };
     let second = if panes.len() == 1 {
         panes.pop().unwrap_or_else(|| View::VStack(Vec::new()))
     } else {
