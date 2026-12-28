@@ -221,17 +221,19 @@ impl Transform {
 
     /// Compose two transforms so `compose(outer, inner)(p) == outer(inner(p))`.
     pub fn compose(outer: Self, inner: Self) -> Self {
-        let scale = Self::clean_scale(outer.scale * inner.scale);
+        let outer_scale = Self::clean_scale(outer.scale);
+        let inner_scale = Self::clean_scale(inner.scale);
+        let scale = Self::clean_scale(outer_scale * inner_scale);
         let (c, s) = (outer.rotation.cos(), outer.rotation.sin());
         Self {
             scale,
             rotation: finite(outer.rotation + inner.rotation, MAX_COORD),
             tx: finite(
-                outer.tx + outer.scale * (c * inner.tx - s * inner.ty),
+                outer.tx + outer_scale * (c * inner.tx - s * inner.ty),
                 MAX_COORD,
             ),
             ty: finite(
-                outer.ty + outer.scale * (s * inner.tx + c * inner.ty),
+                outer.ty + outer_scale * (s * inner.tx + c * inner.ty),
                 MAX_COORD,
             ),
         }
