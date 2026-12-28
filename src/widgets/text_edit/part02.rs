@@ -349,11 +349,6 @@ impl WidgetRenderer {
         self.focused_field().map(|field| field.value.clone())
     }
 
-    pub fn clear_focus(&mut self) {
-        self.focused_text_field = None;
-        self.focused_button = None;
-    }
-
     /// Returns whether a touch starting here can be claimed by a scroll viewport.
     pub fn touch_scrollable_at(&mut self, x: f64, y: f64) -> bool {
         let (can_x, can_y) = self.touch_scroll_axes_at(x, y);
