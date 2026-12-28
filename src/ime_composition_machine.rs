@@ -69,6 +69,7 @@ impl ImeCompositionMachine {
 
     /// Commit like [`Self::commit`] and immediately reset to `Idle` so no
     /// stale `Committed` state lingers if the caller handles delivery inline.
+    #[allow(dead_code)]
     pub(crate) fn commit_and_reset(&mut self, text: &str) -> Option<String> {
         let committed = self.commit(text)?;
         self.finish();
@@ -76,6 +77,7 @@ impl ImeCompositionMachine {
     }
 
     /// Borrow the active preedit text and cursor offset, if composing.
+    #[allow(dead_code)]
     pub(crate) fn active_preedit(&self) -> Option<(&str, usize)> {
         match self {
             ImeCompositionMachine::Preedit { text, cursor } => Some((text.as_str(), *cursor)),
