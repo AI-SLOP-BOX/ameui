@@ -153,6 +153,7 @@ impl StaticViewEmitter {
                 follow_bottom,
                 scroll_to,
                 scrollbar,
+                ..
             } => {
                 let effective_height = if *auto_height { u32::MAX } else { *height };
                 self.output.push_str(&format!(
