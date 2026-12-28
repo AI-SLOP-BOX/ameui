@@ -250,13 +250,21 @@ impl MultiGestureRecognizer {
                 };
                 Some(MultiGestureEvent::DragEnd { axis, dx, dy })
             }
-            ActiveState::Pressed { .. } => {
+            ActiveState::Pressed {
+                start_x, start_y, ..
+            } => {
+                if (x - start_x).hypot(y - start_y) > self.config.drag_slop_px {
+                    self.pending_tap = None;
+                    return None;
+                }
                 if self.config.double_tap_window_ms == 0 {
                     self.pending_tap = None;
                     return Some(MultiGestureEvent::Tap { x, y });
                 }
                 if let Some(first) = self.pending_tap {
-                    if now_ms.saturating_sub(first.up_ms) <= self.config.double_tap_window_ms {
+                    if now_ms.saturating_sub(first.up_ms) <= self.config.double_tap_window_ms
+                        && (x - first.x).hypot(y - first.y) <= self.config.drag_slop_px
+                    {
                         self.pending_tap = None;
                         return Some(MultiGestureEvent::DoubleTap { x, y });
                     }
@@ -462,10 +470,34 @@ mod tests {
             r.pointer_up(6.0, 5.0, 300),
             Some(MultiGestureEvent::Tap { x: 5.0, y: 5.0 })
         );
-        assert_eq!(
-            r.tick(551),
-            Some(MultiGestureEvent::Tap { x: 6.0, y: 5.0 })
-        );
+        assert_eq!(r.tick(551), Some(MultiGestureEvent::Tap { x: 6.0, y: 5.0 }));
         assert_eq!(r.tick(800), None);
+    }
+}
+
+#[cfg(test)]
+mod displacement_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_far_release_and_far_double_tap() {
+        let mut r = MultiGestureRecognizer::default();
+        r.pointer_down(0.0, 0.0, 0);
+        assert!(!matches!(
+            r.pointer_up(100.0, 0.0, 100),
+            Some(MultiGestureEvent::Tap { .. })
+        ));
+
+        let mut r2 = MultiGestureRecognizer::new(MultiGestureConfig {
+            double_tap_window_ms: 250,
+            ..Default::default()
+        });
+        r2.pointer_down(0.0, 0.0, 0);
+        assert_eq!(r2.pointer_up(0.0, 0.0, 10), None);
+        r2.pointer_down(100.0, 0.0, 50);
+        assert!(!matches!(
+            r2.pointer_up(100.0, 0.0, 60),
+            Some(MultiGestureEvent::DoubleTap { .. })
+        ));
     }
 }
