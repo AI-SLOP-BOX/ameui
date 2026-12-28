@@ -13,6 +13,7 @@ app ShortcutEditorExample {
   action export_shortcuts;
 
   view {
+    HorizontalScrollView(390) {
     ShortcutEditor(
     category: shortcut_category,
     search: shortcut_search,
@@ -31,6 +32,7 @@ app ShortcutEditorExample {
           Keybinding("duplicate", "Duplicate", duplicate_shortcut, record_action: record_shortcut)
         }
       }
+    }
     }
   }
 }
