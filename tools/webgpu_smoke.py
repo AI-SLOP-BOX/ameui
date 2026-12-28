@@ -20,6 +20,7 @@ the normal CI suite because CI has no browser; the Rust pin in
 `src/web_host_test.rs` guards the wiring on CI instead.
 """
 
+import argparse
 import asyncio
 import functools
 import http.server
@@ -100,7 +101,11 @@ async def run(engine: str = "chromium") -> bool:
 
 
 if __name__ == "__main__":
-    engine = "firefox" if "--firefox" in sys.argv or "--gecko" in sys.argv else "chromium"
-    passed = asyncio.run(run(engine))
-    print(f"REQ385_WEBGPU_SMOKE ({engine}):", "PASS" if passed else "FAIL")
-    sys.exit(0 if passed else 1)
+    parser = argparse.ArgumentParser(description="REQ-385 WebGPU browser smoke test")
+    parser.add_argument(
+        "--gecko", "--firefox", action="store_true", help="Run against Firefox/Gecko instead of Chromium"
+    )
+    args = parser.parse_args()
+    engine = "firefox" if args.gecko else "chromium"
+    ok = asyncio.run(run(engine=engine))
+    sys.exit(0 if ok else 1)
