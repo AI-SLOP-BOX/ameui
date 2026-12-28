@@ -218,3 +218,20 @@ mod tests {
         );
     }
 }
+
+/// Minimum WCAG AA contrast ratio for normal body and accent text.
+pub const MIN_CONTRAST_RATIO: f64 = 4.5;
+
+/// Shared motion tokens: one deceleration curve and three durations.
+pub const MOTION_EASE_OUT: [f32; 4] = [0.22, 1.0, 0.36, 1.0];
+pub const MOTION_DURATION_SHORT_MS: u64 = 120;
+pub const MOTION_DURATION_MEDIUM_MS: u64 = 200;
+pub const MOTION_DURATION_LONG_MS: u64 = 320;
+
+/// OpenType tabular-lining numerals feature tag for live readouts/KPIs/timelines.
+pub const TABULAR_NUMS_FEATURE: &str = "tnum";
+
+/// Resolves a nested child corner radius clamped to at least 4 logical pixels.
+pub fn nested_radius_clamped(parent: f32, inset: f32) -> f32 {
+    nested_radius(parent, inset).max(4.0)
+}
