@@ -63,7 +63,10 @@ impl CalendarEventDraft {
     /// Returns `true` when this event overlaps `other` on a half-open `[start, end)` interval.
     #[must_use]
     pub const fn overlaps(&self, other: &Self) -> bool {
-        self.start_epoch_ms < other.end_epoch_ms && other.start_epoch_ms < self.end_epoch_ms
+        self.start_epoch_ms < self.end_epoch_ms
+            && other.start_epoch_ms < other.end_epoch_ms
+            && self.start_epoch_ms < other.end_epoch_ms
+            && other.start_epoch_ms < self.end_epoch_ms
     }
 }
 

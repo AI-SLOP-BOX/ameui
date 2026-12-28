@@ -16,6 +16,8 @@ pub(crate) fn dom_button(button: i16) -> PointerButton {
         0 => PointerButton::Primary,
         1 => PointerButton::Middle,
         2 => PointerButton::Secondary,
+        3 => PointerButton::Other(4),
+        4 => PointerButton::Other(5),
         other => PointerButton::Other(other.max(0) as u16),
     }
 }
