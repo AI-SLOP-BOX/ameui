@@ -536,3 +536,46 @@ mod failure_rate_tests {
         assert!((half.failure_rate() - 0.5).abs() < f32::EPSILON);
     }
 }
+
+pub(crate) fn evaluate_measured_touch_targets(
+    nodes: &[ame_ui::testing::HeadlessNodeMeasurement],
+    occluded: &std::collections::HashSet<ame_ui::view::ViewId>,
+    min_dp: f32,
+) -> (bool, Value) {
+    let stateful = nodes.iter().map(|n| StatefulTouchTargetEntry {
+        entry: TouchTargetEntry {
+            id: n.id.0,
+            kind: n.kind.as_str(),
+            label: n.label.as_deref(),
+            bounds: n.geometry.map(|g| g.bounds),
+        },
+        state: if occluded.contains(&n.id) {
+            TouchTargetState::Hidden
+        } else {
+            TouchTargetState::Active
+        },
+    });
+    let (size_passed, mut report) = evaluate_touch_targets_with_state(stateful, min_dp);
+    let active: Vec<_> = nodes
+        .iter()
+        .filter(|n| !occluded.contains(&n.id))
+        .map(|n| TouchTargetEntry {
+            id: n.id.0,
+            kind: n.kind.as_str(),
+            label: n.label.as_deref(),
+            bounds: n.geometry.map(|g| g.bounds),
+        })
+        .collect();
+    let overlaps = find_overlapping_targets(&active);
+    if let Some(obj) = report.as_object_mut() {
+        obj.insert("overlap_count".to_owned(), json!(overlaps.len()));
+        obj.insert("overlap_pairs".to_owned(), json!(overlaps));
+    }
+    let summary = summarize_touch_target_report(&report);
+    let passed = size_passed && overlaps.is_empty();
+    if let Some(obj) = report.as_object_mut() {
+        obj.insert("failure_rate".to_owned(), json!(summary.failure_rate()));
+        obj.insert("passed".to_owned(), json!(passed));
+    }
+    (passed, report)
+}
