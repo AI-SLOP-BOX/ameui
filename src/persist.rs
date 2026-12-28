@@ -133,6 +133,7 @@ pub fn validate_key(key: &str) -> Result<(), PersistError> {
 
 /// Encode a typed value into the store's JSON byte representation.
 pub fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>, PersistError> {
+    value.serialize(FiniteFloatChecker)?;
     serde_json::to_vec(value)
         .map_err(|error| PersistError::new(format!("could not encode persisted value: {error}")))
 }
@@ -507,5 +508,236 @@ app PersistBad {
             result.is_err(),
             "unsafe persist key must be rejected at check time"
         );
+    }
+}
+
+struct FiniteFloatChecker;
+
+impl serde::ser::Error for PersistError {
+    fn custom<T: std::fmt::Display>(msg: T) -> Self {
+        Self::new(msg.to_string())
+    }
+}
+
+impl serde::ser::Serializer for FiniteFloatChecker {
+    type Ok = ();
+    type Error = PersistError;
+    type SerializeSeq = Self;
+    type SerializeTuple = Self;
+    type SerializeTupleStruct = Self;
+    type SerializeTupleVariant = Self;
+    type SerializeMap = Self;
+    type SerializeStruct = Self;
+    type SerializeStructVariant = Self;
+
+    fn serialize_bool(self, _: bool) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_i8(self, _: i8) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_i16(self, _: i16) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_i32(self, _: i32) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_i64(self, _: i64) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_u8(self, _: u8) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_u16(self, _: u16) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_u32(self, _: u32) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_u64(self, _: u64) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_f32(self, v: f32) -> Result<(), PersistError> {
+        if v.is_finite() {
+            Ok(())
+        } else {
+            Err(PersistError::new("non-finite f32 cannot be persisted"))
+        }
+    }
+    fn serialize_f64(self, v: f64) -> Result<(), PersistError> {
+        if v.is_finite() {
+            Ok(())
+        } else {
+            Err(PersistError::new("non-finite f64 cannot be persisted"))
+        }
+    }
+    fn serialize_char(self, _: char) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_str(self, _: &str) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_bytes(self, _: &[u8]) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_none(self) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_some<T: ?Sized + Serialize>(self, v: &T) -> Result<(), PersistError> {
+        v.serialize(self)
+    }
+    fn serialize_unit(self) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_unit_struct(self, _: &str) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_unit_variant(self, _: &str, _: u32, _: &str) -> Result<(), PersistError> {
+        Ok(())
+    }
+    fn serialize_newtype_struct<T: ?Sized + Serialize>(
+        self,
+        _: &str,
+        v: &T,
+    ) -> Result<(), PersistError> {
+        v.serialize(self)
+    }
+    fn serialize_newtype_variant<T: ?Sized + Serialize>(
+        self,
+        _: &str,
+        _: u32,
+        _: &str,
+        v: &T,
+    ) -> Result<(), PersistError> {
+        v.serialize(self)
+    }
+    fn serialize_seq(self, _: Option<usize>) -> Result<Self, PersistError> {
+        Ok(self)
+    }
+    fn serialize_tuple(self, _: usize) -> Result<Self, PersistError> {
+        Ok(self)
+    }
+    fn serialize_tuple_struct(self, _: &str, _: usize) -> Result<Self, PersistError> {
+        Ok(self)
+    }
+    fn serialize_tuple_variant(
+        self,
+        _: &str,
+        _: u32,
+        _: &str,
+        _: usize,
+    ) -> Result<Self, PersistError> {
+        Ok(self)
+    }
+    fn serialize_map(self, _: Option<usize>) -> Result<Self, PersistError> {
+        Ok(self)
+    }
+    fn serialize_struct(self, _: &str, _: usize) -> Result<Self, PersistError> {
+        Ok(self)
+    }
+    fn serialize_struct_variant(
+        self,
+        _: &str,
+        _: u32,
+        _: &str,
+        _: usize,
+    ) -> Result<Self, PersistError> {
+        Ok(self)
+    }
+}
+
+impl serde::ser::SerializeSeq for FiniteFloatChecker {
+    type Ok = ();
+    type Error = PersistError;
+    fn serialize_element<T: ?Sized + Serialize>(&mut self, v: &T) -> Result<(), PersistError> {
+        v.serialize(FiniteFloatChecker)
+    }
+    fn end(self) -> Result<(), PersistError> {
+        Ok(())
+    }
+}
+impl serde::ser::SerializeTuple for FiniteFloatChecker {
+    type Ok = ();
+    type Error = PersistError;
+    fn serialize_element<T: ?Sized + Serialize>(&mut self, v: &T) -> Result<(), PersistError> {
+        v.serialize(FiniteFloatChecker)
+    }
+    fn end(self) -> Result<(), PersistError> {
+        Ok(())
+    }
+}
+impl serde::ser::SerializeTupleStruct for FiniteFloatChecker {
+    type Ok = ();
+    type Error = PersistError;
+    fn serialize_field<T: ?Sized + Serialize>(&mut self, v: &T) -> Result<(), PersistError> {
+        v.serialize(FiniteFloatChecker)
+    }
+    fn end(self) -> Result<(), PersistError> {
+        Ok(())
+    }
+}
+impl serde::ser::SerializeTupleVariant for FiniteFloatChecker {
+    type Ok = ();
+    type Error = PersistError;
+    fn serialize_field<T: ?Sized + Serialize>(&mut self, v: &T) -> Result<(), PersistError> {
+        v.serialize(FiniteFloatChecker)
+    }
+    fn end(self) -> Result<(), PersistError> {
+        Ok(())
+    }
+}
+impl serde::ser::SerializeMap for FiniteFloatChecker {
+    type Ok = ();
+    type Error = PersistError;
+    fn serialize_key<T: ?Sized + Serialize>(&mut self, v: &T) -> Result<(), PersistError> {
+        v.serialize(FiniteFloatChecker)
+    }
+    fn serialize_value<T: ?Sized + Serialize>(&mut self, v: &T) -> Result<(), PersistError> {
+        v.serialize(FiniteFloatChecker)
+    }
+    fn end(self) -> Result<(), PersistError> {
+        Ok(())
+    }
+}
+impl serde::ser::SerializeStruct for FiniteFloatChecker {
+    type Ok = ();
+    type Error = PersistError;
+    fn serialize_field<T: ?Sized + Serialize>(
+        &mut self,
+        _: &str,
+        v: &T,
+    ) -> Result<(), PersistError> {
+        v.serialize(FiniteFloatChecker)
+    }
+    fn end(self) -> Result<(), PersistError> {
+        Ok(())
+    }
+}
+impl serde::ser::SerializeStructVariant for FiniteFloatChecker {
+    type Ok = ();
+    type Error = PersistError;
+    fn serialize_field<T: ?Sized + Serialize>(
+        &mut self,
+        _: &str,
+        v: &T,
+    ) -> Result<(), PersistError> {
+        v.serialize(FiniteFloatChecker)
+    }
+    fn end(self) -> Result<(), PersistError> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod finite_float_tests {
+    use super::*;
+
+    #[test]
+    fn save_rejects_non_finite_floats() {
+        let s = MemoryPersistStore::new();
+        assert!(save(&s, "nan", &f64::NAN).is_err());
+        assert!(save(&s, "inf", &f64::INFINITY).is_err());
+        assert!(save(&s, "f32_nan", &f32::NAN).is_err());
+        assert!(save(&s, "ok", &1.5_f64).is_ok());
     }
 }
