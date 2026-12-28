@@ -648,16 +648,8 @@ impl Parser {
             app_event_sender: None,
             toast_queue: crate::notification::ToastQueue::default(),
             async_guards: crate::async_guard::AsyncActionGuard::default(),
-            field_validations: {
-                let mut map = HashMap::new();
-                collect_form_validations(&view, &mut map);
-                map
-            },
-            validation_errors: {
-                let mut map = HashMap::new();
-                collect_form_validations(&view, &mut map);
-                map.into_keys().map(|k| (k, String::new())).collect()
-            },
+            field_validations: HashMap::new(),
+            validation_errors: HashMap::new(),
             backup_history: crate::backup::BackupHistory::default(),
             search_registry: crate::search::SavedSearchRegistry::default(),
             backup_failure_notify: false,
@@ -682,7 +674,7 @@ impl Parser {
             component_memo_hits: std::cell::Cell::new(0),
             component_memo_misses: std::cell::Cell::new(0),
             current_modifiers: crate::event::KeyModifiers::default(),
-            pending_actions: Vec::new(),
+            pending_actions: std::collections::VecDeque::new(),
             pending_shortcut_capture: None,
             virtual_list_ranges: HashMap::new(),
             virtual_list_totals: HashMap::new(),
@@ -713,39 +705,5 @@ impl Parser {
         // catalog the app actually has, before its first view tree is lowered.
         runtime.apply_host_locale();
         Ok(runtime)
-    }
-}
-
-fn first_input_binding(widget: &Widget) -> Option<String> {
-    match widget {
-        Widget::TextField { binding, .. } | Widget::TextArea { binding, .. } => {
-            Some(binding.clone())
-        }
-        other => validation_children(other)
-            .into_iter()
-            .find_map(first_input_binding),
-    }
-}
-
-fn collect_form_validations(
-    widget: &Widget,
-    out: &mut HashMap<String, crate::form_validation::FieldValidationSpec>,
-) {
-    if let Widget::FormField {
-        error_binding: Some(err_binding),
-        validate,
-        child,
-        ..
-    } = widget
-        && !validate.is_empty()
-        && let Some(input_binding) = first_input_binding(child)
-    {
-        out.insert(
-            input_binding,
-            crate::form_validation::FieldValidationSpec::new(err_binding.clone(), validate.clone()),
-        );
-    }
-    for child in validation_children(widget) {
-        collect_form_validations(child, out);
     }
 }
