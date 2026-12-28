@@ -116,6 +116,13 @@ impl<A: App> AmeApplication<A> {
                     self.notify_split_pane_change(id, ratio);
                     cancelled = true;
                 }
+                cancelled |= self.widgets.end_scrollbar_drag();
+                cancelled |= self.widgets.end_table_column_drag();
+                cancelled |= self.widgets.end_curve_drag();
+                cancelled |= self.widgets.end_gradient_drag();
+                self.widgets.cancel_timeline_drag();
+                self.widgets.cancel_color_picker_drag();
+                self.widgets.end_rating_drag();
                 if self.text_selection.text_drag_origin.is_some()
                     || (self.text_selection.selecting_text
                         && self.pointer_gestures.native_pointer_confined)
