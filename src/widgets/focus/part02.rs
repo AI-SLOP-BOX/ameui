@@ -264,4 +264,73 @@ impl WidgetRenderer {
         }
         ok
     }
+
+    /// Clears focus across all interactive widget categories.
+    /// Returns `true` if any widget was previously focused.
+    pub fn clear_focus(&mut self) -> bool {
+        let had_focus = self.focused_identity_path().is_some();
+        self.focused_text_field = None;
+        self.focused_button = None;
+        self.focused_slider = None;
+        self.focused_timeline = None;
+        self.focused_split_pane = None;
+        self.focused_drag_source = None;
+        self.focused_pagination = None;
+        if had_focus {
+            self.caret_visible = false;
+            self.invalidate_paint_cache();
+        }
+        had_focus
+    }
+}
+
+#[cfg(test)]
+mod focus_target_tests {
+    use super::*;
+    use crate::view::{View, ViewId};
+
+    #[test]
+    fn focus_target_moves_between_widgets_and_clear_focus_resets() {
+        let tree = View::VStack(vec![
+            View::Text("first".to_owned()),
+            View::Text("second".to_owned()),
+            View::Text("missing".to_owned()),
+        ])
+        .build()
+        .expect("builds")
+        .tree;
+        let first = tree.root.children[0].identity.clone();
+        let second = tree.root.children[1].identity.clone();
+        let missing = tree.root.children[2].identity.clone();
+
+        let mut renderer = WidgetRenderer::new();
+        renderer.focus_order.push(FocusTarget {
+            id: ViewId(1),
+            identity: first,
+            is_text_field: true,
+            is_slider: false,
+            is_timeline: false,
+            is_split_pane: false,
+            is_drag_source: false,
+            is_pagination: false,
+        });
+        renderer.focus_order.push(FocusTarget {
+            id: ViewId(2),
+            identity: second.clone(),
+            is_text_field: true,
+            is_slider: false,
+            is_timeline: false,
+            is_split_pane: false,
+            is_drag_source: false,
+            is_pagination: false,
+        });
+
+        assert!(renderer.focus_target(&second));
+        assert_eq!(renderer.focused_identity(), Some(&second));
+        assert!(!renderer.focus_target(&missing));
+        assert_eq!(renderer.focused_identity(), Some(&second));
+        assert!(renderer.clear_focus());
+        assert_eq!(renderer.focused_identity(), None);
+        assert!(!renderer.clear_focus());
+    }
 }

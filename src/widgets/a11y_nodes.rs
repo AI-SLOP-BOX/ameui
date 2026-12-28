@@ -335,6 +335,7 @@ pub(super) fn append_accessibility_nodes(
     }
 
     apply_kind_accessibility_state(&view.kind, &mut node);
+    apply_table_semantics(&mut node);
     if node.role() == Role::RadioButton
         && let ViewKind::Button { selected, .. } = &view.kind
     {
@@ -470,5 +471,46 @@ pub(super) fn collect_descendant_text(children: &[ViewNode]) -> Option<String> {
         None
     } else {
         Some(parts.join(" "))
+    }
+}
+
+fn apply_table_semantics(node: &mut Node) {
+    let Some(label) = node.label() else {
+        return;
+    };
+    match node.role() {
+        Role::Table => {
+            // Matches lowered label "Table, {rows} rows, {cols} columns"
+            if let Some(rest) = label.strip_prefix("Table, ") {
+                let mut parts = rest.split(", ");
+                if let Some(rows) = parts
+                    .next()
+                    .and_then(|s| s.strip_suffix(" rows"))
+                    .and_then(|s| s.parse::<usize>().ok())
+                {
+                    node.set_row_count(rows);
+                }
+                if let Some(cols) = parts
+                    .next()
+                    .and_then(|s| s.strip_suffix(" columns"))
+                    .and_then(|s| s.parse::<usize>().ok())
+                {
+                    node.set_column_count(cols);
+                }
+            }
+        }
+        Role::Row => {
+            if label == "Header row" {
+                node.set_row_index(0);
+            } else if let Some(rest) = label.strip_prefix("Row ")
+                && let Some(idx) = rest
+                    .split_whitespace()
+                    .next()
+                    .and_then(|s| s.parse::<usize>().ok())
+            {
+                node.set_row_index(idx);
+            }
+        }
+        _ => {}
     }
 }

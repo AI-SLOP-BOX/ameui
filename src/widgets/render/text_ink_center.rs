@@ -45,6 +45,13 @@ mod real_ink_center_tests {
     #[test]
     fn mixed_emoji_and_cjk_horizontal_ink_delta_uses_bbox_midpoint_not_mass_centroid() {
         let mut renderer = crate::widgets::WidgetRenderer::new();
+        if renderer
+            .text_ink_center_delta("👍", 14.0, 40.0, 40.0)
+            .is_none()
+        {
+            eprintln!("skipping emoji ink delta test: no emoji font available on this host");
+            return;
+        }
         let label = "🚀 送信ボタン";
         let (tw, th) = renderer.measure_text(label, 14.0);
         let delta = renderer
