@@ -88,7 +88,8 @@ pub fn map_stick_to_nav(x: f32, y: f32, config: StickNavConfig) -> Option<Gamepa
     }
     let abs_x = x.abs();
     let abs_y = y.abs();
-    if abs_x.max(abs_y) < config.sanitized_deadzone() {
+    let mag = abs_x.max(abs_y);
+    if mag == 0.0 || mag < config.sanitized_deadzone() {
         return None;
     }
     if abs_x >= abs_y {
