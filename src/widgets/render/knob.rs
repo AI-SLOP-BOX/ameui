@@ -195,9 +195,7 @@ impl KnobGeometry {
     /// Finite-safe copy used by the paint path so a hostile spec can never put
     /// NaN/infinity into a Vello scene.
     pub fn sanitized(self) -> Self {
-        let radius = finite_or(self.radius, 24.0)
-            .abs()
-            .clamp(1.0, 1.0e9);
+        let radius = finite_or(self.radius, 24.0).abs().clamp(1.0, 1.0e9);
         let clamp_positive = |value: f64, fallback: f64| finite_or(value, fallback).abs().max(0.5);
         Self {
             center: (finite_or(self.center.0, 0.0), finite_or(self.center.1, 0.0)),
