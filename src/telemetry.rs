@@ -131,15 +131,35 @@ impl CrashDiagnosticBundle {
 
 fn redact_home_paths(input: &str) -> String {
     let mut out = input.to_owned();
-    for prefix in ["/Users/", "/home/", "C:\\Users\\"] {
+    for prefix in ["/Users/", "/home/"] {
         let mut cursor = 0;
         while let Some(rel_idx) = out[cursor..].find(prefix) {
             let start = cursor + rel_idx + prefix.len();
             let end = out[start..]
-                .find(['/', '\\', ' ', ':', '\n'])
+                .find(['/', '\\', ':', '\n'])
                 .map_or(out.len(), |rel| start + rel);
             out.replace_range(start..end, "<redacted>");
             cursor = start + "<redacted>".len();
+        }
+    }
+    let mut cursor = 0;
+    while cursor + 9 <= out.len() {
+        let bytes = out.as_bytes();
+        let matched = bytes[cursor].is_ascii_alphabetic()
+            && bytes[cursor + 1] == b':'
+            && (bytes[cursor + 2] == b'\\' || bytes[cursor + 2] == b'/')
+            && bytes[cursor + 3..cursor + 8].eq_ignore_ascii_case(b"users")
+            && (bytes[cursor + 8] == b'\\' || bytes[cursor + 8] == b'/');
+        if matched {
+            let start = cursor + 9;
+            let end = out[start..]
+                .find(['/', '\\', ':', '\n'])
+                .map_or(out.len(), |rel| start + rel);
+            out.replace_range(start..end, "<redacted>");
+            cursor = start + "<redacted>".len();
+        } else {
+            let ch_len = out[cursor..].chars().next().map_or(1, char::len_utf8);
+            cursor += ch_len;
         }
     }
     out
