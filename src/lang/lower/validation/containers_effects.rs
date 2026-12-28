@@ -17,6 +17,39 @@ pub(crate) fn clamp_split_pane_ratio(ratio: f64) -> f32 {
     ratio.clamp(0.05, 0.95)
 }
 
+fn validate_scroll_observer(
+    widget_name: &str,
+    observer: &crate::view::ScrollObserver,
+    ctx: &WidgetValidationCtx<'_>,
+) -> Result<(), String> {
+    for (label, binding) in [
+        ("offset", &observer.offset_binding),
+        ("max_offset", &observer.max_offset_binding),
+        ("viewport", &observer.viewport_binding),
+    ] {
+        if let Some(name) = binding
+            && ctx.state_types.get(name) != Some(&AmeType::Int)
+        {
+            return Err(format!(
+                "{widget_name} {label} binding `{name}` must be Int"
+            ));
+        }
+    }
+    if let Some(name) = &observer.at_end_binding
+        && ctx.state_types.get(name) != Some(&AmeType::Bool)
+    {
+        return Err(format!(
+            "{widget_name} at_end binding `{name}` must be Bool"
+        ));
+    }
+    if let Some(action) = &observer.on_scroll
+        && !ctx.actions.contains_key(action)
+    {
+        return Err(format!("{widget_name} unknown on_scroll action `{action}`"));
+    }
+    Ok(())
+}
+
 pub(super) fn validate_containers_effects(
     widget: &Widget,
     ctx: &mut WidgetValidationCtx<'_>,
@@ -27,6 +60,7 @@ pub(super) fn validate_containers_effects(
             follow_binding,
             scroll_binding,
             scrollbar: _,
+            scroll_observer,
             children,
         } => {
             if *height > 16_384 {
@@ -49,6 +83,9 @@ pub(super) fn validate_containers_effects(
                     "ScrollView scroll_to binding `{binding}` must be Int"
                 ));
             }
+            if let Some(obs) = scroll_observer {
+                validate_scroll_observer("ScrollView", obs, ctx)?;
+            }
             for child in children {
                 validate_widget(child, ctx)?;
             }
@@ -57,6 +94,7 @@ pub(super) fn validate_containers_effects(
             width,
             scroll_binding,
             scrollbar: _,
+            scroll_observer,
             children,
         } => {
             if *width > 32768 {
@@ -70,6 +108,9 @@ pub(super) fn validate_containers_effects(
                 return Err(format!(
                     "HorizontalScrollView scroll_to binding `{binding}` must be Int"
                 ));
+            }
+            if let Some(obs) = scroll_observer {
+                validate_scroll_observer("HorizontalScrollView", obs, ctx)?;
             }
             for child in children {
                 validate_widget(child, ctx)?;
