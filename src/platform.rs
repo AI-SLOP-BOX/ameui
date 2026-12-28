@@ -502,3 +502,10 @@ mod incoming_share;
 pub use incoming_share::*;
 mod billing;
 pub use billing::*;
+
+mod camera;
+pub use camera::*;
+mod video_player;
+pub use video_player::*;
+mod audio_media;
+pub use audio_media::*;
