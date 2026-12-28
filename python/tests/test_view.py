@@ -30,6 +30,7 @@ from ame_ui import (  # noqa: E402
     padding,
     progress_bar,
     scroll_view,
+    slider,
     spacer,
     stack,
     svg,
@@ -343,6 +344,114 @@ class ViewBuilderTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     dump_tree(build_tree(view(kind, value, [text("a"), text("b")])))
 
+
+    def test_v80_slider_styles_text_field_validation_and_accessibility(self):
+        styled_slider = build_tree(
+            slider(
+                0.5,
+                0,
+                1,
+                track_color="#FF0000",
+                active_color="#00FF00",
+                thumb_color="#0000FF",
+                track_thickness=4,
+                height=32,
+            )
+        )
+        self.assertEqual(json.loads(dump_tree(styled_slider)), styled_slider)
+
+        validated_field = build_tree(
+            text_field("x", "", invalid=True, debounce_ms=200)
+        )
+        self.assertEqual(json.loads(dump_tree(validated_field)), validated_field)
+
+        accessible_tree = build_tree(text("Hello"))
+        accessible_tree["root"]["accessibility"] = {
+            "name": "Greeting",
+            "role": "heading",
+            "description": "Primary greeting",
+            "live": "polite",
+            "reading_order": 1,
+        }
+        self.assertEqual(json.loads(dump_tree(accessible_tree)), accessible_tree)
+
+        # Invalid optional values and unknown fields must still be rejected.
+        for bad_slider in (
+            {"value": 0.5, "min": 0, "max": 1, "disabled": False, "track_color": "red"},
+            {"value": 0.5, "min": 0, "max": 1, "disabled": False, "track_thickness": 1},
+            {"value": 0.5, "min": 0, "max": 1, "disabled": False, "height": 100},
+            {"value": 0.5, "min": 0, "max": 1, "disabled": False, "unknown": True},
+        ):
+            with self.subTest(bad_slider=bad_slider):
+                with self.assertRaises(ValueError):
+                    dump_tree(build_tree(view("slider", bad_slider)))
+
+        for bad_field in (
+            {"value": "x", "placeholder": "", "debounce_ms": 5001},
+            {"value": "x", "placeholder": "", "debounce_ms": True},
+            {"value": "x", "placeholder": "", "invalid": "yes"},
+            {"value": "x", "placeholder": "", "unknown": 1},
+        ):
+            with self.subTest(bad_field=bad_field):
+                with self.assertRaises(ValueError):
+                    dump_tree(build_tree(view("text_field", bad_field)))
+
+        for bad_a11y in (
+            {},
+            {"live": "polite"},
+            {"role": "invalid_role"},
+            {"name": ""},
+            {"reading_order": -1},
+            {"name": "ok", "extra": 1},
+        ):
+            with self.subTest(bad_a11y=bad_a11y):
+                bad_tree = build_tree(text("Hello"))
+                bad_tree["root"]["accessibility"] = bad_a11y
+                with self.assertRaises(ValueError):
+                    dump_tree(bad_tree)
+
+    def test_v80_schema_conformance_for_slider_text_field_and_accessibility(self):
+        schema_path = Path(__file__).resolve().parents[2] / "schemas" / "ame-view-tree-v80.schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        a11y_schema = schema["$defs"]["node"]["properties"]["accessibility"]
+        for role in a11y_schema["properties"]["role"]["enum"]:
+            tree = build_tree(text("ok"))
+            tree["root"]["accessibility"] = {"role": role}
+            self.assertEqual(json.loads(dump_tree(tree)), tree)
+        for live in a11y_schema["properties"]["live"]["enum"]:
+            tree = build_tree(text("ok"))
+            tree["root"]["accessibility"] = {"role": "status", "live": live}
+            self.assertEqual(json.loads(dump_tree(tree)), tree)
+
+        one_of = schema["$defs"]["viewKind"]["oneOf"]
+        by_type = {item["properties"]["type"]["const"]: item for item in one_of}
+        slider_props = by_type["slider"]["properties"]["value"]["properties"]
+        slider_sample = {"value": 0.5, "min": 0, "max": 1, "disabled": False}
+        for key in slider_props:
+            if key in slider_sample:
+                continue
+            if key.endswith("_color"):
+                slider_sample[key] = "#12AB34"
+            elif key == "action_id":
+                slider_sample[key] = "slider.changed"
+            elif "minimum" in slider_props[key]:
+                slider_sample[key] = slider_props[key]["minimum"]
+        slider_tree = build_tree(view("slider", slider_sample))
+        self.assertEqual(json.loads(dump_tree(slider_tree)), slider_tree)
+
+        tf_props = by_type["text_field"]["properties"]["value"]["properties"]
+        tf_sample = {"value": "abc", "placeholder": "hint"}
+        for key in tf_props:
+            if key in tf_sample:
+                continue
+            if key == "debounce_ms":
+                tf_sample[key] = tf_props[key]["maximum"]
+            elif key == "invalid":
+                tf_sample[key] = True
+            elif key.endswith("_action_id"):
+                tf_sample[key] = f"tf.{key}"
+        tf_tree = build_tree(view("text_field", tf_sample))
+        self.assertEqual(json.loads(dump_tree(tf_tree)), tf_tree)
 
 if __name__ == "__main__":
     unittest.main()
