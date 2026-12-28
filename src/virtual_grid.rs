@@ -44,7 +44,12 @@ impl VirtualGridSpec {
     pub fn total_size(&self) -> (f32, f32) {
         let row_h = sanitize_extent(self.row_height);
         let col_w = sanitize_extent(self.col_width);
-        (self.col_count as f32 * col_w, self.row_count as f32 * row_h)
+        let w = self.col_count as f32 * col_w;
+        let h = self.row_count as f32 * row_h;
+        (
+            if w.is_finite() { w } else { f32::MAX },
+            if h.is_finite() { h } else { f32::MAX },
+        )
     }
 
     pub fn window(
