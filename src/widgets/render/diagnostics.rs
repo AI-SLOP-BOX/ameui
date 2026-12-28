@@ -411,3 +411,18 @@ mod swatch_diagnostic_tests {
         );
     }
 }
+
+/// Shared Parley layout default setup so diagnostics, measurement, and paint agree.
+#[allow(dead_code)]
+pub(crate) fn configure_parley_defaults(
+    builder: &mut parley::RangedBuilder<'_, [u8; 4]>,
+    font_family: &str,
+    font_size: f32,
+    line_height_px: f32,
+) {
+    builder.push_default(parley::style::FontFamily::named(font_family));
+    builder.push_default(parley::style::StyleProperty::FontSize(font_size));
+    builder.push_default(parley::style::StyleProperty::LineHeight(
+        parley::style::LineHeight::Absolute(line_height_px),
+    ));
+}
