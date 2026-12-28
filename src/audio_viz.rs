@@ -179,6 +179,10 @@ impl SpectrumAnalyzer {
 
     /// Analyzes a short PCM window (e.g. 256..1024 samples) and updates smoothed band levels `[0.0, 1.0]`.
     pub fn process_frame(&mut self, samples: &[f32], sample_rate_hz: f32) -> &[f32] {
+        let target_bands = self.num_bands.max(1);
+        if self.bands.len() != target_bands {
+            self.bands.resize(target_bands, 0.0);
+        }
         let db_span = self.db_ceil - self.db_floor;
         if samples.len() < 8
             || !sample_rate_hz.is_finite()
@@ -306,5 +310,19 @@ mod tests {
         spec.reset();
         assert_eq!(spec.peak_band().map(|(_, v)| v), Some(0.0));
         assert!(WaveformPeakMipmap::from_mono_samples(&[]).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod num_bands_resize_tests {
+    use super::*;
+
+    #[test]
+    fn resizing_public_num_bands_keeps_buffer_consistent() {
+        let mut a = SpectrumAnalyzer::new(4);
+        a.num_bands = 8;
+        assert_eq!(a.process_frame(&[0.0; 8], 48_000.0).len(), 8);
+        a.num_bands = 4;
+        assert_eq!(a.process_frame(&[0.0; 8], 48_000.0).len(), 4);
     }
 }
