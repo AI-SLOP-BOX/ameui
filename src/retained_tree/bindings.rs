@@ -324,6 +324,10 @@ impl<T: PartialEq> BindingArena<T> {
             let leaf_removed = entry.leaf_subscriptions.remove(&node).is_some();
             if sub_removed || leaf_removed {
                 removed += 1;
+                entry.has_structural_subscribers = entry
+                    .subscribers
+                    .iter()
+                    .any(|n| !entry.leaf_subscriptions.contains_key(n));
             }
         }
         removed
@@ -336,12 +340,20 @@ impl<T: PartialEq> BindingArena<T> {
         }
         let mut removed = 0;
         for entry in &mut self.entries {
+            let mut touched = false;
             for &node in nodes {
                 let sub_removed = entry.subscribers.remove(&node);
                 let leaf_removed = entry.leaf_subscriptions.remove(&node).is_some();
                 if sub_removed || leaf_removed {
                     removed += 1;
+                    touched = true;
                 }
+            }
+            if touched {
+                entry.has_structural_subscribers = entry
+                    .subscribers
+                    .iter()
+                    .any(|n| !entry.leaf_subscriptions.contains_key(n));
             }
         }
         removed

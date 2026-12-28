@@ -37,13 +37,11 @@ pub fn fuzzy_match(query: &str, candidate: &str) -> Option<FuzzyMatch> {
             break;
         }
         let mut lower_matched = false;
-        let lower_iter: Vec<char> = ch.to_lowercase().collect();
-        if !lower_iter.is_empty()
-            && qi + lower_iter.len() <= q_chars.len()
-            && q_chars[qi..qi + lower_iter.len()] == lower_iter[..]
-        {
-            lower_matched = true;
-            qi += lower_iter.len();
+        for lower_ch in ch.to_lowercase() {
+            if qi < q_chars.len() && q_chars[qi] == lower_ch {
+                lower_matched = true;
+                qi += 1;
+            }
         }
         if lower_matched {
             let mut bonus = 10;
