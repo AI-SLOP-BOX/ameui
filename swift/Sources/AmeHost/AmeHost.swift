@@ -196,7 +196,7 @@ public final class AmeHost {
             "type": "asset_response",
             "asset_id": assetID,
             "revision": revision,
-            "error": String(message.prefix(1024)),
+            "error": String(String.UnicodeScalarView(message.unicodeScalars.prefix(1024))),
         ])
     }
 
@@ -211,7 +211,7 @@ public final class AmeHost {
         guard isLetter(first) else { return false }
         return scalars.dropFirst().allSatisfy { scalar in
             let character = Character(scalar)
-            return character == "_" || character.isASCII && character.isLetter || character.isNumber
+            return character == "_" || (character.isASCII && (character.isLetter || character.isNumber))
         }
     }
 
@@ -230,7 +230,10 @@ public final class AmeHost {
             guard double.isFinite else {
                 throw AmeHostError.invalidBindingValue("Ame host binding floats must be finite")
             }
-            if double == double.rounded() && abs(double) <= Double(maxSafeInteger) {
+            if double == double.rounded() {
+                guard abs(double) <= Double(maxSafeInteger) else {
+                    throw AmeHostError.invalidBindingValue("Ame host binding integers must be cross-language safe")
+                }
                 guard abs(number.int64Value) <= maxSafeInteger else {
                     throw AmeHostError.invalidBindingValue("Ame host binding integers must be cross-language safe")
                 }
