@@ -217,33 +217,20 @@ impl BidiMap {
             if run.byte_start >= run.byte_end {
                 continue;
             }
-            let mut starts: Vec<usize> = boundaries
+            let mut cells: Vec<usize> = boundaries
                 .iter()
                 .copied()
                 .filter(|boundary| {
                     *boundary >= run.byte_start && *boundary < run.byte_end.min(text.len())
                 })
                 .collect();
-            if starts.first() != Some(&run.byte_start) {
-                starts.insert(0, run.byte_start);
-            }
-            let mut groups: Vec<std::ops::Range<usize>> = Vec::with_capacity(starts.len());
-            for (index, &start) in starts.iter().enumerate() {
-                let end = starts
-                    .get(index + 1)
-                    .copied()
-                    .unwrap_or(run.byte_end)
-                    .min(n);
-                if start < end {
-                    groups.push(start..end);
-                }
+            if cells.first() != Some(&run.byte_start) {
+                cells.insert(0, run.byte_start);
             }
             if run.is_visual_rtl(dir) {
-                groups.reverse();
+                cells.reverse();
             }
-            for group in groups {
-                visual_cells.extend(group);
-            }
+            visual_cells.extend(cells);
         }
         Self::from_cells(visual_cells, n)
     }
@@ -252,9 +239,17 @@ impl BidiMap {
     /// not append "uncovered" inner bytes: those split multi-byte scalars.
     fn from_cells(visual_cells: Vec<usize>, n: usize) -> Self {
         let mut invpos = vec![0usize; n];
-        for (position, &cell) in visual_cells.iter().enumerate() {
-            if cell < n {
-                invpos[cell] = position;
+        let mut cells: Vec<(usize, usize)> = visual_cells
+            .iter()
+            .enumerate()
+            .filter(|(_, &cell)| cell < n)
+            .map(|(position, &cell)| (cell, position))
+            .collect();
+        cells.sort_unstable_by_key(|(cell, _)| *cell);
+        for (index, &(cell, position)) in cells.iter().enumerate() {
+            let next = cells.get(index + 1).map(|(next, _)| *next).unwrap_or(n);
+            for byte in cell..next {
+                invpos[byte] = position;
             }
         }
         Self {
@@ -355,7 +350,7 @@ impl BidiMap {
     /// is outside `0..=n`.
     pub fn logical_to_visual(&self, index: usize) -> Option<usize> {
         if index == self.n {
-            Some(self.n)
+            Some(self.visual_cells.len())
         } else {
             self.invpos.get(index).copied()
         }
@@ -364,7 +359,7 @@ impl BidiMap {
     /// Map a visual boundary back to its logical boundary (the inverse of
     /// [`Self::logical_to_visual`]), or `None` when `index` is outside `0..=n`.
     pub fn visual_to_logical(&self, index: usize) -> Option<usize> {
-        if index == self.n {
+        if index == self.visual_cells.len() {
             Some(self.n)
         } else {
             self.visual_cells.get(index).copied()
@@ -379,22 +374,21 @@ impl BidiMap {
     /// Whether the mapping is a true bijection of `0..=n`. Always true for
     /// well-formed runs; exposed so the pins can assert it directly.
     pub fn is_bijective(&self) -> bool {
-        if self.visual_cells.len() != self.n || self.invpos.len() != self.n {
+        if self.visual_cells.len() > self.n || self.invpos.len() != self.n {
             return false;
         }
         let mut seen = vec![false; self.n];
-        for &cell in &self.visual_cells {
+        for (position, &cell) in self.visual_cells.iter().enumerate() {
             if cell >= self.n || seen[cell] {
                 return false;
             }
             seen[cell] = true;
+            if self.invpos[cell] != position || self.logical_to_visual(cell) != Some(position) {
+                return false;
+            }
         }
-        seen.iter().all(|covered| *covered)
-            && self
-                .visual_cells
-                .iter()
-                .enumerate()
-                .all(|(pos, &cell)| self.invpos[cell] == pos)
+        self.logical_to_visual(self.n) == Some(self.visual_cells.len())
+            && self.visual_to_logical(self.visual_cells.len()) == Some(self.n)
     }
 }
 
@@ -571,12 +565,15 @@ mod bidi_boundary_regression_tests {
     use super::*;
 
     #[test]
-    fn with_text_multibyte_text_stays_bijective() {
+    fn with_text_multibyte_text_round_trips_grapheme_boundaries() {
         let runs = [BidiRun::new(0, 0, 4)];
         let map = BidiMap::with_text(&runs, Direction::Ltr, "あa");
-        assert_eq!(map.visual_cells(), &[0, 1, 2, 3]);
+        assert_eq!(map.visual_cells(), &[0, 3]);
         assert!(map.is_bijective());
-        assert_eq!(map.logical_to_visual(4), Some(4));
+        assert_eq!(map.logical_to_visual(0), Some(0));
+        assert_eq!(map.logical_to_visual(3), Some(1));
+        assert_eq!(map.logical_to_visual(4), Some(2));
+        assert_eq!(map.visual_to_logical(2), Some(4));
     }
 
     #[test]
