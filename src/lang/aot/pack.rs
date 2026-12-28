@@ -196,7 +196,13 @@ pub fn run_amec_blob(blob: &[u8]) -> Result<(), String> {
                     std::fs::create_dir_all(parent)
                         .map_err(|e| format!("{}: {e}", parent.display()))?;
                 }
-                std::fs::write(&dest, data).map_err(|e| format!("{}: {e}", dest.display()))?;
+                let tmp = dest.with_extension(format!("tmp-{}", std::process::id()));
+                std::fs::write(&tmp, data)
+                    .and_then(|()| std::fs::rename(&tmp, &dest))
+                    .map_err(|e| {
+                        let _ = std::fs::remove_file(&tmp);
+                        format!("{}: {e}", dest.display())
+                    })?;
             }
             let entry = temp_root.join(&bundle.entry_rel);
             let runtime = super::compile_file(&entry).map_err(|e| e.to_string())?;

@@ -163,10 +163,14 @@ pub fn parse_proxy_env_with_all(
 #[must_use]
 pub fn detect_system_proxy() -> Option<SystemProxy> {
     let var = |upper: &str, lower: &str| {
-        std::env::var(upper)
-            .ok()
+        std::env::var_os(upper)
+            .map(|v| v.to_string_lossy().into_owned())
             .filter(|s| !s.trim().is_empty())
-            .or_else(|| std::env::var(lower).ok().filter(|s| !s.trim().is_empty()))
+            .or_else(|| {
+                std::env::var_os(lower)
+                    .map(|v| v.to_string_lossy().into_owned())
+                    .filter(|s| !s.trim().is_empty())
+            })
     };
     let http = var("HTTP_PROXY", "http_proxy");
     let https = var("HTTPS_PROXY", "https_proxy");

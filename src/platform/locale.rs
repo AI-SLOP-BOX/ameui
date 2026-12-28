@@ -61,7 +61,7 @@ pub fn preferred_locales_deduped_with(backend: &dyn LocaleBackend) -> Vec<String
 /// Reads preferred locales from standard environment variables as a best-effort fallback.
 pub fn preferred_locales() -> Vec<String> {
     for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
-        if let Ok(val) = std::env::var(key)
+        if let Some(val) = std::env::var_os(key).map(|v| v.to_string_lossy().into_owned())
             && let Some(tag) = normalize_bcp47_tag(&val)
         {
             return vec![tag];
