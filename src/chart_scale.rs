@@ -258,10 +258,12 @@ fn log_ticks(min: f64, max: f64) -> Vec<f64> {
     ticks
 }
 
-/// One tick at the center of each category bucket (`i + 0.5` for `0..count`).
+/// One tick at each category index (`0.0..count`), matching [`map_value`]
+/// and [`unmap_value`] so `map_value(tick, _, _, Category { count })` lands at
+/// each bucket center `(i + 0.5) / count`.
 fn category_ticks(count: usize) -> Vec<f64> {
     let count = count.clamp(1, MAX_TICKS);
-    (0..count).map(|i| i as f64 + 0.5).collect()
+    (0..count).map(|i| i as f64).collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -558,8 +560,16 @@ mod tests {
             assert!(*tick >= 1.0 && *tick <= 100.0);
         }
 
-        let category = AxisScale::category(3).tick_values(0.0, 1.0, 5);
-        assert_eq!(category, vec![0.5, 1.5, 2.5]);
+        let category_axis = AxisScale::category(3);
+        let category = category_axis.tick_values(0.0, 2.0, 3);
+        assert_eq!(category, vec![0.0, 1.0, 2.0]);
+        let mapped: Vec<f64> = category
+            .iter()
+            .map(|&v| map_value(v, 0.0, 2.0, category_axis))
+            .collect();
+        close(mapped[0], 1.0 / 6.0, "first category tick");
+        close(mapped[1], 0.5, "middle category tick");
+        close(mapped[2], 5.0 / 6.0, "last category tick");
 
         // Invalid log domain (min <= 0) yields finite, ascending linear ticks.
         let fallback = AxisScale::log().tick_values(-10.0, 10.0, 5);

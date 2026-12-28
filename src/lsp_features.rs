@@ -231,20 +231,86 @@ fn word_at(source: &str, position: Position) -> Option<String> {
 }
 
 /// Every whole-identifier occurrence of `name`, in source order.
+/// Skips comments (`// ...`, `/* ... */`) and plain string literal text while
+/// still scanning `{...}` interpolation expressions inside string literals.
 /// Substrings of longer identifiers (`count` inside `counter`) never match.
 fn find_occurrences(source: &str, name: &str) -> Vec<Range> {
     if name.is_empty() {
         return Vec::new();
     }
     let mut ranges = Vec::new();
+    let mut in_block_comment = false;
+    let mut in_string = false;
+    let mut interp_depth = 0usize;
+
     for (line_index, line) in source.lines().enumerate() {
-        for (start, word) in words(line) {
-            if word == name {
-                let end = start + word.len();
-                ranges.push(Range::new(
-                    Position::new(line_index, utf16_units(&line[..start])),
-                    Position::new(line_index, utf16_units(&line[..end])),
-                ));
+        let bytes = line.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            if in_block_comment {
+                if bytes[i] == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                    in_block_comment = false;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+                continue;
+            }
+            if in_string && interp_depth == 0 {
+                match bytes[i] {
+                    b'\\' => i = (i + 2).min(bytes.len()),
+                    b'"' => {
+                        in_string = false;
+                        i += 1;
+                    }
+                    b'{' => {
+                        interp_depth = 1;
+                        i += 1;
+                    }
+                    _ => i += 1,
+                }
+                continue;
+            }
+            // Outside comments and plain string text (either top-level code or
+            // inside `{...}` string interpolation).
+            if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                break;
+            }
+            if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+                in_block_comment = true;
+                i += 2;
+                continue;
+            }
+            if in_string && interp_depth > 0 {
+                if bytes[i] == b'{' {
+                    interp_depth += 1;
+                    i += 1;
+                    continue;
+                }
+                if bytes[i] == b'}' {
+                    interp_depth -= 1;
+                    i += 1;
+                    continue;
+                }
+            }
+            if bytes[i] == b'"' {
+                in_string = true;
+                i += 1;
+                continue;
+            }
+            if is_ident_byte(bytes[i]) {
+                let start = i;
+                while i < bytes.len() && is_ident_byte(bytes[i]) {
+                    i += 1;
+                }
+                if &line[start..i] == name {
+                    ranges.push(Range::new(
+                        Position::new(line_index, utf16_units(&line[..start])),
+                        Position::new(line_index, utf16_units(&line[..i])),
+                    ));
+                }
+            } else {
+                i += 1;
             }
         }
     }

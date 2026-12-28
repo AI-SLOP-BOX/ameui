@@ -228,6 +228,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn rename_skips_plain_string_literals_and_comments_but_updates_interpolations() {
+        let source =
+            "bind count: Int = 0;\nText(\"count\")\n// count\n/* count */\nText(\"{count}\")";
+        let plan = RenamePlan::build(source, pos(0, 6), "total").expect("plan");
+        let ranges: Vec<Range> = plan.edits().iter().map(|(_, edit)| edit.range).collect();
+        assert_eq!(
+            ranges,
+            vec![
+                Range::new(pos(0, 5), pos(0, 10)),
+                Range::new(pos(4, 7), pos(4, 12)),
+            ],
+            "{ranges:?}"
+        );
+    }
+
     // -- incremental sync pins ---------------------------------------------
 
     #[test]
