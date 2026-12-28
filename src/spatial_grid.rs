@@ -168,7 +168,9 @@ impl<T: Copy + Eq + std::hash::Hash> SpatialHashGrid<T> {
         let inv = 1.0 / self.cell_size;
         let cell = |value: f32| {
             if value.is_finite() {
-                (value * inv).floor().clamp(i32::MIN as f32, i32::MAX as f32) as i32
+                (value * inv)
+                    .floor()
+                    .clamp(i32::MIN as f32, i32::MAX as f32) as i32
             } else {
                 0
             }
