@@ -3,6 +3,7 @@ app ShimmerExample {
   theme dark;
 
   view {
+    HorizontalScrollView(390) {
     VStack(spacing: 16) {
       HStack(spacing: 16) {
         Card {
@@ -29,5 +30,6 @@ app ShimmerExample {
       Text("Placeholder content with shimmer bands.")
     }
     .padding(24)
+    }
   }
 }
