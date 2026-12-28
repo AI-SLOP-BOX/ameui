@@ -111,6 +111,20 @@ impl CrdtText {
         }
     }
 
+    /// Reverses a tombstone deletion for collaborative undo, keeping the CRDT
+    /// node identity intact. Removes a matching pending delete if the target
+    /// insert has not arrived yet.
+    pub(crate) fn undelete(&mut self, target: OpId) -> bool {
+        if let Some(node) = self.nodes.iter_mut().find(|n| n.id == target) {
+            if node.deleted {
+                node.deleted = false;
+                return true;
+            }
+            return false;
+        }
+        self.pending_deletes.remove(&target)
+    }
+
     pub fn text(&self) -> String {
         self.nodes
             .iter()
