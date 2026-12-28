@@ -127,10 +127,14 @@ impl PressAndHoldState {
         } = self.phase
             && active_id == pointer_id
         {
+            if !x.is_finite() || !y.is_finite() {
+                self.phase = Phase::Idle;
+                return HoldEvent::None;
+            }
             let dx = x - origin_x;
             let dy = y - origin_y;
             let slop = self.config.touch_slop.max(0.0);
-            if dx * dx + dy * dy > slop * slop {
+            if !dx.is_finite() || !dy.is_finite() || dx.hypot(dy) > slop {
                 self.phase = Phase::Idle;
             }
         }

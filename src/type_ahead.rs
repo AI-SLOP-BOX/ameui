@@ -91,13 +91,14 @@ where
     if prefix.is_empty() {
         return None;
     }
-    let needle = prefix.to_lowercase();
+    let needle: String = prefix.chars().flat_map(char::to_lowercase).collect();
     items.into_iter().find_map(|(key, label)| {
-        label
+        let hay: String = label
             .as_ref()
-            .to_lowercase()
-            .starts_with(&needle)
-            .then_some(key)
+            .chars()
+            .flat_map(char::to_lowercase)
+            .collect();
+        hay.starts_with(&needle).then_some(key)
     })
 }
 
