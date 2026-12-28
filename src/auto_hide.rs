@@ -163,16 +163,18 @@ impl AutoHideController {
         match self.phase {
             AutoHidePhase::Disposed | AutoHidePhase::Hidden => {}
             AutoHidePhase::Visible => {
-                if !self.holds.any()
-                    && now_ms.saturating_sub(self.last_activity_ms) >= self.config.timeout_ms
-                {
-                    if self.config.fade_out_ms == 0 {
+                let deadline = self.last_activity_ms.saturating_add(self.config.timeout_ms);
+                if !self.holds.any() && now_ms >= deadline {
+                    let elapsed = now_ms.saturating_sub(deadline);
+                    if self.config.fade_out_ms == 0 || elapsed >= self.config.fade_out_ms {
                         self.phase = AutoHidePhase::Hidden;
                         self.opacity = 0.0;
                     } else {
+                        let t = elapsed as f32 / self.config.fade_out_ms as f32;
                         self.phase = AutoHidePhase::FadingOut;
-                        self.transition_start_ms = now_ms;
+                        self.transition_start_ms = deadline;
                         self.transition_start_opacity = self.opacity;
+                        self.opacity = (self.transition_start_opacity * (1.0 - t)).clamp(0.0, 1.0);
                     }
                 }
             }
