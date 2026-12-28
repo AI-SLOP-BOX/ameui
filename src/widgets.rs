@@ -682,3 +682,5 @@ pub use offscreen_readback::{render_canvas_offscreen, render_scene_offscreen, sa
 mod dirty_tracking;
 #[path = "widgets/scrollbar_interaction.rs"]
 mod scrollbar_interaction;
+#[path = "widgets/time_picker.rs"]
+pub mod time_picker;
