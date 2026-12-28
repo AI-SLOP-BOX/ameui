@@ -9,10 +9,12 @@ app DragValueAndHorizontalScrollOverflowRepro {
   view {
     Padding(12) {
       VStack(spacing: 8) {
-        HStack(spacing: 4) {
-          Text("XY")
-          DragValue(val_x, min: 0.0, max: 500.0, action: val_x_changed)
-          DragValue(val_y, min: 0.0, max: 500.0, action: val_y_changed)
+        HorizontalScrollView(340) {
+          HStack(spacing: 4) {
+            Text("XY").min_width(24)
+            DragValue(val_x, min: 0.0, max: 500.0, action: val_x_changed)
+            DragValue(val_y, min: 0.0, max: 500.0, action: val_y_changed)
+          }
         }
         HorizontalScrollView(260) {
           HStack(spacing: 4) {
