@@ -426,8 +426,8 @@ mod tests {
         high_queue.push_with_priority("high-1", ToastTone::Warning, ToastPriority::High);
         high_queue.push_with_priority("high-2", ToastTone::Warning, ToastPriority::High);
         high_queue.push_with_priority("normal", ToastTone::Info, ToastPriority::Normal);
-        let high_messages: Vec<&str> = high_queue
-            .active()
+        let high_active = high_queue.active();
+        let high_messages: Vec<&str> = high_active
             .iter()
             .map(|entry| entry.message.as_str())
             .collect();
@@ -435,8 +435,8 @@ mod tests {
 
         // Equal priority still evicts oldest (FIFO).
         high_queue.push_with_priority("high-3", ToastTone::Warning, ToastPriority::High);
-        let high_messages: Vec<&str> = high_queue
-            .active()
+        let high_active = high_queue.active();
+        let high_messages: Vec<&str> = high_active
             .iter()
             .map(|entry| entry.message.as_str())
             .collect();
