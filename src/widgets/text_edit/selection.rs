@@ -17,6 +17,8 @@ impl WidgetRenderer {
         let cursor = self.cursor_index_at(&field, x, y);
         let before = field.editor.get();
         field.editor.update(|editor| {
+            editor.block_selection = None;
+            editor.block_selection_anchor = None;
             editor.cursor = cursor;
             editor.preferred_x = None;
             editor.last_insert = None;
@@ -71,6 +73,8 @@ impl WidgetRenderer {
         };
         let end = field.value.len();
         field.editor.update(|editor| {
+            editor.block_selection = None;
+            editor.block_selection_anchor = None;
             editor.anchor = 0;
             editor.cursor = end;
             editor.preferred_x = None;

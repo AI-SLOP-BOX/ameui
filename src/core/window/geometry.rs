@@ -113,9 +113,12 @@ pub(crate) fn sanitize_persisted_geometry(
 }
 
 pub(crate) fn persist_window_geometry(window: &Window, config: &WindowConfig) {
-    let Some(path) = config.restore_geometry.as_deref() else {
-        return;
-    };
+    if let Some(path) = config.restore_geometry.as_deref() {
+        persist_window_geometry_to_path(window, path);
+    }
+}
+
+pub(crate) fn persist_window_geometry_to_path(window: &Window, path: &std::path::Path) {
     let scale = valid_scale_factor(window.scale_factor());
     let inner = window.inner_size().to_logical::<f64>(scale);
     let pos = window.outer_position().ok().map(|p| (p.x, p.y));

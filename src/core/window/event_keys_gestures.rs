@@ -24,12 +24,6 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             event @ (AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. }) => {
-                if self.dispatch_canvas_gesture(event) {
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
-                    return;
-                }
                 let position = self.logical_pointer_position();
                 let consumed = position.is_some_and(|(x, y)| {
                     let Some(surface) = self.widgets.gesture_surface_at(x, y) else {

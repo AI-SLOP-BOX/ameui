@@ -114,6 +114,8 @@ impl WidgetRenderer {
                     editor.anchor_affinity = snapshot.anchor_affinity;
                     editor.preedit.clear();
                     editor.preedit_cursor = None;
+                    editor.block_selection = None;
+                    editor.block_selection_anchor = None;
                     changed = next_value != field.value;
                 }
                 return;
@@ -132,6 +134,8 @@ impl WidgetRenderer {
                     editor.anchor_affinity = snapshot.anchor_affinity;
                     editor.preedit.clear();
                     editor.preedit_cursor = None;
+                    editor.block_selection = None;
+                    editor.block_selection_anchor = None;
                     changed = next_value != field.value;
                 }
                 return;
@@ -147,6 +151,8 @@ impl WidgetRenderer {
                 crate::platform::DesktopPlatform::current().is_word_modifier(modifiers);
             match key {
                 "a" | "A" if modifiers.control || modifiers.super_key => {
+                    editor.block_selection = None;
+                    editor.block_selection_anchor = None;
                     editor.anchor = 0;
                     editor.cursor = next_value.len();
                 }
@@ -414,17 +420,38 @@ impl WidgetRenderer {
         std::mem::take(&mut self.pending_text_undo_requests)
     }
 
+    pub fn take_text_edit_records(&mut self) -> Vec<crate::app::TextEditUndoRecord> {
+        std::mem::take(&mut self.pending_text_edit_records)
+    }
+
     pub(crate) fn update_cached_value(&mut self, path: &crate::view::NodePath, value: &str) {
         let index = self.text_field_identity_index.index_of(
             self.text_field_bounds.len(),
             |index| self.text_field_bounds[index].identity.clone(),
             path,
         );
-        if let Some(field) = index.and_then(|index| self.text_field_bounds.get_mut(index)) {
+        let Some(index) = index else {
+            return;
+        };
+        let field = &self.text_field_bounds[index];
+        if self.host_text_undo_enabled && field.value != value {
+            let previous = field.value.clone();
+            let can_merge = previous.len().abs_diff(value.len()) == 1
+                && (value.starts_with(&previous) || previous.starts_with(value));
+            self.pending_text_edit_records
+                .push(crate::app::TextEditUndoRecord {
+                    view_id: field.id,
+                    previous_value: previous,
+                    new_value: value.to_owned(),
+                    can_merge,
+                });
+        }
+        if let Some(field) = self.text_field_bounds.get_mut(index) {
             field.value = value.to_owned();
-            field
-                .editor
-                .update(|editor| editor.observed_value = value.to_owned());
+            field.editor.update(|editor| {
+                editor.observed_value = value.to_owned();
+                editor.pending_local_edit = true;
+            });
         }
     }
 

@@ -331,10 +331,11 @@ pub(super) fn contains_field(bounds: &TextFieldBounds, x: f64, y: f64) -> bool {
 }
 
 pub(super) fn contains_clip(bounds: &ClipBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
+    let (local_x, local_y) = paint_local_point(bounds.paint_transform, x, y);
+    local_x >= f64::from(bounds.x)
+        && local_y >= f64::from(bounds.y)
+        && local_x < f64::from(bounds.x + bounds.width)
+        && local_y < f64::from(bounds.y + bounds.height)
 }
 
 pub(super) fn usable_scale_factor(scale_factor: f32) -> f32 {

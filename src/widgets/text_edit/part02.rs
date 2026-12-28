@@ -691,6 +691,7 @@ fn active_text_overlay_respects_scroll_clip_and_modal_occlusion() {
         y: 20.0,
         width: 80.0,
         height: 30.0,
+        paint_transform: vello::kurbo::Affine::IDENTITY,
     });
     let clipped =
         renderer.intersect_with_active_clips(vello::kurbo::Rect::new(0.0, 0.0, 200.0, 200.0));
