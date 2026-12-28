@@ -90,9 +90,10 @@ impl BackupHistory {
     ) -> u64 {
         // Evict the oldest terminal entry when at capacity; in-flight entries
         // are never evicted because the host still owns work that must finish.
-        if self.entries.len() >= self.max_entries
-            && let Some(index) = self.entries.iter().position(|entry| !entry.is_in_flight())
-        {
+        while self.entries.len() >= self.max_entries {
+            let Some(index) = self.entries.iter().position(|entry| !entry.is_in_flight()) else {
+                break;
+            };
             self.entries.remove(index);
         }
         let id = self.next_id;
@@ -323,12 +324,34 @@ mod tests {
         history.mark(pre, BackupState::Completed, None);
         let pending = history.record("live", BackupTrigger::AutoSave, 80);
         assert_eq!(history.total_bytes(), 200);
-        assert_eq!(history.latest_pre_restore().map(|entry| entry.id), Some(pre));
+        assert_eq!(
+            history.latest_pre_restore().map(|entry| entry.id),
+            Some(pre)
+        );
         assert!(history.remove_terminal(pending).is_none());
         assert_eq!(
             history.remove_terminal(pre).map(|entry| entry.id),
             Some(pre)
         );
         assert_eq!(history.total_bytes(), 80);
+    }
+}
+
+#[cfg(test)]
+mod capacity_eviction_tests {
+    use super::*;
+
+    #[test]
+    fn evicts_completed_entries_down_to_capacity() {
+        let mut b = BackupHistory::with_capacity(2);
+        let ids: Vec<_> = (0..4)
+            .map(|_| b.record("test", BackupTrigger::Manual, 10))
+            .collect();
+        for id in ids {
+            b.mark(id, BackupState::Completed, None);
+        }
+        let id = b.record("next", BackupTrigger::Manual, 10);
+        b.mark(id, BackupState::Completed, None);
+        assert_eq!(b.len(), 2);
     }
 }

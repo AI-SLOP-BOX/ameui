@@ -104,7 +104,8 @@ impl InkCanvas {
                 })
                 .collect(),
             current: 0,
-            transform: ZoomTransform::identity(),
+            transform: ZoomTransform::new(1.0_f64.clamp(min_scale, max_scale), 0.0, 0.0)
+                .unwrap_or_else(ZoomTransform::identity),
             min_scale,
             max_scale,
             resident_radius: DEFAULT_RESIDENT_RADIUS,
@@ -455,3 +456,20 @@ impl InkCanvas {
 #[cfg(test)]
 #[path = "ink_canvas_tests.rs"]
 mod ink_canvas_tests;
+
+#[cfg(test)]
+mod initial_bounds_tests {
+    use super::*;
+
+    #[test]
+    fn initial_scale_clamps_to_configured_bounds() {
+        let hi = InkCanvas::with_bounds(1, 2.0, 4.0);
+        assert!((2.0..=4.0).contains(&hi.scale()));
+        assert_eq!(hi.scale(), 2.0);
+        let lo = InkCanvas::with_bounds(1, 0.25, 0.5);
+        assert!((0.25..=0.5).contains(&lo.scale()));
+        assert_eq!(lo.scale(), 0.5);
+        let mid = InkCanvas::with_bounds(1, 0.5, 4.0);
+        assert_eq!(mid.scale(), 1.0);
+    }
+}
