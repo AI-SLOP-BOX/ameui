@@ -50,7 +50,7 @@ impl WidgetRenderer {
             return None;
         }
         let scale = self.scale_factor;
-        let font_size = (font_size * scale).round().max(1.0);
+        let font_size = (font_size * scale).max(1.0);
         let w = (width * scale).ceil().max(1.0) as u32;
         let h = (height * scale).ceil().max(font_size) as u32;
         if u64::from(w) * u64::from(h) > 16 * 1024 * 1024 {
@@ -258,7 +258,7 @@ impl WidgetRenderer {
             return None;
         }
         let scale = self.scale_factor;
-        let font_size = (font_size * scale).round().max(1.0);
+        let font_size = (font_size * scale).max(1.0);
         let width = (layout_width * scale).ceil().max(1.0) as u32;
         let height = (bounds[3] * scale).ceil().max(font_size) as u32;
         const MAX_CENTROID_PIXELS: u64 = 16 * 1024 * 1024;
