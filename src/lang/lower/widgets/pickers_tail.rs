@@ -131,7 +131,7 @@ pub(super) fn lower_pickers_tail(
                                 })
                             });
                             let mut row = vec![
-                                View::Text(item.label.clone()).grow(1),
+                                View::Text(item.label.clone()),
                                 ButtonView::new(if recording {
                                     "Press a key…"
                                 } else if shortcut.trim().is_empty() {
