@@ -203,31 +203,36 @@ impl WidgetRenderer {
                 // on subsequent reinserts.
                 self.vanished_motion_tweens.remove(&node.identity);
                 let previous = previous.into_inner();
-                let abs_dx = previous[0] - rect[0];
-                let abs_dy = previous[1] - rect[1];
-                let local_dx = abs_dx - ancestor_dx;
-                let local_dy = abs_dy - ancestor_dy;
-                if local_dx.abs() > min_delta_px || local_dy.abs() > min_delta_px {
-                    let shared = self
-                        .frame_tweens
-                        .get(&node.identity)
-                        .map(|tween| (tween.started, tween.duration, tween.animation.easing));
-                    let (started, duration, easing) = shared.unwrap_or((
-                        now,
-                        std::time::Duration::from_millis(200),
-                        crate::view::Easing::EaseOutCubic,
-                    ));
-                    self.layout_motion_tweens.insert(
-                        node.identity.clone(),
-                        LayoutMotionTween {
-                            start_offset: [local_dx, local_dy],
-                            started,
-                            duration,
-                            easing,
-                        },
-                    );
-                    next_dx = abs_dx;
-                    next_dy = abs_dy;
+                if previous[2] <= 0.0 && previous[3] <= 0.0 && rect[2] > 0.0 && rect[3] > 0.0 {
+                    next_dx = ancestor_dx;
+                    next_dy = ancestor_dy;
+                } else {
+                    let abs_dx = previous[0] - rect[0];
+                    let abs_dy = previous[1] - rect[1];
+                    let local_dx = abs_dx - ancestor_dx;
+                    let local_dy = abs_dy - ancestor_dy;
+                    if local_dx.abs() > min_delta_px || local_dy.abs() > min_delta_px {
+                        let shared = self
+                            .frame_tweens
+                            .get(&node.identity)
+                            .map(|tween| (tween.started, tween.duration, tween.animation.easing));
+                        let (started, duration, easing) = shared.unwrap_or((
+                            now,
+                            std::time::Duration::from_millis(200),
+                            crate::view::Easing::EaseOutCubic,
+                        ));
+                        self.layout_motion_tweens.insert(
+                            node.identity.clone(),
+                            LayoutMotionTween {
+                                start_offset: [local_dx, local_dy],
+                                started,
+                                duration,
+                                easing,
+                            },
+                        );
+                        next_dx = abs_dx;
+                        next_dy = abs_dy;
+                    }
                 }
             }
         }
