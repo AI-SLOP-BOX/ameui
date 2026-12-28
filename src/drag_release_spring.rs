@@ -198,8 +198,12 @@ impl DragReleaseSpring {
     pub fn resume_from(&mut self, state: crate::motion::MotionState1D) -> SpringState {
         let clean = state.sanitized();
         self.release_from(
-            clean.position.clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
-            clean.velocity.clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+            clean
+                .position
+                .clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+            clean
+                .velocity
+                .clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
         )
     }
 
@@ -340,8 +344,12 @@ impl From<crate::motion::MotionState1D> for SpringState {
     fn from(state: crate::motion::MotionState1D) -> Self {
         let clean = state.sanitized();
         Self::new(
-            clean.position.clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
-            clean.velocity.clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+            clean
+                .position
+                .clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+            clean
+                .velocity
+                .clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
         )
     }
 }
