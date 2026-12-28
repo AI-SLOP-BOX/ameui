@@ -327,8 +327,15 @@ pub(crate) fn write_offline_html_report(
         escape_html(&raw_json),
     );
 
-    std::fs::write(report_path, html)
-        .map_err(|error| format!("{}: {error}", report_path.display()))?;
+    {
+        let tmp = report_path.with_extension(format!("tmp-{}", std::process::id()));
+        std::fs::write(&tmp, html)
+            .and_then(|()| std::fs::rename(&tmp, report_path))
+            .inspect_err(|_| {
+                let _ = std::fs::remove_file(&tmp);
+            })
+    }
+    .map_err(|error| format!("{}: {error}", report_path.display()))?;
     Ok(())
 }
 
