@@ -738,9 +738,12 @@ fn accessibility_set_value_enforces_editable_and_length_limits() {
         .build()
         .expect("builds")
         .tree;
-    let enabled_id = tree.root.children[0].id;
-    let disabled_id = tree.root.children[1].id;
-    let readonly_id = tree.root.children[2].id;
+    let enabled_a11y =
+        crate::widgets::accessibility::stable_accesskit_id(&tree.root.children[0].identity);
+    let disabled_a11y =
+        crate::widgets::accessibility::stable_accesskit_id(&tree.root.children[1].identity);
+    let readonly_a11y =
+        crate::widgets::accessibility::stable_accesskit_id(&tree.root.children[2].identity);
     let mut scene = vello::Scene::new();
     let mut states = state_context.view_state_store();
     app.widgets
@@ -759,7 +762,7 @@ fn accessibility_set_value_enforces_editable_and_length_limits() {
     app.last_view_tree = Some(std::sync::Arc::new(tree));
 
     // Disabled, read-only, and stale targets must never emit TextChanged.
-    for target in [disabled_id.0 + 1, readonly_id.0 + 1, 999_999] {
+    for target in [disabled_a11y.0, readonly_a11y.0, 999_999] {
         app.handle_accessibility_action(accesskit::ActionRequest {
             action: accesskit::Action::SetValue,
             target_tree: accesskit::TreeId::ROOT,
@@ -783,7 +786,7 @@ fn accessibility_set_value_enforces_editable_and_length_limits() {
     app.handle_accessibility_action(accesskit::ActionRequest {
         action: accesskit::Action::SetValue,
         target_tree: accesskit::TreeId::ROOT,
-        target_node: accesskit::NodeId(enabled_id.0 + 1),
+        target_node: enabled_a11y,
         data: Some(accesskit::ActionData::Value(oversized.into())),
     });
     let changed_values: Vec<&str> = app
