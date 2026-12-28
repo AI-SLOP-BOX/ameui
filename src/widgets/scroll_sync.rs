@@ -378,3 +378,36 @@ mod tests {
         assert_eq!(row_motion.get().offset, 90.0);
     }
 }
+
+/// Motion phase of a scrollable container (#1502).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ScrollPhase {
+    #[default]
+    Idle,
+    Tracking,
+    Decelerating,
+}
+
+/// Computes `(entered, exited)` item indices when a scroll container's visible range changes (#1502).
+pub fn visible_item_transitions(
+    before: std::ops::Range<usize>,
+    after: std::ops::Range<usize>,
+) -> (Vec<usize>, Vec<usize>) {
+    let entered = after.clone().filter(|i| !before.contains(i)).collect();
+    let exited = before.filter(|i| !after.contains(i)).collect();
+    (entered, exited)
+}
+
+#[cfg(test)]
+mod visibility_phase_tests {
+    use super::*;
+
+    #[test]
+    fn reports_entered_and_exited_items_and_default_idle_phase() {
+        assert_eq!(ScrollPhase::default(), ScrollPhase::Idle);
+        let (entered, exited) = visible_item_transitions(0..5, 3..8);
+        assert_eq!(entered, vec![5, 6, 7]);
+        assert_eq!(exited, vec![0, 1, 2]);
+        assert_eq!(visible_item_transitions(2..4, 2..4), (vec![], vec![]));
+    }
+}
