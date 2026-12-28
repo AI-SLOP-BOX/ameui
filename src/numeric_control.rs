@@ -282,6 +282,13 @@ impl NumericValue {
         }
         let delta = (steps as f64) * step;
         let candidate = quantize(self.value + delta, step);
+        if candidate.is_infinite() {
+            return self.set_value(if candidate.is_sign_positive() {
+                self.max
+            } else {
+                self.min
+            });
+        }
         self.set_value(candidate)
     }
 
@@ -314,7 +321,21 @@ pub fn normalize(value: f64, min: f64, max: f64, scale: ValueScale) -> f64 {
         return 0.0;
     }
     match scale {
-        ValueScale::Linear => clamp01((value - min) / (max - min)),
+        ValueScale::Linear => {
+            if value <= min {
+                0.0
+            } else if value >= max {
+                1.0
+            } else {
+                let span = max - min;
+                if span.is_finite() {
+                    clamp01((value - min) / span)
+                } else {
+                    let half_span = max * 0.5 - min * 0.5;
+                    clamp01((value * 0.5 - min * 0.5) / half_span)
+                }
+            }
+        }
         ValueScale::Log => {
             if min > 0.0 && value > 0.0 {
                 let ln_min = min.ln();
@@ -327,7 +348,18 @@ pub fn normalize(value: f64, min: f64, max: f64, scale: ValueScale) -> f64 {
         }
         ValueScale::Curve { exponent } => {
             let exponent = valid_exponent(exponent);
-            let frac = clamp01((value - min) / (max - min));
+            let frac = if value <= min {
+                0.0
+            } else if value >= max {
+                1.0
+            } else {
+                let span = max - min;
+                if span.is_finite() {
+                    clamp01((value - min) / span)
+                } else {
+                    clamp01((value * 0.5 - min * 0.5) / (max * 0.5 - min * 0.5))
+                }
+            };
             let t = frac.powf(1.0 / exponent);
             if t.is_finite() { t } else { 0.0 }
         }
@@ -343,7 +375,20 @@ pub fn denormalize(t: f64, min: f64, max: f64, scale: ValueScale) -> f64 {
         return min;
     }
     let value = match scale {
-        ValueScale::Linear => min + t * (max - min),
+        ValueScale::Linear => {
+            if t <= 0.0 {
+                min
+            } else if t >= 1.0 {
+                max
+            } else {
+                let span = max - min;
+                if span.is_finite() {
+                    min + t * span
+                } else {
+                    min * (1.0 - t) + max * t
+                }
+            }
+        }
         ValueScale::Log => {
             if min > 0.0 {
                 if t == 0.0 {
