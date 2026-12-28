@@ -285,7 +285,7 @@ fn natural_cmp(a: &str, b: &str) -> Ordering {
                 }
             }
             (Some(ac), Some(bc)) => {
-                let ord = ac.to_ascii_lowercase().cmp(&bc.to_ascii_lowercase());
+                let ord = ac.to_lowercase().cmp(bc.to_lowercase());
                 if ord != Ordering::Equal {
                     return ord;
                 }
