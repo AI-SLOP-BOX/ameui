@@ -153,7 +153,14 @@ pub fn snap_time(
         let tick = (candidate_sec / grid_step_sec).round() * grid_step_sec;
         consider(tick);
     }
-    (if snapped { best.max(0.0) } else { candidate_sec }, snapped)
+    (
+        if snapped {
+            best.max(0.0)
+        } else {
+            candidate_sec
+        },
+        snapped,
+    )
 }
 
 #[cfg(test)]

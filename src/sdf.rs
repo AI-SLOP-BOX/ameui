@@ -420,8 +420,16 @@ impl SdfGrid {
     /// World coordinate of the centre of cell `(px, py)`.
     #[inline]
     pub fn world_at(&self, px: u32, py: u32) -> (f32, f32) {
-        let origin_x = if self.origin_x.is_finite() { self.origin_x } else { 0.0 };
-        let origin_y = if self.origin_y.is_finite() { self.origin_y } else { 0.0 };
+        let origin_x = if self.origin_x.is_finite() {
+            self.origin_x
+        } else {
+            0.0
+        };
+        let origin_y = if self.origin_y.is_finite() {
+            self.origin_y
+        } else {
+            0.0
+        };
         let cell = if self.cell.is_finite() && self.cell > 0.0 {
             self.cell
         } else {
