@@ -147,10 +147,34 @@ pub fn tokenize(source: &str, lang: SyntaxLanguage) -> Vec<HighlightSpan> {
         if b.is_ascii_digit() {
             let start = i;
             i += 1;
-            while i < len
-                && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'.' || bytes[i] == b'_')
-            {
-                i += 1;
+            let mut seen_dot = false;
+            let mut seen_exp = false;
+            while i < len {
+                let c = bytes[i];
+                if c.is_ascii_digit() || c == b'_' {
+                    i += 1;
+                } else if c == b'.'
+                    && !seen_dot
+                    && !seen_exp
+                    && i + 1 < len
+                    && bytes[i + 1].is_ascii_digit()
+                {
+                    seen_dot = true;
+                    i += 1;
+                } else if (c == b'e' || c == b'E') && !seen_exp {
+                    let mut j = i + 1;
+                    if j < len && (bytes[j] == b'+' || bytes[j] == b'-') {
+                        j += 1;
+                    }
+                    if j < len && bytes[j].is_ascii_digit() {
+                        seen_exp = true;
+                        i = j + 1;
+                    } else {
+                        break;
+                    }
+                } else {
+                    break;
+                }
             }
             spans.push(HighlightSpan {
                 start,
@@ -216,5 +240,25 @@ mod tests {
                 .iter()
                 .any(|s| s.kind == TokenKind::String && &code[s.start..s.end] == "\"hi\"")
         );
+    }
+}
+
+#[cfg(test)]
+mod numeric_token_tests {
+    use super::*;
+
+    #[test]
+    fn stops_before_range_or_member_and_keeps_exponents() {
+        let r1 = tokenize("1..3", SyntaxLanguage::Rust);
+        assert_eq!(&"1..3"[r1[0].start..r1[0].end], "1");
+        assert_eq!(r1[0].kind, TokenKind::Number);
+
+        let r2 = tokenize("1.to_string()", SyntaxLanguage::Rust);
+        assert_eq!(&"1.to_string()"[r2[0].start..r2[0].end], "1");
+        assert_eq!(r2[0].kind, TokenKind::Number);
+
+        let j = tokenize("1e-3", SyntaxLanguage::Json);
+        assert_eq!(&"1e-3"[j[0].start..j[0].end], "1e-3");
+        assert_eq!(j[0].kind, TokenKind::Number);
     }
 }
