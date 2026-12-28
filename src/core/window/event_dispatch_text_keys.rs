@@ -129,7 +129,12 @@ impl<A: App> AmeApplication<A> {
                 if !cancelled {
                     cancelled = self.widgets.close_or_pop_context_menu()
                         || self.widgets.close_select_menu()
-                        || self.widgets.clear_palette_query(&mut self.view_state)
+                        || if self.widgets.palette_focused() {
+                            self.widgets.clear_palette_query(&mut self.view_state)
+                                || self.widgets.blur_palette()
+                        } else {
+                            false
+                        }
                         || self.widgets.close_notification_center()
                         || self.widgets.clear_inspector_selection();
                 }

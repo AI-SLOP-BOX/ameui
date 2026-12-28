@@ -235,9 +235,12 @@ impl<A: App> AmeApplication<A> {
             && let Some(adapter) = self.accesskit_adapter.as_mut()
         {
             let title = self.accessibility_window_title.clone();
-            let update = self
-                .widgets
-                .accessibility_tree_update(&tree, &title, &HashMap::new());
+            let update = self.widgets.accessibility_tree_update_with_state(
+                &tree,
+                &title,
+                &HashMap::new(),
+                Some(&self.view_state),
+            );
             adapter.update_if_active(|| update);
         }
         self.actions = actions;

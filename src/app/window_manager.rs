@@ -109,7 +109,7 @@ pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
         }
         WindowCommand::SetProgress { .. }
         | WindowCommand::SetBadgeLabel { .. }
-        | WindowCommand::SetRepresentedFile { .. } => true,
+        | WindowCommand::SetRepresentedFile { .. } => false,
         WindowCommand::SetAlwaysOnTop { always_on_top, .. } => {
             window.set_window_level(if *always_on_top {
                 winit::window::WindowLevel::AlwaysOnTop
