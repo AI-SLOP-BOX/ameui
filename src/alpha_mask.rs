@@ -164,6 +164,9 @@ pub fn separable_profiles(mask: &MaskRect) -> (Vec<f32>, Vec<f32>) {
 /// Full row-major per-pixel alpha profile for `mask`, length
 /// `width * height`. Suitable for applying to a recorded RGBA scene buffer.
 pub fn alpha_profile(mask: &MaskRect) -> Vec<f32> {
+    if mask.width == 0 || mask.height == 0 {
+        return Vec::new();
+    }
     let (xs, ys) = separable_profiles(mask);
     let mut profile = Vec::with_capacity(xs.len().saturating_mul(ys.len()));
     for y in ys {
@@ -180,7 +183,8 @@ pub const MAX_ALPHA_PROFILE_PIXELS: usize = 16 * 1024 * 1024;
 /// Bounded variant of [`alpha_profile`] that returns `None` instead of
 /// attempting to allocate more than [`MAX_ALPHA_PROFILE_PIXELS`] floats.
 pub fn try_alpha_profile(mask: &MaskRect) -> Option<Vec<f32>> {
-    let pixels = usize::try_from(u64::from(mask.width).checked_mul(u64::from(mask.height))?).ok()?;
+    let pixels =
+        usize::try_from(u64::from(mask.width).checked_mul(u64::from(mask.height))?).ok()?;
     if pixels > MAX_ALPHA_PROFILE_PIXELS {
         return None;
     }

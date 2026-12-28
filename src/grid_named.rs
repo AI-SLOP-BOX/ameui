@@ -380,7 +380,7 @@ fn normalized_span(tracks: &[Track], first: usize, last: usize) -> Span {
     }
     let last = last.min(n - 1);
 
-    let weights: Vec<f64> = tracks
+    let raw_weights: Vec<f64> = tracks
         .iter()
         .map(|t| {
             if t.weight.is_finite() && t.weight > 0.0 {
@@ -390,9 +390,16 @@ fn normalized_span(tracks: &[Track], first: usize, last: usize) -> Span {
             }
         })
         .collect();
+    let max_weight = raw_weights.iter().copied().fold(0.0_f64, f64::max);
+    if max_weight == 0.0 {
+        let start = first as f64 / n as f64;
+        let end = (last + 1) as f64 / n as f64;
+        return Span::new(start, end);
+    }
+    let weights: Vec<f64> = raw_weights.into_iter().map(|w| w / max_weight).collect();
     let total: f64 = weights.iter().sum();
 
-    if !total.is_finite() || total <= EPS {
+    if !total.is_finite() || total <= 0.0 {
         let start = first as f64 / n as f64;
         let end = (last + 1) as f64 / n as f64;
         return Span::new(start, end);
