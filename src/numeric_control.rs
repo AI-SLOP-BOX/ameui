@@ -317,9 +317,10 @@ pub fn normalize(value: f64, min: f64, max: f64, scale: ValueScale) -> f64 {
         ValueScale::Linear => clamp01((value - min) / (max - min)),
         ValueScale::Log => {
             if min > 0.0 && value > 0.0 {
-                let span = (max / min).ln();
+                let ln_min = min.ln();
+                let span = max.ln() - ln_min;
                 if span.is_finite() && span > 0.0 {
-                    return clamp01((value / min).ln() / span);
+                    return clamp01((value.ln() - ln_min) / span);
                 }
             }
             clamp01((value - min) / (max - min))
@@ -345,7 +346,14 @@ pub fn denormalize(t: f64, min: f64, max: f64, scale: ValueScale) -> f64 {
         ValueScale::Linear => min + t * (max - min),
         ValueScale::Log => {
             if min > 0.0 {
-                min * (max / min).powf(t)
+                if t == 0.0 {
+                    min
+                } else if t == 1.0 {
+                    max
+                } else {
+                    let ln_min = min.ln();
+                    (ln_min + t * (max.ln() - ln_min)).exp()
+                }
             } else {
                 min + t * (max - min)
             }
@@ -529,5 +537,19 @@ mod zero_step_tests {
         assert_eq!(v.fine_tune(0, false), 0.3);
         assert_eq!(v.value(), 0.3);
         assert_eq!(v.fine_tune(0, true), 0.3);
+    }
+}
+
+#[cfg(test)]
+mod log_overflow_tests {
+    use super::*;
+
+    #[test]
+    fn wide_finite_log_domain_does_not_overflow() {
+        let (lo, hi) = (1e-200, 1e200);
+        let s = ValueScale::Log;
+        assert!((normalize(1.0, lo, hi, s) - 0.5).abs() < 1e-12);
+        assert!((denormalize(0.5, lo, hi, s) - 1.0).abs() < 1e-12);
+        assert!((denormalize(1.0, lo, hi, s) - hi).abs() / hi < 1e-12);
     }
 }

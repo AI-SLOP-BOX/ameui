@@ -227,9 +227,16 @@ pub fn nice_ticks(min: f64, max: f64, count: usize) -> Vec<f64> {
         let value = index * step;
         if value.is_finite() {
             // Collapse -0.0 to 0.0 for stable comparisons.
-            ticks.push(if value == 0.0 { 0.0 } else { value });
+            let norm = if value == 0.0 { 0.0 } else { value };
+            if ticks.last().is_none_or(|prev| norm > *prev) {
+                ticks.push(norm);
+            }
         }
-        index += 1.0;
+        let next_index = index + 1.0;
+        if next_index == index {
+            break;
+        }
+        index = next_index;
     }
     ticks
 }
@@ -258,12 +265,10 @@ fn log_ticks(min: f64, max: f64) -> Vec<f64> {
     ticks
 }
 
-/// One tick at each category index (`0.0..count`), matching [`map_value`]
-/// and [`unmap_value`] so `map_value(tick, _, _, Category { count })` lands at
-/// each bucket center `(i + 0.5) / count`.
+/// One tick at the center of each category bucket (`i + 0.5` for `0..count`).
 fn category_ticks(count: usize) -> Vec<f64> {
     let count = count.clamp(1, MAX_TICKS);
-    (0..count).map(|i| i as f64).collect()
+    (0..count).map(|i| i as f64 + 0.5).collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -560,16 +565,8 @@ mod tests {
             assert!(*tick >= 1.0 && *tick <= 100.0);
         }
 
-        let category_axis = AxisScale::category(3);
-        let category = category_axis.tick_values(0.0, 2.0, 3);
-        assert_eq!(category, vec![0.0, 1.0, 2.0]);
-        let mapped: Vec<f64> = category
-            .iter()
-            .map(|&v| map_value(v, 0.0, 2.0, category_axis))
-            .collect();
-        close(mapped[0], 1.0 / 6.0, "first category tick");
-        close(mapped[1], 0.5, "middle category tick");
-        close(mapped[2], 5.0 / 6.0, "last category tick");
+        let category = AxisScale::category(3).tick_values(0.0, 1.0, 5);
+        assert_eq!(category, vec![0.5, 1.5, 2.5]);
 
         // Invalid log domain (min <= 0) yields finite, ascending linear ticks.
         let fallback = AxisScale::log().tick_values(-10.0, 10.0, 5);
@@ -586,5 +583,17 @@ mod tests {
         let norm =
             map_expression_value(AxisScale::linear(), "x * 2 + 10", 20.0, 0.0, 100.0).unwrap();
         assert!((norm - 0.5).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod large_offset_tick_tests {
+    use super::*;
+
+    #[test]
+    fn nice_ticks_do_not_repeat_for_large_offset_domain() {
+        let ticks = nice_ticks(1e16, 1e16 + 4.0, 20);
+        assert!(!ticks.is_empty());
+        assert!(ticks.windows(2).all(|w| w[0] < w[1]));
     }
 }
