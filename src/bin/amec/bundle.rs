@@ -96,6 +96,17 @@ fn copy_imports_recursive(
             fs::create_dir_all(dest_parent)
                 .map_err(|error| format!("{}: {error}", dest_parent.display()))?;
         }
+        const MAX_BUNDLE_MODULE_BYTES: u64 = 16 * 1024 * 1024;
+        if fs::metadata(&canonical)
+            .map_err(|error| format!("{}: {error}", canonical.display()))?
+            .len()
+            > MAX_BUNDLE_MODULE_BYTES
+        {
+            return Err(format!(
+                "{}: module exceeds 16 MiB limit",
+                canonical.display()
+            ));
+        }
         let mod_src = fs::read_to_string(&canonical)
             .map_err(|error| format!("{}: {error}", canonical.display()))?;
         fs::write(&dest, &mod_src).map_err(|error| format!("{}: {error}", dest.display()))?;
