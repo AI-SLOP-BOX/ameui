@@ -88,25 +88,57 @@ pub fn parse_inline(text: &str) -> Vec<InlineSpan> {
             i += 2 + end + 2;
             continue;
         }
-        if let Some(after) = rest.strip_prefix('`')
-            && let Some(end) = after.find('`')
-        {
-            flush(&mut buf, &mut spans);
-            spans.push(InlineSpan::Code(after[..end].to_owned()));
-            i += 1 + end + 1;
+        if rest.starts_with('`') {
+            let ticks = rest.bytes().take_while(|&b| b == b'`').count();
+            let delim = &rest[..ticks];
+            let after = &rest[ticks..];
+            let mut search = 0_usize;
+            let mut found = None;
+            while let Some(pos) = after[search..].find(delim) {
+                let start = search + pos;
+                let run_len = after[start..].bytes().take_while(|&b| b == b'`').count();
+                if run_len == ticks {
+                    found = Some(start);
+                    break;
+                }
+                search = start + run_len;
+            }
+            if let Some(end) = found {
+                flush(&mut buf, &mut spans);
+                spans.push(InlineSpan::Code(after[..end].to_owned()));
+                i += ticks + end + ticks;
+                continue;
+            }
+            buf.push_str(delim);
+            i += ticks;
             continue;
         }
         if rest.starts_with('[')
             && let Some(mid) = rest.find("](")
-            && let Some(end) = rest[mid + 2..].find(')')
         {
-            flush(&mut buf, &mut spans);
-            spans.push(InlineSpan::Link {
-                label: rest[1..mid].to_owned(),
-                url: rest[mid + 2..mid + 2 + end].to_owned(),
-            });
-            i += mid + 2 + end + 1;
-            continue;
+            let url_part = &rest[mid + 2..];
+            let mut depth = 0_usize;
+            let mut end = None;
+            for (idx, ch) in url_part.char_indices() {
+                match ch {
+                    '(' => depth += 1,
+                    ')' if depth == 0 => {
+                        end = Some(idx);
+                        break;
+                    }
+                    ')' => depth -= 1,
+                    _ => {}
+                }
+            }
+            if let Some(end) = end {
+                flush(&mut buf, &mut spans);
+                spans.push(InlineSpan::Link {
+                    label: rest[1..mid].to_owned(),
+                    url: url_part[..end].to_owned(),
+                });
+                i += mid + 2 + end + 1;
+                continue;
+            }
         }
         let Some(ch) = rest.chars().next() else {
             break;
