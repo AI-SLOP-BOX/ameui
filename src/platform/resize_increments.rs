@@ -91,7 +91,11 @@ mod tests {
         assert!(w.is_finite() && h.is_finite());
         let (w, h) = cell.snap_size(f32::NAN, f32::NEG_INFINITY);
         assert!(w.is_finite() && h.is_finite());
-        let (w, h) = ResizeIncrements { width: f32::NAN, height: 0.0 }.snap_size(10.0, 10.0);
+        let (w, h) = ResizeIncrements {
+            width: f32::NAN,
+            height: 0.0,
+        }
+        .snap_size(10.0, 10.0);
         assert!(w.is_finite() && h.is_finite());
 
         let _ = set_resize_increments(None);
