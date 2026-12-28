@@ -73,16 +73,12 @@ impl AmeRuntime {
             .pending_actions
             .iter()
             .position(|event| !event.is_binding_update())?;
-        Some(self.pending_actions.remove(index).name)
+        self.pending_actions.remove(index).map(|action| action.name)
     }
 
     /// Take a named host event together with its typed control value, if any.
     pub fn take_pending_event(&mut self) -> Option<HostAction> {
-        if self.pending_actions.is_empty() {
-            None
-        } else {
-            Some(self.pending_actions.remove(0))
-        }
+        self.pending_actions.pop_front()
     }
 
     /// Applies dirty leaf-only binding updates directly to an `Arc<ViewTree>`
