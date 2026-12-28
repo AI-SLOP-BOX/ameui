@@ -253,3 +253,28 @@ fn live_switch_reresolves_translation_catalogs() {
     );
     assert_eq!(catalogs.resolve("missing"), None);
 }
+
+#[test]
+fn locale_parse_ignores_bcp47_extensions_and_private_use_subtags() {
+    assert_eq!(locale("en-u-ca-gregory").to_tag(), "en");
+    assert_eq!(locale("fr-u-ca-gregory").to_tag(), "fr");
+    assert_eq!(locale("zh-u-nu-hanidec").to_tag(), "zh");
+    assert_eq!(locale("en-x-private").to_tag(), "en");
+    assert_eq!(locale("zh-Hant-TW-u-ca-gregory").to_tag(), "zh-Hant-TW");
+    assert_eq!(
+        parse_accept_language("fr-u-ca-gregory;q=0.9, en-x-foo;q=0.5")
+            .iter()
+            .map(Locale::to_tag)
+            .collect::<Vec<_>>(),
+        ["fr", "en"]
+    );
+    assert_eq!(
+        discover_os_locale(["fr-u-ca-gregory", "en-US"]),
+        Some(locale("fr"))
+    );
+    let available = [locale("fr-CA"), locale("fr"), locale("en")];
+    assert_eq!(
+        negotiate(&[locale("fr-u-ca-gregory")], &available, locale("en")),
+        locale("fr")
+    );
+}
