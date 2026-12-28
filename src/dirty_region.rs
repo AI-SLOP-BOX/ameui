@@ -169,6 +169,12 @@ impl DirtyRect {
     pub fn union(self, other: Self) -> Self {
         let a = self.sanitized();
         let b = other.sanitized();
+        if a.is_empty() {
+            return b;
+        }
+        if b.is_empty() {
+            return a;
+        }
         let x = a.x.min(b.x);
         let y = a.y.min(b.y);
         let right = a.right().max(b.right());
@@ -507,5 +513,17 @@ mod tests {
 
     fn area_is_finite(region: &DirtyRegion) -> f64 {
         region.rects().iter().map(|r| r.area()).sum()
+    }
+}
+
+#[cfg(test)]
+mod empty_union_tests {
+    use super::*;
+
+    #[test]
+    fn union_with_empty_rect_is_identity() {
+        let r = DirtyRect::new(100.0, 100.0, 10.0, 10.0);
+        assert_eq!(r.union(DirtyRect::default()), r);
+        assert_eq!(DirtyRect::default().union(r), r);
     }
 }

@@ -23,6 +23,9 @@ impl SpatialRect {
     }
 
     pub fn intersects(self, other: Self) -> bool {
+        if self.width <= 0.0 || self.height <= 0.0 || other.width <= 0.0 || other.height <= 0.0 {
+            return false;
+        }
         self.x < other.x + other.width
             && self.x + self.width > other.x
             && self.y < other.y + other.height
@@ -202,5 +205,20 @@ mod tests {
         let proj = project_to_minimap(wb, SpatialRect::new(10.0, 10.0, 50.0, 40.0), [100.0, 100.0]);
         assert!((proj.x - 0.0).abs() < 1e-4);
         assert!(proj.width > 0.0);
+    }
+}
+
+#[cfg(test)]
+mod zero_area_tests {
+    use super::*;
+
+    #[test]
+    fn zero_area_rects_do_not_intersect() {
+        let mut grid = SpatialHashGrid::new(32.0);
+        grid.insert(1, SpatialRect::new(20.0, 20.0, 0.0, 10.0));
+        assert!(
+            grid.query_rect(SpatialRect::new(0.0, 0.0, 100.0, 100.0))
+                .is_empty()
+        );
     }
 }
