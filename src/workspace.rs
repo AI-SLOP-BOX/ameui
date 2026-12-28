@@ -82,7 +82,9 @@ impl Rect {
         if !(self.x.is_finite()
             && self.y.is_finite()
             && self.width.is_finite()
-            && self.height.is_finite())
+            && self.height.is_finite()
+            && self.width >= 0.0
+            && self.height >= 0.0)
         {
             return false;
         }
