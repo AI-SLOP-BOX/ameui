@@ -47,8 +47,10 @@ fn collect_ame_imports(
     let text = String::from_utf8_lossy(&bytes);
     let parent = canonical.parent().unwrap_or(root_dir);
     for line in text.lines() {
-        let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("import ")
+        let no_comment = line.split("//").next().unwrap_or("");
+        let trimmed = no_comment.trim();
+        if let Some(rest) = trimmed.strip_prefix("import")
+            && rest.starts_with(char::is_whitespace)
             && let Some(start) = rest.find('"')
             && let Some(end) = rest[start + 1..].find('"')
         {
@@ -169,6 +171,9 @@ pub fn decode_packed_amec(blob: &[u8]) -> Result<PackedAmecBundle, String> {
         let d_len = take_u32(&mut pos)? as usize;
         let data = take_bytes(&mut pos, d_len)?;
         files.push((path, data));
+    }
+    if pos != blob.len() {
+        return Err("unexpected trailing bytes in AMEP bundle".to_owned());
     }
     Ok(PackedAmecBundle { entry_rel, files })
 }

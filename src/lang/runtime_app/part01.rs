@@ -416,7 +416,7 @@ impl crate::app::App for AmeRuntime {
                     (Some(_), _) | (None, _) => return,
                 };
                 if self.set_binding(binding, next).is_ok() {
-                    self.pending_actions.push(HostAction {
+                    self.pending_actions.push_back(HostAction {
                         name: action_id.clone(),
                         value: value.clone(),
                         target: identity,
@@ -440,7 +440,7 @@ impl crate::app::App for AmeRuntime {
                     return;
                 };
                 if self.set_binding(binding, next).is_ok() {
-                    self.pending_actions.push(HostAction {
+                    self.pending_actions.push_back(HostAction {
                         name: action_id.clone(),
                         value: Some(value.clone()),
                         target: identity,
@@ -474,7 +474,7 @@ impl crate::app::App for AmeRuntime {
                     return;
                 };
                 if self.set_binding(binding, binding_value).is_ok() {
-                    self.pending_actions.push(HostAction {
+                    self.pending_actions.push_back(HostAction {
                         name: action_id.clone(),
                         value: value.clone(),
                         target: identity,

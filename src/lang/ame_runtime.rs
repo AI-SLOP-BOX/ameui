@@ -72,7 +72,7 @@ pub struct AmeRuntime {
     pub(crate) host_action_types: HashMap<String, Vec<AmeType>>,
     pub(crate) drag_value_actions: HashSet<String>,
     pub(crate) current_modifiers: crate::event::KeyModifiers,
-    pub(crate) pending_actions: Vec<HostAction>,
+    pub(crate) pending_actions: std::collections::VecDeque<HostAction>,
     pub(crate) pending_shortcut_capture: Option<PendingShortcutCapture>,
     pub(crate) virtual_list_ranges: HashMap<String, Range<usize>>,
     /// When semantics for "remembering" the total row count for a List binding

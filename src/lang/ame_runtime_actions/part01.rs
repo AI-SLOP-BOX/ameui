@@ -209,7 +209,7 @@ impl AmeRuntime {
                     format!("host action `{name}` requires a typed value"),
                 ));
             }
-            self.pending_actions.push(HostAction {
+            self.pending_actions.push_back(HostAction {
                 name: name.to_owned(),
                 value,
                 target,
