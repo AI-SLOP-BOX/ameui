@@ -30,6 +30,7 @@ struct CacheEntry<T> {
     data: T,
     bytes: usize,
     last_used_frame: u64,
+    last_used_seq: u64,
 }
 
 /// Byte-budgeted 2D tile cache supporting visible-tile enumeration and parent-level fallback.
@@ -38,6 +39,7 @@ pub struct TileCache<T> {
     max_bytes: usize,
     used_bytes: usize,
     frame: u64,
+    use_seq: u64,
     entries: HashMap<TileKey, CacheEntry<T>>,
 }
 
@@ -47,6 +49,7 @@ impl<T> TileCache<T> {
             max_bytes: max_bytes.max(1024),
             used_bytes: 0,
             frame: 0,
+            use_seq: 0,
             entries: HashMap::new(),
         }
     }
@@ -76,6 +79,10 @@ impl<T> TileCache<T> {
                 data,
                 bytes: cost,
                 last_used_frame: self.frame,
+                last_used_seq: {
+                    self.use_seq += 1;
+                    self.use_seq
+                },
             },
         );
         self.used_bytes = self.used_bytes.saturating_add(cost);
@@ -83,7 +90,9 @@ impl<T> TileCache<T> {
 
     pub fn get(&mut self, key: TileKey) -> Option<&T> {
         if let Some(entry) = self.entries.get_mut(&key) {
+            self.use_seq += 1;
             entry.last_used_frame = self.frame;
+            entry.last_used_seq = self.use_seq;
             Some(&entry.data)
         } else {
             None
@@ -268,5 +277,26 @@ mod tests {
             visible_tiles(0, [0.0, 0.0, 256.0, 256.0], 256.0, 1).len(),
             9
         );
+    }
+}
+
+#[cfg(test)]
+mod same_frame_lru_tests {
+    use super::*;
+
+    #[test]
+    fn same_frame_get_updates_lru_order() {
+        let key = |tx| TileKey {
+            level: 0,
+            tx,
+            ty: 0,
+        };
+        let mut c = TileCache::new(1024);
+        c.insert(key(0), "a", 512);
+        c.insert(key(1), "b", 512);
+        assert_eq!(c.get(key(0)), Some(&"a"));
+        c.insert(key(2), "c", 512);
+        assert_eq!(c.get(key(0)), Some(&"a"));
+        assert_eq!(c.get(key(1)), None);
     }
 }
