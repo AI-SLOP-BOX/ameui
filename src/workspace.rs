@@ -426,15 +426,19 @@ impl Workspace {
                 state.hidden = true;
                 state.restore_placement = Some(previous);
             }
-        } else if panel.placement.is_hidden() {
+        } else {
             let state = self.states.entry(name.to_string()).or_default();
-            let previous = state
-                .restore_placement
-                .take()
-                .unwrap_or(PanelPlacement::Float {
-                    rect: panel.placement.rect(),
-                });
-            panel.placement = previous;
+            if panel.placement.is_hidden() {
+                let previous = state
+                    .restore_placement
+                    .take()
+                    .unwrap_or(PanelPlacement::Float {
+                        rect: panel.placement.rect(),
+                    });
+                panel.placement = previous;
+            } else {
+                state.restore_placement = None;
+            }
             state.hidden = false;
         }
         Ok(())
