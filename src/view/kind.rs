@@ -388,6 +388,8 @@ pub enum ViewKind {
         scroll_to: Option<i64>,
         #[serde(default, skip_serializing_if = "is_default_scrollbar")]
         scrollbar: ScrollbarVisibility,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        observer: Option<ScrollObserver>,
     },
     SyncScroll {
         views: Vec<String>,
@@ -401,6 +403,8 @@ pub enum ViewKind {
         scroll_to: Option<i64>,
         #[serde(default, skip_serializing_if = "is_default_scrollbar")]
         scrollbar: ScrollbarVisibility,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        observer: Option<ScrollObserver>,
     },
     Frame {
         width: Option<u32>,

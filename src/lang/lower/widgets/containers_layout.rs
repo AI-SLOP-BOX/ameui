@@ -453,6 +453,7 @@ pub(crate) fn lower_containers_layout(
             follow_binding,
             scroll_binding,
             scrollbar,
+            scroll_observer,
             children,
         } => {
             let follow_bottom = match follow_binding.as_ref().and_then(|name| states.get(name)) {
@@ -475,13 +476,24 @@ pub(crate) fn lower_containers_layout(
                 .iter()
                 .map(|child| lower_widget(child, states, components, component_stack))
                 .collect::<Result<Vec<_>, _>>()?;
-            crate::view::controlled_scroll_view(*height, follow_bottom, scroll_to, lowered_children)
-                .scrollbar(*scrollbar)
+            let view = crate::view::controlled_scroll_view(
+                *height,
+                follow_bottom,
+                scroll_to,
+                lowered_children,
+            )
+            .scrollbar(*scrollbar);
+            if let Some(obs) = scroll_observer {
+                view.scroll_observer(obs.clone())
+            } else {
+                view
+            }
         }
         Widget::HorizontalScrollView {
             width,
             scroll_binding,
             scrollbar,
+            scroll_observer,
             children,
         } => {
             let scroll_to = match scroll_binding.as_ref().and_then(|name| states.get(name)) {
@@ -498,8 +510,14 @@ pub(crate) fn lower_containers_layout(
                 .iter()
                 .map(|child| lower_widget(child, states, components, component_stack))
                 .collect::<Result<Vec<_>, _>>()?;
-            crate::view::controlled_horizontal_scroll_view(*width, scroll_to, lowered_children)
-                .scrollbar(*scrollbar)
+            let view =
+                crate::view::controlled_horizontal_scroll_view(*width, scroll_to, lowered_children)
+                    .scrollbar(*scrollbar);
+            if let Some(obs) = scroll_observer {
+                view.scroll_observer(obs.clone())
+            } else {
+                view
+            }
         }
         Widget::Spacer => View::Spacer,
         Widget::Misc(misc) => match misc.as_ref() {
