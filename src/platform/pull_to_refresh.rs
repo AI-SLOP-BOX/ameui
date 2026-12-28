@@ -33,7 +33,11 @@ impl PullToRefreshState {
 
     /// Applies a raw downward drag delta and returns `true` on the frame the threshold is newly crossed.
     pub fn apply_pull(&mut self, raw_pull: f32) -> bool {
-        if self.refreshing || !raw_pull.is_finite() {
+        if self.refreshing
+            || !raw_pull.is_finite()
+            || !self.threshold.is_finite()
+            || self.threshold <= 0.0
+        {
             return false;
         }
         let clamped = raw_pull.max(0.0);
@@ -46,7 +50,14 @@ impl PullToRefreshState {
 
     /// Completes a drag release; returns `true` if a refresh cycle should begin.
     pub fn release(&mut self) -> bool {
-        if !self.refreshing && self.offset >= self.threshold {
+        if self.refreshing {
+            return false;
+        }
+        if !self.threshold.is_finite() || self.threshold <= 0.0 {
+            self.reset();
+            return false;
+        }
+        if self.offset >= self.threshold {
             self.refreshing = true;
             self.offset = self.threshold;
             true

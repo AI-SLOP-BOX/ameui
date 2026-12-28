@@ -138,7 +138,7 @@ impl<A> KeySequenceMatcher<A> {
     pub(crate) fn begins_sequence(&self, stroke: &Shortcut, scope: SequenceScope) -> bool {
         self.rules
             .iter()
-            .any(|r| r.first == *stroke && r.scope.active_in(scope))
+            .any(|r| stroke_matches(&r.first, stroke) && r.scope.active_in(scope))
     }
 
     fn is_expired(started: Instant, now: Instant, timeout: Duration) -> bool {
@@ -561,4 +561,15 @@ mod tests {
         assert!(!m.begins_sequence(&sc("Cmd+Q"), SequenceScope::Global));
         assert!(m.begins_sequence(&cmd_k(), SequenceScope::Global));
     }
+}
+
+fn normalize_stroke_key(key: &str) -> &str {
+    key.strip_prefix("Named(")
+        .and_then(|rest| rest.strip_suffix(')'))
+        .unwrap_or(key)
+}
+
+fn stroke_matches(rule: &Shortcut, input: &Shortcut) -> bool {
+    rule.modifiers == input.modifiers
+        && normalize_stroke_key(&rule.key).eq_ignore_ascii_case(normalize_stroke_key(&input.key))
 }
