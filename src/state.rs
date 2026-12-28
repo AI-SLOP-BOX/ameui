@@ -205,6 +205,7 @@ impl StateContext {
             invalidator: Arc::clone(&self.invalidator),
             id,
             dependency_tracked: true,
+            lease: Some(Arc::new(BindingNameLease(id))),
         }
     }
 
@@ -221,6 +222,7 @@ impl StateContext {
             invalidator: Arc::clone(&self.invalidator),
             id,
             dependency_tracked: true,
+            lease: Some(Arc::new(BindingNameLease(id))),
         }
     }
 
@@ -259,6 +261,7 @@ impl ViewStateStore {
             invalidator: Arc::clone(&self.invalidator),
             id: StateId(NEXT_STATE_ID.fetch_add(1, Ordering::Relaxed)),
             dependency_tracked: false,
+            lease: None,
         };
         self.values.insert(path.clone(), Box::new(state.clone()));
         Ok(state)
@@ -350,11 +353,20 @@ impl Invalidator {
 }
 
 /// A cloneable state handle. Updates invalidate the app only when the value changes.
+struct BindingNameLease(StateId);
+
+impl Drop for BindingNameLease {
+    fn drop(&mut self) {
+        binding_invalidation::unregister_binding_name(self.0);
+    }
+}
+
 pub struct State<T> {
     value: Arc<Mutex<T>>,
     invalidator: Arc<Invalidator>,
     id: StateId,
     dependency_tracked: bool,
+    lease: Option<Arc<BindingNameLease>>,
 }
 
 impl<T> Clone for State<T> {
@@ -364,6 +376,7 @@ impl<T> Clone for State<T> {
             invalidator: Arc::clone(&self.invalidator),
             id: self.id,
             dependency_tracked: self.dependency_tracked,
+            lease: self.lease.as_ref().map(Arc::clone),
         }
     }
 }
