@@ -23,9 +23,7 @@ fn run_linux_dialog(
 #[cfg(target_os = "linux")]
 fn parse_linux_single(output: std::process::Output) -> Result<Option<PathBuf>, String> {
     if output.status.success() {
-        let path_str = String::from_utf8_lossy(&output.stdout)
-            .trim()
-            .to_string();
+        let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
         return Ok((!path_str.is_empty()).then(|| PathBuf::from(path_str)));
     }
     // Exit code 1 from zenity/kdialog is normal user cancellation.
@@ -482,4 +480,10 @@ mod tests {
             Err("zenity error".to_owned())
         );
     }
+}
+
+/// Escapes a string for safe interpolation inside a PowerShell single-quoted literal.
+#[allow(dead_code)]
+pub(super) fn escape_powershell_single_quoted(value: &str) -> String {
+    value.replace('\'', "''")
 }
