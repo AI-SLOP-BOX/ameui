@@ -14,6 +14,8 @@ pub(crate) struct SecondaryWindowState {
     pub(crate) surface: RenderSurface<'static>,
     pub(crate) window: Arc<Window>,
     pub(crate) widgets: WidgetRenderer,
+    pub(crate) view_state: Option<ViewStateStore>,
+    pub(crate) restore_geometry_path: Option<std::path::PathBuf>,
     pub(crate) actions: ActionRegistry,
     pub(crate) last_view_tree: Option<Arc<crate::view::ViewTree>>,
     pub(crate) pending_surface_size: Option<PhysicalSize<u32>>,
@@ -329,6 +331,33 @@ impl MultiWindowHost {
             return;
         };
         let window = Arc::new(window);
+        if physical_pos.is_none()
+            && let Some(restored) = config
+                .restore_geometry
+                .as_deref()
+                .and_then(crate::app::WindowGeometry::load_from_path)
+        {
+            let monitors: Vec<(i32, i32, u32, u32, f64)> = event_loop
+                .available_monitors()
+                .map(|m| {
+                    let p = m.position();
+                    let s = m.size();
+                    (
+                        p.x,
+                        p.y,
+                        s.width,
+                        s.height,
+                        valid_scale_factor(m.scale_factor()),
+                    )
+                })
+                .collect();
+            if let Some(clamped) =
+                restored.clamp_to_available_monitors(&monitors, config.min_width, config.min_height)
+                && let (Some(cx), Some(cy)) = (clamped.x, clamped.y)
+            {
+                window.set_outer_position(PhysicalPosition::new(cx, cy));
+            }
+        }
         let size = window.inner_size();
         let Ok(surface) = pollster::block_on(context.create_surface(
             window.clone(),
@@ -422,6 +451,8 @@ impl MultiWindowHost {
                 window,
                 surface,
                 widgets,
+                view_state: None,
+                restore_geometry_path: config.restore_geometry.clone(),
                 actions: ActionRegistry::default(),
                 last_view_tree: None,
                 pending_surface_size: None,
@@ -450,6 +481,24 @@ impl MultiWindowHost {
         );
     }
 
+    pub(crate) fn recreate_secondary_surfaces(&mut self, context: &mut vello::util::RenderContext) {
+        for state in self.secondary.values_mut() {
+            let size = state.window.inner_size();
+            let present_mode = state.surface.config.present_mode;
+            let window = Arc::clone(&state.window);
+            if let Ok(surface) = pollster::block_on(context.create_surface(
+                window,
+                size.width.max(1),
+                size.height.max(1),
+                present_mode,
+            )) {
+                state.surface = surface;
+                state.pending_surface_size = None;
+                state.window.request_redraw();
+            }
+        }
+    }
+
     /// Cascade-closes `key` and all descendant windows in [`WindowGraph`],
     /// restoring OS focus to the surviving ancestor selected by the graph.
     pub(crate) fn close_by_key(&mut self, key: &str, primary_window: Option<&Arc<Window>>) {
@@ -467,6 +516,9 @@ impl MultiWindowHost {
                 self.key_to_graph.remove(&closed_key);
                 WindowManager::unregister_native_window(&closed_key);
                 if let Some(removed) = self.secondary.remove(&closed_key) {
+                    if let Some(path) = removed.restore_geometry_path.as_deref() {
+                        persist_window_geometry_to_path(&removed.window, path);
+                    }
                     self.winit_to_key.remove(&removed.window.id());
                 }
             }
