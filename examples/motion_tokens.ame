@@ -2,13 +2,13 @@ import "motion.ame";
 
 app MotionTokensExample {
   window { title: "Motion Tokens" size: 800, 480 min_size: 560, 360 }
-  bind inspector_ratio: Float = 0.68;
+  bind inspector_ratio: Float = 0.5;
   bind fade: Float = 1.0;
   action inspector_resized;
 
   view {
     VStack(spacing: 0) {
-      SplitPane(Horizontal, inspector_ratio, action: inspector_resized) {
+      SplitPane(Vertical, inspector_ratio, action: inspector_resized) {
         Card {
           Padding(16) {
             VStack(spacing: 8) {

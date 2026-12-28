@@ -1,11 +1,11 @@
 app MultiSplitExample {
   window { title: "MultiSplit Workspace" size: 920, 560 min_size: 560, 400 }
-  bind left_ratio: Float = 0.25;
-  bind editor_ratio: Float = 0.5;
+  bind left_ratio: Float = 0.33;
+  bind editor_ratio: Float = 0.34;
   action panes_resized;
 
   view {
-    MultiSplit(Horizontal, action: panes_resized, ratios: [left_ratio, editor_ratio]) {
+    MultiSplit(Vertical, action: panes_resized, ratios: [left_ratio, editor_ratio]) {
       Card {
         Padding(12) {
           VStack(spacing: 8) {
