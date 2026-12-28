@@ -191,7 +191,11 @@ impl<A: App> AmeApplication<A> {
             );
             match earlier {
                 Some(earlier) => {
-                    samples.extend(earlier);
+                    samples.extend(earlier.into_iter().map(|mut sample| {
+                        sample.x += f64::from(bounds.x);
+                        sample.y += f64::from(bounds.y);
+                        sample
+                    }));
                     self.canvas_move_window_start = Some(now);
                 }
                 None => return true,
@@ -216,6 +220,8 @@ impl<A: App> AmeApplication<A> {
                 coalesced_samples: samples
                     .into_iter()
                     .map(|mut sample| {
+                        sample.x -= f64::from(bounds.x);
+                        sample.y -= f64::from(bounds.y);
                         sample.pressure = sample
                             .pressure
                             .filter(|value| value.is_finite())
