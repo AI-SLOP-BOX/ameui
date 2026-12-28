@@ -35,6 +35,7 @@ app AmeCatalog {
   }
 
   view {
+    HorizontalScrollView(390) {
     Padding(20) {
       VStack(spacing: 14) {
         Title("Component catalog")
@@ -50,6 +51,7 @@ app AmeCatalog {
           }
         }
       }
+    }
     }
   }
 }

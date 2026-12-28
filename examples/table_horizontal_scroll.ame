@@ -19,6 +19,7 @@ app WideTableExample {
   action sort_assets;
 
   view {
+    HorizontalScrollView(390) {
     Padding(12) {
       VStack(spacing: 12) {
         Title("Project assets")
@@ -32,6 +33,7 @@ app WideTableExample {
           Column(location, "Location", width: 480)
         }
       }
+    }
     }
   }
 }

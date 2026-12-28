@@ -38,6 +38,7 @@ app TablePaginationExample {
   action last_page;
 
   view {
+    HorizontalScrollView(390) {
     Padding(12) {
       VStack(spacing: 12) {
         Title("Results")
@@ -56,6 +57,7 @@ app TablePaginationExample {
           Button("Last »", action: last_page, tone: secondary, size: small)
         }
       }
+    }
     }
   }
 }
