@@ -4,8 +4,24 @@ fn main() {
         eprintln!("usage: ame-rt <app.amec | app.ame>");
         std::process::exit(2);
     };
+    if let Some(extra) = args.next() {
+        eprintln!("ame-rt: unexpected argument `{extra}`");
+        eprintln!("usage: ame-rt <app.amec | app.ame>");
+        std::process::exit(2);
+    }
     let result = if path.ends_with(".amec") {
-        std::fs::read(&path)
+        std::fs::metadata(&path)
+            .and_then(|m| {
+                const MAX_AMEC_BYTES: u64 = 64 * 1024 * 1024;
+                if m.len() > MAX_AMEC_BYTES {
+                    Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "artifact exceeds 64 MiB limit",
+                    ))
+                } else {
+                    std::fs::read(&path)
+                }
+            })
             .map_err(|e| format!("{path}: {e}"))
             .and_then(|blob| ame_ui::lang::run_amec_blob(&blob))
     } else {
