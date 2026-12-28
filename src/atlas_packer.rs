@@ -62,8 +62,8 @@ pub struct AtlasPacker {
 impl AtlasPacker {
     pub fn new(width: u32, height: u32, padding: u32) -> Self {
         Self {
-            width: width.max(16),
-            height: height.max(16),
+            width: width.max(1),
+            height: height.max(1),
             padding,
             shelves: Vec::new(),
             used_y: 0,
