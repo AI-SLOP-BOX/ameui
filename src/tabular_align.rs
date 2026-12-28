@@ -80,7 +80,19 @@ impl TabularText {
     pub fn width(self, text: &str, natural: impl Fn(char) -> f32, tabular_advance: f32) -> f32 {
         let mut total = 0.0f32;
         for glyph in text.chars() {
-            total += self.advance(glyph, natural(glyph), tabular_advance);
+            if self == Self::tabular()
+                && glyph.is_ascii_digit()
+                && tabular_advance.is_finite()
+                && tabular_advance >= 0.0
+            {
+                total += tabular_advance;
+                continue;
+            }
+            let nat = natural(glyph);
+            if !nat.is_finite() {
+                return 0.0;
+            }
+            total += self.advance(glyph, nat, tabular_advance);
         }
         if total.is_finite() { total } else { 0.0 }
     }
@@ -553,5 +565,21 @@ mod tests {
             TabularText::for_readout(NumericReadoutKind::KpiTile).format_kpi(f64::NAN, 1, "%"),
             "0.0%"
         );
+    }
+}
+
+#[cfg(test)]
+mod invalid_advance_tests {
+    use super::*;
+
+    #[test]
+    fn non_finite_natural_fails_closed_and_tabular_digits_ignore_natural() {
+        let proportional = TabularText::proportional();
+        assert_eq!(
+            proportional.width("ab", |c| if c == 'a' { f32::NAN } else { 8.0 }, 8.0),
+            0.0
+        );
+        let tabular = TabularText::tabular();
+        assert_eq!(tabular.width("1", |_| f32::NAN, 8.0), 8.0);
     }
 }
