@@ -395,7 +395,7 @@ impl CrdtUndoDocument {
     }
 
     pub fn undo(&mut self) -> Option<&str> {
-        let label = self.history.undo()?;
+        let _ = self.history.undo()?;
         if let Some(op) = self.undo_ops.pop_back() {
             match op {
                 crate::crdt_text::TextOp::Insert { id, .. } => {
@@ -410,7 +410,7 @@ impl CrdtUndoDocument {
         // Keep the undo snapshot aligned with the live CRDT text even when
         // out-of-order pending inserts or interleaved remote ops resolved.
         self.history.set_current(self.crdt.text());
-        Some(label)
+        self.history.last_action_label.as_deref()
     }
 
     pub fn snapshot_text(&self) -> &str {
