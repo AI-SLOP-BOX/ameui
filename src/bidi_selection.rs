@@ -242,8 +242,8 @@ impl BidiMap {
         let mut cells: Vec<(usize, usize)> = visual_cells
             .iter()
             .enumerate()
-            .filter(|(_, &cell)| cell < n)
-            .map(|(position, &cell)| (cell, position))
+            .filter(|(_, cell)| **cell < n)
+            .map(|(position, cell)| (*cell, position))
             .collect();
         cells.sort_unstable_by_key(|(cell, _)| *cell);
         for (index, &(cell, position)) in cells.iter().enumerate() {
