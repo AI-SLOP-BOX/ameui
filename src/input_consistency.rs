@@ -583,6 +583,7 @@ impl<V: Clone> DragUndoManager<V> {
     /// Undo one drag: restore the pre-drag *value* but keep the current
     /// selection and scroll position.
     pub fn undo(&mut self) -> Option<DragCommit<V>> {
+        self.active = None;
         let commit = self.undo.pop()?;
         commit.before.restore_value(&mut self.state);
         self.redo.push(commit.clone());
@@ -610,3 +611,25 @@ impl<V: Clone> DragUndoManager<V> {
 #[cfg(test)]
 #[path = "input_consistency_tests.rs"]
 mod input_consistency_tests;
+
+#[cfg(test)]
+mod undo_during_drag_tests {
+    use super::*;
+
+    #[test]
+    fn undo_during_active_drag_cancels_stale_transaction() {
+        let mut m = DragUndoManager::new(EditState::new(
+            0,
+            Selection::new([]),
+            ScrollPos { x: 0.0, y: 0.0 },
+        ));
+        m.begin(WindowId(1));
+        m.update(10);
+        m.commit();
+        m.begin(WindowId(1));
+        m.update(20);
+        m.undo();
+        assert!(m.commit().is_none());
+        assert_eq!(m.state().value, 0);
+    }
+}
