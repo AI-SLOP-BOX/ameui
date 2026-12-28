@@ -89,6 +89,9 @@ impl OverlayTransition {
                 dt_ms as f32 / self.enter_ms as f32
             };
             self.progress = (self.progress + step).clamp(0.0, 1.0);
+            if self.progress >= 1.0 - 1e-3 {
+                self.progress = 1.0;
+            }
         } else {
             let step = if self.exit_ms == 0 {
                 1.0
@@ -96,6 +99,9 @@ impl OverlayTransition {
                 dt_ms as f32 / self.exit_ms as f32
             };
             self.progress = (self.progress - step).clamp(0.0, 1.0);
+            if self.progress <= 1e-3 {
+                self.progress = 0.0;
+            }
         }
         self.sample()
     }
@@ -169,5 +175,26 @@ mod tests {
         assert_eq!(f.opacity, 1.0);
         assert_eq!(f.translate_x_px, 0.0);
         assert!(f.interactive);
+    }
+}
+
+#[cfg(test)]
+mod subdivided_exit_tests {
+    use super::*;
+
+    #[test]
+    fn subdivided_exit_reaches_unmounted_at_deadline() {
+        let mut t = OverlayTransition::new(OverlayKind::Modal, false);
+        let (enter, exit) = default_durations_ms(OverlayKind::Modal);
+        t.set_open(true);
+        for _ in 0..enter {
+            t.advance(1);
+        }
+        t.set_open(false);
+        for _ in 0..exit {
+            t.advance(1);
+        }
+        assert!(t.sample().unmounted);
+        assert_eq!(t.sample().opacity, 0.0);
     }
 }
