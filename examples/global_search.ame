@@ -51,6 +51,7 @@ app GlobalSearchExample {
   action set_filter_preset;
 
   view {
+    HorizontalScrollView(390) {
     Padding(12) {
       HStack(spacing: 16) {
         VStack(spacing: 12) {
@@ -91,6 +92,7 @@ app GlobalSearchExample {
           }
         }.frame(width: 190)
       }
+    }
     }
   }
 }

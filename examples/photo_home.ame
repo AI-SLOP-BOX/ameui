@@ -49,6 +49,7 @@ app PhotoStudioHome {
   action dummy_action;
 
   view {
+    HorizontalScrollView(390) {
     HStack(spacing: 0) {
       // ==========================================
       // 1. Left Navigation Bar (Sidebar)
@@ -142,6 +143,7 @@ app PhotoStudioHome {
           }
         }
       }
+    }
     }
   }
 }
