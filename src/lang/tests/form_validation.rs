@@ -198,3 +198,83 @@ app AgeProbe {
     );
     assert_eq!(submit_count(&runtime), 1);
 }
+
+#[test]
+fn submit_validated_all_validates_every_field_atomically() {
+    let source = r#"
+app SignupProbe {
+  window { title: "Signup" size: 320, 240 min_size: 240, 160 }
+  bind email: String = "";
+  bind email_error: String = "";
+  bind password: String = "";
+  bind password_error: String = "";
+  state submit_count: Int = 0;
+  action submit { submit_count = submit_count + 1; }
+  view {
+    VStack(spacing: 8) {
+      TextField(email, "email", action: submit)
+      TextField(password, "password", action: submit)
+    }
+  }
+}
+"#;
+    let mut runtime = compile("signup_validation.ame", source).expect("compiles");
+    runtime.register_field_validation(
+        "email",
+        "email_error",
+        vec![ValidationRule::required_with("Email is required")],
+    );
+    runtime.register_field_validation(
+        "password",
+        "password_error",
+        vec![ValidationRule::min_length_with(8, "Password too short")],
+    );
+
+    // Both invalid: both errors recorded, action suppressed.
+    assert_eq!(
+        runtime
+            .submit_validated_all(&["email", "password"], "submit")
+            .expect("submit_validated_all works"),
+        SubmitOutcome::Rejected
+    );
+    assert_eq!(runtime.validation_error("email"), Some("Email is required"));
+    assert_eq!(
+        runtime.validation_error("password"),
+        Some("Password too short")
+    );
+    assert_eq!(submit_count(&runtime), 0);
+
+    // One fixed, one still invalid: fixed error cleared, action still suppressed.
+    runtime
+        .set_binding("email", Value::String("a@example.com".to_owned()))
+        .expect("email set");
+    runtime
+        .set_binding("password", Value::String("short".to_owned()))
+        .expect("password set");
+    assert_eq!(
+        runtime
+            .submit_validated_all(&["email", "password"], "submit")
+            .expect("submit_validated_all works"),
+        SubmitOutcome::Rejected
+    );
+    assert_eq!(runtime.validation_error("email"), None);
+    assert_eq!(
+        runtime.validation_error("password"),
+        Some("Password too short")
+    );
+    assert_eq!(submit_count(&runtime), 0);
+
+    // Both valid: all errors cleared and action dispatched once.
+    runtime
+        .set_binding("password", Value::String("long-enough".to_owned()))
+        .expect("password set");
+    assert_eq!(
+        runtime
+            .submit_validated_all(&["email", "password"], "submit")
+            .expect("submit_validated_all works"),
+        SubmitOutcome::Dispatched
+    );
+    assert_eq!(runtime.validation_error("email"), None);
+    assert_eq!(runtime.validation_error("password"), None);
+    assert_eq!(submit_count(&runtime), 1);
+}
