@@ -194,7 +194,6 @@ impl MultiGestureRecognizer {
                     self.state = ActiveState::Rejected;
                     return None;
                 }
-                self.pending_tap = None;
                 self.state = ActiveState::Dragging {
                     axis,
                     start_x,
@@ -498,6 +497,29 @@ mod displacement_tests {
         assert!(!matches!(
             r2.pointer_up(100.0, 0.0, 60),
             Some(MultiGestureEvent::DoubleTap { .. })
+        ));
+    }
+}
+
+#[cfg(test)]
+mod pending_tap_drag_tests {
+    use super::*;
+
+    #[test]
+    fn expired_pending_tap_survives_later_drag_start_until_tick() {
+        let mut r = MultiGestureRecognizer::new(MultiGestureConfig {
+            double_tap_window_ms: 250,
+            ..Default::default()
+        });
+        r.pointer_down(0.0, 0.0, 0);
+        assert_eq!(r.pointer_up(0.0, 0.0, 10), None);
+        r.pointer_down(50.0, 50.0, 300);
+        let drag = r.pointer_move(80.0, 50.0);
+        assert!(matches!(drag, Some(MultiGestureEvent::DragStart { .. })));
+        let _ = r.pointer_up(80.0, 50.0, 320);
+        assert!(matches!(
+            r.tick(320),
+            Some(MultiGestureEvent::Tap { x: 0.0, y: 0.0 })
         ));
     }
 }
