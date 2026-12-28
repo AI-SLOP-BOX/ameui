@@ -427,18 +427,22 @@ pub struct WidgetRenderer {
     frame_tweens: HashMap<crate::view::NodePath, FrameTween>,
     layout_motion_tweens: HashMap<crate::view::NodePath, layout_motion::LayoutMotionTween>,
     /// Eased tab indicators keyed by lowered button identity (REQ-445).
-    select_popover_opened_at: Option<(crate::view::NodePath, std::time::Instant)>,
+    select_popover_opened_at: Option<(crate::view::NodePath, crate::wasm_time::Instant)>,
     overlay_transition_states: HashMap<
         crate::view::NodePath,
         (
             overlay_transitions::OverlayTransitionState,
-            std::time::Instant,
+            crate::wasm_time::Instant,
         ),
     >,
-    button_state_motions:
-        HashMap<crate::view::NodePath, (control_motion::ButtonStateMotion, std::time::Instant)>,
-    switch_thumb_motions:
-        HashMap<crate::view::NodePath, (control_motion::SwitchThumbMotion, std::time::Instant)>,
+    button_state_motions: HashMap<
+        crate::view::NodePath,
+        (control_motion::ButtonStateMotion, crate::wasm_time::Instant),
+    >,
+    switch_thumb_motions: HashMap<
+        crate::view::NodePath,
+        (control_motion::SwitchThumbMotion, crate::wasm_time::Instant),
+    >,
     tab_indicator_motions:
         HashMap<Vec<crate::view::NodePathSegment>, tab_indicator::TabIndicatorMotion>,
     /// Vanished-node layout tweens with a grace horizon (REQ-358).
