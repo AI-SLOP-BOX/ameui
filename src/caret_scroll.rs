@@ -75,7 +75,8 @@ impl CaretBlink {
         if self.period_ms == 0 {
             return 0.0;
         }
-        (now_ms % self.period_ms) as f32 / self.period_ms as f32
+        let phase = (now_ms % self.period_ms) as f64 / self.period_ms as f64;
+        (phase as f32).min(1.0 - f32::EPSILON * 0.5)
     }
 
     /// Whether the caret is painted at `now_ms`.
