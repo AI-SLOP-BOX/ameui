@@ -504,6 +504,11 @@ impl DockLayout {
             return Err(DockError::MissingTabGroup(target_group.to_owned()));
         }
         if source_group == target_group {
+            if let Some(DockNode::Tabs { active, .. }) =
+                find_tab_group_mut(&mut self.root, target_group)
+            {
+                *active = panel.to_owned();
+            }
             return Ok(());
         }
         let Some(mut root) = remove_panel(self.root.clone(), panel) else {
