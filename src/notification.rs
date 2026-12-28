@@ -98,8 +98,9 @@ impl ToastQueue {
 
     /// Creates a queue limited to `max_visible` simultaneous toasts.
     pub fn with_max_visible(max_visible: usize) -> Self {
+        let max_visible = max_visible.clamp(1, 64);
         Self {
-            max_visible: max_visible.clamp(1, 64),
+            max_visible,
             entries: VecDeque::with_capacity(max_visible),
             history: VecDeque::with_capacity(Self::HISTORY_CAPACITY),
             next_id: 1,
@@ -218,6 +219,7 @@ impl ToastQueue {
     ) -> u64 {
         let message = message.into();
         let now = Instant::now();
+        self.dismiss_expired(now);
         // Debounce adjacent duplicates: reset the timer of a matching tone+
         // message created within one second instead of queueing twice.
         if let Some(tail) = self.entries.back_mut()
