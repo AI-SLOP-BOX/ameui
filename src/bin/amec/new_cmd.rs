@@ -15,6 +15,10 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
     let mut output = PathBuf::from(name);
     let mut android = false;
     let mut capabilities: Vec<String> = Vec::new();
+    let mut package_override: Option<String> = None;
+    let mut display_name_override: Option<String> = None;
+    let mut version_name = "1.0".to_owned();
+    let mut version_code: u32 = 1;
     let mut index = 1;
     while index < arguments.len() {
         match arguments[index].as_str() {
@@ -25,6 +29,25 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
             }
             "--capability" if index + 1 < arguments.len() => {
                 capabilities.push(arguments[index + 1].clone());
+                index += 1;
+            }
+            "--package" if index + 1 < arguments.len() => {
+                package_override = Some(arguments[index + 1].clone());
+                index += 1;
+            }
+            "--display-name" if index + 1 < arguments.len() => {
+                display_name_override = Some(arguments[index + 1].clone());
+                index += 1;
+            }
+            "--version-name" if index + 1 < arguments.len() => {
+                version_name = arguments[index + 1].clone();
+                index += 1;
+            }
+            "--version-code" if index + 1 < arguments.len() => {
+                let raw = &arguments[index + 1];
+                version_code = raw.parse::<u32>().ok().filter(|v| *v >= 1).ok_or_else(|| {
+                    format!("invalid --version-code `{raw}`; expected integer >= 1")
+                })?;
                 index += 1;
             }
             _ => return Err(usage()),
@@ -58,7 +81,8 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
     }
 
     let slug = name.to_ascii_lowercase().replace('-', "_");
-    let package = format!("dev.ameui.{slug}");
+    let package = package_override.unwrap_or_else(|| format!("dev.ameui.{slug}"));
+    let display_name = display_name_override.unwrap_or_else(|| name.to_owned());
     let library = format!("ame_{slug}");
     let ame_ui_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .canonicalize()
@@ -153,7 +177,12 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
                 )
                 .replace(
                     "android:label=\"Ame UI\"",
-                    &format!("android:label=\"{name}\""),
+                    &format!("android:label=\"{display_name}\""),
+                )
+                .replace("versionCode = 1", &format!("versionCode = {version_code}"))
+                .replace(
+                    "versionName = \"1.0\"",
+                    &format!("versionName = \"{version_name}\""),
                 )
                 .replace("Ame UI Android", name);
             let contents = if relative == "app/src/main/AndroidManifest.xml" {
