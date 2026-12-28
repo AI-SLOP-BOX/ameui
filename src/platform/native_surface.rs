@@ -196,6 +196,15 @@ impl NativeSurfaceSlot {
     }
 
     /// Clears all registered AmeUI overlay hit-test regions.
+    /// Shrinks the visible slot height by a non-negative software-keyboard / IME inset.
+    pub fn with_bottom_ime_inset(&self, inset_px: f32) -> NativeSurfaceRect {
+        if !self.bounds.is_valid() || !inset_px.is_finite() || inset_px <= 0.0 {
+            return self.bounds;
+        }
+        let height = (self.bounds.height - inset_px).max(0.0);
+        NativeSurfaceRect::new(self.bounds.x, self.bounds.y, self.bounds.width, height)
+    }
+
     pub fn clear_overlay_hit_regions(&mut self) {
         self.overlay_hit_regions.clear();
     }
