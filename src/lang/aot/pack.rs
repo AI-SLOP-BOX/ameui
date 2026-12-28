@@ -21,6 +21,17 @@ fn collect_ame_imports(
     if !visited.insert(canonical.clone()) {
         return Ok(());
     }
+    const MAX_PACK_FILE_BYTES: u64 = 16 * 1024 * 1024;
+    if std::fs::metadata(&canonical)
+        .map_err(|e| format!("{}: {e}", canonical.display()))?
+        .len()
+        > MAX_PACK_FILE_BYTES
+    {
+        return Err(format!(
+            "{}: file exceeds 16 MiB limit",
+            canonical.display()
+        ));
+    }
     let bytes = std::fs::read(&canonical).map_err(|e| format!("{}: {e}", canonical.display()))?;
     let rel = canonical
         .strip_prefix(root_dir)
