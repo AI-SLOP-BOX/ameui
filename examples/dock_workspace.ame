@@ -6,7 +6,7 @@
 // still use the Rust `docking::DockWorkspaceGroup` API.
 app DockWorkspaceDemo {
   window { title: "AmeUI Dock Workspace" size: 1280, 800 min_size: 720, 480 }
-  bind scene_ratio: Float = 0.72;
+  bind scene_ratio: Float = 0.55;
   bind selected_object: String = "";
   bind active_main: String = "scene";
   bind active_side: String = "inspector";
@@ -19,10 +19,10 @@ app DockWorkspaceDemo {
           Text("Resize the divider, or switch tabs in either panel.").secondary()
         }
         Spacer
-        Text("AmeUI").accent()
-      }.padding(horizontal: 24, vertical: 16)
+        Text("AmeUI").accent().min_width(52)
+      }.padding(horizontal: 12, vertical: 12)
 
-      SplitPane(Horizontal, scene_ratio, action: workspace_resized) {
+      SplitPane(Vertical, scene_ratio, action: workspace_resized) {
         Tabs(active_main, action: main_tab_changed) {
           Tab("scene", "Scene") {
             VStack(spacing: 12) {

@@ -18,7 +18,7 @@ app ResponsiveShell {
   theme dark;
 
   view {
-    HStack(spacing: 0) {
+    VStack(spacing: 8) {
       If(sidebar_open) {
         Card {
           VStack(spacing: 12) {
@@ -28,12 +28,12 @@ app ResponsiveShell {
             Text("Settings")
             Button("Toggle sidebar", action: toggle_sidebar, tone: secondary, size: small)
           }
-        }.frame(width: 200)
+        }
       }
 
       Card {
         VStack(spacing: 12) {
-          Text("Workspace").font_size(30)
+          Text("Workspace").font_size(22)
           Card {
             VStack(spacing: 12) {
               Text("Bounded-height inspector.")
