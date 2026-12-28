@@ -83,6 +83,7 @@ app PhotoStudioHome {
               Caption("65.4 GB of 100 GB used")
             }
           }
+          .frame(width: 160)
         }
       }
 
