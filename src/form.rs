@@ -31,8 +31,15 @@ pub enum FormSubmitError {
 }
 
 /// Opaque generation token used to reject stale asynchronous validation results.
+static NEXT_FORM_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn next_form_id() -> u64 {
+    NEXT_FORM_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormValidationToken {
+    form_id: u64,
     field_id: String,
     revision: u64,
 }
@@ -65,10 +72,20 @@ struct FormLink {
 /// This model deliberately leaves asynchronous validation to task scopes; a
 /// delayed network response should be attached to a keyed task and only applied
 /// while its request is current.
-#[derive(Default)]
 pub struct FormState {
+    form_id: u64,
     fields: HashMap<String, FormField>,
     links: Vec<FormLink>,
+}
+
+impl Default for FormState {
+    fn default() -> Self {
+        Self {
+            form_id: next_form_id(),
+            fields: HashMap::new(),
+            links: Vec::new(),
+        }
+    }
 }
 
 impl FormState {
@@ -220,6 +237,10 @@ impl FormState {
     /// its eventual result with `finish_async_validation`; edits, resets, or a
     /// newer validation invalidate this token so an old response cannot win.
     pub fn begin_async_validation(&mut self, id: &str) -> Option<FormValidationToken> {
+        if !self.fields.contains_key(id) {
+            return None;
+        }
+        let _ = self.validate_field(id);
         let field = self.fields.get_mut(id)?;
         field.validation_revision = field.validation_revision.wrapping_add(1);
         field.async_error = None;
@@ -229,6 +250,7 @@ impl FormState {
         field.state.is_touched = true;
         field.state.should_show_error = true;
         Some(FormValidationToken {
+            form_id: self.form_id,
             field_id: id.to_owned(),
             revision: field.validation_revision,
         })
@@ -241,6 +263,9 @@ impl FormState {
         token: FormValidationToken,
         error: Option<String>,
     ) -> bool {
+        if token.form_id != self.form_id {
+            return false;
+        }
         let Some(field) = self.fields.get_mut(&token.field_id) else {
             return false;
         };
@@ -361,7 +386,7 @@ impl FormState {
             .iter()
             .map(|(key, field)| (key.clone(), field.state.value.clone()))
             .collect();
-        let Self { fields, links } = self;
+        let Self { fields, links, .. } = self;
         let Some(field) = fields.get_mut(id) else {
             return;
         };
