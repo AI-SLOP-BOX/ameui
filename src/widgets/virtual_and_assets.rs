@@ -85,6 +85,7 @@ impl WidgetRenderer {
         &mut self,
         root: &ViewNode,
         states: &mut ViewStateStore,
+        viewport_width: f32,
     ) -> Result<bool, String> {
         fn collect(
             node: &ViewNode,
@@ -93,6 +94,7 @@ impl WidgetRenderer {
             requested: &mut HashMap<String, std::ops::Range<usize>>,
             heights: &HashMap<(crate::view::NodePath, usize), f32>,
             heights_like_widths: &HashMap<(crate::view::NodePath, usize), f32>,
+            viewport_width: f32,
         ) -> Result<(), String> {
             if let ViewKind::HorizontalVirtualList {
                 width,
@@ -183,6 +185,7 @@ impl WidgetRenderer {
                         requested,
                         heights,
                         heights_like_widths,
+                        viewport_width,
                     )?;
                 }
                 return Ok(());
@@ -204,9 +207,14 @@ impl WidgetRenderer {
                     .map_err(|error| error.to_string())?;
                 // Grid virtualization wraps items into resolved columns, so the
                 // scroll extent is rows-of-grid × estimated item height.
+                let resolved_width = if viewport_width.is_finite() && viewport_width > 0.0 {
+                    viewport_width
+                } else {
+                    1200.0
+                };
                 let columns = grid.as_ref().map_or(1, |spec| {
                     crate::layout::AdaptiveGridMetrics::resolve(
-                        1200.0,
+                        resolved_width,
                         spec.min_item_width,
                         spec.max_item_width,
                         spec.max_columns,
@@ -267,18 +275,20 @@ impl WidgetRenderer {
                     )
                 } else if grid.is_some() {
                     // One scroll row holds `columns` items: convert grid rows
-                    // to item indices before slicing the window.
-                    let first_row = (offset / row_height).floor() as usize;
-                    let end_row = ((offset + *height as f32) / row_height).ceil() as usize;
-                    let first_item = first_row.saturating_mul(columns.max(1));
+                    // to item indices before slicing the window. Row stride
+                    // includes the inter-row gap, and overscan is in rows.
+                    let columns = columns.max(1);
+                    let stride = (row_height + spacing).max(1.0);
+                    let first_row = (offset / stride).floor() as usize;
+                    let end_row = ((offset + *height as f32) / stride).ceil() as usize;
+                    let first_item = first_row.saturating_mul(columns);
                     let end_item = end_row
-                        .saturating_mul(columns.max(1))
+                        .saturating_mul(columns)
                         .max(first_item.saturating_add(1));
-                    let global_start = first_item
-                        .saturating_sub(*overscan as usize)
-                        .min(*total_count);
+                    let overscan_items = (*overscan as usize).saturating_mul(columns);
+                    let global_start = first_item.saturating_sub(overscan_items).min(*total_count);
                     let global_end = end_item
-                        .saturating_add(*overscan as usize)
+                        .saturating_add(overscan_items)
                         .min(*total_count)
                         .max(global_start);
                     (global_start, global_end)
@@ -314,6 +324,7 @@ impl WidgetRenderer {
                         requested,
                         heights,
                         heights_like_widths,
+                        viewport_width,
                     )?;
                 }
                 return Ok(());
@@ -326,9 +337,44 @@ impl WidgetRenderer {
                     requested,
                     heights,
                     heights_like_widths,
+                    viewport_width,
                 )?;
             }
             Ok(())
+        }
+
+        let mut measure_signatures = Vec::new();
+        fn collect_signatures(node: &ViewNode, out: &mut Vec<(crate::view::NodePath, u64)>) {
+            use std::hash::{Hash, Hasher};
+            if matches!(
+                node.kind,
+                ViewKind::VirtualList { .. } | ViewKind::HorizontalVirtualList { .. }
+            ) {
+                let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                for child in &node.children {
+                    child.identity.hash(&mut hasher);
+                    if let Ok(bytes) = serde_json::to_vec(&child.kind) {
+                        bytes.hash(&mut hasher);
+                    }
+                }
+                out.push((node.identity.clone(), hasher.finish()));
+            }
+            for child in &node.children {
+                collect_signatures(child, out);
+            }
+        }
+        collect_signatures(root, &mut measure_signatures);
+        for (identity, signature) in measure_signatures {
+            if let Some(previous) = self
+                .virtual_measure_signatures
+                .insert(identity.clone(), signature)
+                && previous != signature
+            {
+                self.virtual_row_heights
+                    .retain(|(path, _), _| path != &identity);
+                self.virtual_item_widths
+                    .retain(|(path, _), _| path != &identity);
+            }
         }
 
         let mut ranges = HashMap::new();
@@ -340,6 +386,7 @@ impl WidgetRenderer {
             &mut requested,
             &self.virtual_row_heights,
             &self.virtual_item_widths,
+            viewport_width,
         )?;
         let changed = ranges != self.last_virtual_ranges;
         self.virtual_ranges = ranges.clone();
@@ -355,7 +402,7 @@ impl WidgetRenderer {
         states: &mut ViewStateStore,
     ) -> Result<HashMap<String, std::ops::Range<usize>>, String> {
         if let Some(tree) = self.last_painted_tree.clone() {
-            self.prepare_virtual_ranges(&tree.root, states)?;
+            self.prepare_virtual_ranges(&tree.root, states, 1200.0)?;
         }
         Ok(self.requested_virtual_ranges.clone())
     }

@@ -305,7 +305,7 @@ impl WidgetRenderer {
         };
         let virtual_range_changed =
             if self.tree_has_virtual_lists || !self.virtual_ranges.is_empty() {
-                self.prepare_virtual_ranges(&tree.root, states)?
+                self.prepare_virtual_ranges(&tree.root, states, viewport.width as f32)?
             } else {
                 false
             };
