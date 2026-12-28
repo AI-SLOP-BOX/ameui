@@ -26,15 +26,19 @@ impl SemVer {
         if parts.len() != 3 {
             return Err(format!("invalid semver '{raw}'"));
         }
-        let major = parts[0]
-            .parse::<u64>()
-            .map_err(|_| format!("invalid major in '{raw}'"))?;
-        let minor = parts[1]
-            .parse::<u64>()
-            .map_err(|_| format!("invalid minor in '{raw}'"))?;
-        let patch = parts[2]
-            .parse::<u64>()
-            .map_err(|_| format!("invalid patch in '{raw}'"))?;
+        let parse_part = |part: &str, name: &str| -> Result<u64, String> {
+            if part.is_empty()
+                || !part.bytes().all(|b| b.is_ascii_digit())
+                || (part.len() > 1 && part.starts_with('0'))
+            {
+                return Err(format!("invalid {name} in '{raw}'"));
+            }
+            part.parse::<u64>()
+                .map_err(|_| format!("invalid {name} in '{raw}'"))
+        };
+        let major = parse_part(parts[0], "major")?;
+        let minor = parse_part(parts[1], "minor")?;
+        let patch = parse_part(parts[2], "patch")?;
         Ok(Self {
             major,
             minor,
