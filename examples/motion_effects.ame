@@ -5,45 +5,45 @@ app MotionEffects {
   view {
     VStack(spacing: 16) {
       Title("Effects")
-      HStack(spacing: 16) {
+      HStack(spacing: 8) {
         Card {
           VStack(spacing: 8) {
             Text("Haze")
           }
-          .padding(20)
+          .padding(8)
         }
         .haze()
-        .frame(width: 130, height: 96)
+        .frame(width: 92, height: 96)
 
         Card {
           VStack(spacing: 8) {
             Text("Glow")
           }
-          .padding(20)
+          .padding(8)
         }
         .glow()
-        .frame(width: 130, height: 96)
+        .frame(width: 92, height: 96)
 
         Card {
           VStack(spacing: 8) {
             Text("Float")
           }
-          .padding(20)
+          .padding(8)
         }
         .float()
-        .frame(width: 130, height: 96)
+        .frame(width: 92, height: 96)
       }
 
       Card {
-        Text("Orbit").padding(20)
+        Text("Orbit").padding(8)
       }
       .orbit()
       .frame(width: 160, height: 96)
 
-      HStack(spacing: 16) {
-        Card { Text("Reveal").padding(20) }.reveal()
-        Card { Text("Typewriter").padding(20) }.typewriter()
-        Card { Text("Radiate").padding(20) }.radiate()
+      VStack(spacing: 8) {
+        Card { Text("Reveal").padding(8) }.reveal()
+        Card { Text("Typewriter").padding(8) }.typewriter()
+        Card { Text("Radiate").padding(8) }.radiate()
       }
     }
     .padding(24)
