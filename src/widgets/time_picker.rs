@@ -29,6 +29,9 @@ impl TimeOfDay {
         if h.len() != 2 || m.len() != 2 {
             return None;
         }
+        if !h.bytes().all(|b| b.is_ascii_digit()) || !m.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
         let hour: u8 = h.parse().ok()?;
         let minute: u8 = m.parse().ok()?;
         if hour > 23 || minute > 59 {
@@ -94,5 +97,8 @@ mod tests {
         );
         assert!(TimeOfDay::parse_hh_mm("24:00").is_none());
         assert!(TimeOfDay::parse_hh_mm("12:60").is_none());
+        assert!(TimeOfDay::parse_hh_mm("+1:05").is_none());
+        assert!(TimeOfDay::parse_hh_mm("00:+5").is_none());
+        assert!(TimeOfDay::parse_hh_mm("+0:+0").is_none());
     }
 }
