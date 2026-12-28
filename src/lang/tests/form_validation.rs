@@ -278,3 +278,55 @@ app SignupProbe {
     assert_eq!(runtime.validation_error("password"), None);
     assert_eq!(submit_count(&runtime), 1);
 }
+
+#[test]
+fn declarative_form_field_validate_rules_register_automatically() {
+    let source = r#"
+app DeclarativeValidationProbe {
+  window { title: "Signup" size: 320, 240 min_size: 240, 160 }
+  bind email: String = "";
+  bind email_error: String = "";
+  bind password: String = "";
+  bind password_error: String = "";
+  state submit_count: Int = 0;
+  action submit { submit_count = submit_count + 1; }
+  view {
+    VStack(spacing: 8) {
+      FormField("Email", error: email_error, validate: [required("Email is required")]) {
+        TextField(email, "email", action: submit)
+      }
+      FormField("Password", error: password_error, validate: [min_length(8, "Password too short")]) {
+        TextField(password, "password", action: submit)
+      }
+    }
+  }
+}
+"#;
+    let mut runtime = compile("declarative_validation.ame", source).expect("compiles");
+    assert_eq!(
+        runtime
+            .submit_validated_all(&["email", "password"], "submit")
+            .expect("submit works"),
+        SubmitOutcome::Rejected
+    );
+    assert_eq!(runtime.validation_error("email"), Some("Email is required"));
+    assert_eq!(
+        runtime.validation_error("password"),
+        Some("Password too short")
+    );
+    assert_eq!(submit_count(&runtime), 0);
+
+    runtime
+        .set_binding("email", Value::String("ada@example.com".to_owned()))
+        .expect("email set");
+    runtime
+        .set_binding("password", Value::String("secret123".to_owned()))
+        .expect("password set");
+    assert_eq!(
+        runtime
+            .submit_validated_all(&["email", "password"], "submit")
+            .expect("submit works"),
+        SubmitOutcome::Dispatched
+    );
+    assert_eq!(submit_count(&runtime), 1);
+}

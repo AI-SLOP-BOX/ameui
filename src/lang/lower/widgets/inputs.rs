@@ -174,6 +174,7 @@ pub(super) fn lower_inputs(
             label,
             error_binding,
             child,
+            ..
         } => {
             let mut children = vec![
                 View::Caption(label.clone()),
