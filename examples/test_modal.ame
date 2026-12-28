@@ -8,6 +8,7 @@ app MotionCompositionSettings {
   theme dark;
 
   view {
+    HorizontalScrollView(390) {
     Padding(horizontal: 18, vertical: 17) {
       Card {
         Padding(horizontal: 0, vertical: 0) {
@@ -19,6 +20,7 @@ app MotionCompositionSettings {
           }
         }
       }
+    }
     }
   }
 }
