@@ -26,6 +26,7 @@ use crate::view::{ViewNode, ViewTree};
 ///
 /// Keys are the transient `ViewId.0` values; `affected_views` needs `Ord`, and
 /// the numeric id is stable for the lifetime of the snapshot being inspected.
+#[allow(dead_code)]
 pub fn view_binding_rows(tree: &ViewTree) -> Vec<(u64, Vec<String>)> {
     fn walk(
         node: &ViewNode,

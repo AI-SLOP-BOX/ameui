@@ -7,6 +7,7 @@
 
 /// Overlay surface family with canonical enter/exit motion parameters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub(crate) enum OverlayTransitionKind {
     /// Subtle opacity fade + slight scale (`0.96 -> 1.0`).
     Modal,
@@ -129,6 +130,7 @@ pub(crate) struct OverlayTransitionState {
 /// Threshold at which an entering overlay starts accepting keyboard/focus input.
 pub(crate) const OVERLAY_INPUT_READY_PROGRESS: f32 = 0.75;
 
+#[allow(dead_code)]
 impl OverlayTransitionState {
     /// Creates a new overlay state starting fully hidden.
     pub(crate) const fn closed(kind: OverlayTransitionKind) -> Self {

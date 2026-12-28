@@ -217,6 +217,7 @@ impl<T> Drop for FileDialogCancelGuard<T> {
 /// Cancels every still-registered handle (and wakes any bound Android SAF
 /// requests) when [`Self::cancel_all`] is called or when the registry is dropped.
 #[derive(Debug)]
+#[allow(dead_code)]
 pub struct FileDialogRegistry<T> {
     handles: Mutex<Vec<FileDialogHandle<T>>>,
 }
@@ -227,6 +228,7 @@ impl<T> Default for FileDialogRegistry<T> {
     }
 }
 
+#[allow(dead_code)]
 impl<T> FileDialogRegistry<T> {
     pub fn new() -> Self {
         Self {

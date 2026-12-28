@@ -34,6 +34,7 @@ const TAB_INDICATOR_GAP: f32 = 2.0;
 /// The eased `(x, width)` of one tab row's indicator, plus the stable selected
 /// key used to detect the next selection change.
 #[derive(Clone)]
+#[allow(dead_code)]
 pub(crate) struct TabIndicatorMotion {
     x: CaretMotion,
     width: CaretMotion,
@@ -56,6 +57,7 @@ pub(crate) struct TabIndicatorMotion {
     painted_settled: bool,
 }
 
+#[allow(dead_code)]
 impl TabIndicatorMotion {
     /// A motion parked exactly on a tab's rectangle (the first paint of a row
     /// never glides from the origin).
