@@ -98,13 +98,15 @@ impl Camera2D {
             return;
         }
         let (min_z, max_z) = self.zoom_bounds();
-        let w = world_rect[2].max(1.0);
-        let h = world_rect[3].max(1.0);
+        let raw_w = world_rect[2].max(0.0);
+        let raw_h = world_rect[3].max(0.0);
         let avail_w = (viewport[0] - 2.0 * margin).max(1.0);
         let avail_h = (viewport[1] - 2.0 * margin).max(1.0);
-        self.zoom = (avail_w / w).min(avail_h / h).clamp(min_z, max_z);
-        let cx = world_rect[0] + w * 0.5;
-        let cy = world_rect[1] + h * 0.5;
+        let zx = if raw_w > 0.0 { avail_w / raw_w } else { max_z };
+        let zy = if raw_h > 0.0 { avail_h / raw_h } else { max_z };
+        self.zoom = zx.min(zy).clamp(min_z, max_z);
+        let cx = world_rect[0] + raw_w * 0.5;
+        let cy = world_rect[1] + raw_h * 0.5;
         self.pan_x = viewport[0] * 0.5 - cx * self.zoom;
         self.pan_y = viewport[1] * 0.5 - cy * self.zoom;
     }
