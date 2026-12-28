@@ -29,8 +29,8 @@ app NotificationCenterExample {
   action open;
 
   view {
-    Padding(12) {
-      HStack(spacing: 12) {
+    Padding(8) {
+      VStack(spacing: 12) {
         VStack(spacing: 12) {
           Title("Notification center")
           Caption("Grouped by priority · info / warning / error")
