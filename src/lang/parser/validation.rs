@@ -213,7 +213,15 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         } => std::iter::once(then_widget.as_ref())
             .chain(else_widget.iter().map(Box::as_ref))
             .collect(),
-        Widget::Responsive { narrow, wide, .. } => vec![narrow.as_ref(), wide.as_ref()],
+        Widget::Responsive {
+            narrow,
+            regular,
+            wide,
+            ..
+        } => std::iter::once(narrow.as_ref())
+            .chain(regular.as_deref())
+            .chain(std::iter::once(wide.as_ref()))
+            .collect(),
         Widget::Button {
             content: Some(child),
             ..

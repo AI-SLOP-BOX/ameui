@@ -18,8 +18,16 @@ pub(super) fn validate_dynamic(
                 validate_widget(widget, ctx)?;
             }
         }
-        Widget::Responsive { narrow, wide, .. } => {
+        Widget::Responsive {
+            narrow,
+            regular,
+            wide,
+            ..
+        } => {
             validate_widget(narrow, ctx)?;
+            if let Some(regular) = regular.as_deref() {
+                validate_widget(regular, ctx)?;
+            }
             validate_widget(wide, ctx)?;
         }
 
