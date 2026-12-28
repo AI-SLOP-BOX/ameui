@@ -229,7 +229,8 @@ impl FormState {
         self.run_pipeline(id);
         if let Some(field) = self.fields.get_mut(id) {
             field.state.is_touched = true;
-            field.state.should_show_error = field.state.error.is_some();
+            field.state.should_show_error =
+                self.errors_visible && field.state.error.is_some();
             Some(field.state.error.is_none())
         } else {
             None
@@ -251,7 +252,7 @@ impl FormState {
         field.state.is_validated = true;
         field.state.is_validating = true;
         field.state.is_touched = true;
-        field.state.should_show_error = true;
+        field.state.should_show_error = self.errors_visible;
         Some(FormValidationToken {
             form_id: self.form_id,
             field_id: id.to_owned(),
@@ -275,10 +276,11 @@ impl FormState {
         if field.validation_revision != token.revision || !field.state.is_validating {
             return false;
         }
+        let errors_visible = self.errors_visible;
         field.async_error = error;
         field.state.is_validating = false;
         update_effective_error(field);
-        field.state.should_show_error = field.state.error.is_some();
+        field.state.should_show_error = errors_visible && field.state.error.is_some();
         true
     }
 
@@ -296,7 +298,8 @@ impl FormState {
             self.run_pipeline(&id);
             if let Some(field) = self.fields.get_mut(&id) {
                 field.state.is_touched = true;
-                field.state.should_show_error = field.state.error.is_some();
+                field.state.should_show_error =
+                    self.errors_visible && field.state.error.is_some();
                 valid &= field.state.error.is_none();
             }
         }
@@ -570,6 +573,16 @@ mod tests {
 
         form.set_errors_visible(true);
         assert!(form.field("name").unwrap().should_show_error);
+
+        form.set_errors_visible(false);
+        assert!(!form.validate_field("name").unwrap());
+        assert!(!form.field("name").unwrap().should_show_error);
+        let token = form.begin_async_validation("name").unwrap();
+        assert!(!form.field("name").unwrap().should_show_error);
+        form.finish_async_validation(token, Some("Name is required".to_owned()));
+        assert!(!form.field("name").unwrap().should_show_error);
+        assert!(!form.validate());
+        assert!(!form.field("name").unwrap().should_show_error);
     }
 
     #[test]
