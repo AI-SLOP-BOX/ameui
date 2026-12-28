@@ -32,7 +32,7 @@ app LedgerPane {
   view {
     Padding(12) {
       Title("Backup history and saved searches")
-      HStack(spacing: 16) {
+      VStack(spacing: 12) {
         VStack(spacing: 8) {
           Ledger("Recent backups", kind: backup) {
             ForEach(snapshots, snap, key: id) {
