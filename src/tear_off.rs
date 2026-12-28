@@ -138,6 +138,7 @@ impl WindowTopology {
                 ghost_bounds: [pointer_screen[0], pointer_screen[1], 640.0, 420.0],
             },
         });
+        let _ = self.update_tear_off(pointer_screen);
         Ok(())
     }
 
@@ -231,6 +232,22 @@ impl WindowTopology {
                 } else {
                     Ok(self.create_window(session.preview.ghost_bounds, vec![session.tab]))
                 }
+            }
+            (
+                Some(target_id),
+                zone @ (DockZone::Left | DockZone::Right | DockZone::Top | DockZone::Bottom),
+            ) => {
+                if let Some(target) = self.windows.get_mut(&target_id) {
+                    let [tx, ty, tw, th] = target.bounds;
+                    target.bounds = match zone {
+                        DockZone::Left => [tx + tw * 0.5, ty, tw * 0.5, th],
+                        DockZone::Right => [tx, ty, tw * 0.5, th],
+                        DockZone::Top => [tx, ty + th * 0.5, tw, th * 0.5],
+                        DockZone::Bottom => [tx, ty, tw, th * 0.5],
+                        _ => target.bounds,
+                    };
+                }
+                Ok(self.create_window(session.preview.ghost_bounds, vec![session.tab]))
             }
             _ => Ok(self.create_window(session.preview.ghost_bounds, vec![session.tab])),
         }

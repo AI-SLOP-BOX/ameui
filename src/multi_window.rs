@@ -228,7 +228,17 @@ impl WindowGraph {
                 None => true,
             };
             let in_modal_scope = self.is_in_subtree(id, modal.id);
-            in_owner_scope && !in_modal_scope
+            if !in_owner_scope || in_modal_scope {
+                return false;
+            }
+            if let Some(target) = self.nodes.get(&id)
+                && target.is_modal()
+                && target.parent == modal.parent
+                && target.id.0 > modal.id.0
+            {
+                return false;
+            }
+            true
         })
     }
 
