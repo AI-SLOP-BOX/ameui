@@ -320,3 +320,14 @@ fn non_finite_mouse_wheel_is_ignored() {
     };
     assert_eq!(translate(&wheel, Some((10.0, 10.0))), None);
 }
+
+#[test]
+fn shortcut_parse_accepts_literal_plus_key() {
+    let ctrl_plus = Shortcut::parse("Ctrl++").expect("Ctrl++ parses");
+    assert_eq!(ctrl_plus.key, "+");
+    assert!(ctrl_plus.modifiers.control);
+
+    let plus = Shortcut::parse("+").expect("literal plus parses");
+    assert_eq!(plus.key, "+");
+    assert_eq!(plus.modifiers, KeyModifiers::default());
+}
