@@ -259,9 +259,10 @@ impl Regex {
     fn is_match(&self, text: &str) -> bool {
         let chars: Vec<char> = text.chars().collect();
         (0..=chars.len()).any(|start| {
-            self.branches
-                .iter()
-                .any(|branch| match_pieces(branch, &chars, 0, start))
+            self.branches.iter().any(|branch| {
+                let mut failed = vec![false; (branch.len() + 1) * (chars.len() + 1)];
+                match_pieces(branch, &chars, 0, start, &mut failed)
+            })
         })
     }
 }
@@ -476,13 +477,24 @@ fn atom_matches(atom: &Atom, c: char) -> bool {
     }
 }
 
-fn match_pieces(pieces: &[Piece], chars: &[char], pi: usize, ci: usize) -> bool {
+fn match_pieces(
+    pieces: &[Piece],
+    chars: &[char],
+    pi: usize,
+    ci: usize,
+    failed: &mut [bool],
+) -> bool {
     let Some(piece) = pieces.get(pi) else {
         return true;
     };
-    match &piece.atom {
-        Atom::Start => ci == 0 && match_pieces(pieces, chars, pi + 1, ci),
-        Atom::End => ci == chars.len() && match_pieces(pieces, chars, pi + 1, ci),
+    let stride = chars.len() + 1;
+    let state = pi * stride + ci;
+    if failed[state] {
+        return false;
+    }
+    let matched = match &piece.atom {
+        Atom::Start => ci == 0 && match_pieces(pieces, chars, pi + 1, ci, failed),
+        Atom::End => ci == chars.len() && match_pieces(pieces, chars, pi + 1, ci, failed),
         atom => {
             let (min, max) = match piece.quant {
                 Quantifier::One => (1, Some(1)),
@@ -507,9 +519,13 @@ fn match_pieces(pieces: &[Piece], chars: &[char], pi: usize, ci: usize) -> bool 
             }
             (min..=upper)
                 .rev()
-                .any(|count| match_pieces(pieces, chars, pi + 1, ci + count))
+                .any(|count| match_pieces(pieces, chars, pi + 1, ci + count, failed))
         }
+    };
+    if !matched {
+        failed[state] = true;
     }
+    matched
 }
 
 #[cfg(test)]
