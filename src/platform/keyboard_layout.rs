@@ -19,9 +19,7 @@ impl KeyboardLayoutInfo {
     /// Returns `true` if a non-empty layout identifier is currently known.
     #[must_use]
     pub fn is_known(&self) -> bool {
-        self.identifier
-            .as_deref()
-            .is_some_and(|id| !id.is_empty())
+        self.identifier.as_deref().is_some_and(|id| !id.is_empty())
     }
 
     /// Returns `true` when `self.revision` is newer than `seen_revision`.
