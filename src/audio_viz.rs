@@ -25,6 +25,7 @@ pub struct WaveformBar {
 #[derive(Debug, Clone)]
 pub struct WaveformPeakMipmap {
     pub sample_count: usize,
+    raw_samples: Vec<f32>,
     levels: Vec<(usize, Vec<PeakSample>)>,
 }
 
@@ -51,8 +52,13 @@ impl WaveformPeakMipmap {
             }
             levels.push((block, peaks));
         }
+        let raw_samples = samples
+            .iter()
+            .map(|&s| if s.is_finite() { s } else { 0.0 })
+            .collect();
         Self {
             sample_count: samples.len(),
+            raw_samples,
             levels,
         }
     }
@@ -110,16 +116,34 @@ impl WaveformPeakMipmap {
             let s1 = start_sample
                 .saturating_add((((px + 1) as f32) * samples_per_px).ceil() as usize)
                 .max(s0.saturating_add(1));
-            let b0 = (s0 / block_size).min(peaks.len() - 1);
-            let b1 = (s1.div_ceil(block_size)).clamp(b0 + 1, peaks.len());
-
             let mut min = 1.0_f32;
             let mut max = -1.0_f32;
             let mut rms_max = 0.0_f32;
-            for p in &peaks[b0..b1] {
-                min = min.min(p.min);
-                max = max.max(p.max);
-                rms_max = rms_max.max(p.rms);
+            if samples_per_px < (block_size as f32) {
+                let r0 = s0.min(self.raw_samples.len());
+                let r1 = s1.min(self.raw_samples.len()).max(r0);
+                if r0 < r1 {
+                    min = f32::INFINITY;
+                    max = f32::NEG_INFINITY;
+                    let mut sum_sq = 0.0_f32;
+                    for &v in &self.raw_samples[r0..r1] {
+                        min = min.min(v);
+                        max = max.max(v);
+                        sum_sq += v * v;
+                    }
+                    rms_max = (sum_sq / ((r1 - r0) as f32)).sqrt();
+                } else {
+                    min = 0.0;
+                    max = 0.0;
+                }
+            } else {
+                let b0 = (s0 / block_size).min(peaks.len() - 1);
+                let b1 = (s1.div_ceil(block_size)).clamp(b0 + 1, peaks.len());
+                for p in &peaks[b0..b1] {
+                    min = min.min(p.min);
+                    max = max.max(p.max);
+                    rms_max = rms_max.max(p.rms);
+                }
             }
             let top_y = (mid_y - max.clamp(-1.0, 1.0) * mid_y).clamp(0.0, height);
             let bottom_y = (mid_y - min.clamp(-1.0, 1.0) * mid_y).clamp(0.0, height);
