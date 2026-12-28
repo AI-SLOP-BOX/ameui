@@ -23,7 +23,7 @@ app AdaptiveGridSortedTasks {
 
   view {
     Padding(16) {
-      VStack(spacing: 10) {
+      VStack(spacing: 12) {
         Title("Open tasks by priority")
         Caption("where: !task.done, sort_by: priority, descending, adaptive grid")
         ForEach(tasks, task, key: id,

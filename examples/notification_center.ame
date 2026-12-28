@@ -40,12 +40,12 @@ app NotificationCenterExample {
                 Card {
                   HStack(spacing: 12) {
                     If(note.severity == "error") {
-                      Text("!")
+                      Icon("warning", 14)
                     } else {
                       If(note.severity == "warning") {
-                        Text("!")
+                        Icon("warning", 14)
                       } else {
-                        Text("i")
+                        Icon("info", 14)
                       }
                     }
                     VStack(spacing: 4) {

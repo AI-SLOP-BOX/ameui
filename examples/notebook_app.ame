@@ -162,7 +162,7 @@ app NotebookApp {
         If(screen == "library") {
           HStack(spacing: 14) {
             VStack(spacing: 8) {
-              Caption("NOTES LIBRARY")
+              Caption("Notes library")
               ScrollView(420) {
                 ForEach(notes, note, key: id) {
                   Card {
