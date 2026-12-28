@@ -275,13 +275,9 @@ impl DragReleaseSpring {
             // Overdamped: sum of two decaying exponentials. Kept for parameter
             // robustness; the defaults never take this branch.
             let disc = (c * c - 4.0 * m * k).max(0.0).sqrt();
-            let r1 = (-c + disc) / (2.0 * m);
+            let r1 = -2.0 * k / (c + disc);
             let r2 = (-c - disc) / (2.0 * m);
-            let a = if (r1 - r2).abs() < 1e-6 {
-                0.0
-            } else {
-                (v0 - r2 * x0) / (r1 - r2)
-            };
+            let a = (v0 - r2 * x0) / (r1 - r2);
             let b = x0 - a;
             let e1 = (r1 * dt).exp();
             let e2 = (r2 * dt).exp();
