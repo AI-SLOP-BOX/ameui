@@ -1,0 +1,235 @@
+app NamiBrowser {
+    window {
+        title: "Nami Browser"
+        size: 390, 844
+        min_size: 320, 568
+        titlebar: hidden
+    }
+    theme {
+        mode: dark
+        background: "#121213"
+        surface: "#1A1A1C"
+        surface_border: "#2A2A2D"
+        text: "#ECECEF"
+        secondary_text: "#8E8E93"
+        accent: "#ECECEF"
+    }
+
+    state tab_count: Int = 4;
+    state active_tab: Int = 0;
+    state sheet_mode: Int = 0;
+    bind query: String = "";
+
+    action open_search {
+        sheet_mode = 1;
+    }
+    action open_tabs {
+        sheet_mode = 2;
+    }
+    action open_menu {
+        sheet_mode = 3;
+    }
+    action close_sheet {
+        sheet_mode = 0;
+    }
+    action new_tab {
+        tab_count = tab_count + 1;
+        sheet_mode = 0;
+    }
+    action select_github {
+        active_tab = 0;
+        sheet_mode = 0;
+    }
+    action select_mdn {
+        active_tab = 1;
+        sheet_mode = 0;
+    }
+    action select_rust {
+        active_tab = 2;
+        sheet_mode = 0;
+    }
+
+    view {
+        VStack(spacing: 0) {
+            // Top chrome: Nami mark, live origin, privacy shield indicator, settings
+            Surface(padding: 16, radius: 0, border: false, background: "#121213") {
+                HStack(spacing: 12, align_items: center) {
+                    Surface(padding: 8, radius: 8, border: true, background: "#1A1A1C") {
+                        Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#ECECEF' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M2 12c2.5-3.5 5-3.5 7.5 0s5 3.5 7.5 0 4-3.5 5-1'/></svg>", 16, 16)
+                    }
+                    VStack(spacing: 2) {
+                        HStack(spacing: 8, align_items: center) {
+                            Text("Nami", size: 15).weight(semibold)
+                            Surface(padding: 0, radius: 4, border: false, background: "#34D399") {
+                                Text("", size: 1)
+                            }.frame(width: 6, height: 6)
+                        }
+                        If(active_tab == 0) {
+                            Caption("github.com")
+                        } else {
+                            If(active_tab == 1) {
+                                Caption("developer.mozilla.org")
+                            } else {
+                                Caption("doc.rust-lang.org")
+                            }
+                        }
+                    }
+                    Spacer
+                    Surface(padding: 8, radius: 8, border: true, background: "#1A1A1C") {
+                        Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#8E8E93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/></svg>", 16, 16)
+                    }
+                }
+            }
+
+            // Pinned quick-access strip
+            Surface(padding: 16, radius: 0, border: false, background: "#121213") {
+                VStack(spacing: 8) {
+                    Caption("ピン留め")
+                    HStack(spacing: 8) {
+                        Surface(padding: 12, radius: 12, border: true, background: "#1A1A1C") {
+                            VStack(spacing: 8, align_items: center) {
+                                Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#ECECEF' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><path d='M3.6 9h16.8'/><path d='M12 3a14 14 0 0 1 0 18'/></svg>", 16, 16)
+                                Caption("GitHub")
+                            }
+                        }.grow(1)
+                        Surface(padding: 12, radius: 12, border: true, background: "#1A1A1C") {
+                            VStack(spacing: 8, align_items: center) {
+                                Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#8E8E93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20'/></svg>", 16, 16)
+                                Caption("MDN")
+                            }
+                        }.grow(1)
+                        Surface(padding: 12, radius: 12, border: true, background: "#1A1A1C") {
+                            VStack(spacing: 8, align_items: center) {
+                                Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#8E8E93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='4' width='18' height='16' rx='2'/><path d='M8 10h8'/></svg>", 16, 16)
+                                Caption("Rust")
+                            }
+                        }.grow(1)
+                        Surface(padding: 12, radius: 12, border: true, background: "#1A1A1C") {
+                            VStack(spacing: 8, align_items: center) {
+                                Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#8E8E93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><polygon points='12 2 15 9 22 9 16.5 13.5 18.5 21 12 16.5 5.5 21 7.5 13.5 2 9 9 9'/></svg>", 16, 16)
+                                Caption("保存")
+                            }
+                        }.grow(1)
+                    }
+                }
+            }
+
+            // Active & recent tabs with right-edge light pill
+            Surface(padding: 16, radius: 0, border: false, background: "#121213") {
+                VStack(spacing: 4) {
+                    Caption("最近のセッション")
+                    Surface(padding: 12, radius: 12, border: true, background: "#232326") {
+                        HStack(spacing: 12, align_items: center) {
+                            Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#ECECEF' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><path d='M3.6 9h16.8'/><path d='M3.6 15h16.8'/><path d='M12 3a14 14 0 0 1 0 18'/><path d='M12 3a14 14 0 0 0 0 18'/></svg>", 16, 16)
+                            VStack(spacing: 2) {
+                                Text("GitHub — AI-SLOP-BOX/ameui", size: 14).weight(medium)
+                                Caption("github.com")
+                            }
+                            Spacer
+                            Caption("4m")
+                        }
+                    }
+                    Surface(padding: 12, radius: 12, border: false, background: "#121213") {
+                        HStack(spacing: 12, align_items: center) {
+                            Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#8E8E93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20'/></svg>", 16, 16)
+                            VStack(spacing: 2) {
+                                Text("MDN Web Docs", size: 14)
+                                Caption("developer.mozilla.org")
+                            }
+                            Spacer
+                            Caption("2h")
+                        }
+                    }
+                    Surface(padding: 12, radius: 12, border: false, background: "#121213") {
+                        HStack(spacing: 12, align_items: center) {
+                            Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#8E8E93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='4' width='18' height='16' rx='2'/><path d='M8 10h8'/><path d='M8 14h5'/></svg>", 16, 16)
+                            VStack(spacing: 2) {
+                                Text("Rust Standard Library", size: 14)
+                                Caption("doc.rust-lang.org")
+                            }
+                            Spacer
+                            Caption("1d")
+                        }
+                    }
+                    Surface(padding: 12, radius: 12, border: false, background: "#121213") {
+                        HStack(spacing: 12, align_items: center) {
+                            Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#8E8E93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/></svg>", 16, 16)
+                            VStack(spacing: 2) {
+                                Text("追跡ブロックレポート", size: 14)
+                                Caption("今週 142 件ブロック")
+                            }
+                            Spacer
+                            Text("142", size: 12).weight(medium)
+                        }
+                    }
+                }
+            }
+
+            Spacer
+
+            // Conditional interactive sheets
+            If(sheet_mode == 1) {
+                Surface(padding: 16, radius: 16, border: true, background: "#1A1A1C") {
+                    VStack(spacing: 12) {
+                        HStack(spacing: 8, align_items: center) {
+                            Text("検索・URL", size: 14).weight(semibold)
+                            Spacer
+                            Button("閉じる", action: close_sheet, tone: secondary, size: small)
+                        }
+                        TextField(query, "検索語または https:// を入力")
+                    }
+                }
+            }
+            If(sheet_mode == 2) {
+                Surface(padding: 16, radius: 16, border: true, background: "#1A1A1C") {
+                    VStack(spacing: 12) {
+                        HStack(spacing: 8, align_items: center) {
+                            Text("タブ ({tab_count})", size: 14).weight(semibold)
+                            Spacer
+                            Button("閉じる", action: close_sheet, tone: secondary, size: small)
+                        }
+                        HStack(spacing: 8) {
+                            Button("GitHub", action: select_github, tone: secondary, size: small)
+                            Button("MDN", action: select_mdn, tone: secondary, size: small)
+                            Button("Rust", action: select_rust, tone: secondary, size: small)
+                        }
+                    }
+                }
+            }
+            If(sheet_mode == 3) {
+                Surface(padding: 16, radius: 16, border: true, background: "#1A1A1C") {
+                    VStack(spacing: 8) {
+                        HStack(spacing: 8, align_items: center) {
+                            Text("メニュー", size: 14).weight(semibold)
+                            Spacer
+                            Button("閉じる", action: close_sheet, tone: secondary, size: small)
+                        }
+                        Caption("共有 · ブックマーク · リーディングリスト · ダウンロード · 設定")
+                    }
+                }
+            }
+
+            // Bottom floating bar
+            Surface(padding: 12, radius: 0, border: false, background: "#121213") {
+                HStack(spacing: 8, align_items: center) {
+                    Surface(padding: 10, radius: 8, border: true, background: "#1A1A1C") {
+                        HStack(spacing: 8, align_items: center) {
+                            Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#8E8E93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='7'/><path d='m20 20-3.5-3.5'/></svg>", 16, 16)
+                            Caption("検索または URL")
+                            Spacer
+                        }
+                    }.grow(1)
+                    Surface(padding: 10, radius: 8, border: true, background: "#1A1A1C") {
+                        Text("{tab_count}", size: 12).weight(medium)
+                    }
+                    Surface(padding: 10, radius: 8, border: true, background: "#1A1A1C") {
+                        Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#ECECEF' stroke-width='1.8' stroke-linecap='round'><path d='M12 5v14M5 12h14'/></svg>", 16, 16)
+                    }
+                    Surface(padding: 10, radius: 8, border: true, background: "#1A1A1C") {
+                        Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='#ECECEF'><circle cx='5' cy='12' r='1.6'/><circle cx='12' cy='12' r='1.6'/><circle cx='19' cy='12' r='1.6'/></svg>", 16, 16)
+                    }
+                }
+            }
+        }.grow(1)
+    }
+}
