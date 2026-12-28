@@ -30,22 +30,22 @@ pub struct LayoutQualityReport {
 }
 
 fn is_visual_leaf(kind: &str) -> bool {
-    kind.contains("Text")
-        || kind.contains("Caption")
-        || kind.contains("Title")
-        || kind.contains("Svg")
-        || kind.contains("Icon")
+    let k = kind.to_ascii_lowercase();
+    k.contains("text")
+        || k.contains("caption")
+        || k.contains("title")
+        || k.contains("svg")
+        || k.contains("icon")
 }
 
 fn is_container(kind: &str) -> bool {
-    kind.contains("Card")
-        || kind.contains("Surface")
-        || kind.contains("Panel")
-        || kind.contains("Stack")
+    let k = kind.to_ascii_lowercase();
+    k.contains("card") || k.contains("surface") || k.contains("panel") || k.contains("stack")
 }
 
 fn is_control(kind: &str) -> bool {
-    kind.contains("Slider") || kind.contains("Stepper") || kind.contains("Knob")
+    let k = kind.to_ascii_lowercase();
+    k.contains("slider") || k.contains("stepper") || k.contains("knob")
 }
 
 fn label(node: &HeadlessNodeMeasurement) -> String {
@@ -165,9 +165,15 @@ fn is_single_child(nodes: &[HeadlessNodeMeasurement], node: &HeadlessNodeMeasure
         return false;
     };
     let _ = parent;
+    let len = node.identity.segments.len();
+    let parent_len = len.saturating_sub(1);
+    let parent_prefix = &node.identity.segments[..parent_len];
     nodes
         .iter()
-        .filter(|candidate| candidate.identity.segments.len() == node.identity.segments.len())
+        .filter(|candidate| {
+            candidate.identity.segments.len() == len
+                && &candidate.identity.segments[..parent_len] == parent_prefix
+        })
         .take(2)
         .count()
         == 1
