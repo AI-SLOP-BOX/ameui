@@ -86,12 +86,12 @@ app RasterStudio {
     Card {
       VStack(spacing: 8) {
         Caption("TOOLS")
-        If(tool_move_active) { Button("Mv", action: tool_move, tone: primary, size: small) } else { Button("Mv", action: tool_move, tone: secondary, size: small) }
-        If(tool_select_active) { Button("Sel", action: tool_select, tone: primary, size: small) } else { Button("Sel", action: tool_select, tone: secondary, size: small) }
-        If(tool_brush_active) { Button("Br", action: tool_brush, tone: primary, size: small) } else { Button("Br", action: tool_brush, tone: secondary, size: small) }
+        If(tool_move_active) { Button("+", action: tool_move, tone: primary, size: small) } else { Button("+", action: tool_move, tone: secondary, size: small) }
+        If(tool_select_active) { Button("#", action: tool_select, tone: primary, size: small) } else { Button("#", action: tool_select, tone: secondary, size: small) }
+        If(tool_brush_active) { Button("*", action: tool_brush, tone: primary, size: small) } else { Button("*", action: tool_brush, tone: secondary, size: small) }
         If(tool_type_active) { Button("T", action: tool_type, tone: primary, size: small) } else { Button("T", action: tool_type, tone: secondary, size: small) }
-        If(tool_shape_active) { Button("Sh", action: tool_shape, tone: primary, size: small) } else { Button("Sh", action: tool_shape, tone: secondary, size: small) }
-        If(tool_hand_active) { Button("Pan", action: tool_hand, tone: primary, size: small) } else { Button("Pan", action: tool_hand, tone: secondary, size: small) }
+        If(tool_shape_active) { Button("o", action: tool_shape, tone: primary, size: small) } else { Button("o", action: tool_shape, tone: secondary, size: small) }
+        If(tool_hand_active) { Button("H", action: tool_hand, tone: primary, size: small) } else { Button("H", action: tool_hand, tone: secondary, size: small) }
         Caption("FG / BG")
       }
     }
@@ -199,20 +199,20 @@ app RasterStudio {
             Caption("Normal  v     Opacity  100%     Fill  100%")
             TextField(search, "Filter layers", action: search_changed)
             HStack(spacing: 6) {
-              Caption("*")
-              Button("Sel  {layer_name}", action: tool_move, tone: primary, size: small)
+              Caption("o")
+              Button("#  {layer_name}", action: tool_move, tone: primary, size: small)
             }
             HStack(spacing: 6) {
-              Caption("*")
-              Button("Sel  Mountains", action: tool_select, tone: secondary, size: small)
+              Caption("o")
+              Button("#  Mountains", action: tool_select, tone: secondary, size: small)
             }
             HStack(spacing: 6) {
-              Caption("*")
-              Button("*  Color grade", action: tool_brush, tone: secondary, size: small)
+              Caption("o")
+              Button("o  Color grade", action: tool_brush, tone: secondary, size: small)
             }
             HStack(spacing: 6) {
-              Caption("*")
-              Button("Sel  Background", action: tool_hand, tone: secondary, size: small)
+              Caption("o")
+              Button("#  Background", action: tool_hand, tone: secondary, size: small)
             }
           }
         }
@@ -298,6 +298,7 @@ app RasterStudio {
   }
 
   view {
+    HorizontalScrollView(390) {
     Padding(8) {
       VStack(spacing: 6) {
         TopBar()
@@ -314,6 +315,7 @@ app RasterStudio {
           }
         }
       }
+    }
     }
   }
 }
