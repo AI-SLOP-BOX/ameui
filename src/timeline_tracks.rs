@@ -51,7 +51,7 @@ pub fn evaluate_keyframes(keyframes: &[Keyframe], time_sec: f64) -> Option<f64> 
             if time_sec == a.time_sec {
                 return Some(a.value);
             }
-            let span = (b.time_sec - a.time_sec).max(1e-9);
+            let span = b.time_sec - a.time_sec;
             let t = ((time_sec - a.time_sec) / span).clamp(0.0, 1.0);
             let eased = match a.curve {
                 EasingCurve::Step => 0.0,
@@ -70,7 +70,7 @@ pub fn evaluate_keyframes(keyframes: &[Keyframe], time_sec: f64) -> Option<f64> 
                     f64::from(y2_milli) / 1000.0,
                 ),
             };
-            return Some(a.value + (b.value - a.value) * eased);
+            return Some(a.value * (1.0 - eased) + b.value * eased);
         }
     }
     Some(sorted[sorted.len() - 1].value)
@@ -272,5 +272,23 @@ mod empty_clip_overlap_tests {
         };
         assert!(!a.overlaps(&b));
         assert!(!b.overlaps(&a));
+    }
+}
+
+#[cfg(test)]
+mod short_and_extreme_keyframe_tests {
+    use super::*;
+
+    #[test]
+    fn evaluates_short_intervals_and_extreme_finite_values() {
+        let k = |t, v| Keyframe {
+            time_sec: t,
+            value: v,
+            curve: EasingCurve::Linear,
+        };
+        let short = [k(0.0, 0.0), k(1e-10, 1.0)];
+        assert_eq!(evaluate_keyframes(&short, 5e-11), Some(0.5));
+        let extreme = [k(0.0, -f64::MAX), k(2.0, f64::MAX)];
+        assert_eq!(evaluate_keyframes(&extreme, 1.0), Some(0.0));
     }
 }
