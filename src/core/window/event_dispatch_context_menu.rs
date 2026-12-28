@@ -25,13 +25,12 @@ impl<A: App> AmeApplication<A> {
             return;
         }
 
-        if let Some((canvas_id, bounds)) = self
+        if let Some((canvas_id, _bounds)) = self
             .widgets
             .canvas_at(x, y)
             .map(|(id, b)| (id.to_owned(), b))
         {
-            let local_x = x - f64::from(bounds.x);
-            let local_y = y - f64::from(bounds.y);
+            let (local_x, local_y) = self.widgets.canvas_local_point(&canvas_id, x, y);
             let items = self
                 .app
                 .on_canvas_context_menu(&canvas_id, local_x, local_y);

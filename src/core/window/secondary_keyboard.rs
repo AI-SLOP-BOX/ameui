@@ -1,5 +1,19 @@
 use super::super::*;
 
+fn activate_secondary_focused_control<A: App>(
+    state: &mut SecondaryWindowState,
+    app: &mut A,
+) -> bool {
+    state.widgets.press_focused_button();
+    let Some(id) = state.widgets.focused_button_id() else {
+        return false;
+    };
+    super::super::multi_window_host::dispatch_secondary_control_release(state, app, id, 0.0, 0.0);
+    state.widgets.invalidate_paint_cache();
+    state.window.request_redraw();
+    true
+}
+
 pub(crate) fn sync_secondary_ime_cursor_area<A: App + ?Sized>(
     state: &mut SecondaryWindowState,
     app: &A,
@@ -256,8 +270,8 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
                     }
                 } else if !super::super::multi_window_host::handle_secondary_select_activate(
                     state, app,
-                ) {
-                    state.widgets.press_focused_button();
+                ) && !activate_secondary_focused_control(state, app)
+                {
                 }
             } else if should_submit_enter(key_name, true, *repeat, state.ime_composing) {
                 if ime_commit_recently_suppressed(
@@ -294,7 +308,7 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
                     }
                 } else if super::super::multi_window_host::handle_secondary_select_activate(
                     state, app,
-                ) || state.widgets.press_focused_button()
+                ) || activate_secondary_focused_control(state, app)
                 {
                     state.window.request_redraw();
                 }
