@@ -16,16 +16,24 @@
 //!
 //! # HONEST SCOPE / RESIDUAL
 //!
-//! This is a *design-intent* gate, not a pixel comparison. It quantifies the
-//! decisions that go into the look (grid, hierarchy, accent budget, WCAG
-//! contrast) using the same `contrast_ratio` helper as the theme module. It does
-//! **not** sample rendered pixels, read real screenshots, measure font metrics
-//! from a shaping backend, or verify that a host actually paints the tokens. A
-//! host that ignores the theme can still score 1.0 here. Pixel sampling belongs
-//! in `visual_regression`; host wiring is a separate, later step.
+//! [`score`] and [`design_theme_gate`] are a *design-intent* gate: they
+//! quantify the decisions that go into the look (grid, hierarchy, accent
+//! budget, WCAG contrast) from tokens and caller measurements. The [`rendered`]
+//! helpers apply the same score to a real rendered RGBA frame: they sample
+//! contrast and accent coverage from actual pixels
+//! ([`measure_region_contrast`], [`measure_accent_budget`],
+//! [`score_measured_contrast`]). Spacing and hierarchy still come from the
+//! caller's measured layout geometry / declared sizes; font metrics and
+//! multi-OS rendering differences are not modeled here.
 
 use crate::design_theme::{DesignTheme, MIN_TEXT_CONTRAST, ResolvedTheme};
 use crate::oklch::{MIN_CONTRAST, contrast_ratio};
+
+mod rendered;
+pub use rendered::{
+    PixelRegion, measure_accent_budget, measure_region_contrast, region_mean_rgb,
+    score_measured_contrast,
+};
 
 // ---- shared constants -----------------------------------------------------
 
@@ -355,18 +363,27 @@ impl VisualScore {
 /// Worst of primary/muted contrast, normalized over `1.0 .. 4.5` (`0..=1`).
 /// Measured with the shared [`crate::oklch::contrast_ratio`] helper on the
 /// resolved tokens — the same number the theme reports via `text_contrast`.
-fn contrast_component(theme: &ResolvedTheme) -> f64 {
+fn contrast_component_from_ratio(worst: f64) -> f64 {
+    if !worst.is_finite() {
+        0.0
+    } else if worst >= MIN_CONTRAST {
+        1.0
+    } else {
+        clamp_unit((worst - 1.0) / (MIN_CONTRAST - 1.0))
+    }
+}
+
+fn theme_contrast_ratio(theme: &ResolvedTheme) -> f64 {
     let text = contrast_ratio(theme.panel.rgb(), theme.text.rgb());
     let muted = contrast_ratio(theme.panel.rgb(), theme.muted_text.rgb());
     if !text.is_finite() || !muted.is_finite() {
         return 0.0;
     }
-    let worst = text.min(muted);
-    if worst >= MIN_CONTRAST {
-        1.0
-    } else {
-        clamp_unit((worst - 1.0) / (MIN_CONTRAST - 1.0))
-    }
+    text.min(muted)
+}
+
+fn contrast_component(theme: &ResolvedTheme) -> f64 {
+    contrast_component_from_ratio(theme_contrast_ratio(theme))
 }
 
 /// Fold the four dimensions into a weighted, two-decimal score.
@@ -380,10 +397,22 @@ pub fn score(
     budget: &AccentBudget,
     theme: &ResolvedTheme,
 ) -> VisualScore {
+    score_with_contrast(scale, typ, budget, theme_contrast_ratio(theme))
+}
+
+/// Same weighted score, with a caller-supplied WCAG contrast ratio — for
+/// example one measured from an actual rendered frame by
+/// [`measure_region_contrast`].
+fn score_with_contrast(
+    scale: &SpacingScale,
+    typ: &TypeHierarchy,
+    budget: &AccentBudget,
+    measured_contrast: f64,
+) -> VisualScore {
     let spacing = clamp_unit(scale.discipline());
     let hierarchy = clamp_unit(typ.component());
     let accent = clamp_unit(budget.component());
-    let contrast = contrast_component(theme);
+    let contrast = contrast_component_from_ratio(measured_contrast);
     let raw = SPACING_WEIGHT * spacing
         + HIERARCHY_WEIGHT * hierarchy
         + ACCENT_WEIGHT * accent

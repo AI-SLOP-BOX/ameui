@@ -311,4 +311,41 @@ mod tests {
                 .contains("coverage")
         );
     }
+
+    /// Rendered visual-snapshot outcomes participate in the decision: a clean
+    /// frame passes and a real pixel diff blocks, with serializable evidence.
+    #[test]
+    fn visual_snapshot_outcomes_block_the_gate_on_real_diffs() {
+        use crate::visual_regression::{
+            ImageSize, SnapshotCase, Tolerance, case_digest, compare_snapshots_cpu,
+        };
+
+        let case = SnapshotCase::new("panel", ImageSize::new(2, 2), "light");
+        let tolerance = Tolerance::exact();
+        let baseline = vec![10_u8; 16];
+        let clean_diff = compare_snapshots_cpu(&baseline, &baseline, 2, &tolerance);
+        let clean = VisualSnapshotOutcome::new("panel", case_digest(&case), tolerance, clean_diff);
+        let clean_decision = gate().evaluate_with_visuals(80.0, &healthy_benches(), &[clean]);
+        assert!(clean_decision.passed());
+        assert_eq!(clean_decision.visuals().len(), 1);
+        assert!(clean_decision.visuals()[0].passed);
+
+        let mut broken = baseline.clone();
+        broken[0] = 11;
+        let diff = compare_snapshots_cpu(&baseline, &broken, 2, &tolerance);
+        assert_eq!(diff.changed_pixels, 1);
+        let outcome = VisualSnapshotOutcome::new("panel", case_digest(&case), tolerance, diff);
+        let failed = gate().evaluate_with_visuals(80.0, &healthy_benches(), &[outcome]);
+        assert!(!failed.passed());
+        assert!(!failed.visuals()[0].passed);
+        assert!(
+            failed
+                .blockers()
+                .iter()
+                .any(|blocker| blocker.contains("visual snapshot `panel`"))
+        );
+        let value = serde_json::to_value(&failed).expect("decision serializes");
+        assert_eq!(value["visuals"][0]["passed"], false);
+        assert_eq!(value["visuals"][0]["changed_pixels"], 1);
+    }
 }

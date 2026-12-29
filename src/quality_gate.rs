@@ -28,6 +28,8 @@
 
 use serde::Serialize;
 
+use crate::visual_regression::{CaseDigest, Tolerance, VisualDiff};
+
 /// Default tolerance for coverage comparisons, in percentage points (not
 /// relative percent).
 pub const DEFAULT_COVERAGE_TOLERANCE_PP: f64 = 2.0;
@@ -407,6 +409,63 @@ impl BenchComparison {
     }
 }
 
+/// One real rendered-frame visual snapshot comparison fed into the gate.
+///
+/// The frame bytes have already been decoded and compared by
+/// `visual_regression::compare_snapshots_cpu`; this type carries that result
+/// together with the case identity and tolerance policy so the quality gate
+/// blocks on an actual visual regression rather than on a boolean hint.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VisualSnapshotOutcome {
+    pub name: String,
+    pub case_digest: CaseDigest,
+    pub tolerance: Tolerance,
+    pub diff: VisualDiff,
+}
+
+impl VisualSnapshotOutcome {
+    pub fn new(
+        name: impl Into<String>,
+        case_digest: CaseDigest,
+        tolerance: Tolerance,
+        diff: VisualDiff,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            case_digest,
+            tolerance,
+            diff,
+        }
+    }
+
+    pub fn passed(&self) -> bool {
+        self.diff.within(&self.tolerance)
+    }
+
+    pub fn comparison(&self) -> VisualSnapshotComparison {
+        let passed = self.passed();
+        VisualSnapshotComparison {
+            name: self.name.clone(),
+            case_digest: self.case_digest.to_hex(),
+            passed,
+            changed_pixels: self.diff.changed_pixels,
+            max_channel_delta: self.diff.max_channel_delta,
+            summary: self.diff.summary(),
+        }
+    }
+}
+
+/// Serializable, log-ready evidence for one rendered visual snapshot check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct VisualSnapshotComparison {
+    pub name: String,
+    pub case_digest: String,
+    pub passed: bool,
+    pub changed_pixels: u64,
+    pub max_channel_delta: u8,
+    pub summary: String,
+}
+
 /// Everything CI needs to decide whether the quality gate is green.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct QualityGate {
@@ -445,6 +504,18 @@ impl QualityGate {
     /// matching measurement that is not a regression. Missing measurements
     /// and invalid readings fail closed and are reported as blockers.
     pub fn evaluate(&self, coverage_pct: f64, measured: &[BenchResult]) -> GateDecision {
+        self.evaluate_with_visuals(coverage_pct, measured, &[])
+    }
+
+    /// Fold the same checks plus real rendered visual-snapshot comparisons into
+    /// one decision. A snapshot outside its tolerance (or a size mismatch)
+    /// becomes a blocker, so the gate is tied to actual rendered pixels.
+    pub fn evaluate_with_visuals(
+        &self,
+        coverage_pct: f64,
+        measured: &[BenchResult],
+        visuals: &[VisualSnapshotOutcome],
+    ) -> GateDecision {
         let mut blockers = Vec::new();
 
         if self.fuzz.scheduled().is_empty() {
@@ -515,11 +586,24 @@ impl QualityGate {
             }
         }
 
+        let mut visual_comparisons = Vec::with_capacity(visuals.len());
+        for outcome in visuals {
+            let comparison = outcome.comparison();
+            if !comparison.passed {
+                blockers.push(format!(
+                    "visual snapshot `{}` regression: {}",
+                    comparison.name, comparison.summary
+                ));
+            }
+            visual_comparisons.push(comparison);
+        }
+
         GateDecision {
             passed: blockers.is_empty(),
             fuzz_target_count: self.fuzz.scheduled().len(),
             coverage,
             benches: comparisons,
+            visuals: visual_comparisons,
             blockers,
         }
     }
@@ -533,6 +617,7 @@ pub struct GateDecision {
     fuzz_target_count: usize,
     coverage: CoverageComparison,
     benches: Vec<BenchComparison>,
+    visuals: Vec<VisualSnapshotComparison>,
     blockers: Vec<String>,
 }
 
@@ -551,6 +636,10 @@ impl GateDecision {
 
     pub fn benches(&self) -> &[BenchComparison] {
         &self.benches
+    }
+
+    pub fn visuals(&self) -> &[VisualSnapshotComparison] {
+        &self.visuals
     }
 
     pub fn blockers(&self) -> &[String] {
