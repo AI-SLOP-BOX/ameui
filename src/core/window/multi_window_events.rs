@@ -177,6 +177,9 @@ impl MultiWindowHost {
                         state.widgets.end_scrollbar_drag();
                         state.widgets.end_rating_drag();
                         state.last_text_click = None;
+                        state.widgets.cancel_keyboard_drag();
+                        state.widgets.cancel_timeline_drag();
+                        state.widgets.cancel_color_picker_drag();
                         state.widgets.cancel_pointer_drag();
                         state.widgets.invalidate_paint_cache();
                         super::secondary_canvas::cancel_capture(state, app);
@@ -316,7 +319,11 @@ impl MultiWindowHost {
                     state.widgets.end_curve_drag();
                     state.widgets.end_gradient_drag();
                     state.widgets.end_rating_drag();
+                    state.widgets.cancel_keyboard_drag();
+                    state.widgets.cancel_timeline_drag();
+                    state.widgets.cancel_color_picker_drag();
                     state.widgets.cancel_pointer_drag();
+                    super::secondary_canvas::cancel_capture(state, app);
                     crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window)
                         .on_pointer_activity();
                     state.window.set_cursor(winit::window::Cursor::Icon(
