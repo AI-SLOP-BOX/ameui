@@ -85,7 +85,6 @@ impl<A: App> AmeApplication<A> {
             self.applied_window_title = Some(title);
         }
         self.sync_system_tray();
-        self.refresh_native_menus();
     }
 
     pub(crate) fn new(app: A, state_context: StateContext, view_state: ViewStateStore) -> Self {
@@ -159,6 +158,7 @@ impl<A: App> AmeApplication<A> {
             shortcut_sequences: crate::shortcut_sequence::SequenceMatcher::new(),
             text_selection: interaction_state::TextSelectionMachine::default(),
             canvas_pointer_capture: None,
+            outbound_pointer_capture: crate::platform::PointerCaptureController::default(),
             canvas_move_coalescer: crate::app::CanvasMoveCoalescer::default(),
             canvas_move_window_start: None,
             canvas_pointer_focus: None,
@@ -306,6 +306,9 @@ impl<A: App> AmeApplication<A> {
             Arc::clone(&window),
         );
         self.multi_window.register_primary(window.id());
+        let drag_types = self.app.cross_window_drag_types();
+        self.multi_window
+            .register_cross_window_window(&window, drag_types);
         // REQ-529 / CSD: validate the declared spec once at startup and, only
         // for an app that explicitly opted in, install the native transparent
         // window + rounded backing layer. Other apps keep their native chrome.

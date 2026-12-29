@@ -48,6 +48,9 @@ impl<A: App> AmeApplication<A> {
 
 impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.drain_outbound_pointer_capture();
+        self.multi_window
+            .drain_secondary_pointer_captures(&mut self.app, &mut self.view_state);
         let now = Instant::now();
         let smoke_deadline = if let Some(smoke) = self.smoke.as_mut() {
             if smoke.is_timed_out(now) {
@@ -305,6 +308,12 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 },
             );
             return;
+        }
+        if matches!(event, WindowEvent::Resized(_) | WindowEvent::Moved(_))
+            && let Some(window) = self.window.as_ref()
+        {
+            let window = Arc::clone(window);
+            self.multi_window.refresh_cross_window_bounds(&window);
         }
         if matches!(event, WindowEvent::Focused(true) | WindowEvent::Resized(_)) {
             self.notify_window_mapped_if_needed();
