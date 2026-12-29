@@ -17,7 +17,7 @@ impl StateLookup for HashMap<String, Value> {
 pub struct ScopedState<'a, 'slot> {
     pub parent: &'a dyn StateLookup,
     pub local: HashMap<String, Value>,
-    pub slot: Option<(&'slot Widget, &'a dyn StateLookup)>,
+    pub slots: Vec<(String, &'slot Widget, &'a dyn StateLookup)>,
 }
 
 impl<'a, 'slot> ScopedState<'a, 'slot> {
@@ -25,7 +25,7 @@ impl<'a, 'slot> ScopedState<'a, 'slot> {
         Self {
             parent,
             local: HashMap::new(),
-            slot: None,
+            slots: Vec::new(),
         }
     }
 
@@ -67,8 +67,12 @@ impl StateLookup for ScopedState<'_, '_> {
         self.parent.modifier_pressed(key)
     }
 
-    fn slot_binding(&self) -> Option<(&Widget, &dyn StateLookup)> {
-        self.slot.or_else(|| self.parent.slot_binding())
+    fn slot_binding_named(&self, name: &str) -> Option<(&Widget, &dyn StateLookup)> {
+        self.slots
+            .iter()
+            .find(|(slot_name, _, _)| slot_name == name)
+            .map(|(_, widget, states)| (*widget, *states))
+            .or_else(|| self.parent.slot_binding_named(name))
     }
 
     fn localized(&self, key: &str) -> Option<String> {

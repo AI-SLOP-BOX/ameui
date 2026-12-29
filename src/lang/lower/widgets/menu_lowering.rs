@@ -339,8 +339,8 @@ impl StateLookup for ScopedMenuStates<'_> {
         self.parent.material(name)
     }
 
-    fn slot_binding(&self) -> Option<(&Widget, &dyn StateLookup)> {
-        self.parent.slot_binding()
+    fn slot_binding_named(&self, name: &str) -> Option<(&Widget, &dyn StateLookup)> {
+        self.parent.slot_binding_named(name)
     }
 
     fn localized(&self, key: &str) -> Option<String> {

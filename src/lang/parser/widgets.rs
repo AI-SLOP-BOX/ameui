@@ -85,7 +85,10 @@ impl Parser {
                 }
                 self.expect_symbol(')')?;
                 let children = if self.at_symbol('{') {
-                    Some(Box::new(self.parse_widget_block()?))
+                    let previous = std::mem::replace(&mut self.call_slot_allowed, true);
+                    let parsed = self.parse_widget_block();
+                    self.call_slot_allowed = previous;
+                    Some(Box::new(parsed?))
                 } else {
                     None
                 };

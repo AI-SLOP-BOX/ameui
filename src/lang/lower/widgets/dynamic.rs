@@ -218,15 +218,13 @@ pub(super) fn lower_dynamic(
             {
                 View::EmbeddedArc(cached)
             } else {
-                let memoize = memo_key.is_some() && !component.has_children_slot;
+                let memoize = memo_key.is_some() && component.slots.is_empty();
                 let mut local_states = ScopedState::new(states);
-                local_states.slot = children.as_deref().map(|widget| {
-                    if matches!(widget, Widget::Slot) {
-                        states.slot_binding().unwrap_or((widget, states))
-                    } else {
-                        (widget, states)
-                    }
-                });
+                for (slot_name, slot_widget) in
+                    crate::lang::parser::component_slots::slot_supplies(children.as_deref())?
+                {
+                    local_states.slots.push((slot_name, slot_widget, states));
+                }
                 for (parameter_index, (parameter_name, value)) in
                     evaluated_arguments.iter().enumerate()
                 {
