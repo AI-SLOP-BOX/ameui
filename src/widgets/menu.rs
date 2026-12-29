@@ -48,6 +48,19 @@ impl WidgetRenderer {
         had
     }
 
+    pub(crate) fn focus_palette_identity(&mut self, identity: crate::view::NodePath) {
+        self.active_palette = Some(identity);
+        self.palette_preedit.clear();
+        self.focused_text_field = None;
+        self.focused_button = None;
+        self.focused_slider = None;
+        self.focused_timeline = None;
+        self.focused_split_pane = None;
+        self.focused_drag_source = None;
+        self.focused_pagination = None;
+        self.invalidate_paint_cache();
+    }
+
     /// Focuses or activates a palette under the pointer. Clicking the query
     /// row focuses the palette; clicking a filtered command row activates it.
     pub fn palette_pointer_down(
@@ -100,16 +113,12 @@ impl WidgetRenderer {
             && let Some(command) = target.commands.get(command_index)
             && !command.disabled
         {
-            self.active_palette = Some(target.identity.clone());
-            self.palette_preedit.clear();
+            self.focus_palette_identity(target.identity.clone());
             self.record_palette_use(states, &target.identity, &command.id);
-            self.invalidate_paint_cache();
             return PalettePointerOutcome::Activated(target.id, command.id.clone());
         }
         if self.active_palette.as_ref() != Some(&target.identity) {
-            self.active_palette = Some(target.identity.clone());
-            self.palette_preedit.clear();
-            self.invalidate_paint_cache();
+            self.focus_palette_identity(target.identity.clone());
         }
         PalettePointerOutcome::Focused(target.id)
     }

@@ -184,10 +184,10 @@ pub(crate) fn collect_cacheable_scene_paths(
         paths: &mut HashSet<crate::view::NodePath>,
         forced_static: bool,
     ) -> Option<usize> {
-        if matches!(&node.kind, ViewKind::Image { source, .. } if source.starts_with("data:image/gif;base64,"))
+        if matches!(&node.kind, ViewKind::Image { source, .. } if source.starts_with("data:image/"))
         {
-            // A cached leaf or ancestor would freeze the first frame into the
-            // retained scene; keep the whole containing branch live instead.
+            // Animated data-URI images (GIF/APNG/WebP) must be repainted every
+            // frame; a cached leaf would freeze frame one.
             return None;
         }
         // REQ-386: an explicit `static { ... }` subtree opts in to retained

@@ -469,13 +469,18 @@ impl NativeFileDialog {
         sender: &crate::app::AppEventSender,
         run: impl FnOnce() -> DialogOutcome + Send + 'static,
     ) {
+        let id = id.into();
         let Some(_guard) =
             super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire(
             )
         else {
+            if let Some(msg) =
+                encode_dialog_result_message(&id, &DialogOutcome::Cancelled)
+            {
+                let _ = sender.send(msg);
+            }
             return;
         };
-        let id = id.into();
         let sender = sender.clone();
         std::thread::spawn(move || {
             let _guard = _guard;

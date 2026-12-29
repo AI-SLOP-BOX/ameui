@@ -241,6 +241,7 @@ impl<A: App> AmeApplication<A> {
     /// historically committed slider release, and `false` for hard touch
     /// cancellations / gesture takeovers that must not emit a release callback.
     pub(crate) fn cancel_all_widget_drags(&mut self, emit_slider_release: bool) {
+        self.widgets.cancel_keyboard_drag();
         self.widgets.cancel_button_press();
         if let Some((id, value)) = self.widgets.end_slider_drag()
             && emit_slider_release

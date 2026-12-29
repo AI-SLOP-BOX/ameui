@@ -118,10 +118,12 @@ impl MultiWindowHost {
             && let Some(adapter) = state.accesskit_adapter.as_mut()
         {
             let canvas_items = super::secondary_canvas::collect_a11y_items(&state.widgets, app);
-            let update =
-                state
-                    .widgets
-                    .accessibility_tree_update(&built.tree, &config.title, &canvas_items);
+            let update = state.widgets.accessibility_tree_update_with_state(
+                &built.tree,
+                &config.title,
+                &canvas_items,
+                Some(view_state),
+            );
             adapter.update_if_active(|| update);
         }
         state.last_view_tree = Some(Arc::new(built.tree));

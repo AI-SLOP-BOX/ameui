@@ -68,11 +68,23 @@ impl TimerScheduler {
                 let id = self.entries[i].id;
                 fired.push((self.entries[i].fire_at_ms, TimerHandle(id)));
                 if let Some(interval) = self.entries[i].interval_ms {
-                    if let Some(next_at) = self.now_ms.checked_add(interval) {
-                        self.entries[i].fire_at_ms = next_at;
-                        i += 1;
-                    } else {
-                        self.entries.remove(i);
+                    let mut slot_at = self.entries[i].fire_at_ms;
+                    loop {
+                        match slot_at.checked_add(interval) {
+                            Some(next_at) if next_at <= self.now_ms => {
+                                fired.push((next_at, TimerHandle(id)));
+                                slot_at = next_at;
+                            }
+                            Some(next_at) => {
+                                self.entries[i].fire_at_ms = next_at;
+                                i += 1;
+                                break;
+                            }
+                            None => {
+                                self.entries.remove(i);
+                                break;
+                            }
+                        }
                     }
                 } else {
                     self.entries.remove(i);
@@ -128,6 +140,11 @@ mod tests {
         let rep = sched.schedule_repeating(30);
         assert_eq!(sched.advance(35), vec![rep]);
         assert_eq!(sched.advance(30), vec![once, rep]);
+
+        let mut periodic = TimerScheduler::new();
+        let handle = periodic.schedule_repeating(30);
+        assert_eq!(periodic.advance(120), vec![handle, handle, handle, handle]);
+        assert_eq!(periodic.now_ms(), 120);
 
         let mut deb = Debouncer::new(100);
         deb.trigger(10);

@@ -28,6 +28,11 @@
 //! `AmeApplication::register_shortcut_sequence`.
 #![allow(dead_code)] // some introspection helpers are host-facing API only
 
+use crate::wasm_time::Instant;
+use std::time::Duration;
+
+const DEFAULT_SEQUENCE_TIMEOUT: Duration = Duration::from_millis(800);
+
 /// Reserved `ActionInvoked` target for two-stroke shortcut-sequence actions.
 ///
 /// Distinct from `key_sequence::KEY_SEQUENCE_TARGET` so hosts can tell the two
@@ -50,7 +55,8 @@ struct SequenceRule<S, A> {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct SequenceMatcher<S, A> {
     rules: Vec<SequenceRule<S, A>>,
-    pending: Option<S>,
+    pending: Option<(S, Instant)>,
+    timeout: Duration,
 }
 
 impl<S, A> Default for SequenceMatcher<S, A> {
@@ -58,6 +64,7 @@ impl<S, A> Default for SequenceMatcher<S, A> {
         Self {
             rules: Vec::new(),
             pending: None,
+            timeout: DEFAULT_SEQUENCE_TIMEOUT,
         }
     }
 }
@@ -71,7 +78,7 @@ impl<S, A> SequenceMatcher<S, A> {
 
     /// The stroke currently awaiting its second half, if any.
     pub(crate) fn pending(&self) -> Option<&S> {
-        self.pending.as_ref()
+        self.pending.as_ref().map(|(stroke, _)| stroke)
     }
 
     /// Number of registered sequences.
@@ -124,16 +131,24 @@ impl<S: PartialEq, A: Clone> SequenceMatcher<S, A> {
     /// followed by its registered second stroke. See the module docs for the
     /// idle / pending / restart / clear rules.
     pub(crate) fn feed(&mut self, stroke: S) -> Option<A> {
+        self.feed_at(stroke, Instant::now())
+    }
+
+    pub(crate) fn feed_at(&mut self, stroke: S, now: Instant) -> Option<A> {
+        if self.pending.as_ref().is_some_and(|(_, started)| {
+            now.checked_duration_since(*started)
+                .is_some_and(|elapsed| elapsed > self.timeout)
+        }) {
+            self.pending = None;
+        }
         match self.pending.take() {
-            // Idle: this stroke may begin a sequence.
             None => {
                 if self.rules.iter().any(|r| r.first == stroke) {
-                    self.pending = Some(stroke);
+                    self.pending = Some((stroke, now));
                 }
                 None
             }
-            // Pending: try to complete, otherwise restart or clear.
-            Some(first) => {
+            Some((first, _)) => {
                 if let Some(rule) = self
                     .rules
                     .iter()
@@ -142,7 +157,7 @@ impl<S: PartialEq, A: Clone> SequenceMatcher<S, A> {
                     return Some(rule.action.clone());
                 }
                 if self.rules.iter().any(|r| r.first == stroke) {
-                    self.pending = Some(stroke);
+                    self.pending = Some((stroke, now));
                 }
                 None
             }
@@ -272,5 +287,16 @@ mod tests {
             "second stroke is not a prefix"
         );
         assert!(!m.begins_sequence(&sc("Cmd+Q")));
+    }
+    #[test]
+    fn expired_pending_stroke_cannot_fire_late() {
+        use crate::wasm_time::Instant;
+        use std::time::Duration;
+        let mut m = SequenceMatcher::new();
+        m.register(cmd_k(), cmd_s(), "save");
+        let start = Instant::now();
+        assert_eq!(m.feed_at(cmd_k(), start), None);
+        assert_eq!(m.feed_at(cmd_s(), start + Duration::from_millis(801)), None);
+        assert_eq!(m.pending(), None);
     }
 }

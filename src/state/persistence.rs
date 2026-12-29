@@ -82,8 +82,13 @@ impl PersistentStateContext {
     {
         match self.persisted_state(key, default.clone()) {
             Ok(state) => Ok(state),
-            Err(_) => {
+            Err(error) => {
                 let path = self.path_for(key)?;
+                // Only isolate files we could read: transient I/O errors must
+                // propagate rather than discard healthy persisted state.
+                if fs::read(&path).is_err() {
+                    return Err(error);
+                }
                 let _ = quarantine_corrupt_file(&path);
                 Ok(PersistentState {
                     state: self.state_context.state(default),

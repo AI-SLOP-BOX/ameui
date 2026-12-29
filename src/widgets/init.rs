@@ -114,6 +114,7 @@ impl Default for WidgetRenderer {
             palette_preedit: String::new(),
             virtual_row_heights: HashMap::new(),
             virtual_item_widths: HashMap::new(),
+            virtual_measure_signatures: HashMap::new(),
             canvas_bounds: Vec::new(),
             canvas_scene_cache: HashMap::new(),
             canvas_revision_cache: HashMap::new(),

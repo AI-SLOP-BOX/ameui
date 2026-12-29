@@ -407,6 +407,37 @@ impl LayoutTree {
         Ok(true)
     }
 
+    pub fn set_fixed_width(&mut self, node: NodeId, width: f32) -> Result<bool, LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        let fixed = taffy::style::LengthPercentageAuto::length(width);
+        if style.size.width == taffy::style::Dimension::length(width)
+            && style.min_size.width == fixed
+            && style.max_size.width == fixed
+        {
+            return Ok(false);
+        }
+        style.size.width = taffy::style::Dimension::length(width);
+        style.min_size.width = fixed;
+        style.max_size.width = fixed;
+        style.flex_shrink = 0.0;
+        self.tree
+            .set_style(node, style)
+            .map_err(LayoutError::from)?;
+        Ok(true)
+    }
+
+    pub fn set_flex_shrink_zero(&mut self, node: NodeId) -> Result<bool, LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        if style.flex_shrink == 0.0 {
+            return Ok(false);
+        }
+        style.flex_shrink = 0.0;
+        self.tree
+            .set_style(node, style)
+            .map_err(LayoutError::from)?;
+        Ok(true)
+    }
+
     pub fn set_fixed_height(&mut self, node: NodeId, height: f32) -> Result<bool, LayoutError> {
         let height = if height.is_finite() {
             height.max(0.0)
@@ -492,9 +523,7 @@ impl LayoutTree {
             if is_horizontal_grow {
                 candidates.push(node);
             }
-            if style.flex_direction == taffy::FlexDirection::Row
-                && style.size.width != taffy::style::Dimension::auto()
-            {
+            if style.flex_direction == taffy::FlexDirection::Row {
                 let mut grow_siblings = Vec::new();
                 for &child in &children {
                     if let Ok(cs) = self.tree.style(child)

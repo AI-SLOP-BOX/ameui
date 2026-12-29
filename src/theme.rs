@@ -263,8 +263,19 @@ impl Theme {
     /// generating harmonious hover, pressed, selection, and focus states.
     pub fn with_accent(mut self, accent: Color) -> Self {
         let rgba = accent.to_rgba8();
-        let luminance = 0.299 * (rgba.r as f64) + 0.587 * (rgba.g as f64) + 0.114 * (rgba.b as f64);
-        let dark_text = luminance > 140.0;
+        let linear = |channel: u8| {
+            let value = f64::from(channel) / 255.0;
+            if value <= 0.03928 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let luminance =
+            0.2126 * linear(rgba.r) + 0.7152 * linear(rgba.g) + 0.0722 * linear(rgba.b);
+        let contrast_with_white = 1.05 / (luminance + 0.05);
+        let contrast_with_black = (luminance + 0.05) / 0.05;
+        let dark_text = contrast_with_black >= contrast_with_white;
         // Shift hover/pressed away from the foreground text so AA contrast holds.
         let (hover_r, hover_g, hover_b, press_r, press_g, press_b) = if dark_text {
             (

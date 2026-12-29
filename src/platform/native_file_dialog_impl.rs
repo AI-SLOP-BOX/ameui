@@ -90,6 +90,7 @@ impl NativeFileDialog {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let Some(_guard) = FileDialogInFlightGuard::try_acquire() else {
+                on_complete(None);
                 return;
             };
             std::thread::spawn(move || {
@@ -128,6 +129,7 @@ impl NativeFileDialog {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let Some(_guard) = FileDialogInFlightGuard::try_acquire() else {
+                on_complete(None);
                 return;
             };
             std::thread::spawn(move || {
@@ -166,6 +168,7 @@ impl NativeFileDialog {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let Some(_guard) = FileDialogInFlightGuard::try_acquire() else {
+                on_complete(None);
                 return;
             };
             std::thread::spawn(move || {

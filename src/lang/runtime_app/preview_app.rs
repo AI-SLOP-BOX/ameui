@@ -34,6 +34,8 @@ impl PreviewApp {
                 }
                 runtime.frame_metrics_output = self.frame_metrics_output;
                 runtime.layout_inspector_output = self.layout_inspector_output;
+                runtime.app_event_sender = self.runtime.app_event_sender.clone();
+                runtime.task_manager = self.runtime.task_manager.clone();
                 runtime
                     .cached_view_tree_arc()
                     .map_err(|error| error.to_string())?;
@@ -54,6 +56,14 @@ impl PreviewApp {
 }
 
 impl crate::app::App for PreviewApp {
+    fn on_event_loop_ready(&mut self, sender: crate::app::AppEventSender) {
+        crate::app::App::on_event_loop_ready(&mut self.runtime, sender);
+    }
+
+    fn on_task_manager_ready(&mut self, tasks: crate::task::TaskManager) {
+        crate::app::App::on_task_manager_ready(&mut self.runtime, tasks);
+    }
+
     fn set_layout_viewport(&mut self, viewport: crate::app::Viewport) {
         crate::app::App::set_layout_viewport(&mut self.runtime, viewport);
     }
