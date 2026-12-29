@@ -428,10 +428,13 @@ impl UnifiedMotion {
         }
 
         let slot = self.slots[idx].expect("slot just ensured");
-        let sampled = self.sample_slot(slot, now_ms);
-        if self.slot_finished(slot, now_ms)
-            && let Some(slot_mut) = self.slots[idx].as_mut()
-        {
+        let finished = self.slot_finished(slot, now_ms);
+        let sampled = if finished {
+            slot.target
+        } else {
+            self.sample_slot(slot, now_ms)
+        };
+        if finished && let Some(slot_mut) = self.slots[idx].as_mut() {
             slot_mut.active = false;
         }
         sampled
@@ -443,7 +446,14 @@ impl UnifiedMotion {
             MotionLevel::Fast => local >= self.tokens.fast.duration_ms(),
             MotionLevel::Normal => local >= self.tokens.normal.duration_ms(),
             MotionLevel::Smooth => match self.tokens.spring {
-                Some(_) => false,
+                Some(spring) => {
+                    let state = spring.advance(
+                        crate::motion::spring::SpringState::new(0.0, 0.0),
+                        1.0,
+                        std::time::Duration::from_millis(local),
+                    );
+                    spring.is_settled(state, 1.0)
+                }
                 None => local >= self.tokens.smooth.duration_ms(),
             },
         }
@@ -496,6 +506,16 @@ impl UnifiedMotion {
 #[cfg(test)]
 mod surface_motion_tests {
     use super::*;
+
+    #[test]
+    fn spring_transition_settles_and_stops_continuous_repaint() {
+        let mut motion = UnifiedMotion::shared(MotionPolicy::Full);
+        motion.value(EventKind::Select, 1.0, 0);
+        let v = motion.value(EventKind::Select, 1.0, 60_000);
+        assert_eq!(v, 1.0);
+        assert!(!motion.needs_continuous_repaint());
+        assert!(motion.active_events().is_empty());
+    }
 
     #[test]
     fn shared_motion_tokens_cover_disclosure_tabs_lists_and_toasts() {
