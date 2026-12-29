@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Copy, Debug)]
 struct ScrollbarGeometry {
     horizontal: bool,
+    rtl: bool,
     track_start: f32,
     track_len: f32,
     thumb_start: f32,
@@ -11,13 +12,18 @@ struct ScrollbarGeometry {
 }
 
 impl ScrollbarGeometry {
-    fn from_bounds(bounds: &ScrollBounds, current_offset: f32) -> Option<Self> {
+    fn from_bounds(
+        bounds: &ScrollBounds,
+        current_offset: f32,
+        direction: crate::rtl_layout::TextDirection,
+    ) -> Option<Self> {
         if bounds.scrollbar == crate::view::ScrollbarVisibility::Never
             || !bounds.max_offset.is_finite()
             || bounds.max_offset <= 0.0
         {
             return None;
         }
+        let rtl = direction.is_rtl();
         let ratio = (current_offset / bounds.max_offset).clamp(0.0, 1.0);
         if bounds.horizontal {
             if bounds.width <= 32.0 || !bounds.width.is_finite() {
@@ -28,9 +34,11 @@ impl ScrollbarGeometry {
             let content_width = bounds.width + bounds.max_offset;
             let thumb_len = (track_len * bounds.width / content_width)
                 .clamp(18.0_f32.min(track_len), track_len);
-            let thumb_start = track_start + (track_len - thumb_len) * ratio;
+            let visual_ratio = if rtl { 1.0 - ratio } else { ratio };
+            let thumb_start = track_start + (track_len - thumb_len) * visual_ratio;
             Some(Self {
                 horizontal: true,
+                rtl,
                 track_start,
                 track_len,
                 thumb_start,
@@ -49,6 +57,7 @@ impl ScrollbarGeometry {
             let thumb_start = track_start + (track_len - thumb_len) * ratio;
             Some(Self {
                 horizontal: false,
+                rtl,
                 track_start,
                 track_len,
                 thumb_start,
@@ -64,6 +73,11 @@ impl ScrollbarGeometry {
                 && x < f64::from(bounds.x + bounds.width)
                 && y >= f64::from(bounds.y + bounds.height - 16.0)
                 && y <= f64::from(bounds.y + bounds.height)
+        } else if self.rtl {
+            x >= f64::from(bounds.x)
+                && x <= f64::from(bounds.x + 16.0)
+                && y >= f64::from(bounds.y)
+                && y < f64::from(bounds.y + bounds.height)
         } else {
             x >= f64::from(bounds.x + bounds.width - 16.0)
                 && x <= f64::from(bounds.x + bounds.width)
@@ -82,7 +96,10 @@ impl ScrollbarGeometry {
         if travel <= f32::EPSILON {
             return 0.0;
         }
-        let fraction = ((desired_thumb_start - self.track_start) / travel).clamp(0.0, 1.0);
+        let mut fraction = ((desired_thumb_start - self.track_start) / travel).clamp(0.0, 1.0);
+        if self.horizontal && self.rtl {
+            fraction = 1.0 - fraction;
+        }
         (fraction * self.max_offset).clamp(0.0, self.max_offset)
     }
 }
@@ -124,12 +141,17 @@ impl WidgetRenderer {
         if !x.is_finite() || !y.is_finite() {
             return false;
         }
+        let direction = self.text_direction;
         self.scroll_bounds.iter().rev().any(|bounds| {
             let (lx, ly) =
                 crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
             bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
-                && ScrollbarGeometry::from_bounds(bounds, bounds.motion.get().offset)
-                    .is_some_and(|geom| geom.contains_hit_strip(bounds, lx, ly))
+                && ScrollbarGeometry::from_bounds(
+                    bounds,
+                    bounds.motion.get().offset,
+                    direction,
+                )
+                .is_some_and(|geom| geom.contains_hit_strip(bounds, lx, ly))
         })
     }
 
@@ -142,6 +164,7 @@ impl WidgetRenderer {
         if !x.is_finite() || !y.is_finite() {
             return false;
         }
+        let direction = self.text_direction;
         let Some((identity, geom, pointer_axis, hit_thumb)) =
             self.scroll_bounds.iter().rev().find_map(|bounds| {
                 if !bounds.clips.iter().all(|clip| contains_clip(clip, x, y)) {
@@ -149,7 +172,8 @@ impl WidgetRenderer {
                 }
                 let (lx, ly) =
                     crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
-                let geom = ScrollbarGeometry::from_bounds(bounds, bounds.motion.get().offset)?;
+                let geom =
+                    ScrollbarGeometry::from_bounds(bounds, bounds.motion.get().offset, direction)?;
                 if !geom.contains_hit_strip(bounds, lx, ly) {
                     return None;
                 }
@@ -213,7 +237,9 @@ impl WidgetRenderer {
         else {
             return false;
         };
-        let Some(geom) = ScrollbarGeometry::from_bounds(&bounds, bounds.motion.get().offset) else {
+        let Some(geom) =
+            ScrollbarGeometry::from_bounds(&bounds, bounds.motion.get().offset, self.text_direction)
+        else {
             return false;
         };
         let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);

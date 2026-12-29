@@ -2,7 +2,8 @@ use super::*;
 
 #[cfg(target_os = "macos")]
 pub(crate) struct NativeHotkeyMonitor {
-    token: Retained<AnyObject>,
+    global_token: Retained<AnyObject>,
+    local_token: Retained<AnyObject>,
 }
 
 #[cfg(target_os = "macos")]
@@ -11,10 +12,28 @@ impl NativeHotkeyMonitor {
         proxy: EventLoopProxy<RuntimeEvent>,
         chord: HotkeyChord,
     ) -> Result<Self, String> {
+        Self::install_with_sink(
+            move |chord_id| {
+                let _ = proxy.send_event(RuntimeEvent::GlobalHotkey { chord_id });
+            },
+            chord,
+        )
+    }
+
+    /// Install both an AppKit *global* monitor (other applications) and a
+    /// *local* monitor (this application, while focused). The local monitor
+    /// consumes a matched chord so it cannot fire twice through the focused
+    /// window's key dispatcher; both monitors are removed on drop.
+    pub(crate) fn install_with_sink<S>(sink: S, chord: HotkeyChord) -> Result<Self, String>
+    where
+        S: Fn(u32) + Send + Sync + 'static,
+    {
         let chord_id = chord.chord_id();
+        let sink = std::sync::Arc::new(sink);
         // `FlagsChanged` is intentionally omitted: a chord fires on the key
         // press only, not again when a modifier is released.
-        let handler = StackBlock::new(move |event: NonNull<NSEvent>| {
+        let global_sink = std::sync::Arc::clone(&sink);
+        let global_handler = StackBlock::new(move |event: NonNull<NSEvent>| {
             // SAFETY: AppKit supplies a live event for the callback duration.
             let event = unsafe { event.as_ref() };
             // SAFETY: keyCode and modifierFlags are metadata valid on every
@@ -22,7 +41,7 @@ impl NativeHotkeyMonitor {
             let code = unsafe { event.keyCode() };
             let flags = unsafe { event.modifierFlags() };
             if matches_chord(code, modifier_mask_from_flags(flags), &chord) {
-                let _ = proxy.send_event(RuntimeEvent::GlobalHotkey { chord_id });
+                global_sink(chord_id);
             }
             // Global monitor blocks return `()`; there is no event to hand
             // back, so a match is simply not forwarded anywhere else.
@@ -31,19 +50,59 @@ impl NativeHotkeyMonitor {
 
         // SAFETY: called on winit's main event-loop thread; AppKit retains the
         // copied block for the lifetime of the returned monitor token.
-        let token = unsafe {
-            NSEvent::addGlobalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &handler)
+        let global_token = unsafe {
+            NSEvent::addGlobalMonitorForEventsMatchingMask_handler(
+                NSEventMask::KeyDown,
+                &global_handler,
+            )
         }
         .ok_or_else(|| "AppKit refused to install a global hotkey monitor".to_owned())?;
-        Ok(Self { token })
+
+        let local_sink = std::sync::Arc::clone(&sink);
+        let local_handler = StackBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
+            // SAFETY: AppKit supplies a live event for the callback duration.
+            let ns_event = unsafe { event.as_ref() };
+            // SAFETY: keyCode and modifierFlags are metadata valid on every
+            // NSEvent, matching the local stylus monitor's usage.
+            let code = unsafe { ns_event.keyCode() };
+            let flags = unsafe { ns_event.modifierFlags() };
+            if matches_chord(code, modifier_mask_from_flags(flags), &chord) {
+                local_sink(chord_id);
+                std::ptr::null_mut()
+            } else {
+                event.as_ptr()
+            }
+        })
+        .copy();
+
+        // SAFETY: same main-thread contract as the global monitor above.
+        let local_token = match unsafe {
+            NSEvent::addLocalMonitorForEventsMatchingMask_handler(
+                NSEventMask::KeyDown,
+                &local_handler,
+            )
+        } {
+            Some(token) => token,
+            None => {
+                unsafe { NSEvent::removeMonitor(&global_token) };
+                return Err("AppKit refused to install a local hotkey monitor".to_owned());
+            }
+        };
+        Ok(Self {
+            global_token,
+            local_token,
+        })
     }
 }
 
 #[cfg(target_os = "macos")]
 impl Drop for NativeHotkeyMonitor {
     fn drop(&mut self) {
-        // SAFETY: this token is the exact object returned by AppKit's API.
-        unsafe { NSEvent::removeMonitor(&self.token) };
+        // SAFETY: these tokens are the exact objects returned by AppKit's API.
+        unsafe {
+            NSEvent::removeMonitor(&self.global_token);
+            NSEvent::removeMonitor(&self.local_token);
+        }
     }
 }
 
@@ -144,6 +203,21 @@ impl NativeHotkeyMonitor {
         proxy: EventLoopProxy<RuntimeEvent>,
         chord: HotkeyChord,
     ) -> Result<Self, String> {
+        Self::install_with_sink(
+            move |chord_id| {
+                let _ = proxy.send_event(RuntimeEvent::GlobalHotkey { chord_id });
+            },
+            chord,
+        )
+    }
+
+    /// Install the X11 grab and forward matched chord ids to `sink`. Exposed
+    /// to crate tests so a real X server (Xvfb) can verify the grab without an
+    /// event loop proxy.
+    pub(crate) fn install_with_sink<S>(sink: S, chord: HotkeyChord) -> Result<Self, String>
+    where
+        S: Fn(u32) + Send + 'static,
+    {
         if std::env::var_os("DISPLAY").is_none() {
             return Err("DISPLAY is not set; X11 global hotkeys are unavailable".to_owned());
         }
@@ -225,7 +299,7 @@ impl NativeHotkeyMonitor {
                             // the pure matcher works on its raw u16 bits.
                             let flags = modifier_mask_from_x11_state(u16::from(event.state));
                             if matches_chord(event.detail as u16, flags, &effective) {
-                                let _ = proxy.send_event(RuntimeEvent::GlobalHotkey { chord_id });
+                                sink(chord_id);
                             }
                         }
                         Ok(Some(_)) | Ok(None) => {
@@ -273,6 +347,20 @@ impl NativeHotkeyMonitor {
         proxy: EventLoopProxy<RuntimeEvent>,
         chord: HotkeyChord,
     ) -> Result<Self, String> {
+        Self::install_with_sink(
+            move |chord_id| {
+                let _ = proxy.send_event(RuntimeEvent::GlobalHotkey { chord_id });
+            },
+            chord,
+        )
+    }
+
+    /// Install `RegisterHotKey` on a dedicated message thread and forward its
+    /// chord id to `sink`. Shared by the production proxy path and crate tests.
+    pub(crate) fn install_with_sink<S>(sink: S, chord: HotkeyChord) -> Result<Self, String>
+    where
+        S: Fn(u32) + Send + 'static,
+    {
         use core::ffi::c_void;
         use std::sync::mpsc;
 
@@ -329,7 +417,7 @@ impl NativeHotkeyMonitor {
                 let _ = tx.send(Ok(tid));
                 while GetMessageW(&mut msg, core::ptr::null_mut(), 0, 0) > 0 {
                     if msg.message == WM_HOTKEY && msg.wparam == HOTKEY_ID as usize {
-                        let _ = proxy.send_event(RuntimeEvent::GlobalHotkey { chord_id });
+                        sink(chord_id);
                     }
                 }
                 let _ = UnregisterHotKey(core::ptr::null_mut(), HOTKEY_ID);
@@ -390,5 +478,70 @@ mod linux_tests {
         assert!(variants.contains(&(base | xproto::ModMask::LOCK)));
         assert!(variants.contains(&(base | xproto::ModMask::M2)));
         assert!(variants.contains(&(base | xproto::ModMask::LOCK | xproto::ModMask::M2)));
+    }
+
+    #[test]
+    fn x11_mod_mask_uses_mod1_for_alt_and_mod4_for_super() {
+        let chord = HotkeyChord::new(65, true, true, true, true);
+        assert_eq!(
+            x11_mod_mask(&chord),
+            xproto::ModMask::M4
+                | xproto::ModMask::M1
+                | xproto::ModMask::CONTROL
+                | xproto::ModMask::SHIFT
+        );
+        assert_eq!(
+            x11_mod_mask(&HotkeyChord::control_space()),
+            xproto::ModMask::CONTROL
+        );
+    }
+
+    #[test]
+    #[ignore = "requires an X11 display (run under Xvfb) and xdotool"]
+    fn x11_grab_forwards_ctrl_space_and_ungrabs_on_drop() {
+        if std::env::var_os("DISPLAY").is_none() {
+            return;
+        }
+        if std::process::Command::new("xdotool")
+            .arg("version")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        let monitor = NativeHotkeyMonitor::install_with_sink(
+            move |chord_id| {
+                let _ = tx.send(chord_id);
+            },
+            HotkeyChord::control_space(),
+        )
+        .expect("X11 grab must succeed on an idle X server");
+
+        let press = |keys: &str| {
+            let status = std::process::Command::new("xdotool")
+                .args(["key", "--clearmodifiers", keys])
+                .status()
+                .expect("xdotool must run");
+            assert!(status.success(), "xdotool key {keys} failed");
+        };
+
+        press("ctrl+space");
+        let chord_id = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the X11 grab must forward the registered Ctrl+Space chord");
+        assert_eq!(chord_id >> 16, u32::from(MOD_CONTROL));
+        assert_ne!(chord_id & 0xFFFF, 0);
+
+        // An unregistered chord is left for normal X11 focus dispatch.
+        press("ctrl+a");
+        assert!(rx.recv_timeout(Duration::from_millis(250)).is_err());
+
+        // Dropping the monitor releases the grab so another client can claim it.
+        drop(monitor);
+        let _replacement =
+            NativeHotkeyMonitor::install_with_sink(|_| {}, HotkeyChord::control_space())
+                .expect("the X11 grab must be released when the monitor is dropped");
     }
 }

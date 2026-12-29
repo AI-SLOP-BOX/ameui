@@ -550,6 +550,7 @@ impl WidgetRenderer {
             self.layout_shell,
             FlexStyle {
                 flex_direction: taffy::FlexDirection::Column,
+                direction: self.layout_direction(),
                 size: LayoutSize {
                     width: length(content_width),
                     height: length(content_height),
@@ -565,11 +566,7 @@ impl WidgetRenderer {
             self.layout_root,
             FlexStyle {
                 flex_direction: taffy::FlexDirection::Column,
-                direction: if self.text_direction.is_rtl() {
-                    taffy::Direction::Rtl
-                } else {
-                    taffy::Direction::Ltr
-                },
+                direction: self.layout_direction(),
                 size: LayoutSize {
                     width: length(viewport.width as f32),
                     height: length(viewport.height as f32),

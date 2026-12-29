@@ -89,6 +89,7 @@ impl WidgetRenderer {
             layout.upsert(
                 Some(layout_node),
                 FlexStyle {
+                    direction: self.layout_direction(),
                     size: LayoutSize {
                         width: length(width),
                         height: length(height),
@@ -131,6 +132,7 @@ impl WidgetRenderer {
             layout.upsert(
                 Some(layout_node),
                 FlexStyle {
+                    direction: self.layout_direction(),
                     size: LayoutSize {
                         width: length(width),
                         height: length(height),
@@ -240,6 +242,7 @@ impl WidgetRenderer {
                     layout.upsert(
                         Some(layout_node),
                         FlexStyle {
+                            direction: self.layout_direction(),
                             size: LayoutSize {
                                 width: length(width),
                                 height: length(height),
@@ -302,6 +305,7 @@ impl WidgetRenderer {
                     layout.upsert(
                         Some(layout_node),
                         FlexStyle {
+                            direction: self.layout_direction(),
                             size: LayoutSize {
                                 width: length(width),
                                 height: length(height),

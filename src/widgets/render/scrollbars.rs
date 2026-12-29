@@ -89,22 +89,35 @@ impl WidgetRenderer {
         );
     }
 
+    pub(crate) fn vertical_scrollbar_edge_x(&self, x: f32, width: f32) -> f32 {
+        match self.physical_edge(crate::rtl_layout::LogicalEdge::End) {
+            crate::rtl_layout::PhysicalEdge::Left => x + 2.0,
+            _ => x + width - 2.0,
+        }
+    }
+
     pub(super) fn paint_vertical_scrollbar_with(
         &self,
         scene: &mut Scene,
         theme: &Theme,
-        thumb_right: f32,
+        thumb_edge: f32,
         thumb_top: f32,
         thumb_height: f32,
         visibility: crate::view::ScrollbarVisibility,
     ) {
+        let rtl = self.text_direction.is_rtl();
         let hovered = self
             .active_scrollbar
             .as_ref()
             .is_some_and(|active| !active.horizontal)
             || self.pointer_position.is_some_and(|(px, py)| {
-                px >= f64::from(thumb_right - 14.0)
-                    && px <= f64::from(thumb_right + 4.0)
+                let (strip_left, strip_right) = if rtl {
+                    (thumb_edge - 4.0, thumb_edge + 14.0)
+                } else {
+                    (thumb_edge - 14.0, thumb_edge + 4.0)
+                };
+                px >= f64::from(strip_left)
+                    && px <= f64::from(strip_right)
                     && py >= f64::from(thumb_top - 4.0)
                     && py <= f64::from(thumb_top + thumb_height + 4.0)
             });
@@ -113,8 +126,13 @@ impl WidgetRenderer {
         if opacity <= 0.001 {
             return;
         }
+        let (thumb_left, thumb_right) = if rtl {
+            (thumb_edge, thumb_edge + thickness)
+        } else {
+            (thumb_edge - thickness, thumb_edge)
+        };
         let thumb = RoundedRect::new(
-            f64::from(thumb_right - thickness),
+            f64::from(thumb_left),
             f64::from(thumb_top),
             f64::from(thumb_right),
             f64::from(thumb_top + thumb_height),

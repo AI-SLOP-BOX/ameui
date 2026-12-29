@@ -307,11 +307,12 @@ pub trait App {
         false
     }
 
-    /// Called when an OS-global hotkey chord is pressed (currently macOS only,
-    /// via `native_hotkey::NativeHotkeyMonitor`). `chord_id` is the stable id
-    /// derived from the key code and modifiers; the built-in Option+Space
-    /// preset's id is exposed as `DEFAULT_HOTKEY_CHORD_ID`. The default is a
-    /// no-op so hosts opt in explicitly.
+    /// Called when an OS-global hotkey chord is pressed (macOS, Windows, and
+    /// Linux/X11 via `native_hotkey::NativeHotkeyMonitor`). `chord_id` is the
+    /// stable id derived from the key code and modifiers; the built-in
+    /// Option+Space preset's id is exposed as `DEFAULT_HOTKEY_CHORD_ID` and the
+    /// Linux/Windows Ctrl+Space preset's id as `LINUX_HOTKEY_CHORD_ID`. The
+    /// default is a no-op so hosts opt in explicitly.
     fn on_global_hotkey(&mut self, _chord_id: u32) {}
 
     /// Whether printable key presses should be preserved as key events while

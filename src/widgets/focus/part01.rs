@@ -189,6 +189,7 @@ impl WidgetRenderer {
                     && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
             })
             .map(|bounds| bounds.identity.clone());
+        let split_direction = self.text_direction;
         let next_split_pane = self
             .split_pane_hit_index
             .candidates_transformed(
@@ -206,7 +207,7 @@ impl WidgetRenderer {
             .into_iter()
             .rev()
             .filter_map(|index| self.split_pane_bounds.get(index))
-            .find(|split| split_divider_contains(split, x, y))
+            .find(|split| split_divider_contains(split, x, y, split_direction))
             .map(|split| split.identity.clone());
         let next_pagination = self
             .pagination_hit_index
