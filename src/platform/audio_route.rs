@@ -4,6 +4,8 @@
 //! `ACTION_AUDIO_BECOMING_NOISY` / `AudioDeviceCallback` so media players and
 //! call apps can auto-pause when headphones or Bluetooth disconnect.
 
+use std::sync::atomic::{AtomicU8, Ordering};
+
 /// Active audio output route classification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AudioOutputRoute {
@@ -87,6 +89,70 @@ impl AudioRouteTracker {
         self.current = next;
         Some(change)
     }
+
+    /// Polls `backend` and returns a change event when the route differs.
+    pub fn poll(&mut self, backend: &dyn AudioRouteBackend) -> Option<AudioRouteChange> {
+        let next = backend.current_route()?;
+        self.update(next)
+    }
+
+    /// Polls the native route reported by the host audio subsystem.
+    pub fn poll_native(&mut self) -> Option<AudioRouteChange> {
+        self.poll(&NativeAudioRouteBackend)
+    }
+}
+
+const ROUTE_UNKNOWN: u8 = 0xFF;
+const ROUTE_SPEAKER: u8 = 0;
+const ROUTE_WIRED: u8 = 1;
+const ROUTE_BLUETOOTH: u8 = 2;
+const ROUTE_EXTERNAL: u8 = 3;
+
+static HOST_AUDIO_ROUTE: AtomicU8 = AtomicU8::new(ROUTE_UNKNOWN);
+
+/// Reports the current audio output route from a host lifecycle callback
+/// (`AVAudioSession.routeChangeNotification`, `ACTION_AUDIO_BECOMING_NOISY`,
+/// PipeWire/PulseAudio device callbacks, or CoreAudio default-device changes).
+pub fn report_audio_output_route(route: AudioOutputRoute) {
+    let raw = match route {
+        AudioOutputRoute::Speaker => ROUTE_SPEAKER,
+        AudioOutputRoute::WiredHeadphones => ROUTE_WIRED,
+        AudioOutputRoute::Bluetooth => ROUTE_BLUETOOTH,
+        AudioOutputRoute::External => ROUTE_EXTERNAL,
+    };
+    HOST_AUDIO_ROUTE.store(raw, Ordering::Release);
+}
+
+/// Host backend contract for querying the current audio output route.
+pub trait AudioRouteBackend {
+    /// Returns the current output route, or `None` when unsupported.
+    fn current_route(&self) -> Option<AudioOutputRoute>;
+}
+
+/// Default no-op route backend for hosts with no route observer.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoopAudioRouteBackend;
+
+impl AudioRouteBackend for NoopAudioRouteBackend {
+    fn current_route(&self) -> Option<AudioOutputRoute> {
+        None
+    }
+}
+
+/// Native route backend backed by the host-reported route.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeAudioRouteBackend;
+
+impl AudioRouteBackend for NativeAudioRouteBackend {
+    fn current_route(&self) -> Option<AudioOutputRoute> {
+        match HOST_AUDIO_ROUTE.load(Ordering::Acquire) {
+            ROUTE_SPEAKER => Some(AudioOutputRoute::Speaker),
+            ROUTE_WIRED => Some(AudioOutputRoute::WiredHeadphones),
+            ROUTE_BLUETOOTH => Some(AudioOutputRoute::Bluetooth),
+            ROUTE_EXTERNAL => Some(AudioOutputRoute::External),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -121,5 +187,34 @@ mod tests {
             .expect("should emit disconnect event");
         assert!(ev.became_noisy());
         assert_eq!(tracker.current(), AudioOutputRoute::Speaker);
+    }
+
+    #[test]
+    fn polls_host_reported_routes_and_reports_unsupported() {
+        use std::sync::Mutex;
+        static TEST_LOCK: Mutex<()> = Mutex::new(());
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        HOST_AUDIO_ROUTE.store(ROUTE_UNKNOWN, Ordering::Release);
+        assert_eq!(NoopAudioRouteBackend.current_route(), None);
+        assert_eq!(NativeAudioRouteBackend.current_route(), None);
+
+        let mut tracker = AudioRouteTracker::new(AudioOutputRoute::Speaker);
+        assert_eq!(tracker.poll(&NoopAudioRouteBackend), None);
+        assert_eq!(tracker.poll_native(), None);
+
+        report_audio_output_route(AudioOutputRoute::Bluetooth);
+        let ev = tracker.poll_native().expect("bluetooth route change");
+        assert_eq!(ev.current, AudioOutputRoute::Bluetooth);
+        assert!(!ev.became_noisy());
+        assert_eq!(tracker.poll_native(), None);
+
+        report_audio_output_route(AudioOutputRoute::Bluetooth);
+        report_audio_output_route(AudioOutputRoute::WiredHeadphones);
+        let ev = tracker.poll_native().expect("headphone reconnect");
+        assert!(ev.did_change());
+        report_audio_output_route(AudioOutputRoute::Speaker);
+        let ev = tracker.poll_native().expect("headphone disconnect");
+        assert!(ev.became_noisy());
+        HOST_AUDIO_ROUTE.store(ROUTE_UNKNOWN, Ordering::Release);
     }
 }
