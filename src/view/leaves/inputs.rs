@@ -210,6 +210,7 @@ pub(super) fn try_build_input_leaf(
                     scrub: field.scrub,
                     leading_icon: field.leading_icon,
                     autofocus: field.autofocus,
+                    borderless: field.borderless,
                 },
                 Vec::new(),
             )

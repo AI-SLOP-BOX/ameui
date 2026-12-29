@@ -75,8 +75,7 @@ app WorkspaceCatalog {
   }
 
   view {
-    HorizontalScrollView(390) {
-    ScrollView(460) {
+    ScrollView(360) {
       Padding(12) {
         VStack(spacing: 14) {
           VStack(spacing: 12) {
@@ -108,16 +107,13 @@ app WorkspaceCatalog {
               DetailPane()
             }
           } else {
-            VStack(spacing: 12) {
+            HStack(spacing: 12) {
               CatalogPane()
-              HorizontalScrollView(318) {
-                DetailPane()
-              }
+              DetailPane()
             }
           }
         }
       }
-    }
     }
   }
 }

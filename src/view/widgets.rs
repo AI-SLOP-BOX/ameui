@@ -670,6 +670,7 @@ impl KeycapView {
                 background_color: None,
                 border_color: None,
                 radius: Some(4.0),
+                corner_radii: None,
                 border: Some(true),
                 border_width: Some(1.0),
                 corner_smoothing: None,

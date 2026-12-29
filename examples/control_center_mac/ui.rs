@@ -231,6 +231,7 @@ pub(super) fn surface(
         background_color: background.map(str::to_owned),
         border_color: border.map(str::to_owned),
         radius: Some(radius),
+        corner_radii: None,
         border: Some(has_border),
         border_width: None,
         corner_smoothing: None,

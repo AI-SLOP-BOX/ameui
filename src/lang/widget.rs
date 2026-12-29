@@ -173,8 +173,10 @@ pub(crate) enum Widget {
         background_color: Option<String>,
         border_color: Option<String>,
         radius: Option<f32>,
+        corner_radii: Option<[f32; 4]>,
         border: Option<bool>,
         border_width: Option<f32>,
+        on_tap: Option<String>,
     },
     Overlay {
         children: Vec<Widget>,
@@ -497,6 +499,7 @@ pub(crate) enum Widget {
         leading_icon: Option<String>,
         auto_focus: Option<bool>,
         select_all_on_focus: Option<bool>,
+        borderless: Option<bool>,
     },
     FormField {
         label: String,
@@ -528,6 +531,8 @@ pub(crate) enum Widget {
         source: String,
         width: u32,
         height: u32,
+        fit: Option<crate::view::ImageFit>,
+        corner_radius: Option<f32>,
     },
     AssetImage {
         asset_id: Expr,

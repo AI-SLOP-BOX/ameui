@@ -86,6 +86,7 @@ Quality audits (results are also recorded in the JSON report):
   --sweep-scroll-dir DIR        save a PNG for each scroll sweep step with offset/viewport/scale
   --assert-no-jitter            fail when a re-measure moves layout bounds
   --assert-touch-targets        fail on interactive controls below 44dp
+  --min-touch-target PX         minimum interactive touch target size in logical px
   --assert-pixel-snapped        fail if hairlines, icons, or text bounds miss physical pixels
   --sweep-focus                 audit Tab/Shift+Tab traversal, focus ring visibility, and modal restore
   --hover LABEL|at:X,Y          move pointer over target and measure hover delta, tooltip, and jitter

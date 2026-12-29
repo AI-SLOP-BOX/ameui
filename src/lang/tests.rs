@@ -141,3 +141,5 @@ mod theme_tokens;
 mod timeline;
 #[path = "tests/zstack_align.rs"]
 mod zstack_align;
+#[path = "tests/remaining_features.rs"]
+mod remaining_features;

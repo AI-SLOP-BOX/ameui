@@ -282,7 +282,7 @@ impl WidgetRenderer {
         if machine_changed || field_changed {
             self.invalidate_paint_cache();
         }
-        machine_changed || field_changed
+        true
     }
 
     /// Commits any in-progress IME preedit into the focused editable field.

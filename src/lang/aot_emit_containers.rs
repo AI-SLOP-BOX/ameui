@@ -1,5 +1,12 @@
 use super::{Diagnostic, StaticViewEmitter, diag, opt_bool, opt_f32, opt_string, opt_u32};
 
+fn opt_corner_radii(value: Option<[f32; 4]>) -> String {
+    match value {
+        Some(r) => format!("Some([{}, {}, {}, {}])", r[0], r[1], r[2], r[3]),
+        None => "None".to_owned(),
+    }
+}
+
 impl StaticViewEmitter {
     pub(super) fn emit_container_node(
         &mut self,
@@ -24,6 +31,7 @@ impl StaticViewEmitter {
                 background_color,
                 border_color,
                 radius,
+                corner_radii,
                 border,
                 border_width,
                 corner_smoothing,
@@ -41,6 +49,7 @@ impl StaticViewEmitter {
                 let bg = opt_string(background_color.as_deref());
                 let bc = opt_string(border_color.as_deref());
                 let rad = opt_f32(*radius);
+                let cr = opt_corner_radii(*corner_radii);
                 let brd = opt_bool(*border);
                 let bw = opt_f32(*border_width);
                 let cs = opt_f32(*corner_smoothing);
@@ -49,7 +58,7 @@ impl StaticViewEmitter {
                     .push_str("ame_ui::view::View::CardStyled { children: vec![");
                 self.emit_children(node)?;
                 self.output.push_str(&format!(
-                    "], padding: {pad}, spacing: {sp}, hover_color: {hc}, hover_border_color: {hbc}, hover_duration_ms: {hdm}, hover_easing: {he}, hover_elevation: {hel}, hover_strength: {hst}, hover_scale: {hsc}, background_color: {bg}, border_color: {bc}, radius: {rad}, border: {brd}, border_width: {bw}, corner_smoothing: {cs}, shadows: {sh} }}"
+                    "], padding: {pad}, spacing: {sp}, hover_color: {hc}, hover_border_color: {hbc}, hover_duration_ms: {hdm}, hover_easing: {he}, hover_elevation: {hel}, hover_strength: {hst}, hover_scale: {hsc}, background_color: {bg}, border_color: {bc}, radius: {rad}, corner_radii: {cr}, border: {brd}, border_width: {bw}, corner_smoothing: {cs}, shadows: {sh} }}"
                 ));
             }
             crate::view::ViewKind::VStack => self.emit_spaced_container("VStack", node)?,

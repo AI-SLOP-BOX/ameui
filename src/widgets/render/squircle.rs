@@ -135,6 +135,89 @@ pub(crate) fn smooth_rounded_rect_path(
     path
 }
 
+
+/// Closed `BezPath` for a rectangle with independent corner radii
+/// (`[top_left, top_right, bottom_right, bottom_left]`).
+pub(crate) fn rounded_rect_path_radii(
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    radii: [f64; 4],
+    smoothing: f32,
+) -> BezPath {
+    let (x0, x1) = if x0 <= x1 { (x0, x1) } else { (x1, x0) };
+    let (y0, y1) = if y0 <= y1 { (y0, y1) } else { (y1, y0) };
+    if [x0, y0, x1, y1].iter().any(|value| !value.is_finite()) {
+        let mut path = BezPath::new();
+        path.move_to(Point::new(x0.max(0.0), y0.max(0.0)));
+        path.line_to(Point::new(x1.max(0.0), y0.max(0.0)));
+        path.line_to(Point::new(x1.max(0.0), y1.max(0.0)));
+        path.line_to(Point::new(x0.max(0.0), y1.max(0.0)));
+        path.close_path();
+        return path;
+    }
+    let max_radius = (x1 - x0).min(y1 - y0).max(0.0);
+    let radius: Vec<f64> = radii
+        .into_iter()
+        .map(|r| if r.is_finite() { r.clamp(0.0, max_radius) } else { 0.0 })
+        .collect();
+    if radius.iter().all(|r| *r <= 0.0) {
+        let mut path = BezPath::new();
+        path.move_to(Point::new(x0, y0));
+        path.line_to(Point::new(x1, y0));
+        path.line_to(Point::new(x1, y1));
+        path.line_to(Point::new(x0, y1));
+        path.close_path();
+        return path;
+    }
+    let k = corner_offset(smoothing);
+    let tl = radius[0];
+    let tr = radius[1];
+    let br = radius[2];
+    let bl = radius[3];
+    let mut path = BezPath::new();
+    path.move_to(Point::new(x0 + tl, y0));
+    path.line_to(Point::new(x1 - tr, y0));
+    if tr > 0.0 {
+        let h = k * tr;
+        path.push(PathEl::CurveTo(
+            Point::new(x1 - tr + h, y0),
+            Point::new(x1, y0 + tr - h),
+            Point::new(x1, y0 + tr),
+        ));
+    }
+    path.line_to(Point::new(x1, y1 - br));
+    if br > 0.0 {
+        let h = k * br;
+        path.push(PathEl::CurveTo(
+            Point::new(x1, y1 - br + h),
+            Point::new(x1 - br + h, y1),
+            Point::new(x1 - br, y1),
+        ));
+    }
+    path.line_to(Point::new(x0 + bl, y1));
+    if bl > 0.0 {
+        let h = k * bl;
+        path.push(PathEl::CurveTo(
+            Point::new(x0 + bl - h, y1),
+            Point::new(x0, y1 - bl + h),
+            Point::new(x0, y1 - bl),
+        ));
+    }
+    path.line_to(Point::new(x0, y0 + tl));
+    if tl > 0.0 {
+        let h = k * tl;
+        path.push(PathEl::CurveTo(
+            Point::new(x0, y0 + tl - h),
+            Point::new(x0 + tl - h, y0),
+            Point::new(x0 + tl, y0),
+        ));
+    }
+    path.close_path();
+    path
+}
+
 /// Effective corner radius for a continuous ("squircle") corner.
 ///
 /// `smoothing` is clamped into `0.0..=1.0` and linearly interpolated:
