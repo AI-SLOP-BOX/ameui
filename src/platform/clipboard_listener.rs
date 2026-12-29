@@ -66,9 +66,15 @@ pub struct NativeClipboardListenerBackend;
 
 impl ClipboardListenerBackend for NativeClipboardListenerBackend {
     fn change_count(&self) -> Option<u64> {
+        #[cfg(all(feature = "clipboard", target_os = "macos"))]
+        {
+            use objc2_app_kit::NSPasteboard;
+            let pasteboard = unsafe { NSPasteboard::generalPasteboard() };
+            Some(unsafe { pasteboard.changeCount() } as u64)
+        }
         #[cfg(all(
             feature = "clipboard",
-            any(target_os = "macos", target_os = "windows", target_os = "linux")
+            any(target_os = "windows", target_os = "linux")
         ))]
         {
             use std::hash::{Hash, Hasher};

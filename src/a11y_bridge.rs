@@ -263,10 +263,15 @@ impl BoundedAnnouncementQueue {
                 .iter()
                 .position(|(_, item)| !item.interrupts())
                 .unwrap_or(0);
-            if let Some((evicted_id, _)) = self.pending.remove(evict_index)
-                && !self.pending.iter().any(|(id, _)| id == &evicted_id)
-            {
-                self.last_announced.remove(&evicted_id);
+            if let Some((evicted_id, _)) = self.pending.remove(evict_index) {
+                // `observe` has already stored this identity's new state, so
+                // only forget an evicted identity when it is not the identity
+                // being enqueued right now and has no other pending entry.
+                if evicted_id != identity
+                    && !self.pending.iter().any(|(id, _)| id == &evicted_id)
+                {
+                    self.last_announced.remove(&evicted_id);
+                }
             }
             self.dropped_count = self.dropped_count.saturating_add(1);
         }
@@ -509,5 +514,20 @@ mod queue_tests {
         queue.clear();
         assert_eq!(queue.tracked_identities(), 0);
         assert_eq!(queue.dropped_count(), 0);
+    }
+
+    #[test]
+    fn eviction_of_the_same_identity_keeps_dedupe_state_for_the_new_value() {
+        let mut queue = BoundedAnnouncementQueue::new(1);
+        let first = A11yNode::new("status", "Sync", "1");
+        let second = A11yNode::new("status", "Sync", "2");
+
+        assert!(queue.observe("status", &first, LivePolicy::Polite, 1).is_delivered());
+        // Evicting the only pending entry (same identity) must not forget the
+        // generation we just recorded, or an identical redraw would speak twice.
+        assert!(queue.observe("status", &second, LivePolicy::Polite, 2).is_delivered());
+        assert_eq!(queue.pending_len(), 1);
+        assert!(queue.observe("status", &second, LivePolicy::Polite, 2).is_coalesced());
+        assert_eq!(queue.tracked_identities(), 1);
     }
 }
