@@ -184,9 +184,7 @@ pub(super) fn validate_kind_details_tail(node: &ViewNode) -> Result<(), String> 
             height,
             source,
             ..
-        } if *width == 0
-            || *height == 0
-            || *width > 4096
+        } if *width > 4096
             || *height > 4096
             || source.chars().count() > 4_194_304 =>
         {

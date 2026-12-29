@@ -178,9 +178,10 @@ pub(super) fn validate_containers_effects(
             source,
             width,
             height,
+            ..
         } => {
-            if *width == 0 || *height == 0 || *width > 4096 || *height > 4096 {
-                return Err("Image dimensions must be between 1 and 4096 logical pixels".to_owned());
+            if *width > 4096 || *height > 4096 {
+                return Err("Image dimensions must be at most 4096 logical pixels".to_owned());
             }
             if source.starts_with("data:") && !source.contains('{') {
                 let Some((_, payload)) = source.split_once(";base64,") else {

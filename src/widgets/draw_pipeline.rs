@@ -594,6 +594,11 @@ impl WidgetRenderer {
         let shell_box = layout.layout(shell)?;
         let top_offset = if self.full_bleed { 0.0 } else { 28.0 };
         let compute_dirty = !reuse_layout || viewport_changed;
+        if viewport_changed {
+            self.layout_motion_tweens.clear();
+            self.vanished_motion_tweens.clear();
+            self.previous_layout_bounds.clear();
+        }
         if reuse_layout && !viewport_changed && !self.previous_layout_bounds.is_empty() {
             self.prune_vanished_motion_tweens();
         } else {

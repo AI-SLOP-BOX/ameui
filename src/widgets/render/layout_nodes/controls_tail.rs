@@ -104,7 +104,6 @@ impl WidgetRenderer {
             ),
             ViewKind::Skeleton { width, height, .. }
             | ViewKind::Svg { width, height, .. }
-            | ViewKind::Image { width, height, .. }
             | ViewKind::AssetImage { width, height, .. } => self.upsert_layout_node(
                 layout,
                 node,
@@ -119,6 +118,33 @@ impl WidgetRenderer {
                 &[],
                 parent_is_horizontal,
             ),
+            ViewKind::Image { width, height, .. } => {
+                let auto_w = *width == 0;
+                let auto_h = *height == 0;
+                self.upsert_layout_node(
+                    layout,
+                    node,
+                    FlexStyle {
+                        size: LayoutSize {
+                            width: if auto_w {
+                                taffy::style::Dimension::auto()
+                            } else {
+                                length(*width as f32)
+                            },
+                            height: if auto_h {
+                                taffy::style::Dimension::auto()
+                            } else {
+                                length(*height as f32)
+                            },
+                        },
+                        flex_grow: if auto_w || auto_h { 1.0 } else { 0.0 },
+                        flex_shrink: if auto_w || auto_h { 1.0 } else { 0.0 },
+                        ..Default::default()
+                    },
+                    &[],
+                    parent_is_horizontal,
+                )
+            }
             ViewKind::Button {
                 swatch_color: Some(_),
                 ..

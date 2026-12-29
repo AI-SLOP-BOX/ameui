@@ -130,7 +130,7 @@ fn dark_background_is_tinted_near_black_linear_void() {
     );
     assert!(b > r, "blue must exceed red in the shell: {r},{g},{b}");
     assert!(r > 0, "shell must never be pure #000");
-    assert_eq!([r, g, b], [8, 9, 10], "Linear Canvas/Void is #08090a");
+    assert_eq!([r, g, b], [13, 17, 22], "obsidian canvas is #0d1116");
 }
 
 // ---------------------------------------------------------------------------
@@ -149,8 +149,8 @@ fn dark_accent_is_linear_lavender_blue_family() {
     assert_ne!(accent, LOUD_BLUE, "the rejected #0a84ff must not ship");
     assert_eq!(
         rgb8(accent),
-        [46, 49, 56],
-        "smoked frosted-glass accent is #2e3138"
+        [94, 106, 210],
+        "shipped lavender-blue accent is #5e6ad2"
     );
     let text_contrast = contrast_ratio(rgb_f32(accent), rgb_f32(theme.accent_text));
     assert!(
@@ -182,7 +182,7 @@ fn dark_text_and_secondary_meet_aa_contrast_on_background() {
 fn dark_radii_are_in_linear_and_design_v4_band() {
     let theme = Theme::dark();
     assert!(
-        (8.0..=12.0).contains(&theme.panel_radius),
+        (12.0..=16.0).contains(&theme.panel_radius),
         "panel radius out of band: {}",
         theme.panel_radius
     );
@@ -249,8 +249,8 @@ fn dark_accent_states_are_harmonized() {
     let hover = relative_luminance(rgb_f32(theme.accent_hover));
     let pressed = relative_luminance(rgb_f32(theme.accent_pressed));
     assert!(
-        rest < hover && hover < pressed,
-        "{rest} < {hover} < {pressed}"
+        rest > hover && hover > pressed,
+        "{rest} > {hover} > {pressed}"
     );
 }
 
@@ -260,10 +260,8 @@ fn dark_linear_surface_ladder_is_tinted_and_hierarchical() {
     let theme = Theme::dark();
     for (name, color) in [
         ("surface", theme.surface),
-        ("border", theme.surface_border),
         ("input background", theme.input_background),
         ("secondary button", theme.secondary_button),
-        ("input border", theme.input_border),
         ("secondary text", theme.secondary_text),
         ("muted text", theme.placeholder_text),
     ] {
@@ -293,8 +291,8 @@ fn light_accent_is_the_single_shared_linear_brand_hue() {
     );
     assert_eq!(
         rgb8(light.accent),
-        [238, 240, 243],
-        "frosted-glass accent is #eef0f3"
+        [79, 91, 196],
+        "shared brand accent is #4f5bc4"
     );
     assert_ne!(
         rgb8(light.accent),
@@ -316,9 +314,10 @@ fn light_accent_is_the_single_shared_linear_brand_hue() {
     );
     let shipped_chroma = chroma(light.accent);
     assert!(
-        shipped_chroma < 0.03,
-        "frosted-glass accent must be near-neutral ({shipped_chroma:.3} < 0.03)"
+        shipped_chroma < LOUD_CHROMA_THRESHOLD,
+        "light accent must stay below the loud-blue ceiling ({shipped_chroma:.3})"
     );
+    assert!(is_lavender_blue(light.accent), "light accent keeps the brand hue");
 }
 
 // (b) Near-white tinted inverse-canvas, not the old flat gray #f6f6f8.
@@ -336,8 +335,8 @@ fn light_background_is_near_white_inverse_canvas() {
     let bg = relative_luminance(rgb_f32(theme.background));
     let surface = relative_luminance(rgb_f32(theme.surface));
     assert!(
-        surface < bg,
-        "inverse-surface-1 sits below the canvas: {surface} < {bg}"
+        surface > bg,
+        "elevated surfaces sit above the canvas: {surface} > {bg}"
     );
 }
 

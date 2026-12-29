@@ -17,6 +17,7 @@ impl WidgetRenderer {
         }
         let mut magnify_changed = self.advance_magnify(Duration::from_secs_f32(elapsed));
         let decay_seconds = self.scroll_physics.decay_seconds;
+        let elapsed_ms = (elapsed * 1000.0).round() as u64;
         let mut changed = false;
         let mut scrolled_sources: Vec<(crate::view::NodePath, f32, f32)> = Vec::new();
         for bounds in &self.scroll_bounds {
@@ -65,13 +66,21 @@ impl WidgetRenderer {
                     bounds.height
                 };
                 let max_overscroll = extent.max(1.0) * 0.55;
-                let (next_overscroll, next_spring_velocity) = step_critically_damped_spring(
-                    motion.overscroll,
-                    motion.spring_velocity,
-                    elapsed,
-                    OVERSCROLL_SPRING_OMEGA,
-                    max_overscroll,
-                );
+                motion.restore_elapsed_ms =
+                    motion.restore_elapsed_ms.saturating_add(elapsed_ms);
+                let (next_overscroll, next_spring_velocity) = if motion.restore_elapsed_ms
+                    >= OVERSCROLL_RESTORE_DEADLINE_MS
+                {
+                    (0.0, 0.0)
+                } else {
+                    step_critically_damped_spring(
+                        motion.overscroll,
+                        motion.spring_velocity,
+                        elapsed,
+                        OVERSCROLL_SPRING_OMEGA,
+                        max_overscroll,
+                    )
+                };
                 if next_overscroll.abs() < OVERSCROLL_SETTLE_PX
                     && next_spring_velocity.abs() < OVERSCROLL_SETTLE_VELOCITY
                 {
@@ -308,6 +317,7 @@ impl WidgetRenderer {
 }
 
 const OVERSCROLL_SPRING_OMEGA: f32 = 20.0;
+const OVERSCROLL_RESTORE_DEADLINE_MS: u64 = 240;
 const OVERSCROLL_SETTLE_PX: f32 = 0.15;
 const OVERSCROLL_SETTLE_VELOCITY: f32 = 1.0;
 

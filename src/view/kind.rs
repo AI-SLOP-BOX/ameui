@@ -367,6 +367,8 @@ pub enum ViewKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         radius: Option<f32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        corner_radii: Option<[f32; 4]>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         border: Option<bool>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         border_width: Option<f32>,
@@ -664,6 +666,8 @@ pub enum ViewKind {
         width: u32,
         height: u32,
         fit: ImageFit,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        corner_radius: Option<f32>,
     },
     AssetImage {
         asset_id: String,
@@ -771,6 +775,8 @@ pub enum ViewKind {
         leading_icon: Option<String>,
         #[serde(default, skip_serializing_if = "is_false")]
         autofocus: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        borderless: bool,
     },
     TextArea {
         value: String,

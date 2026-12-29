@@ -124,6 +124,9 @@ pub(super) fn assemble_table_view(spec: TableViewSpec<'_>) -> View {
     View::accessible(
         table_content,
         crate::view::AccessibilityRole::Table,
-        format!("Table, {filtered_count} rows, {columns_len} columns"),
+        "Table",
     )
+    .with_accessibility_description(format!(
+        "Table, {filtered_count} rows, {columns_len} columns"
+    ))
 }

@@ -155,6 +155,7 @@ fn tile_surface(children: Vec<View>, theme: &ResolvedTheme) -> View {
         background_color: Some(hex(theme.panel)),
         border_color: Some(hairline(theme)),
         radius: Some(6.0),
+        corner_radii: None,
         border: Some(true),
         border_width: None,
         corner_smoothing: None,

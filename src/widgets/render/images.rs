@@ -105,6 +105,7 @@ impl WidgetRenderer {
                 width,
                 height,
                 fit,
+                corner_radius,
             } => {
                 if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
                     return Ok(());
@@ -114,10 +115,19 @@ impl WidgetRenderer {
                 } else {
                     1.0
                 };
-                let clipped =
-                    bounds.size.width < *width as f32 || bounds.size.height < *height as f32;
-                let draw_w = (*width as f32).min(bounds.size.width).max(1.0);
-                let draw_h = (*height as f32).min(bounds.size.height).max(1.0);
+                let requested_w = if *width == 0 {
+                    bounds.size.width
+                } else {
+                    *width as f32
+                };
+                let requested_h = if *height == 0 {
+                    bounds.size.height
+                } else {
+                    *height as f32
+                };
+                let clipped = bounds.size.width < requested_w || bounds.size.height < requested_h;
+                let draw_w = requested_w.min(bounds.size.width).max(1.0);
+                let draw_h = requested_h.min(bounds.size.height).max(1.0);
                 let pixel_width = ((draw_w * scale).ceil() as u32).max(1);
                 let pixel_height = ((draw_h * scale).ceil() as u32).max(1);
                 let animated = self.image_decoder.decode_animated_frame(
@@ -135,14 +145,21 @@ impl WidgetRenderer {
                 };
                 let transform = Affine::translate((f64::from(x), f64::from(y)))
                     * Affine::scale(1.0 / f64::from(scale));
-                if clipped {
-                    let clip_rect = vello::kurbo::Rect::new(
+                let radius = corner_radius.unwrap_or(0.0).max(0.0);
+                if clipped || radius > 0.0 {
+                    let rect = vello::kurbo::Rect::new(
                         f64::from(x),
                         f64::from(y),
                         f64::from(x + bounds.size.width),
                         f64::from(y + bounds.size.height),
                     );
-                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                    if radius > 0.0 {
+                        let max_radius = (bounds.size.width.min(bounds.size.height) * 0.5) as f64;
+                        let shape = rect.to_rounded_rect(f64::from(radius).min(max_radius));
+                        scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &shape);
+                    } else {
+                        scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &rect);
+                    }
                     scene.draw_image(
                         &ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
                         transform,

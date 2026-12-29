@@ -164,6 +164,7 @@ pub struct TextFieldView {
     pub(crate) select_stem: bool,
     pub(crate) select_all_on_focus: bool,
     pub(crate) autofocus: bool,
+    pub(crate) borderless: bool,
     /// REQ-542: when present, this field is also a compact numeric scrub box.
     pub(crate) scrub: Option<DragValueScrub>,
     /// Leading icon rendered inside the field, left-aligned with the text.
@@ -199,6 +200,7 @@ impl TextFieldView {
             select_stem: false,
             select_all_on_focus: false,
             autofocus: false,
+            borderless: false,
             scrub: None,
             leading_icon: None,
         }
@@ -271,6 +273,13 @@ impl TextFieldView {
     /// Requests initial keyboard focus when this field mounts.
     pub fn autofocus(mut self, enabled: bool) -> Self {
         self.autofocus = enabled;
+        self
+    }
+
+    /// Hides the built-in input surface and border so the field can sit
+    /// inside a custom-styled container without a double box.
+    pub fn borderless(mut self, enabled: bool) -> Self {
+        self.borderless = enabled;
         self
     }
 

@@ -97,6 +97,7 @@ pub fn DividerWithThickness(thickness: u32) -> View {
             background_color: Some("#23252a".to_owned()),
             border_color: None,
             radius: Some(0.0),
+            corner_radii: None,
             border: Some(false),
             border_width: None,
             corner_smoothing: None,
@@ -345,6 +346,7 @@ pub fn Image(source: impl Into<String>, width: u32, height: u32) -> View {
         width,
         height,
         fit: ImageFit::Contain,
+        corner_radius: None,
     }
 }
 
@@ -356,6 +358,7 @@ pub fn ImageWithFit(source: impl Into<String>, width: u32, height: u32, fit: Ima
         width,
         height,
         fit,
+        corner_radius: None,
     }
 }
 

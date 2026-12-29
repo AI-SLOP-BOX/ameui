@@ -632,6 +632,7 @@ mod tests {
             scrub,
             leading_icon: None,
             autofocus: false,
+            borderless: false,
         }
     }
 
@@ -778,6 +779,7 @@ mod tests {
                 scrub: None,
                 leading_icon: None,
                 autofocus: false,
+                borderless: false,
             },
             Vec::new(),
         );

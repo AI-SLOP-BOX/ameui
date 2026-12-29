@@ -162,8 +162,7 @@ impl Parser {
         self.expect_symbol('}')?;
         let title = title.ok_or_else(|| self.error_here("window requires `title`"))?;
         let (width, height) = size.ok_or_else(|| self.error_here("window requires `size`"))?;
-        let (min_width, min_height) =
-            min_size.ok_or_else(|| self.error_here("window requires `min_size`"))?;
+        let (min_width, min_height) = min_size.unwrap_or((width, height));
         if width == 0 || height == 0 || min_width == 0 || min_height == 0 {
             return Err(self.error_here("window sizes must be positive"));
         }

@@ -94,9 +94,11 @@ impl StaticViewEmitter {
                 width,
                 height,
                 fit,
+                corner_radius,
             } => {
+                let cr = opt_f32(*corner_radius);
                 self.output.push_str(&format!(
-                    "ame_ui::view::View::Image {{ source: {source:?}.to_owned(), width: {width}, height: {height}, fit: ame_ui::view::ImageFit::{fit:?} }}"
+                    "ame_ui::view::View::Image {{ source: {source:?}.to_owned(), width: {width}, height: {height}, fit: ame_ui::view::ImageFit::{fit:?}, corner_radius: {cr} }}"
                 ));
             }
             crate::view::ViewKind::AssetImage {
