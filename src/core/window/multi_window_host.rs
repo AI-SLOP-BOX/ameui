@@ -116,7 +116,8 @@ impl MultiWindowHost {
 
     pub(crate) fn clear_all(&mut self) {
         WindowManager::unregister_native_window(PRIMARY_WINDOW_KEY);
-        for (key, _) in self.secondary.drain() {
+        for (key, mut state) in self.secondary.drain() {
+            state.outbound_pointer_capture.cancel();
             WindowManager::unregister_native_window(&key);
         }
         self.winit_to_key.clear();
@@ -126,6 +127,7 @@ impl MultiWindowHost {
         self.graph = WindowGraph::default();
         self.cross_window_dnd = crate::cross_window_dnd::DndBroker::new();
         self.dnd_window_ids.clear();
+        self.next_dnd_window_id = 0;
         self.publish_snapshot();
     }
 
@@ -158,16 +160,33 @@ impl MultiWindowHost {
         window: &Window,
         accepts: Vec<crate::cross_window_dnd::PayloadType>,
     ) {
-        let id = self.dnd_window_id(window.id());
+        let bounds = Self::window_dnd_bounds(window);
+        self.register_cross_window_window_for_id(window.id(), accepts, bounds);
+    }
+
+    fn register_cross_window_window_for_id(
+        &mut self,
+        winit_id: WindowId,
+        accepts: Vec<crate::cross_window_dnd::PayloadType>,
+        bounds: Option<crate::cross_window_dnd::WindowGeometry>,
+    ) {
+        let id = self.dnd_window_id(winit_id);
         let target = crate::cross_window_dnd::DropTarget::new(id, accepts);
-        let _ = self
-            .cross_window_dnd
-            .register(target, Self::window_dnd_bounds(window));
+        let _ = self.cross_window_dnd.register(target, bounds);
     }
 
     /// Updates a registered window's desktop bounds after move/resize.
     pub(crate) fn refresh_cross_window_bounds(&mut self, window: &Window) {
-        let Some(id) = self.dnd_window_ids.get(&window.id()).copied() else {
+        let bounds = Self::window_dnd_bounds(window);
+        self.refresh_cross_window_bounds_for_id(window.id(), bounds);
+    }
+
+    fn refresh_cross_window_bounds_for_id(
+        &mut self,
+        winit_id: WindowId,
+        bounds: Option<crate::cross_window_dnd::WindowGeometry>,
+    ) {
+        let Some(id) = self.dnd_window_ids.get(&winit_id).copied() else {
             return;
         };
         let accepts = self
@@ -176,13 +195,15 @@ impl MultiWindowHost {
             .map(|registered| registered.accepts.clone())
             .unwrap_or_default();
         let target = crate::cross_window_dnd::DropTarget::new(id, accepts);
-        let _ = self
-            .cross_window_dnd
-            .register(target, Self::window_dnd_bounds(window));
+        let _ = self.cross_window_dnd.register(target, bounds);
     }
 
     pub(crate) fn unregister_cross_window_window(&mut self, window: &Window) {
-        if let Some(id) = self.dnd_window_ids.remove(&window.id()) {
+        self.unregister_cross_window_window_for_id(window.id());
+    }
+
+    fn unregister_cross_window_window_for_id(&mut self, winit_id: WindowId) {
+        if let Some(id) = self.dnd_window_ids.remove(&winit_id) {
             self.cross_window_dnd.unregister(id);
         }
     }
@@ -658,13 +679,12 @@ impl MultiWindowHost {
             if let Some(closed_key) = self.graph_to_key.remove(&closed_id) {
                 self.key_to_graph.remove(&closed_key);
                 WindowManager::unregister_native_window(&closed_key);
-                if let Some(removed) = self.secondary.remove(&closed_key) {
+                if let Some(mut removed) = self.secondary.remove(&closed_key) {
+                    removed.outbound_pointer_capture.cancel();
                     if let Some(path) = removed.restore_geometry_path.as_deref() {
                         persist_window_geometry_to_path(&removed.window, path);
                     }
-                    if let Some(dnd_id) = self.dnd_window_ids.remove(&removed.window.id()) {
-                        self.cross_window_dnd.unregister(dnd_id);
-                    }
+                    self.unregister_cross_window_window(&removed.window);
                     self.winit_to_key.remove(&removed.window.id());
                 }
             }
@@ -911,6 +931,136 @@ mod tests {
         assert_eq!(
             manager.focused_window_key().as_deref(),
             Some(PRIMARY_WINDOW_KEY)
+        );
+    }
+
+    #[test]
+    fn cross_window_registration_tracks_primary_secondary_and_teardown() {
+        let mut host = MultiWindowHost::new();
+        let primary = WindowId::from(21u64);
+        let secondary = WindowId::from(22u64);
+        host.register_primary(primary);
+        let text = vec![crate::cross_window_dnd::PayloadType::text()];
+        host.register_cross_window_window_for_id(
+            primary,
+            text.clone(),
+            Some(crate::cross_window_dnd::WindowGeometry::new(
+                0.0, 0.0, 300.0, 200.0,
+            )),
+        );
+        host.register_cross_window_window_for_id(
+            secondary,
+            text.clone(),
+            Some(crate::cross_window_dnd::WindowGeometry::new(
+                400.0, 0.0, 300.0, 200.0,
+            )),
+        );
+        assert_eq!(host.cross_window_dnd().windows().len(), 2);
+        let primary_dnd = host.dnd_window_ids[&primary];
+        let secondary_dnd = host.dnd_window_ids[&secondary];
+        assert_eq!(
+            host.cross_window_dnd().window_at(10.0, 10.0),
+            Some(primary_dnd)
+        );
+        assert_eq!(
+            host.cross_window_dnd().window_at(410.0, 10.0),
+            Some(secondary_dnd)
+        );
+
+        host.cross_window_dnd_mut()
+            .begin(crate::cross_window_dnd::TypedPayload::text(
+                "payload",
+                primary_dnd,
+            ))
+            .expect("registered source starts a drag");
+        let update = host
+            .cross_window_dnd_mut()
+            .pointer_moved(410.0, 10.0)
+            .expect("pointer over secondary");
+        assert_eq!(update.target, Some(secondary_dnd));
+        assert!(update.accepted);
+
+        host.refresh_cross_window_bounds_for_id(
+            secondary,
+            Some(crate::cross_window_dnd::WindowGeometry::new(
+                800.0, 0.0, 300.0, 200.0,
+            )),
+        );
+        assert_eq!(host.cross_window_dnd().window_at(410.0, 10.0), None);
+        assert_eq!(
+            host.cross_window_dnd().window_at(10.0, 10.0),
+            Some(primary_dnd)
+        );
+        assert_eq!(
+            host.cross_window_dnd().window_at(810.0, 10.0),
+            Some(secondary_dnd)
+        );
+
+        host.unregister_cross_window_window_for_id(secondary);
+        assert!(host.cross_window_dnd().window(secondary_dnd).is_none());
+        assert!(host.dnd_window_ids.get(&secondary).is_none());
+        assert!(
+            !host.cross_window_dnd().is_active(),
+            "removing the hovered target cancels the active drag"
+        );
+        host.cross_window_dnd_mut()
+            .begin(crate::cross_window_dnd::TypedPayload::text(
+                "payload",
+                primary_dnd,
+            ))
+            .expect("source re-registers its drag");
+        assert!(host.cross_window_dnd().is_active());
+        host.unregister_cross_window_window_for_id(primary);
+        assert!(!host.cross_window_dnd().is_active());
+        assert!(host.cross_window_dnd().windows().is_empty());
+    }
+
+    #[test]
+    fn clear_all_resets_cross_window_broker_and_registration_ids() {
+        let mut host = MultiWindowHost::new();
+        let primary = WindowId::from(30u64);
+        let secondary = WindowId::from(31u64);
+        host.register_primary(primary);
+        host.register_cross_window_window_for_id(
+            primary,
+            vec![crate::cross_window_dnd::PayloadType::text()],
+            Some(crate::cross_window_dnd::WindowGeometry::new(
+                0.0, 0.0, 100.0, 100.0,
+            )),
+        );
+        host.register_cross_window_window_for_id(
+            secondary,
+            vec![crate::cross_window_dnd::PayloadType::text()],
+            Some(crate::cross_window_dnd::WindowGeometry::new(
+                200.0, 0.0, 100.0, 100.0,
+            )),
+        );
+        let primary_dnd = host.dnd_window_ids[&primary];
+        host.cross_window_dnd_mut()
+            .begin(crate::cross_window_dnd::TypedPayload::text(
+                "payload",
+                primary_dnd,
+            ))
+            .unwrap();
+        assert!(host.cross_window_dnd().is_active());
+
+        host.clear_all();
+        assert!(host.cross_window_dnd().windows().is_empty());
+        assert!(!host.cross_window_dnd().is_active());
+        assert!(host.dnd_window_ids.is_empty());
+
+        let resumed = WindowId::from(40u64);
+        host.register_cross_window_window_for_id(
+            resumed,
+            vec![crate::cross_window_dnd::PayloadType::text()],
+            Some(crate::cross_window_dnd::WindowGeometry::new(
+                0.0, 0.0, 100.0, 100.0,
+            )),
+        );
+        assert_eq!(
+            host.dnd_window_ids[&resumed],
+            crate::cross_window_dnd::WindowId(1),
+            "registration ids restart after teardown"
         );
     }
 
