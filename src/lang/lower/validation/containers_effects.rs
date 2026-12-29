@@ -193,6 +193,30 @@ pub(super) fn validate_containers_effects(
                     .map_err(|error| format!("invalid base64 image data: {error}"))?;
             }
         }
+        Widget::Bitmap {
+            asset_id,
+            revision,
+            width,
+            height,
+            ..
+        } => {
+            if check_expression(asset_id, ctx.state_types)? != AmeType::String {
+                return Err("Bitmap ID expression must have type String".to_owned());
+            }
+            let invalid_static_id = match asset_id {
+                Expr::Literal(Value::String(id)) => id.is_empty() || id.chars().count() > 1024,
+                _ => false,
+            };
+            if invalid_static_id
+                || *revision > crate::asset::MAX_SAFE_ASSET_REVISION
+                || *width == 0
+                || *height == 0
+                || *width > 4096
+                || *height > 4096
+            {
+                return Err("Bitmap ID, revision, or dimensions are outside the supported range".to_owned());
+            }
+        }
         Widget::AssetImage {
             asset_id,
             revision,

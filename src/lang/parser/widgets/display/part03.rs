@@ -146,26 +146,47 @@ impl Parser {
                 let name = self.parse_expression()?;
                 self.expect_symbol(',')?;
                 let size = self.take_u32("icon size")?;
-                let color = if self.at_symbol(',') {
+                let mut color = None;
+                let mut spin_ms = None;
+                while self.at_symbol(',') {
                     self.advance();
-                    self.expect_keyword("color")?;
+                    let option = self.take_ident("Icon option (color, spin, spin_ms)")?;
                     self.expect_symbol(':')?;
-                    let (color_line, color_column) = self.location();
-                    let color = self.take_string("#RRGGBB icon color")?;
-                    if color.len() != 7
-                        || !color.starts_with('#')
-                        || !color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
-                    {
-                        return Err(self.error_at(
-                            color_line,
-                            color_column,
-                            "icon color must use #RRGGBB",
-                        ));
+                    match option.as_str() {
+                        "color" if color.is_none() => {
+                            let (color_line, color_column) = self.location();
+                            let value = self.take_string("#RRGGBB icon color")?;
+                            if value.len() != 7
+                                || !value.starts_with('#')
+                                || !value[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+                            {
+                                return Err(self.error_at(
+                                    color_line,
+                                    color_column,
+                                    "icon color must use #RRGGBB",
+                                ));
+                            }
+                            color = Some(value);
+                        }
+                        "spin" if spin_ms.is_none() => {
+                            if self.take_bool("icon spin")? {
+                                spin_ms = Some(1000);
+                            }
+                        }
+                        "spin_ms" if spin_ms.is_none() => {
+                            let ms = self.take_u32("icon spin_ms")?;
+                            if !(100..=60_000).contains(&ms) {
+                                return Err(self.error_here("icon spin_ms must be between 100 and 60000"));
+                            }
+                            spin_ms = Some(ms);
+                        }
+                        "color" => return Err(self.error_here("Icon option `color` is repeated")),
+                        "spin" | "spin_ms" => {
+                            return Err(self.error_here("Icon spin option is repeated"));
+                        }
+                        other => return Err(self.error_here(format!("unknown Icon option `{other}`"))),
                     }
-                    Some(color)
-                } else {
-                    None
-                };
+                }
                 self.expect_symbol(')')?;
                 if !(8..=256).contains(&size) {
                     return Err(self.error_here("icon size must be between 8 and 256"));
@@ -180,7 +201,7 @@ impl Parser {
                         format!("unknown Ame icon `{static_name}`"),
                     ));
                 }
-                Ok(Widget::Icon { name, size, color })
+                Ok(Widget::Icon { name, size, color, spin_ms })
             }
             "Image" => {
                 self.expect_symbol('(')?;
@@ -265,6 +286,41 @@ impl Parser {
                     revision,
                     width,
                     height,
+                })
+            }
+            "Bitmap" => {
+                self.expect_symbol('(')?;
+                let asset_id = self.parse_expression()?;
+                self.expect_symbol(',')?;
+                let revision = u64::from(self.take_u32("bitmap revision")?);
+                let width = self.take_u32_after_comma("bitmap width")?;
+                let height = self.take_u32_after_comma("bitmap height")?;
+                let mut fit = None;
+                while self.at_symbol(',') {
+                    self.advance();
+                    let option = self.take_ident("Bitmap option")?;
+                    self.expect_symbol(':')?;
+                    match option.as_str() {
+                        "fit" if fit.is_none() => {
+                            let value = self.take_ident("bitmap fit (cover, contain, fill)")?;
+                            fit = Some(match value.as_str() {
+                                "cover" => ImageFit::Cover,
+                                "contain" => ImageFit::Contain,
+                                "fill" | "stretch" => ImageFit::Fill,
+                                other => return Err(self.error_here(format!("unknown Bitmap fit `{other}`; use cover, contain, or fill"))),
+                            });
+                        }
+                        "fit" => return Err(self.error_here("Bitmap option `fit` is repeated")),
+                        other => return Err(self.error_here(format!("unknown Bitmap option `{other}`"))),
+                    }
+                }
+                self.expect_symbol(')')?;
+                Ok(Widget::Bitmap {
+                    asset_id,
+                    revision,
+                    width,
+                    height,
+                    fit,
                 })
             }
             "Checkbox" => {

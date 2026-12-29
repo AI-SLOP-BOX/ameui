@@ -8,6 +8,16 @@ pub use canvas_dispatch::{
 };
 
 pub trait App {
+    /// Receives the current logical-pixel bounds for an embedded native view
+    /// slot (`NativeSurface("id")` in `.ame` or `View::native_surface`).
+    /// Hosts position their platform view (WebView / GeckoView) here while
+    /// AmeUI chrome paints above it.
+    fn on_native_surface_layout(&mut self, _surface_id: &str, _bounds: NativeSurfaceBounds) {}
+
+    /// Called when a previously published `NativeSurface` id is no longer
+    /// present in the current view tree.
+    fn on_native_surface_removed(&mut self, _surface_id: &str) {}
+
     /// Called when Ame can deliver messages from background work to this app.
     fn on_event_loop_ready(&mut self, _sender: AppEventSender) {}
 

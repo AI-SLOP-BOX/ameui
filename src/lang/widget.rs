@@ -15,6 +15,7 @@ pub(crate) use enum_expr::EnumExpr;
 pub(crate) enum Widget {
     AlignGroup(Vec<Widget>),
     Canvas(String),
+    NativeSurface(String),
     Stack {
         axis: StackAxis,
         spacing: u32,
@@ -526,6 +527,10 @@ pub(crate) enum Widget {
         name: Expr,
         size: u32,
         color: Option<String>,
+        spin_ms: Option<u32>,
+    },
+    AutoHide {
+        child: Box<Widget>,
     },
     Image {
         source: String,
@@ -539,6 +544,13 @@ pub(crate) enum Widget {
         revision: u64,
         width: u32,
         height: u32,
+    },
+    Bitmap {
+        asset_id: Expr,
+        revision: u64,
+        width: u32,
+        height: u32,
+        fit: Option<ImageFit>,
     },
     Checkbox {
         label: String,
@@ -734,7 +746,13 @@ pub(crate) enum Widget {
         kind: crate::view::LedgerKind,
         title: String,
         children: Vec<Widget>,
+    },    BottomSheet {
+        id: String,
+        dismiss_action: String,
+        base: Box<Widget>,
+        content: Box<Widget>,
     },
+
     DeckSwitcher {
         config: crate::deck_switcher::DeckConfig,
         header: bool,

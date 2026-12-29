@@ -42,6 +42,15 @@ impl Parser {
                 }
                 Ok(Widget::Canvas(canvas_id))
             }
+            "NativeSurface" => {
+                self.expect_symbol('(')?;
+                let surface_id = self.take_string("native surface slot ID")?;
+                self.expect_symbol(')')?;
+                if surface_id.trim().is_empty() || surface_id.chars().count() > 128 {
+                    return Err(self.error_at(line, column, "native surface ID must contain 1–128 characters"));
+                }
+                Ok(Widget::NativeSurface(surface_id))
+            }
             "VStack" | "HStack" => {
                 self.expect_symbol('(')?;
                 self.expect_keyword("spacing")?;
@@ -311,6 +320,15 @@ impl Parser {
                     kind,
                     title,
                     children,
+                })
+            }
+            "AutoHide" => {
+                let children = self.parse_widget_block_children()?;
+                if children.len() != 1 {
+                    return Err(self.error_here("AutoHide requires exactly one child widget"));
+                }
+                Ok(Widget::AutoHide {
+                    child: Box::new(children.into_iter().next().unwrap()),
                 })
             }
             "DeckSwitcher" => {

@@ -8,6 +8,7 @@ impl crate::app::App for AmeRuntime {
     fn set_layout_viewport(&mut self, viewport: crate::app::Viewport) {
         let sizes = [f64::from(viewport.width), f64::from(viewport.height)];
         self.set_viewport_dimensions(sizes);
+        self.sync_environment_tokens();
     }
 
     fn on_event_loop_ready(&mut self, sender: crate::app::AppEventSender) {
@@ -215,12 +216,14 @@ impl crate::app::App for AmeRuntime {
     }
 
     fn try_shared_view_tree(&mut self) -> Result<Option<ViewTree>, String> {
+        self.sync_environment_tokens();
         self.view_tree()
             .map(Some)
             .map_err(|error| error.to_string())
     }
 
     fn try_shared_view_tree_arc(&mut self) -> Result<Option<Arc<ViewTree>>, String> {
+        self.sync_environment_tokens();
         self.cached_view_tree_arc()
             .map(Some)
             .map_err(|error| error.to_string())
@@ -252,6 +255,7 @@ impl crate::app::App for AmeRuntime {
     fn on_event(&mut self, event: &crate::event::AmeEvent) {
         if let crate::event::AmeEvent::SystemThemeChanged { dark } = event {
             self.system_dark = Some(*dark);
+            self.sync_environment_tokens();
             return;
         }
         if let crate::event::AmeEvent::NotificationRetry { action_id }

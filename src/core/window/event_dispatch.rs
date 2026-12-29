@@ -160,6 +160,7 @@ impl<A: App> AmeApplication<A> {
                     self.widgets.begin_overlay_dismiss(*x, *y);
                     self.widgets.release_focused_button();
                     let _ = self.widgets.begin_deck_switcher_drag(*x, *y);
+                    let _ = self.widgets.begin_bottom_sheet_drag(*x, *y);
                     let timeline_press =
                         self.widgets
                             .begin_timeline_drag(&mut self.view_state, *x, *y);
@@ -404,6 +405,15 @@ impl<A: App> AmeApplication<A> {
                     .saturating_duration_since(self.event_entry_instant)
                     .as_secs_f64()
                     * 1000.0;
+                if let Some(release) = self.widgets.end_bottom_sheet_drag(*x, *y)
+                    && release.dismissed
+                {
+                    if let Some(action) = release.dismiss_action {
+                        self.notify_named_action(release.id, action, "dismissed".to_owned());
+                    }
+                    self.widgets.cancel_button_press();
+                    self.widgets.cancel_pointer_drag();
+                }
                 let deck_release = self.widgets.end_deck_switcher_drag(*x, *y);
                 if let Some(release) = &deck_release {
                     if let (Some(action), Some(index)) =

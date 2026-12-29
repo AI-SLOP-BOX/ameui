@@ -97,6 +97,14 @@ impl Default for WidgetRenderer {
             deck_source_counts: HashMap::new(),
             deck_animation_clock: HashMap::new(),
             active_deck_drag: None,
+            auto_hide_target: 0.0,
+            auto_hide_progress: 0.0,
+            auto_hide_last_tick: None,
+            bottom_sheet_states: HashMap::new(),
+            bottom_sheet_bounds: Vec::new(),
+            bottom_sheet_ticks: HashMap::new(),
+            active_bottom_sheet: None,
+            bottom_sheet_pointer_samples: Vec::new(),
             deck_pointer_samples: Vec::new(),
             last_timeline_press: None,
             date_picker_bounds: Vec::new(),
@@ -123,6 +131,7 @@ impl Default for WidgetRenderer {
             virtual_item_widths: HashMap::new(),
             virtual_measure_signatures: HashMap::new(),
             canvas_bounds: Vec::new(),
+            native_surfaces: Vec::new(),
             canvas_scene_cache: HashMap::new(),
             canvas_revision_cache: HashMap::new(),
             canvas_frame_dirty_cache: HashMap::new(),
@@ -439,6 +448,14 @@ impl WidgetRenderer {
     }
 
     /// Find current rendered bounds for a captured canvas identifier.
+    /// Current logical-pixel bounds of every painted `NativeSurface` slot.
+    pub fn native_surface_bounds(&self) -> Vec<(String, crate::app::NativeSurfaceBounds)> {
+        self.native_surfaces
+            .iter()
+            .map(|record| (record.surface_id.clone(), record.bounds))
+            .collect()
+    }
+
     pub fn canvas_bounds(&self, canvas_id: &str) -> Option<crate::app::CanvasBounds> {
         let index = *self.canvas_by_id.get(canvas_id)?;
         self.canvas_bounds.get(index).map(|(_, bounds)| *bounds)

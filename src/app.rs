@@ -72,6 +72,16 @@ pub use traits::{
     App, CanvasSlotDispatch, ClosureCanvasDispatch, TextEditUndoAction, TextEditUndoRecord,
 };
 
+/// Logical-pixel bounds assigned to a `NativeSurface` embed slot.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NativeSurfaceBounds {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub scale_factor: f32,
+}
+
 /// Thread-safe sender for messages delivered to an app on Ame's native event
 /// loop. Use it when a background operation must return data to app state.
 #[derive(Clone)]
