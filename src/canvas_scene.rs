@@ -109,10 +109,8 @@ pub fn hit_test_scene_at<T: Span>(
     tolerance_px: f64,
 ) -> Option<&T> {
     let world_x = camera.screen_to_world(Point2::new(screen_x, screen_y)).x;
-    let world_tol_x = camera
-        .screen_to_world(Point2::new(screen_x + tolerance_px.max(0.0), screen_y))
-        .x;
-    let tol_world = (world_tol_x - world_x).abs();
+    let tol = camera.screen_vector_to_world(Point2::new(tolerance_px.max(0.0), 0.0));
+    let tol_world = (tol.x * tol.x + tol.y * tol.y).sqrt();
     items.iter().rev().find(|item| {
         let (s, e) = item.value_span();
         let (min_v, max_v) = if s <= e { (s, e) } else { (e, s) };
@@ -443,5 +441,19 @@ mod tests {
         emitter.step(0.1);
         let particle_scene = emitter.to_canvas_scene();
         assert_eq!(particle_scene.visible(camera()).len(), 1);
+    }
+
+    #[test]
+    fn rotated_camera_keeps_pixel_tolerance_in_world_units() {
+        let cam = Camera2D::new(Point2::new(0.0, 0.0), 1.0)
+            .with_rotation(std::f64::consts::FRAC_PI_2)
+            .transform(800.0, 400.0);
+        let scene = CanvasScene::with_items(vec![CanvasItem::new(1, 10.0, 20.0, "item")]);
+        let screen = cam.world_to_screen(Point2::new(9.5, 0.0));
+        assert_eq!(
+            hit_test_scene_at(scene.items(), cam, screen.x, screen.y, 1.0).map(|item| item.id),
+            Some(1),
+            "a click 0.5px outside the span must still hit with a 1px tolerance"
+        );
     }
 }
