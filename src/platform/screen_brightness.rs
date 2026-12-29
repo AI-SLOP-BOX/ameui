@@ -23,6 +23,67 @@ impl ScreenBrightnessBackend for NoopScreenBrightnessBackend {
     }
 }
 
+
+/// Native backlight backend using Linux sysfs backlight devices.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeScreenBrightnessBackend;
+
+fn linux_backlight_dir() -> Option<std::path::PathBuf> {
+    let entries = std::fs::read_dir("/sys/class/backlight").ok()?;
+    entries.flatten().map(|entry| entry.path()).next()
+}
+
+impl ScreenBrightnessBackend for NativeScreenBrightnessBackend {
+    fn get_brightness(&self) -> Option<f32> {
+        #[cfg(target_os = "linux")]
+        {
+            let dir = linux_backlight_dir()?;
+            let current = std::fs::read_to_string(dir.join("brightness"))
+                .ok()?
+                .trim()
+                .parse::<f32>()
+                .ok()?;
+            let max = std::fs::read_to_string(dir.join("max_brightness"))
+                .ok()?
+                .trim()
+                .parse::<f32>()
+                .ok()?;
+            if max <= 0.0 || !current.is_finite() || !max.is_finite() {
+                return None;
+            }
+            Some(clamp_brightness(current / max))
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            None
+        }
+    }
+
+    fn set_brightness(&self, value: f32) -> Result<(), String> {
+        #[cfg(target_os = "linux")]
+        {
+            let dir = linux_backlight_dir()
+                .ok_or_else(|| "no Linux backlight device is available".to_string())?;
+            let max = std::fs::read_to_string(dir.join("max_brightness"))
+                .map_err(|error| format!("cannot read max_brightness: {error}"))?
+                .trim()
+                .parse::<f32>()
+                .map_err(|error| format!("invalid max_brightness: {error}"))?;
+            if max <= 0.0 || !max.is_finite() {
+                return Err("invalid max_brightness".to_string());
+            }
+            let raw = (clamp_brightness(value) * max).round() as u32;
+            std::fs::write(dir.join("brightness"), raw.to_string())
+                .map_err(|error| format!("cannot write brightness: {error}"))
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = value;
+            Err("set_screen_brightness is not connected on this platform".to_string())
+        }
+    }
+}
+
 /// Clamps brightness to `0.0..=1.0`, mapping `NaN` to `0.0`.
 #[must_use]
 pub fn clamp_brightness(value: f32) -> f32 {
@@ -88,12 +149,26 @@ pub fn set_screen_brightness_with(
 
 /// Reads screen brightness using the default platform backend.
 pub fn get_screen_brightness() -> Option<f32> {
-    get_screen_brightness_with(&NoopScreenBrightnessBackend)
+    #[cfg(target_os = "linux")]
+    {
+        get_screen_brightness_with(&NativeScreenBrightnessBackend)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        get_screen_brightness_with(&NoopScreenBrightnessBackend)
+    }
 }
 
 /// Sets screen brightness (clamped to `0.0..=1.0`) using the default platform backend.
 pub fn set_screen_brightness(value: f32) -> Result<(), String> {
-    set_screen_brightness_with(value, &NoopScreenBrightnessBackend)
+    #[cfg(target_os = "linux")]
+    {
+        set_screen_brightness_with(value, &NativeScreenBrightnessBackend)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        set_screen_brightness_with(value, &NoopScreenBrightnessBackend)
+    }
 }
 
 #[cfg(test)]
@@ -120,8 +195,8 @@ mod tests {
 
     #[test]
     fn clamps_and_roundtrips_brightness() {
-        assert_eq!(get_screen_brightness(), None);
-        assert!(set_screen_brightness(0.5).is_err());
+        assert_eq!(get_screen_brightness_with(&NoopScreenBrightnessBackend), None);
+        assert!(set_screen_brightness_with(0.5, &NoopScreenBrightnessBackend).is_err());
         assert_eq!(clamp_brightness(f32::NAN), 0.0);
         assert_eq!(clamp_brightness(-0.3), 0.0);
         assert_eq!(clamp_brightness(1.8), 1.0);

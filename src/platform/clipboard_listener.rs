@@ -46,12 +46,51 @@ impl ClipboardChangeTracker {
         let next = backend.change_count()?;
         self.observe(next)
     }
+
+    /// Polls the native clipboard backend available on this platform.
+    pub fn poll_native(&mut self) -> Option<ClipboardChangeEvent> {
+        self.poll(&NativeClipboardListenerBackend)
+    }
 }
 
 /// Host backend contract for subscribing to clipboard changes.
 pub trait ClipboardListenerBackend {
     /// Returns the current clipboard change counter, when supported by the host.
     fn change_count(&self) -> Option<u64>;
+}
+
+
+/// Native clipboard polling backend backed by the desktop clipboard adapter.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeClipboardListenerBackend;
+
+impl ClipboardListenerBackend for NativeClipboardListenerBackend {
+    fn change_count(&self) -> Option<u64> {
+        #[cfg(all(
+            feature = "clipboard",
+            any(target_os = "macos", target_os = "windows", target_os = "linux")
+        ))]
+        {
+            use std::hash::{Hash, Hasher};
+            let mut clipboard = arboard::Clipboard::new().ok()?;
+            let text = clipboard.get_text().ok()?;
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            text.hash(&mut hasher);
+            Some(hasher.finish())
+        }
+        #[cfg(not(all(
+            feature = "clipboard",
+            any(target_os = "macos", target_os = "windows", target_os = "linux")
+        )))]
+        {
+            None
+        }
+    }
+}
+
+/// Polls the native clipboard listener backend.
+pub fn native_clipboard_change_count() -> Option<u64> {
+    NativeClipboardListenerBackend.change_count()
 }
 
 /// Default no-op backend reporting no clipboard change counter.
