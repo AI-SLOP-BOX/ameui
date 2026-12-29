@@ -485,3 +485,93 @@ fn ime_enabled_does_not_suppress_text_input_and_single_line_caret_stays_in_box()
         field.y + field.height
     );
 }
+
+#[test]
+fn coalesced_canvas_moves_are_delivered_in_canvas_local_coordinates() {
+    struct CoalescingMoveApp {
+        events: Vec<crate::app::CanvasPointerEvent>,
+    }
+    impl App for CoalescingMoveApp {
+        fn on_canvas_pointer_event(
+            &mut self,
+            _canvas_id: &str,
+            event: crate::app::CanvasPointerEvent,
+        ) -> bool {
+            let phase = event.phase;
+            self.events.push(event);
+            phase != crate::app::CanvasPointerPhase::Up
+        }
+
+        fn canvas_move_coalescing_ms(&self) -> Option<f64> {
+            Some(8.0)
+        }
+    }
+
+    let state_context = StateContext::default();
+    let mut app = AmeApplication::new(
+        CoalescingMoveApp { events: Vec::new() },
+        state_context.clone(),
+        state_context.view_state_store(),
+    );
+    let built = View::Canvas("scene".to_owned())
+        .padding(24)
+        .frame(Some(200), Some(160))
+        .build()
+        .expect("canvas tree builds");
+    app.widgets
+        .draw_with_canvas(
+            &mut vello::Scene::new(),
+            &built.tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 240,
+            },
+            &mut app.view_state,
+            &crate::theme::Theme::default(),
+            1.0,
+            |_, _, _| {},
+        )
+        .expect("canvas lays out");
+    let bounds = app.widgets.canvas_bounds("scene").expect("canvas bounds");
+    assert!(bounds.x > 0.0 && bounds.y > 0.0);
+
+    let down_x = f64::from(bounds.x) + 40.0;
+    let down_y = f64::from(bounds.y) + 30.0;
+    assert!(app.dispatch_canvas_pointer(&AmeEvent::PointerDown {
+        button: crate::event::PointerButton::Primary,
+        x: down_x,
+        y: down_y,
+    }));
+    assert!(app.dispatch_canvas_pointer(&AmeEvent::PointerMoved {
+        x: down_x + 5.0,
+        y: down_y + 1.0,
+    }));
+    assert!(app.dispatch_canvas_pointer(&AmeEvent::PointerMoved {
+        x: down_x + 7.0,
+        y: down_y + 2.0,
+    }));
+    std::thread::sleep(std::time::Duration::from_millis(12));
+    assert!(app.dispatch_canvas_pointer(&AmeEvent::PointerMoved {
+        x: down_x + 9.0,
+        y: down_y + 3.0,
+    }));
+
+    let delivered = app
+        .app
+        .events
+        .iter()
+        .rev()
+        .find(|event| event.phase == crate::app::CanvasPointerPhase::Moved)
+        .expect("coalesced move delivered");
+    assert_eq!((delivered.x, delivered.y), (49.0, 33.0));
+    assert_eq!(delivered.coalesced_samples.len(), 2);
+    assert_eq!(
+        delivered
+            .coalesced_samples
+            .iter()
+            .map(|sample| (sample.x, sample.y))
+            .collect::<Vec<_>>(),
+        vec![(45.0, 31.0), (47.0, 32.0)],
+        "coalesced samples must share the canvas-local origin of the current sample"
+    );
+}

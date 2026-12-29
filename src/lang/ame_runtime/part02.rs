@@ -13,7 +13,7 @@ impl AmeRuntime {
                     .insert((name.to_owned(), key_field.clone()), generation);
             }
         }
-        if let Some((root, _)) = name.split_once('.') {
+        if name.contains('.') {
             for (index, _) in name.match_indices('.') {
                 let ancestor = &name[..index];
                 let entry = self
@@ -22,8 +22,6 @@ impl AmeRuntime {
                     .or_default();
                 *entry = entry.saturating_add(1);
             }
-            let entry = self.binding_generations.entry(root.to_owned()).or_default();
-            *entry = entry.saturating_add(1);
         } else {
             let prefix = format!("{name}.");
             for (key, entry) in &mut self.binding_generations {

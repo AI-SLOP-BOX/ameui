@@ -349,7 +349,11 @@ app PatchGenApp {
     runtime
         .set_binding("user.age", crate::lang::Value::Int(42))
         .unwrap();
-    assert!(*runtime.binding_generations().get("user").unwrap_or(&0) > g_before);
+    assert_eq!(
+        *runtime.binding_generations().get("user").unwrap_or(&0),
+        g_before + 1,
+        "a nested binding update bumps each ancestor generation exactly once"
+    );
     assert!(format!("{:?}", runtime.view_tree().unwrap()).contains("42"));
 }
 
