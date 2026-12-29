@@ -112,7 +112,7 @@ impl Default for ParsedArgs {
             report_html_path: None,
             assets_dir: None,
             full_page: false,
-            full_bleed: false,
+            full_bleed: true,
             content_max_width: None,
             scroll_x: None,
             scroll_y: None,
@@ -755,5 +755,15 @@ mod tests {
                 steps: None,
             } if label == "Scrubber" && (*dx + 20.0).abs() < 1e-6 && (*dy - 5.0).abs() < 1e-6
         ));
+    }
+
+    #[test]
+    fn default_measure_layout_is_full_bleed() {
+        let parsed = parse_arguments(vec!["--viewport".into(), "390x844".into()])
+            .expect("default measure arguments parse");
+        assert!(
+            parsed.full_bleed,
+            "measure must render the root edge-to-edge without implicit chrome margins"
+        );
     }
 }
