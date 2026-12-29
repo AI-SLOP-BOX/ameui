@@ -56,11 +56,19 @@ impl WidgetRenderer {
                     ButtonSize::Regular => (theme.body_font_size * 0.875, theme.control_radius),
                     ButtonSize::Large => (theme.body_font_size, theme.control_radius),
                 };
-                let corner_radius = if is_icon_only {
+                let mut corner_radius = if is_icon_only {
                     f64::from(bounds.size.width.min(bounds.size.height) * 0.5)
                 } else {
                     base_radius
                 };
+                if let Some(crate::design_tokens::PropertyValue::Radius(radius)) = self
+                    .sample_property_transition(
+                        &node.identity,
+                        crate::design_tokens::TransitionProperty::Radius,
+                    )
+                {
+                    corner_radius = f64::from(radius.top_left.max(0.0));
+                }
                 let hovered = states
                     .state_for(&node.identity, false)
                     .map_err(|error| error.to_string())?;
@@ -211,6 +219,14 @@ impl WidgetRenderer {
                     let hovered_mix = super::color::lerp_color(idle_fill, hover_fill, hover_t);
                     super::color::lerp_color(hovered_mix, pressed_fill, press_t)
                 };
+                if let Some(crate::design_tokens::PropertyValue::Color(color)) = self
+                    .sample_property_transition(
+                        &node.identity,
+                        crate::design_tokens::TransitionProperty::FillColor,
+                    )
+                {
+                    fill = color.to_peniko();
+                }
                 let rating_preview = !self.hovered_rating_values.is_empty()
                     && tooltip
                         .as_deref()

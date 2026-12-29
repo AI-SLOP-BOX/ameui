@@ -319,6 +319,7 @@ impl WidgetRenderer {
             && !self.accessibility_enabled
             && !self.preserve_interaction_metadata
             && !self.backdrop_skip_pass
+            && !self.property_transition_blocks_cache(&node.identity)
             && !self.cacheable_scene_paths.contains(&node.identity)
             && let Some(boundary_id) = self.retained_tree.node_for_view(node.id).filter(|&rid| {
                 self.retained_tree
@@ -378,6 +379,7 @@ impl WidgetRenderer {
         }
         if self.inspector_enabled
             || self.accessibility_enabled
+            || self.property_transition_blocks_cache(&node.identity)
             || !self.cacheable_scene_paths.contains(&node.identity)
         {
             // Paint bypassing the scene cache entirely; the outer paint_node
