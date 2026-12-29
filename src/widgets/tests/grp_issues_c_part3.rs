@@ -519,3 +519,72 @@ fn transformed_palette_geometry_and_overlay_tooltip_pointer_lock_guards() {
     renderer.update_hover(20.0, 20.0);
     assert!(renderer.machines.hover.tooltip_deadline().is_none());
 }
+
+#[test]
+fn transformed_clips_are_inverse_mapped_for_slider_split_and_password_reveal() {
+    let transform = vello::kurbo::Affine::translate((240.0, 120.0));
+    let clip = ClipBounds {
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 40.0,
+        paint_transform: transform,
+    };
+    let slider = SliderBounds {
+        id: crate::view::ViewId(701),
+        identity: crate::view::NodePath::default(),
+        value: 0.0,
+        min: 0.0,
+        max: 100.0,
+        disabled: false,
+        scrub: None,
+        x: 0.0,
+        y: 0.0,
+        width: 260.0,
+        height: 20.0,
+        clips: vec![clip],
+        paint_transform: transform,
+    };
+    // World (250,125) maps to local (10,5), inside both node and clip.
+    assert!(contains_slider(&slider, 250.0, 125.0));
+    // World (460,125) maps to local (220,5), outside the transformed clip.
+    assert!(!contains_slider(&slider, 460.0, 125.0));
+
+    let split = SplitPaneBounds {
+        id: crate::view::ViewId(702),
+        identity: crate::view::NodePath::default(),
+        axis: crate::view::StackAxis::Horizontal,
+        ratio: 0.5,
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 40.0,
+        clips: vec![clip],
+        paint_transform: transform,
+    };
+    // Divider sits at local x=100; world point (340,140) inverse-maps onto it.
+    assert!(split_divider_contains(&split, 340.0, 140.0));
+
+    let context = StateContext::default();
+    let editor = context.state(TextEditorState::default());
+    let mut renderer = WidgetRenderer::new();
+    renderer.text_field_bounds.push(TextFieldBounds {
+        id: crate::view::ViewId(703),
+        identity: crate::view::NodePath::default(),
+        value: "secret".to_owned(),
+        multiline: false,
+        editable: true,
+        autofocus: false,
+        password: true,
+        allow_reveal: true,
+        font_size: 14.0,
+        editor,
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 32.0,
+        clips: vec![clip],
+        paint_transform: transform,
+    });
+    assert!(renderer.toggle_password_reveal_at(240.0 + 185.0, 120.0 + 16.0));
+}

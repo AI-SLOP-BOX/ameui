@@ -227,12 +227,10 @@ impl WidgetRenderer {
                 && lx <= f64::from(field.x + field.width)
                 && ly >= f64::from(field.y)
                 && ly <= f64::from(field.y + field.height)
-                && field.clips.iter().all(|clip| {
-                    x >= f64::from(clip.x)
-                        && x <= f64::from(clip.x + clip.width)
-                        && y >= f64::from(clip.y)
-                        && y <= f64::from(clip.y + clip.height)
-                })
+                && field
+                    .clips
+                    .iter()
+                    .all(|clip| super::contains_clip(clip, x, y))
         }) else {
             return false;
         };

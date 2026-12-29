@@ -483,3 +483,93 @@ fn modal_focus_trap_overrides_background_scope_and_allows_nested_scope() {
         Some(nested_modal_scope)
     );
 }
+
+#[test]
+fn transformed_drop_target_position_uses_local_pointer_coordinates() {
+    let transform = vello::kurbo::Affine::translate((200.0, 100.0));
+    let mut r = WidgetRenderer::new();
+    r.drop_target_bounds.push(crate::widgets::DropTargetBounds {
+        id: ViewId(801),
+        identity: crate::view::NodePath::default(),
+        action_id: "drop".to_owned(),
+        accepts: Vec::new(),
+        preview: crate::view::DropPreview::Highlight,
+        x: 0.0,
+        y: 0.0,
+        width: 100.0,
+        height: 40.0,
+        clips: Vec::new(),
+        scroll_identity: None,
+        paint_transform: transform,
+    });
+    // Local y = 10 of 40 (top quarter) -> Before. Reading world y=110
+    // directly would clamp past the row and report After.
+    let (_, action, position) = r
+        .external_drop_target_at(250.0, 110.0, "file.txt")
+        .expect("transformed drop target is hit");
+    assert_eq!(action, "drop");
+    assert_eq!(position, crate::event::DropPosition::Before);
+
+    // The same local mapping applies to an internal pointer-drag release.
+    let source_identity =
+        crate::view::NodePath::default().child_key(crate::view::StableKey::from(802_u64));
+    r.drag_source_bounds.push(crate::widgets::DragSourceBounds {
+        id: ViewId(802),
+        identity: source_identity,
+        payload: "payload".to_owned(),
+        action_id: String::new(),
+        x: 0.0,
+        y: 0.0,
+        width: 40.0,
+        height: 20.0,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    });
+    assert!(r.begin_pointer_drag(10.0, 10.0));
+    assert!(r.update_pointer_drag(50.0, 50.0).is_some());
+    let (was_active, drop_hit, _) = r.end_pointer_drag(250.0, 110.0);
+    assert!(was_active);
+    let (_, _, _, position) = drop_hit.expect("internal drop target is hit");
+    assert_eq!(position, crate::event::DropPosition::Before);
+}
+
+#[test]
+fn transformed_menubar_button_opens_context_menu() {
+    let transform = vello::kurbo::Affine::translate((100.0, 50.0));
+    let path = crate::view::NodePath::default().child_key(crate::view::StableKey::from(811_u64));
+    let context = StateContext::default();
+    let mut renderer = WidgetRenderer::new();
+    renderer.button_bounds.push(ButtonBounds {
+        id: ViewId(811),
+        identity: path.clone(),
+        hovered: context.state(false),
+        pressed: context.state(false),
+        disabled: false,
+        tooltip: None,
+        selection_group: None,
+        selection_key: None,
+        action_id: Some(String::new()),
+        action_value: None,
+        tone: crate::view::ButtonTone::Secondary,
+        selected: false,
+        x: 0.0,
+        y: 0.0,
+        width: 80.0,
+        height: 30.0,
+        clips: Vec::new(),
+        paint_transform: transform,
+    });
+    renderer.context_menu_bounds.push(ContextMenuBounds {
+        id: ViewId(811),
+        identity: path,
+        items: vec![crate::view::ContextMenuItem::new("a", "Alpha")],
+        x: 0.0,
+        y: 0.0,
+        width: 80.0,
+        height: 30.0,
+        clips: Vec::new(),
+        paint_transform: transform,
+    });
+    // World (110,55) maps to local (10,5), inside the transformed button.
+    assert!(renderer.open_menubar_context_menu_at(110.0, 55.0));
+}
