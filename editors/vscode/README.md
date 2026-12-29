@@ -1,37 +1,13 @@
-# AmeUI Extension for VS Code / Cursor
+# Ame UI VS Code/Cursor extension
 
-Provides `.ame` syntax highlighting (TextMate grammar `source.ame`) and
-connects automatically to `amec lsp --stdio`.
+Minimal extension package for `.ame` files. It provides syntax highlighting and
+starts `amec lsp --stdio` through `vscode-languageclient`.
 
-## Prerequisites
-
-Build or install `amec` from the repository root:
+## Development
 
 ```sh
-cargo build --release --bin amec
-# binary: target/release/amec
-```
-
-Ensure `amec` is on your `PATH`, or set `ame.amecPath` in VS Code settings.
-
-## Build & run locally
-
-```sh
-cd editors/vscode
 npm install
-npm run compile
+npm run package
 ```
 
-Open `editors/vscode` in VS Code or Cursor and press `F5` to launch an
-Extension Development Host, or package a VSIX with `npx @vscode/vsce package`.
-
-## Settings
-
-| Setting | Default | Description |
-|---|---|---|
-| `ame.amecPath` | `"amec"` | Path to the `amec` executable |
-| `ame.lsp.trace.server` | `"off"` | LSP protocol trace level (`off`, `messages`, `verbose`) |
-
-## Commands
-
-- **AmeUI: Restart Language Server** (`ame.restartLsp`): stops and restarts `amec lsp --stdio`.
+Set `ame.amecPath` when `amec` is not on `PATH`.

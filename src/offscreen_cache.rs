@@ -11,7 +11,7 @@
 //!
 //! The identity of a subtree is a [`SubtreeKey`]: a stable scope/path plus a
 //! deterministic 128-bit fingerprint of the immutable content. Two builds with
-//! identical scope and content produce identical keys (so a [`lookup`] hits);
+//! identical scope and content produce identical keys (so a `lookup` hits);
 //! changing any content field changes the fingerprint (so the old baked texture
 //! is no longer addressable). The scope is hierarchical (`"root/sidebar"`), so
 //! [`OffscreenCache::invalidate`] can drop a whole branch with one prefix call
@@ -166,7 +166,7 @@ fn prefix_matches(prefix: &str, scope: &str) -> bool {
 /// digest over the content bytes that the baked texture represents.
 ///
 /// Equality is structural: the same scope and the same content parts always
-/// produce the same key, which is what makes a [`lookup`] a hit. Changing the
+/// produce the same key, which is what makes a `lookup` a hit. Changing the
 /// content (or the scope) produces a different key, which is what makes a stale
 /// baked texture unreachable.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

@@ -490,7 +490,7 @@ pub fn trim_polyline(points: &[Point], trim: &TrimWindow) -> Vec<Point> {
     out
 }
 
-/// Flattens a sequence of [`crate::bezier_path::CubicBezier`] segments into a [`Path`] for morphing & trimming.
+/// Flattens a sequence of [`crate::bezier_path::CubicBezier`] segments into a `Path` for morphing & trimming.
 pub fn points_from_cubic_beziers(
     segments: &[crate::bezier_path::CubicBezier],
     tolerance: f32,

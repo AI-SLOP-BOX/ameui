@@ -3,6 +3,7 @@
 // REQ-567 pure OS screen-reader bridge: role/name/value nodes plus a live
 // policy and a coalescing `announce` decision that stops identical repeats
 // from being re-announced. No native a11y/OS wiring here.
+#[doc(hidden)]
 pub mod a11y_bridge;
 // REQ-457: text-decoration descriptors and shared paint math. Declared at the
 // crate root so the pure CPU path and the GPU decoration pass share one type.
@@ -30,6 +31,7 @@ pub mod backup;
 // REQ-444 pure deterministic ordered/blue-noise dither matrix + channel helper.
 // The renderer-side gradient-buffer adapter lives in widgets/render/dither.rs;
 // gradient paint call sites stay opt-in (strength 0 is an exact identity).
+#[doc(hidden)]
 pub mod blue_noise;
 pub mod bottom_sheet;
 // REQ-055/REQ-049〜057 residual: pure logical<->visual BiDi caret boundary map
@@ -41,16 +43,19 @@ pub mod canvas;
 // spaces, anchor-preserving zoom/pan, screen<->value round-trips, visible-range
 // item culling, screen-space hit testing and a synchronized ruler. No paint /
 // widget / `.ame` wiring; the pure API and its pins are consumed today.
+#[doc(hidden)]
 pub mod canvas_basis;
 // REQ-573 pure caret-blink + scroll-anchor foundation: a stateless, clock-driven
 // blink phase (period/duty) and a key-based row anchor that preserves the
 // viewport top across insertions above it. No winit/ScrollView/paint wiring;
 // only the pure API and its pins are consumed today.
+#[doc(hidden)]
 pub mod caret_scroll;
 // REQ-239 pure generic chart-scale foundation: linear/log/time/category axis
 // semantics, 1/2/5 "nice" ticks, value<->normalized round-trips and multi-series
 // bounds. No paint / widget / `.ame` wiring; hosts feed values in and read
 // normalized positions and tick values back out.
+#[doc(hidden)]
 pub mod chart_scale;
 // REQ-172..184 pure DSL foundation: canonical module paths + import graph with
 // cycle rejection, typed composite component args with defaults, action

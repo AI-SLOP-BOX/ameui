@@ -226,6 +226,19 @@ impl AmeRuntime {
         self.apply_host_locale()
     }
 
+    /// Apply an explicitly configured host locale when present; otherwise
+    /// discover the first parseable locale from OS environment variables and
+    /// negotiate it against the declared catalogs.
+    pub fn apply_os_locale(&mut self) -> Option<String> {
+        if self.window.locale.is_some() {
+            return self.apply_host_locale();
+        }
+        let locale = crate::locale_negotiation::discover_os_locale_from_env(|key| {
+            std::env::var(key).ok()
+        })?;
+        self.set_locale_preference(locale.to_tag())
+    }
+
     /// Negotiates ordered OS preferred locales against declared translation catalogs,
     /// honoring an explicit user override ahead of OS preferences (#1269).
     ///
