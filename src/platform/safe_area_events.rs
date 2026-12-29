@@ -4,9 +4,29 @@ use std::sync::{Arc, RwLock};
 use crate::view::EdgeInsets;
 
 pub type SafeAreaChangeListener = Arc<dyn Fn(Option<u64>, EdgeInsets) + Send + Sync>;
+pub type ViewportInsetWakeListener = Arc<dyn Fn() + Send + Sync>;
 
 static WINDOW_SAFE_AREA_OVERRIDES: RwLock<Option<HashMap<u64, EdgeInsets>>> = RwLock::new(None);
 static SAFE_AREA_CHANGE_LISTENER: RwLock<Option<SafeAreaChangeListener>> = RwLock::new(None);
+static VIEWPORT_INSET_WAKE_LISTENER: RwLock<Option<ViewportInsetWakeListener>> = RwLock::new(None);
+
+/// Registers an internal wake listener invoked whenever safe-area or keyboard
+/// insets change, so the hosting event loop can invalidate layout once.
+pub fn set_viewport_inset_wake_listener(listener: Option<ViewportInsetWakeListener>) {
+    if let Ok(mut guard) = VIEWPORT_INSET_WAKE_LISTENER.write() {
+        *guard = listener;
+    }
+}
+
+pub(crate) fn notify_viewport_insets_changed() {
+    let listener = VIEWPORT_INSET_WAKE_LISTENER
+        .read()
+        .ok()
+        .and_then(|guard| guard.clone());
+    if let Some(listener) = listener {
+        listener();
+    }
+}
 
 /// Registers a listener invoked when global or per-window safe-area insets
 /// change to a distinct value, so idle windows can invalidate layout once.
@@ -39,6 +59,7 @@ pub fn set_window_safe_area_insets(window_id: u64, insets: EdgeInsets) -> bool {
     };
     if changed {
         notify_safe_area_changed(Some(window_id), insets);
+        notify_viewport_insets_changed();
     }
     changed
 }
@@ -56,6 +77,7 @@ pub fn clear_window_safe_area_insets(window_id: u64) -> bool {
     };
     if removed {
         notify_safe_area_changed(Some(window_id), super::safe_area_insets());
+        notify_viewport_insets_changed();
     }
     removed
 }

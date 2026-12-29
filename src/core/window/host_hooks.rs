@@ -131,6 +131,14 @@ impl<A: App> AmeApplication<A> {
                     self.dispatch_ame_event_pointer(event_loop, &event);
                 }
             }
+            RuntimeEvent::ViewportInsetsChanged => {
+                self.canvas_only_redraw = false;
+                self.widgets.invalidate_paint_cache();
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+                self.multi_window.request_redraw_all();
+            }
             RuntimeEvent::StateChanged => {
                 self.canvas_only_redraw = false;
                 let (changed_states, requires_full_rebuild) =
