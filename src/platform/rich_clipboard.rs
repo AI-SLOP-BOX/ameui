@@ -88,7 +88,7 @@ pub fn rtf_to_plain_text(rtf: &str) -> String {
                             && let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3])
                             && let Ok(byte) = u8::from_str_radix(hex, 16)
                         {
-                            out.push(char::from(byte));
+                            out.push(cp1252_char(byte));
                             i += 3;
                         } else {
                             i += 1;
@@ -145,7 +145,7 @@ pub fn rtf_to_plain_text(rtf: &str) -> String {
             }
             b'\r' | b'\n' => i += 1,
             other => {
-                out.push(other as char);
+                out.push(cp1252_char(other));
                 i += 1;
             }
         }
@@ -153,29 +153,59 @@ pub fn rtf_to_plain_text(rtf: &str) -> String {
     normalize_whitespace(&out)
 }
 
+/// Maps a byte from RTF's default `\ansi` (Windows-1252) charset to Unicode.
+fn cp1252_char(byte: u8) -> char {
+    match byte {
+        0x80 => '\u{20AC}',
+        0x82 => '\u{201A}',
+        0x83 => '\u{0192}',
+        0x84 => '\u{201E}',
+        0x85 => '\u{2026}',
+        0x86 => '\u{2020}',
+        0x87 => '\u{2021}',
+        0x88 => '\u{02C6}',
+        0x89 => '\u{2030}',
+        0x8A => '\u{0160}',
+        0x8B => '\u{2039}',
+        0x8C => '\u{0152}',
+        0x8E => '\u{017D}',
+        0x91 => '\u{2018}',
+        0x92 => '\u{2019}',
+        0x93 => '\u{201C}',
+        0x94 => '\u{201D}',
+        0x95 => '\u{2022}',
+        0x96 => '\u{2013}',
+        0x97 => '\u{2014}',
+        0x98 => '\u{02DC}',
+        0x99 => '\u{2122}',
+        0x9A => '\u{0161}',
+        0x9B => '\u{203A}',
+        0x9C => '\u{0153}',
+        0x9E => '\u{017E}',
+        0x9F => '\u{0178}',
+        _ => char::from(byte),
+    }
+}
+
 fn strip_script_and_style(html: &str) -> String {
     let lower = html.to_ascii_lowercase();
     let mut out = String::with_capacity(html.len());
     let mut pos = 0;
     while pos < html.len() {
-        let mut next_skip: Option<usize> = None;
-        for tag in ["<script", "<style"] {
-            if let Some(offset) = lower[pos..].find(tag) {
-                let idx = pos + offset;
-                next_skip = Some(next_skip.map_or(idx, |best| best.min(idx)));
-            }
-        }
-        let Some(idx) = next_skip else {
+        let script = lower[pos..].find("<script").map(|offset| pos + offset);
+        let style = lower[pos..].find("<style").map(|offset| pos + offset);
+        let next = match (script, style) {
+            (Some(script), Some(style)) if style < script => Some((style, "</style")),
+            (Some(script), _) => Some((script, "</script")),
+            (None, Some(style)) => Some((style, "</style")),
+            (None, None) => None,
+        };
+        let Some((idx, close_tag)) = next else {
             out.push_str(&html[pos..]);
             break;
         };
         out.push_str(&html[pos..idx]);
-        let close = lower[idx..]
-            .find("</script")
-            .into_iter()
-            .chain(lower[idx..].find("</style"))
-            .min();
-        match close {
+        match lower[idx..].find(close_tag) {
             Some(offset) => {
                 let close_idx = idx + offset;
                 match html[close_idx..].find('>') {
@@ -475,6 +505,10 @@ mod tests {
             "Plain text here"
         );
         assert_eq!(html_to_plain_text("<div>a</div><div>b</div>"), "a\nb");
+        assert_eq!(
+            html_to_plain_text("<script>var x = '</style>'; leak();</script>safe"),
+            "safe"
+        );
     }
 
     #[test]
@@ -488,6 +522,10 @@ mod tests {
             "café — dash"
         );
         assert_eq!(rtf_to_plain_text("{\\rtf1 a\\tab b}"), "a b");
+        assert_eq!(
+            rtf_to_plain_text("{\\rtf1 \\'93quoted\\'94 \\'96 \\'80}"),
+            "“quoted” – €"
+        );
     }
 
     #[test]

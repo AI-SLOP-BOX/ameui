@@ -210,8 +210,7 @@ impl Clipboard {
         }
         #[cfg(target_os = "android")]
         {
-            let _ = &fallback;
-            android_jni::write_html(&html)
+            android_jni::write_html(&html, &fallback)
         }
         #[cfg(not(any(
             all(
@@ -304,6 +303,7 @@ impl Clipboard {
 
     /// Replaces the system clipboard image with RGBA pixel data.
     pub fn write_image(&mut self, image: ClipboardImage) -> Result<(), String> {
+        validate_clipboard_image(&image)?;
         #[cfg(all(
             feature = "clipboard",
             any(target_os = "macos", target_os = "windows", target_os = "linux")
@@ -352,6 +352,27 @@ impl Clipboard {
             Err("system clipboard is unavailable on this platform".to_owned())
         }
     }
+}
+
+/// Checks that `image` carries exactly `width * height * 4` RGBA bytes.
+fn validate_clipboard_image(image: &ClipboardImage) -> Result<(), String> {
+    if image.width == 0 || image.height == 0 {
+        return Err("clipboard image dimensions must be non-zero".to_owned());
+    }
+    let expected = image
+        .width
+        .checked_mul(image.height)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(|| "clipboard image dimensions overflow".to_owned())?;
+    if image.rgba.len() != expected {
+        return Err(format!(
+            "clipboard image has {} RGBA bytes, expected {expected} for {}x{}",
+            image.rgba.len(),
+            image.width,
+            image.height
+        ));
+    }
+    Ok(())
 }
 
 /// An unpremultiplied 8-bit RGBA image transferred via the system clipboard.
@@ -568,12 +589,12 @@ mod android_jni {
         })
     }
 
-    pub(super) fn write_html(html: &str) -> Result<(), String> {
+    pub(super) fn write_html(html: &str, plain: &str) -> Result<(), String> {
         with_clipboard_manager(|env, manager| {
             let label = env
                 .new_string("ame-ui")
                 .map_err(|error| error.to_string())?;
-            let jplain = env.new_string(html).map_err(|error| error.to_string())?;
+            let jplain = env.new_string(plain).map_err(|error| error.to_string())?;
             let jhtml = env.new_string(html).map_err(|error| error.to_string())?;
             let clip = env
                 .call_static_method(
@@ -600,5 +621,23 @@ mod android_jni {
             .map_err(|error| error.to_string())?;
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clipboard_image_dimensions_and_bytes_must_agree() {
+        assert!(validate_clipboard_image(&ClipboardImage::new(2, 2, vec![0; 16])).is_ok());
+        assert!(validate_clipboard_image(&ClipboardImage::new(2, 2, vec![0; 15])).is_err());
+        assert!(validate_clipboard_image(&ClipboardImage::new(0, 0, Vec::new())).is_err());
+        assert!(validate_clipboard_image(&ClipboardImage::new(
+            usize::MAX,
+            2,
+            vec![0; 8]
+        ))
+        .is_err());
     }
 }

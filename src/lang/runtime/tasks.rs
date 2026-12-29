@@ -152,8 +152,10 @@ impl AmeRuntime {
             ));
         }
 
-        let mut names = HashSet::from([status_binding, result_binding]);
-        if progress_binding.is_some_and(|name| !names.insert(name))
+        let mut names = HashSet::new();
+        if !names.insert(status_binding)
+            || !names.insert(result_binding)
+            || progress_binding.is_some_and(|name| !names.insert(name))
             || error_binding.is_some_and(|name| !names.insert(name))
         {
             return Err(self.diagnostic(
@@ -334,5 +336,39 @@ impl AmeRuntime {
             self.task_status_bindings.remove(&task_id);
             self.task_result_bindings.remove(&task_id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bind_task_result_rejects_status_and_result_sharing_a_binding() {
+        let mut runtime = crate::lang::compile(
+            "task_binding_probe.ame",
+            r#"
+app TaskBindingProbe {
+  window { title: "Task" size: 320, 240 min_size: 200, 160 }
+  bind status: String = "idle";
+  bind result: String = "";
+  view { Text("{status}") }
+}
+"#,
+        )
+        .expect("probe compiles");
+        let manager = crate::task::TaskManager::default();
+        let handle = manager.spawn("probe", |_| Ok(1_u32));
+        let error = runtime
+            .bind_task_result(
+                "status",
+                "status",
+                None,
+                None,
+                handle,
+                |value| Value::Int(i64::from(value)),
+            )
+            .expect_err("status and result bindings must be distinct");
+        assert!(error.message.contains("distinct"), "{error}");
     }
 }
