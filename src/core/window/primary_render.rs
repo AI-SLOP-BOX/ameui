@@ -125,9 +125,9 @@ impl<A: App> AmeApplication<A> {
         );
         self.widgets
             .set_layout_inspector_enabled(self.app.show_layout_inspector_overlay());
-        let insets = crate::platform::combine_viewport_insets(
+        let insets = crate::platform::runtime_viewport_insets_for_window(
+            u64::from(window.id()),
             self.app.viewport_insets(),
-            crate::platform::safe_area_insets(),
         );
         self.widgets.set_viewport_insets(insets);
         let frame_start = Instant::now();

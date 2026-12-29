@@ -213,9 +213,14 @@ impl NativeMessageDialog {
 #[path = "safe_area_events.rs"]
 pub mod safe_area_events;
 pub use safe_area_events::{
-    SafeAreaChangeListener, clear_window_safe_area_insets, safe_area_insets_for_window,
-    set_safe_area_change_listener, set_window_safe_area_insets,
+    SafeAreaChangeListener, ViewportInsetWakeListener, clear_window_safe_area_insets,
+    safe_area_insets_for_window, set_safe_area_change_listener,
+    set_viewport_inset_wake_listener, set_window_safe_area_insets,
 };
+
+pub(crate) fn notify_viewport_insets_changed() {
+    safe_area_events::notify_viewport_insets_changed();
+}
 
 static SAFE_AREA_OVERRIDE: std::sync::RwLock<Option<crate::view::EdgeInsets>> =
     std::sync::RwLock::new(None);
@@ -226,6 +231,7 @@ pub fn set_safe_area_insets(insets: crate::view::EdgeInsets) {
         .is_ok_and(|mut guard| guard.replace(insets) != Some(insets));
     if changed {
         safe_area_events::notify_safe_area_changed(None, insets);
+        notify_viewport_insets_changed();
     }
 }
 
@@ -235,21 +241,23 @@ pub fn clear_safe_area_insets_override() {
         .is_ok_and(|mut guard| guard.take().is_some());
     if removed {
         safe_area_events::notify_safe_area_changed(None, safe_area_insets());
+        notify_viewport_insets_changed();
     }
 }
 
-static KEYBOARD_INSET_HEIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
 pub fn set_keyboard_inset_height(height_logical: u32) {
-    KEYBOARD_INSET_HEIGHT.store(height_logical, std::sync::atomic::Ordering::Relaxed);
+    crate::platform::set_soft_keyboard_inset(crate::platform::SoftKeyboardInset::new(
+        height_logical,
+        0,
+    ));
 }
 
 pub fn clear_keyboard_inset_height() {
-    KEYBOARD_INSET_HEIGHT.store(0, std::sync::atomic::Ordering::Relaxed);
+    crate::platform::clear_soft_keyboard_inset();
 }
 
 pub fn keyboard_inset_height() -> u32 {
-    KEYBOARD_INSET_HEIGHT.load(std::sync::atomic::Ordering::Relaxed)
+    crate::platform::soft_keyboard_inset().height
 }
 
 pub fn effective_bottom_inset(safe_bottom: u32, keyboard_bottom: u32) -> u32 {
@@ -266,6 +274,44 @@ pub fn combine_viewport_insets(
         bottom: host.bottom.saturating_add(safe.bottom),
         left: host.left.saturating_add(safe.left),
     }
+}
+
+/// Composes host, safe-area, and soft-keyboard insets for the runtime layout.
+/// The keyboard height replaces the safe-area bottom when it is taller so the
+/// home-indicator band is never double-counted.
+pub fn compose_viewport_insets(
+    host: crate::view::EdgeInsets,
+    safe: crate::view::EdgeInsets,
+    keyboard_bottom: u32,
+) -> crate::view::EdgeInsets {
+    let safe = crate::platform::SoftKeyboardInset::new(keyboard_bottom, 0)
+        .apply_to_viewport_insets(safe);
+    combine_viewport_insets(host, safe)
+}
+
+/// Current runtime viewport insets for the primary window: host insets plus
+/// discovered safe area and soft keyboard occlusion.
+pub fn runtime_viewport_insets(host: crate::view::EdgeInsets) -> crate::view::EdgeInsets {
+    crate::platform::refresh_soft_keyboard_inset_from_platform();
+    compose_viewport_insets(
+        host,
+        safe_area_insets(),
+        crate::platform::soft_keyboard_inset().height,
+    )
+}
+
+/// Current runtime viewport insets for a specific window, honouring its
+/// per-window safe-area override when present.
+pub fn runtime_viewport_insets_for_window(
+    window_id: u64,
+    host: crate::view::EdgeInsets,
+) -> crate::view::EdgeInsets {
+    crate::platform::refresh_soft_keyboard_inset_from_platform();
+    compose_viewport_insets(
+        host,
+        safe_area_insets_for_window(window_id),
+        crate::platform::soft_keyboard_inset().height,
+    )
 }
 
 #[cfg(test)]
@@ -296,7 +342,11 @@ pub fn safe_area_insets() -> crate::view::EdgeInsets {
     {
         crate::platform::android::content_rect_safe_area_insets().unwrap_or_default()
     }
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[cfg(target_os = "macos")]
+    {
+        crate::platform::macos::main_screen_safe_area_insets().unwrap_or_default()
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_os = "macos")))]
     {
         crate::view::EdgeInsets::default()
     }
@@ -336,16 +386,13 @@ pub(crate) fn android_safe_area_from_content_rect(
     })
 }
 
-#[cfg(any(target_os = "ios", test))]
-pub(crate) fn ios_safe_area_from_points(
+#[cfg(any(target_os = "ios", target_os = "macos", test))]
+fn platform_safe_area_from_points(
     top: f64,
     right: f64,
     bottom: f64,
     left: f64,
-    _scale: f64,
 ) -> crate::view::EdgeInsets {
-    // UIKit `UIWindow.safeAreaInsets` is already in logical points; dividing
-    // by `screen.scale` shrinks insets on 2x/3x Retina displays (#1240).
     let to_logical = |value: f64| {
         if value.is_finite() {
             value.ceil().max(0.0) as u32
@@ -358,6 +405,58 @@ pub(crate) fn ios_safe_area_from_points(
         right: to_logical(right),
         bottom: to_logical(bottom),
         left: to_logical(left),
+    }
+}
+
+#[cfg(any(target_os = "ios", test))]
+pub(crate) fn ios_safe_area_from_points(
+    top: f64,
+    right: f64,
+    bottom: f64,
+    left: f64,
+    _scale: f64,
+) -> crate::view::EdgeInsets {
+    // UIKit `UIWindow.safeAreaInsets` is already in logical points; dividing
+    // by `screen.scale` shrinks insets on 2x/3x Retina displays (#1240).
+    platform_safe_area_from_points(top, right, bottom, left)
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn macos_safe_area_from_points(
+    top: f64,
+    right: f64,
+    bottom: f64,
+    left: f64,
+) -> crate::view::EdgeInsets {
+    // AppKit `NSScreen.safeAreaInsets` is already in logical points.
+    platform_safe_area_from_points(top, right, bottom, left)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) mod macos {
+    use crate::view::EdgeInsets;
+
+    /// Reads the main screen's safe area insets (0 on displays without a
+    /// camera housing; non-zero in fullscreen on notched Macs). Returns `None`
+    /// before AppKit is ready or on macOS versions without the selector.
+    pub(crate) fn main_screen_safe_area_insets() -> Option<EdgeInsets> {
+        use objc2::runtime::NSObjectProtocol;
+        use objc2::sel;
+        use objc2_app_kit::NSScreen;
+        use objc2_foundation::MainThreadMarker;
+
+        let marker = MainThreadMarker::new()?;
+        let screen = NSScreen::mainScreen(marker)?;
+        if !screen.respondsToSelector(sel!(safeAreaInsets)) {
+            return None;
+        }
+        let insets = unsafe { screen.safeAreaInsets() };
+        Some(super::macos_safe_area_from_points(
+            insets.top,
+            insets.right,
+            insets.bottom,
+            insets.left,
+        ))
     }
 }
 
@@ -721,6 +820,9 @@ mod safe_area_tests {
 
     #[test]
     fn safe_area_insets_override_and_host_combination() {
+        let _guard = crate::platform::INSET_TEST_MUTEX
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         safe_area_test_hooks::set_safe_area_insets(Some(crate::view::EdgeInsets {
             top: 44,
             right: 0,
@@ -786,13 +888,151 @@ mod safe_area_tests {
 
     #[test]
     fn keyboard_inset_height_and_effective_bottom_inset() {
+        let _guard = crate::platform::INSET_TEST_MUTEX
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         clear_keyboard_inset_height();
         assert_eq!(keyboard_inset_height(), 0);
         set_keyboard_inset_height(312);
         assert_eq!(keyboard_inset_height(), 312);
+        assert_eq!(
+            crate::platform::soft_keyboard_inset().height,
+            312,
+            "legacy height setter must feed the shared soft-keyboard inset"
+        );
         assert_eq!(effective_bottom_inset(34, 312), 312);
         assert_eq!(effective_bottom_inset(34, 0), 34);
         clear_keyboard_inset_height();
         assert_eq!(keyboard_inset_height(), 0);
+    }
+
+    #[test]
+    fn compose_viewport_insets_merges_keyboard_without_double_counting_safe_bottom() {
+        let host = crate::view::EdgeInsets {
+            top: 8,
+            right: 12,
+            bottom: 6,
+            left: 12,
+        };
+        let safe = crate::view::EdgeInsets {
+            top: 44,
+            right: 0,
+            bottom: 34,
+            left: 0,
+        };
+        // Hidden keyboard keeps the safe-area bottom.
+        assert_eq!(
+            compose_viewport_insets(host, safe, 0),
+            crate::view::EdgeInsets {
+                top: 52,
+                right: 12,
+                bottom: 40,
+                left: 12,
+            }
+        );
+        // A keyboard shorter than the home indicator does not shrink it.
+        assert_eq!(compose_viewport_insets(host, safe, 20).bottom, 40);
+        // A taller keyboard replaces the safe bottom (host bottom still adds).
+        assert_eq!(
+            compose_viewport_insets(host, safe, 320),
+            crate::view::EdgeInsets {
+                top: 52,
+                right: 12,
+                bottom: 326,
+                left: 12,
+            }
+        );
+    }
+
+    #[test]
+    fn runtime_viewport_insets_use_window_override_and_soft_keyboard() {
+        let _guard = crate::platform::INSET_TEST_MUTEX
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let id = 9_133_777;
+        let _ = clear_window_safe_area_insets(id);
+        set_window_safe_area_insets(
+            id,
+            crate::view::EdgeInsets {
+                top: 20,
+                right: 4,
+                bottom: 10,
+                left: 4,
+            },
+        );
+        crate::platform::set_soft_keyboard_inset(crate::platform::SoftKeyboardInset::new(150, 0));
+        let host = crate::view::EdgeInsets {
+            top: 2,
+            right: 0,
+            bottom: 3,
+            left: 0,
+        };
+        assert_eq!(
+            runtime_viewport_insets_for_window(id, host),
+            crate::view::EdgeInsets {
+                top: 22,
+                right: 4,
+                bottom: 153,
+                left: 4,
+            }
+        );
+        crate::platform::clear_soft_keyboard_inset();
+        let _ = clear_window_safe_area_insets(id);
+        // Override cleared: falls back to the global safe area (0 in this
+        // headless test), so only the host bottom remains.
+        assert_eq!(runtime_viewport_insets_for_window(id, host).bottom, 3);
+    }
+
+    #[test]
+    fn inset_changes_wake_registered_runtime_listener() {
+        let _guard = crate::platform::INSET_TEST_MUTEX
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let wakes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let sink = std::sync::Arc::clone(&wakes);
+        set_viewport_inset_wake_listener(Some(std::sync::Arc::new(move || {
+            sink.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        })));
+        let id = 9_133_778;
+        set_window_safe_area_insets(
+            id,
+            crate::view::EdgeInsets {
+                top: 1,
+                ..Default::default()
+            },
+        );
+        let after_safe = wakes.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(after_safe >= 1, "safe-area change must wake the runtime");
+        crate::platform::set_soft_keyboard_inset(crate::platform::SoftKeyboardInset::new(120, 0));
+        let after_keyboard = wakes.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(
+            after_keyboard > after_safe,
+            "keyboard change must wake the runtime"
+        );
+        crate::platform::clear_soft_keyboard_inset();
+        let _ = clear_window_safe_area_insets(id);
+        set_viewport_inset_wake_listener(None);
+    }
+
+    #[test]
+    fn macos_safe_area_points_clamp_and_ignore_non_finite() {
+        assert_eq!(
+            macos_safe_area_from_points(32.0, 0.0, 0.0, 0.0),
+            crate::view::EdgeInsets {
+                top: 32,
+                right: 0,
+                bottom: 0,
+                left: 0,
+            }
+        );
+        assert_eq!(
+            macos_safe_area_from_points(f64::NAN, -4.0, f64::INFINITY, 2.2),
+            crate::view::EdgeInsets {
+                top: 0,
+                right: 0,
+                bottom: 0,
+                left: 3,
+            }
+        );
     }
 }
