@@ -148,6 +148,7 @@ impl WidgetRenderer {
                 ..current_motion
             });
         }
+        let rtl = self.text_direction.is_rtl();
         self.paint_scroll_children(
             scene,
             layout,
@@ -165,7 +166,7 @@ impl WidgetRenderer {
             max_offset,
             true,
             scrollbar,
-            x - paint_offset,
+            if rtl { x + paint_offset } else { x - paint_offset },
             y,
             canvas,
         )?;
@@ -173,9 +174,10 @@ impl WidgetRenderer {
             let track_width = bounds.size.width - 10.0;
             let thumb_width = (track_width * bounds.size.width / content_width)
                 .clamp(18.0_f32.min(track_width), track_width);
+            let ratio = (current_offset / max_offset).clamp(0.0, 1.0);
             let thumb_left = x
                 + 5.0
-                + (track_width - thumb_width) * (current_offset / max_offset).clamp(0.0, 1.0);
+                + (track_width - thumb_width) * if rtl { 1.0 - ratio } else { ratio };
             self.paint_horizontal_scrollbar_with(
                 scene,
                 theme,
@@ -258,9 +260,20 @@ impl WidgetRenderer {
                 let motion = states
                     .state_for(&node.identity, ScrollMotion::default())
                     .map_err(|error| error.to_string())?;
-                let content_width = node.children.iter().try_fold(x, |acc, child| {
-                    Ok::<_, String>(acc.max(self.content_right(layout, child, x)?))
-                })? - x;
+                let (content_left, content_right) = node.children.iter().try_fold(
+                    (f32::INFINITY, f32::NEG_INFINITY),
+                    |(left, right), child| {
+                        Ok::<_, String>((
+                            left.min(self.content_left(layout, child, x)?),
+                            right.max(self.content_right(layout, child, x)?),
+                        ))
+                    },
+                )?;
+                let content_width = if content_left.is_finite() && content_right.is_finite() {
+                    (content_right - content_left).max(0.0)
+                } else {
+                    0.0
+                };
                 let max_offset = (content_width - bounds.size.width).max(0.0);
                 let mut current_motion = motion.get();
                 if let Some((src_off, src_ext, proportional)) =
@@ -332,6 +345,7 @@ impl WidgetRenderer {
                     motion.set(next_motion);
                 }
                 let paint_offset = current_offset + finite_overscroll(next_motion.overscroll);
+                let rtl = self.text_direction.is_rtl();
                 self.paint_scroll_children(
                     scene,
                     layout,
@@ -349,7 +363,7 @@ impl WidgetRenderer {
                     max_offset,
                     true,
                     *scrollbar,
-                    x - paint_offset,
+                    if rtl { x + paint_offset } else { x - paint_offset },
                     y,
                     canvas,
                 )?;
@@ -357,10 +371,10 @@ impl WidgetRenderer {
                     let track_width = bounds.size.width - 10.0;
                     let thumb_width = (track_width * bounds.size.width / content_width)
                         .clamp(18.0_f32.min(track_width), track_width);
+                    let ratio = (current_offset / max_offset).clamp(0.0, 1.0);
                     let thumb_left = x
                         + 5.0
-                        + (track_width - thumb_width)
-                            * (current_offset / max_offset).clamp(0.0, 1.0);
+                        + (track_width - thumb_width) * if rtl { 1.0 - ratio } else { ratio };
                     self.paint_horizontal_scrollbar_with(
                         scene,
                         theme,
@@ -481,7 +495,7 @@ impl WidgetRenderer {
                     self.paint_vertical_scrollbar_with(
                         scene,
                         theme,
-                        x + bounds.size.width - 2.0,
+                        self.vertical_scrollbar_edge_x(x, bounds.size.width),
                         thumb_top,
                         thumb_height,
                         *scrollbar,
@@ -586,7 +600,7 @@ impl WidgetRenderer {
                     self.paint_vertical_scrollbar_with(
                         scene,
                         theme,
-                        x + bounds.size.width - 2.0,
+                        self.vertical_scrollbar_edge_x(x, bounds.size.width),
                         thumb_top,
                         thumb_height,
                         *scrollbar,

@@ -127,6 +127,8 @@ impl<A: App> UiTestHarness<A> {
     }
 
     pub(crate) fn prepare_renderer_for_frame(&mut self) {
+        self.renderer
+            .set_text_direction(self.app.window_config().text_direction);
         // Honour the host's declared accessibility adaptations in headless
         // measurement too, so `amec measure` and screenshot probes observe
         // the same reduced-motion behavior the native window runtime does.

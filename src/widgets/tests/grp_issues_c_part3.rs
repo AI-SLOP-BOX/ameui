@@ -563,7 +563,12 @@ fn transformed_clips_are_inverse_mapped_for_slider_split_and_password_reveal() {
         paint_transform: transform,
     };
     // Divider sits at local x=100; world point (340,140) inverse-maps onto it.
-    assert!(split_divider_contains(&split, 340.0, 140.0));
+    assert!(split_divider_contains(
+        &split,
+        340.0,
+        140.0,
+        crate::rtl_layout::TextDirection::Ltr
+    ));
 
     let context = StateContext::default();
     let editor = context.state(TextEditorState::default());

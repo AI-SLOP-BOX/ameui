@@ -1,13 +1,18 @@
 //! OS-global hotkey sink, used to summon a panel from any application.
 //!
-//! * **macOS:** an AppKit *global* event monitor for `KeyDown` events turns a
-//!   matching chord into a [`RuntimeEvent::GlobalHotkey`] delivered through
-//!   winit's proxy. Default preset: Option+Space.
+//! * **macOS:** AppKit *global* + *local* event monitors for `KeyDown` events
+//!   turn a matching chord into a [`RuntimeEvent::GlobalHotkey`] delivered
+//!   through winit's proxy. The local monitor covers the app-while-focused
+//!   case (a global monitor only sees other applications) and consumes the
+//!   chord so it cannot fire twice. Default preset: Option+Space.
 //! * **Linux/X11:** a dedicated `x11rb` connection grabs the chosen chord on
 //!   the root window with `XGrabKey` (owner_events = false, exclusive) and a
 //!   worker thread forwards matching `KeyPress` events through the same proxy.
 //!   Default preset: **Ctrl+Space** — on Linux Option is Alt, and Alt+Space is
 //!   commonly owned by window managers, so Control is the safer modifier.
+//! * **Windows:** a dedicated message thread registers the chord with Win32
+//!   `RegisterHotKey` and forwards `WM_HOTKEY` through the same proxy.
+//!   Default preset: Ctrl+Space.
 //!
 //! The chord representation, id encoding and matcher are pure and shared by
 //! both paths. They are public so hosts and measurement pins can exercise the
@@ -23,7 +28,7 @@
 //!   Ctrl+Space, `install` returns `Err` (never panics). Alt+Space and
 //!   Super+Space are the usual alternatives. A Wayland-only session without
 //!   XWayland has no X connection to grab and is reported as an error.
-//! * Windows / wasm / mobile keep the original no-op behaviour.
+//! * wasm / mobile keep the original no-op behaviour.
 
 // The macOS sink and its helpers are intentionally unused on other targets.
 #![allow(dead_code)]

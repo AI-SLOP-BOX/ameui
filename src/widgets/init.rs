@@ -421,7 +421,45 @@ impl WidgetRenderer {
     }
     /// Whether reduced motion is honoured.
     pub fn set_text_direction(&mut self, direction: crate::rtl_layout::TextDirection) {
-        self.text_direction = direction;
+        if self.text_direction != direction {
+            self.text_direction = direction;
+            self.invalidate_paint_cache();
+        }
+    }
+
+    /// Layout direction currently active on this renderer.
+    pub fn text_direction(&self) -> crate::rtl_layout::TextDirection {
+        self.text_direction
+    }
+
+    /// Taffy direction matching [`Self::text_direction`].
+    pub(crate) fn layout_direction(&self) -> taffy::Direction {
+        if self.text_direction.is_rtl() {
+            taffy::Direction::Rtl
+        } else {
+            taffy::Direction::Ltr
+        }
+    }
+
+    /// Physical edge a logical inline edge resolves to under this renderer's
+    /// direction. Layout, paint and hit testing all go through this mapping.
+    pub(crate) fn physical_edge(
+        &self,
+        logical: crate::rtl_layout::LogicalEdge,
+    ) -> crate::rtl_layout::PhysicalEdge {
+        crate::rtl_layout::resolve_edge(logical, self.text_direction)
+    }
+
+    /// Physical x coordinate of a logical inline edge of a rectangle.
+    pub(crate) fn logical_edge_x(
+        &self,
+        x: f32,
+        width: f32,
+        logical: crate::rtl_layout::LogicalEdge,
+    ) -> f32 {
+        let rect = crate::layout_direction_bridge::Rect::new(x, 0.0, width, 0.0);
+        crate::layout_direction_bridge::DirectionalLayout::new(self.text_direction, rect)
+            .edge_coordinate(self.physical_edge(logical))
     }
 
     pub fn reduced_motion(&self) -> bool {

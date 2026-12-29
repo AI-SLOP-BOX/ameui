@@ -456,10 +456,18 @@ impl<A: App> AmeApplication<A> {
                     },
                 ) {
                     self.notify_select_change(id, value);
-                } else if let Some((id, value)) = self
-                    .widgets
-                    .adjust_focused_slider(direction, modifiers.shift)
-                {
+                } else if let Some((id, value)) = self.widgets.adjust_focused_slider(
+                    if self.widgets.text_direction().is_rtl() {
+                        match key.as_str() {
+                            "Named(ArrowLeft)" => 1.0,
+                            "Named(ArrowRight)" => -1.0,
+                            _ => direction,
+                        }
+                    } else {
+                        direction
+                    },
+                    modifiers.shift,
+                ) {
                     self.notify_slider_change(id, value);
                     if let Some(window) = &self.window {
                         window.request_redraw();
