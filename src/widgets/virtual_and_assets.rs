@@ -356,39 +356,60 @@ impl WidgetRenderer {
             Ok(())
         }
 
-        let mut measure_signatures = Vec::new();
-        fn collect_signatures(node: &ViewNode, out: &mut Vec<(crate::view::NodePath, u64)>) {
+        let mut measure_signatures: Vec<(
+            crate::view::NodePath,
+            Vec<(crate::view::NodePath, u64)>,
+        )> = Vec::new();
+        fn collect_signatures(
+            node: &ViewNode,
+            out: &mut Vec<(crate::view::NodePath, Vec<(crate::view::NodePath, u64)>)>,
+        ) {
             use std::hash::{Hash, Hasher};
             if matches!(
                 node.kind,
                 ViewKind::VirtualList { .. } | ViewKind::HorizontalVirtualList { .. }
             ) {
-                let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                let mut children = Vec::with_capacity(node.children.len());
                 for child in &node.children {
-                    child.identity.hash(&mut hasher);
+                    let mut hasher = std::collections::hash_map::DefaultHasher::new();
                     if let Ok(bytes) = serde_json::to_vec(&child.kind) {
                         bytes.hash(&mut hasher);
                     }
+                    children.push((child.identity.clone(), hasher.finish()));
                 }
-                out.push((node.identity.clone(), hasher.finish()));
+                out.push((node.identity.clone(), children));
             }
             for child in &node.children {
                 collect_signatures(child, out);
             }
         }
         collect_signatures(root, &mut measure_signatures);
-        for (identity, signature) in measure_signatures {
-            if let Some(previous) = self
+        let active_lists: HashSet<crate::view::NodePath> = measure_signatures
+            .iter()
+            .map(|(identity, _)| identity.clone())
+            .collect();
+        for (identity, children) in measure_signatures {
+            let signatures = self
                 .virtual_measure_signatures
-                .insert(identity.clone(), signature)
-                && previous != signature
-            {
+                .entry(identity.clone())
+                .or_default();
+            let mut changed = false;
+            for (child_identity, signature) in children {
+                if let Some(previous) = signatures.insert(child_identity, signature)
+                    && previous != signature
+                {
+                    changed = true;
+                }
+            }
+            if changed {
                 self.virtual_row_heights
                     .retain(|(path, _), _| path != &identity);
                 self.virtual_item_widths
                     .retain(|(path, _), _| path != &identity);
             }
         }
+        self.virtual_measure_signatures
+            .retain(|identity, _| active_lists.contains(identity));
 
         let mut ranges = HashMap::new();
         let mut requested = HashMap::new();

@@ -309,6 +309,25 @@ fn normalize_whitespace(text: &str) -> String {
     lines.join("\n")
 }
 
+/// Decodes RTF clipboard bytes: UTF-8 when valid, otherwise the RTF default
+/// Windows-1252 charset.
+fn rtf_bytes_to_string(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        Err(_) => bytes.iter().map(|&byte| cp1252_char(byte)).collect(),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn linux_prefers_wayland() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").is_some_and(|value| !value.is_empty())
+}
+
+#[cfg(target_os = "windows")]
+fn powershell_single_quoted(path: &std::path::Path) -> String {
+    path.to_string_lossy().replace('\'', "''")
+}
+
 /// Reads RTF from the native desktop clipboard (`Ok(None)` when no RTF is present).
 pub fn read_native_rtf() -> Result<Option<String>, String> {
     #[cfg(target_os = "macos")]
@@ -319,9 +338,7 @@ pub fn read_native_rtf() -> Result<Option<String>, String> {
             return Ok(None);
         };
         let bytes = data.bytes().to_vec();
-        String::from_utf8(bytes)
-            .map(Some)
-            .map_err(|error| format!("RTF clipboard decode failed: {error}"))
+        Ok(Some(rtf_bytes_to_string(&bytes)))
     }
     #[cfg(target_os = "windows")]
     {
@@ -354,34 +371,42 @@ pub fn read_native_rtf() -> Result<Option<String>, String> {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(encoded)
             .map_err(|error| format!("RTF base64 decode failed: {error}"))?;
-        String::from_utf8(bytes)
-            .map(Some)
-            .map_err(|error| format!("RTF clipboard decode failed: {error}"))
+        Ok(Some(rtf_bytes_to_string(&bytes)))
     }
     #[cfg(target_os = "linux")]
     {
-        for (program, args) in [
-            ("wl-paste", vec!["--no-newline", "--type", "text/rtf"]),
-            (
+        let mut candidates: Vec<(&str, Vec<&str>)> = Vec::new();
+        let wayland_session = linux_prefers_wayland();
+        let x11_session = std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty());
+        if wayland_session {
+            candidates.push(("wl-paste", vec!["--no-newline", "--type", "text/rtf"]));
+        }
+        if !wayland_session || x11_session {
+            candidates.push((
                 "xclip",
                 vec!["-selection", "clipboard", "-o", "-t", "text/rtf"],
-            ),
-        ] {
-            match std::process::Command::new(program).args(&args).output() {
-                Ok(output) if output.status.success() => {
-                    let bytes = output.stdout;
-                    if bytes.is_empty() {
-                        return Ok(None);
-                    }
-                    return String::from_utf8(bytes)
-                        .map(Some)
-                        .map_err(|error| format!("RTF clipboard decode failed: {error}"));
+            ));
+        }
+        let mut saw_tool = false;
+        for (program, args) in candidates {
+            let output = match std::process::Command::new(program).args(&args).output() {
+                Ok(output) => output,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(format!("{program} could not be launched: {error}")),
+            };
+            saw_tool = true;
+            if output.status.success() {
+                if output.stdout.is_empty() {
+                    return Ok(None);
                 }
-                Ok(_) => return Ok(None),
-                Err(_) => {}
+                return Ok(Some(rtf_bytes_to_string(&output.stdout)));
             }
         }
-        Err("neither wl-paste nor xclip is available for RTF clipboard reads".to_string())
+        if saw_tool {
+            Ok(None)
+        } else {
+            Err("neither wl-paste nor xclip is available for RTF clipboard reads".to_string())
+        }
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     {
@@ -409,57 +434,103 @@ pub fn write_native_rtf(rtf: &str, plain_fallback: Option<&str>) -> Result<(), S
     }
     #[cfg(target_os = "windows")]
     {
-        use base64::Engine as _;
-        let encoded = base64::engine::general_purpose::STANDARD.encode(rtf.as_bytes());
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; $bytes = [Convert]::FromBase64String('{encoded}'); $ms = New-Object System.IO.MemoryStream; $ms.Write($bytes, 0, $bytes.Length); $d = New-Object System.Windows.Forms.DataObject; $d.SetData('Rich Text Format', $ms); [System.Windows.Forms.Clipboard]::SetDataObject($d, $true)"
-        );
-        use std::os::windows::process::CommandExt;
-        let output = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Sta", "-Command", &script])
-            .creation_flags(0x0800_0000)
-            .output()
-            .map_err(|error| format!("powershell could not be launched: {error}"))?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(format!(
-                "Windows RTF clipboard write failed: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ))
-        }
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let base = std::env::temp_dir().join(format!("ameui-rtf-{}-{stamp}", std::process::id()));
+        let rtf_path = base.with_extension("rtf");
+        let plain_path = base.with_extension("txt");
+        let write_result = (|| -> Result<(), String> {
+            std::fs::write(&rtf_path, rtf.as_bytes())
+                .map_err(|error| format!("could not stage the RTF clipboard payload: {error}"))?;
+            let rtf_path = powershell_single_quoted(&rtf_path);
+            let text_setup = match plain_fallback {
+                Some(text) => {
+                    std::fs::write(&plain_path, text.as_bytes()).map_err(|error| {
+                        format!("could not stage the RTF plain-text fallback: {error}")
+                    })?;
+                    let plain_path = powershell_single_quoted(&plain_path);
+                    format!(
+                        "$d.SetText([System.IO.File]::ReadAllText('{plain_path}', [System.Text.Encoding]::UTF8)); "
+                    )
+                }
+                None => String::new(),
+            };
+            let script = format!(
+                "Add-Type -AssemblyName System.Windows.Forms; $bytes = [System.IO.File]::ReadAllBytes('{rtf_path}'); $ms = New-Object System.IO.MemoryStream; $ms.Write($bytes, 0, $bytes.Length); $d = New-Object System.Windows.Forms.DataObject; $d.SetData('Rich Text Format', $ms); {text_setup}[System.Windows.Forms.Clipboard]::SetDataObject($d, $true)"
+            );
+            use std::os::windows::process::CommandExt;
+            let output = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-Sta", "-Command", &script])
+                .creation_flags(0x0800_0000)
+                .output()
+                .map_err(|error| format!("powershell could not be launched: {error}"))?;
+            if output.status.success() {
+                Ok(())
+            } else {
+                Err(format!(
+                    "Windows RTF clipboard write failed: {}",
+                    String::from_utf8_lossy(&output.stderr).trim()
+                ))
+            }
+        })();
+        let _ = std::fs::remove_file(&rtf_path);
+        let _ = std::fs::remove_file(&plain_path);
+        write_result
     }
     #[cfg(target_os = "linux")]
     {
         use std::io::Write as _;
-        for (program, args) in [
-            ("wl-copy", vec!["--type", "text/rtf"]),
-            (
+        let mut candidates: Vec<(&str, Vec<&str>)> = Vec::new();
+        let wayland_session = linux_prefers_wayland();
+        let x11_session = std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty());
+        if wayland_session {
+            candidates.push(("wl-copy", vec!["--type", "text/rtf"]));
+        }
+        if !wayland_session || x11_session {
+            candidates.push((
                 "xclip",
                 vec!["-selection", "clipboard", "-i", "-t", "text/rtf"],
-            ),
-        ] {
+            ));
+        }
+        let mut saw_tool = false;
+        let mut last_error = None;
+        for (program, args) in candidates {
             let mut child = match std::process::Command::new(program)
                 .args(&args)
                 .stdin(std::process::Stdio::piped())
                 .spawn()
             {
                 Ok(child) => child,
-                Err(_) => continue,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => {
+                    saw_tool = true;
+                    last_error = Some(format!("{program} could not be launched: {error}"));
+                    continue;
+                }
             };
+            saw_tool = true;
             if let Some(mut stdin) = child.stdin.take() {
                 let _ = stdin.write_all(rtf.as_bytes());
             }
-            let status = child
-                .wait()
-                .map_err(|error| format!("{program} failed: {error}"))?;
-            if status.success() {
-                return Ok(());
+            match child.wait() {
+                Ok(status) if status.success() => return Ok(()),
+                Ok(_) => {
+                    last_error = Some(format!("{program} rejected the RTF clipboard payload"));
+                }
+                Err(error) => {
+                    last_error = Some(format!("{program} failed: {error}"));
+                }
             }
-            return Err(format!("{program} rejected the RTF clipboard payload"));
         }
         let _ = plain_fallback;
-        Err("neither wl-copy nor xclip is available for RTF clipboard writes".to_string())
+        if saw_tool {
+            Err(last_error
+                .unwrap_or_else(|| "RTF clipboard helpers rejected the payload".to_string()))
+        } else {
+            Err("neither wl-copy nor xclip is available for RTF clipboard writes".to_string())
+        }
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     {
@@ -525,6 +596,18 @@ mod tests {
         assert_eq!(
             rtf_to_plain_text("{\\rtf1 \\'93quoted\\'94 \\'96 \\'80}"),
             "“quoted” – €"
+        );
+    }
+
+    #[test]
+    fn decodes_utf8_and_cp1252_rtf_bytes() {
+        assert_eq!(
+            rtf_bytes_to_string("{\\rtf1 caf\\'e9}".as_bytes()),
+            "{\\rtf1 caf\\'e9}"
+        );
+        assert_eq!(
+            rtf_bytes_to_string(&[b'{', b'c', b'a', b'f', 0xE9, b'}']),
+            "{café}"
         );
     }
 

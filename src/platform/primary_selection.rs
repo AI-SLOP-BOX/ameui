@@ -1,9 +1,11 @@
 //! Linux X11 / Wayland PRIMARY selection buffer (middle-click paste) (#955).
 //!
 //! Keeps middle-click paste state independent of the standard Ctrl+C / Ctrl+V
-//! clipboard. Hosts on Linux bridge this buffer to the X11 `PRIMARY` atom or
-//! Wayland `zwp_primary_selection_v1`; non-Linux targets treat it as a no-op
-//! when using the OS-gated helpers.
+//! clipboard. The in-memory buffer backs deterministic tests; Linux hosts bridge
+//! it to the real X11 `PRIMARY` selection or Wayland primary selection through
+//! `xclip` / `wl-copy` with the `write_native_primary_selection` /
+//! `read_native_primary_selection` helpers. Non-Linux targets treat the OS
+//! helpers as unavailable.
 
 use std::sync::RwLock;
 
@@ -80,12 +82,113 @@ pub fn clear_primary_selection() {
     }
 }
 
+/// Writes text to the real Linux X11 PRIMARY selection or Wayland primary
+/// selection using `xclip` / `wl-copy`.
+pub fn write_native_primary_selection(text: &str) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::io::Write as _;
+        let mut candidates: Vec<(&str, Vec<&str>)> = Vec::new();
+        let wayland_session = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+        let x11_session = std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty());
+        if wayland_session {
+            candidates.push(("wl-copy", vec!["--primary"]));
+        }
+        if !wayland_session || x11_session {
+            candidates.push(("xclip", vec!["-selection", "primary", "-i"]));
+        }
+        let mut saw_tool = false;
+        let mut last_error = None;
+        for (program, args) in candidates {
+            let mut child = match std::process::Command::new(program)
+                .args(&args)
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+            {
+                Ok(child) => child,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => {
+                    saw_tool = true;
+                    last_error = Some(format!("{program} could not be launched: {error}"));
+                    continue;
+                }
+            };
+            saw_tool = true;
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(text.as_bytes());
+            }
+            match child.wait() {
+                Ok(status) if status.success() => return Ok(()),
+                Ok(_) => {
+                    last_error = Some(format!("{program} rejected the PRIMARY selection text"));
+                }
+                Err(error) => last_error = Some(format!("{program} failed: {error}")),
+            }
+        }
+        if saw_tool {
+            Err(last_error.unwrap_or_else(|| "PRIMARY selection helpers rejected text".to_string()))
+        } else {
+            Err("neither wl-copy nor xclip is available for PRIMARY selection writes".to_string())
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = text;
+        Err("native PRIMARY selection is only available on Linux".to_string())
+    }
+}
+
+/// Reads the current Linux PRIMARY selection from the real X11 / Wayland
+/// selection owner.
+pub fn read_native_primary_selection() -> Result<Option<String>, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let mut candidates: Vec<(&str, Vec<&str>)> = Vec::new();
+        let wayland_session = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+        let x11_session = std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty());
+        if wayland_session {
+            candidates.push(("wl-paste", vec!["--primary", "--no-newline"]));
+        }
+        if !wayland_session || x11_session {
+            candidates.push(("xclip", vec!["-selection", "primary", "-o"]));
+        }
+        let mut saw_tool = false;
+        for (program, args) in candidates {
+            let output = match std::process::Command::new(program).args(&args).output() {
+                Ok(output) => output,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(format!("{program} could not be launched: {error}")),
+            };
+            saw_tool = true;
+            if output.status.success() {
+                if output.stdout.is_empty() {
+                    return Ok(None);
+                }
+                return Ok(Some(String::from_utf8_lossy(&output.stdout).into_owned()));
+            }
+        }
+        if saw_tool {
+            Ok(None)
+        } else {
+            Err("neither wl-paste nor xclip is available for PRIMARY selection reads".to_string())
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Err("native PRIMARY selection is only available on Linux".to_string())
+    }
+}
+
 /// Writes to the PRIMARY selection only when supported on the current OS.
 pub fn set_primary_selection_if_supported(text: &str) -> bool {
     if !primary_selection_supported() {
         return false;
     }
     write_primary_selection(text);
+    #[cfg(target_os = "linux")]
+    {
+        let _ = write_native_primary_selection(text);
+    }
     true
 }
 
@@ -93,6 +196,13 @@ pub fn set_primary_selection_if_supported(text: &str) -> bool {
 pub fn get_primary_selection_if_supported() -> Option<String> {
     if !primary_selection_supported() {
         return None;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(Some(text)) = read_native_primary_selection() {
+            write_primary_selection(&text);
+            return Some(text);
+        }
     }
     read_primary_selection()
 }
