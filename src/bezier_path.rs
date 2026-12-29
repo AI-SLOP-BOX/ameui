@@ -140,14 +140,21 @@ impl CubicBezier {
 
     /// Flattens the curve into a polyline with max chord deviation `tolerance`.
     pub fn flatten(self, tolerance: f32) -> Vec<Vec2> {
-        let self_sanitized = self.sanitized();
         let tol = if tolerance.is_finite() {
             tolerance.max(0.05)
         } else {
             0.05
         };
-        let mut pts = vec![self_sanitized.p0];
-        flatten_rec(self_sanitized, tol, 0, &mut pts);
+        let mut pts = vec![self.p0];
+        flatten_rec(self, tol, 0, &mut pts);
+        for point in &mut pts {
+            if !point.x.is_finite() {
+                point.x = 0.0;
+            }
+            if !point.y.is_finite() {
+                point.y = 0.0;
+            }
+        }
         pts
     }
 
