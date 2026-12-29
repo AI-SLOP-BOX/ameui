@@ -109,18 +109,28 @@ pub(crate) fn split_leaf(
         }),
         PaneTree::Leaf(_) => None,
         PaneTree::Split {
-            axis,
+            axis: split_axis,
             first,
             second,
-            ratio,
+            ratio: split_ratio,
         } => {
             // Recurse depth-first (first, then second) and rebuild only the
             // path to the replaced leaf; every other node is cloned as-is.
-            if let Some(new_first) = split_leaf(first.as_ref(), pane_id, new_id, *axis, *ratio) {
-                return Some(rebuilt_split(*axis, *ratio, &new_first, second.as_ref()));
+            if let Some(new_first) = split_leaf(first.as_ref(), pane_id, new_id, axis, ratio) {
+                return Some(rebuilt_split(
+                    *split_axis,
+                    *split_ratio,
+                    &new_first,
+                    second.as_ref(),
+                ));
             }
-            let new_second = split_leaf(second.as_ref(), pane_id, new_id, *axis, *ratio)?;
-            Some(rebuilt_split(*axis, *ratio, first.as_ref(), &new_second))
+            let new_second = split_leaf(second.as_ref(), pane_id, new_id, axis, ratio)?;
+            Some(rebuilt_split(
+                *split_axis,
+                *split_ratio,
+                first.as_ref(),
+                &new_second,
+            ))
         }
     }
 }
