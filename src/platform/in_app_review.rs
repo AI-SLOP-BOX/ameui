@@ -3,6 +3,8 @@
 //! Covers iOS `SKStoreReviewController` and Android Play In-App Review API.
 //! No-op on desktop and web platforms.
 
+use std::sync::{Arc, RwLock};
+
 /// Outcome of requesting an in-app review prompt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InAppReviewOutcome {
@@ -42,10 +44,63 @@ impl InAppReviewBackend for NoopInAppReviewBackend {
     }
 }
 
+type HostReviewBackend = Arc<dyn InAppReviewBackend + Send + Sync>;
+
+static REVIEW_HOST_BACKEND: RwLock<Option<HostReviewBackend>> = RwLock::new(None);
+
+/// Registers a platform review host bridge (`SKStoreReviewController` /
+/// Play In-App Review `ReviewManager`).
+pub fn set_in_app_review_host_backend(backend: HostReviewBackend) {
+    if let Ok(mut guard) = REVIEW_HOST_BACKEND.write() {
+        *guard = Some(backend);
+    }
+}
+
+/// Clears any registered host review bridge.
+pub fn clear_in_app_review_host_backend() {
+    if let Ok(mut guard) = REVIEW_HOST_BACKEND.write() {
+        *guard = None;
+    }
+}
+
+/// Returns the registered host review bridge, if any.
+#[must_use]
+pub fn in_app_review_host_backend() -> Option<HostReviewBackend> {
+    REVIEW_HOST_BACKEND
+        .read()
+        .ok()
+        .and_then(|guard| guard.clone())
+}
+
+/// Returns `true` when the target supports a native in-app review prompt.
+#[must_use]
+pub const fn in_app_review_platform_supported() -> bool {
+    cfg!(any(target_os = "ios", target_os = "android"))
+}
+
+/// Native in-app review backend delegating to a registered host bridge.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeInAppReviewBackend;
+
+impl InAppReviewBackend for NativeInAppReviewBackend {
+    fn request_review(&self) -> InAppReviewOutcome {
+        match in_app_review_host_backend() {
+            Some(host) => host.request_review(),
+            None => InAppReviewOutcome::Unsupported,
+        }
+    }
+}
+
 /// Invokes `request_review()` on the provided backend.
 #[must_use]
 pub fn request_in_app_review(backend: &dyn InAppReviewBackend) -> InAppReviewOutcome {
     backend.request_review()
+}
+
+/// Requests an in-app review through the platform host bridge.
+#[must_use]
+pub fn request_native_in_app_review() -> InAppReviewOutcome {
+    request_in_app_review(&NativeInAppReviewBackend)
 }
 
 /// Simple once-per-threshold gate to avoid over-prompting users for reviews.
@@ -87,14 +142,86 @@ impl ReviewPromptGate {
     }
 }
 
+/// Time- and count-based rate limiter for OS review prompts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReviewPromptLimiter {
+    min_interval_ms: u64,
+    max_requests: u32,
+    requests: u32,
+    last_request_ms: Option<u64>,
+}
+
+impl ReviewPromptLimiter {
+    /// Creates a limiter allowing at most `max_requests` prompts spaced by
+    /// `min_interval_ms`.
+    #[must_use]
+    pub const fn new(min_interval_ms: u64, max_requests: u32) -> Self {
+        Self {
+            min_interval_ms,
+            max_requests,
+            requests: 0,
+            last_request_ms: None,
+        }
+    }
+
+    /// Returns `true` when another prompt is not allowed at `now_ms`.
+    #[must_use]
+    pub fn is_throttled(&self, now_ms: u64) -> bool {
+        if self.requests >= self.max_requests {
+            return true;
+        }
+        self.last_request_ms
+            .is_some_and(|last| now_ms < last.saturating_add(self.min_interval_ms))
+    }
+
+    /// Requests a review unless throttled, returning `None` when throttled.
+    pub fn try_request(
+        &mut self,
+        now_ms: u64,
+        backend: &dyn InAppReviewBackend,
+    ) -> Option<InAppReviewOutcome> {
+        if self.is_throttled(now_ms) {
+            return None;
+        }
+        self.requests = self.requests.saturating_add(1);
+        self.last_request_ms = Some(now_ms);
+        Some(request_in_app_review(backend))
+    }
+
+    /// Number of prompts actually attempted.
+    #[must_use]
+    pub const fn request_count(&self) -> u32 {
+        self.requests
+    }
+
+    /// Timestamp of the last attempted prompt, if any.
+    #[must_use]
+    pub const fn last_request_ms(&self) -> Option<u64> {
+        self.last_request_ms
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+
+    static HOST_LOCK: Mutex<()> = Mutex::new(());
 
     struct StubReviewBackend;
 
     impl InAppReviewBackend for StubReviewBackend {
         fn request_review(&self) -> InAppReviewOutcome {
+            InAppReviewOutcome::Requested
+        }
+    }
+
+    struct CountingReviewBackend(AtomicUsize);
+
+    impl InAppReviewBackend for CountingReviewBackend {
+        fn request_review(&self) -> InAppReviewOutcome {
+            self.0.fetch_add(1, Ordering::SeqCst);
             InAppReviewOutcome::Requested
         }
     }
@@ -126,6 +253,64 @@ mod tests {
         assert_eq!(
             gate.record_event_and_maybe_request(&StubReviewBackend),
             None
+        );
+    }
+
+    #[test]
+    fn limiter_throttles_by_interval_and_max_requests() {
+        let backend = CountingReviewBackend(AtomicUsize::new(0));
+        let mut limiter = ReviewPromptLimiter::new(1_000, 2);
+        assert!(!limiter.is_throttled(0));
+        assert_eq!(
+            limiter.try_request(0, &backend),
+            Some(InAppReviewOutcome::Requested)
+        );
+        assert!(limiter.is_throttled(999));
+        assert_eq!(limiter.try_request(500, &backend), None);
+        assert_eq!(
+            limiter.try_request(1_000, &backend),
+            Some(InAppReviewOutcome::Requested)
+        );
+        assert_eq!(limiter.try_request(10_000, &backend), None);
+        assert_eq!(limiter.request_count(), 2);
+        assert_eq!(limiter.last_request_ms(), Some(1_000));
+        assert_eq!(backend.0.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn unsupported_platform_outcome_is_reported_through_limiter() {
+        let mut limiter = ReviewPromptLimiter::new(0, 1);
+        assert_eq!(
+            limiter.try_request(0, &NoopInAppReviewBackend),
+            Some(InAppReviewOutcome::Unsupported)
+        );
+        assert_eq!(limiter.try_request(1, &NoopInAppReviewBackend), None);
+    }
+
+    #[test]
+    fn host_bridge_routes_review_request_and_falls_back() {
+        let _guard = HOST_LOCK.lock().unwrap();
+        clear_in_app_review_host_backend();
+        assert_eq!(
+            request_native_in_app_review(),
+            InAppReviewOutcome::Unsupported
+        );
+
+        let backend = Arc::new(StubReviewBackend);
+        set_in_app_review_host_backend(Arc::clone(&backend) as HostReviewBackend);
+        assert_eq!(
+            request_native_in_app_review(),
+            InAppReviewOutcome::Requested
+        );
+        let mut limiter = ReviewPromptLimiter::new(100, 2);
+        assert_eq!(
+            limiter.try_request(10, &NativeInAppReviewBackend),
+            Some(InAppReviewOutcome::Requested)
+        );
+        clear_in_app_review_host_backend();
+        assert_eq!(
+            request_native_in_app_review(),
+            InAppReviewOutcome::Unsupported
         );
     }
 }
