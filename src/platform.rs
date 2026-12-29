@@ -420,6 +420,8 @@ mod print_dialog;
 pub use print_dialog::*;
 mod file_drag;
 pub use file_drag::*;
+mod pointer_capture;
+pub use pointer_capture::*;
 mod window_backdrop;
 pub use window_backdrop::*;
 mod app_shortcuts;
