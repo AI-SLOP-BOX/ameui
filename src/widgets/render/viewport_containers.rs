@@ -306,13 +306,16 @@ impl WidgetRenderer {
                                     .as_ref()
                                     .map(|identity| (identity, 5))
                             })
+                            .or_else(|| {
+                                self.focused_timeline.as_ref().map(|identity| (identity, 6))
+                            })
                             .map(|(identity, kind)| crate::widgets::ModalFocusTarget {
                                 identity: identity.clone(),
                                 is_text_field: kind == 0,
                                 is_slider: kind == 2,
                                 is_split_pane: kind == 3,
                                 is_drag_source: kind == 4,
-                                is_timeline: false,
+                                is_timeline: kind == 6,
                             });
                         self.modal_focus_returns
                             .push((node.identity.clone(), focused_target));

@@ -487,8 +487,9 @@ impl<A: App> AmeApplication<A> {
                 &self.context.devices[surface.dev_id].queue,
             ),
         )));
-        let engine =
-            Engine::new(device).map_err(|error| format!("failed to initialize Vello: {error}"))?;
+        let adapter = self.context.devices[surface.dev_id].adapter();
+        let engine = Engine::for_adapter(device, adapter)
+            .map_err(|error| format!("failed to initialize Vello: {error}"))?;
 
         self.install_system_tray()?;
 

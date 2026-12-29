@@ -8,6 +8,7 @@ impl<A: App> AmeApplication<A> {
         &mut self,
         viewport: Viewport,
     ) -> Result<(Arc<crate::view::ViewTree>, ActionRegistry), String> {
+        self.app.set_layout_viewport(viewport);
         if let Some(tree) = self
             .app
             .try_drain_leaf_fast_path(self.widgets.retained_tree_mut())
@@ -15,7 +16,6 @@ impl<A: App> AmeApplication<A> {
             return Ok((tree, ActionRegistry::default()));
         }
         let shared = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            self.app.set_layout_viewport(viewport);
             self.app.try_shared_view_tree_arc()
         })) {
             Ok(Ok(tree)) => tree,
@@ -235,9 +235,12 @@ impl<A: App> AmeApplication<A> {
             && let Some(adapter) = self.accesskit_adapter.as_mut()
         {
             let title = self.accessibility_window_title.clone();
-            let update = self
-                .widgets
-                .accessibility_tree_update(&tree, &title, &HashMap::new());
+            let update = self.widgets.accessibility_tree_update_with_state(
+                &tree,
+                &title,
+                &HashMap::new(),
+                Some(&self.view_state),
+            );
             adapter.update_if_active(|| update);
         }
         self.actions = actions;
@@ -296,9 +299,13 @@ impl<A: App> AmeApplication<A> {
                                 present_mode,
                             )) {
                                 Ok(new_surface) => {
-                                    let device = &new_context.devices[new_surface.dev_id].device;
-                                    let queue = &new_context.devices[new_surface.dev_id].queue;
-                                    match engine.recreate_renderer(device) {
+                                    let device_handle = &new_context.devices[new_surface.dev_id];
+                                    let device = &device_handle.device;
+                                    let queue = &device_handle.queue;
+                                    match engine.recreate_renderer_for_adapter(
+                                        device,
+                                        device_handle.adapter(),
+                                    ) {
                                         Ok(()) => {
                                             self.widgets.set_gpu_text_decoration(Some(
                                                 std::sync::Arc::new(
@@ -493,8 +500,8 @@ impl<A: App> AmeApplication<A> {
         if self.engine.is_none()
             && let Some(surface) = &self.surface
         {
-            let device = &self.context.devices[surface.dev_id].device;
-            let engine = Engine::new(device)
+            let device_handle = &self.context.devices[surface.dev_id];
+            let engine = Engine::for_adapter(&device_handle.device, device_handle.adapter())
                 .map_err(|error| format!("failed to reinitialize Vello: {error}"))?;
             self.engine = Some(engine);
             recreated_engine = true;

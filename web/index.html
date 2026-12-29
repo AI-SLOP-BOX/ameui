@@ -79,7 +79,8 @@
       });
       canvas.addEventListener('wheel', (e) => {
         if (!window.ameHost) return;
-        window.ameHost.wheel(e.deltaX, e.deltaY);
+        const modeScale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+        window.ameHost.wheel(e.deltaX * modeScale, e.deltaY * modeScale);
       }, { passive: true });
       canvas.addEventListener('keydown', (e) => {
         if (!window.ameHost) return;

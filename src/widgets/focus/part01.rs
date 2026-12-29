@@ -596,8 +596,8 @@ impl WidgetRenderer {
             .find(|b| &b.identity == identity && b.editable)
             .cloned()
         {
+            self.clear_focus();
             self.set_focused_text_field(Some(field.identity));
-            self.focused_button = None;
             return true;
         }
         if let Some(btn) = self
@@ -606,7 +606,7 @@ impl WidgetRenderer {
             .find(|b| &b.identity == identity && !b.disabled)
             .cloned()
         {
-            self.set_focused_text_field(None);
+            self.clear_focus();
             self.focused_button = Some(btn.identity);
             return true;
         }

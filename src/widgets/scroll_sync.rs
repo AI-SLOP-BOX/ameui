@@ -161,6 +161,11 @@ impl WidgetRenderer {
                 .iter()
                 .find(|b| &b.identity == m)
                 .map(|b| (b.motion.get().offset, b.max_offset))
+                .or_else(|| {
+                    self.pending_sync_offsets
+                        .get(m)
+                        .map(|(offset, extent, _)| (*offset, *extent))
+                })
         }) {
             for member in &group.members {
                 if !self.scroll_bounds.iter().any(|b| &b.identity == member) {

@@ -42,16 +42,21 @@ impl Camera2D {
         }
     }
 
-    pub fn world_to_screen(&self, wx: f32, wy: f32) -> [f32; 2] {
-        [wx * self.zoom + self.pan_x, wy * self.zoom + self.pan_y]
-    }
-
-    pub fn screen_to_world(&self, sx: f32, sy: f32) -> [f32; 2] {
-        let z = if self.zoom.is_finite() {
+    fn effective_zoom(&self) -> f32 {
+        if self.zoom.is_finite() {
             self.zoom.max(1e-5)
         } else {
             1.0
-        };
+        }
+    }
+
+    pub fn world_to_screen(&self, wx: f32, wy: f32) -> [f32; 2] {
+        let z = self.effective_zoom();
+        [wx * z + self.pan_x, wy * z + self.pan_y]
+    }
+
+    pub fn screen_to_world(&self, sx: f32, sy: f32) -> [f32; 2] {
+        let z = self.effective_zoom();
         [(sx - self.pan_x) / z, (sy - self.pan_y) / z]
     }
 
@@ -181,5 +186,21 @@ mod tests {
         assert_eq!(cam.pan_x, 0.0);
         assert_eq!(cam.pan_y, 0.0);
         assert_eq!(cam.zoom, 1.0);
+    }
+
+    #[test]
+    fn world_to_screen_uses_the_same_sanitized_zoom_as_screen_to_world() {
+        for zoom in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.0, -2.0] {
+            let mut cam = Camera2D::default();
+            cam.zoom = zoom;
+            let screen = cam.world_to_screen(100.0, 50.0);
+            assert!(
+                screen.iter().all(|v| v.is_finite()),
+                "zoom={zoom}: {screen:?}"
+            );
+            let world = cam.screen_to_world(screen[0], screen[1]);
+            assert!((world[0] - 100.0).abs() < 1e-3, "zoom={zoom}: {world:?}");
+            assert!((world[1] - 50.0).abs() < 1e-3, "zoom={zoom}: {world:?}");
+        }
     }
 }

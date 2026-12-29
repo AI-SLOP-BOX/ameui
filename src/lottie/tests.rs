@@ -39,6 +39,19 @@ fn sample_json() -> &'static str {
     }"#
 }
 
+#[test]
+fn duplicate_keyframes_resolve_to_later_value() {
+    let track = Track::new(vec![
+        Keyframe::new(0.0, 0.0f32),
+        Keyframe::new(5.0, 1.0),
+        Keyframe::new(5.0, 2.0),
+        Keyframe::new(10.0, 3.0),
+    ]);
+    assert_eq!(track.sample(5.0), 2.0);
+    assert_eq!(track.sample(0.0), 0.0);
+    assert_eq!(track.sample(10.0), 3.0);
+}
+
 /// PIN (REQ-439): two different frames must yield *different interpolated
 /// values*, with exact linear midpoints, and a third frame distinct again.
 /// A nearest-keyframe or constant stub cannot produce these numbers.

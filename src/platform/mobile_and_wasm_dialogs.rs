@@ -358,14 +358,16 @@ pub(crate) mod android {
                 )?;
                 if !extra_mimes.is_empty() {
                     let key = env.new_string("android.intent.extra.MIME_TYPES")?;
+                    let len = i32::try_from(extra_mimes.len())
+                        .map_err(|_| JniErr("too many MIME types".to_owned()))?;
                     let arr = env.new_object_array(
-                        extra_mimes.len(),
+                        len,
                         jni_str!("java/lang/String"),
                         JObject::null(),
                     )?;
                     for (idx, m) in extra_mimes.iter().enumerate() {
                         let s = env.new_string(*m)?;
-                        env.set_object_array_element(&arr, idx, s)?;
+                        arr.set_element(env, idx, &s)?;
                     }
                     env.call_method(
                         &intent,

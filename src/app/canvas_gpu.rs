@@ -297,11 +297,8 @@ impl<'a> CanvasContext<'a> {
                 self.unregister_texture(old_handle);
             }
             let texture = self.create_render_target(width, height, label, extra_usages);
-            let handle = self.register_texture(texture)?;
-            let new_texture = self.create_render_target(width, height, label, extra_usages);
-            // Replace the backing texture so we have a standalone Texture handle for rendering
-            let prior_texture = self.replace_texture(&handle, new_texture)?;
-            *target = Some((prior_texture, handle));
+            let handle = self.register_texture(texture.clone())?;
+            *target = Some((texture, handle));
         }
 
         let (texture, handle) = target

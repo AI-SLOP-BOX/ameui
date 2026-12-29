@@ -116,6 +116,13 @@ impl<A: App> AmeApplication<A> {
                     self.notify_split_pane_change(id, ratio);
                     cancelled = true;
                 }
+                cancelled |= self.widgets.end_scrollbar_drag();
+                cancelled |= self.widgets.end_table_column_drag();
+                cancelled |= self.widgets.end_curve_drag();
+                cancelled |= self.widgets.end_gradient_drag();
+                self.widgets.cancel_timeline_drag();
+                self.widgets.cancel_color_picker_drag();
+                self.widgets.end_rating_drag();
                 if self.text_selection.text_drag_origin.is_some()
                     || (self.text_selection.selecting_text
                         && self.pointer_gestures.native_pointer_confined)
@@ -129,7 +136,12 @@ impl<A: App> AmeApplication<A> {
                 if !cancelled {
                     cancelled = self.widgets.close_or_pop_context_menu()
                         || self.widgets.close_select_menu()
-                        || self.widgets.clear_palette_query(&mut self.view_state)
+                        || if self.widgets.palette_focused() {
+                            self.widgets.clear_palette_query(&mut self.view_state)
+                                || self.widgets.blur_palette()
+                        } else {
+                            false
+                        }
                         || self.widgets.close_notification_center()
                         || self.widgets.clear_inspector_selection();
                 }

@@ -302,7 +302,8 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                 });
             }
             if let Some(fold_indices) = fold_indices {
-                selected_indices = fold_indices;
+                let visible: HashSet<usize> = fold_indices.into_iter().collect();
+                selected_indices.retain(|index| visible.contains(index));
             }
             let filtered_count = selected_indices.len();
             let (first_visible_id, first_visible) = states

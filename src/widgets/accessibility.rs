@@ -138,6 +138,16 @@ impl WidgetRenderer {
         window_title: &str,
         canvas_items: &HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
     ) -> accesskit::TreeUpdate {
+        self.accessibility_tree_update_with_state(tree, window_title, canvas_items, None)
+    }
+
+    pub(crate) fn accessibility_tree_update_with_state(
+        &mut self,
+        tree: &ViewTree,
+        window_title: &str,
+        canvas_items: &HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
+        view_state: Option<&ViewStateStore>,
+    ) -> accesskit::TreeUpdate {
         let bounds = self
             .inspector_nodes
             .iter()
@@ -149,6 +159,7 @@ impl WidgetRenderer {
         let mut nodes = vec![(accesskit::NodeId(0), root)];
         self.canvas_item_a11y_targets.clear();
         let mut walk_ctx = a11y_nodes::A11yWalkCtx {
+            view_state,
             scale: self.scale_factor,
             open_select: self.open_select.as_ref(),
             overlay_scope: self.overlay_dismiss_bounds.last().map(|b| &b.identity),

@@ -391,6 +391,7 @@ pub struct WidgetRenderer {
     /// Measured variable-height virtual-list row heights.
     virtual_row_heights: HashMap<(crate::view::NodePath, usize), f32>,
     virtual_item_widths: HashMap<(crate::view::NodePath, usize), f32>,
+    virtual_measure_signatures: HashMap<crate::view::NodePath, u64>,
     canvas_bounds: Vec<(String, crate::app::CanvasBounds)>,
     /// Recorded host scenes per canvas slot, replayed while clean.
     canvas_scene_cache: HashMap<String, (crate::app::CanvasBounds, vello::Scene)>,
@@ -420,7 +421,7 @@ pub struct WidgetRenderer {
     drag_release_source: Option<crate::view::NodePath>,
     /// Bounded pseudo-stretch from the last pointer drag (REQ-259).
     drag_release_stretch: Option<(crate::view::NodePath, Instant, f32)>,
-    active_table_column_drag: Option<(ViewId, u32, f64, f32)>,
+    active_table_column_drag: Option<(ViewId, u32, f64, f32, vello::kurbo::Affine)>,
     split_pane_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,
     opacity_tweens: HashMap<crate::view::NodePath, OpacityTween>,
     scale_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,

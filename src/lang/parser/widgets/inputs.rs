@@ -275,11 +275,16 @@ impl Parser {
                                 let num: u32 = parts
                                     .next()
                                     .and_then(|p| p.trim().parse().ok())
-                                    .unwrap_or(4);
+                                    .ok_or_else(|| self.error_here("time signature must be N/D"))?;
                                 let denom: u32 = parts
                                     .next()
                                     .and_then(|p| p.trim().parse().ok())
-                                    .unwrap_or(4);
+                                    .ok_or_else(|| {
+                                    self.error_here("time signature must be N/D")
+                                })?;
+                                if parts.next().is_some() {
+                                    return Err(self.error_here("time signature must be N/D"));
+                                }
                                 (num, denom)
                             };
                             if slot == "time_signature" {

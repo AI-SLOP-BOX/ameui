@@ -114,7 +114,12 @@ impl BeatClock {
     }
 
     pub fn seconds(&self) -> f64 {
-        self.beats() * (60.0 / self.bpm)
+        let bpm = if self.bpm.is_finite() {
+            self.bpm.clamp(20.0, 400.0)
+        } else {
+            120.0
+        };
+        self.beats() * (60.0 / bpm)
     }
 }
 
@@ -155,6 +160,17 @@ mod tests {
             nan_clock.advance_tick();
         }
         assert!((nan_clock.seconds() - 0.5).abs() < 1e-9);
+
+        let zero = BeatClock {
+            bpm: 0.0,
+            ticks: 24,
+        };
+        assert!(zero.seconds().is_finite());
+        let neg = BeatClock {
+            bpm: -10.0,
+            ticks: 24,
+        };
+        assert!(neg.seconds().is_finite());
     }
 }
 
