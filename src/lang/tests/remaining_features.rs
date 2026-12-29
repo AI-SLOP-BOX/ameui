@@ -176,3 +176,33 @@ app BitmapProbe {
         .register_bitmap("thumb", 2, 2, 2, &pixels[..3])
         .expect_err("rejects short pixel buffers");
 }
+
+#[test]
+fn native_menu_labels_relocalize_with_active_locale_binding() {
+    let source = r#"
+app MenuLocaleProbe {
+  window { title: "Menu locale" size: 360, 200 min_size: 240, 120 }
+  bind locale: String = "en";
+  action save;
+  translations(locale: locale, fallback: "en") {
+    locale "en" { save: "Save"; }
+    locale "ja" { save: "保存"; }
+  }
+  menu "File" {
+    item "{t.save}" action save;
+  }
+  view { Text("menu") }
+}
+"#;
+    let mut runtime = compile("menu_locale.ame", source).expect("compiles");
+    use crate::app::App as _;
+    let before = runtime.native_menus();
+    assert_eq!(before[0].title, "File");
+    assert_eq!(before[0].items[0].label, "Save");
+    runtime
+        .set_binding("locale", crate::lang::Value::String("ja".to_owned()))
+        .expect("locale binding");
+    let after = runtime.native_menus();
+    assert_eq!(after[0].title, "File");
+    assert_eq!(after[0].items[0].label, "保存");
+}
