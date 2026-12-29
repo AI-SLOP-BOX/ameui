@@ -189,6 +189,7 @@ impl MeterChannel {
     /// window elapses, then released to the live level. A level above the
     /// ceiling latches `overload`.
     pub fn sample(&mut self, level: f32, now: u64) {
+        let overloaded = level > self.ceiling || level == f32::INFINITY;
         let level = sanitize_level(level, self.ceiling);
         self.level = level;
 
@@ -202,7 +203,7 @@ impl MeterChannel {
             self.peak = level;
         }
 
-        if level > self.ceiling {
+        if overloaded {
             self.overload = true;
         }
     }
