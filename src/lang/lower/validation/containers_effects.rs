@@ -137,8 +137,8 @@ pub(super) fn validate_containers_effects(
             height,
             ..
         } => {
-            if *width == 0 || *height == 0 || *width > 16_384 || *height > 16_384 {
-                return Err("Svg dimensions must be between 1 and 16384 logical pixels".to_owned());
+            if *width == 0 || *height == 0 || *width > 4096 || *height > 4096 {
+                return Err("Svg dimensions must be between 1 and 4096 logical pixels".to_owned());
             }
             crate::cap_policy::validate_svg_source_len(source.len())?;
             #[cfg(feature = "svg")]

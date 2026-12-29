@@ -37,6 +37,7 @@ impl PullToRefreshState {
             || !raw_pull.is_finite()
             || !self.threshold.is_finite()
             || self.threshold <= 0.0
+            || !self.resistance.is_finite()
         {
             return false;
         }

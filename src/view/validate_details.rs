@@ -215,7 +215,9 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         ViewKind::BorderTracer { speed } if !speed.is_finite() || !(0.0..=16.0).contains(speed) => {
             return Err("border tracer speed must be finite and in [0, 16]".to_owned());
         }
-        ViewKind::MotionBlur { spread } if *spread <= 0.0 || *spread > 64.0 => {
+        ViewKind::MotionBlur { spread }
+            if !spread.is_finite() || *spread <= 0.0 || *spread > 64.0 =>
+        {
             return Err("motion blur spread must be in (0, 64]".to_owned());
         }
         ViewKind::PageCurl { peel_deg }
