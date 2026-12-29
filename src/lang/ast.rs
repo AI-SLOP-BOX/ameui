@@ -196,11 +196,20 @@ pub(crate) struct AdaptiveGridOptions {
     pub(crate) spacing: Expr,
 }
 
+/// One declared slot of a component: a name and whether callers must supply it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ComponentSlot {
+    pub(crate) name: String,
+    pub(crate) required: bool,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Component {
     pub(crate) parameters: Vec<ComponentParameter>,
     pub(crate) body: Widget,
-    pub(crate) has_children_slot: bool,
+    /// Declared slots in declaration order. A plain `slot` is the default
+    /// `children` slot; `slot name` declares a named slot.
+    pub(crate) slots: Vec<ComponentSlot>,
 }
 
 #[derive(Debug, Clone)]

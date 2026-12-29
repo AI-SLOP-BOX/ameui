@@ -528,3 +528,38 @@ app DockTitleInterpolationRepro {
         "unresolved template placeholder remained in labels: {labels:?}"
     );
 }
+
+#[test]
+fn ame_dock_workspace_snapshot_round_trips_through_the_workspace_panel_model() {
+    let harness = UiTestHarness::new(
+        compile("dock_workspace_snapshot.ame", SAVED).unwrap(),
+        Viewport {
+            width: 720,
+            height: 420,
+        },
+    )
+    .unwrap();
+    let layout = saved_layout(&harness);
+    let viewport = crate::workspace::Viewport::new(0.0, 0.0, 720.0, 420.0);
+    let snapshot = layout.workspace_snapshot("saved", viewport);
+    let mut restored = crate::workspace::Workspace::restore(
+        &snapshot,
+        crate::workspace::Viewport::size(480.0, 320.0),
+    );
+    assert_eq!(restored.name(), "saved");
+    for panel in ["scene", "inspector"] {
+        let placement = &restored.panel(panel).expect("panel restored").placement;
+        assert!(placement.rect().is_within(crate::workspace::Viewport::size(480.0, 320.0)));
+    }
+    restored.set_hidden("inspector", true).expect("hide inspector");
+    let saved = restored.save();
+    let json = serde_json::to_string(&saved).expect("serialize snapshot");
+    let parsed: crate::workspace::WorkspaceSnapshot =
+        serde_json::from_str(&json).expect("deserialize snapshot");
+    let again = crate::workspace::Workspace::restore(
+        &parsed,
+        crate::workspace::Viewport::size(480.0, 320.0),
+    );
+    assert!(again.is_hidden("inspector"));
+    assert_eq!(again.save(), saved);
+}

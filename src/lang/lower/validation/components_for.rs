@@ -17,13 +17,11 @@ pub(super) fn validate_components_and_loops(
             if ctx.component_stack.contains(name) {
                 return Err(format!("recursive component definition involving `{name}`"));
             }
-            if component.has_children_slot != children.is_some() {
-                return Err(if component.has_children_slot {
-                    format!("component `{name}` requires child content for its `slot`")
-                } else {
-                    format!("component `{name}` does not declare a `slot`")
-                });
-            }
+            crate::lang::parser::component_slots::resolve_component_call(
+                name,
+                &component.slots,
+                children.as_deref(),
+            )?;
             let has_defaults = component.parameters.iter().any(|p| p.default.is_some());
             if !has_defaults && arguments.len() != component.parameters.len() {
                 return Err(format!(

@@ -549,14 +549,19 @@ impl Parser {
             align_items: None,
             children,
         };
-        let slot_count = count_slots(&body);
-        if slot_count > 1 {
-            return Err(self.error_here("a component may declare only one default `slot`"));
+        let mut slots = Vec::new();
+        if let Err(message) = collect_component_slots(&body, &mut slots) {
+            return Err(self.error_here(message));
+        }
+        if slots.len() > 1 && slots.iter().any(|slot| slot.name == "children") {
+            return Err(self.error_here(
+                "a component cannot mix the default `slot` with named slots",
+            ));
         }
         Ok(Component {
             parameters,
-            has_children_slot: slot_count == 1,
             body,
+            slots,
         })
     }
 

@@ -189,6 +189,7 @@ impl Parser {
             drag_value_actions: HashSet::new(),
             allow_modifier_expressions: false,
             component_slot_allowed: false,
+            call_slot_allowed: false,
             shortcut_bindings: HashSet::new(),
             persist_bindings: HashMap::new(),
         }
