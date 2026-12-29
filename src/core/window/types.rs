@@ -83,6 +83,21 @@ pub(crate) trait ClipboardAccess {
         let _ = html;
         Err("HTML clipboard is not implemented for this host".to_owned())
     }
+
+    /// RTF variant of the clipboard. Hosts without rich-text clipboard support
+    /// return the default error.
+    #[allow(dead_code)]
+    fn get_rtf(&mut self) -> Result<Option<String>, String> {
+        Err("RTF clipboard is not implemented for this host".to_owned())
+    }
+
+    /// RTF variant of the clipboard. Hosts without rich-text clipboard support
+    /// return the default error.
+    #[allow(dead_code)]
+    fn set_rtf(&mut self, rtf: String) -> Result<(), String> {
+        let _ = rtf;
+        Err("RTF clipboard is not implemented for this host".to_owned())
+    }
 }
 
 pub(crate) struct AmeApplication<A> {
@@ -120,7 +135,6 @@ pub(crate) struct AmeApplication<A> {
     /// Space-pan / pointer-capture machine (cancel as one unit on focus loss).
     pub(crate) pointer_gestures: interaction_state::PointerGestureMachine,
     pub(crate) canvas_pointer_capture: Option<CanvasPointerCapture>,
-    pub(crate) outbound_pointer_capture: crate::platform::PointerCaptureController,
     pub(crate) canvas_move_coalescer: crate::app::CanvasMoveCoalescer,
     pub(crate) canvas_move_window_start: Option<crate::wasm_time::Instant>,
     pub(crate) canvas_pointer_focus: Option<String>,

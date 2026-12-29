@@ -16,6 +16,7 @@ struct MemoryClipboard {
     text: Option<String>,
     fail_writes: bool,
     html: Option<String>,
+    rtf: Option<String>,
 }
 
 impl ClipboardAccess for MemoryClipboard {
@@ -40,6 +41,18 @@ impl ClipboardAccess for MemoryClipboard {
             return Err("clipboard is read-only".to_owned());
         }
         self.html = Some(html);
+        Ok(())
+    }
+
+    fn get_rtf(&mut self) -> Result<Option<String>, String> {
+        Ok(self.rtf.clone())
+    }
+
+    fn set_rtf(&mut self, rtf: String) -> Result<(), String> {
+        if self.fail_writes {
+            return Err("clipboard is read-only".to_owned());
+        }
+        self.rtf = Some(rtf);
         Ok(())
     }
 }

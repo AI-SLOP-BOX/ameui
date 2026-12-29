@@ -177,9 +177,14 @@ impl Clipboard {
         }
     }
 
-    /// Places HTML on the system clipboard (with an empty alt-text fallback).
+    /// Places HTML on the system clipboard with a plain-text fallback.
     pub fn write_html(&mut self, html: impl Into<String>) -> Result<(), String> {
+        use crate::platform::{
+            RichClipboardKind, html_to_plain_text, validate_rich_clipboard_payload,
+        };
         let html = html.into();
+        validate_rich_clipboard_payload(RichClipboardKind::Html, &html)?;
+        let fallback = html_to_plain_text(&html);
         #[cfg(all(
             feature = "clipboard",
             any(target_os = "macos", target_os = "windows", target_os = "linux")
@@ -187,7 +192,7 @@ impl Clipboard {
         {
             self.inner
                 .set()
-                .html(html, None)
+                .html(html, Some(fallback))
                 .map_err(|error| error.to_string())
         }
         #[cfg(target_os = "ios")]
@@ -199,10 +204,13 @@ impl Clipboard {
             unsafe {
                 pasteboard.setData_forPasteboardType(&data, &NSString::from_str("public.html"))
             };
+            let text = NSString::from_str(&fallback);
+            unsafe { pasteboard.setString(Some(&text)) };
             Ok(())
         }
         #[cfg(target_os = "android")]
         {
+            let _ = &fallback;
             android_jni::write_html(&html)
         }
         #[cfg(not(any(
@@ -214,9 +222,30 @@ impl Clipboard {
             target_os = "android"
         )))]
         {
-            let _ = html;
+            let _ = (html, fallback);
             Err("system HTML clipboard is unavailable on this platform".to_owned())
         }
+    }
+
+    /// Reads clipboard RTF if available. Non-RTF clipboard contents return `Ok(None)`.
+    ///
+    /// Supported on macOS, Windows, and Linux desktop clipboards; other
+    /// platforms return an explicit error instead of pretending to support RTF.
+    pub fn read_rtf(&mut self) -> Result<Option<String>, String> {
+        crate::platform::read_native_rtf()
+    }
+
+    /// Places RTF on the system clipboard with a derived plain-text fallback.
+    ///
+    /// Rejects blank payloads and payloads over [`crate::platform::MAX_RICH_CLIPBOARD_BYTES`].
+    pub fn write_rtf(&mut self, rtf: impl Into<String>) -> Result<(), String> {
+        use crate::platform::{
+            RichClipboardKind, rtf_to_plain_text, validate_rich_clipboard_payload, write_native_rtf,
+        };
+        let rtf = rtf.into();
+        validate_rich_clipboard_payload(RichClipboardKind::Rtf, &rtf)?;
+        let fallback = rtf_to_plain_text(&rtf);
+        write_native_rtf(&rtf, Some(&fallback))
     }
 
     /// Reads clipboard image data if available. Non-image clipboard contents return `Ok(None)`.
