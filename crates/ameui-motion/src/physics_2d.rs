@@ -13,6 +13,29 @@ pub struct CircleBody {
 }
 
 impl CircleBody {
+    fn sanitize(&mut self) {
+        if !self.x.is_finite() {
+            self.x = 0.0;
+        }
+        if !self.y.is_finite() {
+            self.y = 0.0;
+        }
+        if !self.vx.is_finite() {
+            self.vx = 0.0;
+        }
+        if !self.vy.is_finite() {
+            self.vy = 0.0;
+        }
+        if !self.radius.is_finite() {
+            self.radius = 1.0;
+        } else {
+            self.radius = self.radius.max(1.0);
+        }
+        if !self.inv_mass.is_finite() || self.inv_mass <= 0.0 {
+            self.inv_mass = 0.0;
+        }
+    }
+
     pub fn new(x: f32, y: f32, radius: f32, mass: f32) -> Self {
         Self {
             x,
@@ -56,6 +79,10 @@ pub fn step_physics_world(
     } else {
         0.0
     };
+
+    for b in bodies.iter_mut() {
+        b.sanitize();
+    }
 
     for b in bodies.iter_mut() {
         if b.inv_mass > 0.0 {
@@ -161,6 +188,30 @@ mod tests {
         let dist =
             ((bodies[1].x - bodies[0].x).powi(2) + (bodies[1].y - bodies[0].y).powi(2)).sqrt();
         assert!(dist >= 39.9);
+    }
+
+    #[test]
+    fn non_finite_body_fields_are_sanitized() {
+        let mut bodies = vec![CircleBody {
+            x: f32::NAN,
+            y: f32::INFINITY,
+            vx: f32::NEG_INFINITY,
+            vy: f32::NAN,
+            radius: f32::NAN,
+            inv_mass: f32::NAN,
+        }];
+        step_physics_world(
+            &mut bodies,
+            [0.0, 0.0, 200.0, 200.0],
+            [0.0, 0.0],
+            0.5,
+            0.016,
+        );
+        let b = bodies[0];
+        assert!(b.x.is_finite() && b.y.is_finite());
+        assert!(b.vx.is_finite() && b.vy.is_finite());
+        assert!(b.radius.is_finite() && b.radius >= 1.0);
+        assert_eq!(b.inv_mass, 0.0);
     }
 
     #[test]
