@@ -320,12 +320,6 @@ pub(super) fn drop_position_from_y(top: f32, height: f32, y: f64) -> crate::even
         .drop_position()
 }
 
-pub(super) fn drop_position(bounds: &DropTargetBounds, y: f64) -> crate::event::DropPosition {
-    // Three vertical zones work naturally for rows and remain predictable for
-    // tall cards: the center means “inside”, while the edges mean insertion.
-    drop_position_from_y(bounds.y, bounds.height, y)
-}
-
 pub(super) fn contains_overlay(bounds: &OverlayDismissBounds, x: f64, y: f64) -> bool {
     x >= f64::from(bounds.x)
         && x <= f64::from(bounds.x + bounds.width)
@@ -360,22 +354,12 @@ pub(super) fn contains_slider(bounds: &SliderBounds, x: f64, y: f64) -> bool {
         && rect_y >= f64::from(bounds.y)
         && rect_x <= f64::from(bounds.x + bounds.width)
         && rect_y <= f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| {
-            x >= f64::from(clip.x)
-                && y >= f64::from(clip.y)
-                && x <= f64::from(clip.x + clip.width)
-                && y <= f64::from(clip.y + clip.height)
-        })
+        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
 pub(super) fn split_divider_contains(bounds: &SplitPaneBounds, x: f64, y: f64) -> bool {
     let (local_x, local_y) = paint_local_point(bounds.paint_transform, x, y);
-    let in_clip = bounds.clips.iter().all(|clip| {
-        x >= f64::from(clip.x)
-            && x <= f64::from(clip.x + clip.width)
-            && y >= f64::from(clip.y)
-            && y <= f64::from(clip.y + clip.height)
-    });
+    let in_clip = bounds.clips.iter().all(|clip| contains_clip(clip, x, y));
     let near_divider = if bounds.axis == crate::view::StackAxis::Horizontal {
         (local_x as f32 - (bounds.x + bounds.width * bounds.ratio)).abs() <= 6.0
             && local_y as f32 >= bounds.y
