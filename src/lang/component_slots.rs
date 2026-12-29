@@ -59,6 +59,7 @@ fn first_label(widget: &Widget, depth: usize) -> Option<String> {
         | Widget::Scale { child, .. }
         | Widget::Liquid { child, .. }
         | Widget::Grow { child, .. }
+        | Widget::FillAvailable { child, .. }
         | Widget::Offset { child, .. }
         | Widget::Frame { child, .. }
         | Widget::Material { child, .. }

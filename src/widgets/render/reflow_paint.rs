@@ -53,6 +53,20 @@ pub fn paint_bounds(
     Some([target[0], target[1] + dy, target[2], target[3]])
 }
 
+/// Paint-only Y delta for a text node identified by its final text content.
+///
+/// The paint walk uses this to apply an active reflow plan without changing
+/// layout slots. When several matched clusters share the text, the first in
+/// stable match order supplies the delta; unmatched text is unchanged.
+pub fn text_paint_y_offset(plan: &ReflowPlan, text: &str, t: f32) -> f32 {
+    plan.matched
+        .iter()
+        .find(|matched| matched.key.text == text)
+        .map(|matched| matched.position_at(t).y - matched.new_pos.y)
+        .filter(|dy| dy.is_finite())
+        .unwrap_or(0.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,5 +97,10 @@ mod tests {
             interpolate_scalar(20.0, 80.0, 0.5)
         );
         assert_eq!(paint_y_offset(&plan, &key("gone"), 0.5), None);
+        // The automatic paint walk matches a text leaf by its final text and
+        // shifts only that leaf; unrelated text stays at its layout slot.
+        assert_eq!(text_paint_y_offset(&plan, "fps", 0.5), -30.0);
+        assert_eq!(text_paint_y_offset(&plan, "unrelated", 0.5), 0.0);
+        assert_eq!(text_paint_y_offset(&plan, "fps", 1.0), 0.0);
     }
 }

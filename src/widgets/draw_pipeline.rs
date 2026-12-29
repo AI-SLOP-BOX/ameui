@@ -600,6 +600,7 @@ impl WidgetRenderer {
         {
             layout.compute(root, viewport.width as f32, viewport.height as f32)?;
         }
+        self.refresh_baseline_offsets(&layout, &tree.root);
         let profile_layout = Instant::now();
         let shell_box = layout.layout(shell)?;
         let top_offset = if self.full_bleed { 0.0 } else { 28.0 };

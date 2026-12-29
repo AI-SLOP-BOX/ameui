@@ -174,4 +174,15 @@ app BaselineMix {
         (jy - ly).abs() < jh + lh,
         "the two runs must overlap vertically on a shared baseline: {jy}/{jh} vs {ly}/{lh}"
     );
+    let report = harness.measurement_report().expect("measurement report");
+    let baselines: Vec<f32> = report
+        .nodes
+        .iter()
+        .filter_map(|node| node.text_baseline)
+        .collect();
+    assert_eq!(baselines.len(), 2, "both text runs must expose a baseline");
+    assert!(
+        (baselines[0] - baselines[1]).abs() <= 0.01,
+        "mixed CJK/Latin runs must share one automatic glyph baseline: {baselines:?}"
+    );
 }
