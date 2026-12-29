@@ -162,6 +162,7 @@ impl<A: App> AmeApplication<A> {
             canvas_move_window_start: None,
             canvas_pointer_focus: None,
             hovered_canvas: None,
+            last_native_surfaces: std::collections::HashSet::new(),
             last_canvas_click: None,
             last_focused_text: None,
             app,

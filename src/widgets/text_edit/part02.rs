@@ -473,7 +473,12 @@ impl WidgetRenderer {
         delta_y: f64,
         precise: bool,
     ) -> bool {
-        self.scroll_at_with_axes_kind(x, y, delta_x, delta_y, precise, false)
+        let consumed = self.scroll_at_with_axes_kind(x, y, delta_x, delta_y, precise, false);
+        if consumed && delta_y.is_finite() && delta_y != 0.0 {
+            self.auto_hide_target = if delta_y < 0.0 { 1.0 } else { 0.0 };
+            self.invalidate_paint_cache();
+        }
+        consumed
     }
 
     /// Sets the largest vertical scroll viewport to an absolute logical offset.

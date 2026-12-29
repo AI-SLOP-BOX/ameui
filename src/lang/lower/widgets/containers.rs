@@ -16,6 +16,7 @@ pub(super) fn lower_containers(
     }
     let view = match widget {
         Widget::Canvas(canvas_id) => View::canvas(canvas_id.clone()),
+        Widget::NativeSurface(surface_id) => View::native_surface(surface_id.clone()),
         Widget::Slot => {
             let (slot, slot_states) = states.slot_binding().ok_or_else(|| {
                 "`slot` is only valid inside a component with children".to_owned()

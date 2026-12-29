@@ -244,6 +244,159 @@ impl WidgetRenderer {
                 scene.append(&child_scene, Some(center_transform));
                 return Ok(());
             }
+            if let ViewKind::BottomSheetPanel { dismiss_action_id } = &node.kind {
+                let child = node
+                    .children
+                    .first()
+                    .ok_or_else(|| "bottom sheet panel is missing its child".to_owned())?;
+                let layout_node = *self
+                    .layout_nodes
+                    .get(&node.id)
+                    .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
+                let bounds = layout.layout(layout_node)?;
+                let x = parent_x + bounds.location.x;
+                let y = parent_y + bounds.location.y;
+                let offset = self.bottom_sheet_offset(node, bounds.size.height);
+                if !self.preserve_interaction_metadata {
+                    self.bottom_sheet_bounds.push(crate::widgets::bottom_sheet::BottomSheetPanelBounds {
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        x,
+                        y: y + offset,
+                        width: bounds.size.width,
+                        height: bounds.size.height,
+                        dismiss_action: dismiss_action_id.clone(),
+                        clips: self.active_clips.clone(),
+                    });
+                }
+                let mut child_scene = Scene::new();
+                let transform = Affine::translate((0.0, f64::from(offset)));
+                let previous_transform = self.paint_transform;
+                self.paint_transform = previous_transform * transform;
+                let painted = self.paint_node(
+                    &mut child_scene,
+                    layout,
+                    child,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    x,
+                    y,
+                    canvas,
+                );
+                self.paint_transform = previous_transform;
+                painted?;
+                scene.append(&child_scene, Some(transform));
+                return Ok(());
+            }
+            if matches!(node.kind, ViewKind::AutoHide) {
+                let child = node
+                    .children
+                    .first()
+                    .ok_or_else(|| "auto-hide view is missing its child".to_owned())?;
+                let layout_node = *self
+                    .layout_nodes
+                    .get(&node.id)
+                    .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
+                let bounds = layout.layout(layout_node)?;
+                let x = parent_x + bounds.location.x;
+                let y = parent_y + bounds.location.y;
+                self.advance_auto_hide_animation();
+                if self.auto_hide_target != self.auto_hide_progress {
+                    self.active_time_animations.set(true);
+                    self.followup_redraw_requested = true;
+                }
+                let shift = f64::from(bounds.size.height + 12.0)
+                    * f64::from(self.auto_hide_progress.clamp(0.0, 1.0));
+                if shift.abs() > 0.01 {
+                    let mut child_scene = Scene::new();
+                    let transform = Affine::translate((0.0, shift));
+                    let previous_transform = self.paint_transform;
+                    self.paint_transform = previous_transform * transform;
+                    let painted = self.paint_node(
+                        &mut child_scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    );
+                    self.paint_transform = previous_transform;
+                    painted?;
+                    scene.append(&child_scene, Some(transform));
+                } else {
+                    self.paint_node(
+                        scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                return Ok(());
+            }
+            if let ViewKind::Spin { duration_ms } = &node.kind {
+                let child = node
+                    .children
+                    .first()
+                    .ok_or_else(|| "spin view is missing its child".to_owned())?;
+                let layout_node = *self
+                    .layout_nodes
+                    .get(&node.id)
+                    .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
+                let bounds = layout.layout(layout_node)?;
+                let x = parent_x + bounds.location.x;
+                let y = parent_y + bounds.location.y;
+                self.active_time_animations.set(true);
+                self.followup_redraw_requested = true;
+                let duration = f64::from((*duration_ms).max(1));
+                let elapsed_ms = self
+                    .animation_now()
+                    .duration_since(crate::widgets::spin_epoch())
+                    .as_secs_f64()
+                    * 1000.0;
+                let degrees = if self.reduced_motion {
+                    0.0
+                } else {
+                    (elapsed_ms / duration * 360.0) % 360.0
+                };
+                let center = (
+                    f64::from(x + bounds.size.width * 0.5),
+                    f64::from(y + bounds.size.height * 0.5),
+                );
+                let transform = Affine::translate(center)
+                    * Affine::rotate(degrees.to_radians())
+                    * Affine::translate((-center.0, -center.1));
+                let mut child_scene = Scene::new();
+                let previous_transform = self.paint_transform;
+                self.paint_transform = previous_transform * transform;
+                let painted = self.paint_node(
+                    &mut child_scene,
+                    layout,
+                    child,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    x,
+                    y,
+                    canvas,
+                );
+                self.paint_transform = previous_transform;
+                painted?;
+                scene.append(&child_scene, Some(transform));
+                return Ok(());
+            }
             if let ViewKind::Scale { factor, animation } = &node.kind {
                 let child = node
                     .children
@@ -339,6 +492,9 @@ impl WidgetRenderer {
             | ViewKind::Opacity { .. }
             | ViewKind::Magnify { .. }
             | ViewKind::Scale { .. }
+            | ViewKind::Spin { .. }
+            | ViewKind::AutoHide
+            | ViewKind::BottomSheetPanel { .. }
             | ViewKind::CardStyled {
                 hover_scale: Some(_),
                 ..

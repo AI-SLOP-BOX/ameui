@@ -265,6 +265,48 @@ impl Parser {
                     child: Box::new(child),
                 })
             }
+            "BottomSheet" => {
+                self.expect_symbol('(')?;
+                self.expect_keyword("is_open")?;
+                self.expect_symbol(':')?;
+                let id = self.take_ident("bottom sheet Bool binding")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("on_close")?;
+                self.expect_symbol(':')?;
+                let dismiss_action = self.take_ident("bottom sheet close action")?;
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let mut base = None;
+                let mut content = None;
+                while !self.at_symbol('}') {
+                    let branch = self.take_ident("BottomSheet branch (base, content)")?;
+                    self.expect_symbol(':')?;
+                    let widget = self.parse_widget()?;
+                    match branch.as_str() {
+                        "base" => base = Some(widget),
+                        "content" | "sheet" => content = Some(widget),
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown BottomSheet branch `{other}`; expected `base` or `content`"
+                            )));
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    }
+                }
+                self.expect_symbol('}')?;
+                let base = base
+                    .ok_or_else(|| self.error_here("BottomSheet requires `base: <Widget>`"))?;
+                let content = content
+                    .ok_or_else(|| self.error_here("BottomSheet requires `content: <Widget>`"))?;
+                Ok(Widget::BottomSheet {
+                    id,
+                    dismiss_action,
+                    base: Box::new(base),
+                    content: Box::new(content),
+                })
+            }
             "Modal" => {
                 self.expect_symbol('(')?;
                 self.expect_keyword("is_open")?;

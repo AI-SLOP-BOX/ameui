@@ -39,6 +39,22 @@ impl WidgetRenderer {
             canvas,
         } = args;
         match &node.kind {
+            ViewKind::NativeSurface { surface_id } => {
+                if !self.preserve_interaction_metadata {
+                    let scale_factor = self.scale_factor;
+                    self.native_surfaces.push(NativeSurfaceRecord {
+                        surface_id: surface_id.clone(),
+                        bounds: crate::app::NativeSurfaceBounds {
+                            x,
+                            y,
+                            width: bounds.size.width,
+                            height: bounds.size.height,
+                            scale_factor,
+                        },
+                    });
+                }
+                Ok(true)
+            }
             ViewKind::Canvas { canvas_id } => {
                 let (clip_x, clip_y, clip_width, clip_height) = self.active_clips.iter().fold(
                     (x, y, bounds.size.width, bounds.size.height),

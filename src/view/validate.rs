@@ -182,6 +182,9 @@ impl ViewTree {
                 | ViewKind::Tooltip { .. }
                 | ViewKind::Offset { .. }
                 | ViewKind::Scale { .. }
+                | ViewKind::Spin { .. }
+                | ViewKind::AutoHide
+                | ViewKind::BottomSheetPanel { .. }
                 | ViewKind::Magnify { .. }
                 | ViewKind::Shimmer { .. }
                 | ViewKind::Liquid { .. }
@@ -281,6 +284,9 @@ impl ViewTree {
                     | ViewKind::Cursor { .. }
                     | ViewKind::Tooltip { .. }
                     | ViewKind::Scale { .. }
+                    | ViewKind::Spin { .. }
+                    | ViewKind::AutoHide
+                    | ViewKind::BottomSheetPanel { .. }
                     | ViewKind::Magnify { .. }
                     | ViewKind::DragSource { .. }
                     | ViewKind::DropTarget { .. }
