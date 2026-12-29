@@ -70,3 +70,5 @@ mod gp33;
 mod gp34;
 #[path = "tests/gp35.rs"]
 mod gp35;
+#[path = "tests/gp36.rs"]
+mod gp36;

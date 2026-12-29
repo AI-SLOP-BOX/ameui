@@ -511,10 +511,12 @@ implemented, and the library is cross-checked for Android and iOS. Primary
 touch can activate controls and scroll overflowing viewports. Android derives
 two-finger pinch, pan, and rotation events; iOS uses native gesture recognizers.
 Hosts can provide safe-area and software-keyboard insets, and the runtime emits
-resume/suspend events. A focused editor is scrolled back into view when the
-host reports an inset or viewport-size change. Device validation, automatic
-inset discovery, keyboard avoidance verification, device-specific gesture
-tuning, and state restoration remain future work. Touch scrolling includes
+resume/suspend events. Safe areas are discovered natively on iOS, Android, and
+macOS, and the iOS/Android soft keyboard is discovered automatically where the
+platform exposes it. A focused editor is scrolled back into view when an inset
+or viewport-size change is reported. Device validation, keyboard avoidance
+verification, device-specific gesture tuning, and state restoration remain
+future work. Touch scrolling includes
 inertial glide and elastic edge return. The desktop runtime exposes role, label,
 value, bounds, focus, and common control actions to native screen readers
 through AccessKit.

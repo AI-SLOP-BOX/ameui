@@ -8,6 +8,7 @@
 //! on-screen keyboard without double-counting the bottom safe area.
 
 use std::sync::RwLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Current on-screen soft keyboard occlusion reported by the host platform.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -70,6 +71,24 @@ impl SoftKeyboardInset {
 }
 
 static SOFT_KEYBOARD_INSET: RwLock<SoftKeyboardInset> = RwLock::new(SoftKeyboardInset::hidden());
+static HOST_REPORTED_KEYBOARD: AtomicBool = AtomicBool::new(false);
+
+fn store_soft_keyboard_inset(inset: SoftKeyboardInset) {
+    let normalized = SoftKeyboardInset::new(inset.height, inset.animation_duration_ms);
+    let changed = SOFT_KEYBOARD_INSET
+        .write()
+        .is_ok_and(|mut guard| {
+            if *guard != normalized {
+                *guard = normalized;
+                true
+            } else {
+                false
+            }
+        });
+    if changed {
+        crate::platform::notify_viewport_insets_changed();
+    }
+}
 
 /// Returns the most recently reported soft keyboard inset, or zero when hidden
 /// or unavailable on the current platform.
@@ -83,16 +102,208 @@ pub fn soft_keyboard_inset() -> SoftKeyboardInset {
 /// Updates the host-reported soft keyboard inset (for example from an Android
 /// `WindowInsets.Type.ime()` listener or iOS `UIKeyboardWillChangeFrameNotification`).
 pub fn set_soft_keyboard_inset(inset: SoftKeyboardInset) {
-    if let Ok(mut guard) = SOFT_KEYBOARD_INSET.write() {
-        *guard = SoftKeyboardInset::new(inset.height, inset.animation_duration_ms);
-    }
+    HOST_REPORTED_KEYBOARD.store(true, Ordering::Relaxed);
+    store_soft_keyboard_inset(inset);
 }
 
 /// Resets the soft keyboard inset back to hidden (`height = 0`).
 pub fn clear_soft_keyboard_inset() {
-    if let Ok(mut guard) = SOFT_KEYBOARD_INSET.write() {
-        *guard = SoftKeyboardInset::hidden();
+    HOST_REPORTED_KEYBOARD.store(false, Ordering::Relaxed);
+    store_soft_keyboard_inset(SoftKeyboardInset::hidden());
+}
+
+/// Reports a keyboard inset discovered by the platform backend without marking
+/// it as a host override, so native polling keeps ownership of the value.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+pub(crate) fn report_native_soft_keyboard_inset(inset: SoftKeyboardInset) {
+    if !HOST_REPORTED_KEYBOARD.load(Ordering::Relaxed) {
+        store_soft_keyboard_inset(inset);
     }
+}
+
+/// Polls the platform for the current soft keyboard inset when the host has not
+/// pushed one explicitly. Android reads `WindowInsets.Type.ime()` through JNI;
+/// iOS updates the cached inset from `UIKeyboardWillChangeFrameNotification`.
+pub fn refresh_soft_keyboard_inset_from_platform() {
+    #[cfg(target_os = "android")]
+    {
+        if HOST_REPORTED_KEYBOARD.load(Ordering::Relaxed) {
+            return;
+        }
+        use std::sync::Mutex;
+        use std::time::{Duration, Instant};
+        static LAST_POLL: Mutex<Option<Instant>> = Mutex::new(None);
+        if let Ok(mut guard) = LAST_POLL.lock() {
+            let now = Instant::now();
+            if guard.is_some_and(|last| now.duration_since(last) < Duration::from_millis(8)) {
+                return;
+            }
+            *guard = Some(now);
+        }
+        if let Some(inset) = android_native_soft_keyboard_inset() {
+            store_soft_keyboard_inset(inset);
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+fn android_native_soft_keyboard_inset() -> Option<SoftKeyboardInset> {
+    use jni::objects::{JObject, JValue};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
+
+    let app = crate::platform::android::android_app()?;
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return None;
+    }
+    let density = app.config().density().map(|dpi| dpi as i32);
+    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    struct JniErr;
+    impl From<jni::errors::Error> for JniErr {
+        fn from(_: jni::errors::Error) -> Self {
+            Self
+        }
+    }
+    let bottom_px = vm
+        .attach_current_thread(|env: &mut Env<'_>| -> Result<i32, JniErr> {
+            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let window = env
+                .call_method(
+                    &*activity,
+                    jni_str!("getWindow"),
+                    jni_sig!("()Landroid/view/Window;"),
+                    &[],
+                )?
+                .l()?;
+            if window.is_null() {
+                return Ok(0);
+            }
+            let decor = env
+                .call_method(
+                    &window,
+                    jni_str!("getDecorView"),
+                    jni_sig!("()Landroid/view/View;"),
+                    &[],
+                )?
+                .l()?;
+            if decor.is_null() {
+                return Ok(0);
+            }
+            let insets = env
+                .call_method(
+                    &decor,
+                    jni_str!("getRootWindowInsets"),
+                    jni_sig!("()Landroid/view/WindowInsets;"),
+                    &[],
+                )?
+                .l()?;
+            if insets.is_null() {
+                return Ok(0);
+            }
+            // WindowInsets.Type.ime() == 8 (API 30+). Older API levels return an
+            // error for getInsets and fail closed to a hidden keyboard.
+            let ime = env
+                .call_method(
+                    &insets,
+                    jni_str!("getInsets"),
+                    jni_sig!("(I)Landroid/graphics/Insets;"),
+                    &[JValue::Int(8)],
+                )?
+                .l()?;
+            if ime.is_null() {
+                return Ok(0);
+            }
+            let bottom = env
+                .get_field(&ime, jni_str!("bottom"), jni_sig!("I"))?
+                .i()?;
+            Ok(bottom)
+        })
+        .ok()?;
+    Some(SoftKeyboardInset::new(
+        android_ime_inset_from_pixels(bottom_px, density),
+        0,
+    ))
+}
+
+/// Installs the iOS keyboard-frame observer once on the main thread.
+#[cfg(target_os = "ios")]
+pub fn install_ios_keyboard_observer() {
+    use objc2_foundation::{MainThreadMarker, NSNotification, NSNotificationCenter};
+    use objc2_ui_kit::UIKeyboardWillChangeFrameNotification;
+    use std::sync::Once;
+
+    static INSTALLED: Once = Once::new();
+    INSTALLED.call_once(|| {
+        if MainThreadMarker::new().is_none() {
+            return;
+        }
+        let handler = block2::RcBlock::new(|notification: std::ptr::NonNull<NSNotification>| {
+            let Some(window_height_pt) = ios_key_window_height_pt() else {
+                return;
+            };
+            let notification = unsafe { notification.as_ref() };
+            let Some(user_info) = (unsafe { notification.userInfo() }) else {
+                return;
+            };
+            let frame_key = unsafe {
+                &*(objc2_ui_kit::UIKeyboardFrameEndUserInfoKey as *const _ as *const objc2::runtime::AnyObject)
+            };
+            let frame_value: *mut objc2::runtime::AnyObject =
+                unsafe { objc2::msg_send![&*user_info, objectForKey: frame_key] };
+            if frame_value.is_null() {
+                return;
+            }
+            let frame: objc2_foundation::CGRect =
+                unsafe { objc2::msg_send![frame_value, CGRectValue] };
+            let duration_key = unsafe {
+                &*(objc2_ui_kit::UIKeyboardAnimationDurationUserInfoKey as *const _
+                    as *const objc2::runtime::AnyObject)
+            };
+            let duration_value: *mut objc2::runtime::AnyObject =
+                unsafe { objc2::msg_send![&*user_info, objectForKey: duration_key] };
+            let duration_ms = if duration_value.is_null() {
+                0
+            } else {
+                let secs: f64 = unsafe { objc2::msg_send![duration_value, doubleValue] };
+                if secs.is_finite() && secs > 0.0 {
+                    (secs * 1000.0).round().min(f64::from(u32::MAX)) as u32
+                } else {
+                    0
+                }
+            };
+            let height = ios_keyboard_inset_from_frame(
+                window_height_pt,
+                frame.origin.y,
+                frame.size.height,
+            );
+            report_native_soft_keyboard_inset(SoftKeyboardInset::new(height, duration_ms));
+        });
+        let handler: &block2::Block<dyn Fn(std::ptr::NonNull<NSNotification>) + 'static> =
+            &handler;
+        let center = unsafe { NSNotificationCenter::defaultCenter() };
+        unsafe {
+            let _observer = center.addObserverForName_object_queue_usingBlock(
+                Some(UIKeyboardWillChangeFrameNotification),
+                None,
+                None,
+                handler,
+            );
+        }
+    });
+}
+
+#[cfg(target_os = "ios")]
+fn ios_key_window_height_pt() -> Option<f64> {
+    use objc2_foundation::MainThreadMarker;
+    use objc2_ui_kit::UIApplication;
+
+    let marker = MainThreadMarker::new()?;
+    let application = UIApplication::sharedApplication(marker);
+    #[allow(deprecated)]
+    let key_window = unsafe { application.keyWindow() }?;
+    Some(key_window.bounds().size.height)
 }
 
 /// Convert an Android `WindowInsets.Type.ime().bottom` value (in physical
@@ -149,13 +360,12 @@ pub fn ios_keyboard_inset_from_frame(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
-
-    static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn keyboard_inset_state_and_safe_area_combination() {
-        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = crate::platform::INSET_TEST_MUTEX
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         clear_soft_keyboard_inset();
         assert_eq!(soft_keyboard_inset(), SoftKeyboardInset::hidden());
 

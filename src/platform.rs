@@ -1,5 +1,8 @@
 use crate::event::KeyModifiers;
 
+#[cfg(test)]
+pub(crate) static INSET_TEST_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DesktopPlatform {
     MacOs,

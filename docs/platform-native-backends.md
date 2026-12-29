@@ -126,6 +126,22 @@ and confirm the Dynamic Island / Lock Screen entry disappears.
   on macOS, `ffplay` elsewhere) and reports recording as unsupported until a
   host recorder hook is wired.
 
+## Viewport safe-area and keyboard insets (`native_dialogs_and_safe_area.rs`, `keyboard_inset.rs`, `safe_area_events.rs`)
+
+| Platform | Safe-area discovery | Soft-keyboard discovery |
+| --- | --- | --- |
+| iOS | `UIWindow.safeAreaInsets` on the key window each frame | `UIKeyboardWillChangeFrameNotification` observer installed at startup, converted from the keyboard end frame |
+| Android | `AndroidApp.content_rect()` inset against the native window | `WindowInsets.Type.ime()` via JNI on API 30+; older APIs report hidden |
+| macOS | `NSScreen.safeAreaInsets` on the main screen (0 on displays without a camera housing) | None (hardware keyboard); hosts can push overrides |
+| Windows / Linux | Zero (no system safe area for standard windows) | None; hosts can push overrides |
+
+`runtime_viewport_insets_for_window` composes host `App::viewport_insets`,
+per-window safe-area overrides, and the soft keyboard so the keyboard replaces
+the safe-area bottom band instead of stacking on it. Both render paths feed
+the result into `WidgetRenderer::set_viewport_insets`, and inset changes wake
+the event loop through `set_viewport_inset_wake_listener` so idle windows
+re-layout immediately.
+
 ## System bars and orientation lock (`system_bars.rs`, `orientation_lock.rs`)
 
 - iOS calls `UIApplication.setStatusBarHidden` / `setStatusBarStyle` and
