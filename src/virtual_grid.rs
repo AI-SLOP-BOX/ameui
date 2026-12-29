@@ -118,7 +118,9 @@ impl VirtualGridSpec {
         }
         let row_h = sanitize_extent(self.row_height);
         let col_w = sanitize_extent(self.col_width);
-        Some([col as f32 * col_w, row as f32 * row_h, col_w, row_h])
+        let x = (col as f64 * f64::from(col_w)).min(f64::from(f32::MAX)) as f32;
+        let y = (row as f64 * f64::from(row_h)).min(f64::from(f32::MAX)) as f32;
+        Some([x, y, col_w, row_h])
     }
 
     pub fn hit_test_cell(&self, content_x: f32, content_y: f32) -> Option<(usize, usize)> {

@@ -161,6 +161,9 @@ impl MultiGestureRecognizer {
     }
 
     pub fn pointer_move(&mut self, x: f32, y: f32) -> Option<MultiGestureEvent> {
+        if !x.is_finite() || !y.is_finite() {
+            return None;
+        }
         match self.state {
             ActiveState::Idle | ActiveState::Rejected | ActiveState::LongPressing { .. } => None,
             ActiveState::Pressed {
@@ -233,6 +236,9 @@ impl MultiGestureRecognizer {
     }
 
     pub fn pointer_up(&mut self, x: f32, y: f32, now_ms: u64) -> Option<MultiGestureEvent> {
+        if !x.is_finite() || !y.is_finite() {
+            return None;
+        }
         let prev = self.state;
         self.state = ActiveState::Idle;
         match prev {
