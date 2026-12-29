@@ -250,6 +250,12 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
             node.add_action(Action::Click);
             node.add_action(Action::Focus);
         }
+        ViewKind::AccessibleHitArea { action_id } => {
+            if action_id.is_some() {
+                node.add_action(Action::Click);
+                node.add_action(Action::Focus);
+            }
+        }
         ViewKind::ProgressBar { value } => {
             node.set_numeric_value(f64::from(*value));
             node.set_min_numeric_value(0.0);

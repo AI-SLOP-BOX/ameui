@@ -233,6 +233,130 @@ impl View {
             }
         }
     }
+    /// Registers a named custom semantic action exposed through assistive tech.
+    pub fn with_custom_accessibility_action(
+        mut self,
+        name: impl Into<String>,
+        action_id: impl Into<String>,
+    ) -> Self {
+        let action = AccessibilityCustomAction {
+            name: name.into(),
+            action_id: action_id.into(),
+        };
+        if let Self::Accessible { properties, .. } = &mut self {
+            properties.custom_actions.push(action);
+            self
+        } else {
+            Self::Accessible {
+                child: Box::new(self),
+                properties: AccessibilityProperties {
+                    custom_actions: vec![action],
+                    ..Default::default()
+                },
+            }
+        }
+    }
+
+    /// Marks a hierarchical item as expanded/collapsed for assistive tech.
+    pub fn with_accessibility_expanded(mut self, expanded: bool) -> Self {
+        if let Self::Accessible { properties, .. } = &mut self {
+            properties.expanded = Some(expanded);
+            self
+        } else {
+            Self::Accessible {
+                child: Box::new(self),
+                properties: AccessibilityProperties {
+                    expanded: Some(expanded),
+                    ..Default::default()
+                },
+            }
+        }
+    }
+
+    /// Marks a selectable item as selected/unselected for assistive tech.
+    pub fn with_accessibility_selected(mut self, selected: bool) -> Self {
+        if let Self::Accessible { properties, .. } = &mut self {
+            properties.selected = Some(selected);
+            self
+        } else {
+            Self::Accessible {
+                child: Box::new(self),
+                properties: AccessibilityProperties {
+                    selected: Some(selected),
+                    ..Default::default()
+                },
+            }
+        }
+    }
+
+    /// Declares the zero-based nesting level of a tree item.
+    pub fn with_accessibility_level(mut self, level: u32) -> Self {
+        if let Self::Accessible { properties, .. } = &mut self {
+            properties.level = Some(level);
+            self
+        } else {
+            Self::Accessible {
+                child: Box::new(self),
+                properties: AccessibilityProperties {
+                    level: Some(level),
+                    ..Default::default()
+                },
+            }
+        }
+    }
+
+    /// Declares the zero-based table row and column coordinates of a cell or row.
+    pub fn with_accessibility_cell(mut self, row_index: u32, column_index: u32) -> Self {
+        if let Self::Accessible { properties, .. } = &mut self {
+            properties.row_index = Some(row_index);
+            properties.column_index = Some(column_index);
+            self
+        } else {
+            Self::Accessible {
+                child: Box::new(self),
+                properties: AccessibilityProperties {
+                    row_index: Some(row_index),
+                    column_index: Some(column_index),
+                    ..Default::default()
+                },
+            }
+        }
+    }
+
+    /// Declares the zero-based row index of a table row.
+    pub fn with_accessibility_row_index(mut self, row_index: u32) -> Self {
+        if let Self::Accessible { properties, .. } = &mut self {
+            properties.row_index = Some(row_index);
+            self
+        } else {
+            Self::Accessible {
+                child: Box::new(self),
+                properties: AccessibilityProperties {
+                    row_index: Some(row_index),
+                    ..Default::default()
+                },
+            }
+        }
+    }
+
+    /// Declares total table/grid row and column counts for a container.
+    pub fn with_accessibility_table_counts(mut self, row_count: u32, column_count: u32) -> Self {
+        if let Self::Accessible { properties, .. } = &mut self {
+            properties.row_count = Some(row_count);
+            properties.column_count = Some(column_count);
+            self
+        } else {
+            Self::Accessible {
+                child: Box::new(self),
+                properties: AccessibilityProperties {
+                    row_count: Some(row_count),
+                    column_count: Some(column_count),
+                    ..Default::default()
+                },
+            }
+        }
+    }
+
     /// Places a modal-style foreground over a full-size base view. The
     /// foreground is wrapped in an auto-height scroll region capped at 88% of
     /// the viewport, with equal grow spacers so short dialogs center while

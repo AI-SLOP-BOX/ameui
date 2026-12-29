@@ -457,9 +457,11 @@ impl Parser {
                         "row" => crate::view::AccessibilityRole::Row,
                         "cell" => crate::view::AccessibilityRole::Cell,
                         "column_header" => crate::view::AccessibilityRole::ColumnHeader,
+                        "tree" => crate::view::AccessibilityRole::Tree,
+                        "tree_item" => crate::view::AccessibilityRole::TreeItem,
                         other => {
                             return Err(self.error_here(format!(
-                                "unknown HitArea role `{other}`; use group, heading, button, checkbox, textfield, textarea, slider, select, image, or status"
+                                "unknown HitArea role `{other}`; use group, heading, button, checkbox, radio_group, radio_button, textfield, textarea, slider, select, image, status, table, row, cell, column_header, tree, or tree_item"
                             )));
                         }
                     };

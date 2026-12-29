@@ -20,6 +20,27 @@ pub struct AccessibilityProperties {
     /// Named custom semantic actions exposed for compound controls (#1503).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_actions: Vec<AccessibilityCustomAction>,
+    /// Whether a hierarchical item (tree row) is currently expanded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expanded: Option<bool>,
+    /// Whether a selectable item is currently selected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected: Option<bool>,
+    /// Zero-based nesting depth for hierarchical items (tree level).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<u32>,
+    /// Zero-based row index within a table/grid/tree grid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row_index: Option<u32>,
+    /// Zero-based column index within a table/grid/tree grid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column_index: Option<u32>,
+    /// Total row count of a table/grid/tree grid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row_count: Option<u32>,
+    /// Total column count of a table/grid/tree grid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column_count: Option<u32>,
 }
 
 /// Application-defined named semantic action exposed through accessibility trees (#1503).
@@ -65,6 +86,8 @@ pub enum AccessibilityRole {
     Row,
     Cell,
     ColumnHeader,
+    Tree,
+    TreeItem,
 }
 
 #[cfg(test)]

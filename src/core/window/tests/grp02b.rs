@@ -522,3 +522,55 @@ fn animation_redraw_deadline_is_preserved_across_about_to_wait_calls() {
     assert_eq!(d3, None);
     assert_eq!(app.animation_redraw_due, None);
 }
+
+#[test]
+fn accessibility_expand_collapse_and_custom_actions_dispatch_action_invoked() {
+    use crate::view::{AccessibilityRole, ButtonView, View};
+
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    let disclosure = View::Button(ButtonView::new("›").action_id("toggle").action_value("row-1"));
+    let label = View::accessible(
+        View::Button(ButtonView::new("Row").action_id("select").action_value("row-1")),
+        AccessibilityRole::TreeItem,
+        "Row",
+    )
+    .with_accessibility_expanded(false)
+    .with_custom_accessibility_action("Inspect row", "inspect_row");
+    let built = View::VStack(vec![disclosure, label]).build().unwrap();
+    let label_node = &built.tree.root.children[1];
+    let label_id = label_node.id;
+    let label_a11y_id = crate::widgets::accessibility::stable_accesskit_id(&label_node.identity);
+    app.last_view_tree = Some(std::sync::Arc::new(built.tree));
+
+    app.handle_accessibility_action(accesskit::ActionRequest {
+        action: accesskit::Action::Expand,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: label_a11y_id,
+        data: None,
+    });
+    assert!(app.app.events.iter().any(|event| matches!(
+        event,
+        AmeEvent::ActionInvoked {
+            action_id,
+            value: Some(crate::event::ActionValue::Text(value)),
+            ..
+        } if action_id == "toggle" && value == "row-1"
+    )));
+
+    app.handle_accessibility_action(accesskit::ActionRequest {
+        action: accesskit::Action::CustomAction,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: label_a11y_id,
+        data: Some(accesskit::ActionData::CustomAction(0)),
+    });
+    assert!(app.app.events.iter().any(|event| matches!(
+        event,
+        AmeEvent::ActionInvoked { target, action_id, .. }
+            if *target == label_id && action_id == "inspect_row"
+    )));
+}
