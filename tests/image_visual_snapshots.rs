@@ -2,10 +2,13 @@
 //!
 //! Each case renders a deterministic 8x2 raster with four colored stripes into
 //! a 40x40 frame, captures the real offscreen frame, compares it against the
-//! committed PNG baseline under `tests/visual/images/`, and additionally pins
-//! fit-specific pixel geometry (letterboxing, center crop, stretch, rounded
-//! corners and tint multiplication) so a broken fit cannot pass just because a
-//! baseline was regenerated.
+//! committed PNG baseline under `tests/visual/images/` through the pure
+//! `visual_regression` tolerance policy, and pins the rendered scene identity
+//! (`snapshot_policy::capture_digest` + `visual_regression::case_digest`) in a
+//! sidecar JSON next to the PNG. The cases additionally pin fit-specific pixel
+//! geometry (letterboxing, center crop, stretch, rounded corners and tint
+//! multiplication) so a broken fit cannot pass just because a baseline was
+//! regenerated.
 //!
 //! Regenerate the baselines after an intentional rendering change:
 //!
@@ -24,9 +27,14 @@ use std::{
 use ame_ui::{
     app::{App, Viewport},
     asset::{AssetData, AssetKey, AssetMime, AssetStore},
-    testing::{UiTestHarness, compare_snapshots, save_snapshot_png},
+    snapshot_policy::{SceneItem, SceneItemKind, SceneParams, capture_digest},
+    testing::{
+        RenderedSnapshotVerification, UPDATE_VISUAL_BASELINES_ENV, UiTestHarness,
+        verify_rendered_snapshot_png, visual_baselines_update_requested,
+    },
     theme::Theme,
     view::{ImageFit, View},
+    visual_regression::{ImageSize, SnapshotCase, Tolerance, case_digest, compare_snapshots_cpu},
 };
 use base64::Engine as _;
 use image::RgbaImage;
@@ -34,6 +42,7 @@ use image::RgbaImage;
 const WIDTH: u32 = 40;
 const HEIGHT: u32 = 40;
 const BASELINE_DIR: &str = "tests/visual/images";
+const TOLERANCE: Tolerance = Tolerance::new(2, 3, false);
 
 const RED: [u8; 4] = [255, 0, 0, 255];
 const GREEN: [u8; 4] = [0, 200, 0, 255];
@@ -103,12 +112,12 @@ fn asset_view(fit: ImageFit) -> View {
     }
 }
 
-fn render_image_case(view: View) -> RgbaImage {
+fn image_harness(view: View, assets: AssetStore) -> UiTestHarness<ImageApp> {
     let make_view = move || view_for_render(&view);
     let mut harness = UiTestHarness::new(
         ImageApp {
             make_view: Box::new(make_view),
-            assets: AssetStore::default(),
+            assets,
         },
         Viewport {
             width: WIDTH,
@@ -117,6 +126,11 @@ fn render_image_case(view: View) -> RgbaImage {
     )
     .expect("harness");
     harness.set_transparent_background(true);
+    harness
+}
+
+fn render_image_case(view: View) -> RgbaImage {
+    let mut harness = image_harness(view, AssetStore::default());
     harness.capture_snapshot().expect("GPU snapshot")
 }
 
@@ -161,19 +175,7 @@ fn render_asset_case(fit: ImageFit) -> RgbaImage {
         key,
         Ok(AssetData::new(AssetMime::Png, Arc::<[u8]>::from(fixture_png())).expect("asset data")),
     );
-    let make_view = move || asset_view(fit);
-    let mut harness = UiTestHarness::new(
-        ImageApp {
-            make_view: Box::new(make_view),
-            assets: assets.clone(),
-        },
-        Viewport {
-            width: WIDTH,
-            height: HEIGHT,
-        },
-    )
-    .expect("harness");
-    harness.set_transparent_background(true);
+    let mut harness = image_harness(asset_view(fit), assets.clone());
     let deadline = std::time::Instant::now() + Duration::from_secs(3);
     loop {
         harness.invalidate_for_benchmark_frame();
@@ -227,25 +229,55 @@ fn close(actual: [u8; 4], expected: [u8; 4], tolerance: u8) -> bool {
         .all(|(a, e)| a.abs_diff(e) <= tolerance)
 }
 
-fn assert_case(name: &str, actual: &RgbaImage) {
+/// Build the `snapshot_policy` scene description from the *actual* rendered
+/// frame geometry and sampled color, so its 128-bit digest follows what was
+/// painted rather than only the input view declaration.
+fn rendered_scene_params(image: &RgbaImage) -> SceneParams {
+    let bounds = alpha_bounds(image);
+    let center = sample(image, bounds, 0.5, 0.5);
+    let color = u32::from_be_bytes(center);
+    SceneParams::new("light", image.width(), image.height(), 1.0).with_item(SceneItem::new(
+        "image",
+        SceneItemKind::Image,
+        [
+            bounds.0 as f32,
+            bounds.1 as f32,
+            bounds.2 as f32,
+            bounds.3 as f32,
+        ],
+        color,
+    ))
+}
+
+fn assert_case(name: &str, actual: &RgbaImage) -> RenderedSnapshotVerification {
     let baseline_path = PathBuf::from(BASELINE_DIR).join(format!("{name}.png"));
-    if std::env::var_os("UPDATE_VISUAL_BASELINES").is_some() {
-        save_snapshot_png(actual, &baseline_path).expect("baseline save");
-        return;
-    }
-    let baseline = image::open(&baseline_path)
-        .unwrap_or_else(|error| panic!("{}: {error}", baseline_path.display()))
-        .to_rgba8();
-    let diff = compare_snapshots(&baseline, actual, 2).expect("same dimensions");
-    assert!(
-        diff.matches(0.002),
-        "{name}: visual regression vs {} (changed_pixels={}, ratio={:.5}, bounds={:?}); \
-         update with UPDATE_VISUAL_BASELINES=1 cargo test --test image_visual_snapshots",
-        baseline_path.display(),
-        diff.changed_pixels,
-        diff.changed_ratio,
-        diff.bounds
+    let case = SnapshotCase::new(
+        name,
+        ImageSize::new(actual.width(), actual.height()),
+        "light",
     );
+    let scene = rendered_scene_params(actual);
+    let verification = verify_rendered_snapshot_png(
+        &case,
+        &scene,
+        actual,
+        &baseline_path,
+        &TOLERANCE,
+        visual_baselines_update_requested(),
+    )
+    .unwrap_or_else(|error| panic!("{name}: {error}"));
+    if !verification.updated {
+        assert!(
+            verification.passed(),
+            "{name}: visual regression vs {} ({}); update with {}=1 cargo test --test image_visual_snapshots",
+            baseline_path.display(),
+            verification.diff.summary(),
+            UPDATE_VISUAL_BASELINES_ENV
+        );
+        assert_eq!(verification.case_digest, case_digest(&case));
+        assert_eq!(verification.scene_digest, capture_digest(&scene));
+    }
+    verification
 }
 
 const IMAGE_CASES: [(&str, ImageFit, Option<f32>, Option<&str>); 5] = [
@@ -350,6 +382,73 @@ fn asset_image_fits_match_baselines() {
         }
         assert_case(name, &snapshot);
     }
+}
+
+#[test]
+fn rendered_scene_digest_tracks_actual_geometry_and_color() {
+    let contain = render_image_case(image_case(ImageFit::Contain, None, None));
+    let fill = render_image_case(image_case(ImageFit::Fill, None, None));
+    let contain_params = rendered_scene_params(&contain);
+    let fill_params = rendered_scene_params(&fill);
+    assert_ne!(
+        capture_digest(&contain_params),
+        capture_digest(&fill_params),
+        "letterboxed and full-frame renders must not share a scene digest"
+    );
+
+    let tinted = render_image_case(image_case(ImageFit::Fill, None, Some("#ff8000")));
+    let tinted_params = rendered_scene_params(&tinted);
+    assert_ne!(
+        fill_params.items[0].color, tinted_params.items[0].color,
+        "sampled render color must change under tint"
+    );
+    assert_ne!(
+        capture_digest(&fill_params),
+        capture_digest(&tinted_params),
+        "tinted render must not share the untinted scene digest"
+    );
+}
+
+#[test]
+fn rendered_frame_diff_uses_visual_regression_policy() {
+    let baseline = render_image_case(image_case(ImageFit::Fill, None, None));
+    let mut corrupted = baseline.clone();
+    corrupted.put_pixel(20, 20, image::Rgba([0, 0, 0, 255]));
+
+    let diff = compare_snapshots_cpu(
+        baseline.as_raw(),
+        corrupted.as_raw(),
+        baseline.width(),
+        &Tolerance::new(2, 0, false),
+    );
+    assert_eq!(diff.changed_pixels, 1);
+    assert!(!diff.within(&Tolerance::new(2, 0, false)));
+    assert!(diff.summary().contains("1 changed pixels"));
+
+    // Identical rendered bytes pass the exact same policy cleanly.
+    let clean = compare_snapshots_cpu(
+        baseline.as_raw(),
+        baseline.as_raw(),
+        baseline.width(),
+        &Tolerance::new(2, 0, false),
+    );
+    assert!(clean.is_clean());
+    assert!(clean.within(&Tolerance::new(2, 0, false)));
+}
+
+#[test]
+fn capture_snapshot_png_writes_real_offscreen_frame() {
+    let mut harness = image_harness(
+        image_case(ImageFit::Fill, None, None),
+        AssetStore::default(),
+    );
+    let path =
+        std::env::temp_dir().join(format!("ameui-image-snapshot-{}.png", std::process::id()));
+    let captured = harness.capture_snapshot_png(&path).expect("PNG capture");
+    assert_eq!((captured.width(), captured.height()), (WIDTH, HEIGHT));
+    let decoded = image::open(&path).expect("written PNG opens").to_rgba8();
+    assert_eq!(decoded.as_raw(), captured.as_raw());
+    let _ = std::fs::remove_file(&path);
 }
 
 #[test]

@@ -558,6 +558,11 @@ pub use amec_audit::{
 mod assertion_helpers;
 mod contrast;
 mod gpu_probe;
+mod visual_snapshot;
+pub use visual_snapshot::{
+    RenderedSnapshotVerification, UPDATE_VISUAL_BASELINES_ENV, snapshot_sidecar_path,
+    verify_rendered_snapshot_png, visual_baselines_update_requested,
+};
 
 pub use a11y_audit::{A11yAuditReport, A11yNodeSummary};
 pub use contrast::{
