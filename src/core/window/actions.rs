@@ -336,6 +336,7 @@ impl<A: App> AmeApplication<A> {
     /// owning field declared `debounce_ms`. Call sites use `notify_text_change`
     /// which hands off here.
     pub(crate) fn dispatch_text_change(&mut self, id: crate::view::ViewId, value: String) {
+        self.flush_text_edit_records();
         self.actions.invoke_text_change(id, value.clone());
         self.app
             .on_event(&AmeEvent::TextFieldChanged(id, value.clone()));
@@ -395,7 +396,14 @@ impl<A: App> AmeApplication<A> {
         self.dispatch_text_change(id, value);
     }
 
+    fn flush_text_edit_records(&mut self) {
+        for record in self.widgets.take_text_edit_records() {
+            self.app.on_text_edit_commit(record);
+        }
+    }
+
     pub(crate) fn notify_text_change(&mut self, id: crate::view::ViewId, value: String) {
+        self.flush_text_edit_records();
         if let Some(ms) = self.debounce_ms_for_node(id).filter(|ms| *ms > 0) {
             let due =
                 crate::wasm_time::Instant::now() + std::time::Duration::from_millis(u64::from(ms));

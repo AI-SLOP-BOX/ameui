@@ -1,4 +1,33 @@
 use super::*;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+static FILE_WRITE_ORDER: OnceLock<Mutex<(u64, HashMap<String, u64>)>> = OnceLock::new();
+static FILE_WRITE_EXEC: Mutex<()> = Mutex::new(());
+
+fn next_file_write_sequence(path: &str) -> u64 {
+    let state = FILE_WRITE_ORDER.get_or_init(|| Mutex::new((0, HashMap::new())));
+    let mut guard = state.lock().unwrap_or_else(|error| error.into_inner());
+    guard.0 = guard.0.saturating_add(1);
+    let sequence = guard.0;
+    guard.1.insert(path.to_owned(), sequence);
+    sequence
+}
+
+fn write_file_if_latest(path: &str, content: &[u8], sequence: u64) -> bool {
+    let _exec = FILE_WRITE_EXEC.lock().unwrap_or_else(|error| error.into_inner());
+    let state = FILE_WRITE_ORDER.get_or_init(|| Mutex::new((0, HashMap::new())));
+    let latest = state
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .1
+        .get(path)
+        .copied();
+    if latest.is_some_and(|latest| latest > sequence) {
+        return true;
+    }
+    crate::atomic_file::write_file_atomic(std::path::Path::new(path), content).is_ok()
+}
 
 impl AmeRuntime {
     /// Dispatch a declared action. Host-declared actions are queued for the
@@ -21,8 +50,10 @@ impl AmeRuntime {
             }
             let _ = self.async_guards.try_begin(name);
         }
+        let is_local_action =
+            self.actions.contains_key(name) && !self.host_actions.contains(name);
         let result = self.invoke_action_with_context_inner(name, value, target, modifiers, false);
-        if result.is_err() {
+        if result.is_err() || is_local_action {
             self.async_guards.finish(name);
         }
         if let Some(binding) = self.action_toasts.get(name).cloned() {
@@ -526,12 +557,9 @@ impl AmeRuntime {
         match (self.app_event_sender.clone(), content) {
             (Some(sender), Some(content)) => {
                 let status = spec.status.clone();
+                let sequence = next_file_write_sequence(&path);
                 std::thread::spawn(move || {
-                    let success = crate::atomic_file::write_file_atomic(
-                        std::path::Path::new(&path),
-                        content.as_bytes(),
-                    )
-                    .is_ok();
+                    let success = write_file_if_latest(&path, content.as_bytes(), sequence);
                     if let Some(status) = status {
                         let completion = FileWriteCompletion { status, success };
                         if let Ok(payload) = serde_json::to_string(&completion) {
@@ -552,14 +580,9 @@ impl AmeRuntime {
                 }
             }
             (None, content) => {
+                let sequence = next_file_write_sequence(&path);
                 let success = content
-                    .map(|content| {
-                        crate::atomic_file::write_file_atomic(
-                            std::path::Path::new(&path),
-                            content.as_bytes(),
-                        )
-                        .is_ok()
-                    })
+                    .map(|content| write_file_if_latest(&path, content.as_bytes(), sequence))
                     .unwrap_or(false);
                 apply(self, success);
             }

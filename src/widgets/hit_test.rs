@@ -59,28 +59,73 @@ pub(super) fn drop_target_accepts_file(accepts: &[crate::view::DropAccept], path
     category.is_some_and(|category| accepts.contains(&category))
 }
 
+fn transformed_rect(affine: vello::kurbo::Affine, rect: vello::kurbo::Rect) -> vello::kurbo::Rect {
+    let corners = [
+        affine * vello::kurbo::Point::new(rect.x0, rect.y0),
+        affine * vello::kurbo::Point::new(rect.x1, rect.y0),
+        affine * vello::kurbo::Point::new(rect.x0, rect.y1),
+        affine * vello::kurbo::Point::new(rect.x1, rect.y1),
+    ];
+    let (mut min_x, mut max_x, mut min_y, mut max_y) = (
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    );
+    for point in corners {
+        min_x = min_x.min(point.x);
+        max_x = max_x.max(point.x);
+        min_y = min_y.min(point.y);
+        max_y = max_y.max(point.y);
+    }
+    vello::kurbo::Rect::new(min_x, min_y, max_x, max_y)
+}
+
 pub(super) fn visible_interaction_center(
     x: f32,
     y: f32,
     width: f32,
     height: f32,
     clips: &[ClipBounds],
+    paint_transform: vello::kurbo::Affine,
 ) -> Option<(f64, f64)> {
-    let mut left = f64::from(x);
-    let mut top = f64::from(y);
-    let mut right = f64::from(x + width);
-    let mut bottom = f64::from(y + height);
+    let node_rect = transformed_rect(
+        paint_transform,
+        vello::kurbo::Rect::new(
+            f64::from(x),
+            f64::from(y),
+            f64::from(x + width),
+            f64::from(y + height),
+        ),
+    );
+    let mut left = node_rect.x0;
+    let mut top = node_rect.y0;
+    let mut right = node_rect.x1;
+    let mut bottom = node_rect.y1;
     if ![left, top, right, bottom].into_iter().all(f64::is_finite) {
         return None;
     }
     for clip in clips {
-        left = left.max(f64::from(clip.x));
-        top = top.max(f64::from(clip.y));
-        right = right.min(f64::from(clip.x + clip.width));
-        bottom = bottom.min(f64::from(clip.y + clip.height));
+        let clip_rect = transformed_rect(
+            clip.paint_transform,
+            vello::kurbo::Rect::new(
+                f64::from(clip.x),
+                f64::from(clip.y),
+                f64::from(clip.x + clip.width),
+                f64::from(clip.y + clip.height),
+            ),
+        );
+        left = left.max(clip_rect.x0);
+        top = top.max(clip_rect.y0);
+        right = right.min(clip_rect.x1);
+        bottom = bottom.min(clip_rect.y1);
     }
-    (right > left && bottom > top)
-        .then_some((left + (right - left) * 0.5, top + (bottom - top) * 0.5))
+    if right <= left || bottom <= top {
+        return None;
+    }
+    let world = vello::kurbo::Point::new(left + (right - left) * 0.5, top + (bottom - top) * 0.5);
+    let local = paint_transform.inverse() * world;
+    Some((local.x, local.y))
 }
 
 pub(super) fn contains_selection(bounds: &SelectionBounds, x: f64, y: f64) -> bool {
@@ -174,6 +219,7 @@ pub(super) fn drop_target_visible(bounds: &DropTargetBounds) -> bool {
         bounds.width,
         bounds.height,
         &bounds.clips,
+        bounds.paint_transform,
     )
 }
 
@@ -184,6 +230,7 @@ pub(super) fn drag_source_visible(bounds: &DragSourceBounds) -> bool {
         bounds.width,
         bounds.height,
         &bounds.clips,
+        bounds.paint_transform,
     )
 }
 
@@ -193,15 +240,35 @@ pub(super) fn clipped_bounds_visible(
     width: f32,
     height: f32,
     clips: &[ClipBounds],
+    paint_transform: vello::kurbo::Affine,
 ) -> bool {
-    width > 0.0
-        && height > 0.0
-        && clips.iter().all(|clip| {
-            x < clip.x + clip.width
-                && x + width > clip.x
-                && y < clip.y + clip.height
-                && y + height > clip.y
-        })
+    if width <= 0.0 || height <= 0.0 {
+        return false;
+    }
+    let node = transformed_rect(
+        paint_transform,
+        vello::kurbo::Rect::new(
+            f64::from(x),
+            f64::from(y),
+            f64::from(x + width),
+            f64::from(y + height),
+        ),
+    );
+    clips.iter().all(|clip| {
+        let clip_rect = transformed_rect(
+            clip.paint_transform,
+            vello::kurbo::Rect::new(
+                f64::from(clip.x),
+                f64::from(clip.y),
+                f64::from(clip.x + clip.width),
+                f64::from(clip.y + clip.height),
+            ),
+        );
+        node.x0 < clip_rect.x1
+            && node.x1 > clip_rect.x0
+            && node.y0 < clip_rect.y1
+            && node.y1 > clip_rect.y0
+    })
 }
 
 /// Dock-aware drop positioning: `Dock` previews split the target into four
@@ -331,10 +398,11 @@ pub(super) fn contains_field(bounds: &TextFieldBounds, x: f64, y: f64) -> bool {
 }
 
 pub(super) fn contains_clip(bounds: &ClipBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
+    let (local_x, local_y) = paint_local_point(bounds.paint_transform, x, y);
+    local_x >= f64::from(bounds.x)
+        && local_y >= f64::from(bounds.y)
+        && local_x < f64::from(bounds.x + bounds.width)
+        && local_y < f64::from(bounds.y + bounds.height)
 }
 
 pub(super) fn usable_scale_factor(scale_factor: f32) -> f32 {

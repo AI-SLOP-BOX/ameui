@@ -93,7 +93,7 @@ pub(crate) fn gradient_stop_color(stops: &[(f32, [u8; 4])], t: f32) -> [u8; 4] {
     for pair in stops.windows(2) {
         let (p0, c0) = (finite_unit(pair[0].0), pair[0].1);
         let (p1, c1) = (finite_unit(pair[1].0), pair[1].1);
-        if t >= p0 && t <= p1 {
+        if t >= p0 && t < p1 {
             let span = p1 - p0;
             // A zero/negative span is a hard stop: the later color wins.
             let f = if span > 0.0 {
@@ -156,6 +156,17 @@ mod tests {
     use super::*;
 
     const EPS: f32 = 1e-5;
+
+    #[test]
+    fn gradient_middle_duplicate_stops_use_later_color() {
+        let stops = [
+            (0.0f32, [0, 0, 0, 255]),
+            (0.5, [255, 0, 0, 255]),
+            (0.5, [0, 255, 0, 255]),
+            (1.0, [0, 0, 255, 255]),
+        ];
+        assert_eq!(gradient_stop_color(&stops, 0.5), [0, 255, 0, 255]);
+    }
 
     /// PIN (REQ-457): gradient interpolation returns the exact end-stop colors
     /// at `t == 0` and `t == 1`, a true midpoint at `t == 0.5`, and correctly

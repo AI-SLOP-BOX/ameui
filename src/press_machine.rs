@@ -68,6 +68,9 @@ pub(crate) enum PressTransition {
 pub(crate) fn step(state: &mut PressState, event: PressEvent) -> PressTransition {
     match event {
         PressEvent::PointerDown(target) => {
+            if !matches!(state, PressState::Idle) {
+                return PressTransition::None;
+            }
             *state = PressState::Pointer {
                 target: target.clone(),
             };
@@ -94,6 +97,9 @@ pub(crate) fn step(state: &mut PressState, event: PressEvent) -> PressTransition
             }
         },
         PressEvent::KeyboardDown(target) => {
+            if !matches!(state, PressState::Idle) {
+                return PressTransition::None;
+            }
             *state = PressState::Keyboard {
                 target: target.clone(),
             };
@@ -106,5 +112,42 @@ pub(crate) fn step(state: &mut PressState, event: PressEvent) -> PressTransition
                 PressTransition::None
             }
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn press_down_events_are_no_ops_while_pressed() {
+        let first = NodePath::default();
+        let second = first.child_slot(0);
+        let mut state = PressState::default();
+        assert!(matches!(
+            step(&mut state, PressEvent::PointerDown(first.clone())),
+            PressTransition::Pressed(_)
+        ));
+        assert_eq!(
+            step(&mut state, PressEvent::PointerDown(second.clone())),
+            PressTransition::None
+        );
+        assert_eq!(state.pointer_target(), Some(&first));
+        assert_eq!(
+            step(&mut state, PressEvent::KeyboardDown(second.clone())),
+            PressTransition::None
+        );
+        assert_eq!(state.pointer_target(), Some(&first));
+
+        let mut state = PressState::default();
+        assert!(matches!(
+            step(&mut state, PressEvent::KeyboardDown(first.clone())),
+            PressTransition::Pressed(_)
+        ));
+        assert_eq!(
+            step(&mut state, PressEvent::KeyboardDown(second)),
+            PressTransition::None
+        );
+        assert_eq!(state.keyboard_target(), Some(&first));
     }
 }

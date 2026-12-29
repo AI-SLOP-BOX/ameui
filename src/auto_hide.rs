@@ -186,8 +186,8 @@ impl AutoHideController {
                         .saturating_add(self.config.fade_in_ms);
                     self.phase = AutoHidePhase::Visible;
                     self.opacity = 1.0;
-                    self.last_activity_ms = completed_at;
-                    let deadline = completed_at.saturating_add(self.config.timeout_ms);
+                    self.last_activity_ms = self.last_activity_ms.max(completed_at);
+                    let deadline = self.last_activity_ms.saturating_add(self.config.timeout_ms);
                     if !self.holds.any() && now_ms >= deadline {
                         let out_elapsed = now_ms.saturating_sub(deadline);
                         if self.config.fade_out_ms == 0 || out_elapsed >= self.config.fade_out_ms {
@@ -310,6 +310,24 @@ mod tests {
         ctrl.reset(2_000);
         assert_eq!(ctrl.phase(), AutoHidePhase::Visible);
         assert_eq!(ctrl.opacity(), 1.0);
+    }
+
+    #[test]
+    fn activity_during_fade_in_extends_timeout_after_completion() {
+        let mut c = AutoHideController::new(
+            AutoHideConfig {
+                timeout_ms: 100,
+                fade_in_ms: 100,
+                fade_out_ms: 0,
+            },
+            0,
+        );
+        assert_eq!(c.tick(100).phase, AutoHidePhase::Hidden);
+        c.notify_activity(150);
+        c.notify_activity(400);
+        assert_eq!(c.tick(420).phase, AutoHidePhase::Visible);
+        assert_eq!(c.tick(499).phase, AutoHidePhase::Visible);
+        assert_eq!(c.tick(500).phase, AutoHidePhase::Hidden);
     }
 
     #[test]

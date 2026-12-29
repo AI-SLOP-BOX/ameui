@@ -429,6 +429,12 @@ pub(super) fn lower_modifiers(
                             .to_owned(),
                     );
                 }
+                if !modal && dismiss_action.is_some() {
+                    return Err(
+                        "ManagedOverlay dismiss_action requires modal=true (non-modal overlays do not dismiss)"
+                            .to_owned(),
+                    );
+                }
                 let is_active = match states.get(id) {
                     Some(Value::Bool(b)) => *b,
                     _ => match states.get(&format!("show_{id}")) {

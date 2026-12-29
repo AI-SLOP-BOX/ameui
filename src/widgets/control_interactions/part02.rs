@@ -181,6 +181,13 @@ impl WidgetRenderer {
             .stepper_bounds
             .iter()
             .find(|b| b.id == target_id && !b.disabled)?;
+        if !bounds.value.is_finite()
+            || !bounds.step.is_finite()
+            || !bounds.min.is_finite()
+            || !bounds.max.is_finite()
+        {
+            return None;
+        }
         let (lo, hi) = (bounds.min.min(bounds.max), bounds.min.max(bounds.max));
         let next = (bounds.value + delta as f32 * bounds.step).clamp(lo, hi);
         if (next - bounds.value).abs() <= f32::EPSILON {

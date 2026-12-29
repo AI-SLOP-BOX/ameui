@@ -71,28 +71,19 @@ impl Vec2 {
         }
     }
 
-    /// Component-wise scale.
-    pub const fn scale(self, k: f32) -> Self {
-        Self {
-            x: self.x * k,
-            y: self.y * k,
-        }
+    /// Component-wise scale, sanitizing non-finite or overflowing results.
+    pub fn scale(self, k: f32) -> Self {
+        Self::new(self.x * k, self.y * k)
     }
 
-    /// Component-wise sum.
-    pub const fn add(self, other: Self) -> Self {
-        Self {
-            x: self.x + other.x,
-            y: self.y + other.y,
-        }
+    /// Component-wise sum, sanitizing non-finite or overflowing results.
+    pub fn add(self, other: Self) -> Self {
+        Self::new(self.x + other.x, self.y + other.y)
     }
 
-    /// Component-wise difference.
-    pub const fn sub(self, other: Self) -> Self {
-        Self {
-            x: self.x - other.x,
-            y: self.y - other.y,
-        }
+    /// Component-wise difference, sanitizing non-finite or overflowing results.
+    pub fn sub(self, other: Self) -> Self {
+        Self::new(self.x - other.x, self.y - other.y)
     }
 }
 
@@ -496,6 +487,19 @@ mod tests {
     use super::*;
 
     const EPS: f32 = 1e-5;
+
+    #[test]
+    fn vec2_operations_fail_closed_on_non_finite_inputs() {
+        let scaled = Vec2::new(1.0, 1.0).scale(f32::INFINITY);
+        assert!(scaled.is_finite());
+        assert_eq!(scaled, Vec2::ZERO);
+        let zero = Vec2::ZERO.scale(f32::INFINITY);
+        assert!(zero.is_finite());
+        let sum = Vec2::new(f32::MAX, 0.0).add(Vec2::new(f32::MAX, 0.0));
+        assert!(sum.is_finite());
+        let diff = Vec2::new(f32::NAN, 1.0).sub(Vec2::new(2.0, 1.0));
+        assert!(diff.is_finite());
+    }
 
     /// PIN (REQ-364): the refraction offset is derived from the SDF normal, not
     /// a constant. Opposite / orthogonal normals give opposite / orthogonal

@@ -7,13 +7,22 @@ use super::*;
 pub struct RowReorderDrag {
     pub from: usize,
     pub to: usize,
+    group: Option<u64>,
+}
+
+fn group_hash(group: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    group.hash(&mut hasher);
+    hasher.finish()
 }
 
 impl WidgetRenderer {
-    fn painted_rows(&self) -> Vec<(f32, f32)> {
+    fn painted_rows(&self, group: Option<u64>) -> Vec<(f32, f32)> {
         let mut rows: Vec<(f32, f32)> = self
             .selection_bounds
             .iter()
+            .filter(|bounds| group.is_none_or(|group| group_hash(&bounds.group) == group))
             .map(|bounds| (bounds.y, bounds.height))
             .collect();
         rows.sort_by(|left, right| left.0.total_cmp(&right.0));
@@ -25,11 +34,20 @@ impl WidgetRenderer {
         if !y.is_finite() {
             return false;
         }
-        let rows = self.painted_rows();
+        let group = self
+            .selection_bounds
+            .iter()
+            .find(|bounds| crate::table_reorder::row_at(y, &[(bounds.y, bounds.height)]).is_some())
+            .map(|bounds| group_hash(&bounds.group));
+        let rows = self.painted_rows(group);
         let Some(from) = crate::table_reorder::row_at(y, &rows) else {
             return false;
         };
-        self.row_reorder = Some(RowReorderDrag { from, to: from });
+        self.row_reorder = Some(RowReorderDrag {
+            from,
+            to: from,
+            group,
+        });
         self.invalidate_paint_cache();
         let _ = x;
         true
@@ -40,7 +58,8 @@ impl WidgetRenderer {
         if !y.is_finite() {
             return self.row_reorder.map(|drag| drag.to);
         }
-        let rows = self.painted_rows();
+        let group = self.row_reorder.and_then(|drag| drag.group);
+        let rows = self.painted_rows(group);
         let to = crate::table_reorder::drop_index(y, &rows);
         let mut changed = false;
         if let Some(drag) = self.row_reorder.as_mut() {
@@ -66,7 +85,7 @@ impl WidgetRenderer {
     /// ready to be painted as a thin line.
     pub fn row_reorder_indicator(&self) -> Option<(f32, f32, f32)> {
         let drag = self.row_reorder?;
-        let rows = self.painted_rows();
+        let rows = self.painted_rows(drag.group);
         let y = crate::table_reorder::indicator_y(&rows, drag.to);
         if !y.is_finite() {
             return None;

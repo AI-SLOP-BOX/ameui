@@ -12,6 +12,14 @@ fn assert_close(got: f32, want: f32, label: &str) {
 /// while the channel's fill rect moves. An implementation that stores the
 /// filled extent inside the layout fails the geometry half of this pin.
 #[test]
+fn infinite_level_latches_overload() {
+    let mut channel = MeterChannel::new(1.0, 1000);
+    channel.sample(f32::INFINITY, 0);
+    assert!(channel.overload);
+    assert_eq!(channel.level, 1.0);
+}
+
+#[test]
 fn value_update_changes_only_painted_value_bounds_unchanged() {
     let config = MeterConfig::new(Orientation::Vertical, 5, 100, 1.0);
     let mut meter = LevelMeter::new(config, 2, MeterBounds::new(0.0, 0.0, 40.0, 200.0));

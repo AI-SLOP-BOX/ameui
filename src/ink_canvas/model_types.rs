@@ -229,7 +229,7 @@ impl ZoomTransform {
         }
         let clamped = target_scale.clamp(min, max);
         if clamped == self.scale {
-            return true;
+            return false;
         }
         let world = self.screen_to_world(anchor);
         let candidate = Self {

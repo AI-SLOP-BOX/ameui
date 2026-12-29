@@ -28,6 +28,7 @@ pub(crate) enum HoverMachine {
     Hovering {
         target: NodePath,
         since: Instant,
+        delay: Duration,
     },
     Shown {
         target: NodePath,
@@ -44,23 +45,24 @@ impl HoverMachine {
 
     /// Advance with an explicit tooltip delay (REQ-446 shared warmup).
     ///
-    /// The machine stores only `since` and derives its deadline as
-    /// `since + TOOLTIP_DELAY`, so a warm (zero-delay) hover is expressed by
-    /// back-dating `since` by the skipped portion of the delay. `delay` is
-    /// clamped to `[0, TOOLTIP_DELAY]`; a zero delay makes the deadline `now`
-    /// and the next `activate_if_due(now)` promotes immediately.
+    /// The machine stores the requested delay alongside `since`; a zero delay
+    /// makes the deadline `now` and the next `activate_if_due(now)` promotes
+    /// immediately.
     pub(crate) fn step_with_delay(
         &mut self,
         target: Option<NodePath>,
         now: Instant,
         delay: Duration,
     ) -> bool {
-        let skipped = TOOLTIP_DELAY.saturating_sub(delay.min(TOOLTIP_DELAY));
-        let since = now.checked_sub(skipped).unwrap_or(now);
+        let since = now;
         let previous = std::mem::replace(self, HoverMachine::Idle);
         match (previous, target) {
             (HoverMachine::Idle, Some(target)) => {
-                *self = HoverMachine::Hovering { target, since };
+                *self = HoverMachine::Hovering {
+                    target,
+                    since,
+                    delay,
+                };
                 true
             }
             (HoverMachine::Idle, None) => false,
@@ -68,6 +70,7 @@ impl HoverMachine {
                 HoverMachine::Hovering {
                     target,
                     since: prev_since,
+                    delay: prev_delay,
                 },
                 Some(next),
             ) => {
@@ -76,6 +79,7 @@ impl HoverMachine {
                     *self = HoverMachine::Hovering {
                         target,
                         since: prev_since,
+                        delay: prev_delay,
                     };
                     false
                 } else {
@@ -83,6 +87,7 @@ impl HoverMachine {
                     *self = HoverMachine::Hovering {
                         target: next,
                         since,
+                        delay,
                     };
                     true
                 }
@@ -100,6 +105,7 @@ impl HoverMachine {
                     *self = HoverMachine::Hovering {
                         target: next,
                         since,
+                        delay,
                     };
                     true
                 }
@@ -117,14 +123,22 @@ impl HoverMachine {
     pub(crate) fn activate_if_due(&mut self, now: Instant) -> Option<NodePath> {
         let previous = std::mem::replace(self, HoverMachine::Idle);
         match previous {
-            HoverMachine::Hovering { target, since } => {
-                if now.duration_since(since) >= TOOLTIP_DELAY {
+            HoverMachine::Hovering {
+                target,
+                since,
+                delay,
+            } => {
+                if now.duration_since(since) >= delay {
                     *self = HoverMachine::Shown {
                         target: target.clone(),
                     };
                     Some(target)
                 } else {
-                    *self = HoverMachine::Hovering { target, since };
+                    *self = HoverMachine::Hovering {
+                        target,
+                        since,
+                        delay,
+                    };
                     None
                 }
             }
@@ -146,7 +160,7 @@ impl HoverMachine {
     /// Time at which the tooltip becomes visible, if applicable.
     pub(crate) fn tooltip_deadline(&self) -> Option<Instant> {
         match self {
-            HoverMachine::Hovering { since, .. } => Some(*since + TOOLTIP_DELAY),
+            HoverMachine::Hovering { since, delay, .. } => Some(*since + *delay),
             _ => None,
         }
     }
@@ -248,6 +262,17 @@ mod tests {
         assert_eq!(m.tooltip_deadline(), Some(t0 + Duration::from_millis(100)));
         assert_eq!(m.activate_if_due(t0 + Duration::from_millis(99)), None);
         assert_eq!(m.activate_if_due(t0 + Duration::from_millis(100)), Some(a));
+    }
+
+    #[test]
+    fn delay_longer_than_default_is_respected() {
+        let a = NodePath::default();
+        let t0 = Instant::now();
+        let mut m = HoverMachine::default();
+        assert!(m.step_with_delay(Some(a.clone()), t0, Duration::from_millis(1000)));
+        assert_eq!(m.tooltip_deadline(), Some(t0 + Duration::from_millis(1000)));
+        assert_eq!(m.activate_if_due(t0 + Duration::from_millis(999)), None);
+        assert_eq!(m.activate_if_due(t0 + Duration::from_millis(1000)), Some(a));
     }
 
     #[test]

@@ -95,7 +95,7 @@ impl InkCanvas {
             } else {
                 (DEFAULT_MIN_SCALE, DEFAULT_MAX_SCALE)
             };
-        let count = page_count.max(1);
+        let count = page_count.clamp(1, 10_000);
         Self {
             pages: (0..count)
                 .map(|index| Page {
@@ -104,8 +104,20 @@ impl InkCanvas {
                 })
                 .collect(),
             current: 0,
-            transform: ZoomTransform::new(1.0_f64.clamp(min_scale, max_scale), 0.0, 0.0)
-                .unwrap_or_else(ZoomTransform::identity),
+            transform: {
+                let min_scale = if min_scale.is_finite() && min_scale > 0.0 {
+                    min_scale
+                } else {
+                    0.1
+                };
+                let max_scale = if max_scale.is_finite() && max_scale >= min_scale {
+                    max_scale
+                } else {
+                    min_scale.max(16.0)
+                };
+                ZoomTransform::new(1.0_f64.clamp(min_scale, max_scale), 0.0, 0.0)
+                    .unwrap_or_else(ZoomTransform::identity)
+            },
             min_scale,
             max_scale,
             resident_radius: DEFAULT_RESIDENT_RADIUS,

@@ -406,6 +406,17 @@ app TimelineRanges {
         ScrollbarVisibility::Auto,
     );
     assert!(op_auto_idle > 0.2);
+    let (_, idle_thickness, idle_radius) =
+        crate::widgets::render::scroll::scrollbar_paint_spec_with(
+            None,
+            false,
+            ScrollbarVisibility::Auto,
+        );
+    assert!(
+        idle_thickness <= 2.5,
+        "idle scrollbar must stay visually light"
+    );
+    assert!(idle_radius <= idle_thickness * 0.5);
 
     // #115: Dynamic context menu open & activate
     assert!(renderer.open_dynamic_context_menu_at(

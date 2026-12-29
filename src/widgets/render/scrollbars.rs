@@ -30,14 +30,14 @@ pub(crate) fn scrollbar_paint_spec_with(
                 crate::oklch::scrollbar_opacity_with(ms, &style)
             } else {
                 // Resting affordance for never-scrolled overflowing views (#113).
-                0.28
+                0.22
             }
         }
     };
     let thickness = if hovered {
         style.thickness_when_hovered() * 0.5
     } else {
-        (style.thickness * 0.3).max(3.0)
+        (style.thickness * 0.25).max(2.0)
     };
     let radius = style.effective_radius().min(thickness * 0.5);
     (opacity, thickness, radius)

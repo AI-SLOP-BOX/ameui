@@ -47,6 +47,7 @@ pub(crate) struct TextEditorState {
     pub(crate) caret_paint_motion: Option<CaretPaintMotion>,
     /// REQ-525: initial selection (stem rename) has been applied once.
     pub(crate) initial_selection_applied: bool,
+    pub(crate) pending_local_edit: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -95,6 +96,10 @@ impl TextEditorState {
 
     pub(crate) fn synchronize_controlled_value(&mut self, value: &str) {
         if self.observed_value == value {
+            self.pending_local_edit = false;
+            return;
+        }
+        if self.pending_local_edit {
             return;
         }
 
@@ -118,6 +123,15 @@ impl TextEditorState {
         self.password_revealed = false;
         self.block_selection = None;
         self.block_selection_anchor = None;
+        self.pending_local_edit = false;
+    }
+
+    pub(crate) fn effective_value<'a>(&'a self, host_value: &'a str) -> &'a str {
+        if self.pending_local_edit {
+            &self.observed_value
+        } else {
+            host_value
+        }
     }
 }
 

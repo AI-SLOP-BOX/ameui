@@ -146,15 +146,16 @@ impl DeepLink {
 
     /// Normalized `/host/segments...` path for declarative route matching.
     pub fn route_path(&self) -> String {
+        let host = self.host.replace('%', "%25").replace('/', "%2F");
         if self.segments.is_empty() {
-            format!("/{}", self.host)
+            format!("/{host}")
         } else {
             let encoded: Vec<String> = self
                 .segments
                 .iter()
                 .map(|s| s.replace('%', "%25").replace('/', "%2F"))
                 .collect();
-            format!("/{}/{}", self.host, encoded.join("/"))
+            format!("/{host}/{}", encoded.join("/"))
         }
     }
 }
@@ -262,7 +263,7 @@ pub fn parse_deep_link_for_scheme(
     if host.is_empty() {
         return Err(DeepLinkError::InvalidUrl(url.to_owned()));
     }
-    percent_decode(host, false)?;
+    let host = percent_decode(host, false)?;
 
     let segments = path
         .split('/')
@@ -284,7 +285,7 @@ pub fn parse_deep_link_for_scheme(
     Ok(DeepLink {
         raw: url.to_owned(),
         scheme: scheme.to_ascii_lowercase(),
-        host: host.to_owned(),
+        host,
         path,
         segments,
         query,
@@ -295,6 +296,16 @@ pub fn parse_deep_link_for_scheme(
 #[cfg(test)]
 mod authority_and_slash_tests {
     use super::*;
+
+    #[test]
+    fn decodes_host_and_reencodes_it_in_route_path() {
+        let link = parse_ame_deep_link("ame://app%2Eexample/settings").unwrap();
+        assert_eq!(link.host, "app.example");
+        assert_eq!(link.route_path(), "/app.example/settings");
+        let slash = parse_ame_deep_link("ame://app%2Fexample/settings").unwrap();
+        assert_eq!(slash.host, "app/example");
+        assert_eq!(slash.route_path(), "/app%2Fexample/settings");
+    }
 
     #[test]
     fn rejects_malformed_authority_percent_escape_and_preserves_encoded_slashes() {

@@ -61,6 +61,7 @@ fn resolve_accessibility_role(view: &ViewNode, declared_role: Option<Accessibili
 }
 
 pub(super) struct A11yWalkCtx<'a> {
+    pub(super) view_state: Option<&'a ViewStateStore>,
     pub(super) scale: f32,
     pub(super) open_select: Option<&'a crate::view::NodePath>,
     pub(super) overlay_scope: Option<&'a crate::view::NodePath>,
@@ -253,13 +254,18 @@ pub(super) fn append_accessibility_nodes(
         ..
     } = &view.kind
     {
+        let palette_state = ctx
+            .view_state
+            .and_then(|states| states.existing::<crate::view::CommandPaletteState>(&view.identity))
+            .map(|state| state.get())
+            .unwrap_or_default();
         let (query_label, query_rect, rows) = crate::widgets::palette_visible_layout(
             commands,
             placeholder.as_deref(),
             [x, y, width, height],
-            "",
-            0,
-            &[],
+            &palette_state.query,
+            palette_state.selected,
+            &palette_state.recent,
         );
         let query_id = palette_query_accesskit_id(view.id);
         child_ids.push(query_id);

@@ -25,10 +25,29 @@ impl ResizeIncrements {
     /// Snap a requested logical size to the nearest integer multiple of this step
     /// (at least one cell in each dimension).
     pub fn snap_size(self, width: f32, height: f32) -> (f32, f32) {
-        let cols = (width / self.width).round().max(1.0);
-        let rows = (height / self.height).round().max(1.0);
-        (cols * self.width, rows * self.height)
+        (
+            snap_dimension(width, self.width),
+            snap_dimension(height, self.height),
+        )
     }
+}
+
+fn snap_dimension(requested: f32, step: f32) -> f32 {
+    let step = if step.is_finite() && step > 0.0 {
+        step
+    } else {
+        1.0
+    };
+    let requested = if requested.is_finite() {
+        requested.max(0.0)
+    } else if requested == f32::INFINITY {
+        f32::MAX
+    } else {
+        0.0
+    };
+    let max_cells = (f32::MAX / step).floor().max(1.0);
+    let cells = (requested / step).round().clamp(1.0, max_cells);
+    cells * step
 }
 
 static RESIZE_INCREMENTS: RwLock<Option<ResizeIncrements>> = RwLock::new(None);
@@ -67,6 +86,17 @@ mod tests {
         let cell = ResizeIncrements::new(9.0, 18.0).expect("valid cell size");
         assert_eq!(cell.snap_size(94.0, 35.0), (90.0, 36.0));
         assert_eq!(cell.snap_size(1.0, 1.0), (9.0, 18.0));
+
+        let (w, h) = cell.snap_size(f32::INFINITY, f32::MAX);
+        assert!(w.is_finite() && h.is_finite());
+        let (w, h) = cell.snap_size(f32::NAN, f32::NEG_INFINITY);
+        assert!(w.is_finite() && h.is_finite());
+        let (w, h) = ResizeIncrements {
+            width: f32::NAN,
+            height: 0.0,
+        }
+        .snap_size(10.0, 10.0);
+        assert!(w.is_finite() && h.is_finite());
 
         let _ = set_resize_increments(None);
         assert_eq!(set_resize_increments(Some(cell)), Some(Some(cell)));

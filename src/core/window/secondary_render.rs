@@ -17,6 +17,10 @@ impl MultiWindowHost {
         if state.occluded {
             return;
         }
+        if engine.is_device_lost() {
+            state.window.request_redraw();
+            return;
+        }
         if let Some(size) = state.pending_surface_size.take()
             && size.width > 0
             && size.height > 0
@@ -43,6 +47,7 @@ impl MultiWindowHost {
             scale_factor,
         );
         let viewport = Viewport { width, height };
+        app.set_layout_viewport(viewport);
         let adaptation = app.accessibility_adaptation();
         state
             .widgets
@@ -63,6 +68,11 @@ impl MultiWindowHost {
             state.window.set_title(&config.title);
             state.applied_title = Some(config.title.clone());
         }
+        let mut window_view_state = state
+            .view_state
+            .take()
+            .unwrap_or_else(|| state_context.view_state_store());
+        let view_state = &mut window_view_state;
         let built = match app.window_view_with_state(key, view_state).build() {
             Ok(built) => built,
             Err(error) => {
@@ -108,10 +118,12 @@ impl MultiWindowHost {
             && let Some(adapter) = state.accesskit_adapter.as_mut()
         {
             let canvas_items = super::secondary_canvas::collect_a11y_items(&state.widgets, app);
-            let update =
-                state
-                    .widgets
-                    .accessibility_tree_update(&built.tree, &config.title, &canvas_items);
+            let update = state.widgets.accessibility_tree_update_with_state(
+                &built.tree,
+                &config.title,
+                &canvas_items,
+                Some(view_state),
+            );
             adapter.update_if_active(|| update);
         }
         state.last_view_tree = Some(Arc::new(built.tree));
@@ -188,5 +200,6 @@ impl MultiWindowHost {
         if state.widgets.take_followup_redraw_request() {
             state.window.request_redraw();
         }
+        state.view_state = Some(window_view_state);
     }
 }

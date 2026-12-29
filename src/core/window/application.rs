@@ -151,6 +151,7 @@ impl<A: App> AmeApplication<A> {
             touch_gestures: TwoFingerTouchGestures::default(),
             ime_enabled: false,
             ime_composing: false,
+            canvases_pre_dispatched_gesture: false,
             last_ime_commit_at: None,
             modifiers: KeyModifiers::default(),
             key_sequences: crate::key_sequence::KeySequenceMatcher::default(),
@@ -486,8 +487,9 @@ impl<A: App> AmeApplication<A> {
                 &self.context.devices[surface.dev_id].queue,
             ),
         )));
-        let engine =
-            Engine::new(device).map_err(|error| format!("failed to initialize Vello: {error}"))?;
+        let adapter = self.context.devices[surface.dev_id].adapter();
+        let engine = Engine::for_adapter(device, adapter)
+            .map_err(|error| format!("failed to initialize Vello: {error}"))?;
 
         self.install_system_tray()?;
 

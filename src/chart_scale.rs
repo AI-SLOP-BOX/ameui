@@ -207,6 +207,7 @@ pub fn nice_ticks(min: f64, max: f64, count: usize) -> Vec<f64> {
     if count == 0 {
         return Vec::new();
     }
+    let count = count.min(MAX_TICKS + 1);
     if max <= min || min.is_nan() || max.is_nan() || count == 1 {
         return vec![min];
     }

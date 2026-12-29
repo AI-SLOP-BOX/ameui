@@ -65,6 +65,7 @@ impl WidgetRenderer {
                         y: y + child_bounds.location.y,
                         width: child_bounds.size.width,
                         height: child_bounds.size.height,
+                        paint_transform: self.paint_transform,
                     };
                     let clip_rect = Rect::new(
                         f64::from(clip.x),

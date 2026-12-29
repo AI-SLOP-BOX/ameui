@@ -189,6 +189,7 @@ impl MeterChannel {
     /// window elapses, then released to the live level. A level above the
     /// ceiling latches `overload`.
     pub fn sample(&mut self, level: f32, now: u64) {
+        let overloaded = level > self.ceiling || level == f32::INFINITY;
         let level = sanitize_level(level, self.ceiling);
         self.level = level;
 
@@ -202,7 +203,7 @@ impl MeterChannel {
             self.peak = level;
         }
 
-        if level > self.ceiling {
+        if overloaded {
             self.overload = true;
         }
     }
@@ -266,7 +267,7 @@ impl LevelMeter {
     /// Build a meter with `channel_count` channels (at least one) laid out
     /// inside `bounds`.
     pub fn new(config: MeterConfig, channel_count: usize, bounds: MeterBounds) -> Self {
-        let count = channel_count.max(1);
+        let count = channel_count.clamp(1, 1024);
         let channels = (0..count)
             .map(|_| MeterChannel::new(config.ceiling, config.hold_ms))
             .collect();
@@ -286,10 +287,11 @@ impl LevelMeter {
     }
 
     pub fn channel(&self, index: usize) -> &MeterChannel {
-        &self.channels[index]
+        &self.channels[index.min(self.channels.len().saturating_sub(1))]
     }
 
     pub fn channel_mut(&mut self, index: usize) -> &mut MeterChannel {
+        let index = index.min(self.channels.len().saturating_sub(1));
         &mut self.channels[index]
     }
 

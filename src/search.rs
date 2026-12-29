@@ -60,6 +60,12 @@ impl SavedSearchRegistry {
         query: impl Into<String>,
         scope: impl Into<String>,
     ) -> u64 {
+        let label = label.into();
+        let query = query.into();
+        let scope = scope.into();
+        if label.trim().is_empty() || query.trim().is_empty() {
+            return 0;
+        }
         let limit = self.max_entries.max(1);
         while self.entries.len() >= limit {
             if let Some(index) = self
@@ -78,9 +84,9 @@ impl SavedSearchRegistry {
         self.next_id += 1;
         self.entries.push_back(SavedSearch {
             id,
-            label: label.into(),
-            query: query.into(),
-            scope: scope.into(),
+            label,
+            query,
+            scope,
             usage: 0,
             created_at: Instant::now(),
         });

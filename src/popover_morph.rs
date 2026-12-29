@@ -62,9 +62,21 @@ impl MorphRect {
 
     /// Converts the box bounds into [`vello::kurbo::Rect`].
     pub fn to_kurbo(self) -> vello::kurbo::Rect {
-        let x0 = f64::from(self.x);
-        let y0 = f64::from(self.y);
-        vello::kurbo::Rect::new(x0, y0, x0 + f64::from(self.w), y0 + f64::from(self.h))
+        let x = if self.x.is_finite() { self.x } else { 0.0 };
+        let y = if self.y.is_finite() { self.y } else { 0.0 };
+        let w = if self.w.is_finite() {
+            self.w.max(0.0)
+        } else {
+            0.0
+        };
+        let h = if self.h.is_finite() {
+            self.h.max(0.0)
+        } else {
+            0.0
+        };
+        let x0 = f64::from(x);
+        let y0 = f64::from(y);
+        vello::kurbo::Rect::new(x0, y0, x0 + f64::from(w), y0 + f64::from(h))
     }
 
     /// Converts the rounded bounds into [`vello::kurbo::RoundedRect`].
@@ -97,10 +109,10 @@ impl MorphRect {
     /// closed to `0.0` independently, so the result is always finite.
     pub fn lerp(self, other: Self, t: f32) -> Self {
         if !t.is_finite() || t <= 0.0 {
-            return self;
+            return self.sanitized();
         }
         if t >= 1.0 {
-            return other;
+            return other.sanitized();
         }
         Self {
             x: lerp_component(self.x, other.x, t),
@@ -110,6 +122,20 @@ impl MorphRect {
             radius: lerp_component(self.radius, other.radius, t),
         }
     }
+
+    fn sanitized(self) -> Self {
+        Self {
+            x: finite_or_zero(self.x),
+            y: finite_or_zero(self.y),
+            w: finite_or_zero(self.w),
+            h: finite_or_zero(self.h),
+            radius: finite_or_zero(self.radius),
+        }
+    }
+}
+
+fn finite_or_zero(value: f32) -> f32 {
+    if value.is_finite() { value } else { 0.0 }
 }
 
 fn lerp_component(a: f32, b: f32, t: f32) -> f32 {
@@ -604,5 +630,18 @@ mod tests {
         assert!(MorphPhase::Expanding.is_moving());
         assert!(MorphPhase::Collapsing.is_moving());
         assert!(!MorphPhase::Expanded.is_moving());
+    }
+
+    #[test]
+    fn endpoints_sanitize_non_finite_components() {
+        let poisoned = MorphRect::new(f32::NAN, 1.0, f32::INFINITY, 4.0, 8.0);
+        let good = MorphRect::new(0.0, 0.0, 100.0, 40.0, 20.0);
+        let start = poisoned.lerp(good, 0.0);
+        let end = good.lerp(poisoned, 1.0);
+        assert!(
+            start.is_finite(),
+            "start frame leaked non-finite: {start:?}"
+        );
+        assert!(end.is_finite(), "end frame leaked non-finite: {end:?}");
     }
 }

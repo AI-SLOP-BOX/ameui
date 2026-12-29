@@ -517,6 +517,29 @@ mod tests {
     }
 
     #[test]
+    fn non_finite_keyframe_progress_returns_finite_sample() {
+        let spec = AnimationSpec::with_keyframes(
+            1000,
+            Easing::Linear,
+            vec![
+                Keyframe {
+                    at_ms: 0,
+                    value: 0.0,
+                    easing: None,
+                },
+                Keyframe {
+                    at_ms: 1000,
+                    value: 1.0,
+                    easing: None,
+                },
+            ],
+        );
+        assert_eq!(spec.sample_keyframes(f32::NAN), Some(0.0));
+        assert_eq!(spec.sample_keyframes(f32::INFINITY), Some(1.0));
+        assert_eq!(spec.sample_keyframes(f32::NEG_INFINITY), Some(0.0));
+    }
+
+    #[test]
     fn empty_keyframes_fall_back_to_easing() {
         let spec = AnimationSpec::new(100, Easing::EaseOut);
         assert_eq!(spec.sample_keyframes(0.5), None);
