@@ -56,7 +56,11 @@ impl SensorReading {
     pub fn magnitude(&self) -> Option<f32> {
         match *self {
             Self::Vec3 { x, y, z } if x.is_finite() && y.is_finite() && z.is_finite() => {
-                Some((x * x + y * y + z * z).sqrt())
+                let x = f64::from(x);
+                let y = f64::from(y);
+                let z = f64::from(z);
+                let magnitude = (x * x + y * y + z * z).sqrt();
+                (magnitude <= f64::from(f32::MAX)).then_some(magnitude as f32)
             }
             _ => None,
         }

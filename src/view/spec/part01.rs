@@ -456,7 +456,7 @@ pub fn format_curve_json(points: &[CurvePoint]) -> String {
 /// Parses the canonical `[[x, y], ...]` JSON used by curve bindings.
 pub fn parse_curve_json(json: &str) -> Option<Vec<CurvePoint>> {
     let points: Vec<(f64, f64)> = serde_json::from_str(json).ok()?;
-    if points.len() < 2 {
+    if !(2..=128).contains(&points.len()) {
         return None;
     }
     if points.iter().any(|(x, y)| !x.is_finite() || !y.is_finite()) {
