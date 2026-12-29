@@ -142,6 +142,9 @@ impl ImageDecoder {
             return Err("animated image data URI exceeds the 4 MiB source limit".to_owned());
         }
         let key = (source_fingerprint(source), width, height, fit);
+        if self.static_animation_probes.contains(&key) {
+            return Ok(None);
+        }
         if self
             .animations
             .get(&key)
@@ -164,6 +167,7 @@ impl ImageDecoder {
             let Some((frames, delays, bytes)) =
                 Self::decode_animated_frames(&encoded, kind, width, height, fit)?
             else {
+                self.static_animation_probes.insert(key);
                 return Ok(None);
             };
             let duration = delays
