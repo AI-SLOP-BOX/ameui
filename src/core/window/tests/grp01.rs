@@ -225,6 +225,27 @@ fn default_clipboard_html_impl_reports_unsupported() {
     let mut host = TextOnlyClipboard;
     assert!(host.get_html().is_err());
     assert!(host.set_html("<b>x</b>".to_owned()).is_err());
+    assert!(host.get_rtf().is_err());
+    assert!(host.set_rtf("{\\rtf1 x}".to_owned()).is_err());
+}
+
+#[test]
+fn clipboard_rtf_access_round_trips_through_memory_host() {
+    let mut clipboard = MemoryClipboard::default();
+    assert_eq!(clipboard.get_rtf().unwrap(), None);
+    clipboard
+        .set_rtf("{\\rtf1\\ansi Hello}".to_owned())
+        .expect("memory host stores rtf");
+    assert_eq!(
+        clipboard.get_rtf().unwrap().as_deref(),
+        Some("{\\rtf1\\ansi Hello}")
+    );
+    assert!(
+        !clipboard
+            .get_html()
+            .unwrap()
+            .is_some_and(|h| h.contains("rtf"))
+    );
 }
 
 #[test]
@@ -355,6 +376,7 @@ fn copy_cut_and_paste_operate_on_the_focused_text_selection() {
         text: None,
         fail_writes: true,
         html: None,
+        rtf: None,
     }));
     assert!(app.handle_clipboard_shortcut("x", primary));
     assert_eq!(value.get(), "Ame UI", "failed copy must not delete text");
