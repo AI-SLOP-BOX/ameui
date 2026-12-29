@@ -262,7 +262,15 @@ impl ToneMapper {
         if value.is_infinite() {
             return 1.0;
         }
-        let exposed = value as f64 * self.exposure as f64;
+        let exposure = if self.exposure.is_finite() && self.exposure > 0.0 {
+            f64::from(self.exposure)
+        } else {
+            1.0
+        };
+        let exposed = f64::from(value) * exposure;
+        if !exposed.is_finite() {
+            return 1.0;
+        }
         let mapped = match self.curve {
             ToneCurve::Reinhard => exposed / (1.0 + exposed),
             ToneCurve::Linear { white } => {
@@ -552,6 +560,12 @@ mod tests {
             assert_eq!(mapper.map_channel(-3.0), 0.0);
             assert_eq!(mapper.map_channel(f32::NEG_INFINITY), 0.0);
             assert_eq!(mapper.map_channel(f32::INFINITY), 1.0);
+            let hostile = ToneMapper {
+                exposure: f32::INFINITY,
+                curve: ToneCurve::Reinhard,
+            };
+            let out = hostile.map_channel(1.0);
+            assert!(out.is_finite() && (0.0..=1.0).contains(&out));
         }
 
         // A real curve choice: Reinhard and white-point linear differ away
