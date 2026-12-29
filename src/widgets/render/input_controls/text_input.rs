@@ -493,6 +493,33 @@ impl WidgetRenderer {
                 Wrap::None,
             );
         }
+        if !multiline && !password && !disabled && !value.is_empty() && !self.backdrop_skip_pass {
+            for issue in crate::platform::check_spelling_cached(value, None) {
+                for (start_x, span_width) in self.text_field_selection_spans(
+                    value,
+                    issue.start,
+                    issue.end,
+                    editor_font_size,
+                    content_width,
+                ) {
+                    let sx = text_x + start_x - horizontal_scroll;
+                    let underline_y = single_line_top + editor_line_height - 1.0;
+                    let rect = Rect::new(
+                        f64::from(sx),
+                        f64::from(underline_y),
+                        f64::from(sx + span_width),
+                        f64::from(underline_y + 1.0),
+                    );
+                    scene.fill(
+                        Fill::NonZero,
+                        Affine::IDENTITY,
+                        theme.destructive_text,
+                        None,
+                        &rect,
+                    );
+                }
+            }
+        }
         if password
             && matches!(
                 &node.kind,
