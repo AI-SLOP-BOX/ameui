@@ -57,14 +57,13 @@ impl WidgetRenderer {
         self.last_frame_reused_scene
     }
 
-    /// GPU presentation policy for the frame that was just recorded: unchanged
-    /// cached frames skip submission entirely, while dirty or animated frames
-    /// submit the retained scene.
+    /// GPU presentation policy for the frame that was just recorded: only a
+    /// frame that replayed the retained full-scene cache without repainting may
+    /// skip submission. Repaints triggered by animation, canvas updates, asset
+    /// decode completion, or invalidation must still reach the GPU even when
+    /// the layout dirty region is empty.
     pub fn should_skip_gpu_presentation(&self) -> bool {
-        self.last_frame_tree_unchanged
-            && self.scene_cache_valid
-            && self.last_dirty_region.is_empty()
-            && !self.has_active_animations()
+        self.last_frame_reused_scene && !self.has_active_animations()
     }
 
     /// Number of unchanged subtrees skipped via `dirty_region` culling in the last paint.
@@ -223,6 +222,26 @@ app DirtyProbe {
         assert!(
             harness.renderer().dirty_region_skipped_nodes() > 0,
             "unchanged subtrees outside dirty_region should replay cached scenes"
+        );
+
+        // A state-only repaint (hover/press, canvas update, decoded asset) has
+        // an empty layout dirty region but must still be presented to the GPU.
+        harness.refresh().expect("refresh");
+        harness.draw_current().expect("redraw");
+        assert!(
+            harness.renderer().last_frame_reused_scene(),
+            "clean redraw replays the retained scene"
+        );
+        assert!(harness.renderer().should_skip_gpu_presentation());
+        harness.invalidate_for_benchmark_frame();
+        harness.draw_current().expect("redraw after invalidation");
+        assert!(
+            !harness.renderer().last_frame_reused_scene(),
+            "invalidated paint cache must rebuild the scene"
+        );
+        assert!(
+            !harness.renderer().should_skip_gpu_presentation(),
+            "a rebuilt scene must be presented even when layout is unchanged"
         );
     }
 }

@@ -4,7 +4,8 @@
 //! and proxy settings follow the host configuration. Response size, wall-clock
 //! timeout, and redirect depth are all bounded before bytes reach the decoder.
 
-use std::process::Command;
+use std::io::Read as _;
+use std::process::{Command, Stdio};
 
 use crate::net_image::{NetFetchError, NetFetcher};
 
@@ -63,21 +64,43 @@ impl HttpImageRequest {
 }
 
 /// Fetches a URL synchronously through `curl`, returning bounded response bytes.
+///
+/// `curl --max-filesize` is enforced by curl itself, but the response is also
+/// read through a `max_bytes + 1` window so a hostile or misbehaving server
+/// (for example a chunked response) can never buffer more than the cap in
+/// process memory.
 pub fn fetch_http_image(request: &HttpImageRequest) -> Result<Vec<u8>, NetFetchError> {
-    let output = Command::new("curl")
+    let max_bytes = request.limits.max_bytes;
+    let mut child = Command::new("curl")
         .args(request.curl_args())
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
         .map_err(|_| NetFetchError::Transport)?;
-    if !output.status.success() {
-        return Err(match output.status.code() {
+    let mut bytes = Vec::new();
+    if let Some(stdout) = child.stdout.take() {
+        let limit = u64::try_from(max_bytes)
+            .unwrap_or(u64::MAX)
+            .saturating_add(1);
+        if stdout.take(limit).read_to_end(&mut bytes).is_err() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(NetFetchError::Transport);
+        }
+    }
+    if bytes.len() > max_bytes {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(NetFetchError::Transport);
+    }
+    let status = child.wait().map_err(|_| NetFetchError::Transport)?;
+    if !status.success() {
+        return Err(match status.code() {
             Some(28) => NetFetchError::Transport,
             _ => NetFetchError::NoResponse,
         });
     }
-    if output.stdout.len() > request.limits.max_bytes {
-        return Err(NetFetchError::Transport);
-    }
-    Ok(output.stdout)
+    Ok(bytes)
 }
 
 /// `NetFetcher` adapter backed by the bounded curl transport, so callers can
@@ -281,6 +304,12 @@ mod tests {
             ..HttpImageLimits::default()
         };
         assert!(fetch_http_image(&HttpImageRequest::new(big_url, limits)).is_err());
+
+        // Length-less streaming body: curl cannot pre-reject from a header, so
+        // the bounded read must cap in-process buffering and fail the fetch.
+        let streamed = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n0123456789012345678901234567890123456789012345678901234567890123456789";
+        let streamed_url = serve_once(streamed, 0);
+        assert!(fetch_http_image(&HttpImageRequest::new(streamed_url, limits)).is_err());
     }
 
     #[test]
