@@ -101,7 +101,8 @@ pub fn edge_fade_alpha(distance_from_edge: f32, fade_len: f32) -> f32 {
 ///
 /// Distances are measured from the rectangle's outer edges using the pixel's
 /// integer coordinate: the left/top edge is distance `0`, and the right/bottom
-/// distance is `width - x` / `height - y`. Each flagged edge contributes its
+/// edge pixel at `x == width - 1` / `y == height - 1` is also distance `0`.
+/// Each flagged edge contributes its
 /// fade and the active alphas are multiplied, so a near-corner pixel is faded
 /// by both of its nearby edges. Coordinates outside the rectangle still yield
 /// a finite value in `0..=1` (distances clamp inside [`edge_fade_alpha`]).
@@ -116,13 +117,13 @@ pub fn alpha_at(x: u32, y: u32, mask: &MaskRect) -> f32 {
         alpha *= edge_fade_alpha(y, mask.fade);
     }
     if mask.edges & edge::BOTTOM != 0 {
-        alpha *= edge_fade_alpha(height - y, mask.fade);
+        alpha *= edge_fade_alpha(height - 1.0 - y, mask.fade);
     }
     if mask.edges & edge::LEFT != 0 {
         alpha *= edge_fade_alpha(x, mask.fade);
     }
     if mask.edges & edge::RIGHT != 0 {
-        alpha *= edge_fade_alpha(width - x, mask.fade);
+        alpha *= edge_fade_alpha(width - 1.0 - x, mask.fade);
     }
     alpha.clamp(0.0, 1.0)
 }
@@ -141,7 +142,7 @@ pub fn separable_profiles(mask: &MaskRect) -> (Vec<f32>, Vec<f32>) {
                 a *= edge_fade_alpha(x as f32, mask.fade);
             }
             if mask.edges & edge::RIGHT != 0 {
-                a *= edge_fade_alpha(mask.width as f32 - x as f32, mask.fade);
+                a *= edge_fade_alpha(mask.width as f32 - 1.0 - x as f32, mask.fade);
             }
             a.clamp(0.0, 1.0)
         })
@@ -153,7 +154,7 @@ pub fn separable_profiles(mask: &MaskRect) -> (Vec<f32>, Vec<f32>) {
                 a *= edge_fade_alpha(y as f32, mask.fade);
             }
             if mask.edges & edge::BOTTOM != 0 {
-                a *= edge_fade_alpha(mask.height as f32 - y as f32, mask.fade);
+                a *= edge_fade_alpha(mask.height as f32 - 1.0 - y as f32, mask.fade);
             }
             a.clamp(0.0, 1.0)
         })
@@ -213,6 +214,20 @@ mod tests {
             assert!((0.0..=1.0).contains(&a));
             previous = a;
         }
+    }
+
+    #[test]
+    fn right_and_bottom_edge_pixels_are_transparent() {
+        let right = MaskRect::new(20, 20, 0.0, edge::RIGHT);
+        assert_eq!(alpha_at(19, 10, &right), 0.0);
+        assert_eq!(separable_profiles(&right).0[19], 0.0);
+        let bottom = MaskRect::new(20, 20, 0.0, edge::BOTTOM);
+        assert_eq!(alpha_at(10, 19, &bottom), 0.0);
+        assert_eq!(separable_profiles(&bottom).1[19], 0.0);
+        let all = MaskRect::all_edges(20, 20, 10.0);
+        assert_eq!(alpha_at(19, 10, &all), 0.0);
+        assert_eq!(alpha_at(10, 19, &all), 0.0);
+        assert_eq!(alpha_at(19, 19, &all), 0.0);
     }
 
     /// PIN (REQ-443): the profile is opaque at the center, transparent on a
