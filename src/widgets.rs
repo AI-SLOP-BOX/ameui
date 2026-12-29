@@ -352,6 +352,8 @@ pub struct WidgetRenderer {
     backdrop_skip_pass: bool,
     /// Live-draw presentation override; `None` keeps frames unchanged.
     active_paint_override: Option<anim_paint::PaintOverride>,
+    /// Automatic per-text fluid-reflow paint plan and normalized time.
+    text_reflow: Option<(crate::fluid_reflow::ReflowPlan, f32)>,
     pending_overlay_dismiss: Option<crate::view::NodePath>,
     // Keep one focus checkpoint per visible modal so nested dialogs return
     // focus to their parent, then eventually to the control behind the stack.

@@ -275,9 +275,22 @@ impl WidgetRenderer {
                     ..
                 }
             );
-        let grid_columns = match &node.kind {
-            ViewKind::Grid { columns, .. } => Some(*columns as usize),
-            _ => None,
+        let (grid_columns, grid_rows) = match &node.kind {
+            ViewKind::Grid { columns, .. } => {
+                let rows = node
+                    .children
+                    .iter()
+                    .filter_map(|child| match &child.kind {
+                        ViewKind::GridSpan { row, rows, .. } => {
+                            let start = row.unwrap_or(1).saturating_sub(1);
+                            Some(start.saturating_add(*rows) as usize)
+                        }
+                        _ => None,
+                    })
+                    .max();
+                (Some(*columns as usize), rows)
+            }
+            _ => (None, None),
         };
         // REQ-398: a zero-child Conditional (the Lowering of
         // `If(false)` with no else) has nothing to paint or measure and
@@ -416,7 +429,11 @@ impl WidgetRenderer {
                 } else {
                     taffy::style::Dimension::auto()
                 },
-                height: taffy::style::Dimension::auto(),
+                height: if grid_rows.is_some() {
+                    taffy::style::Dimension::percent(1.0)
+                } else {
+                    taffy::style::Dimension::auto()
+                },
             },
             align_items: match &node.kind {
                 ViewKind::AlignedStack {
@@ -505,7 +522,10 @@ impl WidgetRenderer {
             grid_template_columns: grid_columns
                 .map(|columns| vec![taffy::prelude::fr(1.0); columns])
                 .unwrap_or_default(),
-            grid_auto_rows: if grid_columns.is_some() {
+            grid_template_rows: grid_rows
+                .map(|rows| vec![taffy::prelude::fr(1.0); rows])
+                .unwrap_or_default(),
+            grid_auto_rows: if grid_columns.is_some() && grid_rows.is_none() {
                 vec![taffy::prelude::auto()]
             } else {
                 Vec::new()

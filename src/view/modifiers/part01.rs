@@ -197,6 +197,29 @@ impl View {
         }
     }
 
+    /// Fills the parent's remaining main-axis space with optional pixel bounds
+    /// and a priority weight. Integrates the `fill_available` contract with
+    /// Taffy through the existing `Grow` and `LayoutLimits` layout primitives.
+    pub fn fill_available(
+        self,
+        min_width: Option<u32>,
+        max_width: Option<u32>,
+        min_height: Option<u32>,
+        max_height: Option<u32>,
+        priority: u32,
+    ) -> Self {
+        Self::Grow {
+            weight: priority.clamp(1, 64),
+            child: Box::new(Self::LayoutLimits {
+                min_width: min_width.map(|value| value.clamp(1, 32_768)),
+                max_width: max_width.map(|value| value.clamp(1, 32_768)),
+                min_height: min_height.map(|value| value.clamp(1, 32_768)),
+                max_height: max_height.map(|value| value.clamp(1, 32_768)),
+                child: Box::new(self),
+            }),
+        }
+    }
+
     /// Aligns this view on the cross axis of its parent stack.
     pub fn align(self, alignment: CrossAlignment) -> Self {
         Self::Aligned {

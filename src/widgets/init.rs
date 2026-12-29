@@ -193,6 +193,7 @@ impl Default for WidgetRenderer {
             glass_swell_springs: std::collections::HashMap::new(),
             backdrop_skip_pass: false,
             active_paint_override: None,
+            text_reflow: None,
             external_file_drag: None,
             keyboard_drag: None,
             open_select: None,

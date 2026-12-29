@@ -27,6 +27,49 @@ pub(crate) struct PaintNodeRequest<'a> {
 }
 
 impl WidgetRenderer {
+    /// Recomputes paint-only baseline shifts once Taffy has produced final
+    /// layout boxes. This keeps `AlignedStack(align_items: baseline)` stable
+    /// on first paint, width/height resizes, and retained layout reuse.
+    pub(crate) fn refresh_baseline_offsets(&mut self, layout: &LayoutTree, root: &ViewNode) {
+        self.baseline_offsets.clear();
+        let mut stack = vec![root];
+        while let Some(node) = stack.pop() {
+            if matches!(
+                &node.kind,
+                ViewKind::AlignedStack {
+                    axis: StackAxis::Horizontal,
+                    align_items: crate::view::CrossAlignment::Baseline,
+                    ..
+                }
+            ) {
+                let mut metrics = Vec::new();
+                let mut children = Vec::new();
+                for child in &node.children {
+                    let Some((font_size, line_height)) =
+                        crate::widgets::baseline::text_layout_metrics(&child.kind)
+                    else {
+                        continue;
+                    };
+                    let layout_height = self
+                        .layout_nodes
+                        .get(&child.id)
+                        .and_then(|id| layout.layout(*id).ok())
+                        .map_or(0.0, |bounds| bounds.size.height);
+                    metrics.push((font_size, line_height, layout_height));
+                    children.push(child);
+                }
+                let offsets =
+                    crate::widgets::baseline::baseline_paint_offsets_with_heights(&metrics);
+                for (child, offset) in children.into_iter().zip(offsets) {
+                    if offset != 0.0 {
+                        self.baseline_offsets.insert(child.id, offset);
+                    }
+                }
+            }
+            stack.extend(node.children.iter());
+        }
+    }
+
     pub(crate) fn paint_node_uncached(
         &mut self,
         mut req: PaintNodeRequest<'_>,
@@ -85,7 +128,8 @@ impl WidgetRenderer {
         } else {
             self.baseline_offsets.get(&node.id).copied().unwrap_or(0.0)
         };
-        let y = parent_y + bounds.location.y + baseline_shift;
+        let reflow_shift = self.text_reflow_shift(node);
+        let y = parent_y + bounds.location.y + baseline_shift + reflow_shift;
         // Nodes with zero layout size paint nothing and register no hit/focus
         // targets (hidden KeepAlive / Responsive branches are mounted but hidden).
         // `ForEach` inside `Wrap` flattens its items directly into the parent's

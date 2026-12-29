@@ -229,6 +229,14 @@ pub(crate) enum Widget {
         weight: u32,
         child: Box<Widget>,
     },
+    FillAvailable {
+        min_width: Option<u32>,
+        max_width: Option<u32>,
+        min_height: Option<u32>,
+        max_height: Option<u32>,
+        priority: u32,
+        child: Box<Widget>,
+    },
     Align {
         alignment: CrossAlignment,
         child: Box<Widget>,

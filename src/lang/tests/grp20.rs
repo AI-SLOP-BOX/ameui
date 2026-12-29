@@ -298,6 +298,70 @@ app NamedGridApp {
     let main_pos = find_bounds("Main");
     assert!(main_pos.0 > nav_pos.0, "Main should be to the right of Nav");
     assert!(nav_pos.1 > header_pos.1, "Nav should be below Header");
+
+    // Weighted named rows become Taffy `fr` tracks: the 3-unit body track
+    // must be clearly taller than the 1-unit header track.
+    let header_id = harness.tree().root.children[0].id;
+    let body_id = harness.tree().root.children[1].id;
+    let header_bounds = harness.layout_bounds(header_id).expect("header cell bounds");
+    let body_bounds = harness.layout_bounds(body_id).expect("body cell bounds");
+    assert!(
+        body_bounds[3] > header_bounds[3] * 2.5,
+        "named row weights must size rows: header {} body {}",
+        header_bounds[3],
+        body_bounds[3]
+    );
+}
+
+#[test]
+fn fill_available_dsl_lowers_and_fills_remaining_space() {
+    let src = r#"
+app FillAvailableApp {
+    window { title: "Fill" size: 480, 400 min_size: 240, 200 }
+    view {
+        VStack(spacing: 0) {
+            Text("Header").frame(height: 60)
+            Text("Body").fill_available(min_height: 80, max_height: 300, priority: 2)
+        }.frame(height: 400)
+    }
+}
+"#;
+    let runtime = crate::lang::compile("fill_available.ame", src).expect("fill_available compiles");
+    let tree = runtime.build_view_tree().expect("fill_available builds");
+    fn has_fill(node: &crate::view::ViewNode) -> bool {
+        matches!(node.kind, crate::view::ViewKind::LayoutLimits { .. })
+            && matches!(node.children.first().map(|c| &c.kind), Some(crate::view::ViewKind::Text(_)))
+            || node.children.iter().any(has_fill)
+    }
+    assert!(has_fill(&tree.root), "fill_available must lower to Grow + LayoutLimits + child");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport { width: 480, height: 400 },
+    )
+    .expect("harness init");
+    fn find_fill(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, crate::view::ViewKind::LayoutLimits { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_fill)
+    }
+    let fill_id = find_fill(&harness.tree().root).expect("fill wrapper exists");
+    let bounds = harness.layout_bounds(fill_id).expect("fill wrapper bounds");
+    assert!(
+        bounds[3] >= 80.0 && bounds[3] <= 300.0,
+        "fill_available must honor min/max bounds: {}",
+        bounds[3]
+    );
+    let painted = harness.painted_nodes().expect("painted nodes");
+    let body = painted
+        .iter()
+        .find(|node| node.label.contains("Body"))
+        .expect("Body text painted");
+    assert!(
+        body.bounds[1] >= 60.0,
+        "fill_available must stay below the fixed header: {}",
+        body.bounds[1]
+    );
 }
 
 #[test]
