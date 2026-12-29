@@ -234,10 +234,7 @@ impl NativeFileDialog {
                 ));
             }
             if let Some(filter_str) = super::format_windows_file_filter(&self.filters) {
-                script.push_str(&format!(
-                    " $f.Filter = '{}';",
-                    filter_str.replace('\'', "''")
-                ));
+                script.push_str(&format!(" $f.Filter = '{filter_str}';"));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
             use std::os::windows::process::CommandExt;
@@ -479,10 +476,7 @@ impl NativeFileDialog {
                 ));
             }
             if let Some(filter_str) = super::format_windows_file_filter(&self.filters) {
-                script.push_str(&format!(
-                    " $f.Filter = '{}';",
-                    filter_str.replace('\'', "''")
-                ));
+                script.push_str(&format!(" $f.Filter = '{filter_str}';"));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
             use std::os::windows::process::CommandExt;
