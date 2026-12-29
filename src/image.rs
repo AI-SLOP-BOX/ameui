@@ -1,6 +1,6 @@
 use crate::wasm_time::Instant;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
     io::Cursor,
     sync::Arc,
@@ -66,6 +66,7 @@ pub struct ImageDecoder {
     cache: ImageCache<(u64, u32, u32, ImageFit)>,
     animations: HashMap<(u64, u32, u32, ImageFit), AnimatedEntry>,
     animation_cache_bytes: usize,
+    static_animation_probes: HashSet<(u64, u32, u32, ImageFit)>,
 }
 
 /// `(frames, delays, decoded_bytes)` yielded by the shared animated-image
