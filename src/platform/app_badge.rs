@@ -15,6 +15,62 @@ impl AppBadgeBackend for NoopAppBadgeBackend {
     }
 }
 
+/// Native app-icon badge backend.
+///
+/// On macOS the badge is applied to the process's own `NSDockTile` through
+/// AppKit. Other desktop hosts do not expose a generic CLI badge API, so the
+/// native backend reports an explicit unsupported error and callers fall back
+/// to [`NoopAppBadgeBackend`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeAppBadgeBackend;
+
+impl AppBadgeBackend for NativeAppBadgeBackend {
+    fn set_badge_count(&self, count: Option<u32>) -> Result<(), String> {
+        #[cfg(target_os = "macos")]
+        {
+            use objc2_app_kit::NSApplication;
+            use objc2_foundation::{MainThreadMarker, NSString};
+            let Some(mtm) = MainThreadMarker::new() else {
+                // AppKit UI objects must be touched on the main thread; when the
+                // host calls from a worker thread, treat the cosmetic update as
+                // a no-op instead of failing the application.
+                return Ok(());
+            };
+            let app = NSApplication::sharedApplication(mtm);
+            let label = count.filter(|n| *n > 0).map(|n| NSString::from_str(&n.to_string()));
+            unsafe {
+                app.dockTile().setBadgeLabel(label.as_deref());
+            }
+            Ok(())
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = count;
+            Err("native app badge is not connected on this platform".to_string())
+        }
+    }
+}
+
+/// Returns `true` when the native OS app badge backend is compiled in.
+#[must_use]
+pub const fn app_badge_supported_for_os(os: &str) -> bool {
+    let b = os.as_bytes();
+    b.len() == 5 && b[0] == b'm' && b[1] == b'a' && b[2] == b'c' && b[3] == b'o' && b[4] == b's'
+}
+
+/// Returns the default platform badge backend for the current target.
+#[must_use]
+pub fn default_app_badge_backend() -> &'static (dyn AppBadgeBackend + Sync) {
+    #[cfg(target_os = "macos")]
+    {
+        &NativeAppBadgeBackend
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        &NoopAppBadgeBackend
+    }
+}
+
 /// Normalizes `Some(0)` to `None` (clear badge) and forwards to `backend`.
 pub fn set_app_badge_count_with(
     count: Option<u32>,
@@ -31,12 +87,17 @@ pub fn clear_app_badge_with(backend: &dyn AppBadgeBackend) -> Result<(), String>
 
 /// Updates or clears the app icon badge count using the default platform backend.
 pub fn set_app_badge_count(count: Option<u32>) -> Result<(), String> {
-    set_app_badge_count_with(count, &NoopAppBadgeBackend)
+    set_app_badge_count_with(count, default_app_badge_backend())
 }
 
 /// Clears the app icon badge count using the default platform backend.
 pub fn clear_app_badge() -> Result<(), String> {
-    clear_app_badge_with(&NoopAppBadgeBackend)
+    clear_app_badge_with(default_app_badge_backend())
+}
+
+/// Clears any native app badge during application shutdown.
+pub fn shutdown_app_badge() -> Result<(), String> {
+    clear_app_badge()
 }
 
 /// Tracks the last applied normalized badge count to avoid redundant backend calls.
@@ -124,5 +185,23 @@ mod tests {
         tracker.reset();
         assert_eq!(tracker.apply(None, &backend), Ok(true));
         assert_eq!(backend.calls.get(), 3);
+    }
+
+    #[test]
+    fn supports_only_macos_and_clears_on_shutdown() {
+        assert!(app_badge_supported_for_os("macos"));
+        assert!(!app_badge_supported_for_os("windows"));
+        assert!(!app_badge_supported_for_os("linux"));
+        assert!(!app_badge_supported_for_os(""));
+
+        let backend = RecordingBadge {
+            last: Cell::new(Some(4)),
+            calls: Cell::new(0),
+        };
+        clear_app_badge_with(&backend).unwrap();
+        assert_eq!(backend.last.get(), None);
+        // Default badge calls must not fail on headless hosts.
+        assert!(set_app_badge_count(Some(2)).is_ok());
+        assert!(shutdown_app_badge().is_ok());
     }
 }

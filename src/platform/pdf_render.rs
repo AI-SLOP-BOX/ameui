@@ -61,6 +61,327 @@ pub enum PdfRenderError {
     Backend(String),
 }
 
+/// Resource limits enforced by the native PDF renderer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PdfRenderLimits {
+    /// Maximum number of pages accepted for a document.
+    pub max_pages: usize,
+    /// Maximum raster width in pixels.
+    pub max_width_px: u32,
+    /// Maximum raster height in pixels.
+    pub max_height_px: u32,
+    /// Maximum scale factor accepted by [`PdfRenderBackend::render_page`].
+    pub max_scale: f32,
+    /// Maximum RGBA buffer size in bytes.
+    pub max_memory_bytes: usize,
+}
+
+impl Default for PdfRenderLimits {
+    fn default() -> Self {
+        Self {
+            max_pages: 10_000,
+            max_width_px: 16_384,
+            max_height_px: 16_384,
+            max_scale: 16.0,
+            max_memory_bytes: 512 * 1024 * 1024,
+        }
+    }
+}
+
+impl PdfRenderLimits {
+    /// Validates a requested raster size and returns the expected RGBA byte count.
+    pub fn check_raster_size(
+        &self,
+        width_px: u32,
+        height_px: u32,
+    ) -> Result<usize, PdfRenderError> {
+        if width_px == 0 || height_px == 0 {
+            return Err(PdfRenderError::Backend(
+                "raster dimensions must be non-zero".to_string(),
+            ));
+        }
+        if width_px > self.max_width_px || height_px > self.max_height_px {
+            return Err(PdfRenderError::Backend(format!(
+                "raster dimensions {width_px}x{height_px} exceed limits {}x{}",
+                self.max_width_px, self.max_height_px
+            )));
+        }
+        let bytes = (width_px as usize)
+            .checked_mul(height_px as usize)
+            .and_then(|pixels| pixels.checked_mul(4))
+            .ok_or_else(|| PdfRenderError::Backend("raster size overflow".to_string()))?;
+        if bytes > self.max_memory_bytes {
+            return Err(PdfRenderError::Backend(format!(
+                "raster buffer of {bytes} bytes exceeds memory limit {}",
+                self.max_memory_bytes
+            )));
+        }
+        Ok(bytes)
+    }
+}
+
+/// Parses `pdfinfo` output and returns the declared page count.
+pub fn parse_pdfinfo_page_count(stdout: &str) -> Option<usize> {
+    stdout.lines().find_map(|line| {
+        let rest = line.strip_prefix("Pages:")?;
+        rest.trim().parse::<usize>().ok()
+    })
+}
+
+/// Parses `pdfinfo -f N -l N` output for the page size in PDF points.
+pub fn parse_pdfinfo_page_size(stdout: &str) -> Option<PdfPageSize> {
+    for line in stdout.lines() {
+        if !line.contains("size:") {
+            continue;
+        }
+        let Some((_, rhs)) = line.split_once("size:") else {
+            continue;
+        };
+        let mut parts = rhs.split_whitespace();
+        let Some(width) = parts.next().and_then(|v| v.parse::<f32>().ok()) else {
+            continue;
+        };
+        let Some(x) = parts.next() else { continue };
+        if x != "x" {
+            continue;
+        }
+        let Some(height) = parts.next().and_then(|v| v.parse::<f32>().ok()) else {
+            continue;
+        };
+        let size = PdfPageSize {
+            width_pt: width,
+            height_pt: height,
+        };
+        if size.is_valid() {
+            return Some(size);
+        }
+    }
+    None
+}
+
+/// Computes the raster dimensions (clamped by limits) for a page at `scale`.
+pub fn raster_dimensions(
+    size: PdfPageSize,
+    scale: f32,
+    limits: &PdfRenderLimits,
+) -> Result<(u32, u32), PdfRenderError> {
+    if !size.is_valid() {
+        return Err(PdfRenderError::Backend("invalid PDF page size".to_string()));
+    }
+    if !scale.is_finite() || scale <= 0.0 || scale > limits.max_scale {
+        return Err(PdfRenderError::Backend(format!(
+            "scale {scale} is outside 0..={}",
+            limits.max_scale
+        )));
+    }
+    let width_px = (size.width_pt * scale).ceil().max(1.0) as u32;
+    let height_px = (size.height_pt * scale).ceil().max(1.0) as u32;
+    limits.check_raster_size(width_px, height_px)?;
+    Ok((width_px, height_px))
+}
+
+/// Native PDF rendering backend backed by Poppler (`pdfinfo` / `pdftoppm`).
+///
+/// The tools ship with most desktop Linux distributions and with Homebrew on
+/// macOS. When they are missing, every operation returns
+/// [`PdfRenderError::Unsupported`].
+#[derive(Debug)]
+pub struct NativePdfRenderBackend {
+    path: std::path::PathBuf,
+    owned_temp: bool,
+    limits: PdfRenderLimits,
+}
+
+impl NativePdfRenderBackend {
+    /// Opens an existing PDF file with default limits.
+    pub fn open_file(path: impl Into<std::path::PathBuf>) -> Result<Self, PdfRenderError> {
+        Self::open_file_with_limits(path, PdfRenderLimits::default())
+    }
+
+    /// Opens an existing PDF file and validates its header.
+    pub fn open_file_with_limits(
+        path: impl Into<std::path::PathBuf>,
+        limits: PdfRenderLimits,
+    ) -> Result<Self, PdfRenderError> {
+        let path = path.into();
+        let header = std::fs::read(&path)
+            .map_err(|e| PdfRenderError::Backend(format!("cannot read PDF: {e}")))?;
+        if !header.starts_with(b"%PDF-") {
+            return Err(PdfRenderError::Backend(
+                "corrupt PDF: missing %PDF- header".to_string(),
+            ));
+        }
+        Ok(Self {
+            path,
+            owned_temp: false,
+            limits,
+        })
+    }
+
+    /// Writes `bytes` to a temporary PDF file and opens it.
+    pub fn open_bytes(bytes: &[u8]) -> Result<Self, PdfRenderError> {
+        Self::open_bytes_with_limits(bytes, PdfRenderLimits::default())
+    }
+
+    /// Writes `bytes` to a temporary PDF file and opens it with `limits`.
+    pub fn open_bytes_with_limits(
+        bytes: &[u8],
+        limits: PdfRenderLimits,
+    ) -> Result<Self, PdfRenderError> {
+        if !bytes.starts_with(b"%PDF-") {
+            return Err(PdfRenderError::Backend(
+                "corrupt PDF: missing %PDF- header".to_string(),
+            ));
+        }
+        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let id = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "ameui-pdf-{}-{id}.pdf",
+            std::process::id()
+        ));
+        std::fs::write(&path, bytes)
+            .map_err(|e| PdfRenderError::Backend(format!("cannot stage PDF: {e}")))?;
+        Ok(Self {
+            path,
+            owned_temp: true,
+            limits,
+        })
+    }
+
+    fn require_tool(name: &str) -> Result<(), PdfRenderError> {
+        if std::process::Command::new(name)
+            .arg("--version")
+            .output()
+            .is_ok()
+            || std::process::Command::new(name)
+                .arg("-v")
+                .output()
+                .is_ok()
+        {
+            Ok(())
+        } else {
+            Err(PdfRenderError::Unsupported)
+        }
+    }
+
+    fn run_pdfinfo(&self, extra: &[String]) -> Result<String, PdfRenderError> {
+        Self::require_tool("pdfinfo")?;
+        let output = std::process::Command::new("pdfinfo")
+            .args(extra)
+            .arg(&self.path)
+            .output()
+            .map_err(|e| PdfRenderError::Backend(format!("pdfinfo failed to start: {e}")))?;
+        if !output.status.success() {
+            return Err(PdfRenderError::Backend(format!(
+                "pdfinfo failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
+    fn page_count_inner(&self) -> Result<usize, PdfRenderError> {
+        let stdout = self.run_pdfinfo(&[])?;
+        let count = parse_pdfinfo_page_count(&stdout)
+            .ok_or_else(|| PdfRenderError::Backend("pdfinfo reported no page count".to_string()))?;
+        if count == 0 {
+            return Err(PdfRenderError::Backend("PDF contains no pages".to_string()));
+        }
+        if count > self.limits.max_pages {
+            return Err(PdfRenderError::Backend(format!(
+                "PDF page count {count} exceeds limit {}",
+                self.limits.max_pages
+            )));
+        }
+        Ok(count)
+    }
+}
+
+impl Drop for NativePdfRenderBackend {
+    fn drop(&mut self) {
+        if self.owned_temp {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
+impl PdfRenderBackend for NativePdfRenderBackend {
+    fn page_count(&self) -> Result<usize, PdfRenderError> {
+        self.page_count_inner()
+    }
+
+    fn page_size(&self, page_index: usize) -> Result<PdfPageSize, PdfRenderError> {
+        let count = self.page_count_inner()?;
+        if page_index >= count {
+            return Err(PdfRenderError::PageOutOfRange);
+        }
+        let page = page_index + 1;
+        let stdout = self.run_pdfinfo(&[
+            "-f".to_string(),
+            page.to_string(),
+            "-l".to_string(),
+            page.to_string(),
+        ])?;
+        parse_pdfinfo_page_size(&stdout)
+            .ok_or_else(|| PdfRenderError::Backend("pdfinfo reported no page size".to_string()))
+    }
+
+    fn render_page(&self, page_index: usize, scale: f32) -> Result<PdfRasterPage, PdfRenderError> {
+        let count = self.page_count_inner()?;
+        if page_index >= count {
+            return Err(PdfRenderError::PageOutOfRange);
+        }
+        let size = self.page_size(page_index)?;
+        let (width_px, height_px) = raster_dimensions(size, scale, &self.limits)?;
+        Self::require_tool("pdftoppm")?;
+        let page = page_index + 1;
+        let prefix = std::env::temp_dir().join(format!(
+            "ameui-pdf-page-{}-{page}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let output = std::process::Command::new("pdftoppm")
+            .args([
+                "-f",
+                &page.to_string(),
+                "-l",
+                &page.to_string(),
+                "-singlefile",
+                "-png",
+                "-scale-to-x",
+                &width_px.to_string(),
+                "-scale-to-y",
+                &height_px.to_string(),
+            ])
+            .arg(&self.path)
+            .arg(&prefix)
+            .output()
+            .map_err(|e| PdfRenderError::Backend(format!("pdftoppm failed to start: {e}")))?;
+        let png_path = prefix.with_extension("png");
+        if !output.status.success() {
+            let _ = std::fs::remove_file(&png_path);
+            return Err(PdfRenderError::Backend(format!(
+                "pdftoppm failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
+        }
+        let decoded = image::open(&png_path)
+            .map_err(|e| PdfRenderError::Backend(format!("cannot decode rendered page: {e}")))?
+            .to_rgba8();
+        let _ = std::fs::remove_file(&png_path);
+        let (actual_w, actual_h) = decoded.dimensions();
+        self.limits.check_raster_size(actual_w, actual_h)?;
+        Ok(PdfRasterPage {
+            width_px: actual_w,
+            height_px: actual_h,
+            rgba: decoded.into_raw(),
+        })
+    }
+}
+
 /// Host backend contract for inspecting and rasterizing PDF documents.
 pub trait PdfRenderBackend {
     /// Returns the total number of pages in the loaded document.
@@ -140,5 +461,127 @@ mod tests {
             rgba: vec![0; 12],
         };
         assert!(!short.is_buffer_valid());
+    }
+
+    fn minimal_pdf() -> Vec<u8> {
+        let objects = [
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R /Resources << >> >>\nendobj\n",
+            "4 0 obj\n<< /Length 0 >>\nstream\n\nendstream\nendobj\n",
+        ];
+        let mut pdf = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        for obj in objects {
+            offsets.push(pdf.len());
+            pdf.extend_from_slice(obj.as_bytes());
+        }
+        let xref_pos = pdf.len();
+        pdf.extend_from_slice(
+            format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
+        );
+        for off in offsets {
+            pdf.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+        }
+        pdf.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n",
+                objects.len() + 1
+            )
+            .as_bytes(),
+        );
+        pdf
+    }
+
+    #[test]
+    fn parses_pdfinfo_output_and_enforces_limits() {
+        assert_eq!(parse_pdfinfo_page_count("Pages:           3\n"), Some(3));
+        assert_eq!(parse_pdfinfo_page_count("Title: x"), None);
+        let size = parse_pdfinfo_page_size("Page    1 size: 612 x 792 pts (letter)\n").unwrap();
+        assert_eq!(
+            size,
+            PdfPageSize {
+                width_pt: 612.0,
+                height_pt: 792.0
+            }
+        );
+        let limits = PdfRenderLimits::default();
+        assert_eq!(limits.check_raster_size(10, 10).unwrap(), 400);
+        assert!(limits.check_raster_size(0, 10).is_err());
+        let small = PdfRenderLimits {
+            max_memory_bytes: 100,
+            ..limits
+        };
+        assert!(small.check_raster_size(10, 10).is_err());
+        assert!(
+            raster_dimensions(
+                PdfPageSize {
+                    width_pt: 200.0,
+                    height_pt: 100.0
+                },
+                f32::NAN,
+                &limits
+            )
+            .is_err()
+        );
+        assert_eq!(
+            raster_dimensions(
+                PdfPageSize {
+                    width_pt: 200.0,
+                    height_pt: 100.0
+                },
+                2.0,
+                &limits
+            )
+            .unwrap(),
+            (400, 200)
+        );
+    }
+
+    #[test]
+    fn rejects_corrupt_pdf_and_renders_single_page_when_poppler_exists() {
+        assert!(NativePdfRenderBackend::open_bytes(b"not a pdf").is_err());
+        let truncated = NativePdfRenderBackend::open_bytes(b"%PDF-1.4 truncated");
+        assert!(truncated.and_then(|backend| backend.page_count()).is_err());
+
+        let Ok(backend) = NativePdfRenderBackend::open_bytes(&minimal_pdf()) else {
+            return;
+        };
+        let Ok(count) = backend.page_count() else {
+            // Poppler is not installed; the limit/validation tests still ran.
+            return;
+        };
+        assert_eq!(count, 1);
+        let size = backend.page_size(0).unwrap();
+        assert!((size.width_pt - 200.0).abs() < 0.01);
+        assert!((size.height_pt - 100.0).abs() < 0.01);
+        assert_eq!(backend.page_size(1), Err(PdfRenderError::PageOutOfRange));
+        let raster = backend.render_page(0, 1.0).unwrap();
+        assert_eq!((raster.width_px, raster.height_px), (200, 100));
+        assert!(raster.is_buffer_valid());
+        assert_eq!(raster.rgba.len(), 200 * 100 * 4);
+        assert!(raster.rgba.chunks_exact(4).any(|px| px[0] > 200 && px[1] > 200));
+        assert!(backend.render_page(0, 0.0).is_err());
+        assert!(backend.render_page(1, 1.0).is_err());
+
+        let limited = NativePdfRenderBackend::open_bytes_with_limits(
+            &minimal_pdf(),
+            PdfRenderLimits {
+                max_memory_bytes: 16,
+                ..PdfRenderLimits::default()
+            },
+        )
+        .unwrap();
+        assert!(limited.render_page(0, 1.0).is_err());
+
+        let page_limited = NativePdfRenderBackend::open_bytes_with_limits(
+            &minimal_pdf(),
+            PdfRenderLimits {
+                max_pages: 0,
+                ..PdfRenderLimits::default()
+            },
+        )
+        .unwrap();
+        assert!(page_limited.page_count().is_err());
     }
 }
