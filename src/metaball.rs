@@ -340,7 +340,7 @@ pub fn connected_components(mask: &[bool], width: u32, height: u32) -> Vec<Compo
 
 #[inline]
 fn push_if_inside(idx: usize, mask: &[bool], visited: &mut [bool], stack: &mut Vec<usize>) {
-    if !visited[idx] && mask.get(idx).copied().unwrap_or(false) {
+    if idx < visited.len() && !visited[idx] && mask.get(idx).copied().unwrap_or(false) {
         visited[idx] = true;
         stack.push(idx);
     }
@@ -481,6 +481,12 @@ mod tests {
         // Empty / zero-sized masks.
         assert!(connected_components(&[], 0, 0).is_empty());
         assert!(connected_components(&[false; 6], 3, 2).is_empty());
+
+        // Short masks treat omitted cells as outside without panicking.
+        let short = [false, false, false, false, true];
+        let comps = connected_components(&short, 3, 2);
+        assert_eq!(comps.len(), 1);
+        assert_eq!(comps[0].size, 1);
     }
 
     /// PIN (REQ-455): group convenience API agrees with the free functions and
