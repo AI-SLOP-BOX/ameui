@@ -22,11 +22,13 @@
 //!
 //! Everything is `std`-only and pure: no GPU capture, no PNG/asset I/O, no clock,
 //! and no global state. Hosts render their own images and feed the bytes in.
+//! The rendered-snapshot glue lives in `crate::testing::visual_snapshot`, which
+//! captures the real offscreen frame, stores/loads the PNG baseline and a
+//! digest sidecar, and calls [`compare_snapshots_cpu`] on the decoded bytes.
 //!
-//! Residual (intentional): this is the identity + comparison policy slice, not a
-//! capture pipeline. Real framebuffer readback, PNG baseline storage/manifest
-//! I/O, perceptual/SSIM metrics and a cross-platform anti-aliasing tolerance
-//! model are renderer/host work and remain out of scope here.
+//! Residual (intentional): this module itself is the identity + comparison
+//! policy slice, not a capture pipeline. Perceptual/SSIM metrics and a
+//! cross-platform anti-aliasing tolerance model remain out of scope here.
 
 #![forbid(unsafe_code)]
 

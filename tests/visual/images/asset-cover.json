@@ -1,0 +1,14 @@
+{
+  "case_digest": "f331f5eccfad3f1d0f06b5a2c136d7b7",
+  "format": "ameui.rendered_snapshot.v1",
+  "height": 40,
+  "name": "asset-cover",
+  "scene_digest": "cb8387ad9d41f664c4edc16364bd7f7b",
+  "theme": "light",
+  "tolerance": {
+    "ignore_alpha": false,
+    "max_changed_pixels": 3,
+    "per_channel": 2
+  },
+  "width": 40
+}

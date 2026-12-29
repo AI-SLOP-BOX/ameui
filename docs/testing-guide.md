@@ -72,14 +72,25 @@ tests:
 `tests/image_visual_snapshots.rs` renders a deterministic 8x2 striped PNG in
 the headless GPU harness as both an inline `Image` data URI and an
 `AssetImage` asset, covering `Contain`, `Cover`, `Fill`, rounded corners, and
-tint multiplication. Committed baselines live in `tests/visual/images/`.
-Failed comparisons print changed-pixel counts and the baseline path. Update
-baselines only for intentional rendering changes:
+tint multiplication. Committed baselines live in `tests/visual/images/`; each
+PNG is paired with a JSON sidecar carrying the `SnapshotCase` and rendered
+`SceneParams` digests plus the `Tolerance` policy. Comparisons run the decoded
+baseline and the real GPU readback through
+`visual_regression::compare_snapshots_cpu`. Failed comparisons print
+changed-pixel counts and the baseline path. Update baselines (and sidecars)
+only for intentional rendering changes:
 
 ```sh
 UPDATE_VISUAL_BASELINES=1 cargo test --test image_visual_snapshots
 cargo test --test image_visual_snapshots
+cargo test --test rendered_visual_gate
 ```
+
+`tests/rendered_visual_gate.rs` paints a small panel through the same headless
+GPU harness and measures WCAG contrast, accent budget, and accent grid
+alignment from the actual readback pixels through `visual_gate`, then feeds a
+rendered-frame diff into `quality_gate` to prove a pixel regression blocks the
+gate decision.
 
 ### Coverage floor gate
 

@@ -17,8 +17,16 @@ the `coverage` job in `.github/workflows/ci.yml` enforces the floors from
 pinned stable hardware runner and compares its phases through
 `BenchResult::regression_check`. The `Image`/`AssetImage` GPU snapshot suite in
 `tests/image_visual_snapshots.rs` stores its PNG baselines under
-`tests/visual/images/`. A "regression" still means "worse than the baseline
-passed in" with the configured tolerance, not an inference about the cause.
+`tests/visual/images/`, verifies the actual offscreen-rendered RGBA readback
+through `visual_regression::compare_snapshots_cpu`, and pins the rendered
+`SnapshotCase`/`SceneParams` digests in a sidecar JSON next to each PNG.
+`tests/rendered_visual_gate.rs` samples the real rendered pixels for WCAG
+contrast and accent budget (`visual_gate::measure_region_contrast`,
+`measure_accent_budget`, `score_measured_contrast`) and feeds the resulting
+`VisualSnapshotOutcome` into `QualityGate::evaluate_with_visuals`, so a pixel
+regression becomes a gate blocker. A "regression" still means "worse than the
+baseline passed in" with the configured tolerance, not an inference about the
+cause.
 
 ## The three inputs
 
