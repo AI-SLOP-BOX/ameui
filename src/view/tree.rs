@@ -1,5 +1,25 @@
 use super::*;
 
+fn percent_decode_data_uri(input: &str) -> Vec<u8> {
+    let raw = input.as_bytes();
+    let mut out = Vec::with_capacity(raw.len());
+    let mut index = 0;
+    while index < raw.len() {
+        if raw[index] == b'%' && index + 2 < raw.len() {
+            if let Ok(hex) = std::str::from_utf8(&raw[index + 1..index + 3])
+                && let Ok(byte) = u8::from_str_radix(hex, 16)
+            {
+                out.push(byte);
+                index += 3;
+                continue;
+            }
+        }
+        out.push(raw[index]);
+        index += 1;
+    }
+    out
+}
+
 impl ViewTree {
     pub const CURRENT_VERSION: u32 = 80;
 
@@ -146,11 +166,14 @@ impl ViewTree {
                         let bytes = if header.contains(";base64") {
                             // Decode base64 if standard padding/chars or raw
                             use base64::Engine;
-                            base64::engine::general_purpose::STANDARD
-                                .decode(data.trim())
-                                .unwrap_or_else(|_| data.as_bytes().to_vec())
+                            let Ok(bytes) =
+                                base64::engine::general_purpose::STANDARD.decode(data.trim())
+                            else {
+                                continue;
+                            };
+                            bytes
                         } else {
-                            data.as_bytes().to_vec()
+                            percent_decode_data_uri(data)
                         };
                         assets.push((filename, bytes));
                     }
